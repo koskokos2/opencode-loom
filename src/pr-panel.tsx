@@ -51,6 +51,9 @@ const HUNK_TAIL_LINES = 3
 const WIDE_WIDTH = 720
 // At or below this panel width, the review and merge buttons get their own line under the author line.
 const STACKED_ACTIONS_WIDTH = 560
+const NARROW_WIDTH = 420
+// How long after applying the remembered side width the host may still report the old one.
+const WIDTH_SETTLE_MS = 600
 const BOT_CLAMP_CHARS = 220
 const BOT_CLAMP_LINES = 4
 const QUIET_MENU_WIDTH = 300
@@ -338,6 +341,8 @@ export function createPrPanel(
       get: (sessionID: string) => boolean
       set: (sessionID: string, expanded: boolean) => void
     }
+    /** The side region width last dragged to while a PR tab showed, applied when a PR tab shows again; 0 if none. */
+    width?: { get: () => number; set: (px: number) => void }
     /** The pull request shown for each session, kept across reloads. */
     targetOf: (sessionID: string) => PrTarget | undefined
     /** What each PR tab last showed, keyed by session and tab; saved across restarts. */
@@ -457,6 +462,7 @@ export function createPrPanel(
     const [now, setNow] = createSignal(Date.now())
     const [wide, setWide] = createSignal(false)
     const [stackedActions, setStackedActions] = createSignal(false)
+    const [narrow, setNarrow] = createSignal(false)
     const [activeFile, setActiveFile] = createSignal<string>()
     const [scrolling, setScrolling] = createSignal(false)
     const [fadeTop, setFadeTop] = createSignal(false)
@@ -475,6 +481,7 @@ export function createPrPanel(
       const observer = new ResizeObserver(([entry]) => {
         setWide(entry.contentRect.width >= WIDE_WIDTH)
         setStackedActions(entry.contentRect.width <= STACKED_ACTIONS_WIDTH)
+        setNarrow(entry.contentRect.width <= NARROW_WIDTH)
       })
       observer.observe(el)
       onCleanup(() => observer.disconnect())
@@ -639,6 +646,35 @@ export function createPrPanel(
       untrack(() => (restore ? expand() : unexpand()))
     })
     onCleanup(unexpand)
+
+    // The width last dragged to while a PR tab showed is kept here and applied when a PR tab shows, so a tab opens the
+    // way the last one was left, whatever width the host would otherwise give it. It isn't saved while expanded, and right after applying it, while the host
+    // still reports the old width.
+    let widthApplied = false
+    let widthAppliedAt = 0
+    createEffect(() => {
+      if (!visible() || expanded()) {
+        widthApplied = false
+        return
+      }
+      untrack(() => {
+        if (widthApplied) return
+        widthApplied = true
+        const saved = deps.width?.get()
+        if (!saved) return
+        widthAppliedAt = Date.now()
+        ctx.layout.side.resize(panelKey, saved)
+      })
+    })
+    createEffect(() => {
+      const width = ctx.layout.side.width(panelKey)
+      if (!visible() || expanded() || width === undefined) return
+      untrack(() => {
+        if (!widthApplied || Date.now() - widthAppliedAt < WIDTH_SETTLE_MS) return
+        const px = Math.round(width)
+        if (px !== deps.width?.get()) deps.width?.set(px)
+      })
+    })
 
     // What counts as seen in threads is saved per PR across reloads: comments up to the time you last pressed Mark
     // seen (or first opened the PR), comments you posted yourself, and comments of threads you acted on (reply,
@@ -1936,7 +1972,13 @@ export function createPrPanel(
     }
 
     return (
-      <div class="wpr" ref={observeRoot} data-expanded={expanded() ? "" : undefined}>
+      <div
+        class="wpr"
+        ref={observeRoot}
+        data-expanded={expanded() ? "" : undefined}
+        data-wide={wide() ? "" : undefined}
+        data-narrow={narrow() ? "" : undefined}
+      >
         <Show
           when={pr()}
           fallback={

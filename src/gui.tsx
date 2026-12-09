@@ -819,6 +819,8 @@ export default Plugin.define({
     }),
     // The PR panel's "Files with comments" list, shown or hidden for every PR.
     prFilesRail: Store.global(Schema.Struct({ shown: Schema.Boolean }), { shown: true }),
+    // The side region width last dragged to while a PR tab showed; 0 until one is.
+    prWidth: Store.global(Schema.Struct({ px: Schema.Number }), { px: 0 }),
     // Per PR (`owner/repo#number`): when its comments were last marked seen, and comments seen individually since
     // (posted from Loom or acted on). `own` keeps its original name so saved state carries over. The most recent
     // PR_SEEN_KEPT PRs are remembered.
@@ -7218,6 +7220,7 @@ export default Plugin.define({
           if (draft.list.length > PR_SEEN_KEPT) draft.list.splice(0, draft.list.length - PR_SEEN_KEPT)
           return undefined
         }),
+      width: { get: () => stores.prWidth.value.px, set: (px) => stores.prWidth.set({ px }) },
       filesRail: {
         shown: () => stores.prFilesRail.value.shown,
         set: (shown) => stores.prFilesRail.set({ shown }),

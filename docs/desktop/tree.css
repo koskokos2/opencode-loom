@@ -2236,8 +2236,8 @@
   flex-shrink: 0;
   align-items: center;
   gap: 2px;
-  height: 34px;
-  padding: 4px 10px 0 16px;
+  height: 30px;
+  padding: 2px 10px 0 16px;
 }
 
 .wpr-bar-id {
@@ -2811,14 +2811,14 @@
 
 .wpr-head {
   flex-shrink: 0;
-  padding: 4px 16px 10px;
+  padding: 2px 16px 8px;
 }
 
 .wpr-title-row {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .wpr-state-icon {
@@ -2867,6 +2867,53 @@
   flex-direction: column;
   gap: 4px;
   padding-left: 24px;
+}
+
+/* On a wide panel the branch line and the author line share one line when they fit, and wrap as before when they
+   don't, so the header gives its height back to the content. */
+.wpr[data-wide] .wpr-meta-stack {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+}
+
+.wpr[data-wide] .wpr-meta-stack > .wpr-meta-row:first-child {
+  flex: 0 1 auto;
+}
+
+.wpr[data-wide] .wpr-meta-stack > .wpr-meta-who-row {
+  flex: 1 1 360px;
+}
+
+/* On a thin panel the title keeps to three lines, the tab row scrolls sideways instead of clipping its last tab, and
+   the reviewers stay on one line that scrolls, so the header stops growing with every reviewer. */
+.wpr[data-narrow] .wpr-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.wpr[data-narrow] .wpr-revs-inline {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wpr[data-narrow] .wpr-rev-inline {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.wpr[data-narrow] .wpr-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wpr[data-narrow] .wpr-tab {
+  flex-shrink: 0;
 }
 
 .wpr-meta-row {
@@ -3379,7 +3426,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 34px;
+  height: 30px;
   margin-bottom: -1px;
   padding: 0 6px;
   border: 0;
