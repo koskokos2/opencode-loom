@@ -1,0 +1,41 @@
+name: Build desktop bundle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "dist/gui-experimental.cjs"
+      - "vite.config.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/build-gui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push to main rebuilds from newer source, so an older run's result is never worth pushing.
+concurrency:
+  group: build-gui
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx vite build
+      - name: Commit the rebuilt bundle if it changed
+        run: |
+          if git diff --quiet -- dist/gui-experimental.cjs; then
+            echo "dist/gui-experimental.cjs is up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/gui-experimental.cjs
+          git commit -m "Rebuild dist/gui-experimental.cjs"
+          git push origin HEAD:main

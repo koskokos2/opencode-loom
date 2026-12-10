@@ -12,7 +12,7 @@ Whenever a change adds, removes, or alters user-facing behavior, settings, menus
 
 - Keep the internal plugin ID `opencode-worktree-sidebar` unchanged so persisted OpenCode stores, panel tabs, and RPC routes do not reset.
 - Omit trailing `…` on menu items and button labels (including in `README.md` and `docs/index.html`). Keep `…` for in-progress status text.
-- Rebuilt desktop output (`dist/gui-experimental.cjs`) is committed with GUI changes.
+- Desktop output (`dist/gui-experimental.cjs`) is rebuilt and committed by CI after each push to `main`. Don't commit it with source changes.
 
 ## Verification
 
