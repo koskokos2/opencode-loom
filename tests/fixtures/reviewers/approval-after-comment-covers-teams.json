@@ -1,0 +1,129 @@
+{
+  "description": "A team approval was dismissed, then a member of four teams commented, closing their requests, and later approved for all four. One more code owner team is still requested, and the dismissed reviewer is requested again by hand.",
+  "pr": {
+    "isDraft": false,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T15:29:32Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              },
+              {
+                "name": "Team B",
+                "combinedSlug": "acme/team-b"
+              },
+              {
+                "name": "Team C",
+                "combinedSlug": "acme/team-c"
+              },
+              {
+                "name": "Team D",
+                "combinedSlug": "acme/team-d"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "dismissals": {
+      "nodes": [
+        {
+          "createdAt": "2026-12-09T15:25:53Z",
+          "previousReviewState": "APPROVED",
+          "review": {
+            "author": {
+              "login": "carol"
+            },
+            "onBehalfOf": {
+              "nodes": [
+                {
+                  "name": "Team A",
+                  "combinedSlug": "acme/team-a"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": true,
+          "requestedReviewer": {
+            "name": "Team E",
+            "combinedSlug": "acme/team-e"
+          }
+        },
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "dave"
+          }
+        },
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "carol"
+          }
+        }
+      ]
+    },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-09T15:28:05Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T15:29:32Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              },
+              {
+                "name": "Team B",
+                "combinedSlug": "acme/team-b"
+              },
+              {
+                "name": "Team C",
+                "combinedSlug": "acme/team-c"
+              },
+              {
+                "name": "Team D",
+                "combinedSlug": "acme/team-d"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

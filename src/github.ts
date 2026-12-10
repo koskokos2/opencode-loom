@@ -9,13 +9,13 @@ import type {
   ConversationCursors,
   OlderConversation,
   PrConversationComment,
-  PrReviewer,
   PullRequest,
   PullRequestDetails,
   PullRequests,
   PullRequestStatuses,
   SprintPullRequest,
 } from "./rpc"
+import { parseReviewers, REVIEWER_FIELDS } from "./reviewers"
 
 const TIMEOUT_MS = 30_000
 const MAX_PRS = 50
@@ -555,35 +555,7 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
       headRefOid
       baseRefOid
       author { login __typename avatarUrl(size: 64) url ... on User { name } }
-      latestOpinionatedReviews(first: 20) {
-        nodes {
-          author { login avatarUrl(size: 64) url ... on User { name } }
-          state
-          submittedAt
-          onBehalfOf(first: 10) { nodes { name combinedSlug avatarUrl(size: 64) url } }
-        }
-      }
-      dismissals: timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 50) {
-        nodes {
-          ... on ReviewDismissedEvent {
-            createdAt
-            previousReviewState
-            review {
-              author { login avatarUrl(size: 64) url ... on User { name } }
-              onBehalfOf(first: 10) { nodes { name combinedSlug avatarUrl(size: 64) url } }
-            }
-          }
-        }
-      }
-      reviewRequests(first: 20) {
-        nodes {
-          asCodeOwner
-          requestedReviewer {
-            ... on User { login name avatarUrl(size: 64) url }
-            ... on Team { name combinedSlug avatarUrl(size: 64) url }
-          }
-        }
-      }
+      ${REVIEWER_FIELDS}
       commits(last: 1) {
         nodes {
           commit {
@@ -854,124 +826,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
     .flatMap((node) => (node ? (parseCheck(node) ?? []) : []))
     .sort((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status] || a.name.localeCompare(b.name))
 
-  const reviewerMap = new Map<string, PrReviewer>()
-  type Author = (ActorNode & { url?: string; name?: string | null }) | null
-  const profile = (author: NonNullable<Author>) => ({
-    ...(author.name ? { name: author.name } : {}),
-    ...(author.avatarUrl ? { avatarUrl: author.avatarUrl } : {}),
-    ...(author.url ? { url: author.url } : {}),
-  })
-  type OwnerTeam = { name?: string | null; combinedSlug?: string; avatarUrl?: string; url?: string } | null
-  type BehalfOf = { onBehalfOf?: { nodes?: OwnerTeam[] } | null }
-  const ownerTeams = (review: BehalfOf | null | undefined) =>
-    (review?.onBehalfOf?.nodes ?? []).flatMap((team) => (team?.name ? [team as NonNullable<OwnerTeam>] : []))
-  const codeOwnerFor = (review: BehalfOf | null | undefined) => {
-    const names = ownerTeams(review).map((team) => team.name!)
-    return names.length ? { codeOwnerFor: names } : {}
-  }
-  const opinionated = (pr.latestOpinionatedReviews?.nodes ?? []) as ({
-    author: Author
-    state: string
-    submittedAt?: string | null
-  } & BehalfOf)[]
-  const opinionatedLogins = new Set(opinionated.map((review) => review.author?.login))
-  const approvedTeams = new Set(
-    opinionated.flatMap((review) => (review.state === "APPROVED" ? ownerTeams(review).map((team) => team.name) : [])),
-  )
-  const dismissedTeams = new Map<string, NonNullable<OwnerTeam>>()
-  // A dismissed review drops out of latestOpinionatedReviews, so a dismissal only fills in reviewers missing from it.
-  for (const event of (pr.dismissals?.nodes ?? []) as {
-    createdAt?: string
-    previousReviewState?: string
-    review?: ({ author: Author } & BehalfOf) | null
-  }[]) {
-    const author = event.review?.author
-    if (!author?.login || author.login === prAuthor || opinionatedLogins.has(author.login)) continue
-    if (event.previousReviewState === "APPROVED") {
-      for (const team of ownerTeams(event.review)) dismissedTeams.set(team.name!, team)
-    }
-    const previous =
-      event.previousReviewState === "APPROVED"
-        ? "approved"
-        : event.previousReviewState === "CHANGES_REQUESTED"
-          ? "changes"
-          : undefined
-    reviewerMap.set(author.login, {
-      login: author.login,
-      state: "dismissed",
-      ...profile(author),
-      ...codeOwnerFor(event.review),
-      dismissed: {
-        ...(event.createdAt ? { at: Date.parse(event.createdAt) } : {}),
-        ...(previous ? { previous } : {}),
-      },
-    })
-  }
-  for (const review of opinionated) {
-    const author = review.author
-    if (!author?.login || author.login === prAuthor) continue
-    const state =
-      review.state === "APPROVED" ? "approved" : review.state === "CHANGES_REQUESTED" ? "changes" : undefined
-    if (!state) continue
-    reviewerMap.set(author.login, {
-      login: author.login,
-      state,
-      ...profile(author),
-      ...codeOwnerFor(review),
-      ...(review.submittedAt ? { at: Date.parse(review.submittedAt) } : {}),
-    })
-  }
-  for (const request of (pr.reviewRequests?.nodes ?? []) as {
-    asCodeOwner?: boolean
-    requestedReviewer: {
-      login?: string
-      name?: string | null
-      combinedSlug?: string
-      avatarUrl?: string
-      url?: string
-    } | null
-  }[]) {
-    const reviewer = request.requestedReviewer
-    const team = !reviewer?.login && !!reviewer?.combinedSlug
-    // A team is listed by its display name; its org/slug goes in the hover card.
-    const login = reviewer?.login ?? reviewer?.name ?? undefined
-    if (!reviewer || !login || login === prAuthor) continue
-    const previous = reviewerMap.get(login)
-    reviewerMap.set(login, {
-      login,
-      state: "pending",
-      ...(previous?.dismissed ? { dismissed: previous.dismissed } : {}),
-      ...(previous?.codeOwnerFor ? { codeOwnerFor: previous.codeOwnerFor } : {}),
-      ...(request.asCodeOwner ? { codeOwner: true } : {}),
-      ...(team ? { team: true, slug: reviewer.combinedSlug } : reviewer.name ? { name: reviewer.name } : {}),
-      ...(reviewer.avatarUrl ? { avatarUrl: reviewer.avatarUrl } : {}),
-      ...(reviewer.url ? { url: reviewer.url } : {}),
-    })
-  }
-  // GitHub fulfils a team's code owner request when a member approves for it and doesn't restore it when that
-  // approval is dismissed, so the team comes back here while the review decision still wants approval.
-  if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") {
-    for (const [teamName, team] of dismissedTeams) {
-      if (approvedTeams.has(teamName) || reviewerMap.has(teamName)) continue
-      reviewerMap.set(teamName, {
-        login: teamName,
-        state: "pending",
-        team: true,
-        codeOwner: true,
-        codeOwnerDismissed: true,
-        ...(team.combinedSlug ? { slug: team.combinedSlug } : {}),
-        ...(team.avatarUrl ? { avatarUrl: team.avatarUrl } : {}),
-        ...(team.url ? { url: team.url } : {}),
-      })
-    }
-  }
-  const REVIEWER_ORDER: Record<PrReviewer["state"], number> = { changes: 0, approved: 1, dismissed: 2, pending: 3 }
-  const reviewers: PrReviewer[] = [...reviewerMap.values()].sort(
-    (a, b) =>
-      Number(!!a.team) - Number(!!b.team) ||
-      REVIEWER_ORDER[a.state] - REVIEWER_ORDER[b.state] ||
-      a.login.localeCompare(b.login),
-  )
+  const reviewers = parseReviewers(pr)
 
   const conversation = parseConversation(pr)
   const conversationMore = conversationCursors(pr)
@@ -1026,7 +881,13 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
       viewerIsAuthor: !!pr.viewerDidAuthor,
       canUpdateBranch: !!pr.viewerCanUpdateBranch,
       viewer,
-      viewerReview: pr.viewerLatestReview?.state ?? "",
+      // viewerLatestReview counts a later comment-only review, which would hide an earlier approval.
+      viewerReview:
+        (viewer &&
+          (
+            pr.latestOpinionatedReviews?.nodes as { author?: { login?: string } | null; state: string }[] | undefined
+          )?.find((review) => review.author?.login === viewer)?.state) ||
+        (pr.viewerLatestReview?.state ?? ""),
       description: typeof pr.body === "string" ? pr.body : "",
       headSha: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
       ...(typeof pr.baseRefOid === "string" && pr.baseRefOid ? { baseSha: pr.baseRefOid } : {}),
@@ -1422,13 +1283,14 @@ type BranchPrNode = {
     nodes?: { author?: { login?: string } | null; state?: string; submittedAt?: string | null; body?: string }[]
   }
   headRepositoryOwner?: { login?: string } | null
+  viewerDidAuthor?: boolean
 }
 
 // Enough to tell whether someone else commented since the PR panel last loaded; the panel counts exactly. Issue
 // comments can't be empty, so only reviews need their body to skip the ones the panel doesn't show.
 const BRANCH_PR_COMMENT_FIELDS =
   "comments(last: 5) { nodes { author { login } createdAt } } reviews(last: 5) { nodes { author { login } state submittedAt body } }"
-const BRANCH_PR_FIELDS = `id number title url state isDraft updatedAt baseRefName headRefOid baseRefOid reviewDecision mergeStateStatus commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } reviewThreads(first: 100) { nodes { isResolved } } latestOpinionatedReviews(first: 50) { nodes { state } } ${BRANCH_PR_COMMENT_FIELDS}`
+const BRANCH_PR_FIELDS = `id number title url state isDraft viewerDidAuthor updatedAt baseRefName headRefOid baseRefOid reviewDecision mergeStateStatus commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } reviewThreads(first: 100) { nodes { isResolved } } latestOpinionatedReviews(first: 50) { nodes { state } } ${BRANCH_PR_COMMENT_FIELDS}`
 
 const sameOwner = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
@@ -1637,6 +1499,7 @@ export async function branchPullRequests(
             }
           : {}),
         ...(commented ? { othersCommentedAt: commented } : {}),
+        ...(best.viewerDidAuthor === false ? { byOthers: true } : {}),
       }
       for (const directory of item.directories) prs[directory] = pr
     }

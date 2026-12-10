@@ -1,0 +1,40 @@
+# Changes panel session switching
+
+Browser tests for what the Changes panel shows when you leave a session and come back. They mount the real panel with a stand-in host, backed by a fixture repository through the plugin's own git code, and check every frame after a return: no loading state, the session's own view, and the same file and offset at the top of the diff, with no jump after it's restored.
+
+Each view (working copy, all commits, one commit) is left in each way the host can leave it:
+
+- `same-folder`: another session in the same folder is shown. The panel stays mounted and receives that session.
+- `other-folder`: the same, for a session in another folder.
+- `unmount`: a session without Changes open is shown, so the panel unmounts and mounts again on return.
+- `hide`: the side pane is hidden and shown again.
+- `rapid`: away and back within one frame.
+
+The same ways of leaving run against a pull request under review in "all commits": about 45 files from 2 to 600 lines, with the first 13 and a few further down already viewed on GitHub. GitHub's viewed marks arrive about 700 ms after the diff (`SWITCH_VIEWED_MS`). Each runs at the top, where the viewed files are collapsed, partway down and near the end. Besides the scroll spot, every painted frame must show the same files, collapsed and marked the same way, in the same place. Another scenario checks that marking a file viewed and expanding a viewed one survive a return.
+
+Conditions the real app varies around a switch run against the working copy, all commits and the PR scrolled down, leaving via a same-folder switch and via a remount:
+
+- `expanded`, `expanded, wrapped`: the panel is expanded with its own button, so it widens on every return and narrows when it leaves.
+- `wrapped, no file list` and `split`.
+- `pane resizes on return`: the side region settles at its width just after the session shows.
+- `diffs evicted, slow to reload`: other sessions push this one's diffs out of the shared cache, and diffs take 1.5 s to come back.
+- `agent edits while away`, `agent commits while away`: a file early in the list changes, or the branch gets a new commit.
+- `refresh after return`: a change notification right after returning, then the panel's own poll.
+
+The spot is compared by the diff line at the top of the view (its line numbers and how far into it), so a long wrapped diff whose off-screen chunks are estimated still has to show the same lines.
+
+Other scenarios cover reveal and commits requests not being replayed, a scroll right before leaving, and each session's saved view on its first visit.
+
+## Run
+
+```sh
+bun tests/session-switch/make-fixture.ts /tmp/switch-fixture
+SWITCH_FIXTURE=/tmp/switch-fixture bunx vite --config tests/session-switch/vite.config.ts
+bun tests/session-switch/run.ts            # every scenario, in headless Chrome
+bun tests/session-switch/run.ts unmount    # scenarios whose names include "unmount"
+bun tests/session-switch/run.ts --url "http://localhost:5198/?latency=250"   # slower RPCs, to widen races
+```
+
+Add `trace` to the URL (`--url "http://localhost:5198/?trace"`) to list every scroll write after a return, with where it came from, in failures of the conditions above. `--eval "<statements>"` runs code in the page instead of the suite; `debug` there exposes the harness's helpers.
+
+To watch a scenario, open `http://localhost:5198/` and run `await suite.run("all-commits / unmount")` in the console. Keep the tab visible: the panel works in animation frames, which a background tab throttles.

@@ -30,12 +30,7 @@ window.mountPrReview = function ({
       ${authorPush ? '<button class="gbtn simulate-push" data-author-push title="Simulate the author pushing an expiry fix">Simulate push</button>' : ""}
     </div>
     <div class="wpr" data-view="pr">
-      <div class="wpr-bar"><span class="wpr-bar-id"><span class="wpr-bar-repo">${fixture.repo}</span><b class="wpr-bar-num">#${fixture.number}</b></span><span class="sp"></span><div class="wpr-bar-actions">
-        <details class="wpr-more review-menu"><summary aria-label="More options" data-tip="More options">${ic("dots")}</summary>
-          <div class="wpr-menu" role="menu"><button class="wpr-menu-row" role="menuitem" data-github-link>${ic("external")}Open on GitHub</button><button class="wpr-menu-row" role="menuitem" data-copy-url>${ic("copy")}Copy PR URL</button><button class="wpr-menu-row" role="menuitem" data-copy-branch>${ic("branch")}Copy branch name</button>
-          ${fixture.draft ? `<button class="wpr-menu-row" role="menuitem" data-mark-ready>${ic("check")}Mark ready</button>` : ""}
-          <div class="wpr-menu-sep" role="separator"></div><button class="wpr-menu-row" role="menuitem" data-collapse></button></div></details>
-        ${iconButton("data-working-changes", "changes", "View Changes")}
+      <div class="wpr-bar"><span class="wpr-bar-id"><span class="wpr-bar-repo">${fixture.repo}</span><b class="wpr-bar-num">#${fixture.number}</b></span><div class="wpr-bar-actions">
         ${iconButton("data-pr-refresh", "refresh", "Refresh review")}
         ${iconButton("data-expand-review", "expand-h", "Expand panel")}
       </div></div>
@@ -167,13 +162,8 @@ window.mountPrReview = function ({
     for (const button of $$("[data-pr-tab]")) {
       selectTab(button, button.dataset.prTab === name)
     }
-    $$(".review-menu").forEach((menu) => (menu.open = false))
     paint()
   }
-  const more = $(".review-menu")
-  document.addEventListener("pointerdown", (event) => {
-    if (more.open && !more.contains(event.target)) more.open = false
-  })
   function matches(t) {
     return !t.done || showResolved
   }
@@ -212,14 +202,18 @@ window.mountPrReview = function ({
   const reviewerState = (r) => (r.mark === "✓" ? "approved" : r.mark === "×" ? "changes" : "pending")
   // GitHub drops a code owner's review request once they review, so the lock replaces only the pending clock.
   const codeOwnerPending = (r) => r.codeOwner && reviewerState(r) === "pending"
-  const revIcon = (body) =>
-    `<svg class="wpr-rev-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
+  const revIcon = (body, width = 1.5) =>
+    `<svg class="wpr-rev-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
   const lockIcon = revIcon('<rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>')
-  const clockIcon = revIcon('<circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/>')
+  const stateIcons = {
+    approved: revIcon('<path d="M3 8.5l3.2 3.2L13 4.5"/>', 2),
+    changes: revIcon('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>', 2),
+    pending: revIcon('<circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/>'),
+  }
   const reviewerMark = (r) =>
     codeOwnerPending(r)
       ? `<span class="wpr-rev-glyph" data-state="code-owner">${lockIcon}</span>`
-      : `<span class="wpr-rev-glyph" data-state="${reviewerState(r)}">${reviewerState(r) === "pending" ? clockIcon : r.mark}</span>`
+      : `<span class="wpr-rev-glyph" data-state="${reviewerState(r)}">${stateIcons[reviewerState(r)]}</span>`
   // The hover card on a reviewer: picture, name and handle, then their review status.
   function reviewerCard(r) {
     const status = codeOwnerPending(r)
@@ -406,13 +400,6 @@ window.mountPrReview = function ({
     $("[data-filters]").hidden = tab !== "threads" || (open < 2 && !resolved && !fresh && !railAvailable)
     $('[data-pr-ask="all"]').hidden = open < 2
     $('[data-pr-fix="all"]').hidden = open < 2 || !!pr.merged
-    const collapsed = shown.length > 0 && shown.every((t) => t.collapsed)
-    $$("[data-collapse]").forEach((b) => {
-      b.innerHTML =
-        ic(collapsed ? "expand-h" : "collapse-h") + (collapsed ? "Expand all threads" : "Collapse all threads")
-      b.hidden = !shown.length
-      b.previousElementSibling.hidden = !shown.length
-    })
     $$("[data-pr-ask], [data-pr-fix]").forEach((b) => (b.disabled = busy))
     if (pr.incoming) $$("[data-pr-fix]").forEach((b) => (b.disabled = true))
   }
@@ -482,7 +469,6 @@ window.mountPrReview = function ({
     $("[data-review-status]").textContent = status
     $("[data-status-sep]").hidden = !status
     $("[data-draft-blocker]").hidden = !pr.draft
-    if ($(".wpr-menu [data-mark-ready]")) $(".wpr-menu [data-mark-ready]").hidden = !pr.draft
     if ($("[data-merge]")) {
       const button = $("[data-merge]")
       button.parentElement.hidden = !!pr.draft || !!pr.merged
@@ -791,11 +777,6 @@ window.mountPrReview = function ({
       e.preventDefault()
       form.requestSubmit()
     }
-    if (e.key === "Escape" && more.open) {
-      e.preventDefault()
-      more.open = false
-      more.querySelector("summary").focus()
-    }
     if (
       (e.key === "j" || e.key === "k") &&
       !e.metaKey &&
@@ -876,7 +857,6 @@ window.mountPrReview = function ({
       })
     }
     if (d.viewChanges !== undefined) return openDiff(true)
-    if (d.workingChanges !== undefined) return openDiff(false)
     if (d.prFile) return openDiff(false, pr.threads.find((t) => t.file === d.prFile).path)
     if (d.prTab) return setTab(d.prTab)
     if (d.pullCommit !== undefined && pr.incoming) {
@@ -951,13 +931,6 @@ window.mountPrReview = function ({
       return paint()
     }
     if (d.jump) return jumpToGroup(d.jump)
-    if (d.collapse !== undefined) {
-      setTab("threads")
-      const visible = pr.threads.filter(matches)
-      const collapse = visible.some((t) => !t.collapsed)
-      visible.forEach((t) => (t.collapsed = collapse))
-      return paintThreads()
-    }
     if (d.expandReview !== undefined) {
       const expanded = stage.classList.toggle("review-expanded")
       b.setAttribute("aria-pressed", String(expanded))
@@ -967,14 +940,9 @@ window.mountPrReview = function ({
       return
     }
     if (d.openFile && !b.hidden) return feedback(`${d.tip}: ${d.openFile}`)
-    if (d.copyBranch !== undefined || d.copyThread || d.copyUrl !== undefined) {
+    if (d.copyBranch !== undefined || d.copyThread) {
       const thread = d.copyThread && pr.threads.find((t) => t.id === Number(d.copyThread))
-      const text = thread
-        ? thread.path + (thread.outdated ? "" : ":" + thread.line)
-        : d.copyUrl !== undefined
-          ? pr.url
-          : pr.branch
-      b.closest("details")?.removeAttribute("open")
+      const text = thread ? thread.path + (thread.outdated ? "" : ":" + thread.line) : pr.branch
       try {
         await navigator.clipboard.writeText(text)
         feedback(`Copied ${text}`)

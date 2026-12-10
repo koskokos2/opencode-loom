@@ -73,10 +73,14 @@ const desktopPreview = (() => {
     }
     return dialog
   }
-  function worktreeRow({ name, branch, status, last, disabled, key }) {
+  // `pr` is the state ("open", "draft" or "merged") of the pull request for the folder's branch.
+  function worktreeRow({ name, branch, pr, status, last, disabled, key }) {
+    const mark = pr
+      ? `<span class="wts-branch-pr-${pr}" role="img" aria-label="Pull request"><span class="wts-pr-mark"><svg class="ic wts-git-icon" aria-hidden="true"><use href="#i-${pr === "merged" ? "pr-merged" : "pr"}"/></svg></span></span>`
+      : ""
     return `<button type="button" role="option" class="wts-row wla-choice wts-review-choice" data-folder-choice="${escape(key)}" ${disabled ? "disabled" : ""}>
       <span class="wts-stack"><span class="wts-label">${escape(name)}${last ? '<span class="wts-review-badge">Last used</span>' : ""}</span>
-      <span class="wts-subtext wts-review-sub">${branch ? `<code>${escape(branch)}</code>` : ""}<span ${disabled ? 'data-tone="bad"' : ""}>${escape(status)}</span></span></span></button>`
+      <span class="wts-subtext wts-review-sub">${branch ? `<span class="wts-review-branch">${mark}<code>${escape(branch)}</code></span>` : ""}<span ${disabled ? 'data-tone="bad"' : ""}>${escape(status)}</span></span></span></button>`
   }
   function picker(trigger, { title, placeholder, options, initial, choose, palette = false, repo }) {
     const dialog = open(trigger, {

@@ -1,0 +1,31 @@
+{
+  "description": "A draft PR. GitHub hasn't requested code owners yet, and the only request is a team added by hand.",
+  "pr": {
+    "isDraft": true,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": []
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "name": "Team A",
+            "combinedSlug": "acme/team-a"
+          }
+        }
+      ]
+    },
+    "latestReviews": {
+      "nodes": []
+    }
+  }
+}

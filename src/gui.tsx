@@ -624,6 +624,7 @@ export default Plugin.define({
             unresolved: Schema.optional(Schema.Number),
             approvals: Schema.optional(Schema.Number),
             othersCommentedAt: Schema.optional(Schema.Number),
+            byOthers: Schema.optional(Schema.Boolean),
           }),
         ),
       }),
@@ -695,6 +696,8 @@ export default Plugin.define({
             path: Schema.optional(Schema.String),
             offset: Schema.Number,
             top: Schema.Number,
+            chunk: Schema.optional(Schema.Number),
+            within: Schema.optional(Schema.Number),
           }),
         ),
       }),
@@ -1075,7 +1078,6 @@ export default Plugin.define({
       "prs.unreadComments.one": "{{count}} unread conversation comment",
       "prs.unreadComments.other": "{{count}} unread conversation comments",
       "pr.title": "Pull request",
-      "pr.more": "More options",
       "pr.tab.threads": "Threads",
       "pr.warning": "Warning",
       "pr.tab.checks": "Checks",
@@ -1170,10 +1172,10 @@ export default Plugin.define({
       "pr.markReadyDescription": "This removes draft status on GitHub and notifies requested reviewers.",
       "pr.openOnGitHub": "Open on GitHub",
       "pr.openCommentOnGitHub": "Open comment on GitHub",
-      "pr.copyUrl": "Copy PR URL",
       "pr.copyBranch": "Copy branch name",
       "pr.copiedBranch": "Copied branch",
-      "pr.viewChanges": "View Changes",
+      "pr.copyLink": "Copy link",
+      "pr.copiedLink": "Copied link",
       "pr.retry": "Retry",
       "pr.actionFailed": "GitHub action failed",
       "pr.fixOne": "Fix",
@@ -1292,8 +1294,6 @@ export default Plugin.define({
       "pr.showMoreLines.one": "Show 1 more line",
       "pr.showMoreLines.other": "Show {{count}} more lines",
       "pr.showLess": "Show less",
-      "pr.collapseAllThreads": "Collapse all threads",
-      "pr.expandAllThreads": "Expand all threads",
       "pr.openInChanges": "Reveal {{path}} in Changes",
       "pr.addComment": "Comment",
       "pr.commentPlaceholder": "Comment on pull request…",
@@ -2829,6 +2829,17 @@ export default Plugin.define({
       patchBranchPr(target, (pr) => pr.state !== "merged", { state: "merged" })
     const setBranchPrUnresolved = (target: { repo: string; number: number }, unresolved: number) =>
       patchBranchPr(target, (pr) => pr.unresolved !== unresolved, { unresolved })
+    type PrStatus = { review: string; checks: string; mergeState: string; approvals: number }
+    const setBranchPrStatus = (target: { repo: string; number: number }, status: PrStatus) =>
+      patchBranchPr(
+        target,
+        (pr) =>
+          pr.review !== status.review ||
+          pr.checks !== status.checks ||
+          pr.mergeState !== status.mergeState ||
+          (pr.approvals ?? 0) !== status.approvals,
+        status,
+      )
     const branchPr = (directory: string) => {
       const current = branchPrs()[directory]
       return current && current.branch === branch(directory) ? current : undefined
@@ -2851,7 +2862,8 @@ export default Plugin.define({
       return loaded === undefined || pr.othersCommentedAt > loaded
     }
     // The one mark beside an open PR's icon, most urgent first: attention (changes requested, failing checks or
-    // conflicts), unresolved (open review threads or unread conversation comments), running (checks in progress),
+    // conflicts), unresolved (open review threads, or unread conversation comments on your own PR, since reading them
+    // is only tracked here and nothing you do on GitHub clears them), running (checks in progress),
     // waiting (blocked though reviews are satisfied; GitHub reports BEHIND only when an up-to-date branch is required
     // and nothing else blocks), ready (mergeable with reviews satisfied), or none worth showing. Reviews are satisfied
     // when approved, or when the repo requires none and GitHub reports no review decision.
@@ -2860,7 +2872,8 @@ export default Plugin.define({
       if (pr.state !== "open") return undefined
       if (pr.review === "CHANGES_REQUESTED" || pr.checks === "FAILURE" || pr.checks === "ERROR") return "attention"
       if (pr.mergeState === "DIRTY") return "attention"
-      if ((pr.unresolved ?? 0) > 0 || unreadOf(pr.repo, pr.number) > 0 || commentedSince(pr)) return "unresolved"
+      if ((pr.unresolved ?? 0) > 0) return "unresolved"
+      if (!pr.byOthers && (unreadOf(pr.repo, pr.number) > 0 || commentedSince(pr))) return "unresolved"
       if (pr.checks === "PENDING" || pr.checks === "EXPECTED") return "running"
       const reviewed = pr.review !== "REVIEW_REQUIRED"
       if (pr.mergeState === "BEHIND" || (pr.mergeState === "BLOCKED" && reviewed)) return "waiting"
@@ -4081,8 +4094,8 @@ export default Plugin.define({
       })
     }
 
-    // Asks where to review when there's a choice, as a step in the pop-up (opening it when needed). Every worktree is
-    // listed; folders that can't take the checkout are disabled with the reason. A lone clean folder skips the question.
+    // Asks where to review, as a step in the pop-up (opening it when needed). Every worktree is listed, plus a new
+    // worktree, even for a lone folder; folders that can't take the checkout are disabled with the reason.
     type ReviewStepState = {
       pr: ReviewPrItem
       candidates: ReviewCandidate[]
@@ -4108,8 +4121,6 @@ export default Plugin.define({
       const usable = (item: ReviewCandidate) => !item.reason
       const holder = candidates.find((item) => item.onBranch)
       const sourceItem = candidates.find((item) => item.directory === source)
-      if (candidates.length === 1 && sourceItem && usable(sourceItem) && !sourceItem.onBranch)
-        return { kind: "checkout", directory: source }
       const remembered = reviewFolderOf(source)?.directory
       const initial =
         holder?.directory ??
@@ -4181,8 +4192,8 @@ export default Plugin.define({
                     root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
                   }}
                 >
-                  <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
                   {ctx.t("review.noCheckoutToggle")}
+                  <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
                 </button>
               </Show>
               {props.end}
@@ -4218,7 +4229,26 @@ export default Plugin.define({
                       </Show>
                     </span>
                     <span class="wts-subtext wts-review-sub">
-                      <Show when={item.branch}>{(name) => <code>{name()}</code>}</Show>
+                      <Show when={item.branch}>
+                        {(name) => (
+                          <span class="wts-review-branch">
+                            <Show when={branchPr(item.directory)}>
+                              {(current) => (
+                                <ui.Tooltip value={<PrTooltip pr={current()} directory={item.directory} />}>
+                                  <span
+                                    class={`wts-branch-pr-${current().state}`}
+                                    role="img"
+                                    aria-label={prSummary(current(), item.directory)}
+                                  >
+                                    <PrMark pr={current()} />
+                                  </span>
+                                </ui.Tooltip>
+                              )}
+                            </Show>
+                            <code>{name()}</code>
+                          </span>
+                        )}
+                      </Show>
                       <span
                         data-tone={noCheckout() ? "good" : item.reason ? "bad" : item.onBranch ? "good" : undefined}
                       >
@@ -5821,6 +5851,19 @@ export default Plugin.define({
       )
     }
 
+    const PrMark = (props: { pr: BranchPullRequest }) => (
+      <span class="wts-pr-mark">
+        <ui.Icon
+          name={props.pr.state === "merged" ? ctx.icons.prMerged : ctx.icons.pr}
+          size="small"
+          class="wts-git-icon"
+        />
+        <Show when={prReadiness(props.pr)}>
+          {(readiness) => <span class="wts-pr-dot" data-readiness={readiness()} aria-hidden="true" />}
+        </Show>
+      </span>
+    )
+
     // The checked-out branch's PR: the icon keeps GitHub's state colour, and a corner dot shows how close an open PR
     // is to merging. Clicking opens the PR panel; the tooltip has the full summary.
     const BranchPrIcon = (props: { directory: string; onPick?: () => void; placement?: "top" | "bottom" }) => (
@@ -5836,16 +5879,7 @@ export default Plugin.define({
               void openFolderPr(props.directory, current())
             }}
           >
-            <span class="wts-pr-mark">
-              <ui.Icon
-                name={current().state === "merged" ? ctx.icons.prMerged : ctx.icons.pr}
-                size="small"
-                class="wts-git-icon"
-              />
-              <Show when={prReadiness(current())}>
-                {(readiness) => <span class="wts-pr-dot" data-readiness={readiness()} aria-hidden="true" />}
-              </Show>
-            </span>
+            <PrMark pr={current()} />
           </GitItem>
         )}
       </Show>
@@ -7253,6 +7287,11 @@ export default Plugin.define({
       pull: (directory) => void pull(directory),
       onMerged: markBranchPrMerged,
       onThreads: setBranchPrUnresolved,
+      onStatus: (target, status) => {
+        setBranchPrStatus(target, status)
+        setListedPrStatus(target, status)
+      },
+      onReviewed: () => void loadPrs(),
       seenReady: () => stores.prSeen.ready(),
       seenOf: (key) => {
         const item = stores.prSeen.value.list.find((entry) => entry.key === key)
@@ -7335,7 +7374,6 @@ export default Plugin.define({
       icons: {
         expand: ctx.icons.expandH,
         collapse: ctx.icons.collapseH,
-        changes: ctx.icons.changes,
         pr: ctx.icons.pr,
         prMerged: ctx.icons.prMerged,
       },
@@ -8818,6 +8856,27 @@ export default Plugin.define({
       } finally {
         setPrsLoading(false)
       }
+    }
+    // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
+    const setListedPrStatus = (
+      target: { repo: string; number: number },
+      status: { review: string; checks: string },
+    ) => {
+      const repo = target.repo.toLowerCase()
+      const stale = (pr: PullRequest) =>
+        pr.repo.toLowerCase() === repo &&
+        pr.number === target.number &&
+        (pr.review !== status.review || pr.checks !== status.checks)
+      const patch = <T extends PullRequest>(list: T[]) =>
+        list.some(stale)
+          ? list.map((pr) => (stale(pr) ? { ...pr, review: status.review, checks: status.checks } : pr))
+          : list
+      const listed = prs()
+      if (listed?.status === "ok" && [...listed.prs, ...(listed.requested ?? [])].some(stale))
+        setPrs({ ...listed, prs: patch(listed.prs), requested: listed.requested && patch(listed.requested) })
+      const linked = sprint()
+      if (linked?.status === "ok" && linked.tickets.some((ticket) => ticket.prs.some(stale)))
+        setSprint({ ...linked, tickets: linked.tickets.map((ticket) => ({ ...ticket, prs: patch(ticket.prs) })) })
     }
     const prNeedsYou = (pr: PullRequest) =>
       pr.checks === "FAILURE" || pr.checks === "ERROR" || pr.review === "CHANGES_REQUESTED"

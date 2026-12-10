@@ -173,6 +173,14 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
             last: name === lastUsed,
           })),
           {
+            name: "web-app-alpha",
+            key: "web-app-alpha",
+            branch: "feat/search-index",
+            pr: "open",
+            status: "No uncommitted changes",
+            last: lastUsed === "web-app-alpha",
+          },
+          {
             name: "New worktree",
             key: "new",
             status: `Creates ${created ? `pr-1131-${created + 1}` : "pr-1131"} next to your other worktrees`,

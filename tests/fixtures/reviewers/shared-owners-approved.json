@@ -1,0 +1,75 @@
+{
+  "description": "Team A and Team B own the changed file together. A member of Team A approved for it, so the PR is approved and Team B's code owner request, still open, is optional.",
+  "pr": {
+    "isDraft": false,
+    "reviewDecision": "APPROVED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T13:56:47Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": true,
+          "requestedReviewer": {
+            "name": "Team B",
+            "combinedSlug": "acme/team-b"
+          }
+        }
+      ]
+    },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-09T12:02:40Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T13:56:47Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

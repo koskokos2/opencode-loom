@@ -1077,18 +1077,11 @@
         gap: 3px;
         padding: 2px 6px 8px;
       }
-      .sfage span,
       .sfsub {
+        padding: 0 6px 6px;
         font-size: 11.5px;
         line-height: 1.4;
         color: var(--mut);
-      }
-      .sfage span {
-        flex: 1;
-        white-space: nowrap;
-      }
-      .sfsub {
-        padding: 0 6px 6px;
       }
       .sfsep {
         flex: none;
@@ -1931,8 +1924,12 @@
       }
       .dd button:hover,
       .cp-more-menu button:hover:not(:disabled),
-      .cp-flt-menu button:hover {
+      .cp-flt-menu button:hover:not(:disabled) {
         background: var(--hov);
+      }
+      .cp-flt-menu > button:disabled {
+        opacity: 0.4;
+        cursor: default;
       }
       .dd .n {
         font-size: 12px;
@@ -5540,7 +5537,7 @@
           if (f.unread) facts.push(["new", `${f.unread} unread conversation comment${f.unread === 1 ? "" : "s"}`])
           return facts
         }
-        // Most urgent first; blue only ever means open review threads or unread comments.
+        // Most urgent first; blue only ever means open review threads or unread comments on your own PR.
         function prReadiness(f) {
           if (f.pr !== "open") return ""
           if (f.review === "CHANGES_REQUESTED" || f.checks === "FAILURE" || f.merge === "DIRTY") return "attention"
@@ -5613,12 +5610,12 @@
           !["waiting", "running", "unread"].includes(s.status) &&
           (!days || ageDays(s) >= days)
         const IDLE_AFTER = [
-          [0, "Now"],
-          [1, "1d"],
-          [3, "3d"],
-          [7, "1w"],
-          [14, "2w"],
-          [21, "3w"],
+          [0, "Now", "Idle as soon as it's read"],
+          [1, "1d", "Idle after a day without activity"],
+          [3, "3d", "Idle after 3 days without activity"],
+          [7, "1w", "Idle after a week without activity"],
+          [14, "2w", "Idle after 2 weeks without activity"],
+          [21, "3w", "Idle after 3 weeks without activity"],
         ]
         const idleFolder = (f, flt) =>
           !(f.sessions || []).some((s) => !flt.hideIdle || !idleSession(s, flt.idleAfter)) &&
@@ -5635,7 +5632,7 @@
     <div class="cp-flt-head"><span>Filter</span>${active ? '<button type="button" data-sf-reset>Reset</button>' : ""}</div>
     ${row("data-sf-idle", "on", !!flt.hideIdle, "Hide idle sessions")}
     <div class="sfsub">Not open, pinned, waiting, running or unread</div>
-    <div class="sfage" role="radiogroup" aria-label="Idle after"><span>Idle after</span>${IDLE_AFTER.map(([d, l]) => `<button type="button" role="radio" aria-checked="${flt.idleAfter === d}" data-sf-age="${d}">${l}</button>`).join("")}</div>
+    <div class="sfage" role="radiogroup" aria-label="Idle after">${IDLE_AFTER.map(([d, l, tip]) => `<button type="button" role="radio" aria-checked="${flt.idleAfter === d}" data-sf-age="${d}" data-tip="${tip}">${l}</button>`).join("")}</div>
     <div class="sfsep"></div>
     ${row("data-sf-idle-folders", "on", !!flt.hideIdleFolders, "Hide idle folders")}
     <div class="sfsub">${idleFoldersHint(flt)}</div>
@@ -7577,12 +7574,14 @@
             const xBtn = (key, tip) =>
               `<button type="button" class="ibtn x" style="width:22px;height:22px" data-discard="${key}" data-tip="${tip}">${ic("undo")}</button>`
             const canX = (list) => canDiscard() && list.some((f) => f.stage !== "on")
+            const fltRow = (key, label, count) =>
+              `<button type="button" data-flt="${key}"${count ? "" : " disabled"}><span class="chk ${S.filters[key] ? "on" : ""}"></span><span>${label}</span>${count ? `<span class="fc">${count}</span>` : ""}</button>`
             const fltMenu = S.fltOpen
               ? `<div class="cp-flt-menu" role="menu">
       <div class="cp-flt-head"><span>Show</span>${hasFilter() ? `<button type="button" data-flt-reset>Reset</button>` : ""}</div>
-      <button type="button" data-flt="deleted"><span class="chk ${S.filters.deleted ? "on" : ""}"></span><span>Deleted files</span><span class="fc">${delCount}</span></button>
-      <button type="button" data-flt="tests"><span class="chk ${S.filters.tests ? "on" : ""}"></span><span>Test files</span><span class="fc">${testCount}</span></button>
-      <button type="button" data-flt="generated"><span class="chk ${S.filters.generated ? "on" : ""}"></span><span>Lock &amp; generated</span><span class="fc">${genCount}</span></button>
+      ${fltRow("deleted", "Deleted files", delCount)}
+      ${fltRow("tests", "Test files", testCount)}
+      ${fltRow("generated", "Lock &amp; generated", genCount)}
     </div>`
               : ""
             let h = `<div class="cp-search-row"><label class="asearch">${ic("search")}<input type="search" data-file-search aria-label="Search files" placeholder="Search files" value="${esc(S.fileQuery)}"></label><div class="cp-flt-wrap ${hasFilter() ? "on" : ""}"><button type="button" class="ibtn" style="width:26px;height:26px" data-flt-btn data-tip="Filter files">${ic("filter")}</button>${fltMenu}</div></div>`
@@ -9756,7 +9755,7 @@
           [
             ["threads"],
             "Blue",
-            "Open review threads or unread conversation comments, and nothing red. Blue means only this.",
+            "Open review threads, or unread conversation comments on a PR you opened, and nothing red. Blue means only this.",
           ],
           [["running"], "Amber, pulsing", "Checks are running."],
           [
@@ -9999,11 +9998,7 @@
             }
             if (e.metaKey || e.ctrlKey || e.altKey) return
             if (e.key === "Escape" && t.closest?.(".demo-sidebar")?.querySelector(".sfmenu")) return
-            if (
-              t.closest &&
-              t.closest("#pop, input, select, textarea, dialog, [role=menu], .amenu, .review-menu[open]")
-            )
-              return
+            if (t.closest && t.closest("#pop, input, select, textarea, dialog, [role=menu], .amenu")) return
             if (
               t.closest?.('.review-dock [role="tab"], [data-present="changes"] [role="tab"]') &&
               ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)

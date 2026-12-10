@@ -6,6 +6,7 @@ import type { PolishField } from "./polish"
 import { highlightLines, languageOf } from "./highlight"
 import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
 import type { PromptKey, PromptVars } from "./prompts"
+import { reviewerMark } from "./reviewers"
 import type {
   BranchPullRequest,
   ConversationCursors,
@@ -359,6 +360,13 @@ export function createPrPanel(
     onMerged?: (target: PrTarget) => void
     /** Called after each load with the PR's unresolved review thread count, for the same reason. */
     onThreads?: (target: PrTarget, unresolved: number) => void
+    /** Called after each load with the PR's review decision, checks and merge state, for the same reason. */
+    onStatus?: (
+      target: PrTarget,
+      status: { review: string; checks: string; mergeState: string; approvals: number },
+    ) => void
+    /** Called after the user approves or requests changes, since that can take the PR off lists of pending reviews. */
+    onReviewed?: () => void
     /** Whether the "Files with comments" list shows, remembered across PRs and reloads. */
     filesRail: { shown: () => boolean; set: (shown: boolean) => void }
     /** The merge method last used in a repo, remembered across reloads. */
@@ -392,7 +400,6 @@ export function createPrPanel(
     icons: {
       expand: IconName
       collapse: IconName
-      changes: IconName
       pr: IconName
       prMerged: IconName
     }
@@ -419,7 +426,6 @@ export function createPrPanel(
     const [loading, setLoading] = createSignal(false)
     const [expanded, setExpanded] = createSignal(false)
     const [activeTab, setActiveTab] = createSignal<PrTab>("threads")
-    const [moreOpen, setMoreOpen] = createSignal(false)
     const [blockersOpen, setBlockersOpen] = createSignal(false)
     const [copiedBranch, setCopiedBranch] = createSignal(false)
     const [copiedPath, setCopiedPath] = createSignal<string>()
@@ -567,7 +573,6 @@ export function createPrPanel(
 
     const switchTab = (tab: PrTab) => {
       setActiveTab(tab)
-      setMoreOpen(false)
     }
 
     const onScroll = (event: Event) => {
@@ -587,18 +592,8 @@ export function createPrPanel(
       scrollTimer = setTimeout(() => setScrolling(false), 700)
     }
 
-    const closePopovers = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".wpr-more")) setMoreOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && moreOpen()) setMoreOpen(false)
-    }
-    document.addEventListener("pointerdown", closePopovers, true)
-    document.addEventListener("keydown", onKeyDown, true)
     onCleanup(() => {
       if (scrollTimer) clearTimeout(scrollTimer)
-      document.removeEventListener("pointerdown", closePopovers, true)
-      document.removeEventListener("keydown", onKeyDown, true)
     })
 
     const visible = () => {
@@ -716,6 +711,12 @@ export function createPrPanel(
           setLoadError(undefined)
           if (next.pr.state === "MERGED") deps.onMerged?.(currentTarget)
           deps.onThreads?.(currentTarget, next.pr.threads.filter((thread) => !thread.resolved).length)
+          deps.onStatus?.(currentTarget, {
+            review: next.pr.review,
+            checks: next.pr.checks,
+            mergeState: next.pr.mergeState,
+            approvals: next.pr.reviewers.filter((reviewer) => reviewer.state === "approved").length,
+          })
           queueMicrotask(() => updateScrollEdges())
         } else {
           setLoadError({
@@ -747,7 +748,6 @@ export function createPrPanel(
       setPrStore("data", cached ? structuredClone(cached.data) : undefined)
       setLoadError(undefined)
       setActiveTab((same && PR_TABS.find((tab) => tab === remembered.tab)) || "threads")
-      setMoreOpen(false)
       setUpdateMenuOpen(false)
       setQuietUpdateOpen(false)
       setBlockersOpen(false)
@@ -1140,13 +1140,6 @@ export function createPrPanel(
       )
     }
 
-    const copyUrl = async (url: string) => {
-      try {
-        await ctx.system.copy(url)
-        ctx.toast.show({ title: ctx.t("changes.copied") })
-      } catch {}
-    }
-
     const copyBranch = async (branchName: string) => {
       try {
         await ctx.system.copy(branchName)
@@ -1275,6 +1268,7 @@ export function createPrPanel(
         }
         ctx.toast.show({ variant: "success", title: ctx.t("pr.approvedToast", { number: currentPr.number }) })
         await load()
+        deps.onReviewed?.()
       } catch (cause) {
         ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
       } finally {
@@ -1512,6 +1506,7 @@ export function createPrPanel(
               title: ctx.t("pr.requestedChangesToast", { number: currentPr.number }),
             })
             await load()
+            deps.onReviewed?.()
           } catch (cause) {
             ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
           } finally {
@@ -1716,13 +1711,6 @@ export function createPrPanel(
         if (!section || !scrollEl) return
         scrollEl.scrollTo({ top: section.offsetTop, behavior: "smooth" })
       })
-    }
-
-    const allThreadsCollapsed = () =>
-      orderedThreads().length > 0 && orderedThreads().every((thread) => !!collapsedThreads[thread.id])
-    const toggleAllThreads = () => {
-      const collapseAll = !allThreadsCollapsed()
-      for (const thread of orderedThreads()) setCollapsedThreads(thread.id, collapseAll)
     }
 
     const failingChecks = createMemo(() => (pr()?.checkItems ?? []).filter((check) => check.status === "fail"))
@@ -1962,111 +1950,7 @@ export function createPrPanel(
                   <span class="wpr-bar-repo">{currentPr().repo}</span>
                   <span class="wpr-bar-num">#{currentPr().number}</span>
                 </span>
-                <span class="wpr-spacer" />
                 <div class="wpr-bar-actions">
-                  <div class="wpr-more">
-                    <ui.Tooltip value={ctx.t("pr.more")}>
-                      <ui.IconButton
-                        icon="outline-dots"
-                        size="small"
-                        variant="ghost-muted"
-                        pressed={moreOpen()}
-                        label={ctx.t("pr.more")}
-                        onClick={() => {
-                          setMoreOpen((open) => !open)
-                        }}
-                      />
-                    </ui.Tooltip>
-                    <Show when={moreOpen()}>
-                      <div class="wpr-menu" role="menu" aria-label={ctx.t("pr.more")}>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          class="wpr-menu-row"
-                          onClick={() => {
-                            setMoreOpen(false)
-                            ctx.system.openExternal(currentPr().url)
-                          }}
-                        >
-                          <ui.Icon name="arrow-up-right" size="small" class="wpr-menu-icon" />
-                          <span class="wpr-menu-label">{ctx.t("pr.openOnGitHub")}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          class="wpr-menu-row"
-                          onClick={() => {
-                            setMoreOpen(false)
-                            void copyUrl(currentPr().url)
-                          }}
-                        >
-                          <ui.Icon name="copy" size="small" class="wpr-menu-icon" />
-                          <span class="wpr-menu-label">{ctx.t("pr.copyUrl")}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          class="wpr-menu-row"
-                          onClick={() => {
-                            setMoreOpen(false)
-                            void copyBranch(currentPr().branch)
-                          }}
-                        >
-                          <ui.Icon name="branch" size="small" class="wpr-menu-icon" />
-                          <span class="wpr-menu-label">{ctx.t("pr.copyBranch")}</span>
-                        </button>
-                        <Show when={currentPr().draft && !closedOrMerged()}>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="wpr-menu-row"
-                            disabled={markingReady()}
-                            onClick={() => {
-                              setMoreOpen(false)
-                              void markReady(currentPr())
-                            }}
-                          >
-                            <ui.Icon name="check" size="small" class="wpr-menu-icon" />
-                            <span class="wpr-menu-label">{ctx.t("pr.markReady")}</span>
-                          </button>
-                        </Show>
-                        <Show when={visibleThreads().length > 0}>
-                          <div class="wpr-menu-sep" role="separator" />
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="wpr-menu-row"
-                            onClick={() => {
-                              setMoreOpen(false)
-                              setActiveTab("threads")
-                              toggleAllThreads()
-                            }}
-                          >
-                            <ui.Icon
-                              name={allThreadsCollapsed() ? "expand" : "collapse"}
-                              size="small"
-                              class="wpr-menu-icon"
-                            />
-                            <span class="wpr-menu-label">
-                              {ctx.t(allThreadsCollapsed() ? "pr.expandAllThreads" : "pr.collapseAllThreads")}
-                            </span>
-                          </button>
-                        </Show>
-                      </div>
-                    </Show>
-                  </div>
-                  <ui.Tooltip value={ctx.t("pr.viewChanges")}>
-                    <ui.IconButton
-                      icon={deps.icons.changes}
-                      size="small"
-                      variant="ghost-muted"
-                      label={ctx.t("pr.viewChanges")}
-                      onClick={() => {
-                        const value = pr()
-                        deps.openChanges(props.sessionID, undefined, value ? { preview: previewOf(value) } : undefined)
-                      }}
-                    />
-                  </ui.Tooltip>
                   <ui.Tooltip value={ctx.t("prs.refresh")}>
                     <ui.IconButton
                       icon="refresh"
@@ -2101,16 +1985,28 @@ export function createPrPanel(
                     <ui.Icon name={currentPr().state === "MERGED" ? deps.icons.prMerged : deps.icons.pr} size="small" />
                   </span>
                   <h2 class="wpr-title">
-                    <a
-                      href={currentPr().url}
-                      title={ctx.t("pr.openOnGitHub")}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        ctx.system.openExternal(currentPr().url)
-                      }}
-                    >
-                      {currentPr().title}
-                    </a>
+                    <ui.Tooltip value={ctx.t("pr.openOnGitHub")}>
+                      <a
+                        href={currentPr().url}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          ctx.system.openExternal(currentPr().url)
+                        }}
+                      >
+                        {currentPr().title}
+                      </a>
+                    </ui.Tooltip>
+                    <span class="wpr-copy-btn wpr-title-copy" data-copied={copiedPath() === "pr-link" ? "" : undefined}>
+                      <ui.Tooltip value={ctx.t(copiedPath() === "pr-link" ? "pr.copiedLink" : "pr.copyLink")}>
+                        <ui.IconButton
+                          icon={copiedPath() === "pr-link" ? "check" : "copy"}
+                          size="small"
+                          variant="ghost-muted"
+                          label={ctx.t("pr.copyLink")}
+                          onClick={() => void copyPathValue("pr-link", currentPr().url)}
+                        />
+                      </ui.Tooltip>
+                    </span>
                   </h2>
                 </div>
 
@@ -2362,27 +2258,30 @@ export function createPrPanel(
                       <span class="wpr-revs-inline">
                         <For each={currentPr().reviewers}>
                           {(reviewer) => {
-                            const glyph = (state: PrReviewer["state"]) =>
-                              state === "approved" ? (
-                                "✓"
-                              ) : state === "changes" ? (
-                                "×"
-                              ) : state === "dismissed" ? (
-                                "○"
-                              ) : (
-                                <svg
-                                  class="wpr-rev-icon"
-                                  viewBox="0 0 16 16"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-width="1.5"
-                                  stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                >
-                                  <circle cx="8" cy="8" r="6" />
-                                  <path d="M8 4.8V8l2.2 1.4" />
-                                </svg>
-                              )
+                            const glyph = (state: PrReviewer["state"]) => (
+                              <svg
+                                class="wpr-rev-icon"
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width={state === "approved" || state === "changes" ? 2 : 1.5}
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                {state === "approved" ? (
+                                  <path d="M3 8.5l3.2 3.2L13 4.5" />
+                                ) : state === "changes" ? (
+                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                ) : state === "dismissed" ? (
+                                  <circle cx="8" cy="8" r="5.5" />
+                                ) : (
+                                  <>
+                                    <circle cx="8" cy="8" r="6" />
+                                    <path d="M8 4.8V8l2.2 1.4" />
+                                  </>
+                                )}
+                              </svg>
+                            )
                             const withAge = (state: string, at: number | undefined) => {
                               const age = at ? relative(at, now()) : ""
                               if (!age) return state
@@ -2403,18 +2302,15 @@ export function createPrPanel(
                               if (reviewer.team && reviewer.state === "pending") return ctx.t("pr.reviewer.teamPending")
                               return withAge(ctx.t(`pr.reviewer.${reviewer.state}`), reviewer.at)
                             }
-                            const mark = (state: PrReviewer["state"]) => {
-                              const lock = reviewer.codeOwner && state === "pending"
-                              return (
-                                <span class="wpr-rev-glyph" data-state={lock ? "code-owner" : state} aria-hidden="true">
-                                  {lock ? <ui.Icon name="lock" size="small" class="wpr-rev-icon" /> : glyph(state)}
-                                </span>
-                              )
-                            }
-                            // A re-requested reviewer keeps the dismissed mark until they review again, unless the
-                            // request is a code owner's, whose lock matters more.
-                            const inlineState = () =>
-                              reviewer.dismissed && !reviewer.codeOwner ? "dismissed" : reviewer.state
+                            const mark = (kind: ReturnType<typeof reviewerMark>) => (
+                              <span class="wpr-rev-glyph" data-state={kind} aria-hidden="true">
+                                {kind === "code-owner" ? (
+                                  <ui.Icon name="lock" size="small" class="wpr-rev-icon" />
+                                ) : (
+                                  glyph(kind)
+                                )}
+                              </span>
+                            )
                             const card = (
                               <span class="wpr-rev-card">
                                 <span class="wpr-rev-card-who">
@@ -2428,7 +2324,11 @@ export function createPrPanel(
                                 </span>
                                 <Show when={reviewer.state !== "dismissed"}>
                                   <span class="wpr-rev-card-state">
-                                    {mark(reviewer.state)}
+                                    {mark(
+                                      reviewer.codeOwner && reviewer.state === "pending"
+                                        ? "code-owner"
+                                        : reviewer.state,
+                                    )}
                                     {status()}
                                   </span>
                                 </Show>
@@ -2465,7 +2365,7 @@ export function createPrPanel(
                             )
                             const content = (
                               <>
-                                {mark(inlineState())}
+                                {mark(reviewerMark(reviewer))}
                                 <span>{reviewer.login}</span>
                               </>
                             )

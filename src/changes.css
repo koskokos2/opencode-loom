@@ -233,14 +233,33 @@
   white-space: pre;
 }
 
+/* Gives way only once the start is gone, just before the toolbar folds the button to its icon. */
 .wcp-branch-end {
-  flex-shrink: 0;
+  flex-shrink: 0.001;
+  min-width: 0;
+  overflow: hidden;
   white-space: pre;
+}
+
+.wcp-branch.wcp-branch-compact {
+  flex-shrink: 0;
+  width: 26px;
 }
 
 .wcp-preview {
   align-items: center;
   gap: 2px;
+}
+
+/* The app's tooltip wrapper is the slot's flex item, so it carries the shrinking and the chip inside truncates.
+   This reaches into the app's markup; if that changes, long branch names just stop truncating. */
+.wcp-preview > [data-component="tooltip-v2-trigger"]:has(> .wcp-preview-chip) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.wcp-preview > [data-component="tooltip-v2-trigger"]:not(:has(> .wcp-preview-chip)) {
+  flex-shrink: 0;
 }
 
 .wcp-preview-chip {
@@ -892,8 +911,13 @@ button.wcp-files-button:hover,
   cursor: pointer;
 }
 
-.wcp-filter-row:hover {
+.wcp-filter-row:hover:not(:disabled) {
   background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-filter-row:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .wcp-filter-label {

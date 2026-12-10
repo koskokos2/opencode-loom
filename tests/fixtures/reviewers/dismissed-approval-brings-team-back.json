@@ -1,0 +1,66 @@
+{
+  "description": "A team member's approval for the team was dismissed and GitHub didn't request the team again. The member was requested again by hand, and the PR needs review.",
+  "pr": {
+    "isDraft": false,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": []
+    },
+    "dismissals": {
+      "nodes": [
+        {
+          "createdAt": "2026-12-09T16:07:12Z",
+          "previousReviewState": "APPROVED",
+          "review": {
+            "author": {
+              "login": "bob"
+            },
+            "onBehalfOf": {
+              "nodes": [
+                {
+                  "name": "Team A",
+                  "combinedSlug": "acme/team-a"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "bob"
+          }
+        },
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "carol"
+          }
+        }
+      ]
+    },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-09T15:57:23Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    }
+  }
+}

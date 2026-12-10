@@ -11,7 +11,8 @@
     "build": "vite build && bun run build:demo-assets",
     "build:demo-assets": "node scripts/build-demo-assets.mjs",
     "dev": "vite build --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

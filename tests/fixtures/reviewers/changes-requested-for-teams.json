@@ -1,0 +1,93 @@
+{
+  "description": "A member of two teams requested changes for both, closing their requests. Someone else approved without a team, and one code owner team is still requested.",
+  "pr": {
+    "isDraft": false,
+    "reviewDecision": "CHANGES_REQUESTED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob"
+          },
+          "state": "CHANGES_REQUESTED",
+          "submittedAt": "2026-12-03T12:34:47Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              },
+              {
+                "name": "Team B",
+                "combinedSlug": "acme/team-b"
+              }
+            ]
+          }
+        },
+        {
+          "author": {
+            "login": "carol"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-11-30T16:05:26Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": true,
+          "requestedReviewer": {
+            "name": "Team C",
+            "combinedSlug": "acme/team-c"
+          }
+        }
+      ]
+    },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "CHANGES_REQUESTED",
+          "submittedAt": "2026-12-03T12:34:47Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              },
+              {
+                "name": "Team B",
+                "combinedSlug": "acme/team-b"
+              }
+            ]
+          }
+        },
+        {
+          "author": {
+            "login": "carol",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-11-30T16:05:26Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    }
+  }
+}

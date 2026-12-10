@@ -1,0 +1,68 @@
+{
+  "description": "A person approved without it counting for any team, nothing is requested, and the PR still needs review.",
+  "pr": {
+    "isDraft": false,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-04-24T13:18:33Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": []
+    },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-04-15T11:38:10Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "bot-2",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-04-15T11:13:30Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-04-24T13:18:33Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Changes panel session switching</title>
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        height: 100%;
+        font: 13px system-ui;
+        background: #1b1b1f;
+        color: #ddd;
+      }
+      #root {
+        display: flex;
+        width: 1200px;
+        height: 800px;
+      }
+      .pane-row {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+      }
+      .chat {
+        flex: 1;
+        min-width: 0;
+        background: #222;
+      }
+      .host-pane {
+        flex: none;
+        min-width: 0;
+      }
+      .host-pane > * {
+        flex: 1;
+        min-width: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

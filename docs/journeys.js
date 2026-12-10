@@ -81,6 +81,7 @@ function mountJourneys({ renderTree, reviewPickerRow, commitBoxHTML }) {
       frame(`<div class="wla-step-head">${icon("chev-left")}<b class="wla-step-title">Where should #1131 be checked out?</b></div>${query("Search worktrees")}<div class="wts-list">
       ${worktreeRow({ key: "main", name: "web-app", branch: "main", status: "3 uncommitted changes", disabled: true })}
       ${worktreeRow({ key: "review", name: "web-app-pr", branch: "main", status: "No uncommitted changes", last: true })}
+      ${worktreeRow({ key: "alpha", name: "web-app-alpha", branch: "feat/search-index", pr: "open", status: "No uncommitted changes" })}
       ${worktreeRow({ key: "new", name: "New worktree", status: "Creates pr-1131 next to your other worktrees" })}</div>`),
     description: () => frame(reviewHead + prTabs(review, "Description") + part(review, '[data-body="description"]')),
     "pr-comment": () =>

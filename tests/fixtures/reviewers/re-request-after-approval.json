@@ -1,0 +1,115 @@
+{
+  "description": "The PR is approved. The approver re-requested their own review by hand without new commits, so their approval still counts. Another reviewer's approval was dismissed by a push.",
+  "pr": {
+    "isDraft": false,
+    "reviewDecision": "APPROVED",
+    "author": {
+      "login": "alice",
+      "__typename": "User"
+    },
+    "latestOpinionatedReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T16:13:47Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "dismissals": {
+      "nodes": [
+        {
+          "createdAt": "2026-12-09T11:23:23Z",
+          "previousReviewState": "APPROVED",
+          "review": {
+            "author": {
+              "login": "carol"
+            },
+            "onBehalfOf": {
+              "nodes": [
+                {
+                  "name": "Team A",
+                  "combinedSlug": "acme/team-a"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "createdAt": "2026-12-09T15:52:17Z",
+          "previousReviewState": "APPROVED",
+          "review": {
+            "author": {
+              "login": "bob"
+            },
+            "onBehalfOf": {
+              "nodes": [
+                {
+                  "name": "Team A",
+                  "combinedSlug": "acme/team-a"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "dave"
+          }
+        },
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "bob"
+          }
+        }
+      ]
+    },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-08T20:40:06Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "carol",
+            "__typename": "User"
+          },
+          "state": "DISMISSED",
+          "submittedAt": "2026-12-08T21:15:56Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

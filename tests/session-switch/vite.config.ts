@@ -1,0 +1,113 @@
+// Serves the session-switch suite against the fixture from make-fixture.ts.
+// Usage: SWITCH_FIXTURE=<dir> bunx vite --config tests/session-switch/vite.config.ts
+import { execFileSync } from "node:child_process"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { defineConfig, type Plugin } from "vite"
+import solid from "vite-plugin-solid"
+import { branchCommits, fileDiff, listChanges, rangeFiles } from "../../src/changes"
+
+const fixture = process.env.SWITCH_FIXTURE
+if (!fixture) throw new Error("Set SWITCH_FIXTURE to the directory make-fixture.ts built")
+const folders = { main: join(fixture, "repo"), other: join(fixture, "repo-b"), pr: join(fixture, "repo-pr") }
+const { pr, viewed: initiallyViewed } = JSON.parse(readFileSync(join(fixture, "fixture.json"), "utf8")) as {
+  pr: { head: string; base: string }
+  viewed: string[]
+}
+// GitHub's viewed marks for the pull request; answering takes about as long as GitHub does.
+const VIEWED_MS = Number(process.env.SWITCH_VIEWED_MS ?? 700)
+let viewed = new Set(initiallyViewed)
+// Both sort first in the list, ahead of anything a scenario scrolls to: one has working-copy changes, the other is
+// only in the branch's commits.
+const AGENT_EDIT_FILE = "src/area-0/module-00.ts"
+const AGENT_COMMIT_FILE = "src/area-1/module-01.ts"
+const agentUndo: (() => void)[] = []
+const gitIn = (dir: string, ...argv: string[]) => execFileSync("git", ["-C", dir, ...argv], { stdio: "pipe" })
+
+const rpc: Plugin = {
+  name: "switch-rpc",
+  configureServer(server) {
+    server.middlewares.use("/folders", (_req, res) => {
+      res.setHeader("content-type", "application/json")
+      res.end(JSON.stringify({ folders, pr, viewed: initiallyViewed }))
+    })
+    server.middlewares.use("/rpc", async (req, res) => {
+      const method = req.url?.slice(1) ?? ""
+      let body = ""
+      for await (const chunk of req) body += chunk
+      const input = body ? JSON.parse(body) : {}
+      const reply = (result: unknown) => {
+        res.setHeader("content-type", "application/json")
+        res.end(JSON.stringify(result))
+      }
+      // The agent working while you're away: editing a file early in the list, or committing one in the branch.
+      if (method === "testAgent") {
+        const file = join(folders.main, input.kind === "commit" ? AGENT_COMMIT_FILE : AGENT_EDIT_FILE)
+        const original = readFileSync(file, "utf8")
+        agentUndo.push(() => writeFileSync(file, original))
+        writeFileSync(file, Array.from({ length: 40 }, (_, l) => `// agent line ${l}`).join("\n") + "\n" + original)
+        if (input.kind === "commit") {
+          gitIn(folders.main, "commit", "-q", "-m", "agent: edit", "--", AGENT_COMMIT_FILE)
+          agentUndo.push(() => {
+            gitIn(folders.main, "reset", "-q", "--soft", "HEAD~1")
+            gitIn(folders.main, "restore", "-q", "--staged", AGENT_COMMIT_FILE)
+          })
+        }
+        return reply({ ok: true })
+      }
+      if (method === "testAgentUndo") {
+        for (const undo of agentUndo.splice(0).reverse()) undo()
+        return reply({ ok: true })
+      }
+      if (method === "testResetViewed") {
+        viewed = new Set(initiallyViewed)
+        return reply({ ok: true })
+      }
+      if (method === "githubViewedFiles") {
+        // GitHub lists every file of the pull request, viewed or not.
+        const [listed] = await Promise.all([
+          rangeFiles(folders.pr, pr.base, pr.head),
+          new Promise((resolve) => setTimeout(resolve, VIEWED_MS)),
+        ])
+        return reply({
+          ok: true,
+          files: Object.fromEntries(
+            listed.files.map((file) => [file.path, viewed.has(file.path) ? "VIEWED" : "UNVIEWED"]),
+          ),
+        })
+      }
+      if (method === "githubSetViewed") {
+        if (input.viewed) viewed.add(input.path)
+        else viewed.delete(input.path)
+        return reply({ ok: true, output: "" })
+      }
+      try {
+        if (!Object.values(folders).includes(input.directory)) throw new Error(`Unknown folder ${input.directory}`)
+        const dir = input.directory as string
+        const result =
+          method === "gitChanges"
+            ? await listChanges(dir, undefined, input.since)
+            : method === "gitFileDiff"
+              ? await fileDiff(input)
+              : method === "gitCommits"
+                ? await branchCommits(dir, undefined, input.base, input.baseSha, input.head)
+                : method === "gitRangeFiles"
+                  ? await rangeFiles(dir, input.from, input.to)
+                  : method === "gitPrViewed"
+                    ? { files: {} }
+                    : { ok: true, output: "" }
+        res.setHeader("content-type", "application/json")
+        res.end(JSON.stringify(result))
+      } catch (cause) {
+        res.statusCode = 500
+        res.end(JSON.stringify({ error: String(cause) }))
+      }
+    })
+  },
+}
+
+export default defineConfig({
+  root: new URL(".", import.meta.url).pathname,
+  plugins: [solid(), rpc],
+  server: { port: Number(process.env.SWITCH_PORT ?? 5198), strictPort: true, fs: { allow: ["../.."] } },
+})

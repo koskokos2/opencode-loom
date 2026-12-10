@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom — PR header toolbar placement</title>
+    <style>
+      :root {
+        --page: #0e0e11;
+        --bg: #1b1b18;
+        --chrome: #151513;
+        --fg: #ececea;
+        --mut: rgba(236, 236, 234, 0.6);
+        --bd: rgba(255, 255, 255, 0.1);
+        --bds: rgba(255, 255, 255, 0.16);
+        --hover: rgba(255, 255, 255, 0.06);
+        --add: #a6d55b;
+        --del: #ef6f8e;
+        --warn: #e3a33b;
+        --blue: #5b8def;
+        --mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      }
+      body.light {
+        --page: #e9e9ec;
+        --bg: #ffffff;
+        --chrome: #f4f4f6;
+        --fg: #1f1f24;
+        --mut: rgba(31, 31, 36, 0.62);
+        --bd: rgba(0, 0, 0, 0.1);
+        --bds: rgba(0, 0, 0, 0.18);
+        --hover: rgba(0, 0, 0, 0.05);
+        --add: #1a7f37;
+        --del: #cf222e;
+        --warn: #9a6700;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 24px 80px;
+        background: var(--page);
+        color: var(--fg);
+        font: 13px var(--sans);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      .lede {
+        max-width: 900px;
+        margin: 0 0 16px;
+        color: var(--mut);
+        line-height: 1.5;
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        padding: 10px 12px;
+        margin-bottom: 20px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--page) 88%, transparent);
+        backdrop-filter: blur(8px);
+      }
+      .controls label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mut);
+        white-space: nowrap;
+      }
+      .controls select,
+      .controls input[type="number"] {
+        padding: 3px 6px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+      }
+      .controls input[type="number"] {
+        width: 64px;
+        font-family: var(--mono);
+      }
+
+      .option {
+        margin-bottom: 34px;
+      }
+      .option-head {
+        max-width: 900px;
+        margin-bottom: 10px;
+      }
+      .option-head b {
+        font-size: 13.5px;
+      }
+      .option-head p {
+        margin: 3px 0 0;
+        color: var(--mut);
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+      .option-head .tradeoff {
+        font-style: italic;
+      }
+      .tag {
+        display: inline-block;
+        padding: 0 6px;
+        margin-right: 6px;
+        border-radius: 4px;
+        background: var(--hover);
+        color: var(--mut);
+        font: 10.5px var(--mono);
+      }
+      .widths {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+      }
+      .widths.side {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .cap {
+        margin-bottom: 5px;
+        color: var(--mut);
+        font: 10.5px var(--mono);
+      }
+
+      /* ---------- panel replica ---------- */
+      .panel {
+        position: relative;
+        flex-shrink: 0;
+        container-type: inline-size;
+        overflow: hidden;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--bg);
+      }
+      .tabbar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 40px;
+        padding: 0 10px;
+        border-bottom: 1px solid var(--bd);
+        background: var(--chrome);
+      }
+      .tabbar .ptab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 26px;
+        padding: 0 8px 0 10px;
+        border-radius: 6px;
+        background: var(--hover);
+        font: 600 12px var(--mono);
+      }
+      .tabbar .ptab span {
+        opacity: 0.6;
+        font-weight: 400;
+      }
+      .tabbar .plus {
+        padding: 0 8px;
+        color: var(--mut);
+        font-size: 16px;
+      }
+      .tabbar .sp {
+        flex: 1;
+      }
+      .tabbar .vsep {
+        width: 1px;
+        height: 16px;
+        margin: 0 4px;
+        background: var(--bd);
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 10px 0 16px;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      .bar b {
+        color: var(--fg);
+        font: 500 11.5px var(--mono);
+      }
+      .bar .sp {
+        flex: 1;
+      }
+      .tools {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        transition: opacity 0.15s;
+      }
+      .ib {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--mut);
+        cursor: pointer;
+      }
+      .ib:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .ib svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .wpr-head {
+        padding: 2px 16px 10px;
+      }
+      .wpr-title-row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .wpr-state-icon {
+        flex-shrink: 0;
+        margin-top: 2px;
+        color: var(--add);
+      }
+      .wpr-title {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        letter-spacing: -0.01em;
+      }
+      .wpr-meta-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-left: 24px;
+      }
+      .wpr-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        color: var(--mut);
+        font-size: 11.5px;
+      }
+      .wpr-branch-inline {
+        min-width: 0;
+        overflow: hidden;
+        font: 11px var(--mono);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .wpr-added {
+        color: var(--add);
+      }
+      .wpr-deleted {
+        color: var(--del);
+      }
+      .wpr-meta-stats {
+        flex-shrink: 0;
+        font: 11px var(--mono);
+      }
+      .wpr-behind-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .wpr-behind-button svg {
+        width: 12px;
+        height: 12px;
+      }
+      .who-row {
+        flex-wrap: wrap;
+        gap: 7px 8px;
+      }
+      .who-row::after {
+        content: "";
+        order: 1;
+        flex: 1 0 0;
+        max-width: 40px;
+        margin-left: -8px;
+      }
+      .wpr-meta-author {
+        color: var(--fg);
+        font-weight: 500;
+      }
+      .wpr-meta-sep {
+        margin: 0 -3px;
+        opacity: 0.35;
+      }
+      .wpr-inline-status {
+        white-space: nowrap;
+      }
+      .wpr-merge {
+        height: 20px;
+        padding: 0 9px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--hover);
+        color: inherit;
+        font: inherit;
+        font-size: 11.5px;
+        opacity: 0.6;
+      }
+      .wpr-revs-inline {
+        display: inline-flex;
+        flex-wrap: wrap;
+        order: 2;
+        align-items: center;
+        gap: 4px 8px;
+      }
+      .wpr-rev-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .tabs {
+        overflow: hidden;
+        border-bottom: 1px solid var(--bd);
+        color: var(--mut);
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .tabs-inner {
+        display: flex;
+        gap: 14px;
+        padding: 0 16px;
+      }
+      .tabs span {
+        padding: 8px 0;
+      }
+      .tabs .on {
+        color: var(--fg);
+        box-shadow: inset 0 -2px var(--blue);
+      }
+      .tabs i {
+        font-style: normal;
+        opacity: 0.6;
+      }
+      .body {
+        padding: 12px 16px 16px;
+        color: var(--mut);
+      }
+      .body .resolved {
+        padding-bottom: 10px;
+        margin: 0 -16px 12px;
+        padding-left: 16px;
+        border-bottom: 1px solid var(--bd);
+        color: var(--fg);
+      }
+
+      /* ---------- Fade: toolbar recedes until the header is hovered or focused ---------- */
+      .fade .tools {
+        opacity: 0.35;
+      }
+      .fade .wpr-top:hover .tools,
+      .fade .wpr-top:focus-within .tools {
+        opacity: 1;
+      }
+
+      /* ---------- B: header content capped; toolbar ends the capped block ---------- */
+      .v-cap .wpr-top,
+      .v-cap .tabs-inner,
+      .v-cap .body-inner {
+        max-width: var(--cap);
+      }
+      .v-cap.center .wpr-top,
+      .v-cap.center .tabs-inner,
+      .v-cap.center .body-inner {
+        margin-inline: auto;
+      }
+
+      /* ---------- E: toolbar floats beside the title, sticky to the title's right ---------- */
+      .v-title .wpr-title-row {
+        align-items: flex-start;
+      }
+      .v-title .wpr-title-row .tools {
+        margin-left: auto;
+        margin-top: -3px;
+        flex-shrink: 0;
+      }
+
+      /* ---------- F: toolbar only on header hover, absolutely placed ---------- */
+      .v-hover .wpr-top {
+        position: relative;
+      }
+      .v-hover .bar .tools {
+        position: absolute;
+        top: 5px;
+        right: 10px;
+        padding: 2px;
+        border: 1px solid var(--bd);
+        border-radius: 7px;
+        background: var(--bg);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        opacity: 0;
+      }
+      .v-hover .wpr-top:hover .tools,
+      .v-hover .wpr-top:focus-within .tools {
+        opacity: 1;
+      }
+
+      .notes {
+        max-width: 900px;
+        margin-top: 10px;
+        color: var(--mut);
+        line-height: 1.55;
+      }
+      .notes h2 {
+        color: var(--fg);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>PR header: toolbar placement</h1>
+    <p class="lede">
+      On wide panels the header toolbar (More, View changes, Refresh, Expand) sits far from the content, leaving an
+      empty band across the top. Each row shows one option at the widths set below. Hover a header to see options that
+      react to hover. The <b>Fade</b> switch applies the faded toolbar on top of any option, so you can combine them.
+    </p>
+
+    <div class="controls">
+      <label
+        >Widths <input id="w1" type="number" value="480" /><input id="w2" type="number" value="900" /><input
+          id="w3"
+          type="number"
+          value="1480"
+      /></label>
+      <label>Cap (B) <input id="cap" type="number" value="880" /></label>
+      <label
+        >B align
+        <select id="align">
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+        </select></label
+      >
+      <label
+        >Layout
+        <select id="layout">
+          <option value="stack">Stacked</option>
+          <option value="side">Side by side</option>
+        </select></label
+      >
+      <label><input id="fade" type="checkbox" /> Fade on every option</label>
+      <label><input id="tabbar" type="checkbox" checked /> Show tab bar</label>
+      <label><input id="light" type="checkbox" /> Light</label>
+    </div>
+
+    <div id="options"></div>
+
+    <div class="notes">
+      <h2>What is in the toolbar</h2>
+      <p>
+        ⋯ More (Open on GitHub, Copy link, Copy branch, Mark ready, Collapse threads) · ✱ View changes · ⟳ Refresh · ‹|›
+        Expand panel. Expand changes the panel itself rather than the PR, which is why option C puts it next to the
+        panel toggle.
+      </p>
+    </div>
+
+    <script>
+      const I = (d) =>
+        `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d.startsWith("<") ? d : `<path d="${d}"/>`}</svg>`
+      const ICON = {
+        pr: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="12.5" r="1.8"/><path d="M4 5.3v5.4M12 10.7V6.5a2 2 0 0 0-2-2H7.5m0 0L9.5 2.5m-2 2 2 2"/></svg>',
+        more: I('<circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/>'),
+        changes: I("M8 2.5v11M3.2 5.2l9.6 5.6M3.2 10.8l9.6-5.6"),
+        refresh: I("M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"),
+        expand: I("M6 4 2.5 8 6 12M10 4l3.5 4L10 12M8 3v10"),
+        panel: I('<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M9.5 3v10" />'),
+        close: I("M4.5 4.5l7 7M11.5 4.5l-7 7"),
+      }
+      const btn = (k, label) => `<button class="ib" title="${label}" aria-label="${label}">${ICON[k]}</button>`
+      const TOOLS = {
+        all: [
+          ["more", "More"],
+          ["changes", "View changes"],
+          ["refresh", "Refresh"],
+          ["expand", "Expand"],
+        ],
+        min: [
+          ["refresh", "Refresh"],
+          ["more", "More (View changes, Expand, …)"],
+        ],
+      }
+      const tools = (set = "all") => `<span class="tools">${TOOLS[set].map(([k, l]) => btn(k, l)).join("")}</span>`
+
+      const REVS = ["○ azhushi", "◷ jchen-dev", "◷ rpatel", "⌂ Asset Management", "⌂ Tech Leads"]
+      const repo = `<span>acme/payments-api</span><b>#4512</b>`
+
+      const head = ({ bar, titleExtra = "" }) => `
+        <div class="wpr-top">
+          ${bar}
+          <header class="wpr-head">
+            <div class="wpr-title-row"><span class="wpr-state-icon">${ICON.pr}</span>
+              <h2 class="wpr-title">feat(payments): add idempotent retry for card authorization timeouts</h2>${titleExtra}</div>
+            <div class="wpr-meta-stack">
+              <div class="wpr-meta-row">
+                <span class="wpr-branch-inline">dkowalski/pay-482 → main</span>
+                <span class="wpr-meta-stats"><span class="wpr-added">+2491</span> <span class="wpr-deleted">−53</span></span>
+                <span class="wpr-behind-button">${ICON.refresh}Update</span>
+              </div>
+              <div class="wpr-meta-row who-row">
+                <span class="wpr-meta-author">@dkowalski</span><span class="wpr-meta-sep">·</span><span>1m</span><span class="wpr-meta-sep">·</span>
+                <span class="wpr-inline-status">Review required</span><button class="wpr-merge" disabled>Merge</button>
+                <span class="wpr-revs-inline">${REVS.map((r) => `<span class="wpr-rev-inline">${r}</span>`).join("")}</span>
+              </div>
+            </div>
+          </header>
+        </div>`
+
+      const tabsRow = `<div class="tabs"><div class="tabs-inner"><span class="on">Threads <i>0</i></span><span>Conversation <i>8</i></span><span>Checks <i>20/44</i></span><span>Description</span></div></div>`
+      const bodyRow = `<div class="body"><div class="body-inner"><div class="resolved">✓ Show resolved (9)</div>No unresolved review threads.</div></div>`
+      const tabbar = (extra = "") =>
+        `<div class="tabbar"><span class="ptab">#4512 <span>✕</span></span><span class="plus">+</span><span class="sp"></span>${extra}${btn("panel", "Toggle panel")}</div>`
+
+      const OPTIONS = [
+        {
+          tag: "now",
+          name: "Current",
+          desc: "Toolbar at the far right of the repo line, full strength.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}<span class="sp"></span>${tools()}</div>` }) }),
+        },
+        {
+          tag: "A",
+          cls: "fade",
+          name: "Fade until hover",
+          desc: "Same place, but the icons sit at 35% until the header is hovered or focused. Stays discoverable and keeps the right-edge convention; on wide panels it stops reading as a separate element.",
+          tradeoff: "Smallest change. The gap is still there, just quieter.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}<span class="sp"></span>${tools()}</div>` }) }),
+        },
+        {
+          tag: "B",
+          cls: "v-cap",
+          name: "Cap the content width",
+          desc: "Header, tabs, and body share one maximum width (set by Cap). The toolbar ends that block, so everything lines up as one column. Try B align: Center for a document-style layout.",
+          tradeoff: "Leaves a dead strip on ultrawide panels; every tab's content needs the same cap.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}<span class="sp"></span>${tools()}</div>` }) }),
+        },
+        {
+          tag: "C",
+          name: "Move it to the tab bar",
+          desc: "The toolbar joins the panel toggle in the tab bar, so all controls live in one strip and the repo line holds only the repo and number.",
+          tradeoff: "Tab bar is shared chrome; PR actions there may feel global when several tabs are open.",
+          tabbarExtra: `${tools()}<span class="vsep"></span>`,
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}</div>` }) }),
+        },
+        {
+          tag: "D",
+          name: "Right after the PR number",
+          desc: "Toolbar follows #4512 on the repo line, always beside the content.",
+          tradeoff: "Moves with the repo name's length; looks busy next to the number.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}${tools()}</div>` }) }),
+        },
+        {
+          tag: "E",
+          name: "Trailing the title",
+          desc: "The toolbar follows the title text, so it always sits right next to the content at any width. When the title wraps, the icons stay at the right of its first line.",
+          tradeoff: "Moves with the title's length; competes a little with the title for attention.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}</div>`, titleExtra: tools() }) }),
+        },
+        {
+          tag: "E2",
+          cls: "v-title",
+          name: "Right end of the title row",
+          desc: "Repo line drops the toolbar; it sits at the right end of the title row, the visual anchor of the header, so it reads as the title's actions (like GitHub's Edit / Code buttons).",
+          tradeoff: "Still at the right edge on wide panels, but anchored to the most prominent line.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}</div>`, titleExtra: tools() }) }),
+        },
+        {
+          tag: "F",
+          cls: "v-hover",
+          name: "Hover-only floating toolbar",
+          desc: "Hidden until the header is hovered or focused, then appears as a small floating pill in the corner. No permanent chrome at all.",
+          tradeoff: "Invisible until you hover; harder to discover and no busy indicator for Refresh while hidden.",
+          render: () => ({ head: head({ bar: `<div class="bar">${repo}<span class="sp"></span>${tools()}</div>` }) }),
+        },
+        {
+          tag: "G",
+          name: "Collapse into More",
+          desc: "Only Refresh and More stay; View changes and Expand move into the menu. Two quiet icons instead of four.",
+          tradeoff: "View changes and Expand cost an extra click.",
+          render: () => ({
+            head: head({ bar: `<div class="bar">${repo}<span class="sp"></span>${tools("min")}</div>` }),
+          }),
+        },
+      ]
+
+      const $ = (id) => document.getElementById(id)
+      function render() {
+        document.body.classList.toggle("light", $("light").checked)
+        const widths = ["w1", "w2", "w3"].map((id) => +$(id).value).filter((w) => w >= 240)
+        const fade = $("fade").checked
+        const showTabbar = $("tabbar").checked
+        const cap = Math.max(320, +$("cap").value || 880)
+        const align = $("align").value
+        $("options").innerHTML = OPTIONS.map((o) => {
+          const { head } = o.render()
+          const cls = [o.cls, fade ? "fade" : "", o.cls === "v-cap" ? align : ""].filter(Boolean).join(" ")
+          const tb = showTabbar || o.tabbarExtra ? tabbar(o.tabbarExtra) : ""
+          return `<section class="option">
+            <div class="option-head"><b><span class="tag">${o.tag}</span>${o.name}</b>
+              <p>${o.desc}</p>${o.tradeoff ? `<p class="tradeoff">${o.tradeoff}</p>` : ""}</div>
+            <div class="widths ${$("layout").value === "side" ? "side" : ""}">${widths
+              .map(
+                (w) => `<div><div class="cap">${w}px</div>
+                  <div class="panel ${cls}" style="width:${w}px; --cap:${cap}px">${tb}${head}${tabsRow}${bodyRow}</div></div>`,
+              )
+              .join("")}</div>
+          </section>`
+        }).join("")
+      }
+      document
+        .querySelectorAll(".controls input, .controls select")
+        .forEach((el) => el.addEventListener("input", render))
+      render()
+    </script>
+  </body>
+</html>

@@ -256,6 +256,8 @@ export type BranchPullRequest = {
   approvals?: number
   /** When someone other than you last left a conversation comment or review summary, in ms. */
   othersCommentedAt?: number
+  /** Someone other than you opened the PR. */
+  byOthers?: boolean
 }
 
 /** A pull request offered by Review PR's search, in one repo. */
@@ -385,8 +387,8 @@ export type PrReviewer = {
   /** When they approved or requested changes. */
   at?: number
   /**
-   * A code owner review is outstanding from them: GitHub requested one because CODEOWNERS owns files in the change,
-   * or, for a team, a dismissal undid its code owner approval.
+   * A code owner review may be outstanding from them: GitHub requested one because CODEOWNERS owns files in the
+   * change and the PR isn't approved yet, or, for a team, a dismissal undid its code owner approval.
    */
   codeOwner?: boolean
   /** A team GitHub isn't requesting: its code owner approval was dismissed and nobody has approved for it since. */
@@ -1477,6 +1479,7 @@ export const Loom = Rpc.define({
                 unresolved: { type: "number" },
                 approvals: { type: "number" },
                 othersCommentedAt: { type: "number" },
+                byOthers: { type: "boolean" },
               },
               required: ["repo", "branch", "base", "number", "title", "url", "state"],
               additionalProperties: false,

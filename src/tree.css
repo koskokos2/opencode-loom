@@ -1121,7 +1121,7 @@
   margin-right: 0;
 }
 
-/* Corner dot on an open PR's icon: red needs attention, blue unresolved review threads or unread comments, amber checks running
+/* Corner dot on an open PR's icon: red needs attention, blue unresolved review threads or unread comments on your own PR, amber checks running
    (pulsing) or waiting on the branch, green approved and ready to merge. */
 .wts-pr-mark {
   position: relative;
@@ -2267,6 +2267,7 @@
   flex-shrink: 0;
   align-items: center;
   gap: 1px;
+  margin-left: 6px;
 }
 
 /* Approve sits after the review status in the author row, as a small pill rather than a toolbar button. */
@@ -2745,11 +2746,6 @@
   flex: 1;
 }
 
-.wpr-more {
-  position: relative;
-  flex-shrink: 0;
-}
-
 .wpr-menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -2764,43 +2760,6 @@
   border-radius: 8px;
   background: var(--v2-background-bg-layer-01, #1f1f1f);
   box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
-}
-
-.wpr-menu-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.wpr-menu-row:hover:not(:disabled) {
-  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
-}
-
-.wpr-menu-row:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.wpr-menu-icon {
-  flex-shrink: 0;
-  opacity: 0.7;
-}
-
-.wpr-menu-label {
-  flex: 1;
-  min-width: 0;
 }
 
 .wpr-menu-sep {
@@ -2862,6 +2821,25 @@
   text-decoration: underline;
 }
 
+/* Keeps the long title wrapping as text while the app's tooltip wrapper surrounds the link. */
+.wpr-title > [data-component="tooltip-v2-trigger"] {
+  display: inline;
+}
+
+.wpr-title-copy {
+  margin: -4px 0 -4px 4px;
+  vertical-align: middle;
+  font-weight: 400;
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+
+.wpr-title:hover .wpr-title-copy,
+.wpr-title-copy:focus-within,
+.wpr-title-copy[data-copied] {
+  opacity: 1;
+}
+
 .wpr-meta-stack {
   display: flex;
   flex-direction: column;
@@ -2884,12 +2862,14 @@
   row-gap: 7px;
 }
 
-/* Pushes reviewers to the right while they share the line, and stays behind on that line when they wrap, so a
-   wrapped reviewer list starts at the left. The negative margin cancels its gap so it never wraps by itself. */
+/* Separates reviewers from the status while they share the line, and stays behind on that line when they wrap, so a
+   wrapped reviewer list starts at the left. Capped so wide panels keep reviewers near the status instead of at the
+   far edge. The negative margin cancels its gap so it never wraps by itself. */
 .wpr-meta-who-row::after {
   content: "";
   order: 1;
   flex: 1 0 0;
+  max-width: 40px;
   margin-left: -8px;
 }
 
@@ -3068,15 +3048,25 @@
 }
 
 .wpr-rev-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+  display: inline-block;
   font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Centres the icon on the lowercase letters; flex centring sits it on the taller line box, visibly high. */
+.wpr-rev-inline .wpr-rev-icon {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .wpr-rev-glyph {
-  font-weight: 600;
-  line-height: 1;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.wpr-rev-inline > .wpr-rev-glyph {
+  display: inline;
+  margin-right: 3px;
 }
 
 .wpr-rev-link {
@@ -3090,10 +3080,6 @@
 
 .wpr-rev-link:hover > :last-child {
   text-decoration: underline;
-}
-
-.wpr-rev-glyph:has(> .wpr-rev-icon) {
-  display: inline-flex;
 }
 
 .wpr-rev-glyph[data-state="code-owner"] {
@@ -4721,6 +4707,21 @@
   gap: 2px 8px;
 }
 
+.wts-review-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wts-review-branch [role="img"] {
+  display: inline-flex;
+}
+
+.wts-review-branch .wts-git-icon {
+  margin-right: 0;
+}
+
 .wts-review-sub code {
   font-family: var(--font-family-mono, ui-monospace, monospace);
   font-size: 11px;
@@ -4744,7 +4745,7 @@
   align-items: center;
   gap: 6px;
   margin-right: 4px;
-  padding: 2px 8px 2px 4px;
+  padding: 2px 4px 2px 8px;
   border: 1px solid var(--border-weak-base, rgba(127, 127, 127, 0.3));
   border-radius: 6px;
   background: transparent;

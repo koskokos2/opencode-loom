@@ -1,0 +1,851 @@
+import { createSignal, Show, splitProps, type JSX } from "solid-js"
+import { render } from "solid-js/web"
+import { createChangesPanel, type ScrollSpot } from "../../src/changes-panel"
+import "../../src/changes.css"
+
+// ---------- Stand-in host ----------
+
+const params = new URLSearchParams(location.search)
+// Added to every RPC, to widen races between a switch and the loads it starts.
+const latency = Number(params.get("latency") ?? 0)
+// Conditions a scenario can set, as the real app varies them: extra time for each file's diff, the side region's width
+// (the conversation takes the rest unless the panel is expanded), and the diff preferences.
+const [diffLatency, setDiffLatency] = createSignal(0)
+const [sideWidth, setSideWidth] = createSignal(900)
+const [wrap, setWrap] = createSignal(false)
+const [layoutPref, setLayoutPref] = createSignal<"unified" | "split">("unified")
+const [filesShown, setFilesShown] = createSignal(true)
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+type Listener = (event: { data: { directory: string } }) => void
+const listeners = new Set<Listener>()
+type Call = { method: string; directory?: string; at: number }
+const calls: Call[] = []
+let inFlight = 0
+
+const rpc = new Proxy(
+  {
+    events: {
+      on: (_name: string, listener: Listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  } as Record<string, unknown>,
+  {
+    get(target, method: string) {
+      if (method in target) return target[method]
+      return async (input: { directory?: string } | undefined) => {
+        calls.push({ method, directory: input?.directory, at: performance.now() })
+        inFlight++
+        try {
+          const extra = latency + (method === "gitFileDiff" ? diffLatency() : 0)
+          if (extra) await wait(extra)
+          const response = await fetch(`/rpc/${method}`, { method: "POST", body: JSON.stringify(input ?? {}) })
+          const result = await response.json()
+          if (!response.ok) throw new Error(result.error)
+          return result
+        } finally {
+          inFlight--
+        }
+      }
+    },
+  },
+)
+
+const Icon = (props: { name: string; class?: string }) => (
+  <svg class={props.class} width="16" height="16" data-icon={props.name} aria-hidden="true" />
+)
+const IconButton = (props: { icon: string; label?: string; onClick?: () => void; class?: string }) => (
+  <button type="button" class={props.class} aria-label={props.label} onClick={() => props.onClick?.()}>
+    <Icon name={props.icon} />
+  </button>
+)
+const Tooltip = (props: { value: JSX.Element; children: JSX.Element }) => <span>{props.children}</span>
+const Button = (props: { children?: JSX.Element; onClick?: () => void; class?: string; disabled?: boolean }) => {
+  const [local, rest] = splitProps(props, ["children"])
+  return (
+    <button type="button" class={rest.class} disabled={rest.disabled} onClick={() => rest.onClick?.()}>
+      {local.children}
+    </button>
+  )
+}
+const TextInput = (props: { value?: string; placeholder?: string; onInput?: (value: string) => void }) => (
+  <input
+    type="search"
+    value={props.value ?? ""}
+    placeholder={props.placeholder}
+    onInput={(event) => props.onInput?.(event.currentTarget.value)}
+  />
+)
+const PolishField = (props: { value?: string }) => <textarea value={props.value ?? ""} />
+
+type Session = { id: string; directory: string }
+const fixture = (await (await fetch("/folders")).json()) as {
+  folders: { main: string; other: string; pr: string }
+  pr: { head: string; base: string }
+  viewed: string[]
+}
+const folders = fixture.folders
+const sessions = {
+  A: { id: "ses_a", directory: folders.main },
+  // Same folder as A, Changes open: the render stays mounted and receives B.
+  B: { id: "ses_b", directory: folders.main },
+  // Another folder, Changes open.
+  C: { id: "ses_c", directory: folders.other },
+  // Same folder as A, Changes not open: the render unmounts while D is routed.
+  D: { id: "ses_d", directory: folders.main },
+  // A pull request's folder, with files already marked viewed on GitHub. Q shares it with Changes open, R without.
+  P: { id: "ses_p", directory: folders.pr },
+  Q: { id: "ses_q", directory: folders.pr },
+  R: { id: "ses_r", directory: folders.pr },
+} satisfies Record<string, Session>
+const pullRequest = {
+  repo: "example/service",
+  branch: "pr-branch",
+  base: "main",
+  number: 4521,
+  title: "Add the service",
+  url: "https://github.com/example/service/pull/4521",
+  state: "open" as const,
+  id: "PR_node",
+  headSha: fixture.pr.head,
+  baseSha: fixture.pr.base,
+}
+type SessionName = keyof typeof sessions
+
+// The host routes a new session object on each visit.
+const [routed, setRouted] = createSignal<Session>({ ...sessions.A })
+const [paneShown, setPaneShown] = createSignal(true)
+const [tabOpen, setTabOpen] = createSignal<Record<string, boolean>>({})
+const listed = () => !!tabOpen()[routed().id]
+const panelKey = "opencode-worktree-sidebar:changes"
+
+const ctx = {
+  id: "opencode-worktree-sidebar",
+  ui: { Icon, IconButton, Tooltip, Button, TextInput },
+  t: (key: string, vars?: Record<string, unknown>) => (vars ? `${key} ${Object.values(vars).join(" ")}` : key),
+  plural: (key: string, count: number) => `${count} ${key}`,
+  toast: { show: () => {} },
+  dialogs: { confirm: async () => true },
+  system: { copy: async () => {} },
+  desktop: { os: "macos" },
+  sessions: { current: routed },
+  screen: { current: () => undefined },
+  layout: {
+    state: (key: string, session: Session) =>
+      key !== panelKey || session.id !== routed().id || !listed() ? "closed" : paneShown() ? "visible" : "active",
+    side: { width: sideWidth, resize: (_key: string, width: number) => setSideWidth(width) },
+  },
+  appearance: { font: () => "ui-monospace, monospace" },
+}
+
+// Host-side memory the real plugin keeps in stores, here synchronous and in memory.
+const views = new Map<string, { mode: "unstaged" | "staged" | "all"; commit?: string; turn?: boolean }>()
+const spots = new Map<string, ScrollSpot>()
+const expandedBy = new Map<string, boolean>()
+const [revealTarget, setRevealTarget] = createSignal<{ sessionID: string; path: string; seq: number }>()
+const [commitsTarget, setCommitsTarget] = createSignal<{ sessionID: string; seq: number }>()
+let seq = 0
+
+const panel = createChangesPanel(ctx as never, {
+  PolishField: PolishField as never,
+  rpc: () => rpc as never,
+  switchBranch: () => {},
+  changed: () => {},
+  fixPush: () => {},
+  fixCommitHook: () => {},
+  icons: {
+    expand: "expand",
+    collapse: "collapse",
+    commit: "commit",
+    contextLess: "less",
+    contextMore: "more",
+    contextAll: "all",
+    filter: "filter",
+    split: "split",
+    pr: "pr",
+  } as never,
+  scrollSpots: { get: (key) => spots.get(key), set: (key, spot) => void spots.set(key, spot) },
+  expanded: { get: (id) => expandedBy.get(id) ?? false, set: (id, value) => void expandedBy.set(id, value) },
+  fileList: { shown: filesShown, set: setFilesShown, width: () => 0, setWidth: () => {} },
+  prefs: {
+    layout: layoutPref,
+    setLayout: setLayoutPref,
+    wrap,
+    setWrap,
+    ignoreWhitespace: () => false,
+    setIgnoreWhitespace: () => {},
+    contextLines: () => 3,
+    setContextLines: () => {},
+    imageMode: () => "side",
+    setImageMode: () => {},
+    commitOpen: () => false,
+    setCommitOpen: () => {},
+  },
+  prompt: () => "",
+  commitInstructions: () => undefined,
+  view: {
+    get: (id) => views.get(id),
+    set: (id, view) => void views.set(id, { ...view }),
+  },
+  revealTarget,
+  commitsTarget,
+  pullRequest: (directory) => (directory === folders.pr ? pullRequest : undefined),
+})
+
+// Bumped between scenarios so each starts from a fresh mount; the panel's module caches stay warm, as in the app.
+const [mountKey, setMountKey] = createSignal({})
+render(
+  () => (
+    <Show when={mountKey()} keyed>
+      {(_key) => (
+        // The app's markup, which the panel's expand relies on: expanding hides the conversation beside it.
+        <div data-pane-row class="pane-row">
+          <div data-slot="session-chat-panel" class="chat" />
+          <Show when={listed()}>
+            <div
+              id="review-panel"
+              class="host-pane"
+              style={{ display: paneShown() ? "flex" : "none", width: `${sideWidth()}px` }}
+            >
+              <panel.View sessionID={routed().id} directory={routed().directory} />
+            </div>
+          </Show>
+        </div>
+      )}
+    </Show>
+  ),
+  document.getElementById("root")!,
+)
+
+// ---------- Probes ----------
+
+const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve))
+const frames = async (count: number) => {
+  for (let i = 0; i < count; i++) await frame()
+}
+const scroller = () => document.querySelector<HTMLElement>(".wcp-diff")
+const loading = () => !!document.querySelector(".wcp-loading")
+const modeLabel = () => document.querySelector(".wcp-mode-button .wcp-mode-name")?.textContent?.trim() ?? ""
+
+/**
+ * The file at the top of the diff column and how far into it, and the diff line there (its line numbers) and how far
+ * into that line, measured from the DOM. The line names what you see even when the file's height is partly estimated.
+ */
+type Spot = { path: string; offset: number; scrollTop: number; line?: string; lineOffset?: number }
+const spot = (): Spot | undefined => {
+  const root = scroller()
+  if (!root || root.clientHeight === 0) return undefined
+  const top = root.getBoundingClientRect().top + 0.5
+  for (const section of root.querySelectorAll<HTMLElement>(".wcp-file[data-path]")) {
+    const box = section.getBoundingClientRect()
+    if (box.top > top || box.bottom <= top) continue
+    const at: Spot = {
+      path: section.dataset.path!,
+      offset: Math.round(top - box.top),
+      scrollTop: Math.round(root.scrollTop),
+    }
+    for (const line of section.querySelectorAll<HTMLElement>(".wcp-line")) {
+      const rect = line.getBoundingClientRect()
+      if (rect.top > top || rect.bottom <= top) continue
+      const numbers = [...line.querySelectorAll(".wcp-num")]
+        .map((num) => num.textContent?.match(/\d+/)?.[0] ?? "")
+        .join("/")
+      return { ...at, line: numbers, lineOffset: Math.round(top - rect.top) }
+    }
+    return at
+  }
+  return { path: "", offset: 0, scrollTop: Math.round(root.scrollTop) }
+}
+const sameSpot = (a: Spot | undefined, b: Spot | undefined, tolerance = 3) =>
+  !!a &&
+  !!b &&
+  a.path === b.path &&
+  (a.line !== undefined && b.line !== undefined
+    ? a.line === b.line && Math.abs(a.lineOffset! - b.lineOffset!) <= tolerance
+    : Math.abs(a.offset - b.offset) <= tolerance)
+
+/** Every file section on screen: whether it's collapsed and marked viewed, and where it starts in the view. */
+type Shown = { path: string; collapsed: boolean; viewed: boolean; top: number }
+const display = (): Shown[] => {
+  const root = scroller()
+  if (!root || root.clientHeight === 0) return []
+  const view = root.getBoundingClientRect()
+  return [...root.querySelectorAll<HTMLElement>(".wcp-file[data-path]")].flatMap((section) => {
+    const box = section.getBoundingClientRect()
+    if (box.bottom <= view.top || box.top >= view.bottom) return []
+    const head = section.querySelector(".wcp-file-head")
+    return [
+      {
+        path: section.dataset.path!,
+        collapsed: !!head?.querySelector('.wcp-chevron[data-icon="chevron-right"]'),
+        viewed: !!head?.classList.contains("wcp-file-viewed"),
+        top: Math.round(box.top - view.top),
+      },
+    ]
+  })
+}
+/** How `now` differs from `before`, or undefined when the same files show the same way within a few pixels. */
+const displayDiff = (before: Shown[], now: Shown[]) => {
+  const key = (item: Shown) => `${item.path}${item.collapsed ? " collapsed" : ""}${item.viewed ? " viewed" : ""}`
+  const a = before.map(key).join(", ")
+  const b = now.map(key).join(", ")
+  if (a !== b) return `showed [${b}] instead of [${a}]`
+  // A section that starts above the view only shows its lower part; where its top lies off screen isn't visible, and
+  // in a long wrapped diff it's partly estimated. The line at the top of the view is compared through `spot`.
+  const moved = now.find((item, i) => (item.top >= 0 || before[i]!.top >= 0) && Math.abs(item.top - before[i]!.top) > 3)
+  return moved ? `${moved.path} moved to ${moved.top}px from ${before[now.indexOf(moved)]!.top}px` : undefined
+}
+
+/**
+ * Waits until nothing loads and the column, its spot and the label hold still for `quietMs`. The panel works in
+ * animation frames, so the suite needs a visible tab; a background tab throttles them and times this out.
+ */
+const settle = async (quietMs = 300, maxMs = 15_000) => {
+  const started = performance.now()
+  let last = ""
+  let since = performance.now()
+  while (performance.now() - started < maxMs) {
+    await frame()
+    const now = JSON.stringify([spot(), modeLabel(), loading(), inFlight, scroller()?.scrollHeight])
+    if (now !== last || inFlight > 0 || loading()) since = performance.now()
+    last = now
+    if (performance.now() - since >= quietMs) return true
+  }
+  timeouts.push(last)
+  return false
+}
+const timeouts: string[] = []
+
+// Resolves once a frame has rendered: after its animation callbacks, resize observers and layout, which is what was
+// painted. Sampling inside the frame callback would catch layouts that the same frame corrects before painting.
+const channel = new MessageChannel()
+const painted = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => {
+      channel.port1.onmessage = () => resolve()
+      channel.port2.postMessage(0)
+    }),
+  )
+
+/** Records what's painted every frame for `ms`. */
+const watch = async (ms = 1500) => {
+  const samples: { t: number; loading: boolean; label: string; spot: ReturnType<typeof spot>; display: Shown[] }[] = []
+  const started = performance.now()
+  while (performance.now() - started < ms) {
+    await painted()
+    samples.push({
+      t: Math.round(performance.now() - started),
+      loading: loading(),
+      label: modeLabel(),
+      spot: spot(),
+      display: display(),
+    })
+  }
+  return samples
+}
+
+// ---------- Actions ----------
+
+const route = (name: SessionName) => setRouted({ ...sessions[name] })
+const workingFiles = async () => {
+  const response = await fetch("/rpc/gitChanges", { method: "POST", body: JSON.stringify({ directory: folders.main }) })
+  return ((await response.json()) as { files: { path: string }[] }).files.map((file) => file.path)
+}
+
+type View = "unstaged" | "staged" | "all" | "all-commits" | "commit-2"
+const VIEW_LABEL: Record<View, (subjects: string[]) => string> = {
+  unstaged: () => "changes.mode.unstaged",
+  staged: () => "changes.mode.staged",
+  all: () => "changes.mode.all",
+  "all-commits": () => "changes.allCommits",
+  "commit-2": (subjects) => subjects[1] ?? "?",
+}
+const until = async (check: () => boolean, ms = 5000) => {
+  const started = performance.now()
+  while (!check()) {
+    if (performance.now() - started > ms) throw new Error("Timed out waiting for the panel")
+    await frame()
+  }
+}
+let subjects: string[] = []
+const pickView = async (view: View) => {
+  document.querySelector<HTMLElement>(".wcp-mode-button")!.click()
+  await until(() => !!document.querySelector(".wcp-mode-menu"))
+  if (view === "unstaged" || view === "staged" || view === "all") {
+    const index = ["unstaged", "staged", "all"].indexOf(view)
+    document.querySelectorAll<HTMLElement>(".wcp-mode-menu > .wcp-mode-option")[index].click()
+  } else {
+    document.querySelector<HTMLElement>(".wcp-commits-item > .wcp-mode-option")!.click()
+    await until(() => document.querySelectorAll(".wcp-submenu .wcp-mode-option").length > 1)
+    const options = document.querySelectorAll<HTMLElement>(".wcp-submenu .wcp-mode-option")
+    subjects = [...options].slice(1).map((option) => option.querySelector(".wcp-subject")?.textContent ?? "")
+    options[view === "all-commits" ? 0 : 2].click()
+  }
+  await settle()
+}
+const labelOf = (view: View) => VIEW_LABEL[view](subjects)
+
+/** Scrolls the diff column the way a person does: to a point in the list, then partway into the file there. */
+const scrollDeep = async (ratio: number, into = 173) => {
+  const root = scroller()!
+  // A person's scroll starts with an input event, which the panel takes as ending any restore it's holding.
+  root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+  root.scrollTop = Math.round(root.scrollHeight * ratio)
+  await settle()
+  root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+  root.scrollTop += into
+  await settle()
+  return spot()
+}
+
+type Away = "same-folder" | "other-folder" | "unmount" | "hide" | "rapid"
+// Where each home session goes for each way of leaving it.
+const AWAY_TO: Record<"A" | "P", Record<Exclude<Away, "hide">, SessionName>> = {
+  A: { "same-folder": "B", "other-folder": "C", unmount: "D", rapid: "B" },
+  P: { "same-folder": "Q", "other-folder": "A", unmount: "R", rapid: "Q" },
+}
+/** Leaves `home` in one of the ways the host can, checking the session shown meanwhile, then returns. */
+const awayAndBack = async (away: Away, expectAway?: string, home: "A" | "P" = "A") => {
+  const issues: string[] = []
+  if (away === "hide") {
+    setPaneShown(false)
+    await frames(10)
+    setPaneShown(true)
+  } else if (away === "rapid") {
+    route(AWAY_TO[home].rapid)
+    await frame()
+    route(home)
+  } else {
+    route(AWAY_TO[home][away])
+    await settle()
+    if (expectAway !== undefined && away !== "unmount" && modeLabel() !== expectAway)
+      issues.push(`while away, the other session showed "${modeLabel()}" instead of its own "${expectAway}"`)
+    route(home)
+  }
+  return issues
+}
+
+/** Compares what the panel shows after a return with what was on screen when A was left. */
+const checkReturn = (
+  samples: Awaited<ReturnType<typeof watch>>,
+  before: { label: string; spot: ReturnType<typeof spot>; display?: Shown[] },
+  options: { allowLoading?: boolean } = {},
+) => {
+  const issues: string[] = []
+  // Every frame from the first one back, so a flash of other content counts even if it settles where it was.
+  if (before.display) {
+    const off = samples.map((sample) => ({ t: sample.t, diff: displayDiff(before.display!, sample.display) }))
+    const bad = off.filter((item) => item.diff)
+    if (bad.length)
+      issues.push(
+        `display differed in ${bad.length} of ${samples.length} frames, first at ${bad[0]!.t}ms: ${bad[0]!.diff}` +
+          (bad.at(-1) !== bad[0] ? `; last at ${bad.at(-1)!.t}ms: ${bad.at(-1)!.diff}` : ""),
+      )
+  }
+  if (!options.allowLoading && samples.some((sample) => sample.loading))
+    issues.push(`showed the loading state for ${samples.filter((sample) => sample.loading).length} frames`)
+  const labels = [...new Set(samples.map((sample) => sample.label))]
+  if (labels.length > 1 || labels[0] !== before.label)
+    issues.push(`label went through ${JSON.stringify(labels)}, expected "${before.label}"`)
+  const shown = samples.filter((sample) => sample.spot && !sample.loading)
+  const final = shown[shown.length - 1]?.spot
+  if (!sameSpot(final, before.spot))
+    issues.push(`ended at ${JSON.stringify(final)}, expected ${JSON.stringify(before.spot)}`)
+  // Any frame away from the spot after the first restored frame is a visible jump.
+  const firstGood = shown.findIndex((sample) => sameSpot(sample.spot, before.spot))
+  if (firstGood !== -1) {
+    const drift = shown.slice(firstGood).filter((sample) => !sameSpot(sample.spot, before.spot, 8))
+    if (drift.length)
+      issues.push(`jumped away after restoring in ${drift.length} frames, e.g. ${JSON.stringify(drift[0])}`)
+  } else if (shown.length) issues.push("never showed the saved spot")
+  return issues
+}
+
+// ---------- Scenarios ----------
+
+type Result = { name: string; pass: boolean; issues: string[]; ms: number }
+
+const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = "A") => {
+  views.clear()
+  spots.clear()
+  expandedBy.clear()
+  setRevealTarget(undefined)
+  setCommitsTarget(undefined)
+  setPaneShown(true)
+  setDiffLatency(0)
+  setSideWidth(900)
+  setWrap(false)
+  setLayoutPref("unified")
+  setFilesShown(true)
+  await fetch("/rpc/testAgentUndo", { method: "POST" })
+  setTabOpen(Object.fromEntries(open.map((name) => [sessions[name].id, true])))
+  setRouted({ ...sessions[home] })
+  setMountKey({})
+  await settle()
+}
+
+/** Gives B and C views of their own, so a view leaking between sessions shows. */
+const seedOthers = async () => {
+  route("B")
+  await settle()
+  await pickView("staged")
+  route("C")
+  await settle()
+  await pickView("all-commits")
+  route("A")
+  await settle()
+}
+
+const scenarios: Record<string, () => Promise<string[]>> = {}
+const VIEWS: View[] = ["all", "all-commits", "commit-2"]
+const AWAYS: Away[] = ["same-folder", "other-folder", "unmount", "hide", "rapid"]
+
+for (const view of VIEWS)
+  for (const away of AWAYS)
+    scenarios[`${view} / ${away}`] = async () => {
+      await reset()
+      await seedOthers()
+      await pickView(view)
+      const before = { label: labelOf(view), spot: await scrollDeep(0.45), display: display() }
+      if (modeLabel() !== before.label) return [`could not set up: label "${modeLabel()}"`]
+      const expectAway =
+        away === "same-folder" ? "changes.mode.staged" : away === "other-folder" ? "changes.allCommits" : undefined
+      const issues = await awayAndBack(away, expectAway)
+      return [...issues, ...checkReturn(await watch(), before)]
+    }
+
+// A pull request under review in "all commits": its viewed files come from GitHub, start collapsed, and arrive a
+// while after the diff itself.
+const prSetup = async () => {
+  await fetch("/rpc/testResetViewed", { method: "POST" })
+  await reset(["P", "Q", "A"], "P")
+  await pickView("all-commits")
+  await until(() => !!document.querySelector(".wcp-file-head.wcp-file-viewed"), 8000)
+  await settle()
+}
+const PR_SPOTS = { top: 0, middle: 0.45, deep: 0.9 } as const
+for (const [where, ratio] of Object.entries(PR_SPOTS))
+  for (const away of AWAYS)
+    scenarios[`pr ${where} / ${away}`] = async () => {
+      await prSetup()
+      if (ratio === 0) {
+        const shown = display()
+        if (!shown.slice(0, 5).every((item) => item.viewed && item.collapsed))
+          return [`could not set up: the first files aren't collapsed and viewed: ${JSON.stringify(shown.slice(0, 5))}`]
+      } else await scrollDeep(ratio)
+      const before = { label: labelOf("all-commits"), spot: spot(), display: display() }
+      const issues = await awayAndBack(away, undefined, "P")
+      return [...issues, ...checkReturn(await watch(2500), before)]
+    }
+
+scenarios["pr: your own viewed and collapse toggles survive a return"] = async () => {
+  await prSetup()
+  // Mark the first file that isn't viewed, which collapses it, then expand the first viewed file.
+  const heads = () => [...document.querySelectorAll<HTMLElement>(".wcp-diff .wcp-file-head")]
+  const unviewed = heads().find((head) => !head.classList.contains("wcp-file-viewed"))
+  if (!unviewed) return ["could not set up: every file on screen is viewed"]
+  unviewed.querySelector<HTMLElement>(".wcp-viewed .wcp-check")!.click()
+  await settle()
+  heads()[0]!.click()
+  await settle()
+  const shown = display()
+  if (shown[0]?.collapsed || !shown[0]?.viewed) return [`could not set up: ${JSON.stringify(shown[0])}`]
+  const before = { label: labelOf("all-commits"), spot: spot(), display: display() }
+  const issues: string[] = []
+  for (const away of ["same-folder", "unmount", "other-folder"] as const) {
+    issues.push(...(await awayAndBack(away, undefined, "P")))
+    issues.push(...checkReturn(await watch(2500), before).map((issue) => `${away}: ${issue}`))
+  }
+  return issues
+}
+
+/** Expands the panel with its own button, from a side region narrow enough to hide the file list until then. */
+const expand = async () => {
+  setSideWidth(600)
+  await settle()
+  const button = document.querySelector<HTMLElement>('[aria-label="changes.expand"]')
+  if (button) button.click()
+  else {
+    // A narrow toolbar folds the button into its More menu.
+    document.querySelector<HTMLElement>('[aria-label="changes.more"]')!.click()
+    await until(() => !!document.querySelector(".wcp-more-menu"))
+    const label = [...document.querySelectorAll(".wcp-more-menu .wcp-more-label")].find(
+      (item) => item.textContent === "changes.expand",
+    )
+    label!.closest<HTMLElement>("button")!.click()
+  }
+  await settle()
+  if (!expandedBy.get(routed().id)) throw new Error("The panel didn't expand")
+}
+
+/** Scrolls the whole diff column through the view, so every file's diff loads. */
+const scrollThrough = async () => {
+  const root = scroller()!
+  root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+  root.scrollTop = 0
+  await settle()
+  while (root.scrollTop + root.clientHeight < root.scrollHeight - 2) {
+    root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+    root.scrollTop += root.clientHeight * 2
+    await settle(150)
+  }
+}
+const notifyChanged = (directory: string) => {
+  for (const listener of listeners) listener({ data: { directory } })
+}
+
+// What the real app varies around a switch that the scenarios above hold fixed. `setup` runs before the view is
+// picked, `away` while another session is shown, and `back` right after returning.
+type Condition = {
+  setup?: (home: Session) => unknown
+  away?: (home: Session) => Promise<void>
+  back?: () => Promise<void>
+  watchMs?: number
+  /** The view legitimately changes for a while after returning; only where it ends up is compared. */
+  settles?: boolean
+  views?: ("all" | "all-commits" | "pr deep")[]
+}
+const CONDITIONS: Record<string, Condition> = {
+  // Expanding hides the conversation, so the panel widens on every return to an expanded session and narrows when it
+  // leaves; across 640px the file list shows and hides too.
+  expanded: { setup: () => expand() },
+  "expanded, wrapped": { setup: () => (setWrap(true), expand()) },
+  "wrapped, no file list": { setup: () => (setWrap(true), setFilesShown(false)) },
+  split: { setup: () => (setLayoutPref("split"), setSideWidth(1100)) },
+  // The side region settling at its width just after the session shows, as when the app restores its layout.
+  "pane resizes on return": {
+    settles: true,
+    setup: () => setWrap(true),
+    back: async () => {
+      setSideWidth(700)
+      for (let width = 700; width <= 900; width += 40) {
+        await frame()
+        setSideWidth(width)
+      }
+    },
+  },
+  // Other sessions load enough diffs to push this one's out of the shared cache, and diffs are slow to come back.
+  "diffs evicted, slow to reload": {
+    away: async () => {
+      route("Q")
+      await settle()
+      await pickView("all-commits")
+      await scrollThrough()
+      route("B")
+      await settle()
+      await pickView("all")
+      await scrollThrough()
+      setDiffLatency(1500)
+    },
+    watchMs: 5000,
+  },
+  // The agent edits a file near the top of the list, and the file watcher reports it.
+  "agent edits while away": {
+    views: ["all"],
+    away: async (home) => {
+      await fetch("/rpc/testAgent", { method: "POST", body: JSON.stringify({ kind: "edit" }) })
+      notifyChanged(home.directory)
+      await settle()
+    },
+  },
+  // The agent commits a change to a file early in the branch, so the commit range gets a new head.
+  "agent commits while away": {
+    views: ["all-commits"],
+    away: async (home) => {
+      await fetch("/rpc/testAgent", { method: "POST", body: JSON.stringify({ kind: "commit" }) })
+      notifyChanged(home.directory)
+      await settle()
+    },
+  },
+  // A refresh right after returning, then the panel's own poll, which runs every few seconds.
+  "refresh after return": { back: async () => notifyChanged(routed().directory), watchMs: 6500 },
+}
+for (const [condition, options] of Object.entries(CONDITIONS))
+  for (const view of options.views ?? (["all", "all-commits", "pr deep"] as const))
+    for (const away of ["same-folder", "unmount"] as const)
+      scenarios[`${condition} · ${view} / ${away}`] = async () => {
+        const home = view === "pr deep" ? "P" : "A"
+        if (home === "P") await fetch("/rpc/testResetViewed", { method: "POST" })
+        await reset(home === "P" ? ["P", "Q", "A", "B"] : ["A", "B", "C", "Q"], home)
+        await options.setup?.(sessions[home])
+        await settle()
+        const pick = view === "all" ? "all" : "all-commits"
+        await pickView(pick)
+        if (home === "P") await until(() => !!document.querySelector(".wcp-file-head.wcp-file-viewed"), 8000)
+        await scrollDeep(view === "pr deep" ? 0.9 : 0.45)
+        const before = { label: labelOf(pick), spot: spot(), display: display() }
+        if (away === "same-folder") route(AWAY_TO[home]["same-folder"])
+        else route(AWAY_TO[home].unmount)
+        await settle()
+        await options.away?.(sessions[home])
+        route(home)
+        const writes: string[] = []
+        if (params.has("trace"))
+          void until(() => !!scroller()).then(() => {
+            const root = scroller()!
+            const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!
+            const started = performance.now()
+            Object.defineProperty(root, "scrollTop", {
+              configurable: true,
+              get: () => native.get!.call(root),
+              set: (value: number) => {
+                const at = new Error()
+                  .stack!.split("\n")[2]!
+                  .trim()
+                  .replace(/.*\/src\//, "")
+                writes.push(
+                  `${Math.round(performance.now() - started)}ms ${Math.round(root.scrollTop)}→${Math.round(value)} w${sideWidth()} ${at}`,
+                )
+                native.set!.call(root, value)
+              },
+            })
+          })
+        const backing = options.back?.()
+        const samples = await watch(options.watchMs ?? 2500)
+        await backing
+        if (!options.settles) return checkReturn(samples, before)
+        await settle()
+        const end = displayDiff(before.display, display())
+        if (!end && sameSpot(spot(), before.spot)) return []
+        return [
+          ...(sameSpot(spot(), before.spot)
+            ? []
+            : [`ended at ${JSON.stringify(spot())}, expected ${JSON.stringify(before.spot)}`]),
+          ...(end ? [`ended differently: ${end}`] : []),
+          ...writes.map((write) => `write ${write}`),
+        ]
+      }
+
+scenarios["return twice keeps the latest spot"] = async () => {
+  await reset()
+  await pickView("all-commits")
+  await scrollDeep(0.3)
+  await awayAndBack("same-folder")
+  await settle()
+  const before = { label: labelOf("all-commits"), spot: await scrollDeep(0.7) }
+  await awayAndBack("same-folder")
+  return checkReturn(await watch(), before)
+}
+
+scenarios["scroll right before leaving is kept"] = async () => {
+  await reset()
+  await pickView("all-commits")
+  await scrollDeep(0.3)
+  const root = scroller()!
+  root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+  root.scrollTop += 900
+  await frame()
+  const before = { label: labelOf("all-commits"), spot: spot() }
+  route("B")
+  await settle()
+  route("A")
+  return checkReturn(await watch(), before)
+}
+
+scenarios["a handled reveal isn't replayed"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  const path = (await workingFiles()).at(-3)
+  if (!path) return ["could not set up: no changed files"]
+  setRevealTarget({ sessionID: sessions.A.id, path, seq: ++seq })
+  await settle()
+  await wait(3200)
+  const before = { label: labelOf("all"), spot: await scrollDeep(0.1) }
+  const issues: string[] = []
+  for (const away of ["same-folder", "unmount"] as const) {
+    issues.push(...(await awayAndBack(away)))
+    issues.push(...checkReturn(await watch(), before).map((issue) => `${away}: ${issue}`))
+  }
+  return issues
+}
+
+scenarios["a handled commits request isn't replayed"] = async () => {
+  await reset(["A", "B"])
+  setCommitsTarget({ sessionID: sessions.A.id, seq: ++seq })
+  await settle()
+  if (modeLabel() !== "changes.allCommits") return [`could not set up: label "${modeLabel()}"`]
+  await pickView("all")
+  const before = { label: labelOf("all"), spot: await scrollDeep(0.2) }
+  const issues: string[] = []
+  for (const away of ["same-folder", "unmount"] as const) {
+    issues.push(...(await awayAndBack(away)))
+    issues.push(...checkReturn(await watch(), before).map((issue) => `${away}: ${issue}`))
+  }
+  return issues
+}
+
+scenarios["a reveal for another session waits for it"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  const before = { label: labelOf("all"), spot: await scrollDeep(0.5) }
+  const path = (await workingFiles())[1]
+  setRevealTarget({ sessionID: sessions.B.id, path, seq: ++seq })
+  await frames(5)
+  const issues = checkReturn(await watch(500), before).map((issue) => `before switching: ${issue}`)
+  route("B")
+  await settle()
+  if (spot()?.path !== path) issues.push(`B did not reveal ${path}: at ${JSON.stringify(spot())}`)
+  return issues
+}
+
+scenarios["first visit shows the session's own saved view"] = async () => {
+  await reset()
+  views.set(sessions.B.id, { mode: "staged" })
+  views.set(sessions.C.id, { mode: "all", commit: "all" })
+  await pickView("unstaged")
+  const issues: string[] = []
+  route("B")
+  await settle()
+  if (modeLabel() !== "changes.mode.staged") issues.push(`B showed "${modeLabel()}", saved "changes.mode.staged"`)
+  route("C")
+  await settle()
+  if (modeLabel() !== "changes.allCommits") issues.push(`C showed "${modeLabel()}", saved "changes.allCommits"`)
+  if (views.get(sessions.B.id)?.mode !== "staged")
+    issues.push(`B's saved view became ${JSON.stringify(views.get(sessions.B.id))}`)
+  return issues
+}
+
+const suite = {
+  names: () => Object.keys(scenarios),
+  calls,
+  timeouts,
+  result: undefined as Result[] | undefined,
+  running: false,
+  /** Runs every scenario, or those whose names include `filter`; results land in `suite.result`. */
+  async run(filter = "") {
+    suite.running = true
+    const results: Result[] = []
+    suite.result = results
+    for (const [name, scenario] of Object.entries(scenarios)) {
+      if (!name.includes(filter)) continue
+      const started = performance.now()
+      let issues: string[]
+      try {
+        issues = await scenario()
+      } catch (cause) {
+        issues = [`threw: ${cause instanceof Error ? cause.message : String(cause)}`]
+      }
+      results.push({ name, pass: issues.length === 0, issues, ms: Math.round(performance.now() - started) })
+    }
+    suite.running = false
+    return results
+  },
+  summary() {
+    const results = suite.result ?? []
+    return {
+      running: suite.running,
+      passed: results.filter((result) => result.pass).length,
+      failed: results.filter((result) => !result.pass).map((result) => ({ name: result.name, issues: result.issues })),
+    }
+  },
+}
+Object.assign(window, {
+  suite,
+  spot,
+  route,
+  settle,
+  display,
+  debug: { reset, pickView, scrollDeep, spots, setWrap, setSideWidth, scroller, frames, expandedBy, painted },
+})

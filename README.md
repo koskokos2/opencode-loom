@@ -44,7 +44,7 @@ A collapsed folder shows its most urgent mark. The strip under the search lists 
 The PR icon before the branch is grey for a draft, green when open and purple once merged. On an open PR, a dot shows what it needs:
 
 - **Red:** changes requested, failing checks or conflicts
-- **Blue:** open review threads or unread comments
+- **Blue:** open review threads, or unread comments on a PR you opened
 - **Amber, pulsing:** checks running
 - **Amber:** merging blocked by an out-of-date branch or a rule
 - **Green:** approved, passing and ready to merge
@@ -108,7 +108,7 @@ Open **Git changes** with ✱ to review the agent's edits before you commit:
 
 <img src="docs/readme/pr-panel.png" alt="The PR panel with review threads, Fix and Ask buttons, and reviewer status">
 
-The PR panel splits the review into **Threads**, **Conversation**, **Checks** and **Description**. Blockers such as conflicts, failing checks or a branch that's behind sit under the header, each with its fix. A lock in front of a reviewer means a code owner review from them is still outstanding: GitHub requested them as a code owner, or a team's code owner approval was dismissed and nobody has approved for the team since. New comments are marked until you've read them, and the panel refreshes every 30 seconds. A PR tab that hasn't been given a PR shows the one for the folder's branch, including a PR from a fork checked out with **Review PR**. Pushing from that checkout sends your commits to the fork's PR branch when the author allows edits from maintainers. Its folder's ↑ and ↓ counts compare it with the PR's latest commit, and ↓ appears once that commit is in your clone.
+The PR panel splits the review into **Threads**, **Conversation**, **Checks** and **Description**. Blockers such as conflicts, failing checks or a branch that's behind sit under the header, each with its fix. A lock in front of a reviewer means a code owner review from them may still be needed: GitHub requested them as a code owner, or a team's code owner approval was dismissed and nobody has approved for the team since. Once the PR is approved, for example because another owner of the same files approved, the remaining code owner requests show as ordinary pending reviews. New comments are marked until you've read them, and the panel refreshes every 30 seconds. A PR tab that hasn't been given a PR shows the one for the folder's branch, including a PR from a fork checked out with **Review PR**. Pushing from that checkout sends your commits to the fork's PR branch when the author allows edits from maintainers. Its folder's ↑ and ↓ counts compare it with the PR's latest commit, and ↓ appears once that commit is in your clone.
 
 A PR you opened without checking it out still shows its own diff. Click its line counts or a thread's file name, and Changes fetches the PR from GitHub and shows its commits. The folder stays on its branch, and **Viewed** and **Comment on PR** still work. Click × next to the PR number to go back to the folder's own changes.
 

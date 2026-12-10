@@ -78,7 +78,15 @@ const cleanScope = (raw: string) => {
 
 const CONTROL_FLOW = /^(?:if|else|for|while|switch|catch|return|throw|await|yield|new|case|do)\b/
 
-const declarationOf = (line: DiffLine): string | undefined => {
+// Signatures whose parameters continue on the following lines. These also match multi-line calls, so they only count
+// when the matching `)` line opens a body.
+const OPEN_SIGNATURE_PATTERNS = [
+  /^(?:(?:public|private|protected|static|readonly|override|async|get|set)\s+)*[A-Za-z_$][\w$]*\s*(?:<.*>)?\s*\($/,
+  /^(?:export\s+)?(?:const|let|var)\s+[A-Za-z_$][\w$]*(?:\s*:[^=]+)?\s*=\s*(?:async\s+)?\($/,
+]
+const SIGNATURE_CLOSE = /^\)[^;]*(?:\{|=>|:)$/
+
+const declarationOf = (line: DiffLine, patterns: readonly RegExp[] = SCOPE_PATTERNS): string | undefined => {
   if (line.kind === "del") return undefined
   const trimmed = line.text.trim()
   if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) return undefined
@@ -86,7 +94,21 @@ const declarationOf = (line: DiffLine): string | undefined => {
   // Only match top-level or shallowly indented declarations so nested callbacks don't steal the scope label.
   const indent = line.text.length - line.text.trimStart().length
   if (indent > 4) return undefined
-  return SCOPE_PATTERNS.some((pattern) => pattern.test(trimmed)) ? cleanScope(trimmed) : undefined
+  return patterns.some((pattern) => pattern.test(trimmed)) ? cleanScope(trimmed) : undefined
+}
+
+/** The index of the `)` line that ends a parameter list opened on line `from`, if that line opens a body. */
+const signatureCloseOf = (lines: readonly DiffLine[], from: number, indent: number): number | undefined => {
+  for (let j = from + 1; j < lines.length && j <= from + 40; j++) {
+    const line = lines[j]
+    if (line.kind === "del") continue
+    const trimmed = line.text.trim()
+    if (!trimmed) continue
+    const lineIndent = line.text.length - line.text.trimStart().length
+    if (lineIndent < indent) return undefined
+    if (lineIndent === indent) return trimmed.startsWith(")") && SIGNATURE_CLOSE.test(trimmed) ? j : undefined
+  }
+  return undefined
 }
 
 /** A declaration and the line index it sits on; `index` is -1 when it comes from a hunk header outside the patch. */
@@ -99,17 +121,30 @@ export type ScopeRef = { text: string; index: number }
 export function scopesOf(lines: readonly DiffLine[]): (readonly ScopeRef[])[] {
   const out = new Array<readonly ScopeRef[]>(lines.length)
   let stack: readonly (ScopeRef & { indent: number })[] = []
+  // The `)` line ending a multi-line parameter list, which continues the declaration rather than closing it.
+  let signatureClose = -1
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (line.headerScope) stack = [{ text: cleanScope(line.headerScope), index: -1, indent: 0 }]
     if (line.kind !== "del") {
       const indent = line.text.length - line.text.trimStart().length
+      if (i === signatureClose) {
+        out[i] = stack
+        continue
+      }
       if (/^[}\])]/.test(line.text.trimStart()) && stack.some((scope) => scope.indent >= indent)) {
         out[i] = stack
         stack = stack.filter((scope) => scope.indent < indent)
         continue
       }
-      const declared = declarationOf(line)
+      let declared = declarationOf(line)
+      if (line.text.trimEnd().endsWith("(")) {
+        const close = signatureCloseOf(lines, i, indent)
+        if (close !== undefined) {
+          declared ??= declarationOf(line, OPEN_SIGNATURE_PATTERNS)
+          if (declared) signatureClose = close
+        }
+      }
       if (declared) stack = [...stack.filter((scope) => scope.indent < indent), { text: declared, index: i, indent }]
     }
     out[i] = stack

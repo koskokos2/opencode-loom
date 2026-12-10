@@ -160,6 +160,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 
 const changesCache = new Map<string, Changes>()
 const commitsCache = new Map<string, BranchCommits>()
+const rangeFilesCache = new Map<string, { files: ChangedFile[]; total: number }>()
 const diffCache = new Map<string, FileDiff>()
 const sameDiff = (a: FileDiff, b: FileDiff) =>
   a.patch === b.patch &&
@@ -199,9 +200,23 @@ const formatBytes = (bytes: number) => {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
 }
 const commitDrafts = new Map<string, string>()
+// A PR's viewed marks by `repo#number@head`, and which files each session collapsed by session and folder. The
+// panel remounts when it's shown again, so both outlive it; otherwise a return would show every viewed file expanded
+// and unmarked until GitHub answers again.
+const viewedMemory = new Map<string, { files: Record<string, ViewedState>; at: number }>()
+const collapsedMemory = new Map<string, Record<string, boolean>>()
+// Viewed files start collapsed once per session and PR head, as on GitHub; after that only your own toggles count.
+const viewedSeeded = new Set<string>()
 // Where a session's diff column was scrolled, as the file at the top and how far into it, so the spot survives
-// sections being re-estimated or files above it changing. `top` is the fallback once that file is gone.
-export type ScrollSpot = { path?: string; offset: number; top: number }
+// sections being re-estimated or files above it changing. `top` is the fallback once that file is gone. In a long
+// wrapped diff, `chunk` and `within` name the lines themselves, as its chunks off screen are sized from estimates.
+export type ScrollSpot = { path?: string; offset: number; top: number; chunk?: number; within?: number }
+type ChunkPlace = { chunk: number; within: number }
+/** Translates between scroll positions and content positions in a mounted long wrapped diff. */
+type ChunkAnchor = {
+  locate: (y: number) => ChunkPlace | undefined
+  place: (at: ChunkPlace) => number | undefined
+}
 
 const putLru = <V,>(map: Map<string, V>, key: string, value: V, max: number) => {
   if (map.has(key)) map.delete(key)
@@ -834,6 +849,10 @@ export type ChangesPanelDeps = {
 export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   const ui = ctx.ui
   const panelKey = `${ctx.id}:changes`
+  // Reveal and commits requests stay set after they're handled, and the panel remounts when it's shown again for a
+  // session, so what was handled is tracked here rather than per mount; otherwise a remount would replay the last one.
+  let lastCommitsSeq = 0
+  let lastRevealSeq = 0
 
   function View(props: { sessionID: string; directory: string }): JSX.Element {
     const [expanded, setExpanded] = createSignal(false)
@@ -892,6 +911,21 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       ),
     )
     createEffect(on(commitView, (view) => view && setTurnView(false), { defer: true }))
+    // The render stays mounted across session switches, so each session's own view is loaded when it's shown.
+    createEffect(
+      on(
+        () => props.sessionID,
+        (sessionID) => {
+          const saved = deps.view?.get(sessionID)
+          batch(() => {
+            setWorkMode(saved?.mode ?? "unstaged")
+            setCommitView(saved?.commit)
+            setTurnView(!!deps.lastTurn && !saved?.commit && !!saved?.turn)
+          })
+        },
+        { defer: true },
+      ),
+    )
     const preview = createMemo(() => deps.prPreview?.get(props.sessionID), undefined, {
       equals: (a, b) =>
         a?.repo === b?.repo &&
@@ -906,11 +940,13 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const pr = preview()
       return pr ? `${pr.repo}#${pr.number}` : undefined
     }
-    // A preview only has commits to show; leaving it returns to the folder's own changes.
+    // A preview only has commits to show; leaving it returns to the folder's own changes. Another session's preview
+    // isn't left, so on a session switch this only makes sure a preview shows commits.
     createEffect(
-      on(previewKey, (key, previous) => {
-        if (key && ((previous !== undefined && key !== previous) || !untrack(commitView))) setCommitView("all")
-        else if (!key && previous) setCommitView(undefined)
+      on([previewKey, () => props.sessionID] as const, ([key, sessionID], previous) => {
+        const before = previous?.[1] === sessionID ? previous[0] : undefined
+        if (key && ((before !== undefined && key !== before) || !untrack(commitView))) setCommitView("all")
+        else if (!key && before) setCommitView(undefined)
       }),
     )
     const [previewStatus, setPreviewStatus] = createSignal<{ fetching: true } | { error: string }>()
@@ -927,7 +963,13 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // Commit views and the agent turn show changes that can't be staged, discarded or committed from here.
     const readOnly = () => turnView() || !!commitView()
     const [commits, setCommits] = createSignal<BranchCommits>()
-    const [rangeFiles, setRangeFiles] = createStore<{ key?: string; files: ChangedFile[]; total: number }>({
+    const rangeView = () => `${props.directory}\n${commitView()}`
+    const [rangeFiles, setRangeFiles] = createStore<{
+      key?: string
+      view?: string
+      files: ChangedFile[]
+      total: number
+    }>({
       files: [],
       total: 0,
     })
@@ -1306,13 +1348,22 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (commitView() && result.commits.length === 0 && !pr) setCommitView(undefined)
     }
 
-    // A commit range's files only change when the range does, so they load once per range.
+    // A range is between two commit SHAs, so its files never change and are kept across panel mounts.
     createEffect(() => {
       const target = range()
-      const rpc = deps.rpc()
-      if (!target || !rpc) return
+      if (!target) return
       const key = `${props.directory}\n${target.from}\n${target.to}`
       if (rangeFiles.key === key) return
+      const show = (range: { files: ChangedFile[]; total: number }) =>
+        batch(() => {
+          setRangeFiles("files", reconcile(storeCopy(range.files), { key: "path" }))
+          setRangeFiles({ key, view: untrack(rangeView), total: range.total })
+          bumpFiles()
+        })
+      const cached = getLru(rangeFilesCache, key)
+      if (cached) return show(cached)
+      const rpc = deps.rpc()
+      if (!rpc) return
       let cancelled = false
       onCleanup(() => (cancelled = true))
       rpc
@@ -1320,11 +1371,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         .then((result) => {
           if (cancelled) return
           const range = result as { files: ChangedFile[]; total: number }
-          batch(() => {
-            setRangeFiles("files", reconcile(range.files, { key: "path" }))
-            setRangeFiles({ key, total: range.total })
-            bumpFiles()
-          })
+          putLru(rangeFilesCache, key, range, DIR_CACHE_MAX)
+          show(range)
         })
         .catch((cause: unknown) => !cancelled && setError(cause instanceof Error ? cause.message : String(cause)))
     })
@@ -1372,8 +1420,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const target = range()
       return !!target && rangeFiles.key === `${props.directory}\n${target.from}\n${target.to}`
     }
+    // A new commit on the branch moves "all commits" to a new range; its files stay up until the new ones arrive
+    // rather than the panel blanking to "Loading". Picking another commit or folder still waits for its own.
+    const rangeShown = () => rangeLoaded() || (!!rangeFiles.key && !!commitView() && rangeFiles.view === rangeView())
 
     let directoryShown: string | undefined
+    let sessionShown: string | undefined
     createEffect(() => {
       const directory = props.directory
       const cachedChanges = getLru(changesCache, directory)
@@ -1387,9 +1439,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       }
       setCommits(getLru(commitsCache, commitsKey(directory, untrack(commitBase), untrack(preview)?.headSha)))
       // This effect also re-runs when the RPC client or commit base changes (startLoad and loadCommits read them); only
-      // a real folder change drops the commit view, so the one restored for this session survives startup.
-      if (directoryShown !== undefined && directoryShown !== directory) setCommitView(undefined)
+      // the session moving to another folder drops the commit view, so the one restored for a session survives.
+      const sessionID = untrack(() => props.sessionID)
+      if (directoryShown !== undefined && directoryShown !== directory && sessionShown === sessionID)
+        setCommitView(undefined)
       directoryShown = directory
+      sessionShown = sessionID
       setSelected(undefined)
       setCommitMsg(commitDrafts.get(directory) ?? "")
       minimapMarks.clear()
@@ -1568,26 +1623,75 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // A spot waiting to be scrolled back to once the panel is shown and its files are listed. Nothing is saved
     // meanwhile, so the empty or hidden column can't overwrite it.
     let pendingSpot: ScrollSpot | undefined
+    // A restored spot is first reached through estimated heights. It's held, rather than left to the anchoring below,
+    // while the sections around it are measured, until the person scrolls or the time runs out.
+    let heldSpot: (ScrollSpot & { path: string; until: number }) | undefined
+    const releaseSpot = () => (heldSpot = undefined)
+    const holding = () => {
+      if (heldSpot && performance.now() > heldSpot.until) releaseSpot()
+      return !!heldSpot
+    }
+    const chunkAnchors = new Map<string, ChunkAnchor>()
+    const [anchorsVersion, setAnchorsVersion] = createSignal(0)
     const saveSpot = (top: number) => {
       const { files, offsets } = untrack(sectionModel)
       if (files.length === 0) return
       const index = Math.min(files.length - 1, sectionAt(offsets, top))
-      const spot = { path: files[index].path, offset: top - offsets[index], top }
-      deps.scrollSpots.set(untrack(spotKey), spot)
+      const path = files[index].path
+      const at = chunkAnchors.get(path)?.locate(top)
+      deps.scrollSpots.set(untrack(spotKey), { path, offset: top - offsets[index], top, ...at })
     }
+    /** Where the held spot is now: by its lines once its long wrapped diff is mounted, else by its offset. */
+    const heldTarget = (held: NonNullable<typeof heldSpot>, model: { files: ChangedFile[]; offsets: Float64Array }) => {
+      if (held.chunk !== undefined) {
+        const y = chunkAnchors.get(held.path)?.place({ chunk: held.chunk, within: held.within ?? 0 })
+        if (y !== undefined) return y
+      }
+      const index = model.files.findIndex((file) => file.path === held.path)
+      if (index === -1) return undefined
+      // An estimated height can be far shorter than the file was. Staying inside it keeps the file at the top, so it
+      // mounts and is measured, and the spot is placed again with its real height.
+      const height = model.offsets[index + 1] - model.offsets[index]
+      return model.offsets[index] + Math.min(held.offset, Math.max(0, height - 1))
+    }
+    const keepHeld = () => {
+      const root = untrack(scroller)
+      const held = holding() && heldSpot
+      if (!root || !held || root.clientHeight === 0) return
+      const target = heldTarget(held, untrack(sectionModel))
+      if (target === undefined) return void releaseSpot()
+      if (Math.abs(root.scrollTop - target) >= 1) root.scrollTop = target
+    }
+    // A long wrapped diff that mounts or lays out its chunks can now place the held lines more exactly.
+    createEffect(on(anchorsVersion, keepHeld, { defer: true }))
     const restoreSpot = () => {
       const spot = pendingSpot
       const root = untrack(scroller)
       if (!spot || !root || root.clientHeight === 0) return
-      const { files, offsets } = untrack(sectionModel)
+      const { files } = untrack(sectionModel)
       if (files.length === 0) return
       pendingSpot = undefined
       const index = spot.path === undefined ? -1 : files.findIndex((file) => file.path === spot.path)
-      const top = index === -1 ? spot.top : offsets[index] + spot.offset
+      heldSpot = index === -1 ? undefined : { ...spot, path: spot.path!, until: performance.now() + REVEAL_PIN_MS }
+      const top = heldSpot ? heldTarget(heldSpot, untrack(sectionModel))! : spot.top
       if (Math.abs(root.scrollTop - top) >= 1) root.scrollTop = top
+    }
+    // Which files are collapsed belongs to the session shown; loaded before its spot, which depends on the heights.
+    let collapsedKey: string | undefined
+    const keepCollapsed = () => {
+      if (collapsedKey) putLru(collapsedMemory, collapsedKey, { ...unwrap(collapsedFiles) }, DIR_CACHE_MAX)
     }
     createEffect(
       on(spotKey, (key) => {
+        keepCollapsed()
+        collapsedKey = key
+        setCollapsedFiles(reconcile({ ...(collapsedMemory.get(key) ?? {}) }))
+      }),
+    )
+    onCleanup(keepCollapsed)
+    createEffect(
+      on(spotKey, (key) => {
+        releaseSpot()
         pendingSpot = deps.scrollSpots.get(key) ?? { offset: 0, top: 0 }
         // Sessions in one folder share the listed files, so nothing else may change to trigger the restore.
         queueMicrotask(restoreSpot)
@@ -1607,7 +1711,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         }
         restoreSpot()
         const top = root.scrollTop
-        if (!pendingSpot) saveSpot(top)
+        if (!pendingSpot && !holding()) saveSpot(top)
         setScrollViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }))
         setScrollHeight(root.scrollHeight)
       }
@@ -1618,13 +1722,20 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           sync()
         })
       }
+      // Saved at once too, so a switch away before the next frame still keeps the latest spot.
+      const onScroll = () => {
+        if (!pendingSpot && !holding() && root.clientHeight > 0) saveSpot(root.scrollTop)
+        schedule()
+      }
       sync()
-      root.addEventListener("scroll", schedule, { passive: true })
+      root.addEventListener("scroll", onScroll, { passive: true })
+      for (const type of REVEAL_STOP_EVENTS) root.addEventListener(type, releaseSpot, { passive: true })
       const observer = new ResizeObserver(schedule)
       observer.observe(root)
       onCleanup(() => {
         if (raf) cancelAnimationFrame(raf)
-        root.removeEventListener("scroll", schedule)
+        root.removeEventListener("scroll", onScroll)
+        for (const type of REVEAL_STOP_EVENTS) root.removeEventListener(type, releaseSpot)
         observer.disconnect()
       })
     })
@@ -1753,7 +1864,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         const path = element.dataset.path
         if (!path || !element.isConnected || unwrap(collapsedFiles)[path]) continue
         const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight
-        if (sectionHeights.get(path) === height) continue
+        // A section always has its header, so no height means the panel is hidden, not that the section shrank.
+        if (height === 0 || sectionHeights.get(path) === height) continue
         sectionHeights.set(path, height)
         changed = true
       }
@@ -1862,6 +1974,13 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const root = untrack(scroller)
       if (!root || !previous || previous.files.length === 0) return
       const top = root.scrollTop
+      const held = holding() && heldSpot
+      if (held) {
+        const target = heldTarget(held, model)
+        if (target === undefined) return void releaseSpot()
+        if (Math.abs(top - target) >= 1) root.scrollTop = target
+        return
+      }
       if (top <= 0) return
       let index = Math.min(previous.files.length - 1, sectionAt(previous.offsets, top))
       const bottom = top + root.clientHeight
@@ -1877,6 +1996,15 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     createEffect(() => {
       void sectionModel()
       if (pendingSpot) restoreSpot()
+    })
+    // A spot is saved as a file and an offset into it, read from the section model. Sections just scrolled into view
+    // are measured a frame after the scroll that showed them, so the spot is saved again once they are; otherwise it
+    // keeps the estimate's file until the next scroll, which may never come before you leave.
+    createEffect(() => {
+      void sectionModel()
+      const root = untrack(scroller)
+      if (!root || root.clientHeight === 0 || pendingSpot || holding()) return
+      saveSpot(root.scrollTop)
     })
     const windowFiles = createMemo(() => {
       const { start, end } = sectionWindow()
@@ -1913,6 +2041,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const rect = canvas.getBoundingClientRect()
       if (rect.height <= 0) return
       const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+      releaseSpot()
       root.scrollTop = Math.max(0, ratio * root.scrollHeight - root.clientHeight / 2)
     }
     const drawMinimap = (canvas: HTMLCanvasElement, root: HTMLElement) => {
@@ -2009,6 +2138,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     let stopPinning: (() => void) | undefined
     onCleanup(() => stopPinning?.())
     const reveal = (path: string) => {
+      releaseSpot()
       setSelected(path)
       setCollapsedFiles(path, false)
       stopPinning?.()
@@ -2079,6 +2209,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const wanted = new Map<string, boolean>()
     let viewedFor: string | undefined
     let viewedLoadedAt = 0
+    const showViewed = (files: Record<string, ViewedState>) => {
+      setViewed(files)
+      const key = untrack(viewedTarget)?.key
+      if (key && key === viewedFor) putLru(viewedMemory, key, { files, at: viewedLoadedAt }, DIR_CACHE_MAX)
+    }
     const loadViewed = async (force = false) => {
       const target = viewedTarget()
       const rpc = deps.rpc()
@@ -2088,14 +2223,16 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         .githubViewedFiles({ repo: target.repo, number: target.number })
         .catch(() => undefined)) as { ok: boolean; files: Record<string, ViewedState> } | undefined
       if (!result?.ok || viewedTarget()?.key !== target.key) return
-      const first = target.key !== viewedFor
+      const seedKey = `${untrack(spotKey)}\n${target.key}`
+      const first = !viewedSeeded.has(seedKey)
+      viewedSeeded.add(seedKey)
       viewedFor = target.key
       viewedLoadedAt = Date.now()
       // A file with toggles still on their way keeps the state you chose rather than what GitHub had a moment ago.
       const current = viewed()
       const merged = { ...result.files }
       for (const path of wanted.keys()) if (current[path]) merged[path] = current[path]
-      setViewed(merged)
+      showViewed(merged)
       // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
       if (first) {
         batch(() => {
@@ -2108,6 +2245,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       on(
         () => viewedTarget()?.key,
         (key) => {
+          const known = key ? viewedMemory.get(key) : undefined
+          if (known) {
+            setViewed(known.files)
+            viewedFor = key
+            viewedLoadedAt = known.at
+          }
           if (key) return void loadViewed()
           viewedFor = undefined
           setViewed({})
@@ -2123,7 +2266,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!target || target.reason || !rpc) return
       const before = viewed()[path]
       const next = before !== "VIEWED"
-      setViewed({ ...viewed(), [path]: next ? "VIEWED" : "UNVIEWED" })
+      showViewed({ ...viewed(), [path]: next ? "VIEWED" : "UNVIEWED" })
       setCollapsedFiles(path, next)
       const syncing = wanted.has(path)
       wanted.set(path, next)
@@ -2139,7 +2282,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         }
       } catch (cause) {
         const state = confirmed.get(path)
-        setViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
+        showViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
         setCollapsedFiles(path, state === "VIEWED")
         ctx.toast.show({
           variant: "error",
@@ -2159,7 +2302,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       return { viewed: known.filter((path) => map[path] === "VIEWED").length, total: known.length }
     })
 
-    let lastCommitsSeq = 0
     createEffect(() => {
       const req = deps.commitsTarget?.()
       if (!req || req.sessionID !== props.sessionID || req.seq === lastCommitsSeq) return
@@ -2168,7 +2310,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       void untrack(loadCommits)
     })
 
-    let lastRevealSeq = 0
     createEffect(() => {
       const req = deps.revealTarget?.()
       if (!req || req.sessionID !== props.sessionID || req.seq === lastRevealSeq || !visible()) return
@@ -2291,16 +2432,17 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const [hideViewed, setHideViewed] = createSignal(false)
 
     // How much of the toolbar folds away, chosen from measured widths rather than fixed breakpoints: 1 moves the
-    // context controls into More, 2 also the view buttons, 3 also shortens the change-view picker to its counts.
+    // context controls into More, 2 also the view buttons, 3 also shortens the change-view picker to its counts, and
+    // 4 also reduces the branch button to its icon.
     // Widths of hidden groups are remembered from when they last showed.
     const [fold, setFold] = createSignal(0)
     const BAR_GAP = 6
-    const barWidths = { mode: 0, modeCompact: 0, branch: 0, context: 0, view: 0 }
+    const barWidths = { mode: 0, modeCompact: 0, branch: 0, branchFixed: 0, branchCompact: 0, context: 0, view: 0 }
     let barEl: HTMLDivElement | undefined
     let modeEl: HTMLDivElement | undefined
     let branchEl: HTMLSpanElement | undefined
     let contextEl: HTMLSpanElement | undefined
-    // The view buttons fold together but sit apart: Split and Collapse all, then Expand after a separator.
+    // The view buttons fold together but sit apart: Split and Collapse all, then Expand and Open in after a separator.
     let viewEl: HTMLSpanElement | undefined
     let expandEl: HTMLSpanElement | undefined
     const measureBar = () => {
@@ -2313,9 +2455,22 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (contextEl?.isConnected && level < 1) barWidths.context = contextEl.offsetWidth
       if (viewEl?.isConnected && expandEl?.isConnected && level < 2)
         barWidths.view = viewEl.offsetWidth + expandEl.offsetWidth
-      const start = branchEl?.querySelector<HTMLElement>(".wcp-branch-start")
-      barWidths.branch =
-        branchEl?.isConnected && start ? branchEl.offsetWidth + start.scrollWidth - start.clientWidth : 0
+      if (!branchEl?.isConnected) {
+        barWidths.branch = 0
+        barWidths.branchFixed = 0
+        barWidths.branchCompact = 0
+      } else if (level < 4) {
+        const start = branchEl.querySelector<HTMLElement>(".wcp-branch-start")
+        barWidths.branch = branchEl.offsetWidth + (start ? start.scrollWidth - start.clientWidth : 0)
+        // A PR preview's number and exit button never shrink, so the branch floor grows by their width.
+        const chip = branchEl.querySelector<HTMLElement>(".wcp-branch")
+        const chipItem = Array.from(branchEl.children).find((child) => chip && child.contains(chip))
+        const number = branchEl.querySelector<HTMLElement>(".wcp-preview-number")
+        const numberGap = chip ? parseFloat(getComputedStyle(chip).columnGap) || 0 : 0
+        barWidths.branchFixed =
+          (chipItem instanceof HTMLElement ? branchEl.offsetWidth - chipItem.offsetWidth : 0) +
+          (number ? number.offsetWidth + numberGap : 0)
+      } else barWidths.branchCompact = branchEl.offsetWidth
       const style = getComputedStyle(barEl)
       let fixed = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
       let items = 0
@@ -2333,12 +2488,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         fixed +
         BAR_GAP * (shown + groups(next) - 1) +
         (next < 3 ? barWidths.mode : barWidths.modeCompact || barWidths.mode) +
-        Math.min(barWidths.branch, BRANCH_MIN_WIDTH) +
+        (next < 4 ? Math.min(barWidths.branch, BRANCH_MIN_WIDTH + barWidths.branchFixed) : barWidths.branchCompact) +
         (next < 1 ? barWidths.context : 0) +
         (next < 2 ? barWidths.view : 0)
       const width = barEl.clientWidth
       let next = 0
-      while (next < 3 && need(next) > width) next++
+      while (next < 4 && need(next) > width) next++
       if (next !== level) setFold(next)
     }
     let barFrame = 0
@@ -2529,6 +2684,19 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         : commitView()
           ? (viewedCommit()?.subject ?? ctx.t("changes.allCommits"))
           : ctx.t(`changes.mode.${workMode()}`)
+    const ModeButton = () => (
+      <button
+        type="button"
+        class="wcp-mode-button"
+        aria-label={ctx.t("changes.modeLabel")}
+        aria-expanded={menuOpen()}
+        data-compact={fold() >= 3 ? "" : undefined}
+        onClick={() => setMenuOpen(!menuOpen())}
+      >
+        <CurrentLabel />
+        <ui.Icon name="chevron-down" size="small" class="wcp-chevron" />
+      </button>
+    )
     const pickCommit = (view: CommitView) => {
       setCommitView(view)
       setMenuOpen(false)
@@ -3274,18 +3442,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       >
         <div class="wcp-bar" ref={bindBar}>
           <div class="wcp-mode" ref={(element) => (modeEl = element)}>
-            <button
-              type="button"
-              class="wcp-mode-button"
-              aria-label={ctx.t("changes.modeLabel")}
-              aria-expanded={menuOpen()}
-              data-compact={fold() >= 3 ? "" : undefined}
-              title={fold() >= 3 ? currentName() : undefined}
-              onClick={() => setMenuOpen(!menuOpen())}
-            >
-              <CurrentLabel />
-              <ui.Icon name="chevron-down" size="small" class="wcp-chevron" />
-            </button>
+            <Show when={fold() >= 3} fallback={<ModeButton />}>
+              <ui.Tooltip value={currentName()}>
+                <ModeButton />
+              </ui.Tooltip>
+            </Show>
             <Show when={menuOpen()}>
               <div class="wcp-mode-menu" role="menu">
                 <For each={MODES}>
@@ -3427,16 +3588,32 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
               <Show when={changes.branch}>
                 {(name) => (
                   <span class="wcp-branch-slot" ref={(element) => (branchEl = element)}>
-                    <ui.Button
-                      variant="ghost"
-                      size="small"
-                      onClick={() => deps.switchBranch(props.directory)}
-                      class="wcp-branch"
+                    <Show
+                      when={fold() >= 4}
+                      fallback={
+                        <ui.Button
+                          variant="ghost"
+                          size="small"
+                          onClick={() => deps.switchBranch(props.directory)}
+                          class="wcp-branch"
+                        >
+                          <ui.Icon name="branch" size="small" class="wcp-branch-icon" />
+                          <BranchName name={name()} />
+                          <ui.Icon name="chevron-down" size="small" class="wcp-chevron" />
+                        </ui.Button>
+                      }
                     >
-                      <ui.Icon name="branch" size="small" class="wcp-branch-icon" />
-                      <BranchName name={name()} />
-                      <ui.Icon name="chevron-down" size="small" class="wcp-chevron" />
-                    </ui.Button>
+                      <ui.Tooltip value={name()}>
+                        <ui.IconButton
+                          icon="branch"
+                          size="small"
+                          variant="ghost"
+                          label={name()}
+                          onClick={() => deps.switchBranch(props.directory)}
+                          class="wcp-branch wcp-branch-compact"
+                        />
+                      </ui.Tooltip>
+                    </Show>
                   </span>
                 )}
               </Show>
@@ -3448,7 +3625,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                   <span class="wcp-branch wcp-preview-chip">
                     <ui.Icon name={deps.icons.pr} size="small" class="wcp-branch-icon" />
                     <span class="wcp-preview-number">#{pr().number}</span>
-                    <BranchName name={pr().branch} />
+                    <Show when={fold() < 4}>
+                      <BranchName name={pr().branch} />
+                    </Show>
                   </span>
                 </ui.Tooltip>
                 <ui.Tooltip value={ctx.t("changes.previewExit")}>
@@ -3560,20 +3739,20 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                   onClick={toggleExpanded}
                 />
               </ui.Tooltip>
+              <Show when={deps.openIn?.(props.directory)}>
+                {(action) => (
+                  <ui.Tooltip value={action().label}>
+                    <ui.IconButton
+                      icon={action().icon}
+                      size="small"
+                      variant="ghost-muted"
+                      label={action().label}
+                      onClick={() => action().run()}
+                    />
+                  </ui.Tooltip>
+                )}
+              </Show>
             </span>
-          </Show>
-          <Show when={deps.openIn?.(props.directory)}>
-            {(action) => (
-              <ui.Tooltip value={action().label}>
-                <ui.IconButton
-                  icon={action().icon}
-                  size="small"
-                  variant="ghost-muted"
-                  label={action().label}
-                  onClick={() => action().run()}
-                />
-              </ui.Tooltip>
-            )}
           </Show>
           <div class="wcp-more">
             <ui.Tooltip value={ctx.t("changes.more")}>
@@ -3723,6 +3902,22 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                     />
                     <span class="wcp-more-label">{ctx.t(expanded() ? "changes.collapse" : "changes.expand")}</span>
                   </button>
+                  <Show when={deps.openIn?.(props.directory)}>
+                    {(action) => (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="wcp-more-row"
+                        onClick={() => {
+                          setMoreOpen(false)
+                          action().run()
+                        }}
+                      >
+                        <ui.Icon name={action().icon} size="small" class="wcp-more-icon" />
+                        <span class="wcp-more-label">{action().label}</span>
+                      </button>
+                    )}
+                  </Show>
                 </Show>
                 <button
                   type="button"
@@ -3771,7 +3966,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           <FilesControl />
         </div>
         <Show
-          when={turnView() ? turnFiles.loaded : commitView() ? rangeLoaded() : changes.loaded}
+          when={turnView() ? turnFiles.loaded : commitView() ? rangeShown() : changes.loaded}
           fallback={
             <div class="wcp-empty wcp-empty-state">
               <Show
@@ -4132,6 +4327,17 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                                   get: () => gapStates.get(file.path),
                                   set: (state) => gapStates.set(file.path, state),
                                 }}
+                                anchor={{
+                                  set: (anchor) => {
+                                    chunkAnchors.set(file.path, anchor)
+                                    setAnchorsVersion((v) => v + 1)
+                                  },
+                                  unset: (anchor) => {
+                                    if (chunkAnchors.get(file.path) === anchor) chunkAnchors.delete(file.path)
+                                  },
+                                  holds: () => holding() && heldSpot?.path === file.path,
+                                  keep: keepHeld,
+                                }}
                                 estimatedHeight={bodyEstimate(file)}
                               />
                             </Show>
@@ -4226,6 +4432,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                             role="menuitemcheckbox"
                             aria-checked={filters[key]}
                             class="wcp-filter-row"
+                            disabled={filterCounts()[key] === 0}
                             onClick={() => setFilters(key, !filters[key])}
                           >
                             <span class="wcp-filter-label">{ctx.t(`changes.filter.${key}`)}</span>
@@ -4727,6 +4934,16 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
      * is still loading confirms the estimate instead of shrinking it and pulling many more sections into view.
      */
     estimatedHeight: number
+    /**
+     * Lets the panel save and restore a scroll spot by lines in a long wrapped diff. While the panel holds a restored
+     * spot in this file (`holds`), chunk layout changes go to `keep` instead of this diff's own anchoring.
+     */
+    anchor?: {
+      set: (anchor: ChunkAnchor) => void
+      unset: (anchor: ChunkAnchor) => void
+      holds: () => boolean
+      keep: () => void
+    }
   }): JSX.Element {
     const counts = () => countsIn(props.file, props.mode)
     const cacheKey = () => contentKey(props.ignoreWhitespace)
@@ -5272,7 +5489,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         if (!element.isConnected) continue
         const index = Number(element.dataset.chunk)
         const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight
-        if (chunkHeights.get(index) === height) continue
+        // No height means the panel is hidden, as for the panel's sections.
+        if (height === 0 || chunkHeights.get(index) === height) continue
         chunkHeights.set(index, height)
         changed = true
       }
@@ -5333,6 +5551,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const previous = anchorChunks
       anchorChunks = offsets
       if (!previous || previous.length !== offsets.length || !untrack(wrapChunked)) return
+      if (props.anchor?.holds()) return props.anchor.keep()
       const root = props.root
       const container = untrack(linesEl)
       if (!root || !container) return
@@ -5341,6 +5560,29 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const index = sectionAt(previous, y)
       const shift = offsets[index] - previous[index]
       if (Math.abs(shift) >= 1) root.scrollTop += shift
+    })
+    createEffect(() => {
+      const anchor = props.anchor
+      const root = props.root
+      const lines = linesEl()
+      if (!anchor || !root || !lines || !wrapChunked()) return
+      // Chunk offsets are measured from the top of the lines.
+      const linesTop = () => lines.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+      const chunkAnchor: ChunkAnchor = {
+        locate: (y) => {
+          const offsets = untrack(chunkOffsets)
+          const into = y - linesTop()
+          if (into < 0 || into >= offsets[offsets.length - 1]) return undefined
+          const chunk = Math.min(offsets.length - 2, sectionAt(offsets, into))
+          return { chunk, within: into - offsets[chunk] }
+        },
+        place: (at) => {
+          const offsets = untrack(chunkOffsets)
+          return at.chunk < offsets.length - 1 ? linesTop() + offsets[at.chunk] + at.within : undefined
+        },
+      }
+      anchor.set(chunkAnchor)
+      onCleanup(() => anchor.unset(chunkAnchor))
     })
     const visibleChunks = createMemo(() => {
       const { start, end } = chunkWindow()
