@@ -114,7 +114,7 @@ A PR you opened without checking it out still shows its own diff. Click its line
 
 ## Make it your own
 
-**Settings › Loom** covers the layout (grouped by folder or most recent first), what each folder row shows, model aliases, which editor **Open in** uses, repository maintenance reminders, and the agent prompts behind **Ask**, **Fix**, **Fix CI** and the other actions. Turn off **Show in left sidebar** to get OpenCode's own list back while keeping the Sessions pop-up.
+**Settings › Loom** covers the layout (grouped by folder or most recent first), the order of sessions within a folder (most recent first, or by status then most recent), what each folder row shows, model aliases, which editor **Open in** uses, repository maintenance reminders, and the agent prompts behind **Ask**, **Fix**, **Fix CI** and the other actions. Turn off **Show in left sidebar** to get OpenCode's own list back while keeping the Sessions pop-up.
 
 ## Install
 

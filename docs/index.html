@@ -4318,6 +4318,20 @@
                   </div>
                   <div class="set-row">
                     <div class="lab">
+                      <b id="l-session-order">Session order</b
+                      ><span
+                        >How sessions are sorted within each folder in the left sidebar and the pop-up's All tab. By
+                        status lists the ones waiting for you first, then unread, then running, then the rest, each
+                        group newest first. Pinned sessions stay on top either way.</span
+                      >
+                    </div>
+                    <select class="asel" data-set="sessionOrder" aria-labelledby="l-session-order">
+                      <option value="recent">Most recent activity first</option>
+                      <option value="status">By status, then most recent</option>
+                    </select>
+                  </div>
+                  <div class="set-row">
+                    <div class="lab">
                       <b id="l-order">Folder order</b
                       ><span
                         >How folders are sorted in the left sidebar and the pop-up's All tab. Most recent puts the
@@ -5574,12 +5588,18 @@
         function folderAgo(f) {
           return f.sessions.length ? Math.min(...f.sessions.map(ago)) : Infinity
         }
-        function sortedSessions(f) {
-          return f.sessions.map((s, i) => [s, i]).sort((a, b) => (b[0].pinned ? 1 : 0) - (a[0].pinned ? 1 : 0))
+        const STATUS_RANK = { waiting: 0, unread: 1, running: 2 }
+        function sortedSessions(f, byStatus) {
+          const rank = (s) =>
+            !byStatus ? 0 : s.active && s.heldRank != null ? s.heldRank : (STATUS_RANK[s.status] ?? 3)
+          return f.sessions
+            .map((s, i) => [s, i])
+            .sort((a, b) => (b[0].pinned ? 1 : 0) - (a[0].pinned ? 1 : 0) || rank(a[0]) - rank(b[0]))
         }
         // Mirrors the plugin's sidebar filter: session states (reset each run) and folder options, behind a funnel.
         const SF_LABEL = { waiting: "Waiting for you", running: "Running", unread: "Unread", other: "Other" }
-        // Idle folder: no sessions, changes, commits to push or open/draft PR (merged PRs and pulls don't count).
+        // Idle folder: no sessions, changes, commits to push or open/draft PR (merged PRs and pulls don't count). The
+        // filter can be told to ignore changes and commits to push.
         // While idle sessions are hidden, only the sessions still shown keep a folder active.
         // Demo times are "now", "5h", "2d" or "1w"; a session is idle once it's closed, read, unpinned and older than the
         // chosen days.
@@ -5600,11 +5620,13 @@
           [14, "2w"],
           [21, "3w"],
         ]
-        const idleFolder = (f, hideIdle, days) =>
-          !(f.sessions || []).some((s) => !hideIdle || !idleSession(s, days)) &&
-          !f.changed &&
-          !f.up &&
+        const idleFolder = (f, flt) =>
+          !(f.sessions || []).some((s) => !flt.hideIdle || !idleSession(s, flt.idleAfter)) &&
+          (!f.changed || flt.ignoreChanges) &&
+          (!f.up || flt.ignoreAhead) &&
           !(f.pr && f.pr !== "merged")
+        const idleFoldersHint = (flt) =>
+          `No shown sessions${flt.ignoreChanges ? "" : ", changes"}${flt.ignoreAhead ? "" : ", commits to push"} or open PR`
         function filterMenu(flt) {
           const active = flt.hideIdle || flt.hideIdleFolders || !!flt.only
           const row = (attr, k, on, label) =>
@@ -5612,10 +5634,13 @@
           return `<div class="cp-flt-menu sfmenu" role="menu" aria-label="Filter sessions and folders">
     <div class="cp-flt-head"><span>Filter</span>${active ? '<button type="button" data-sf-reset>Reset</button>' : ""}</div>
     ${row("data-sf-idle", "on", !!flt.hideIdle, "Hide idle sessions")}
+    <div class="sfsub">Not open, pinned, waiting, running or unread</div>
     <div class="sfage" role="radiogroup" aria-label="Idle after"><span>Idle after</span>${IDLE_AFTER.map(([d, l]) => `<button type="button" role="radio" aria-checked="${flt.idleAfter === d}" data-sf-age="${d}">${l}</button>`).join("")}</div>
     <div class="sfsep"></div>
     ${row("data-sf-idle-folders", "on", !!flt.hideIdleFolders, "Hide idle folders")}
-    <div class="sfsub">No shown sessions, changes, commits to push or open PR</div>
+    <div class="sfsub">${idleFoldersHint(flt)}</div>
+    ${row("data-sf-ignore-changes", "on", !!flt.ignoreChanges, "Ignore uncommitted changes")}
+    ${row("data-sf-ignore-ahead", "on", !!flt.ignoreAhead, "Ignore commits to push")}
   </div>`
         }
         function activityStrip(m, only, width, countsOnly) {
@@ -5757,9 +5782,9 @@
           if (c.order === "recent") order.sort((a, b) => folderAgo(a[0]) - folderAgo(b[0]))
           order.forEach(([f, fi]) => {
             if (f.hidden) return
-            let list = sortedSessions(f)
+            let list = sortedSessions(f, c.sessionOrder === "status")
             if (flt) {
-              if (flt.hideIdleFolders && !q && idleFolder(f, flt.hideIdle, flt.idleAfter)) return
+              if (flt.hideIdleFolders && !q && idleFolder(f, flt)) return
               list = list.filter(([s]) => matches(s))
               if (flt.only && !list.length) return
             }
@@ -5838,6 +5863,8 @@
           m.folders.forEach((f) => f.sessions.forEach((s) => (s.active = false)))
           const s = si == null ? m.pinned[fi] : m.folders[fi].sessions[si]
           s.active = true
+          // Like the plugin, the opened session keeps its status rank until another one is opened.
+          s.heldRank = STATUS_RANK[s.status] ?? 3
           if (s.status === "unread") s.status = null
           return s
         }
@@ -6539,7 +6566,15 @@
         let openDemoMessages = () => toast("Opens Sessions on the History tab with this search")
 
         function mountSidebar(root, model, cfg) {
-          const filter = { open: false, only: null, hideIdle: false, hideIdleFolders: false, idleAfter: 0 }
+          const filter = {
+            open: false,
+            only: null,
+            hideIdle: false,
+            hideIdleFolders: false,
+            ignoreChanges: false,
+            ignoreAhead: false,
+            idleAfter: 0,
+          }
           root.classList.add("demo-sidebar")
           root.innerHTML = `<div class="wts-search">
             <div class="wts-search-field">${desktopPreview.searchField("Search titles")}<span class="wts-search-end">${messageToggle(false, "Search history in Sessions")}<button type="button" class="aclear wts-search-clear" data-sidebar-clear aria-label="Clear search" hidden>${ic("x")}</button></span></div>
@@ -6607,15 +6642,30 @@
           menu.onclick = (event) => {
             const option = event.target.closest("button")
             if (!option) return
-            const { sfReset, sfAge, sfIdle, sfIdleFolders } = option.dataset
+            const { sfReset, sfAge, sfIdle, sfIdleFolders, sfIgnoreChanges, sfIgnoreAhead } = option.dataset
             if (sfReset !== undefined)
-              Object.assign(filter, { only: null, hideIdle: false, hideIdleFolders: false, idleAfter: 0 })
+              Object.assign(filter, {
+                only: null,
+                hideIdle: false,
+                hideIdleFolders: false,
+                ignoreChanges: false,
+                ignoreAhead: false,
+                idleAfter: 0,
+              })
             if (sfAge !== undefined) {
               filter.idleAfter = Number(sfAge)
               filter.hideIdle = true
             }
             if (sfIdle !== undefined) filter.hideIdle = !filter.hideIdle
             if (sfIdleFolders !== undefined) filter.hideIdleFolders = !filter.hideIdleFolders
+            if (sfIgnoreChanges !== undefined) {
+              filter.ignoreChanges = !filter.ignoreChanges
+              if (filter.ignoreChanges) filter.hideIdleFolders = true
+            }
+            if (sfIgnoreAhead !== undefined) {
+              filter.ignoreAhead = !filter.ignoreAhead
+              if (filter.ignoreAhead) filter.hideIdleFolders = true
+            }
             const attr = option.getAttributeNames().find((name) => name.startsWith("data-sf-"))
             setMenu(true)
             paint()
@@ -8352,6 +8402,7 @@
           stripStyle: "marks",
           size: 14,
           order: "name",
+          sessionOrder: "recent",
           per: 5,
           openIn: "auto",
           maintenance: true,

@@ -753,9 +753,16 @@ export default Plugin.define({
     idleAfter: Store.global(Schema.Struct({ days: Schema.Number }), { days: 0 }),
     // "Hide idle folders" in the sidebar filter.
     idleFolders: Store.global(Schema.Struct({ hide: Schema.Boolean }), { hide: false }),
+    // Changes and commits to push that "Hide idle folders" looks past. Kept apart from idleFolders so its saved value
+    // still decodes.
+    idleFolderIgnore: Store.global(Schema.Struct({ changes: Schema.Boolean, ahead: Schema.Boolean }), {
+      changes: false,
+      ahead: false,
+    }),
     folderSize: Store.global(Schema.Struct({ px: Schema.Number }), { px: 14 }),
     openIn: Store.global(Schema.Struct({ app: Schema.String }), { app: "auto" }),
     folderOrder: Store.global(Schema.Struct({ by: Schema.Literals(["name", "recent"]) }), { by: "name" }),
+    sessionOrder: Store.global(Schema.Struct({ by: Schema.Literals(["recent", "status"]) }), { by: "recent" }),
     afterArchive: Store.global(Schema.Struct({ go: Schema.Literals(["previous", "next", "stay"]) }), {
       go: "previous",
     }),
@@ -1521,8 +1528,14 @@ export default Plugin.define({
       "filter.other": "Other",
       "filter.hideIdleFolders": "Hide idle folders",
       "filter.idleFoldersHint": "No shown sessions, changes, commits to push or open PR",
+      "filter.idleFoldersHint.ignoreChanges": "No shown sessions, commits to push or open PR",
+      "filter.idleFoldersHint.ignoreAhead": "No shown sessions, changes or open PR",
+      "filter.idleFoldersHint.ignoreBoth": "No shown sessions or open PR",
+      "filter.ignoreChanges": "Ignore uncommitted changes",
+      "filter.ignoreAhead": "Ignore commits to push",
       "filter.reset": "Reset",
       "filter.hideIdle": "Hide idle sessions",
+      "filter.idleSessionsHint": "Not open, pinned, waiting, running or unread",
       "filter.idleAfter": "Idle after",
       "filter.idleAfter.0": "Now",
       "filter.idleAfter.1": "1d",
@@ -1558,6 +1571,11 @@ export default Plugin.define({
         "How folders are sorted in the left sidebar and the pop-up's All tab. Most recent puts the folder whose session last worked first.",
       "settings.folderOrder.name": "Alphabetical",
       "settings.folderOrder.recent": "Most recent activity first",
+      "settings.sessionOrder": "Session order",
+      "settings.sessionOrderDescription":
+        "How sessions are sorted within each folder in the left sidebar and the pop-up's All tab. By status lists the ones waiting for you first, then unread, then running, then the rest, each group newest first. Pinned sessions stay on top either way.",
+      "settings.sessionOrder.recent": "Most recent activity first",
+      "settings.sessionOrder.status": "By status, then most recent",
       "settings.perFolder": "Sessions per folder",
       "settings.perFolderDescription":
         "How many sessions each folder lists before Show more, which then adds the same number again. Also applies to the pop-up's All tab.",
@@ -2946,6 +2964,20 @@ export default Plugin.define({
       focus?: boolean
       all?: boolean
     }
+    // Sessions in a folder, newest first. Sorting by status puts waiting ones first, then unread, then running, then the
+    // rest, each group newest first; the open session keeps the rank it had when it was opened (see heldRank).
+    const SESSION_STATUS_RANK = { waiting: 0, unread: 1, running: 2, other: 3 } as const
+    const statusRank = (session: SessionRow) => {
+      const held = heldRank()
+      return held?.id === session.id ? held.rank : SESSION_STATUS_RANK[stripKindOf(session) ?? "other"]
+    }
+    const sessionOrder = (a: SessionRow, b: SessionRow) => {
+      if (stores.sessionOrder.value.by === "status") {
+        const gap = statusRank(a) - statusRank(b)
+        if (gap) return gap
+      }
+      return b.updated - a.updated
+    }
     const groupsFor = (needle: string, narrow?: Narrow): ProjectGroup[] | undefined => {
       const keep = narrow?.session
       const rows = sessions()
@@ -3026,7 +3058,7 @@ export default Plugin.define({
           if (b.directory === project.canonical) return 1
           return b.updated - a.updated
         })
-        for (const worktree of project.worktrees) worktree.sessions.sort((a, b) => b.updated - a.updated)
+        for (const worktree of project.worktrees) worktree.sessions.sort(sessionOrder)
       }
       return list
     }
@@ -3174,6 +3206,27 @@ export default Plugin.define({
     // A manual mark shows even on the open session; it clears the next time the session is opened.
     const unread = (session: SessionRow) =>
       markedUnread(session.id) || (session.id !== activeID() && serverUnread(session))
+    const stripKindOf = (session: SessionRow): "waiting" | "running" | "unread" | undefined =>
+      needsAttention(session.id) ? "waiting" : running(session.id) ? "running" : unread(session) ? "unread" : undefined
+    // Opening a session clears its unread state, and later its status can change while it is open. Sorting by status
+    // keeps its rank from just before it was opened, so the row doesn't move under the pointer; it moves once another
+    // session is opened. Defined before the effect that clears the opened session's manual mark, so it sees the mark.
+    const heldRank = createMemo(() => {
+      const id = activeID()
+      if (!id) return undefined
+      return untrack(() => {
+        const session = (sessions() ?? []).find((row) => row.id === id)
+        if (!session) return undefined
+        const kind = needsAttention(id)
+          ? "waiting"
+          : running(id)
+            ? "running"
+            : markedUnread(id) || serverUnread(session)
+              ? "unread"
+              : "other"
+        return { id, rank: SESSION_STATUS_RANK[kind] }
+      })
+    })
     const setMarked = (id: string, value: boolean) =>
       stores.marks.update((draft) => {
         const index = draft.unread.indexOf(id)
@@ -3268,11 +3321,11 @@ export default Plugin.define({
         ?.client.session.update({ sessionID, archived })
         .then(() => scheduleLoad(false))
 
-    // Session order within a folder as the sidebar lists it: locally pinned first, then newest first.
+    // Session order within a folder as the sidebar lists it: locally pinned first, then by the Session order setting.
     const folderOrder = (directory: string) => {
       const inFolder = (sessions() ?? [])
         .filter((session) => session.directory === directory && !pinnedGlobally(session.id))
-        .sort((a, b) => b.updated - a.updated)
+        .sort(sessionOrder)
       return [
         ...inFolder.filter((session) => pinnedLocally(session.id)),
         ...inFolder.filter((session) => !pinnedLocally(session.id)),
@@ -6131,8 +6184,6 @@ export default Plugin.define({
     const ALL_SHOWN: Record<ShowKind, boolean> = { waiting: true, running: true, unread: true, other: true }
     const [sessionShow, setSessionShow] = createSignal<Record<ShowKind, boolean>>(ALL_SHOWN)
     const sessionFilterOn = () => SHOW_KINDS.some((kind) => !sessionShow()[kind])
-    const stripKindOf = (session: SessionRow): StripKind | undefined =>
-      needsAttention(session.id) ? "waiting" : running(session.id) ? "running" : unread(session) ? "unread" : undefined
     const hideIdle = () => stores.idleSessions.value.hide
     const pinnedSession = (session: SessionRow) => pinnedLocally(session.id) || pinnedGlobally(session.id)
     const idleAfterDays = () => stores.idleAfter.value.days
@@ -6153,15 +6204,23 @@ export default Plugin.define({
         ),
     )
     // Idle: no shown sessions, uncommitted changes, commits to push or open/draft PR. Merged PRs and commits to pull
-    // don't count as activity.
+    // don't count as activity, and changes or commits to push stop counting when the filter is told to ignore them.
     const idleFolder = (directory: string) => {
       if (foldersWithSessions().has(directory)) return false
       const git = gitStates()[directory]
-      if (git?.changes || git?.ahead) return false
+      const ignore = stores.idleFolderIgnore.value
+      if ((git?.changes && !ignore.changes) || (git?.ahead && !ignore.ahead)) return false
       const pr = branchPr(directory)
       return !pr || pr.state === "merged"
     }
     const hideIdleFolders = () => stores.idleFolders.value.hide
+    const idleFoldersHint = () => {
+      const { changes, ahead } = stores.idleFolderIgnore.value
+      if (changes && ahead) return ctx.t("filter.idleFoldersHint.ignoreBoth")
+      if (changes) return ctx.t("filter.idleFoldersHint.ignoreChanges")
+      if (ahead) return ctx.t("filter.idleFoldersHint.ignoreAhead")
+      return ctx.t("filter.idleFoldersHint")
+    }
     const sidebarFiltered = () => sessionFilterOn() || hideIdle() || hideIdleFolders()
     // The strip group the filter currently equals, when it shows exactly one of its states.
     const stripFilter = (): StripKind | undefined => {
@@ -6174,6 +6233,7 @@ export default Plugin.define({
       setSessionShow(ALL_SHOWN)
       stores.idleSessions.set({ hide: false })
       stores.idleFolders.set({ hide: false })
+      stores.idleFolderIgnore.set({ changes: false, ahead: false })
     }
     // OpenCode closes a session's tab only when its own UI archives the session, and never closes tabs of sessions left
     // behind, so the strip keeps every session ever opened, and each one slows startup. Loom closes archived ones once
@@ -6677,6 +6737,7 @@ export default Plugin.define({
                   checked={hideIdle()}
                   onToggle={() => stores.idleSessions.set({ hide: !hideIdle() })}
                 />
+                <div class="wts-filter-sub">{ctx.t("filter.idleSessionsHint")}</div>
                 <div class="wts-filter-age" role="radiogroup" aria-label={ctx.t("filter.idleAfter")}>
                   <For each={IDLE_AFTER_DAYS}>
                     {(days) => (
@@ -6704,7 +6765,31 @@ export default Plugin.define({
                   checked={hideIdleFolders()}
                   onToggle={() => stores.idleFolders.set({ hide: !hideIdleFolders() })}
                 />
-                <div class="wts-filter-sub">{ctx.t("filter.idleFoldersHint")}</div>
+                <div class="wts-filter-sub">{idleFoldersHint()}</div>
+                <Row
+                  label={ctx.t("filter.ignoreChanges")}
+                  checked={stores.idleFolderIgnore.value.changes}
+                  onToggle={() => {
+                    const on = !stores.idleFolderIgnore.value.changes
+                    stores.idleFolderIgnore.update((draft) => {
+                      draft.changes = on
+                      return undefined
+                    })
+                    if (on) stores.idleFolders.set({ hide: true })
+                  }}
+                />
+                <Row
+                  label={ctx.t("filter.ignoreAhead")}
+                  checked={stores.idleFolderIgnore.value.ahead}
+                  onToggle={() => {
+                    const on = !stores.idleFolderIgnore.value.ahead
+                    stores.idleFolderIgnore.update((draft) => {
+                      draft.ahead = on
+                      return undefined
+                    })
+                    if (on) stores.idleFolders.set({ hide: true })
+                  }}
+                />
               </div>
             </Portal>
           </Show>
@@ -10845,6 +10930,12 @@ export default Plugin.define({
           keywords: "folder order sort alphabetical recent activity loom",
         },
         {
+          id: "session-order",
+          title: ctx.t("settings.sessionOrder"),
+          description: ctx.t("settings.sessionOrderDescription"),
+          keywords: "session order sort status waiting running unread recent activity within folder loom",
+        },
+        {
           id: "per-folder",
           title: ctx.t("settings.perFolder"),
           description: ctx.t("settings.perFolderDescription"),
@@ -11017,6 +11108,21 @@ export default Plugin.define({
                 }))}
                 value={String(stores.folderSize.value.px)}
                 onChange={(value) => stores.folderSize.set({ px: Number(value) })}
+              />
+            </ui.SettingsRow>
+            <ui.SettingsRow
+              id="session-order"
+              title={ctx.t("settings.sessionOrder")}
+              description={ctx.t("settings.sessionOrderDescription")}
+            >
+              <ui.Select
+                label={ctx.t("settings.sessionOrder")}
+                options={(["recent", "status"] as const).map((value) => ({
+                  value,
+                  label: ctx.t(`settings.sessionOrder.${value}`),
+                }))}
+                value={stores.sessionOrder.value.by}
+                onChange={(by) => stores.sessionOrder.set({ by })}
               />
             </ui.SettingsRow>
             <ui.SettingsRow
