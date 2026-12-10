@@ -24,6 +24,8 @@ export type GitState = {
   tracking?: string
   /** Changed, added, deleted and untracked files in the working copy. */
   changes: number
+  /** Of those, the ones with unstaged changes, untracked files included; absent from states saved before it existed. */
+  unstaged?: number
   /** Git's built-in watcher is configured. */
   watched: boolean
 }
@@ -145,13 +147,18 @@ export type PullRequest = {
   fork?: boolean
   /** GraphQL node id, for githubPullRequestStatuses. */
   id?: string
+  /** GitHub's merge state, as in BranchPullRequest; only asked for on the user's own PRs. */
+  mergeState?: string
 }
 
-/** Review decisions and check rollups by pull request id, filled in after a partial list. */
+/**
+ * Review decisions and check rollups by pull request id, filled in after a partial list; `mergeState` only when asked
+ * for with `merge`.
+ */
 export type PullRequestStatuses = {
   status: "ok" | "error"
   message?: string
-  statuses: Record<string, { review: string; checks: string }>
+  statuses: Record<string, { review: string; checks: string; mergeState?: string }>
 }
 
 /** `missing`: no `gh` on the PATH; `logged-out`: `gh` isn't signed in; `error`: anything else, with `message`. */
@@ -274,6 +281,8 @@ export type ReviewPrItem = {
   /** The head branch lives in a fork. */
   fork: boolean
   updated: number
+  /** GraphQL node id, for githubPullRequestStatuses. */
+  id?: string
 }
 
 /** `mismatch`: a pasted URL points at another repo; `no-repo`: the folder's `origin` isn't on github.com. */
@@ -720,6 +729,7 @@ const gitState = {
     ahead: { type: "number" },
     tracking: { type: "string" },
     changes: { type: "number" },
+    unstaged: { type: "number" },
     watched: { type: "boolean" },
   },
   required: ["directory", "changes", "watched"],
@@ -1414,7 +1424,7 @@ export const Loom = Rpc.define({
     githubPullRequestStatuses: {
       input: {
         type: "object",
-        properties: { ids: { type: "array", items: { type: "string" } } },
+        properties: { ids: { type: "array", items: { type: "string" } }, merge: { type: "boolean" } },
         required: ["ids"],
         additionalProperties: false,
       },
@@ -1427,7 +1437,7 @@ export const Loom = Rpc.define({
             type: "object",
             additionalProperties: {
               type: "object",
-              properties: { review: { type: "string" }, checks: { type: "string" } },
+              properties: { review: { type: "string" }, checks: { type: "string" }, mergeState: { type: "string" } },
               required: ["review", "checks"],
               additionalProperties: false,
             },
@@ -1730,6 +1740,7 @@ export const Loom = Rpc.define({
                 state: { type: "string", enum: ["open", "merged", "closed"] },
                 fork: { type: "boolean" },
                 updated: { type: "number" },
+                id: { type: "string" },
               },
               required: [
                 "repo",

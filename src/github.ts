@@ -229,22 +229,33 @@ export async function pullRequestList(
     : { status: "ok", repos: list, folders, prs: [], requested: found, partial: true }
 }
 
-const STATUS_QUERY = `query($ids: [ID!]!) {
+// GitHub works out the merge state when asked, which makes a batch roughly 0.7s slower, so it's only asked for when
+// wanted.
+const statusQuery = (merge: boolean) => `query($ids: [ID!]!) {
   nodes(ids: $ids) {
-    ... on PullRequest { id reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+    ... on PullRequest { id reviewDecision ${merge ? "mergeStateStatus " : ""}commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
   }
 }`
 // Small batches queried side by side finish well before one large one.
 const STATUS_BATCH = 5
 
-/** Review decision and check rollup for each pull request id; ids GitHub couldn't resolve are left out. */
-export async function pullRequestStatuses(ids: readonly string[]): Promise<PullRequestStatuses> {
+/**
+ * Review decision and check rollup for each pull request id, plus the merge state with `merge`; ids GitHub couldn't
+ * resolve are left out.
+ */
+export async function pullRequestStatuses(ids: readonly string[], merge = false): Promise<PullRequestStatuses> {
   const unique = [...new Set(ids)].slice(0, MAX_PRS * 2)
   const batches: string[][] = []
   for (let i = 0; i < unique.length; i += STATUS_BATCH) batches.push(unique.slice(i, i + STATUS_BATCH))
   const outputs = await Promise.all(
     batches.map((batch) =>
-      run("gh", ["api", "graphql", "-f", `query=${STATUS_QUERY}`, ...batch.flatMap((id) => ["-f", `ids[]=${id}`])]),
+      run("gh", [
+        "api",
+        "graphql",
+        "-f",
+        `query=${statusQuery(merge)}`,
+        ...batch.flatMap((id) => ["-f", `ids[]=${id}`]),
+      ]),
     ),
   )
   const statuses: PullRequestStatuses["statuses"] = {}
@@ -254,13 +265,14 @@ export async function pullRequestStatuses(ids: readonly string[]): Promise<PullR
       failed ??= output
       continue
     }
-    type StatusNode = Partial<Pick<Node, "reviewDecision" | "commits">> & { id?: string }
+    type StatusNode = Partial<Pick<Node, "reviewDecision" | "commits">> & { id?: string; mergeStateStatus?: string }
     const nodes = (JSON.parse(output.stdout) as { data: { nodes: (StatusNode | null)[] } }).data.nodes
     for (const node of nodes) {
       if (!node?.id) continue
       statuses[node.id] = {
         review: node.reviewDecision ?? "",
         checks: node.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? "",
+        ...(merge ? { mergeState: node.mergeStateStatus ?? "" } : {}),
       }
     }
   }
@@ -1507,7 +1519,7 @@ export async function branchPullRequests(
   return { status: "ok", prs }
 }
 
-const REVIEW_PR_FIELDS = `number title url isDraft state updatedAt headRefName baseRefName isCrossRepository
+const REVIEW_PR_FIELDS = `id number title url isDraft state updatedAt headRefName baseRefName isCrossRepository
   author { login } repository { nameWithOwner } headRepositoryOwner { login }`
 const REVIEW_SEARCH_QUERY = `query($q: String!, $n: Int!) {
   search(query: $q, type: ISSUE, first: $n) { nodes { ... on PullRequest { ${REVIEW_PR_FIELDS} } } }
@@ -1519,6 +1531,7 @@ const MAX_REVIEW_RESULTS = 30
 const PR_URL = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/i
 
 type ReviewPrNode = {
+  id: string
   number: number
   title: string
   url: string
@@ -1545,6 +1558,7 @@ const toReviewItem = (node: ReviewPrNode): ReviewPrItem => ({
   state: node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open",
   fork: node.isCrossRepository,
   updated: Date.parse(node.updatedAt),
+  ...(node.id ? { id: node.id } : {}),
 })
 
 const ghFailure = (output: Output): ReviewPrSearch => {

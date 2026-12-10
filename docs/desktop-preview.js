@@ -90,7 +90,7 @@ const desktopPreview = (() => {
         palette
           ? ""
           : `<div class="wla-step-head">
-      <button class="ibtn" data-dialog-dismiss aria-label="Back">${icon("chev-left")}</button><span class="wla-step-title">${escape(title)}</span>${repo ? `<span class="wts-muted wts-review-repo">${escape(repo)}</span>` : ""}</div>`
+      <button class="ibtn" data-dialog-dismiss aria-label="Back">${icon("chev-left")}</button><span class="wla-step-title">${escape(title)}</span></div>`
       }
       <div class="wts-search">${searchField(placeholder)}</div>
       <div class="wts-list wts-active-list" role="listbox" aria-label="${escape(title)}"></div></div>`,
@@ -127,7 +127,7 @@ const desktopPreview = (() => {
                 ? `<div class="palette-group">${escape(item.group)}</div>`
                 : "") +
               (repo
-                ? `<button type="button" class="wts-row wts-pr-row" role="option" data-folder-choice="${escape(item.key)}" ${item.disabled ? "disabled data-closed" : ""}><span class="wts-stack"><span class="wts-label">${escape(item.name)}</span><span class="wts-subtext wts-pr-line"><span>#${escape(item.key)}</span>${item.disabled ? `<span class="wts-pr-state" data-state="merged">${escape(item.status)}</span><span>Already merged · nothing left to review</span>` : `${item.status ? `<span class="wts-pr-draft">${escape(item.status)}</span>` : ""}${item.author ? `<span>by ${escape(item.author)}</span>` : ""}<span class="wts-pr-folder">· ${escape(item.branch)} → ${escape(item.base || "main")}</span>`}</span></span>${item.author ? '<span class="wts-muted wts-pr-meta">2m</span>' : ""}</button>`
+                ? `<button type="button" class="wts-row wts-pr-row" role="option" data-folder-choice="${escape(item.key)}" ${item.disabled ? "disabled data-closed" : ""}>${prMark({ n: item.key, review: item.review, merged: item.disabled }, true)}<span class="wts-stack"><span class="wts-label">${escape(item.name)}</span><span class="wts-subtext wts-pr-line"><span>#${escape(item.key)}</span>${item.disabled ? `<span class="wts-pr-state" data-state="merged">${escape(item.status)}</span><span>Already merged · nothing left to review</span>` : `${item.author ? `<span>by ${escape(item.author)}</span>` : ""}`}</span></span>${prTime(item.time)}</button>`
                 : palette
                   ? `<button type="button" class="wts-row palette-option" role="option" data-folder-choice="${escape(item.key)}"><span>${escape(item.name)}</span><small>${escape(item.status || "")}</small></button>`
                   : worktreeRow(item)),
@@ -280,24 +280,63 @@ const desktopPreview = (() => {
     }
     main.focus()
   }
-  function prRow(p, attrs = "") {
-    const review = p.review?.toUpperCase().replaceAll(" ", "_")
-    return `<button type="button" class="wts-row wts-pr-row prrow" ${attrs}><span class="wts-stack"><span class="wts-label">${escape(p.t)}</span>
-      <span class="wts-subtext wts-pr-line"><span>${escape(p.repo.split("/").pop())} #${p.n}</span>${p.draft ? '<span class="wts-pr-draft">Draft</span>' : ""}
-      ${p.by ? `<span>by ${escape(p.by)}</span>` : ""}${review ? `<span class="wts-pr-review" data-review="${escape(review)}">${escape(p.review)}</span>` : ""}
-      <span class="wts-pr-folder">· ${escape(p.folder || "not checked out")}</span></span></span>
-      <span class="wts-pr-meta">${p.open ? `<span class="wts-pr-count wts-pr-open" title="${p.open} unresolved review thread${p.open === 1 ? "" : "s"}${p.comments ? ` · ${p.comments} comments` : ""}">${icon("comment")}${p.open}</span>` : ""}
-      ${p.checks ? `<span class="wts-pr-checks" data-checks="${p.checks === "ok" ? "SUCCESS" : p.checks === "bad" ? "FAILURE" : "PENDING"}">${p.checks === "ok" ? "✓" : p.checks === "bad" ? "✕" : "◌"}</span>` : ""}</span></button>`
+  const reviewKey = (label) => label?.toUpperCase().replaceAll(" ", "_")
+  // The sidebar's corner dot for your own PR, most urgent first, as in the plugin.
+  function prReadiness(p) {
+    if (p.draft || p.merged) return ""
+    const review = reviewKey(p.review)
+    if (review === "CHANGES_REQUESTED" || p.checks === "bad" || p.merge === "DIRTY") return "attention"
+    if (p.open || p.unread) return "unresolved"
+    if (p.checks === "running") return "running"
+    // Reviews count as done when approved, or when the repo requires none (no review decision).
+    const reviewed = review !== "REVIEW_REQUIRED"
+    if (p.merge === "BEHIND" || (p.merge === "BLOCKED" && reviewed)) return "waiting"
+    if ((p.merge === "CLEAN" || p.merge === "HAS_HOOKS") && reviewed) return "ready"
+    return ""
+  }
+  // Other people's PRs know only the review decision, so their dot shows only that.
+  function reviewReadiness(p) {
+    if (p.draft || p.merged) return ""
+    return { CHANGES_REQUESTED: "attention", APPROVED: "ready" }[reviewKey(p.review)] || ""
+  }
+  // The sidebar's PR mark: the icon in its state's colour and one dot. `reviewOnly` marks other people's PRs, whose
+  // dot reflects only the review decision.
+  function prMark(p, reviewOnly = false) {
+    const state = p.merged ? "merged" : p.draft ? "draft" : "open"
+    const ready = reviewOnly ? reviewReadiness(p) : prReadiness(p)
+    const facts = [
+      p.review,
+      ...(reviewOnly
+        ? []
+        : [
+            { ok: "Checks passed", bad: "Checks failed", running: "Checks running" }[p.checks],
+            {
+              CLEAN: "Ready to merge",
+              HAS_HOOKS: "Ready to merge",
+              DIRTY: "Conflicts",
+              BEHIND: "Behind base, blocks merging",
+            }[p.merge],
+            p.open && `${p.open} unresolved review thread${p.open === 1 ? "" : "s"}`,
+          ]),
+    ].filter(Boolean)
+    const tip = [`#${p.n}`, { merged: "Merged", draft: "Draft", open: "Open" }[state], ...facts].join(" · ")
+    return `<span class="wts-pr-lead wts-branch-pr-${state}" role="img" aria-label="${escape(tip)}" data-tip="${escape(tip)}"><span class="wts-pr-mark"><svg class="ic wts-git-icon" aria-hidden="true"><use href="#i-${state === "merged" ? "pr-merged" : "pr"}"/></svg>${ready ? `<span class="wts-pr-dot" data-readiness="${ready}"></span>` : ""}</span></span>`
+  }
+  // When GitHub last updated the PR.
+  const prTime = (time) =>
+    time ? `<span class="wts-muted wts-pr-time" data-tip="Last updated ${escape(time)} ago">${escape(time)}</span>` : ""
+  // `mine` rows are your own PRs, whose dot is the sidebar's; on the others it shows only the review decision.
+  function prRow(p, attrs = "", mine = false) {
+    return `<button type="button" class="wts-row wts-pr-row prrow" ${attrs}>${prMark(p, !mine)}<span class="wts-stack"><span class="wts-label">${escape(p.t)}</span>
+      <span class="wts-subtext wts-pr-line"><span>${escape(p.repo.split("/").pop())} #${p.n}</span>
+      ${p.by ? `<span>by ${escape(p.by)}</span>` : ""}</span></span>${prTime(p.time)}</button>`
   }
   // A Sprint row: the Linear ticket's title over its id, status and assignee beside the linked open PR.
   function sprintRow(p, attrs = "") {
-    const review = p.review?.toUpperCase().replaceAll(" ", "_")
-    return `<button type="button" class="wts-row wts-pr-row wts-sprint-row prrow" ${attrs}><span class="wts-stack"><span class="wts-label">${escape(p.t)}</span>
+    return `<button type="button" class="wts-row wts-pr-row wts-sprint-row prrow" ${attrs}>${prMark(p, true)}<span class="wts-stack"><span class="wts-label">${escape(p.t)}</span>
       <span class="wts-subtext wts-pr-line"><span class="wts-sprint-ticket">${escape(p.ticket)}</span><span class="wts-sprint-status">${escape(p.status)}</span>
-      <span>${escape(p.repo.split("/").pop())} #${p.n}</span>${p.draft ? '<span class="wts-pr-draft">Draft</span>' : ""}
-      ${review ? `<span class="wts-pr-review" data-review="${escape(review)}">${escape(p.review)}</span>` : ""}${p.assignee ? `<span>${escape(p.assignee)}</span>` : ""}</span></span>
-      <span class="wts-pr-meta">${p.open ? `<span class="wts-pr-count wts-pr-open" title="${p.open} unresolved review thread${p.open === 1 ? "" : "s"}${p.comments ? ` · ${p.comments} comments` : ""}">${icon("comment")}${p.open}</span>` : ""}
-      ${p.checks ? `<span class="wts-pr-checks" data-checks="${p.checks === "ok" ? "SUCCESS" : p.checks === "bad" ? "FAILURE" : "PENDING"}">${p.checks === "ok" ? "✓" : p.checks === "bad" ? "✕" : "◌"}</span>` : ""}</span></button>`
+      <span>${escape(p.repo.split("/").pop())} #${p.n}</span>
+      ${p.assignee ? `<span>${escape(p.assignee)}</span>` : ""}</span></span>${prTime(p.time)}</button>`
   }
   function fork(trigger, prompts, choose) {
     return picker(trigger, {

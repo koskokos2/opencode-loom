@@ -16,6 +16,10 @@ const [wrap, setWrap] = createSignal(false)
 const [layoutPref, setLayoutPref] = createSignal<"unified" | "split">("unified")
 const [filesShown, setFilesShown] = createSignal(true)
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+// Moves the clock the panel reads ahead, so a scenario can leave a session for longer than it waits.
+const realNow = Date.now.bind(Date)
+let clockOffset = 0
+Date.now = () => realNow() + clockOffset
 
 type Listener = (event: { data: { directory: string } }) => void
 const listeners = new Set<Listener>()
@@ -146,6 +150,8 @@ const spots = new Map<string, ScrollSpot>()
 const expandedBy = new Map<string, boolean>()
 const [revealTarget, setRevealTarget] = createSignal<{ sessionID: string; path: string; seq: number }>()
 const [commitsTarget, setCommitsTarget] = createSignal<{ sessionID: string; seq: number }>()
+type WorkMode = "unstaged" | "staged" | "all"
+const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
 let seq = 0
 
 const panel = createChangesPanel(ctx as never, {
@@ -191,6 +197,7 @@ const panel = createChangesPanel(ctx as never, {
   },
   revealTarget,
   commitsTarget,
+  workingTarget,
   pullRequest: (directory) => (directory === folders.pr ? pullRequest : undefined),
 })
 
@@ -228,6 +235,12 @@ const frames = async (count: number) => {
 const scroller = () => document.querySelector<HTMLElement>(".wcp-diff")
 const loading = () => !!document.querySelector(".wcp-loading")
 const modeLabel = () => document.querySelector(".wcp-mode-button .wcp-mode-name")?.textContent?.trim() ?? ""
+/** How many files the file list counts in the current mode, or undefined while it isn't showing. */
+const fileCount = () => {
+  const text = document.querySelector(".wcp-all .wcp-name")?.textContent
+  const count = text?.match(/\d+/)?.[0]
+  return count === undefined ? undefined : Number(count)
+}
 
 /**
  * The file at the top of the diff column and how far into it, and the diff line there (its line numbers) and how far
@@ -331,7 +344,14 @@ const painted = () =>
 
 /** Records what's painted every frame for `ms`. */
 const watch = async (ms = 1500) => {
-  const samples: { t: number; loading: boolean; label: string; spot: ReturnType<typeof spot>; display: Shown[] }[] = []
+  const samples: {
+    t: number
+    loading: boolean
+    label: string
+    count: number | undefined
+    spot: ReturnType<typeof spot>
+    display: Shown[]
+  }[] = []
   const started = performance.now()
   while (performance.now() - started < ms) {
     await painted()
@@ -339,6 +359,7 @@ const watch = async (ms = 1500) => {
       t: Math.round(performance.now() - started),
       loading: loading(),
       label: modeLabel(),
+      count: fileCount(),
       spot: spot(),
       display: display(),
     })
@@ -473,6 +494,8 @@ const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = 
   expandedBy.clear()
   setRevealTarget(undefined)
   setCommitsTarget(undefined)
+  setWorkingTarget(undefined)
+  clockOffset = 0
   setPaneShown(true)
   setDiffLatency(0)
   setSideWidth(900)
@@ -805,6 +828,158 @@ scenarios["first visit shows the session's own saved view"] = async () => {
   if (views.get(sessions.B.id)?.mode !== "staged")
     issues.push(`B's saved view became ${JSON.stringify(views.get(sessions.B.id))}`)
   return issues
+}
+
+// ---------- Working copy requests and the cached list ----------
+
+const MODE_LABEL: Record<WorkMode, string> = {
+  unstaged: "changes.mode.unstaged",
+  staged: "changes.mode.staged",
+  all: "changes.mode.all",
+}
+/** What the sidebar's ✱ and the Changes menu items ask for: the session's working copy, saved as its view. */
+const requestWorking = (name: SessionName, mode: WorkMode) => {
+  const id = sessions[name].id
+  views.set(id, { mode })
+  setTabOpen((open) => ({ ...open, [id]: true }))
+  setWorkingTarget({ sessionID: id, seq: ++seq, mode })
+}
+/** The folder's working copy as git has it now: how many files each mode lists. */
+const freshCounts = async (directory: string) => {
+  const response = await fetch("/rpc/gitChanges", { method: "POST", body: JSON.stringify({ directory }) })
+  const files = ((await response.json()) as { files: { staged?: string; unstaged?: string }[] }).files
+  return {
+    unstaged: files.filter((file) => file.unstaged).length,
+    staged: files.filter((file) => file.staged).length,
+    all: files.length,
+  }
+}
+/**
+ * Checks frames painted while a list loads in place of a cached one, which the scenario made a different length:
+ * every frame either shows the loading state or lists as many files as the fresh list, which `expected` describes.
+ */
+const checkFresh = (samples: Awaited<ReturnType<typeof watch>>, expected: { label: string; count: number }) => {
+  const issues: string[] = []
+  const listing = samples.filter((sample) => !sample.loading && sample.count !== undefined)
+  const wrong = listing.filter((sample) => sample.count !== expected.count)
+  if (wrong.length)
+    issues.push(
+      `listed ${wrong[0]!.count} files at ${wrong[0]!.t}ms; git has ${expected.count} (${wrong.length} frames)`,
+    )
+  const last = samples.at(-1)
+  if (last?.label !== expected.label) issues.push(`ended on "${last?.label}", expected "${expected.label}"`)
+  if (last?.count !== expected.count) issues.push(`ended listing ${last?.count} files, expected ${expected.count}`)
+  return issues
+}
+
+scenarios["working request from all commits shows the working copy, unfiltered"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all-commits")
+  await scrollDeep(0.45)
+  const search = document.querySelector<HTMLInputElement>(".wcp-search input")!
+  search.value = "module-0"
+  search.dispatchEvent(new InputEvent("input", { bubbles: true }))
+  await settle()
+  // The fixture's working copy mixes staged-only and unstaged files, so a request for unstaged ends on all.
+  const counts = await freshCounts(folders.main)
+  requestWorking("A", "unstaged")
+  const issues = checkFresh(await watch(), { label: MODE_LABEL.all, count: counts.all })
+  if (search.isConnected && search.value) issues.push(`the search kept "${search.value}"`)
+  if (views.get(sessions.A.id)?.commit) issues.push(`A's saved view kept ${JSON.stringify(views.get(sessions.A.id))}`)
+  return issues
+}
+
+for (const away of ["same-folder", "unmount"] as const)
+  scenarios[`working request never shows the cached list / ${away}`] = async () => {
+    await reset(["A", "B"])
+    await pickView("all")
+    route(AWAY_TO.A[away])
+    await settle()
+    // A file appears without a change notification, so the list cached for the folder is now a file short.
+    await fetch("/rpc/testAgent", { method: "POST", body: JSON.stringify({ kind: "new" }) })
+    const counts = await freshCounts(folders.main)
+    requestWorking("A", "all")
+    route("A")
+    return checkFresh(await watch(), { label: MODE_LABEL.all, count: counts.all })
+  }
+
+scenarios["working request with everything staged opens on staged"] = async () => {
+  await reset(["A", "C"])
+  await fetch("/rpc/testStageAll", { method: "POST" })
+  route("C")
+  await settle()
+  await pickView("all-commits")
+  const counts = await freshCounts(folders.other)
+  if (counts.unstaged !== 0 || counts.staged === 0) return [`could not set up: ${JSON.stringify(counts)}`]
+  requestWorking("C", "staged")
+  const samples = await watch()
+  const issues = checkFresh(samples, { label: MODE_LABEL.staged, count: counts.staged })
+  const labels = [...new Set(samples.map((sample) => sample.label))]
+  if (labels.length > 1) issues.push(`label went through ${JSON.stringify(labels)}`)
+  return issues
+}
+
+scenarios["working request from a stale count ends on the mode that lists every file"] = async () => {
+  await reset(["A", "C"])
+  await fetch("/rpc/testStageAll", { method: "POST" })
+  route("C")
+  await settle()
+  const counts = await freshCounts(folders.other)
+  // The sidebar checked before the files were staged, so it asks for unstaged.
+  requestWorking("C", "unstaged")
+  return checkFresh(await watch(), { label: MODE_LABEL.staged, count: counts.staged })
+}
+
+scenarios["a handled working request isn't replayed"] = async () => {
+  await reset(["A", "B"])
+  requestWorking("A", "unstaged")
+  await settle()
+  await pickView("all-commits")
+  const before = { label: labelOf("all-commits"), spot: await scrollDeep(0.3) }
+  const issues: string[] = []
+  for (const away of ["same-folder", "unmount"] as const) {
+    issues.push(...(await awayAndBack(away)))
+    issues.push(...checkReturn(await watch(), before).map((issue) => `${away}: ${issue}`))
+  }
+  return issues
+}
+
+scenarios["a working request for another session waits for it"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all-commits")
+  const before = { label: labelOf("all-commits"), spot: await scrollDeep(0.5) }
+  requestWorking("B", "all")
+  await frames(5)
+  const issues = checkReturn(await watch(500), before).map((issue) => `before switching: ${issue}`)
+  const counts = await freshCounts(folders.main)
+  route("B")
+  await settle()
+  if (modeLabel() !== MODE_LABEL.all) issues.push(`B showed "${modeLabel()}", expected "${MODE_LABEL.all}"`)
+  if (fileCount() !== counts.all) issues.push(`B listed ${fileCount()} files, expected ${counts.all}`)
+  return issues
+}
+
+scenarios["a cached list older than 15 minutes isn't shown"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  route("D")
+  await settle()
+  await fetch("/rpc/testAgent", { method: "POST", body: JSON.stringify({ kind: "new" }) })
+  const counts = await freshCounts(folders.main)
+  clockOffset = 16 * 60_000
+  route("A")
+  return checkFresh(await watch(), { label: MODE_LABEL.all, count: counts.all })
+}
+
+scenarios["a cached list under 15 minutes old shows at once"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  const before = { label: labelOf("all"), spot: await scrollDeep(0.3) }
+  route("D")
+  await settle()
+  clockOffset = 14 * 60_000
+  route("A")
+  return checkReturn(await watch(), before)
 }
 
 const suite = {

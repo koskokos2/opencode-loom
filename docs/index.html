@@ -3226,9 +3226,6 @@
       .prbar {
         gap: 8px;
       }
-      .tcount.alert {
-        background: color-mix(in srgb, #f85149 32%, transparent);
-      }
       .newrow .nname {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -4591,8 +4588,8 @@
               <h3><span class="rflow-n">3</span>Check it out, even mid-task</h3>
               <p>
                 Keep the edits on main. Choose your usual review worktree or create one. If a worktree already has the
-                PR branch, Loom offers it first. Opened without a checkout (<kbd>⇧↵</kbd>), the PR’s line counts still
-                show its diff in Changes, fetched from GitHub.
+                PR branch, Loom offers it first. Opened without a checkout (<kbd>⇧↵</kbd>), Changes still opens beside
+                it with the PR’s diff, fetched from GitHub.
               </p>
             </li>
             <li>
@@ -4639,8 +4636,9 @@
               <div class="journey-scene" data-scene="mine"></div>
               <h3><span class="rflow-n">1</span>See that it needs you</h3>
               <p>
-                The checks pass. The reviewer still wants changes, so #481 gets a red dot on its folder and counts
-                toward the red badge on <strong>PRs</strong>.
+                The checks pass. The reviewer still wants changes, so #481 gets a red dot on its folder and on its row
+                in
+                <strong>PRs</strong>.
               </p>
             </li>
             <li>
@@ -5114,8 +5112,7 @@
           el.textContent = keys(el.dataset.keys)
         })
         // Shown in the shortcuts tooltip and the footer while the PRs tab is open.
-        const POP_PR_KEYS =
-          '<div class="krow"><kbd>←</kbd><kbd>→</kbd>switch PR list</div><div class="krow"><kbd>⇧↵</kbd>/<kbd>⌥↵</kbd>open without checkout</div>'
+        const POP_PR_KEYS = '<div class="krow"><kbd>←</kbd><kbd>→</kbd>switch PR list</div>'
         const POP_HINTS = (pr = "") =>
           `<div class="krow"><kbd>⇥</kbd>switch tab</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>1–5</kbd>jump to tab</div><div class="krow"><kbd>F6</kbd>choose visible tabs</div>${pr}<div class="krow"><kbd>↑</kbd><kbd>↓</kbd>move</div><div class="krow"><kbd>↵</kbd>open</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>.</kbd>actions</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>F</kbd>search</div><div class="krow"><kbd>esc</kbd>back</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>W</kbd>close</div>`
         const POP_FOOT = (pr = "") =>
@@ -5823,7 +5820,7 @@
               if (!showAll && (more || lim > c.per)) {
                 rows += `<div class="more">`
                 if (more) {
-                  rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more (${more})</button>`
+                  rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more</button>`
                   const hiddenSessions = list.filter((entry) => !shown.includes(entry)).map(([s]) => s)
                   const hiddenUnread = hiddenSessions.filter((s) => s.status === "unread").length
                   if (hiddenSessions.some((s) => s.status === "waiting"))
@@ -5958,9 +5955,40 @@
                     "main",
                   status: p.n === 1124 ? "Merged" : "",
                   disabled: p.n === 1124,
+                  review: p.review,
+                  time: p.time,
                   search: `#${p.n} https://github.com/acme/${repo}/pull/${p.n}`,
                 })),
-                choose: (key) => openDemoPr(Number(key)),
+                choose: (key) => {
+                  const number = Number(key)
+                  if (!f.changed || local.some((item) => item.prn === number)) return openDemoPr(number)
+                  const n = f.changed
+                  const dialog = desktopPreview.open(trigger, {
+                    title: `${f.name} has ${n} uncommitted change${n === 1 ? "" : "s"}`,
+                    description: `Checking out #${number} needs a clean folder. Discarding moves your changes to a named stash, so you can get them back. Opening without checkout keeps them and shows the PR beside your current branch.`,
+                    close: false,
+                    footer:
+                      desktopPreview.button("Cancel", "ghost", "data-dialog-dismiss autofocus") +
+                      desktopPreview.button("Open without checkout", "neutral", "data-no-checkout") +
+                      desktopPreview.button("Discard and check out", "danger", "data-discard"),
+                  })
+                  $("[data-no-checkout]", dialog).onclick = () => {
+                    dialog.close()
+                    openDemoPr(number)
+                  }
+                  $("[data-discard]", dialog).onclick = () => {
+                    dialog.close()
+                    f.changed = 0
+                    rerender()
+                    toast(
+                      `<strong>Discarded changes in ${esc(f.name)}</strong><span class="atoast-detail">Kept in stash 3f9c2a1. Get them back with git stash apply --index 3f9c2a1.</span>`,
+                      null,
+                      null,
+                      6000,
+                    ).classList.add("atoast-recovery")
+                    openDemoPr(number)
+                  }
+                },
               })
             }
             if (kind === "switch") {
@@ -8787,12 +8815,15 @@
           { name: "Review", desc: "Claude Opus 5.5 · Xhigh", provider: "Anthropic" },
           { name: "Quick fix", desc: "Big Pickle · Medium", provider: "OpenCode" },
         ]
-        function reviewPickerRow(pr, folder) {
+        // `time` is how long ago GitHub last updated the PR.
+        function reviewPickerRow(pr, folder, time = "") {
           return {
             t: pr.title,
             repo: pr.repo,
             n: pr.number,
             review: pr.review,
+            merge: pr.mergeState,
+            time,
             folder,
             by: pr.author === pr.viewer ? "" : pr.author,
             draft: pr.draft,
@@ -8802,9 +8833,9 @@
           }
         }
         const PRS = [
-          reviewPickerRow(reviewFixtures.refunds, "checkout-api-partial-refunds"),
-          reviewPickerRow(reviewFixtures.ready, "checkout-api-receipts"),
-          reviewPickerRow(reviewFixtures.draft, "checkout-api-fx-rounding"),
+          reviewPickerRow(reviewFixtures.refunds, "checkout-api-partial-refunds", "12m"),
+          reviewPickerRow(reviewFixtures.ready, "checkout-api-receipts", "1h"),
+          reviewPickerRow(reviewFixtures.draft, "checkout-api-fx-rounding", "3h"),
           {
             t: "feat(theme): semantic surface tokens",
             repo: "acme/web-app",
@@ -8813,10 +8844,12 @@
             comments: 4,
             open: 0,
             checks: "ok",
+            merge: "CLEAN",
+            time: "1d",
             folder: "web-app",
           },
         ]
-        const REQ = [reviewPickerRow(reviewFixtures.flags, "")]
+        const REQ = [reviewPickerRow(reviewFixtures.flags, "", "2m")]
         // Tickets in the team's current Linear cycle with linked PRs; they open like the same PRs elsewhere.
         const SPRINT = [
           { ...PRS[0], ticket: "PAY-412", status: "In Review", assignee: "Sam Rivera", state: "open" },
@@ -8858,7 +8891,6 @@
             (f.prn && q === `#${f.prn}`)
           )
         }
-        const prsNeedingYou = () => PRS.filter((p) => p.checks === "bad" || p.review === "Changes requested").length
         const emptyHTML = (msg, actions = "") =>
           `<div class="pop-empty"><div>${msg}</div>${actions ? `<div class="pop-empty-act">${actions}</div>` : ""}</div>`
         const clearBtn = '<button type="button" class="gbtn" data-clear>Clear search</button>'
@@ -8999,7 +9031,7 @@
           const row = (p) =>
             sprint
               ? desktopPreview.sprintRow(p, `data-nav data-prn="${p.n}"`)
-              : desktopPreview.prRow(p, `data-nav data-prn="${p.n}"`)
+              : desktopPreview.prRow(p, `data-nav data-prn="${p.n}"`, P.prf === "mine")
           return h + `<div class="wts-pr-list">${l.map(row).join("")}</div>`
         }
         function revealListRow(list, row) {
@@ -9011,8 +9043,7 @@
           else if (item.bottom > bounds.bottom) list.scrollTop += (item.bottom - bounds.bottom) / scale
         }
         function paintPop(keepFocus) {
-          const n = activeList().length,
-            np = prsNeedingYou()
+          const n = activeList().length
           const ph = P.step
             ? "Search aliases"
             : P.tab === 0 && P.msg
@@ -9025,11 +9056,7 @@
                   "Search session history",
                 ][P.tab]
           const count = (i) =>
-            i === 1 && n
-              ? `<span class="tcount" aria-label="${n} sessions need a look">${n}</span>`
-              : i === 3 && np
-                ? `<span class="tcount alert" aria-label="${np} pull requests need you">${np}</span>`
-                : ""
+            i === 1 && n ? `<span class="tcount" aria-label="${n} sessions need a look">${n}</span>` : ""
           const head = P.step
             ? `<div class="step-h"><button type="button" class="ibtn" data-back data-tip="Back to folders">${ic("chev-left")}</button>New session in ${esc(P.step)}</div>`
             : `<div class="pop-tabs wts-tabs" role="tablist">${TABS.map((t, i) => (i === P.tab || visiblePopTabs().includes(i) ? `<button type="button" role="tab" aria-selected="${i === P.tab}" tabindex="${i === P.tab ? 0 : -1}" class="ptab wts-tab ${i === P.tab ? "on" : ""}" data-tab="${i}">${t}${count(i)}</button>` : "")).join("")}</div>`

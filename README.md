@@ -25,7 +25,7 @@ opencode plugin add github:koskokos2/opencode-loom#main
   </tr>
 </table>
 
-Each worktree gets a folder with its branch and ↓ ↑ ✱ counts. The counts are buttons: click ↓ to pull, ↑ to push and ✱ to open the folder's changes. Right-click a folder for its git and worktree actions, and hold <kbd>⌥</kbd> (<kbd>Shift</kbd> on Windows and Linux) in that menu to swap **Changes** for **Discard changes**, **Review PR** for **Copy PR link**, **Reveal** for **Copy path** and **Merge** for **Rebase**. Discarding moves everything uncommitted into a named stash, so `git stash apply --index` brings it back. Right-click a session to pin it to the top of its folder or of the whole sidebar; click its pin icon to unpin it. When local changes block **Switch branch**, **Stash, switch and reapply** carries them over to the new branch and keeps a named stash as a backup. When they block a pull, **Stash, pull and reapply** does the same on top of the pulled commits.
+Each worktree gets a folder with its branch and ↓ ↑ ✱ counts. The counts are buttons: click ↓ to pull, ↑ to push and ✱ to open the folder's changes. Right-click a folder for its git and worktree actions, and hold <kbd>⌥</kbd> (<kbd>Shift</kbd> on Windows and Linux) in that menu to swap **Changes** for **Discard changes**, **Review PR** for **Copy PR link**, **Reveal** for **Copy path** and **Merge** for **Rebase**. Discarding moves everything uncommitted into a named stash, so `git stash apply --index` brings it back. **Review PR** checks the PR you pick out in that folder; hold <kbd>⇧</kbd> while picking, or turn on **No checkout**, to open it beside the current branch instead. If the PR's branch is already checked out in another folder, the review opens there. If the folder has uncommitted changes, Loom asks whether to **Discard and check out** or **Open without checkout**. Right-click a session to pin it to the top of its folder or of the whole sidebar; click its pin icon to unpin it. When local changes block **Switch branch**, **Stash, switch and reapply** carries them over to the new branch and keeps a named stash as a backup. When they block a pull, **Stash, pull and reapply** does the same on top of the pulled commits.
 
 ## The exclamation mark survives the fold
 
@@ -49,7 +49,7 @@ The PR icon before the branch is grey for a draft, green when open and purple on
 - **Amber:** merging blocked by an out-of-date branch or a rule
 - **Green:** approved, passing and ready to merge
 
-Hover the icon for the full summary, and click it to open the PR beside the session.
+Hover the icon for the full summary, and click it to open the PR beside the session. Your PRs in the **PRs** tab carry the same icon and dot. Other people's PRs there and in **Review PR** carry the same icon, but their dot shows only the review decision: red for changes requested, green once approved. Every PR row ends with how long ago GitHub last updated the PR.
 
 <br clear="right">
 
@@ -96,7 +96,9 @@ When a pull, merge, rebase, branch switch, commit or push fails, Loom offers **F
   </tr>
 </table>
 
-Open **Git changes** with ✱ to review the agent's edits before you commit:
+Open **Git changes** with ✱ to review the agent's edits before you commit. ✱ and **Changes** in the right-click menus always open on the folder's current uncommitted files: unstaged when every changed file has unstaged changes, staged when all of them are staged, and all uncommitted files when it's a mix.
+
+Git changes shows:
 
 - Unstaged, staged, uncommitted, the agent's last turn, the branch's commits, or a PR's commits without checking it out
 - Moved code, changed words and the enclosing function, all marked
@@ -110,7 +112,7 @@ Open **Git changes** with ✱ to review the agent's edits before you commit:
 
 The PR panel splits the review into **Threads**, **Conversation**, **Checks** and **Description**. Blockers such as conflicts, failing checks or a branch that's behind sit under the header, each with its fix. A lock in front of a reviewer means a code owner review from them may still be needed: GitHub requested them as a code owner, or a team's code owner approval was dismissed and nobody has approved for the team since. Once the PR is approved, for example because another owner of the same files approved, the remaining code owner requests show as ordinary pending reviews. New comments are marked until you've read them, and the panel refreshes every 30 seconds. A PR tab that hasn't been given a PR shows the one for the folder's branch, including a PR from a fork checked out with **Review PR**. Pushing from that checkout sends your commits to the fork's PR branch when the author allows edits from maintainers. Its folder's ↑ and ↓ counts compare it with the PR's latest commit, and ↓ appears once that commit is in your clone.
 
-A PR you opened without checking it out still shows its own diff. Click its line counts or a thread's file name, and Changes fetches the PR from GitHub and shows its commits. The folder stays on its branch, and **Viewed** and **Comment on PR** still work. Click × next to the PR number to go back to the folder's own changes.
+A PR you opened without checking it out still shows its own diff. Changes opens beside the PR, fetches it from GitHub and shows its commits; clicking the PR's line counts or a thread's file name brings it back. Those stay plain text when the session's folder isn't a clone of the PR's repo, since Changes has nowhere to fetch it. The folder stays on its branch, and **Viewed** and **Comment on PR** still work. Click × next to the PR number, or open **Changes** from the sidebar, to go back to the folder's own changes.
 
 ## Make it your own
 

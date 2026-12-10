@@ -130,6 +130,8 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
             branch: pr.branch,
             base: pr.base,
             author: pr.author,
+            review: pr.review,
+            time: "2m",
             search: `#${pr.number} ${pr.url}`,
           },
           {
@@ -138,6 +140,7 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
             branch: "feat/surface-tokens",
             status: "Merged",
             disabled: true,
+            time: "3d",
             search: "#1124 https://github.com/acme/web-app/pull/1124",
           },
         ],

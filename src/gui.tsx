@@ -35,7 +35,7 @@ import {
 } from "@opencode/plugin/gui"
 import type { OpenCodeClient } from "@opencode/client"
 import { type AliasChoice, createAliases } from "./aliases"
-import { createChangesPanel, type ScrollSpot } from "./changes-panel"
+import { createChangesPanel, workingMode, type ScrollSpot, type WorkMode } from "./changes-panel"
 import { canFixPush, plainGitOutput } from "./git-recovery"
 import { createPolishField } from "./polish"
 import { isMacPlatform } from "./key-hint"
@@ -602,6 +602,7 @@ export default Plugin.define({
             ahead: Schema.optional(Schema.Number),
             tracking: Schema.optional(Schema.String),
             changes: Schema.Number,
+            unstaged: Schema.optional(Schema.Number),
             watched: Schema.Boolean,
           }),
         ),
@@ -1015,8 +1016,6 @@ export default Plugin.define({
       "hints.hide": "Hide",
       "dialog.tabCount.active.one": "1 session needs a look",
       "dialog.tabCount.active.other": "{{count}} sessions need a look",
-      "dialog.tabCount.prs.one": "1 pull request needs you",
-      "dialog.tabCount.prs.other": "{{count}} pull requests need you",
       "dialog.showAll": "Show all sessions",
       "dialog.newSession": "New session",
       "dialog.clearSearch": "Clear search",
@@ -1049,9 +1048,9 @@ export default Plugin.define({
       "prs.copied": "Copied",
       "prs.updated": "updated {{time}} ago",
       "prs.updatedNow": "updated just now",
+      "prs.lastUpdated": "Last updated {{time}} ago",
+      "prs.lastUpdatedNow": "Last updated just now",
       "prs.by": "by {{author}}",
-      "prs.notCheckedOut": "not checked out",
-      "prs.opensNoCheckout": "opens in {{folder}} without checkout",
       "prs.repos.one": "{{count}} GitHub repo",
       "prs.repos.other": "{{count}} GitHub repos",
       "prs.missing": "Install the GitHub CLI (gh) to see your pull requests here.",
@@ -1629,7 +1628,7 @@ export default Plugin.define({
       untitled: "Untitled session",
       root: "root",
       "root.description": "OpenCode's root folder for this project",
-      showMore: "Show more ({{count}})",
+      showMore: "Show more",
       showLess: "Show less",
       "command.leftShow": "Show Loom in left sidebar",
       "command.leftHide": "Hide Loom from left sidebar",
@@ -1784,6 +1783,17 @@ export default Plugin.define({
       "changes.previewMismatch": "#{{number}} is in {{other}}, but this folder is {{repo}}.",
       "review.menu": "Review PR",
       "review.title": "Review PR in {{folder}}",
+      "review.titleNoCheckout": "Open PR in {{folder}} without checking out",
+      "review.heldTitle": "Opening #{{number}} in {{folder}}",
+      "review.heldDescription":
+        "Its branch is already checked out there, and git can't check it out in {{source}} too.",
+      "review.dirtyAskTitle.one": "{{folder}} has 1 uncommitted change",
+      "review.dirtyAskTitle.other": "{{folder}} has {{count}} uncommitted changes",
+      "review.dirtyAskDescription":
+        "Checking out #{{number}} needs a clean folder. Discarding moves your changes to a named stash, so you can get them back. Opening without checkout keeps them and shows the PR beside your current branch.",
+      "review.dirtyAskCancel": "Cancel",
+      "review.dirtyAskNoCheckout": "Open without checkout",
+      "review.dirtyAskDiscard": "Discard and check out",
       "review.search": "Search pull requests or paste a PR URL",
       "review.back": "Back",
       "review.none": "No open pull requests ready for review in this repo",
@@ -3508,7 +3518,7 @@ export default Plugin.define({
       { label: ctx.t("fork"), run: () => void fork(session) },
       {
         label: ctx.t("changes"),
-        run: () => void showChanges({ sessionID: session.id }),
+        run: () => void showChanges({ sessionID: session.id, working: true }),
       },
       "separator",
       pinnedLocally(session.id)
@@ -4005,14 +4015,18 @@ export default Plugin.define({
       }
     }
 
-    // Review PR: refuses a folder with uncommitted changes, asks which PR, checks it out (a branch open in another
-    // worktree is refused on the server), then opens a session with the PR panel and Changes on all its commits.
-    // `preset` skips the picker, for a pull request already chosen elsewhere.
+    // Review PR: asks which PR, checks it out (a branch open in another worktree is refused on the server), then opens
+    // a session with the PR panel and Changes on all its commits. `preset` skips the PR picker, for a pull request
+    // already chosen elsewhere, and asks which folder to use instead.
     // A folder with uncommitted work can't take the checkout, so the PR goes into a new worktree of the same project,
     // next to that work. OpenCode creates and registers it, so it appears in the sidebar like any other worktree.
+    const reviewProject = (source: string) => projects().find((item) => item.directories.includes(source))
+    // Named after the repository folder so review worktrees stay recognizable outside OpenCode.
+    const reviewWorktreeName = (source: string, pr: ReviewPrItem) =>
+      `${basename(reviewProject(source)?.canonical ?? source)}-pr-${pr.number}`
     const reviewWorktree = async (source: string, pr: ReviewPrItem) => {
       const ref = server()
-      const project = projects().find((item) => item.directories.includes(source))
+      const project = reviewProject(source)
       if (!ref || !project) {
         ctx.toast.show({ variant: "error", title: ctx.t("review.worktreeFailed") })
         return undefined
@@ -4021,7 +4035,7 @@ export default Plugin.define({
         const created = await ref.client.worktree.create({
           projectID: project.id,
           from: source,
-          name: `pr-${pr.number}`,
+          name: reviewWorktreeName(source, pr),
         })
         scheduleLoad(true)
         return created.directory as string
@@ -4035,11 +4049,14 @@ export default Plugin.define({
       }
     }
 
-    // "panel" opens the PR panel in the folder without touching git.
+    // "panel" opens the PR panel in the folder without touching git. "dirty" asks what to do with the folder's
+    // uncommitted changes first; "discard" stashes them away, then checks out.
     type ReviewTarget =
       | { kind: "checkout"; directory: string }
       | { kind: "open"; directory: string }
       | { kind: "panel"; directory: string }
+      | { kind: "dirty"; directory: string; changes: number }
+      | { kind: "discard"; directory: string }
       | { kind: "create" }
     // Held ⇧ or ⌥ in the pop-up: a PR that isn't checked out opens without checking it out.
     const [noCheckoutKey, setNoCheckoutKey] = createSignal(false)
@@ -4099,6 +4116,7 @@ export default Plugin.define({
     type ReviewStepState = {
       pr: ReviewPrItem
       candidates: ReviewCandidate[]
+      worktreeName: string
       remembered?: string
       initial?: string
       resolve: (target: ReviewTarget | undefined) => void
@@ -4132,10 +4150,67 @@ export default Plugin.define({
       return new Promise((resolve) => {
         setAliasFolder(undefined)
         setReviewOpenedPopup(!dialog || prStepOpenedPopup())
-        setReviewStep({ pr, candidates, remembered, initial, resolve })
+        setReviewStep({ pr, candidates, worktreeName: reviewWorktreeName(source, pr), remembered, initial, resolve })
         if (!dialog) openDialog()
       })
     }
+    // A review started from a folder stays there without asking, except that git checks a branch out in one folder
+    // at a time: when another folder has the PR's branch, the review opens there instead.
+    const reviewHere = (source: string, pr: ReviewPrItem, noCheckout: boolean): ReviewTarget => {
+      const candidates = reviewCandidates(source, pr)
+      const holder = candidates.find((item) => item.onBranch)
+      if (holder) {
+        if (holder.directory !== source)
+          ctx.toast.show({
+            variant: "default",
+            title: ctx.t("review.heldTitle", { number: pr.number, folder: basename(holder.directory) }),
+            description: ctx.t("review.heldDescription", { source: basename(source) }),
+          })
+        return noCheckout || holder.changes > 0
+          ? { kind: "open", directory: holder.directory }
+          : { kind: "checkout", directory: holder.directory }
+      }
+      if (noCheckout) return { kind: "panel", directory: source }
+      const changes = candidates.find((item) => item.directory === source)?.changes ?? 0
+      return changes > 0 ? { kind: "dirty", directory: source, changes } : { kind: "checkout", directory: source }
+    }
+    // Uncommitted changes block the checkout. Resolves undefined when the user cancels or dismisses the dialog.
+    const askDirtyReview = (directory: string, pr: ReviewPrItem, changes: number) =>
+      new Promise<ReviewTarget | undefined>((resolve) => {
+        let choice: ReviewTarget | undefined
+        ctx.dialogs.open((modal) => {
+          onCleanup(() => resolve(choice))
+          const choose = (target: ReviewTarget) => {
+            choice = target
+            modal.close()
+          }
+          return (
+            <ui.Dialog
+              title={ctx.plural("review.dirtyAskTitle", changes, { folder: basename(directory) })}
+              description={[
+                ctx.t("review.dirtyAskDescription", { number: pr.number }),
+                runningInside(directory) ? ctx.t("git.runningWarning") : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              closable={false}
+              footer={
+                <>
+                  <ui.Button variant="ghost" autofocus onClick={modal.close}>
+                    {ctx.t("review.dirtyAskCancel")}
+                  </ui.Button>
+                  <ui.Button variant="neutral" onClick={() => choose({ kind: "panel", directory })}>
+                    {ctx.t("review.dirtyAskNoCheckout")}
+                  </ui.Button>
+                  <ui.Button variant="danger" onClick={() => choose({ kind: "discard", directory })}>
+                    {ctx.t("review.dirtyAskDiscard")}
+                  </ui.Button>
+                </>
+              }
+            />
+          )
+        })
+      })
 
     const ReviewStep = (props: { step: ReviewStepState; end?: JSX.Element }) => {
       const [search, setSearch] = createSignal("")
@@ -4277,7 +4352,7 @@ export default Plugin.define({
                         <span>
                           {noCheckout()
                             ? ctx.t("review.newWorktreeNeedsCheckout")
-                            : ctx.t("review.newWorktreeHint", { name: `pr-${props.step.pr.number}` })}
+                            : ctx.t("review.newWorktreeHint", { name: props.step.worktreeName })}
                         </span>
                       }
                     >
@@ -4308,11 +4383,12 @@ export default Plugin.define({
 
     // Asks which pull request to review, as a step in the pop-up (opening it when needed). The search filters the repo's
     // open PRs on GitHub; a number or PR URL looks that PR up directly. A picked PR stays on screen, disabled, until
-    // the folder step replaces it.
+    // the folder step replaces it. ⇧/⌥ or the header toggle picks it to open without checkout.
+    type PrPick = { pr: ReviewPrItem; noCheckout: boolean }
     type PrStepState = {
       folder: string
       search: (query: string) => Promise<ReviewPrSearch>
-      resolve: (pr: ReviewPrItem | undefined) => void
+      resolve: (pick: PrPick | undefined) => void
       picked?: ReviewPrItem
     }
     const [prStep, setPrStep] = createSignal<PrStepState>()
@@ -4331,7 +4407,7 @@ export default Plugin.define({
     const pickReviewPr = (folder: string, search: PrStepState["search"]) => {
       endPrStep()
       endReviewStep(undefined)
-      return new Promise<ReviewPrItem | undefined>((resolve) => {
+      return new Promise<PrPick | undefined>((resolve) => {
         setAliasFolder(undefined)
         setPrStepOpenedPopup(!dialog)
         setPrStep({ folder, search, resolve })
@@ -4349,10 +4425,12 @@ export default Plugin.define({
       let submitPending = false
       // A merged or closed PR has nothing left to review, so it's listed but can't be checked out.
       const reviewable = (item: ReviewPrItem) => item.state === "open"
-      const pick = (item: ReviewPrItem | undefined) => {
+      const [noCheckoutPinned, setNoCheckoutPinned] = createSignal(false)
+      const noCheckout = () => noCheckoutKey() || noCheckoutPinned()
+      const pick = (item: ReviewPrItem | undefined, event?: MouseEvent) => {
         if (!item || !reviewable(item) || props.step.picked) return
         setPrStep({ ...props.step, picked: item })
-        props.step.resolve(item)
+        props.step.resolve({ pr: item, noCheckout: noCheckout() || wantsNoCheckout(event) })
       }
       createEffect(() => {
         const text = query()
@@ -4373,11 +4451,26 @@ export default Plugin.define({
                 setResult(next)
                 setLoading(false)
                 if (submitPending) pick(next.items.find(reviewable))
+                void fillReviews(next, current)
               }),
           text.trim() ? REVIEW_SEARCH_DEBOUNCE_MS : 0,
         )
         onCleanup(() => clearTimeout(timer))
       })
+      // Review decisions are GitHub's slowest field, so they're asked for after the rows show, and kept by PR id apart
+      // from the results so filling them in doesn't rebuild the rows.
+      const [reviews, setReviews] = createSignal<Record<string, string>>({})
+      const fillReviews = async (found: ReviewPrSearch, current: number) => {
+        const ids = found.items.flatMap((item) => (item.id && reviewable(item) ? [item.id] : []))
+        const rpc = gitRpc()
+        if (ids.length === 0 || !rpc) return
+        const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
+          PullRequestStatuses | undefined
+        if (!statuses || current !== generation) return
+        const next = { ...reviews() }
+        for (const [id, status] of Object.entries(statuses.statuses)) next[id] = status.review
+        setReviews(next)
+      }
       const status = (): { message: JSX.Element; actions?: JSX.Element } | undefined => {
         const value = result()
         if (!value || (loading() && value.items.length === 0))
@@ -4411,12 +4504,26 @@ export default Plugin.define({
               label={ctx.t("review.back")}
               onClick={backFromPrStep}
             />
-            <span class="wla-step-title">{ctx.t("review.title", { folder: props.step.folder })}</span>
-            <Show when={result()?.repo}>{(repo) => <span class="wts-muted wts-review-repo">{repo()}</span>}</Show>
+            <span class="wla-step-title">
+              {ctx.t(noCheckout() ? "review.titleNoCheckout" : "review.title", { folder: props.step.folder })}
+            </span>
             <span class="wts-tabs-end">
               <Show when={props.step.picked || (loading() && result())}>
                 <span class="wts-spinner" aria-hidden="true" />
               </Show>
+              <button
+                type="button"
+                class="wts-review-mode"
+                aria-pressed={noCheckout()}
+                title={ctx.t("review.noCheckoutToggleTitle")}
+                onClick={() => {
+                  setNoCheckoutPinned(!noCheckoutPinned())
+                  root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
+                }}
+              >
+                {ctx.t("review.noCheckoutToggle")}
+                <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
+              </button>
               {props.end}
             </span>
           </div>
@@ -4446,9 +4553,10 @@ export default Plugin.define({
                     onClick={(event) => {
                       // Enter while a newer search is still running waits for its results instead of taking a stale row.
                       if (loading() && event.detail === 0) submitPending = true
-                      else pick(item)
+                      else pick(item, event)
                     }}
                   >
+                    <ReviewPrMark pr={item} review={item.id ? reviews()[item.id] : undefined} state={item.state} />
                     <span class="wts-stack">
                       <ScrollingText text={item.title} ellipsis="end" />
                       <span class="wts-subtext wts-pr-line">
@@ -4460,22 +4568,14 @@ export default Plugin.define({
                           <span>{ctx.t(item.state === "merged" ? "review.mergedHint" : "review.closedHint")}</span>
                         </Show>
                         <Show when={item.state === "open"}>
-                          <Show when={item.draft}>
-                            <span class="wts-pr-draft">{ctx.t("prs.draft")}</span>
-                          </Show>
                           <Show when={item.fork}>
                             <span class="wts-pr-fork">{ctx.t("review.fork")}</span>
                           </Show>
                           <span>{ctx.t("prs.by", { author: item.author })}</span>
-                          <span class="wts-pr-folder">
-                            · {item.branch} → {item.base}
-                          </span>
                         </Show>
                       </span>
                     </span>
-                    <Show when={item.updated > 0}>
-                      <span class="wts-muted wts-pr-meta">{relativeTime(item.updated, labelNow())}</span>
-                    </Show>
+                    <PrUpdated updated={item.updated} />
                   </button>
                 )}
               </For>
@@ -4503,14 +4603,15 @@ export default Plugin.define({
     const startReview = async (source: string, preset?: ReviewPrItem) => {
       const rpc = gitRpc()
       if (!rpc) return
-      const sourceFolder = basename(source)
-      const pr =
-        preset ??
-        (await pickReviewPr(
-          sourceFolder,
-          (query) => rpc.githubSearchReviewPrs({ directory: source, query }) as Promise<ReviewPrSearch>,
-        ))
-      if (!pr) return
+      // Without a preset, the review started from a folder's menu, so that folder is where it goes.
+      const picked: PrPick | undefined = preset
+        ? { pr: preset, noCheckout: false }
+        : await pickReviewPr(
+            basename(source),
+            (query) => rpc.githubSearchReviewPrs({ directory: source, query }) as Promise<ReviewPrSearch>,
+          )
+      if (!picked) return
+      const pr = picked.pr
       let target: ReviewTarget | undefined
       try {
         // Status checks are periodic, so refresh them before deciding which folders can take the checkout.
@@ -4518,13 +4619,15 @@ export default Plugin.define({
         if (ref) await readGitBatches(ref, withSiblingWorktrees([source]), { fresh: true, urgent: true })
         // Leaving the PR step during the refresh cancels the review.
         if (!preset && prStep()?.picked !== pr) return
-        target = await pickReviewFolder(source, pr)
+        target = preset ? await pickReviewFolder(source, pr) : reviewHere(source, pr, picked.noCheckout)
       } finally {
         if (prStep()?.picked === pr) setPrStep(undefined)
       }
       if (!target) return
       dialog?.close()
-      if (target.kind === "panel") return void openPrPanel(target.directory, pr)
+      if (target.kind === "dirty") target = await askDirtyReview(target.directory, pr, target.changes)
+      if (!target) return
+      if (target.kind === "panel") return void openPrPreview(target.directory, pr)
       let directory: string
       if (target.kind === "create") {
         const created = await reviewWorktree(source, pr)
@@ -4537,9 +4640,19 @@ export default Plugin.define({
           void openReview(directory, pr, { ok: true, output: "", branch: gitStates()[directory]?.branch ?? pr.branch })
           return
         }
+        // The discard dialog already warned about a running session.
+        if (target.kind === "discard") {
+          rememberReviewFolder(source, directory)
+          return void prepareGit(directory, async () => {
+            if (await discardAll(directory)) runReviewCheckout(directory, pr)
+          })
+        }
         if (!(await confirmIfRunning(directory, ctx.t("git.title.review")))) return
       }
       rememberReviewFolder(source, directory)
+      runReviewCheckout(directory, pr)
+    }
+    const runReviewCheckout = (directory: string, pr: ReviewPrItem) => {
       const folder = basename(directory)
       let checkout: ReviewCheckout | undefined
       runGit({
@@ -4748,8 +4861,6 @@ export default Plugin.define({
         )
     const discardChanges = (directory: string) =>
       prepareGit(directory, async () => {
-        const rpc = gitRpc()
-        if (!rpc) return
         const folder = basename(directory)
         const fresh = await freshGitState(directory)
         if (!fresh) return
@@ -4764,41 +4875,49 @@ export default Plugin.define({
           danger: true,
         })
         if (!ok) return
-        const result = (await rpc.gitDiscardAll({ directory }).catch((cause: unknown) => ({
-          ok: false,
-          output: cause instanceof Error ? cause.message : String(cause),
-        }))) as GitResult
-        const left = result.remaining?.length
-          ? ctx.t("folder.discardRemaining", {
-              paths: [...result.remaining.slice(0, 3), ...(result.remaining.length > 3 ? ["…"] : [])].join(", "),
-            })
-          : ""
-        // git stashes nothing, and reports success, when the changes it counted are all outside this folder or are
-        // things it can't stash, like nested repositories.
-        if (result.ok && !/^Saved working directory/m.test(result.output))
-          ctx.toast.show(
-            left
-              ? { variant: "error", title: ctx.t("folder.discardFailed", { folder }), description: left }
-              : { variant: "default", title: ctx.t("folder.discardNone", { folder }) },
-          )
-        else if (result.ok)
-          ctx.toast.show({
-            variant: "success",
-            title: ctx.t("folder.discarded", { folder }),
-            description: [
-              result.stashBackup ? ctx.t("folder.discardedBackup", { stash: result.stashBackup.slice(0, 7) }) : "",
-              left,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          })
-        else
-          ctx.toast.show({
-            variant: "error",
-            title: ctx.t("folder.discardFailed", { folder }),
-            description: terminalText(result.output),
-          })
+        await discardAll(directory)
       })
+    // Stashes everything uncommitted in the folder, reporting how it went. True when nothing was left behind.
+    const discardAll = async (directory: string) => {
+      const rpc = gitRpc()
+      if (!rpc) return false
+      const folder = basename(directory)
+      const result = (await rpc.gitDiscardAll({ directory }).catch((cause: unknown) => ({
+        ok: false,
+        output: cause instanceof Error ? cause.message : String(cause),
+      }))) as GitResult
+      const left = result.remaining?.length
+        ? ctx.t("folder.discardRemaining", {
+            paths: [...result.remaining.slice(0, 3), ...(result.remaining.length > 3 ? ["…"] : [])].join(", "),
+          })
+        : ""
+      // git stashes nothing, and reports success, when the changes it counted are all outside this folder or are
+      // things it can't stash, like nested repositories.
+      if (result.ok && !/^Saved working directory/m.test(result.output))
+        ctx.toast.show(
+          left
+            ? { variant: "error", title: ctx.t("folder.discardFailed", { folder }), description: left }
+            : { variant: "default", title: ctx.t("folder.discardNone", { folder }) },
+        )
+      else if (result.ok)
+        ctx.toast.show({
+          variant: "success",
+          title: ctx.t("folder.discarded", { folder }),
+          description: [
+            result.stashBackup ? ctx.t("folder.discardedBackup", { stash: result.stashBackup.slice(0, 7) }) : "",
+            left,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        })
+      else
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("folder.discardFailed", { folder }),
+          description: terminalText(result.output),
+        })
+      return result.ok && !left
+    }
     // Holding the menu's alternate key (⌥ on macOS, Shift elsewhere) swaps entries that have an `alt` for it.
     const folderMenu = (directory: string): MenuEntry[] => {
       const base = baseState(directory)
@@ -4808,7 +4927,7 @@ export default Plugin.define({
       return [
         {
           label: ctx.t("changes"),
-          run: () => void showChanges({ directory }),
+          run: () => void showChanges({ directory, working: true }),
           // Enabled whatever the sidebar's last check said; it checks again before discarding anything.
           alt: { label: ctx.t("folder.discard"), run: () => void discardChanges(directory) },
         },
@@ -5371,6 +5490,8 @@ export default Plugin.define({
     let revealSeq = 0
     const [commitsTarget, setCommitsTarget] = createSignal<{ sessionID: string; seq: number }>()
     let commitsSeq = 0
+    const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
+    let workingSeq = 0
 
     const prPreviewOf = (sessionID: string): BranchPullRequest | undefined => {
       const item = stores.prPreviews.value.list.find((entry) => entry.session === sessionID)
@@ -5662,6 +5783,7 @@ export default Plugin.define({
       openIn: openInAction,
       revealTarget: revealFile,
       commitsTarget,
+      workingTarget,
       commitBase,
     })
     // `preview` shows that PR in the session's Changes without a checkout; null goes back to the folder's own commits.
@@ -5670,6 +5792,8 @@ export default Plugin.define({
         path?: string
         commits?: boolean
         preview?: PrPreview | null
+        /** Shows the working copy as it is now: no PR preview, commit view or agent turn, and a fresh listing. */
+        working?: boolean
       },
     ) => {
       const current = ctx.sessions.current()
@@ -5680,6 +5804,22 @@ export default Plugin.define({
             ? current.id
             : await newSession(target.directory, { keepCollapsed: true })
       if (!sessionID) return
+      if (target.working) {
+        setPrPreview(sessionID, undefined)
+        const directory = "directory" in target ? target.directory : sessionsById().get(sessionID)?.directory
+        const state = directory ? gitStates()[directory] : undefined
+        const mode =
+          state?.unstaged !== undefined && state.changes > 0 ? workingMode(state.changes, state.unstaged) : "unstaged"
+        // Saved too, so a panel restoring the session's view on a session switch doesn't bring the old one back.
+        stores.changesModes.update((draft) => {
+          const index = draft.list.findIndex((item) => item.session === sessionID)
+          if (index !== -1) draft.list.splice(index, 1)
+          draft.list.push({ session: sessionID, mode, commit: "" })
+          if (draft.list.length > CHANGES_VIEWS_KEPT) draft.list.splice(0, draft.list.length - CHANGES_VIEWS_KEPT)
+          return undefined
+        })
+        setWorkingTarget({ sessionID, seq: ++workingSeq, mode })
+      }
       if (target.preview !== undefined) setPrPreview(sessionID, target.preview ?? undefined)
       if (target.path) setRevealFile({ sessionID, path: target.path, seq: ++revealSeq })
       if (target.commits) setCommitsTarget({ sessionID, seq: ++commitsSeq })
@@ -5851,14 +5991,24 @@ export default Plugin.define({
       )
     }
 
-    const PrMark = (props: { pr: BranchPullRequest }) => (
+    // Lists of other people's PRs know only the review decision, so their dot shows only that: red for changes
+    // requested, green once approved.
+    const reviewReadiness = (pr: BranchPullRequest): PrReadiness | undefined =>
+      pr.state !== "open"
+        ? undefined
+        : pr.review === "CHANGES_REQUESTED"
+          ? "attention"
+          : pr.review === "APPROVED"
+            ? "ready"
+            : undefined
+    const PrMark = (props: { pr: BranchPullRequest; reviewOnly?: boolean }) => (
       <span class="wts-pr-mark">
         <ui.Icon
           name={props.pr.state === "merged" ? ctx.icons.prMerged : ctx.icons.pr}
           size="small"
           class="wts-git-icon"
         />
-        <Show when={prReadiness(props.pr)}>
+        <Show when={props.reviewOnly ? reviewReadiness(props.pr) : prReadiness(props.pr)}>
           {(readiness) => <span class="wts-pr-dot" data-readiness={readiness()} aria-hidden="true" />}
         </Show>
       </span>
@@ -5944,7 +6094,7 @@ export default Plugin.define({
               {(count) => (
                 <GitItem
                   title={`${ctx.t("git.changes", { count: count() })} · ${ctx.t("changes")}`}
-                  run={then(() => void showChanges({ directory: props.directory }))}
+                  run={then(() => void showChanges({ directory: props.directory, working: true }))}
                 >
                   <ui.Icon name={ctx.icons.changes} size="small" class="wts-git-icon" />
                   {count()}
@@ -6109,7 +6259,7 @@ export default Plugin.define({
                           class="wts-more-button"
                           onClick={() => setLimits(key, limit() + sessionStep())}
                         >
-                          {ctx.t("showMore", { count: hidden() })}
+                          {ctx.t("showMore")}
                         </button>
                         <Switch>
                           <Match when={hiddenWaiting()}>
@@ -8805,13 +8955,17 @@ export default Plugin.define({
         const keep = (list: PullRequest[]) =>
           list.map((pr) => {
             const old = known.get(`${pr.repo}#${pr.number}`)
-            return old ? { ...pr, review: old.review, checks: old.checks } : pr
+            return old ? { ...pr, review: old.review, checks: old.checks, mergeState: old.mergeState } : pr
           })
-        const fillStatuses = async (list: PullRequest[]) => {
+        // Only your own PRs need the merge state, for the sidebar's mark; it slows GitHub's answer down.
+        const fillStatuses = async (list: PullRequest[], merge = false) => {
           const ids = list.flatMap((pr) => (pr.id ? [pr.id] : []))
           if (ids.length === 0) return
-          const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
-            PullRequestStatuses | undefined
+          // A server from before `merge` refuses it; review decisions and checks still come without it.
+          const statuses = (await rpc
+            .githubPullRequestStatuses(merge ? { ids, merge } : { ids })
+            .catch(() => (merge ? rpc.githubPullRequestStatuses({ ids }) : undefined))
+            .catch(() => undefined)) as PullRequestStatuses | undefined
           if (!statuses) return
           const fill = (items: PullRequest[]) =>
             items.map((pr) => {
@@ -8843,7 +8997,7 @@ export default Plugin.define({
         setPrs({ ...mine, prs: keep(mine.prs), requested: previous?.status === "ok" ? previous.requested : undefined })
         setPrsLoadedAt(Date.now())
         scheduleBranchPrs(true)
-        const mineStatuses = fillStatuses(mine.prs)
+        const mineStatuses = fillStatuses(mine.prs, true)
 
         const requested = await requestedList
         if (requested?.status === "ok" && requested.requested) {
@@ -8878,25 +9032,79 @@ export default Plugin.define({
       if (linked?.status === "ok" && linked.tickets.some((ticket) => ticket.prs.some(stale)))
         setSprint({ ...linked, tickets: linked.tickets.map((ticket) => ({ ...ticket, prs: patch(ticket.prs) })) })
     }
-    const prNeedsYou = (pr: PullRequest) =>
-      pr.checks === "FAILURE" || pr.checks === "ERROR" || pr.review === "CHANGES_REQUESTED"
-    const prsNeedingYou = createMemo(() => (prs()?.prs ?? []).filter(prNeedsYou).length)
-    const reviewLabel = (pr: PullRequest) =>
-      pr.review === "APPROVED"
-        ? ctx.t("prs.approved")
-        : pr.review === "CHANGES_REQUESTED"
-          ? ctx.t("prs.changes")
-          : pr.review === "REVIEW_REQUIRED"
-            ? ctx.t("prs.reviewRequired")
-            : undefined
-    const checksLabel = (pr: PullRequest) =>
-      pr.checks === "SUCCESS"
-        ? ctx.t("prs.checksPassed")
-        : pr.checks === "FAILURE" || pr.checks === "ERROR"
-          ? ctx.t("prs.checksFailed")
-          : pr.checks
-            ? ctx.t("prs.checksRunning")
-            : undefined
+    // Your listed PR as the sidebar knows it: the sidebar's own entry where a folder has its branch checked out, so the
+    // two always agree, else one built from the list, which has no approvals count or other people's comment times.
+    const listedBranchPr = (pr: PullRequest): { pr: BranchPullRequest; directory?: string } => {
+      const directory = prCheckedOut(pr)
+      const known = directory ? branchPr(directory) : undefined
+      if (known && known.repo.toLowerCase() === pr.repo.toLowerCase() && known.number === pr.number)
+        return { pr: known, directory }
+      return {
+        directory,
+        pr: {
+          repo: pr.repo,
+          branch: pr.branch,
+          base: pr.base ?? "",
+          number: pr.number,
+          title: pr.title,
+          url: pr.url,
+          state: pr.draft ? "draft" : "open",
+          review: pr.review,
+          checks: pr.checks,
+          mergeState: pr.mergeState,
+          unresolved: pr.unresolved,
+        },
+      }
+    }
+    // Other people's PRs lead with the same mark as yours, its dot showing only the review decision. A closed PR,
+    // which the sidebar never shows, gets the icon in grey.
+    const ReviewPrMark = (props: {
+      pr: { repo: string; number: number; title: string; url: string; branch: string; base?: string; draft: boolean }
+      review?: string
+      state?: "open" | "merged" | "closed"
+    }) => {
+      const listed = (): BranchPullRequest => ({
+        repo: props.pr.repo,
+        branch: props.pr.branch,
+        base: props.pr.base ?? "",
+        number: props.pr.number,
+        title: props.pr.title,
+        url: props.pr.url,
+        state: props.state === "merged" ? "merged" : props.pr.draft ? "draft" : "open",
+        review: props.review,
+        byOthers: true,
+      })
+      return (
+        <Show
+          when={props.state !== "closed"}
+          fallback={
+            <span class="wts-pr-lead wts-branch-pr-closed" role="img" aria-label={ctx.t("review.closed")}>
+              <PrMark pr={{ ...listed(), state: "open", review: "" }} reviewOnly />
+            </span>
+          }
+        >
+          <ui.Tooltip value={<PrTooltip pr={listed()} />}>
+            <span class={`wts-pr-lead wts-branch-pr-${listed().state}`} role="img" aria-label={prSummary(listed())}>
+              <PrMark pr={listed()} reviewOnly />
+            </span>
+          </ui.Tooltip>
+        </Show>
+      )
+    }
+    // GitHub's last update to the PR: pushes, comments, reviews and edits all count.
+    const PrUpdated = (props: { updated: number }) => (
+      <Show when={props.updated > 0}>
+        <ui.Tooltip
+          value={
+            relativeTime(props.updated, labelNow()) === "now"
+              ? ctx.t("prs.lastUpdatedNow")
+              : ctx.t("prs.lastUpdated", { time: relativeTime(props.updated, labelNow()) })
+          }
+        >
+          <span class="wts-muted wts-pr-time">{relativeTime(props.updated, labelNow())}</span>
+        </ui.Tooltip>
+      </Show>
+    )
 
     // The folder checked out on the PR's branch; Review PR names a fork's branch after its owner.
     const foldersOf = (repo: string) => prs()?.folders[repo] ?? sprint()?.folders[repo] ?? []
@@ -9090,6 +9298,35 @@ export default Plugin.define({
       whenRouted(sessionID, () => {
         const session = ctx.sessions.current()
         if (session) ctx.layout.open(prPanel.panelKey, session)
+      })
+    }
+    // Opens a PR for review in `directory` without checking it out: the PR panel, with Changes beside it showing the
+    // PR's commits fetched from GitHub. Without a known base those commits can't be told apart, so only the panel opens.
+    const openPrPreview = async (
+      directory: string,
+      pr: Pick<PullRequest, "repo" | "number" | "title" | "url" | "branch" | "base" | "id">,
+    ) => {
+      if (!pr.base) return openPrPanel(directory, pr)
+      dialog?.close()
+      const sessionID = await newSession(directory)
+      if (!sessionID) return
+      setPrTarget(sessionID, { repo: pr.repo, number: pr.number })
+      setPrPreview(sessionID, {
+        repo: pr.repo,
+        number: pr.number,
+        branch: pr.branch,
+        base: pr.base,
+        title: pr.title,
+        url: pr.url,
+        ...(pr.id ? { id: pr.id } : {}),
+      })
+      setCommitsTarget({ sessionID, seq: ++commitsSeq })
+      if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
+      whenRouted(sessionID, () => {
+        const session = ctx.sessions.current()
+        if (!session) return
+        ctx.layout.open(prPanel.panelKey, session)
+        ctx.layout.open(gitChanges.panelKey, session, { tab: "append" })
       })
     }
 
@@ -9290,64 +9527,35 @@ export default Plugin.define({
         const time = relativeTime(at, labelNow())
         return time === "now" ? ctx.t("prs.updatedNow") : ctx.t("prs.updated", { time })
       }
-      // Icon only; the badge's tooltip and label name the state.
-      const checks = (pr: PullRequest): JSX.Element =>
-        pr.checks === "SUCCESS" ? (
-          "✓"
-        ) : pr.checks === "FAILURE" || pr.checks === "ERROR" ? (
-          "✕"
-        ) : (
-          <span class="wts-spinner" aria-hidden="true" />
-        )
-      const prMeta = (pr: PullRequest) => (
-        <span class="wts-pr-meta">
-          {/* Unresolved review threads, as a yellow count; with none, only unread comments show, as a dot. The total
-              comment count is in the tooltip. */}
-          <Show when={pr.unresolved > 0 || unreadOf(pr.repo, pr.number) > 0}>
+      // Your own PR leads with the sidebar's PR mark; the tooltip is the sidebar's card.
+      const MinePrMark = (props: { pr: PullRequest }) => {
+        const listed = () => listedBranchPr(props.pr)
+        return (
+          <ui.Tooltip value={<PrTooltip pr={listed().pr} directory={listed().directory} />}>
             <span
-              class="wts-pr-count"
-              classList={{ "wts-pr-open": pr.unresolved > 0 }}
-              title={[
-                pr.unresolved > 0 && ctx.plural("prs.unresolved", pr.unresolved),
-                pr.comments > 0 && ctx.plural("prs.comments", pr.comments),
-                unreadOf(pr.repo, pr.number) > 0 && ctx.plural("prs.unreadComments", unreadOf(pr.repo, pr.number)),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              class={`wts-pr-lead wts-branch-pr-${listed().pr.state}`}
+              role="img"
+              aria-label={prSummary(listed().pr, listed().directory)}
             >
-              <Show when={unreadOf(pr.repo, pr.number) > 0}>
-                <span class="wts-pr-unread" aria-hidden="true" />
-              </Show>
-              <ui.Icon name="comment" size="small" />
-              <Show when={pr.unresolved > 0}>{pr.unresolved}</Show>
+              <PrMark pr={listed().pr} />
             </span>
-          </Show>
-          <Show when={checksLabel(pr)}>
-            {(label) => (
-              <span class="wts-pr-checks" data-checks={pr.checks} title={label()} role="img" aria-label={label()}>
-                {checks(pr)}
-              </span>
-            )}
-          </Show>
-        </span>
-      )
+          </ui.Tooltip>
+        )
+      }
       // The user's own PR opens as in Mine and anyone else's as in Review requested.
-      const openSprintPr = (pr: SprintPullRequest, event: MouseEvent) => {
-        if (wantsNoCheckout(event) && !prCheckedOut(pr) && prFolder(pr)) return void openPrPanel(prFolder(pr), pr)
+      const openSprintPr = (pr: SprintPullRequest) => {
         if ((prs()?.prs ?? []).some((mine) => prKey(mine) === prKey(pr))) return void openPr(pr)
         openRequestedPr(pr)
       }
       const SprintRow = (props: { ticket: SprintTicket; pr: SprintPullRequest }) => {
         const pr = () => props.pr
-        const folder = () => prCheckedOut(pr())
-        const skipsCheckout = () => !folder() && !!prFolder(pr())
         return (
           <button
             type="button"
             role="option"
             class="wts-row wts-pr-row wts-sprint-row"
             title={`${props.ticket.id} · ${pr().repo} #${pr().number}`}
-            onClick={(event) => openSprintPr(pr(), event)}
+            onClick={() => openSprintPr(pr())}
             onContextMenu={(event) =>
               openMenu(event, [
                 {
@@ -9358,6 +9566,7 @@ export default Plugin.define({
               ])
             }
           >
+            <ReviewPrMark pr={pr()} review={pr().review} />
             <span class="wts-stack">
               <ScrollingText text={props.ticket.title} ellipsis="end" />
               <span class="wts-subtext wts-pr-line">
@@ -9368,25 +9577,10 @@ export default Plugin.define({
                 <span>
                   {pr().repo.split("/").pop()} #{pr().number}
                 </span>
-                <Show when={pr().draft}>
-                  <span class="wts-pr-draft">{ctx.t("prs.draft")}</span>
-                </Show>
-                <Show when={reviewLabel(pr())}>
-                  {(label) => (
-                    <span class="wts-pr-review" data-review={pr().review}>
-                      {label()}
-                    </span>
-                  )}
-                </Show>
                 <Show when={props.ticket.assignee}>{(assignee) => <span>{assignee()}</span>}</Show>
-                <Show when={noCheckoutKey() && skipsCheckout()}>
-                  <span class="wts-pr-folder" data-tone="info" title={prFolder(pr())}>
-                    · {ctx.t("prs.opensNoCheckout", { folder: basename(prFolder(pr())!) })}
-                  </span>
-                </Show>
               </span>
             </span>
-            {prMeta(pr())}
+            <PrUpdated updated={pr().updated} />
           </button>
         )
       }
@@ -9522,59 +9716,34 @@ export default Plugin.define({
             >
               <div class="wts-list wts-active-list wts-pr-list" role="listbox" aria-label={ctx.t("dialog.prs")}>
                 <For each={visible()}>
-                  {(pr) => {
-                    const folder = () => prCheckedOut(pr)
-                    // With ⇧/⌥ held, a PR that isn't checked out opens in the repo's folder as it is.
-                    const skipsCheckout = () => !folder() && !!prFolder(pr)
-                    return (
-                      <button
-                        type="button"
-                        role="option"
-                        class="wts-row wts-pr-row"
-                        title={`${pr.repo} #${pr.number}`}
-                        onClick={(event) => {
-                          if (wantsNoCheckout(event) && skipsCheckout()) return void openPrPanel(prFolder(pr), pr)
-                          if (filter() === "requested") return openRequestedPr(pr)
-                          void openPr(pr)
-                        }}
-                      >
-                        <span class="wts-stack">
-                          <ScrollingText text={pr.title} ellipsis="end" />
-                          <span class="wts-subtext wts-pr-line">
-                            <span>
-                              {pr.repo.split("/").pop()} #{pr.number}
-                            </span>
-                            <Show when={pr.draft}>
-                              <span class="wts-pr-draft">{ctx.t("prs.draft")}</span>
-                            </Show>
-                            <Show when={filter() === "requested" && pr.author}>
-                              {(author) => <span>{ctx.t("prs.by", { author: author() })}</span>}
-                            </Show>
-                            <Show when={reviewLabel(pr)}>
-                              {(label) => (
-                                <span class="wts-pr-review" data-review={pr.review}>
-                                  {label()}
-                                </span>
-                              )}
-                            </Show>
-                            <Show
-                              when={noCheckoutKey() && skipsCheckout()}
-                              fallback={
-                                <span class="wts-pr-folder" title={folder()}>
-                                  · {folder() ? basename(folder()!) : ctx.t("prs.notCheckedOut")}
-                                </span>
-                              }
-                            >
-                              <span class="wts-pr-folder" data-tone="info" title={prFolder(pr)}>
-                                · {ctx.t("prs.opensNoCheckout", { folder: basename(prFolder(pr)!) })}
-                              </span>
-                            </Show>
+                  {(pr) => (
+                    <button
+                      type="button"
+                      role="option"
+                      class="wts-row wts-pr-row"
+                      title={`${pr.repo} #${pr.number}`}
+                      onClick={() => {
+                        if (filter() === "requested") return openRequestedPr(pr)
+                        void openPr(pr)
+                      }}
+                    >
+                      <Show when={filter() === "mine"} fallback={<ReviewPrMark pr={pr} review={pr.review} />}>
+                        <MinePrMark pr={pr} />
+                      </Show>
+                      <span class="wts-stack">
+                        <ScrollingText text={pr.title} ellipsis="end" />
+                        <span class="wts-subtext wts-pr-line">
+                          <span>
+                            {pr.repo.split("/").pop()} #{pr.number}
                           </span>
+                          <Show when={filter() === "requested" && pr.author}>
+                            {(author) => <span>{ctx.t("prs.by", { author: author() })}</span>}
+                          </Show>
                         </span>
-                        {prMeta(pr)}
-                      </button>
-                    )
-                  }}
+                      </span>
+                      <PrUpdated updated={pr.updated} />
+                    </button>
+                  )}
                 </For>
               </div>
             </Show>
@@ -9632,8 +9801,7 @@ export default Plugin.define({
       const actions: Hint = [ctx.keybinds.keys("mod+."), "hints.menu"]
       const prFilterKeys: Hint[] =
         dialogTab() === "prs" && prSegments().length > 1 ? [[["←", "→"], "hints.prFilter"]] : []
-      const prOpenKeys: Hint[] = dialogTab() === "prs" ? [noCheckoutHint()] : []
-      if (essentials) return [tabs, ...prFilterKeys, move, open, ...prOpenKeys, actions]
+      if (essentials) return [tabs, ...prFilterKeys, move, open, actions]
       return [
         tabs,
         [[...ctx.keybinds.keys("mod+1").slice(0, -1), `1–${DIALOG_TABS.length}`], "hints.jump"],
@@ -9641,7 +9809,6 @@ export default Plugin.define({
         ...prFilterKeys,
         move,
         open,
-        ...prOpenKeys,
         actions,
         [ctx.keybinds.keys("mod+f"), "hints.search"],
         ...(dialogTab() === "all" ? [[[isMac ? "⌥" : "Alt", "↵"], "hints.messages"] as Hint] : []),
@@ -10131,16 +10298,6 @@ export default Plugin.define({
                                             <span
                                               class="wts-tab-count"
                                               aria-label={ctx.plural("dialog.tabCount.active", count())}
-                                            >
-                                              {count()}
-                                            </span>
-                                          )}
-                                        </Show>
-                                        <Show when={tab === "prs" && prsNeedingYou()}>
-                                          {(count) => (
-                                            <span
-                                              class="wts-tab-count wts-tab-count-alert"
-                                              aria-label={ctx.plural("dialog.tabCount.prs", count())}
                                             >
                                               {count()}
                                             </span>

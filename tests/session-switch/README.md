@@ -25,6 +25,8 @@ The spot is compared by the diff line at the top of the view (its line numbers a
 
 Other scenarios cover reveal and commits requests not being replayed, a scroll right before leaving, and each session's saved view on its first visit.
 
+A working copy request is what the sidebar's ✱ and the **Changes** menu items send. Its scenarios check that the panel leaves a commit view and clears the search, waits for git instead of showing the cached list, and opens on staged when everything is staged. They also check that it corrects a mode asked for from an out-of-date count, isn't replayed on a return, and waits for its own session. Two more move the clock to check that a cached list older than 15 minutes isn't shown on a return, while a newer one still shows at once.
+
 ## Run
 
 ```sh

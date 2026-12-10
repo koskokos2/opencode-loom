@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Loom — PRs tab: every row, badge and state</title>
+    <title>Loom — PRs tab: every row, mark and state</title>
     <style>
       :root {
         --page: #0e0e11;
@@ -18,8 +18,7 @@
         --syntax-diff-add: #3fb950;
         --syntax-diff-delete: #f85149;
         --wcp-check-blue: #4f94f4;
-        --warn: #e3a33b;
-        --merged: #a371f7;
+        --amber: #d29922;
         --panel-w: 480px;
       }
       body.light {
@@ -32,8 +31,7 @@
         --syntax-diff-add: #1a7f37;
         --syntax-diff-delete: #cf222e;
         --wcp-check-blue: #3b6fd1;
-        --warn: #9a6700;
-        --merged: #8250df;
+        --amber: #9a6700;
       }
       * {
         box-sizing: border-box;
@@ -116,6 +114,22 @@
       input[type="number"] {
         width: 56px;
       }
+      table.summary {
+        max-width: 1100px;
+        border-collapse: collapse;
+        line-height: 1.45;
+      }
+      table.summary th,
+      table.summary td {
+        padding: 6px 10px;
+        border: 1px solid var(--bd);
+        text-align: left;
+        vertical-align: top;
+      }
+      table.summary th {
+        color: var(--mut);
+        font-weight: 500;
+      }
 
       /* Legend */
       .legend {
@@ -139,7 +153,7 @@
         width: 14px;
         height: 14px;
         margin-top: 2px;
-        border-radius: 4px;
+        border-radius: 50%;
       }
 
       /* Case cards: the panel fragment on the left, why on the right. */
@@ -159,6 +173,15 @@
         border-radius: 10px;
         background: var(--card);
       }
+      @media (max-width: 1100px) {
+        .case,
+        .builder {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .case > div:first-child {
+          max-width: var(--panel-w);
+        }
+      }
       .case h3 {
         margin: 0 0 6px;
         font-size: 13px;
@@ -171,7 +194,7 @@
       }
       .why li {
         display: grid;
-        grid-template-columns: 150px minmax(0, 1fr);
+        grid-template-columns: minmax(110px, 150px) minmax(0, 1fr);
         gap: 10px;
         padding: 3px 0;
         border-top: 1px dashed var(--bd);
@@ -193,22 +216,33 @@
         font-size: 12px;
         line-height: 1.45;
       }
-      .tag {
-        display: inline-block;
-        padding: 0 5px;
-        margin-left: 4px;
-        border-radius: 4px;
-        font-size: 10.5px;
-        font-weight: 600;
-        vertical-align: 1px;
+      .card-tip {
+        display: inline-flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 8px;
+        border: 1px solid var(--bd);
+        border-radius: 6px;
+        background: var(--bg);
+        font-size: 12px;
       }
-      .tag.badge {
-        background: color-mix(in srgb, var(--syntax-diff-delete) 22%, transparent);
+      .card-tip span[data-tone="good"] i {
+        color: var(--syntax-diff-add);
+      }
+      .card-tip span[data-tone="bad"] i {
         color: var(--syntax-diff-delete);
       }
-      .tag.nobadge {
-        background: color-mix(in srgb, currentColor 10%, transparent);
-        color: var(--mut);
+      .card-tip span[data-tone="wait"] i {
+        color: var(--amber);
+      }
+      .card-tip span[data-tone="new"] i {
+        color: var(--wcp-check-blue);
+      }
+      .card-tip i {
+        display: inline-block;
+        width: 14px;
+        font-style: normal;
+        opacity: 0.8;
       }
 
       /* Builder */
@@ -284,8 +318,7 @@
         opacity: 0.65;
         cursor: pointer;
       }
-      .wts-tab:hover,
-      .wts-tab.is-hover {
+      .wts-tab:hover {
         opacity: 0.9;
       }
       .wts-tab[aria-selected="true"] {
@@ -301,9 +334,6 @@
         line-height: 16px;
         text-align: center;
       }
-      .wts-tab-count-alert {
-        background: color-mix(in srgb, var(--syntax-diff-delete) 32%, transparent);
-      }
       .wts-search {
         padding: 8px 8px 4px;
       }
@@ -316,6 +346,15 @@
         background: transparent;
         color: inherit;
         font: inherit;
+      }
+      .wla-step-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 10px 2px;
+      }
+      .wla-step-title {
+        font-weight: 600;
       }
       .wts-row {
         display: flex;
@@ -332,8 +371,7 @@
         text-align: left;
         cursor: pointer;
       }
-      .wts-row:hover,
-      .wts-row:focus-within {
+      .wts-row:hover {
         background: color-mix(in srgb, currentColor 7%, transparent);
       }
       .wts-row:disabled {
@@ -363,15 +401,19 @@
         opacity: 0.5;
       }
       .wts-muted {
-        opacity: 0.55;
+        flex-shrink: 0;
+        max-width: 45%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        opacity: 0.5;
       }
       .wts-spinner {
         display: inline-block;
         flex-shrink: 0;
-        box-sizing: border-box;
         width: 10px;
         height: 10px;
-        margin-right: 2px;
         border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent);
         border-top-color: currentColor;
         border-radius: 50%;
@@ -383,15 +425,10 @@
           transform: rotate(360deg);
         }
       }
-      .wts-status {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 12px;
-        opacity: 0.7;
-      }
       .wts-status.wts-empty {
+        display: flex;
         flex-direction: column;
+        align-items: center;
         gap: 10px;
         padding: 28px 24px 22px;
         line-height: 1.4;
@@ -439,16 +476,11 @@
         background: transparent;
         color: inherit;
         opacity: 0.6;
-        cursor: pointer;
-      }
-      .icon-btn:hover {
-        background: color-mix(in srgb, currentColor 8%, transparent);
       }
       .icon-btn svg {
         width: 14px;
         height: 14px;
       }
-
       .wts-pr-bar {
         display: flex;
         align-items: center;
@@ -459,8 +491,8 @@
         flex: 1;
       }
       .wts-pr-updated {
+        max-width: none;
         font-size: 11.5px;
-        white-space: nowrap;
       }
       .wts-pr-seg {
         display: inline-flex;
@@ -481,10 +513,6 @@
         font: inherit;
         font-size: 12px;
         opacity: 0.65;
-        cursor: pointer;
-      }
-      .wts-pr-seg-item:hover {
-        opacity: 0.9;
       }
       .wts-pr-seg-item[aria-checked="true"] {
         background: color-mix(in srgb, currentColor 10%, transparent);
@@ -492,7 +520,6 @@
       }
       .wts-pr-seg-count {
         font-size: 11px;
-        font-variant-numeric: tabular-nums;
         opacity: 0.7;
       }
       .wts-pr-banner {
@@ -513,107 +540,19 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .wts-pr-folder {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .wts-pr-folder[data-tone="info"] {
-        color: var(--wcp-check-blue);
-      }
       .wts-pr-line {
         display: flex;
         gap: 6px;
         overflow: hidden;
         white-space: nowrap;
       }
-      .wts-pr-draft {
+      .wts-pr-fork {
         padding: 0 5px;
         border-radius: 4px;
         background: color-mix(in srgb, currentColor 14%, transparent);
       }
-      .wts-pr-review[data-review="APPROVED"] {
-        color: var(--syntax-diff-add);
-      }
-      .wts-pr-review[data-review="CHANGES_REQUESTED"] {
-        color: var(--syntax-diff-delete);
-      }
       .wts-sprint-ticket {
         font-weight: 500;
-        font-variant-numeric: tabular-nums;
-      }
-      .wts-pr-list {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        grid-auto-rows: max-content;
-        align-content: start;
-        column-gap: 8px;
-      }
-      .wts-pr-list > .wts-pr-row {
-        display: grid;
-        grid-column: 1 / -1;
-        grid-template-columns: subgrid;
-      }
-      .wts-pr-list .wts-stack {
-        grid-row: 1;
-        grid-column: 1;
-      }
-      .wts-pr-list > .wts-pr-row:not(:has(.wts-pr-count)) .wts-stack {
-        grid-column: 1 / 3;
-      }
-      .wts-pr-list > .wts-pr-row:not(:has(.wts-pr-count, .wts-pr-checks)) .wts-stack {
-        grid-column: 1 / -1;
-      }
-      .wts-pr-list .wts-pr-meta {
-        display: contents;
-      }
-      .wts-pr-meta {
-        font-size: 12px;
-        font-variant-numeric: tabular-nums;
-      }
-      .wts-pr-count {
-        display: flex;
-        grid-row: 1;
-        grid-column: 2;
-        justify-self: end;
-        align-items: center;
-        gap: 3px;
-        white-space: nowrap;
-        opacity: 0.75;
-      }
-      .wts-pr-count svg {
-        width: 12px;
-        height: 12px;
-      }
-      .wts-pr-open {
-        color: #e3a33b;
-        opacity: 1;
-      }
-      .wts-pr-unread {
-        flex-shrink: 0;
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--wcp-check-blue);
-      }
-      .wts-pr-checks {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        grid-row: 1;
-        grid-column: 3;
-        white-space: nowrap;
-        opacity: 0.8;
-      }
-      .wts-pr-checks .wts-spinner {
-        margin: 0;
-      }
-      .wts-pr-checks[data-checks="SUCCESS"] {
-        color: var(--syntax-diff-add);
-      }
-      .wts-pr-checks[data-checks="FAILURE"],
-      .wts-pr-checks[data-checks="ERROR"] {
-        color: var(--syntax-diff-delete);
-        opacity: 1;
       }
       .wts-pr-state {
         flex-shrink: 0;
@@ -641,59 +580,182 @@
         font-weight: 400;
         opacity: 0.75;
       }
+      /* PR list grid, leading marks and time */
+      .wts-pr-list {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-auto-rows: max-content;
+        align-content: start;
+        column-gap: 8px;
+      }
+      .wts-pr-list > .wts-pr-row {
+        display: grid;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+      }
+      .wts-pr-list .wts-stack {
+        grid-row: 1;
+        grid-column: 2;
+      }
+      .wts-pr-lead {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+      }
+      .wts-pr-lead svg {
+        width: 14px;
+        height: 14px;
+      }
+      .wts-branch-pr-closed {
+        opacity: 0.65;
+      }
+      .wts-branch-pr-merged {
+        color: #a371f7;
+      }
+      .wts-pr-time {
+        flex-shrink: 0;
+        justify-self: end;
+        max-width: none;
+        overflow: visible;
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      /* Sidebar PR mark */
+      .wts-pr-mark {
+        position: relative;
+        display: inline-flex;
+      }
+      .wts-pr-dot {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1.5px var(--bg);
+      }
+      .wts-pr-dot[data-readiness="ready"] {
+        background: var(--syntax-diff-add);
+      }
+      .wts-pr-dot[data-readiness="attention"] {
+        background: var(--syntax-diff-delete);
+      }
+      .wts-pr-dot[data-readiness="unresolved"] {
+        background: var(--wcp-check-blue);
+      }
+      .wts-pr-dot[data-readiness="running"],
+      .wts-pr-dot[data-readiness="waiting"] {
+        background: var(--amber);
+      }
+      .wts-pr-dot[data-readiness="running"] {
+        animation: wts-pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes wts-pulse {
+        50% {
+          opacity: 0.35;
+        }
+      }
+      .wts-branch-pr-draft {
+        opacity: 0.65;
+      }
+      .wts-branch-pr-open {
+        color: var(--syntax-diff-add);
+      }
     </style>
   </head>
   <body>
     <h1>PRs tab playground</h1>
     <p class="lede">
-      Every combination the PRs tab of the Loom pop-up can draw: the tab strip and its badge, the Mine / Sprint / Review
-      requested bar, each PR row's badges, colours and folder hint, pasted links, and the empty and error states. Next
-      to each one is why it looks that way. The markup and CSS are copied from
-      <code>src/gui.tsx</code> (<code>PrList</code>) and <code>src/tree.css</code>, so what you see here matches the
-      panel.
+      Every combination the PRs tab of the Loom pop-up and the Review PR picker can draw, with why each looks the way it
+      does. The markup and CSS are copied from <code>src/gui.tsx</code> and <code>src/tree.css</code>, so what you see
+      here matches the panel.
     </p>
 
     <div class="controls">
       <label><input type="checkbox" id="light" /> Light theme</label>
       <label>Panel width <input type="number" id="width" min="300" max="900" step="20" value="480" /> px</label>
-      <label title="With ⇧ or ⌥ held, a PR that isn't checked out opens in the repo's folder as it is">
-        <input type="checkbox" id="key" /> Hold <kbd>⇧</kbd>/<kbd>⌥</kbd>
-      </label>
       <nav>
+        <a href="#lists">The four lists</a>
         <a href="#legend">Colours</a>
         <a href="#tabs">Tab strip</a>
         <a href="#bar">Filter bar</a>
         <a href="#builder">Row builder</a>
-        <a href="#matrix">Review × checks</a>
-        <a href="#comments">Comments</a>
-        <a href="#folder">Folder & click</a>
+        <a href="#mine">Mine: PR mark</a>
+        <a href="#review">Others' PRs</a>
+        <a href="#time">Time</a>
+        <a href="#folder">Click</a>
         <a href="#views">Per list</a>
         <a href="#sprint">Sprint</a>
+        <a href="#picker">Review PR</a>
         <a href="#link">Pasted link</a>
         <a href="#empty">Empty states</a>
         <a href="#full">Full panel</a>
       </nav>
     </div>
 
+    <h2 id="lists">The four lists</h2>
+    <p class="sec-lede">
+      Every row leads with the sidebar's PR icon: green when open, grey for a draft. On your own PRs the dot is the
+      sidebar's. On everyone else's it uses less data and fewer states, showing only where review stands. Every row ends
+      with when GitHub last updated the PR. No list shows a Draft pill; the grey icon says it.
+    </p>
+    <table class="summary">
+      <tr>
+        <th>List</th>
+        <th>Leading mark</th>
+        <th>End of row</th>
+        <th>Where</th>
+      </tr>
+      <tr>
+        <td><b>Mine</b></td>
+        <td>Sidebar PR icon (green open, grey draft) with its readiness dot. Hover shows the sidebar's PR card.</td>
+        <td>Updated time</td>
+        <td>PRs tab</td>
+      </tr>
+      <tr>
+        <td><b>Sprint</b></td>
+        <td>Same PR icon; dot shows the review decision only</td>
+        <td>Updated time</td>
+        <td>PRs tab</td>
+      </tr>
+      <tr>
+        <td><b>Review requested</b></td>
+        <td>Same PR icon; dot shows the review decision only</td>
+        <td>Updated time</td>
+        <td>PRs tab</td>
+      </tr>
+      <tr>
+        <td><b>Review PR</b></td>
+        <td>
+          Same PR icon; dot shows the review decision only. Merged PRs get the purple merged icon, closed ones a grey
+          icon.
+        </td>
+        <td>Updated time</td>
+        <td>A folder's or branch's menu › Review PR</td>
+      </tr>
+    </table>
+
     <h2 id="legend">Colour key</h2>
     <p class="sec-lede">
-      The tab uses colour only for states that mean something to you. Everything that is normal or merely waiting stays
-      in the muted subtext colour.
+      The dot on your own PRs is the sidebar's: one dot for the most urgent thing, checked top to bottom. On other
+      people's PRs only two of the colours can appear: red for changes requested and green for approved.
     </p>
     <div class="legend" id="legend-grid"></div>
 
     <h2 id="tabs">Tab strip</h2>
     <p class="sec-lede">
-      The red count on <b>PRs</b> is the number of <em>your own</em> open PRs (the Mine list) with failing checks or
-      changes requested. It is never grey: the grey count belongs to <b>Active</b>, which counts sessions that need a
-      look. Review requested and Sprint rows never add to it unless the PR is also yours.
+      <b>PRs</b> has no count: what needs you shows as each row's dot. The only tab count is <b>Active</b>'s, for
+      sessions that need a look.
     </p>
     <div class="cases" id="tabs-cases"></div>
 
     <h2 id="bar">Filter bar</h2>
     <p class="sec-lede">
-      The bar appears only once the GitHub list has loaded; before that, the empty state's spinner or Retry stands in
-      for it. The segmented control appears only when there is more than one list to pick from.
+      The bar appears once the GitHub list has loaded. The segmented control appears only when there is more than one
+      list to pick from.
     </p>
     <div class="cases" id="bar-cases"></div>
 
@@ -704,54 +766,68 @@
       <div class="out" id="bout"></div>
     </div>
 
-    <h2 id="matrix">Review decision × checks (all 24)</h2>
+    <h2 id="mine">Mine: the PR mark</h2>
     <p class="sec-lede">
-      Review state is a word on the subtext line; checks are an icon in the last column. Both come from a second, slower
-      GitHub request, so right after a load every row briefly looks like the “none / none” case before they fill in.
+      The same icon and dot as the sidebar, from the same rule, checked top to bottom: the first that applies wins. A PR
+      checked out in a folder uses the sidebar's own data, so the two can't disagree. The merge state behind “ready”,
+      “waiting” and conflicts comes from a slower GitHub request, so dots fill in about a second after the rows appear.
     </p>
-    <div class="cases" id="matrix-cases"></div>
+    <div class="cases" id="mine-cases"></div>
 
-    <h2 id="comments">Comments column</h2>
+    <h2 id="review">Other people's PRs (Sprint, Review requested, Review PR)</h2>
     <p class="sec-lede">
-      The middle column shows only what needs reading: unresolved review threads (yellow, with a count) and unread
-      conversation comments (blue dot). The total comment count is only in its tooltip — hover the badge.
+      The same PR icon, with a dot for where review stands only: no checks, comments or merge state. Green here means
+      approved, which is less than Mine's green (ready to merge). “Approved” means GitHub's review requirement is met
+      (enough approvals from people with write access, code owners if required, no open change request), not just one
+      approval.
     </p>
-    <div class="cases" id="comments-cases"></div>
+    <div class="cases" id="review-cases"></div>
 
-    <h2 id="folder">Folder hint and what a click does</h2>
+    <h2 id="time">Updated time</h2>
     <p class="sec-lede">
-      The last item on the subtext line says where the PR will open. Toggle <kbd>⇧</kbd>/<kbd>⌥</kbd> in the bar above
-      to see the blue “without checkout” variant.
+      GitHub's <code>updatedAt</code>: the last time anything happened on the PR, not when it was opened. Pushes,
+      comments, reviews, label and title edits all move it. Hover for “Last updated … ago”.
+    </p>
+    <div class="cases" id="time-cases"></div>
+
+    <h2 id="folder">What a click does</h2>
+    <p class="sec-lede">
+      Rows don't say where a PR will open. It depends on whether one of your folders has the PR's branch checked out,
+      and is the same with <kbd>⇧</kbd>/<kbd>⌥</kbd> held. Opening without checkout is offered only in Review PR and its
+      folder step, whose header shows the Shift toggle.
     </p>
     <div class="cases" id="folder-cases"></div>
 
     <h2 id="views">Same PR in each list</h2>
-    <p class="sec-lede">The three lists draw different subtext for the same pull request.</p>
+    <p class="sec-lede">The lists draw the same pull request differently.</p>
     <div class="cases" id="views-cases"></div>
 
     <h2 id="sprint">Sprint rows</h2>
     <p class="sec-lede">
-      One row per open PR linked to a ticket in your Linear teams' current cycles, newest update first. A ticket with
-      two PRs gets two rows.
+      One row per open PR linked to a started ticket in your Linear teams' current cycles, newest update first.
     </p>
     <div class="cases" id="sprint-cases"></div>
 
+    <h2 id="picker">Review PR picker</h2>
+    <p class="sec-lede">
+      Opened from a folder's or branch's menu. Lists the repo's open, non-draft PRs (a number or link looks one up
+      directly). Review decisions arrive a moment after the rows.
+    </p>
+    <div class="cases" id="picker-cases"></div>
+
     <h2 id="link">Pasted PR link</h2>
     <p class="sec-lede">
-      Pasting a <code>github.com/…/pull/N</code> link into the search replaces the list with a single row for that PR,
-      even while the list is still loading.
+      Pasting a <code>github.com/…/pull/N</code> link into the PRs search replaces the list with a single row for that
+      PR.
     </p>
     <div class="cases" id="link-cases"></div>
 
     <h2 id="empty">Empty, loading and error states</h2>
-    <p class="sec-lede">Checked top to bottom; the first that applies is the one shown in place of the list.</p>
+    <p class="sec-lede">Checked top to bottom; the first that applies is shown in place of the list.</p>
     <div class="cases" id="empty-cases"></div>
 
     <h2 id="full">Full panel</h2>
-    <p class="sec-lede">
-      A realistic Mine list. Rows share the list's columns, so comment counts and check icons line up; a row with an
-      empty cell lets its title stretch over it.
-    </p>
+    <p class="sec-lede">A realistic Mine list next to the same repo's Review requested list.</p>
     <div class="cases" id="full-cases"></div>
 
     <script>
@@ -759,271 +835,257 @@
       const esc = (s) =>
         String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
       const plural = (n, one, other) => (n === 1 ? one : other).replace("{{count}}", n)
-      const state = { key: false }
 
-      const COMMENT_ICON =
-        '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke-linejoin="round"/></svg>'
-      const REFRESH_ICON =
-        '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      // Same shapes as src/icons/pr.svg and src/icons/review-*.svg.
+      const svg = (body) =>
+        `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
+      const PR_ICON = svg(
+        '<circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="12.5" r="1.75"/><path d="M4.5 5.25V10.75M11.5 10.75V5.5C11.5 4.4 10.6 3.5 9.5 3.5H8M9.5 2L8 3.5L9.5 5"/>',
+      )
+      const PR_MERGED_ICON = svg(
+        '<circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="10.5" r="1.75"/><path d="M4.5 5.25V10.75M4.5 5.25C4.5 8 7 10.5 9.75 10.5"/>',
+      )
+      const REFRESH_ICON = svg('<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>')
 
       const REVIEWS = ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", ""]
       const CHECKS = ["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED", ""]
-
+      const MERGES = ["CLEAN", "HAS_HOOKS", "BLOCKED", "BEHIND", "DIRTY", "UNSTABLE", "UNKNOWN", ""]
       const reviewLabel = (r) =>
-        r === "APPROVED"
-          ? "Approved"
-          : r === "CHANGES_REQUESTED"
-            ? "Changes requested"
-            : r === "REVIEW_REQUIRED"
-              ? "Review required"
-              : ""
-      const checksLabel = (c) =>
-        c === "SUCCESS"
-          ? "Checks passed"
-          : c === "FAILURE" || c === "ERROR"
-            ? "Checks failed"
-            : c
-              ? "Checks running"
-              : ""
-      const checksIcon = (c) =>
-        c === "SUCCESS"
-          ? "✓"
-          : c === "FAILURE" || c === "ERROR"
-            ? "✕"
-            : '<span class="wts-spinner" aria-hidden="true"></span>'
-      const needsYou = (pr) => pr.checks === "FAILURE" || pr.checks === "ERROR" || pr.review === "CHANGES_REQUESTED"
+        ({ APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested", REVIEW_REQUIRED: "Review required" })[r] || ""
+
+      // src/gui.tsx prReadiness: the sidebar's dot, most urgent first.
+      const readiness = (p) => {
+        if (p.draft) return ""
+        if (p.review === "CHANGES_REQUESTED" || p.checks === "FAILURE" || p.checks === "ERROR") return "attention"
+        if (p.merge === "DIRTY") return "attention"
+        if (p.unresolved > 0 || p.unread > 0) return "unresolved"
+        if (p.checks === "PENDING" || p.checks === "EXPECTED") return "running"
+        const reviewed = p.review !== "REVIEW_REQUIRED"
+        if (p.merge === "BEHIND" || (p.merge === "BLOCKED" && reviewed)) return "waiting"
+        if ((p.merge === "CLEAN" || p.merge === "HAS_HOOKS") && reviewed) return "ready"
+        return ""
+      }
+      // src/gui.tsx prFacts: the sidebar card's lines.
+      const facts = (p) => {
+        if (p.draft)
+          return p.unread
+            ? [
+                [
+                  "new",
+                  plural(p.unread, "{{count}} unread conversation comment", "{{count}} unread conversation comments"),
+                ],
+              ]
+            : []
+        const out = []
+        if (p.review === "APPROVED") out.push(["good", "Approved"])
+        if (p.review === "CHANGES_REQUESTED") out.push(["bad", "Changes requested"])
+        if (p.review === "REVIEW_REQUIRED") out.push(["neutral", "Review required"])
+        if (p.checks === "SUCCESS") out.push(["good", "Checks passed"])
+        if (p.checks === "FAILURE" || p.checks === "ERROR") out.push(["bad", "Checks failed"])
+        if (p.checks === "PENDING" || p.checks === "EXPECTED") out.push(["wait", "Checks running"])
+        if (p.merge === "CLEAN" || p.merge === "HAS_HOOKS") out.push(["good", "Ready to merge"])
+        if (p.merge === "DIRTY") out.push(["bad", "Conflicts"])
+        if (p.merge === "BEHIND") out.push(["neutral", "Behind base, blocks merging"])
+        const explained =
+          p.review === "REVIEW_REQUIRED" ||
+          p.review === "CHANGES_REQUESTED" ||
+          (p.checks && p.checks !== "SUCCESS") ||
+          p.unresolved
+        if (p.merge === "BLOCKED" && !explained) out.push(["neutral", "Blocked by a branch rule"])
+        if (p.unresolved)
+          out.push([
+            "new",
+            plural(p.unresolved, "{{count}} unresolved review thread", "{{count}} unresolved review threads"),
+          ])
+        if (p.unread)
+          out.push([
+            "new",
+            plural(p.unread, "{{count}} unread conversation comment", "{{count}} unread conversation comments"),
+          ])
+        return out
+      }
+      const cardHTML = (p) =>
+        `<span class="card-tip"><b>#${p.number} · ${p.draft ? "Draft" : "Open"}</b><span>${esc(p.title)}</span>${facts(
+          p,
+        )
+          .map(
+            ([tone, text]) =>
+              `<span data-tone="${tone}"><i>${tone === "good" ? "✓" : tone === "bad" ? "✕" : tone === "wait" ? "◌" : "•"}</i>${esc(text)}</span>`,
+          )
+          .join("")}</span>`
 
       const base = {
         title: "Retry checkout with the original request ID",
         repo: "acme/web-app",
         number: 482,
-        branch: "fix/checkout-retry",
         author: "dana",
         draft: false,
         review: "REVIEW_REQUIRED",
-        checks: "PENDING",
-        comments: 0,
+        checks: "SUCCESS",
+        merge: "BLOCKED",
         unresolved: 0,
         unread: 0,
-        // checked: a folder is on the PR's branch · none: the repo has folders, none on the branch · nofolder: no folder has the repo
         folder: "checked",
         folderName: "web-app-checkout-retry",
-        root: "web-app",
+        time: "2h",
         ticket: { id: "ENG-214", status: "In Review", assignee: "Dana" },
       }
       const pr = (o) => ({ ...base, ...o })
 
-      // ---------- Rendering, mirroring PrList's JSX ----------
-      const metaHTML = (p) => {
-        let out = '<span class="wts-pr-meta">'
-        if (p.unresolved > 0 || p.unread > 0) {
-          const title = [
-            p.unresolved > 0 &&
-              plural(p.unresolved, "{{count}} unresolved review thread", "{{count}} unresolved review threads"),
-            p.comments > 0 && plural(p.comments, "{{count}} comment", "{{count}} comments"),
-            p.unread > 0 &&
-              plural(p.unread, "{{count}} unread conversation comment", "{{count}} unread conversation comments"),
-          ]
-            .filter(Boolean)
-            .join(" · ")
-          out += `<span class="wts-pr-count${p.unresolved > 0 ? " wts-pr-open" : ""}" title="${esc(title)}">`
-          if (p.unread > 0) out += '<span class="wts-pr-unread" aria-hidden="true"></span>'
-          out += COMMENT_ICON
-          if (p.unresolved > 0) out += p.unresolved
-          out += "</span>"
-        }
-        const cl = checksLabel(p.checks)
-        if (cl)
-          out += `<span class="wts-pr-checks" data-checks="${p.checks}" title="${cl}" role="img" aria-label="${cl}">${checksIcon(p.checks)}</span>`
-        return out + "</span>"
+      // ---------- Rendering, mirroring src/gui.tsx ----------
+      // src/gui.tsx reviewReadiness: other people's PRs, review decision only.
+      const reviewReadiness = (p) =>
+        p.draft || (p.state && p.state !== "open")
+          ? ""
+          : { CHANGES_REQUESTED: "attention", APPROVED: "ready" }[p.review] || ""
+      // `reviewOnly` is every list but Mine.
+      const markHTML = (p, reviewOnly = false) => {
+        const state = p.state === "merged" ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open"
+        const ready = reviewOnly ? reviewReadiness(p) : readiness(p)
+        return `<span class="wts-pr-lead wts-branch-pr-${state}" role="img"><span class="wts-pr-mark">${state === "merged" ? PR_MERGED_ICON : PR_ICON}${ready ? `<span class="wts-pr-dot" data-readiness="${ready}"></span>` : ""}</span></span>`
       }
-      const skipsCheckout = (p) => p.folder === "none"
-      const folderHTML = (p, view) => {
-        if (state.key && skipsCheckout(p))
-          return `<span class="wts-pr-folder" data-tone="info" title="~/code/${p.root}">· opens in ${esc(p.root)} without checkout</span>`
-        if (view === "sprint") return ""
-        return `<span class="wts-pr-folder">· ${p.folder === "checked" ? esc(p.folderName) : "not checked out"}</span>`
-      }
+      const timeHTML = (time) =>
+        time
+          ? `<span class="wts-muted wts-pr-time" title="${time === "now" ? "Last updated just now" : `Last updated ${time} ago`}">${time}</span>`
+          : ""
       const rowHTML = (p, view = "mine") => {
-        const short = p.repo.split("/").pop()
         let sub = ""
-        if (view === "sprint") {
-          sub += `<span class="wts-sprint-ticket">${p.ticket.id}</span>`
-          sub += `<span class="wts-sprint-status" data-state="started">${esc(p.ticket.status)}</span>`
-        }
-        sub += `<span>${esc(short)} #${p.number}</span>`
-        if (p.draft) sub += '<span class="wts-pr-draft">Draft</span>'
+        if (view === "sprint")
+          sub += `<span class="wts-sprint-ticket">${p.ticket.id}</span><span class="wts-sprint-status">${esc(p.ticket.status)}</span>`
+        sub += `<span>${esc(p.repo.split("/").pop())} #${p.number}</span>`
         if (view === "requested" && p.author) sub += `<span>by ${esc(p.author)}</span>`
-        if (reviewLabel(p.review))
-          sub += `<span class="wts-pr-review" data-review="${p.review}">${reviewLabel(p.review)}</span>`
         if (view === "sprint" && p.ticket.assignee) sub += `<span>${esc(p.ticket.assignee)}</span>`
-        sub += folderHTML(p, view)
-        const title = view === "sprint" ? `${p.ticket.id} · ${p.repo} #${p.number}` : `${p.repo} #${p.number}`
         const label = view === "sprint" ? p.ticket.title || "Checkout retries reuse the request ID" : p.title
-        return `<button type="button" role="option" class="wts-row wts-pr-row${view === "sprint" ? " wts-sprint-row" : ""}" title="${esc(title)}">
-          <span class="wts-stack"><span class="wts-label">${esc(label)}</span><span class="wts-subtext wts-pr-line">${sub}</span></span>
-          ${metaHTML(p)}</button>`
+        return `<button type="button" role="option" class="wts-row wts-pr-row">${markHTML(p, view !== "mine")}<span class="wts-stack"><span class="wts-label">${esc(label)}</span><span class="wts-subtext wts-pr-line">${sub}</span></span>${timeHTML(p.time)}</button>`
       }
       const listHTML = (rows, view = "mine") =>
         `<div class="wts-list wts-pr-list" role="listbox">${rows.map((p) => rowHTML(p, view)).join("")}</div>`
+      const pickerRowHTML = (p) => {
+        const closed = p.state && p.state !== "open"
+        const sub = closed
+          ? `<span class="wts-pr-state" data-state="${p.state}">${p.state === "merged" ? "Merged" : "Closed"}</span><span>${p.state === "merged" ? "Already merged · nothing left to review" : "Closed without merging · nothing left to review"}</span>`
+          : `${p.fork ? '<span class="wts-pr-fork">Fork</span>' : ""}<span>by ${esc(p.author)}</span>`
+        return `<button type="button" role="option" class="wts-row wts-pr-row"${closed ? " disabled data-closed" : ""}>${markHTML(p, true)}<span class="wts-stack"><span class="wts-label">${esc(p.title)}</span><span class="wts-subtext wts-pr-line"><span>#${p.number}</span>${sub}</span></span>${timeHTML(p.time)}</button>`
+      }
+      const pickerHTML = (rows) =>
+        `<div class="wla-step-head"><span class="wla-step-title">Review PR in web-app</span></div>${search("Search pull requests or paste a PR URL")}<div class="wts-list" role="listbox">${rows.map(pickerRowHTML).join("")}</div>`
       const panel = (inner) => `<div class="panel">${inner}</div>`
+      const search = (placeholder = "Search pull requests or paste a PR link") =>
+        `<div class="wts-search"><input type="search" placeholder="${placeholder}" /></div>`
 
       // ---------- Explanations ----------
       const li = (k, v) => `<li><span class="k">${k}</span><span>${v}</span></li>`
+      const why = (items) => `<ul class="why">${items.join("")}</ul>`
+      const DOT = {
+        attention: "red dot",
+        unresolved: "blue dot",
+        running: "amber dot, pulsing",
+        waiting: "amber dot",
+        ready: "green dot",
+        "": "no dot",
+      }
+      const readinessWhy = (p) => {
+        if (p.draft)
+          return "A draft: the icon is grey and has no dot, as in the sidebar. Drafts aren't measured against merging."
+        const r = readiness(p)
+        if (r === "attention")
+          return p.review === "CHANGES_REQUESTED"
+            ? "A reviewer requested changes. This beats every other state."
+            : p.checks === "FAILURE" || p.checks === "ERROR"
+              ? `Checks ${p.checks === "ERROR" ? "errored" : "failed"}. This beats every other state.`
+              : "The branch has merge conflicts with its base (merge state <code>DIRTY</code>)."
+        if (r === "unresolved")
+          return p.unresolved
+            ? `${plural(p.unresolved, "{{count}} unresolved review thread", "{{count}} unresolved review threads")} waiting on a reply.`
+            : `${plural(p.unread, "{{count}} conversation comment", "{{count}} conversation comments")} you haven't read since you last opened the PR's conversation.`
+        if (r === "running")
+          return p.checks === "EXPECTED" ? "A required check hasn't reported yet." : "Checks are still running."
+        if (r === "waiting")
+          return p.merge === "BEHIND"
+            ? "Reviews and checks are fine, but the branch must be updated with its base before it can merge."
+            : "Reviews are satisfied, yet GitHub blocks the merge for another branch rule it doesn't name (for example a required team or last-push approval)."
+        if (r === "ready")
+          return `Ready to merge: ${p.review === "APPROVED" ? "approved" : "the repo requires no review"}, nothing failing or running, and GitHub reports the merge state as <code>${p.merge}</code>.`
+        if (p.review === "REVIEW_REQUIRED")
+          return "Waiting for reviewers, with nothing else wrong. Waiting for review is normal, so there's no dot."
+        if (!p.merge)
+          return "The merge state hasn't arrived yet (it comes a moment after the rows), so “ready” or “waiting” can't be told yet."
+        return `GitHub reports <code>${p.merge}</code>, which the sidebar doesn't mark (for example non-required checks failing, or GitHub still working it out).`
+      }
+      const reviewWhy = (p) => {
+        if (p.state === "merged")
+          return "Purple merged icon, as in the sidebar. Nothing left to review, so the row is disabled."
+        if (p.state === "closed") return "Grey icon: closed without merging. The sidebar never shows closed PRs."
+        if (p.draft) return "Grey icon: a draft. No dot, since drafts aren't measured."
+        return {
+          APPROVED:
+            "Green dot: GitHub's review requirement is met. With 2 approvals required and 1 given, it's still “Review required”. Unlike Mine's green, it says nothing about checks or conflicts.",
+          CHANGES_REQUESTED: "Red dot: someone with write access requested changes and hasn't since approved.",
+          REVIEW_REQUIRED: "No dot: the PR still needs approvals. Waiting for review is normal, as in Mine.",
+          "": "No dot: the repo doesn't require reviews (GitHub then reports nothing however many approve), or the decision hasn't arrived yet.",
+        }[p.review]
+      }
+      const clickWhy = (p, view) => {
+        const mine = view === "mine" || (view === "sprint" && p.author === "me")
+        const how =
+          p.folder === "checked"
+            ? `<code>${p.folderName}</code> is on the PR's branch, so it opens there.`
+            : p.folder === "none"
+              ? `No folder is on the branch, so it runs Review PR, whose folder step can open it without checkout.`
+              : "No folder has this repo as its origin, so it opens the PR panel in the current session."
+        return view === "sprint"
+          ? `${how} ${mine ? "Your own PR opens as in Mine." : "Someone else's opens as in Review requested."}`
+          : how
+      }
       const explain = (p, view = "mine") => {
-        const out = []
-        out.push(li("<b>Title</b>", "The PR title. Hover a long one and it scrolls."))
+        const items = []
+        if (view === "mine") {
+          const r = readiness(p)
+          items.push(li(`<b>PR icon</b>, ${p.draft ? "grey" : "green"}, ${DOT[p.draft ? "" : r]}`, readinessWhy(p)))
+          items.push(li("<b>Hover</b>", cardHTML(p)))
+        } else items.push(li(`<b>PR icon</b>, ${p.draft ? "grey" : "green"}, ${DOT[reviewReadiness(p)]}`, reviewWhy(p)))
         if (view === "sprint")
-          out.push(
+          items.push(li("<b>Ticket · status</b>", "Linear ticket ID and its status name, for started tickets only."))
+        items.push(li("<b>repo #N</b>", "Repo name without the owner, and the PR number."))
+        if (p.draft)
+          items.push(
             li(
-              "<b>Ticket · status</b>",
-              `Linear ticket ID (medium weight) and its workflow status name, uncoloured. Only tickets whose status type is <code>started</code> are listed, so the name is whatever your team calls those columns (“In Progress”, “In Review”…).`,
+              "<b>No Draft pill</b>",
+              view === "requested"
+                ? "Can't happen here: Review requested asks GitHub for non-drafts only."
+                : "The grey PR icon already says it's a draft.",
             ),
           )
-        out.push(
+        if (view === "requested") items.push(li("<b>by author</b>", "Someone else's PR."))
+        items.push(li("<b>Click</b>", clickWhy(p, view)))
+        items.push(
           li(
-            "<b>repo #N</b>",
-            "Repo name without the owner, and the PR number. The full <code>owner/repo #N</code> is the row tooltip.",
+            `<b>${esc(p.time || "—")}</b> at the end`,
+            "When GitHub last updated the PR: any push, comment, review or edit.",
           ),
         )
-        if (p.draft)
-          out.push(
-            li(
-              "<b>Draft</b> grey pill",
-              view === "requested"
-                ? "Can't happen here: the Review requested query asks GitHub for <code>draft:false</code>."
-                : "The PR is a draft. Neutral grey: not a problem, just not ready.",
-            ),
-          )
-        if (view === "requested" && p.author)
-          out.push(
-            li("<b>by author</b>", "Only in Review requested, where the PR is someone else's. Mine never shows it."),
-          )
-        out.push(li(reviewKey(p.review), reviewWhy(p.review)))
-        if (view === "sprint" && p.ticket.assignee)
-          out.push(li("<b>Assignee</b>", "The ticket's assignee in Linear, in place of the folder hint."))
-        out.push(li(folderKey(p, view), folderWhy(p, view)))
-        out.push(li(commentsKey(p), commentsWhy(p)))
-        out.push(li(checksKey(p.checks), checksWhy(p.checks)))
-        out.push(li("<b>PRs tab badge</b>", badgeWhy(p, view)))
-        return `<ul class="why">${out.join("")}</ul>`
+        return why(items)
       }
-      const reviewKey = (r) =>
-        r
-          ? `<b>${reviewLabel(r)}</b>${r === "REVIEW_REQUIRED" ? " muted" : r === "APPROVED" ? " green" : " red"}`
-          : "<b>Review</b> (nothing)"
-      const reviewWhy = (r) =>
-        ({
-          APPROVED:
-            "GitHub's review decision is <code>APPROVED</code>: the required approvals are in and nobody has outstanding changes requested. Green because it's ready on the review side.",
-          CHANGES_REQUESTED:
-            "A reviewer requested changes and hasn't since approved. Red because it's waiting on the author. On your own PR it counts toward the tab badge.",
-          REVIEW_REQUIRED:
-            "Branch protection requires an approval the PR doesn't have yet. Left muted: waiting for review is the normal state, not a problem.",
-          "": "No word. GitHub returns no review decision when the base branch doesn't require reviews, and it's also empty for a moment after a load, until the slower status request fills it in.",
-        })[r]
-      const checksKey = (c) =>
-        c === "SUCCESS"
-          ? "<b>✓</b> green"
-          : c === "FAILURE" || c === "ERROR"
-            ? "<b>✕</b> red, full opacity"
-            : c
-              ? "<b>spinner</b> muted"
-              : "<b>Checks</b> (nothing)"
-      const checksWhy = (c) =>
-        ({
-          SUCCESS: "Status rollup on the head commit is <code>SUCCESS</code>. Tooltip: “Checks passed”.",
-          FAILURE:
-            "Rollup is <code>FAILURE</code>: at least one check failed. Tooltip: “Checks failed”. On your own PR it counts toward the tab badge.",
-          ERROR:
-            "Rollup is <code>ERROR</code> (a check errored rather than failed). Drawn and counted exactly like a failure.",
-          PENDING: "Rollup is <code>PENDING</code>: checks are still running. Tooltip: “Checks running”.",
-          EXPECTED:
-            "Rollup is <code>EXPECTED</code>: a required check hasn't reported yet. Shown as running, since it's still to come.",
-          "": "No icon, and the title stretches into the column. The head commit has no checks, or the status request hasn't come back yet.",
-        })[c]
-      const commentsKey = (p) =>
-        p.unresolved > 0 && p.unread > 0
-          ? "<b>● 💬 N</b> yellow + blue dot"
-          : p.unresolved > 0
-            ? "<b>💬 N</b> yellow"
-            : p.unread > 0
-              ? "<b>● 💬</b> muted + blue dot"
-              : "<b>Comments</b> (nothing)"
-      const commentsWhy = (p) => {
-        const parts = []
-        if (p.unresolved > 0)
-          parts.push(
-            `${plural(p.unresolved, "{{count}} unresolved review thread", "{{count}} unresolved review threads")} — the number counts threads, not comments. Yellow because someone is waiting on a reply.`,
-          )
-        if (p.unread > 0)
-          parts.push(
-            `Blue dot: ${plural(p.unread, "{{count}} conversation comment", "{{count}} conversation comments")} you haven't read since you last opened the PR's conversation.${p.unresolved ? "" : " With no unresolved threads the icon stays muted and has no number."}`,
-          )
-        if (!parts.length)
-          parts.push(
-            p.comments > 0
-              ? `Nothing shown although it has ${plural(p.comments, "{{count}} comment", "{{count}} comments")}: they're all resolved and read, so there's nothing to do. The column stays empty and the title stretches into it.`
-              : "No comments at all.",
-          )
-        else if (p.comments > 0)
-          parts.push(`Tooltip also gives the total: ${plural(p.comments, "{{count}} comment", "{{count}} comments")}.`)
-        return parts.join(" ")
-      }
-      const folderKey = (p, view) =>
-        state.key && skipsCheckout(p)
-          ? "<b>· opens in … without checkout</b> blue"
-          : view === "sprint"
-            ? "<b>Folder hint</b> (nothing)"
-            : p.folder === "checked"
-              ? "<b>· folder name</b>"
-              : "<b>· not checked out</b>"
-      const folderWhy = (p, view) => {
-        const fallback =
-          view === "sprint" ? (p.author === "me" ? "it opens as in Mine" : "it opens as in Review requested") : null
-        if (state.key && skipsCheckout(p))
-          return `<kbd>⇧</kbd>/<kbd>⌥</kbd> is held and no folder is on this branch, so clicking opens the PR panel in a new session in <code>${p.root}</code> as it is — no checkout, no Review PR. Blue marks the changed action.`
-        if (view === "sprint")
-          return `Sprint rows don't name a folder; ${fallback}. Hold <kbd>⇧</kbd>/<kbd>⌥</kbd> to see the without-checkout hint when it applies.`
-        if (p.folder === "checked")
-          return `<code>${p.folderName}</code> is on the PR's branch (for a fork, <code>author/branch</code>). Clicking opens the PR there — in the current session if that's its folder, otherwise in a new session.`
-        if (p.folder === "none")
-          return `No folder is on the branch. Clicking runs Review PR, which checks it out (asking which worktree when there's a choice), then opens the PR panel and Changes.`
-        return "No folder has this repo as its origin, so it opens the PR panel in the current session. Holding ⇧/⌥ changes nothing here."
-      }
-      const badgeWhy = (p, view) => {
-        if (!needsYou(p))
-          return '<span class="tag nobadge">no</span> Checks aren\'t failing and no changes are requested.'
-        if (view === "requested")
-          return '<span class="tag nobadge">no</span> Needs attention, but the badge counts only your own PRs (the Mine list); this one is someone else\'s.'
-        if (view === "sprint")
-          return '<span class="tag badge">only if yours</span> Counted when this PR is also in your Mine list; the Sprint list itself isn\'t counted.'
-        return `<span class="tag badge">+1</span> ${p.review === "CHANGES_REQUESTED" ? "Changes requested" : "Checks failed"} on your own PR, so it adds one to the red count on the PRs tab.`
-      }
-
       const card = (title, left, right, note) =>
         `<div class="case"><div>${left}</div><div><h3>${title}</h3>${right}${note ? `<div class="note">${note}</div>` : ""}</div></div>`
       const rowCard = (title, p, view = "mine", note) => card(title, panel(listHTML([p], view)), explain(p, view), note)
 
       // ---------- Legend ----------
       const legend = [
-        ["var(--syntax-diff-add)", "<b>Green</b> — good: Approved, checks passed ✓."],
+        ["var(--syntax-diff-delete)", "<b>Red dot</b> (Mine) — changes requested, checks failed, or conflicts."],
+        ["var(--wcp-check-blue)", "<b>Blue dot</b> (Mine) — unresolved review threads, or unread comments on your PR."],
         [
-          "var(--syntax-diff-delete)",
-          "<b>Red</b> — needs the author: Changes requested, checks failed ✕, the PRs tab count.",
+          "var(--amber)",
+          "<b>Amber dot</b> (Mine) — checks running (pulses), or reviews are fine but something else blocks the merge.",
         ],
+        ["var(--syntax-diff-add)", "<b>Green dot</b> (Mine) — ready to merge."],
         [
-          "#e3a33b",
-          "<b>Yellow</b> — someone's waiting on a reply: unresolved review threads. Also a failed refresh banner.",
+          "var(--syntax-diff-add)",
+          "<b>Other people's PRs</b> — only red (changes requested) or green (approved); no dot while review is pending.",
         ],
-        [
-          "var(--wcp-check-blue)",
-          "<b>Blue</b> — new or different: unread comments dot, the “without checkout” hint while ⇧/⌥ is held.",
-        ],
-        ["#a371f7", "<b>Purple</b> — merged (pasted link only)."],
         [
           "color-mix(in srgb, currentColor 35%, transparent)",
-          "<b>Muted / grey</b> — normal or waiting: Review required, running checks, Draft pill, folder hint.",
+          "<b>Grey icon</b> — a draft, or a closed PR in Review PR. <b>Purple icon</b> — merged, in Review PR.",
         ],
       ]
       $("legend-grid").innerHTML = legend
@@ -1032,52 +1094,23 @@
 
       // ---------- Tabs ----------
       const tab = (name, opts = {}) =>
-        `<button type="button" role="tab" class="wts-tab${opts.hover ? " is-hover" : ""}" aria-selected="${!!opts.selected}">${name}${
-          opts.count
-            ? `<span class="wts-tab-count${opts.alert ? " wts-tab-count-alert" : ""}">${opts.count}</span>`
-            : ""
+        `<button type="button" role="tab" class="wts-tab" aria-selected="${!!opts.selected}">${name}${
+          opts.count ? `<span class="wts-tab-count">${opts.count}</span>` : ""
         }</button>`
       const strip = (tabs) => panel(`<div class="wts-tabs"><div class="wts-tablist">${tabs.join("")}</div></div>`)
-      const tabCases = [
+      $("tabs-cases").innerHTML = [
         [
-          "PRs not selected, nothing needs you",
-          [tab("New", { selected: true }), tab("PRs"), tab("History")],
-          "Unselected tabs are text at 65% opacity, no background. No count: none of your PRs has failing checks or changes requested (or the Mine list hasn't loaded yet).",
-        ],
-        [
-          "PRs selected — your screenshot",
+          "PRs selected",
           [tab("New"), tab("PRs", { selected: true }), tab("History")],
-          "The selected tab gets full opacity and an 8% tint behind it. Hover on an unselected tab raises it to 90% without the tint.",
+          "The selected tab is at full opacity with a tint behind it.",
         ],
         [
-          "Hovering an unselected PRs tab",
-          [tab("New", { selected: true }), tab("PRs", { hover: true }), tab("History")],
-          "90% opacity, still no background.",
-        ],
-        [
-          "One of your PRs needs you",
-          [tab("New", { selected: true }), tab("PRs", { count: 1, alert: true }), tab("History")],
-          "Red count = your open PRs where checks failed/errored or a reviewer requested changes. Tooltip/aria: “1 pull request needs you”.",
-        ],
-        [
-          "Selected, several need you",
-          [tab("New"), tab("PRs", { selected: true, count: 3, alert: true }), tab("History")],
-          "The count stays while the tab is selected; it only drops when those PRs get green checks or the change request is resolved.",
-        ],
-        [
-          "All five tabs: grey vs red counts",
-          [
-            tab("All"),
-            tab("Active", { count: 4 }),
-            tab("New"),
-            tab("PRs", { selected: true, count: 2, alert: true }),
-            tab("History"),
-          ],
-          "Active's grey count is sessions that need a look. PRs' count is always red because every PR it counts is blocked on you. Tabs hidden with <kbd>F6</kbd> drop out of the strip unless they're the open one.",
+          "All five tabs",
+          [tab("All"), tab("Active", { count: 4 }), tab("New"), tab("PRs", { selected: true }), tab("History")],
+          "Active counts sessions that need a look. PRs has no count, whatever its rows' dots show.",
         ],
       ]
-      $("tabs-cases").innerHTML = tabCases
-        .map(([t, tabs, why]) => card(t, strip(tabs), `<ul class="why">${li("<b>Why</b>", why)}</ul>`))
+        .map(([t, tabs, w]) => card(t, strip(tabs), why([li("<b>Why</b>", w)])))
         .join("")
 
       // ---------- Filter bar ----------
@@ -1085,33 +1118,16 @@
         `<span class="wts-pr-seg" role="radiogroup">${items
           .map(
             ([v, label, count]) =>
-              `<button type="button" role="radio" class="wts-pr-seg-item" aria-checked="${v === selected}">${label}${
-                count === undefined ? "" : `<span class="wts-pr-seg-count">${count}</span>`
-              }</button>`,
+              `<button type="button" role="radio" class="wts-pr-seg-item" aria-checked="${v === selected}">${label}${count === undefined ? "" : `<span class="wts-pr-seg-count">${count}</span>`}</button>`,
           )
           .join("")}</span>`
       const bar = (segHTML, opts = {}) =>
-        `<div class="wts-pr-bar">${segHTML}<span class="wts-spacer"></span><span class="wts-muted wts-pr-updated" title="${esc(opts.tip || "3 GitHub repos")}">${opts.updated || "updated 2m ago"}</span><button class="icon-btn" title="Refresh">${opts.busy ? '<span class="wts-spinner"></span>' : REFRESH_ICON}</button></div>`
-      const search =
-        '<div class="wts-search"><input type="search" placeholder="Search pull requests or paste a PR link" /></div>'
-      const barCases = [
+        `<div class="wts-pr-bar">${segHTML}<span class="wts-spacer"></span><span class="wts-muted wts-pr-updated">${opts.updated || "updated 2m ago"}</span><span class="icon-btn">${opts.busy ? '<span class="wts-spinner"></span>' : REFRESH_ICON}</span></div>`
+      $("bar-cases").innerHTML = [
         [
-          "Mine only — no segmented control",
+          "Mine only",
           bar(""),
-          "Only one list, so there's nothing to switch. Review requested is missing when the server didn't return that list or no folder has a GitHub origin; Sprint is missing unless it's turned on in Settings and a Linear MCP server is connected.",
-        ],
-        [
-          "Mine + Review requested",
-          bar(
-            seg(
-              [
-                ["mine", "Mine", 5],
-                ["requested", "Review requested", 2],
-              ],
-              "mine",
-            ),
-          ),
-          "Each segment shows its list's size. <kbd>←</kbd>/<kbd>→</kbd> switches. The selected segment has the tint and full opacity.",
+          "One list, so nothing to switch. Review requested needs the server's list; Sprint needs the setting and a Linear MCP server.",
         ],
         [
           "Mine + Sprint (not loaded) + Review requested",
@@ -1125,24 +1141,7 @@
               "mine",
             ),
           ),
-          "Sprint has no count yet: the Sprint list loads only after you've had it selected for a moment, so its size isn't known until then.",
-        ],
-        [
-          "Sprint selected and loaded",
-          bar(
-            seg(
-              [
-                ["mine", "Mine", 5],
-                ["sprint", "Sprint", 7],
-                ["requested", "Review requested", 2],
-              ],
-              "sprint",
-            ),
-            {
-              tip: "ENG Cycle 42, WEB Cycle 18, ends Dec 16",
-            },
-          ),
-          "Count is the number of rows (one per linked open PR). Hover “updated…” for the cycles shown and the earliest end date; on Mine/Requested it gives the repo count instead.",
+          "Sprint has no count until it has been selected and loaded.",
         ],
         [
           "Refreshing",
@@ -1156,7 +1155,7 @@
             ),
             { busy: true },
           ),
-          "The refresh button is busy while the list reloads (every few minutes while the pop-up has focus, or on click). The old list stays put meanwhile.",
+          "The old list stays while it reloads. “updated … ago” here is when the list was fetched, unlike each row's time.",
         ],
         [
           "Refresh failed over a good list",
@@ -1170,20 +1169,19 @@
             ),
             { updated: "updated 14m ago" },
           ) +
-            '<div class="wts-pr-banner" role="alert"><span class="wts-pr-banner-text">Refresh failed: HTTP 502 from api.github.com</span><button class="btn">Retry</button></div>',
-          "Yellow banner, not an error page: the last good list is still shown below it and “updated…” keeps its old time. A failure with no list yet shows the error empty state instead.",
+            '<div class="wts-pr-banner"><span class="wts-pr-banner-text">Refresh failed: HTTP 502 from api.github.com</span><button class="btn">Retry</button></div>',
+          "The last good list stays below the banner.",
         ],
       ]
-      $("bar-cases").innerHTML = barCases
-        .map(([t, b, why]) => card(t, panel(search + b), `<ul class="why">${li("<b>Why</b>", why)}</ul>`))
+        .map(([t, b, w]) => card(t, panel(search() + b), why([li("<b>Why</b>", w)])))
         .join("")
 
       // ---------- Builder ----------
+      const opt = (values, none = "(none)") => values.map((v) => [v, v || none])
       const fields = [
         [
           "view",
           "List",
-          "select",
           [
             ["mine", "Mine"],
             ["requested", "Review requested"],
@@ -1194,39 +1192,33 @@
         [
           "draft",
           "Draft",
-          "select",
           [
             ["false", "no"],
             ["true", "yes"],
           ],
         ],
-        ["review", "Review decision", "select", REVIEWS.map((r) => [r, r || "(none)"])],
-        ["checks", "Checks rollup", "select", CHECKS.map((c) => [c, c || "(none)"])],
+        ["review", "Review decision", opt(REVIEWS)],
+        ["checks", "Checks rollup", opt(CHECKS)],
+        ["merge", "Merge state", opt(MERGES, "(not loaded)")],
         ["unresolved", "Unresolved threads", "number"],
         ["unread", "Unread comments", "number"],
-        ["comments", "Total comments", "number"],
         [
           "folder",
           "Folder",
-          "select",
           [
             ["checked", "checked out on branch"],
             ["none", "repo folder, not on branch"],
             ["nofolder", "no folder for repo"],
           ],
         ],
-        ["author", "Author", "text"],
+        ["time", "Updated", "text"],
       ]
-      const b = {
-        view: "mine",
-        ...pr({ unresolved: 2, unread: 1, comments: 9, checks: "FAILURE", review: "CHANGES_REQUESTED" }),
-      }
+      const b = { view: "mine", ...pr({ review: "APPROVED", checks: "SUCCESS", merge: "CLEAN" }) }
       $("bform").innerHTML = fields
-        .map(([k, label, type, opts]) => {
-          const input =
-            type === "select"
-              ? `<select data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${String(b[k]) === v ? " selected" : ""}>${l}</option>`).join("")}</select>`
-              : `<input type="${type}" data-k="${k}" value="${esc(b[k])}" ${type === "number" ? 'min="0"' : ""}/>`
+        .map(([k, label, type]) => {
+          const input = Array.isArray(type)
+            ? `<select data-k="${k}">${type.map(([v, l]) => `<option value="${v}"${String(b[k]) === v ? " selected" : ""}>${l}</option>`).join("")}</select>`
+            : `<input type="${type}" data-k="${k}" value="${esc(b[k])}" ${type === "number" ? 'min="0"' : ""}/>`
           return `<label>${label}</label>${input}`
         })
         .join("")
@@ -1234,133 +1226,167 @@
         const k = e.target.dataset.k
         if (!k) return
         const v = e.target.value
-        b[k] =
-          k === "draft"
-            ? v === "true"
-            : ["unresolved", "unread", "comments"].includes(k)
-              ? Math.max(0, Number(v) || 0)
-              : v
+        b[k] = k === "draft" ? v === "true" : ["unresolved", "unread"].includes(k) ? Math.max(0, Number(v) || 0) : v
         renderBuilder()
       })
       const renderBuilder = () => {
-        const p = { ...b }
-        $("bout").innerHTML = panel(listHTML([p], b.view)) + explain(p, b.view)
+        $("bout").innerHTML = panel(listHTML([{ ...b }], b.view)) + explain({ ...b }, b.view)
       }
 
-      // ---------- Sections that depend on the ⇧/⌥ toggle ----------
+      // ---------- Sections ----------
       const render = () => {
         renderBuilder()
-
-        const matrix = []
-        for (const review of REVIEWS)
-          for (const checks of CHECKS) {
-            const p = pr({ review, checks, folder: "checked" })
-            matrix.push(rowCard(`${review || "(no decision)"} × ${checks || "(no checks)"}`, p))
-          }
-        $("matrix-cases").innerHTML = matrix.join("")
-
-        $("comments-cases").innerHTML = [
+        $("mine-cases").innerHTML = [
           rowCard(
-            "Nothing to read (all resolved and read)",
-            pr({ comments: 6, checks: "SUCCESS", review: "APPROVED" }),
+            "Changes requested (red)",
+            pr({ review: "CHANGES_REQUESTED", unresolved: 2, checks: "PENDING" }),
+            "mine",
+            "Unresolved threads and running checks are there too, but red wins. Hover lists them all.",
           ),
-          rowCard("Unresolved threads only", pr({ unresolved: 3, comments: 8, checks: "SUCCESS" })),
-          rowCard("Unread comments only", pr({ unread: 2, comments: 5, checks: "SUCCESS" })),
-          rowCard("Unresolved and unread", pr({ unresolved: 1, unread: 4, comments: 12, checks: "SUCCESS" })),
-          rowCard("No comments, no checks — title spans all columns", pr({ checks: "", review: "" })),
+          rowCard("Checks failed (red)", pr({ review: "APPROVED", checks: "FAILURE", merge: "BLOCKED" })),
+          rowCard("Checks errored (red)", pr({ review: "APPROVED", checks: "ERROR", merge: "BLOCKED" })),
+          rowCard("Conflicts (red)", pr({ review: "APPROVED", checks: "SUCCESS", merge: "DIRTY" })),
+          rowCard("Unresolved threads (blue)", pr({ review: "APPROVED", unresolved: 3, merge: "BLOCKED" })),
+          rowCard("Unread comments (blue)", pr({ review: "REVIEW_REQUIRED", unread: 2 })),
+          rowCard("Checks running (amber, pulsing)", pr({ review: "APPROVED", checks: "PENDING", merge: "BLOCKED" })),
+          rowCard(
+            "Required check not reported yet (amber, pulsing)",
+            pr({ review: "APPROVED", checks: "EXPECTED", merge: "BLOCKED" }),
+          ),
+          rowCard("Behind base (amber)", pr({ review: "APPROVED", checks: "SUCCESS", merge: "BEHIND" })),
+          rowCard("Blocked by another rule (amber)", pr({ review: "APPROVED", checks: "SUCCESS", merge: "BLOCKED" })),
+          rowCard("Ready, approved (green)", pr({ review: "APPROVED", checks: "SUCCESS", merge: "CLEAN" })),
+          rowCard("Ready, no review required (green)", pr({ review: "", checks: "SUCCESS", merge: "CLEAN" })),
+          rowCard(
+            "Waiting for review (no dot)",
+            pr({ review: "REVIEW_REQUIRED", checks: "SUCCESS", merge: "BLOCKED" }),
+          ),
+          rowCard("Merge state not loaded yet (no dot)", pr({ review: "APPROVED", checks: "SUCCESS", merge: "" })),
+          rowCard(
+            "Draft (grey icon, no dot)",
+            pr({ draft: true, review: "", checks: "FAILURE", merge: "DRAFT" }),
+            "mine",
+            "Even with failing checks, a draft has no dot, as in the sidebar.",
+          ),
+        ].join("")
+
+        $("review-cases").innerHTML = REVIEWS.map((r) =>
+          rowCard(
+            reviewLabel(r) || "No review decision",
+            pr({ review: r, checks: "FAILURE", unresolved: 4 }),
+            "requested",
+            "This PR also has failing checks and open threads; this list doesn't show them.",
+          ),
+        ).join("")
+
+        $("time-cases").innerHTML = [
+          rowCard("Pushed a minute ago", pr({ time: "1m", review: "APPROVED", merge: "CLEAN" })),
+          rowCard(
+            "Quiet for three weeks",
+            pr({ time: "3w", review: "REVIEW_REQUIRED" }),
+            "requested",
+            "Opened months ago or not, a stale PR shows how long it's been since anything happened.",
+          ),
         ].join("")
 
         $("folder-cases").innerHTML = [
-          rowCard("Checked out in a folder", pr({ folder: "checked" })),
-          rowCard("Repo has a folder, none on this branch", pr({ folder: "none" })),
-          rowCard("No folder has this repo", pr({ folder: "nofolder" })),
+          rowCard("Checked out in a folder", pr({ folder: "checked", review: "APPROVED", merge: "CLEAN" })),
+          rowCard("Repo has a folder, none on this branch", pr({ folder: "none", review: "APPROVED", merge: "CLEAN" })),
+          rowCard("No folder has this repo", pr({ folder: "nofolder", review: "APPROVED", merge: "CLEAN" })),
         ].join("")
 
-        const same = pr({ draft: false, unresolved: 1, review: "CHANGES_REQUESTED", checks: "FAILURE", folder: "none" })
+        const same = pr({ review: "CHANGES_REQUESTED", checks: "FAILURE", unresolved: 1, folder: "none" })
         $("views-cases").innerHTML = [
           rowCard("Mine", same, "mine", "Your own PRs, open or draft, newest update first."),
-          rowCard(
-            "Review requested",
-            same,
-            "requested",
-            "Open, non-draft PRs where your review is requested. Adds “by author”; clicking checks it out through Review PR like reviewing anyone's PR.",
-          ),
+          rowCard("Review requested", same, "requested", "Open, non-draft PRs waiting on your review."),
           rowCard(
             "Sprint",
-            { ...same, author: "me" },
+            same,
             "sprint",
-            "Ticket ID and status lead, the assignee replaces the folder. Your own PR opens as in Mine, anyone else's as in Review requested.",
-          ),
-          rowCard(
-            "Draft in Mine",
-            pr({ draft: true, review: "", checks: "PENDING" }),
-            "mine",
-            "Drafts usually have no review decision yet and often still-running checks.",
+            "Ticket ID and status lead the subtext; the assignee follows the PR number.",
           ),
         ].join("")
 
         $("sprint-cases").innerHTML = [
           rowCard(
-            "Ticket in review, PR approved, green",
-            pr({
-              review: "APPROVED",
-              checks: "SUCCESS",
-              ticket: { id: "ENG-214", status: "In Review", assignee: "Dana" },
-            }),
+            "In review, approved",
+            pr({ review: "APPROVED", ticket: { id: "ENG-214", status: "In Review", assignee: "Dana" } }),
             "sprint",
           ),
           rowCard(
-            "Ticket in progress, draft PR, no assignee",
+            "In progress, draft, no decision",
             pr({
               draft: true,
               review: "",
-              checks: "PENDING",
               folder: "none",
+              time: "5h",
               ticket: { id: "WEB-88", status: "In Progress", title: "Saved carts survive sign-out" },
             }),
             "sprint",
-            "No assignee means the item is simply left out. Hold ⇧/⌥ to see the without-checkout hint appear on this row.",
+            "No assignee, so it's left out.",
           ),
         ].join("")
-
         renderLink()
       }
 
+      // ---------- Review PR picker ----------
+      const pickerRows = [
+        {
+          title: "Retry checkout with the original request ID",
+          number: 482,
+          author: "dana",
+          review: "CHANGES_REQUESTED",
+          time: "12m",
+        },
+        { title: "Cache product images at the edge", number: 479, author: "lee", review: "APPROVED", time: "1h" },
+        {
+          title: "Upgrade the payments SDK",
+          number: 476,
+          author: "sam",
+          review: "REVIEW_REQUIRED",
+          fork: true,
+          time: "3h",
+        },
+        { title: "Docs: clarify retry headers", number: 474, author: "jo", review: "", time: "2d" },
+        { title: "feat(theme): semantic surface tokens", number: 470, state: "merged", time: "4d" },
+      ]
+      $("picker-cases").innerHTML = card(
+        "Review PR in web-app",
+        panel(pickerHTML(pickerRows)),
+        why([
+          li(
+            "<b>Leading icon</b>",
+            "The PR icon with a review-only dot, as in Review requested. Rows appear first; the dots arrive with a second, slower request.",
+          ),
+          li("<b>#474 no dot</b>", "No decision: the repo doesn't require reviews, or it hasn't arrived yet."),
+          li("<b>#476 no dot</b>", "Review required: still waiting for approvals."),
+          li(
+            "<b>Fork</b> pill",
+            "The head branch is in a fork; checking it out names the local branch after its owner.",
+          ),
+          li("<b>Merged</b> row", "Purple merged icon. Listed so a pasted link explains itself, but disabled."),
+          li("<b>Time</b>", "When GitHub last updated the PR."),
+        ]),
+      )
+
       // ---------- Pasted link ----------
-      const linkRow = ({ label, title, spinner, stateTag, disabled, closed }) =>
-        `<div class="wts-list" role="listbox"><button type="button" role="option" class="wts-row wts-pr-row"${disabled ? " disabled" : ""}${closed ? " data-closed" : ""}>
-          <span class="wts-stack"><span class="wts-label">${label}${title ? `<span class="wts-pr-link-title">${esc(title)}</span>` : ""}${
-            spinner ? '<span class="wts-spinner wts-pr-link-spinner"></span>' : ""
-          }</span>
-          <span class="wts-subtext wts-pr-line"><span>acme/web-app</span>${
-            stateTag
-              ? `<span class="wts-pr-state" data-state="${stateTag}">${stateTag === "merged" ? "Merged" : "Closed"}</span><span>${
-                  stateTag === "merged"
-                    ? "Already merged · nothing left to review"
-                    : "Closed without merging · nothing left to review"
-                }</span>`
-              : ""
-          }</span></span></button></div>`
       const emptyHTML = (msg, actions = "") =>
         `<div class="wts-status wts-empty" role="status"><span class="wts-empty-message">${msg}</span><span class="wts-empty-actions">${actions}</span></div>`
-      const linkSearch =
-        '<div class="wts-search"><input type="search" value="https://github.com/acme/web-app/pull/482" /></div>'
+      const linkRow = ({ label, title, spinner, stateTag, closed }) =>
+        `<div class="wts-list"><button type="button" class="wts-row wts-pr-row"${closed ? " disabled data-closed" : ""}><span class="wts-stack"><span class="wts-label">${label}${title ? `<span class="wts-pr-link-title">${esc(title)}</span>` : ""}${spinner ? '<span class="wts-spinner wts-pr-link-spinner"></span>' : ""}</span><span class="wts-subtext wts-pr-line"><span>acme/web-app</span>${stateTag ? `<span class="wts-pr-state" data-state="${stateTag}">${stateTag === "merged" ? "Merged" : "Closed"}</span>` : ""}</span></span></button></div>`
       const renderLink = () => {
-        const cases = [
+        const linkSearch =
+          '<div class="wts-search"><input type="search" value="https://github.com/acme/web-app/pull/482" /></div>'
+        $("link-cases").innerHTML = [
           [
             "Checking",
-            linkRow({ label: "Review #482", spinner: true, disabled: true }),
-            "The folders' origins are still being read, or the PR is being looked up. Disabled until it's known whether a folder can review it.",
+            linkRow({ label: "Review #482", spinner: true }),
+            "Looking the PR up; disabled until it's known which folder can review it.",
           ],
           [
             "Open PR found",
             linkRow({ label: "Review #482", title: "Retry checkout with the original request ID" }),
-            "Title shown at 75% next to the action. Clicking opens it where it's checked out, or runs Review PR to check it out.",
-          ],
-          [
-            "Opening",
-            linkRow({ label: "Opening #482…", disabled: true }),
-            "After a click, while it checks out and opens.",
+            "Clicking opens it where it's checked out, or runs Review PR.",
           ],
           [
             "Merged",
@@ -1368,126 +1394,66 @@
               label: "Review #482",
               title: "Retry checkout with the original request ID",
               stateTag: "merged",
-              disabled: true,
               closed: true,
             }),
-            "Purple Merged tag, dimmed title, not clickable: there's nothing left to review. It stays listed so the link explains itself.",
-          ],
-          [
-            "Closed",
-            linkRow({
-              label: "Review #482",
-              title: "Retry checkout with the original request ID",
-              stateTag: "closed",
-              disabled: true,
-              closed: true,
-            }),
-            "Red Closed tag for a PR closed without merging. Same reason as merged.",
+            "Nothing left to review, so it can't be picked.",
           ],
           [
             "No folder for the repo",
             emptyHTML("None of your folders has acme/web-app as its origin."),
-            "No row at all: there's nowhere to check it out.",
+            "Nowhere to check it out.",
           ],
         ]
-        $("link-cases").innerHTML = cases
-          .map(([t, body, why]) => card(t, panel(linkSearch + body), `<ul class="why">${li("<b>Why</b>", why)}</ul>`))
+          .map(([t, body, w]) => card(t, panel(linkSearch + body), why([li("<b>Why</b>", w)])))
           .join("")
       }
 
       // ---------- Empty states ----------
       const retry = '<button class="btn">Retry</button>'
-      const emptyCases = [
-        [
-          "Loading (first time)",
-          emptyHTML('<span class="wts-spinner"></span> Loading pull requests…'),
-          "No list yet. No bar either — the spinner stands in for it.",
-        ],
-        [
-          "GitHub CLI missing",
-          emptyHTML("Install the GitHub CLI (gh) to see your pull requests here.", retry),
-          "<code>gh</code> isn't on the PATH.",
-        ],
+      $("empty-cases").innerHTML = [
+        ["Loading", emptyHTML('<span class="wts-spinner"></span> Loading pull requests…')],
+        ["GitHub CLI missing", emptyHTML("Install the GitHub CLI (gh) to see your pull requests here.", retry)],
         [
           "GitHub CLI signed out",
           emptyHTML(
             "The GitHub CLI isn't signed in. Run gh auth login in a terminal, then refresh.",
             '<button class="btn">Copy “gh auth login”</button>' + retry,
           ),
-          "<code>gh</code> runs but has no account.",
         ],
-        [
-          "Load failed",
-          emptyHTML("Couldn't load pull requests: HTTP 502", retry),
-          "The first line of the error. Later failures over a good list use the yellow banner instead.",
-        ],
-        ["No GitHub folders", emptyHTML("None of your folders has a GitHub origin remote."), "Nothing to query."],
-        [
-          "Mine is empty",
-          emptyHTML("You have no open or draft pull requests in these repos."),
-          "Loaded fine; you have no PRs in your folders' repos.",
-        ],
-        [
-          "Review requested is empty",
-          emptyHTML("No pull requests are waiting on your review."),
-          "Loaded fine; nobody's waiting on you.",
-        ],
-        [
-          "Search matches nothing",
-          emptyHTML("No matching pull requests", '<button class="btn">Clear search</button>'),
-          "Search covers repo, number, title, branch and author (Sprint adds ticket fields).",
-        ],
-        [
-          "Sprint loading",
-          emptyHTML('<span class="wts-spinner"></span> Loading sprint tickets from Linear…'),
-          "Starts once Sprint has stayed selected for a moment.",
-        ],
+        ["Load failed", emptyHTML("Couldn't load pull requests: HTTP 502", retry)],
+        ["No GitHub folders", emptyHTML("None of your folders has a GitHub origin remote.")],
+        ["Mine is empty", emptyHTML("You have no open or draft pull requests in these repos.")],
+        ["Review requested is empty", emptyHTML("No pull requests are waiting on your review.")],
+        ["Search matches nothing", emptyHTML("No matching pull requests", '<button class="btn">Clear search</button>')],
         [
           "Sprint: Linear not connected",
           emptyHTML("Connect a Linear MCP server in OpenCode to see your sprint's pull requests here.", retry),
-          "",
-        ],
-        [
-          "Sprint: needs sign-in",
-          emptyHTML(
-            "Sign in to Linear to see your sprint's pull requests.",
-            '<button class="btn">Sign in</button>' + retry,
-          ),
-          "",
-        ],
-        [
-          "Sprint: no current cycle",
-          emptyHTML("None of your Linear teams has a current cycle."),
-          "Teams hidden in Settings don't count.",
         ],
         [
           "Sprint: no linked PRs",
           emptyHTML("No tickets in your teams' current cycles have an open pull request linked."),
-          "Only started tickets with an open linked PR make rows.",
         ],
       ]
-      $("empty-cases").innerHTML = emptyCases
-        .map(([t, body, why]) =>
-          card(t, panel(search + body), why ? `<ul class="why">${li("<b>Why</b>", why)}</ul>` : ""),
-        )
+        .map(([t, body]) => card(t, panel(search() + body), ""))
         .join("")
 
       // ---------- Full panel ----------
-      const fullRows = [
+      const fullMine = [
         pr({
           title: "Retry checkout with the original request ID",
           review: "CHANGES_REQUESTED",
           checks: "FAILURE",
           unresolved: 3,
-          unread: 1,
-          comments: 14,
+          time: "12m",
         }),
         pr({
           title: "Cache product images at the edge",
           number: 479,
           review: "APPROVED",
           checks: "SUCCESS",
+          merge: "CLEAN",
           folder: "none",
+          time: "1h",
         }),
         pr({
           title: "Upgrade the payments SDK",
@@ -1495,9 +1461,8 @@
           number: 1203,
           review: "REVIEW_REQUIRED",
           checks: "PENDING",
-          unread: 2,
-          comments: 3,
           folderName: "api",
+          time: "3h",
         }),
         pr({
           title: "Spike: streaming search results",
@@ -1506,41 +1471,72 @@
           review: "",
           checks: "",
           folder: "none",
+          time: "1d",
         }),
         pr({
-          title: "Fix flaky cart totals test",
-          number: 468,
-          review: "",
-          checks: "ERROR",
-          unresolved: 12,
-          comments: 20,
+          title: "Bump the lint config",
+          number: 466,
+          review: "APPROVED",
+          checks: "SUCCESS",
+          merge: "DIRTY",
           folderName: "web-app",
+          time: "2d",
         }),
       ]
+      const fullRequested = [
+        pr({
+          title: "Add idempotency keys to refunds",
+          number: 490,
+          author: "sam",
+          review: "REVIEW_REQUIRED",
+          folder: "none",
+          time: "5m",
+        }),
+        pr({
+          title: "Drop the legacy cart cookie",
+          number: 487,
+          author: "lee",
+          review: "CHANGES_REQUESTED",
+          folder: "none",
+          time: "2h",
+        }),
+        pr({ title: "Docs: retry headers", number: 474, author: "jo", review: "", folder: "none", time: "2d" }),
+      ]
       const renderFull = () => {
-        const count = fullRows.filter(needsYou).length
-        $("full-cases").innerHTML = card(
-          "Mine, 5 PRs",
-          panel(
-            `<div class="wts-tabs"><div class="wts-tablist">${tab("New")}${tab("PRs", { selected: true, count, alert: true })}${tab("History")}</div></div>` +
-              search +
-              bar(
-                seg(
-                  [
-                    ["mine", "Mine", 5],
-                    ["sprint", "Sprint"],
-                    ["requested", "Review requested", 2],
-                  ],
-                  "mine",
-                ),
-              ) +
-              listHTML(fullRows),
-          ),
-          `<ul class="why">${li("<b>Badge = 2</b>", "Row 1 (changes requested, checks failed) and row 5 (checks errored). Each PR counts once however many reasons it has.")}${li(
-            "<b>Columns</b>",
-            "Rows 2 and 4 have no comment badge, so their titles run into that column; row 4 has no checks either and spans the full width.",
-          )}${li("<b>Order</b>", "Most recently updated first, as GitHub returns them.")}</ul>`,
-        )
+        const head = (selected) =>
+          `<div class="wts-tabs"><div class="wts-tablist">${tab("New")}${tab("PRs", { selected: true })}${tab("History")}</div></div>` +
+          search() +
+          bar(
+            seg(
+              [
+                ["mine", "Mine", 5],
+                ["sprint", "Sprint"],
+                ["requested", "Review requested", 3],
+              ],
+              selected,
+            ),
+          )
+        $("full-cases").innerHTML =
+          card(
+            "Mine",
+            panel(head("mine") + listHTML(fullMine)),
+            why([
+              li("<b>Rows 1 and 5</b>", "Red: changes requested and failing checks on row 1, conflicts on row 5."),
+              li("<b>Row 2</b>", "Green: approved, checks passed, mergeable."),
+              li("<b>Row 3</b>", "Amber pulsing: checks running."),
+              li("<b>Row 4</b>", "Draft: grey icon, no dot."),
+            ]),
+          ) +
+          card(
+            "Review requested",
+            panel(head("requested") + listHTML(fullRequested, "requested")),
+            why([
+              li(
+                "<b>Icons</b>",
+                "Same PR icon; the dot shows only the review decision: none while review is pending, red for changes requested.",
+              ),
+            ]),
+          )
       }
 
       // ---------- Controls ----------
@@ -1548,10 +1544,6 @@
       $("width").addEventListener("input", (e) =>
         document.documentElement.style.setProperty("--panel-w", `${e.target.value}px`),
       )
-      $("key").addEventListener("change", (e) => {
-        state.key = e.target.checked
-        render()
-      })
       render()
       renderFull()
     </script>

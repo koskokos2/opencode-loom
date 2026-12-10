@@ -642,10 +642,6 @@
   text-align: center;
 }
 
-.wts-tab-count-alert {
-  background: color-mix(in srgb, var(--syntax-diff-delete, #f85149) 32%, transparent);
-}
-
 .wts-context {
   max-width: 35%;
 }
@@ -1771,7 +1767,7 @@
   cursor: default;
 }
 
-/* Pull requests tab: title over repo, number, draft and review state; counts and checks at the end. */
+/* Pull requests tab: title over repo, number and draft; comments, review and checks at the end. */
 .wts-pr-bar {
   display: flex;
   align-items: center;
@@ -1845,11 +1841,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.wts-pr-folder {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .wts-pr-row {
@@ -2071,19 +2062,10 @@
   white-space: nowrap;
 }
 
-.wts-pr-draft,
 .wts-pr-fork {
   padding: 0 5px;
   border-radius: 4px;
   background: color-mix(in srgb, currentColor 14%, transparent);
-}
-
-.wts-pr-review[data-review="APPROVED"] {
-  color: var(--syntax-diff-add, #3fb950);
-}
-
-.wts-pr-review[data-review="CHANGES_REQUESTED"] {
-  color: var(--syntax-diff-delete, #f85149);
 }
 
 .wts-sprint-ticket {
@@ -2131,11 +2113,10 @@
   text-align: right;
 }
 
-/* Rows share the list's columns, so unresolved threads and checks line up from row to row; each column is as wide
-   as its widest entry and the title takes the rest. */
+/* Rows share the list's columns: the PR or review mark, the title, and when GitHub last updated the PR. */
 .wts-pr-list {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   /* With `auto` rows, a list taller than the pop-up shrinks each row to its min-height and the text overlaps. */
   grid-auto-rows: max-content;
   align-content: start;
@@ -2150,63 +2131,40 @@
 
 .wts-pr-list .wts-stack {
   grid-row: 1;
-  grid-column: 1;
-}
-
-/* A row's title stretches over the cells it leaves empty before its threads or checks. */
-.wts-pr-list > .wts-pr-row:not(:has(.wts-pr-count)) .wts-stack {
-  grid-column: 1 / 3;
-}
-
-.wts-pr-list > .wts-pr-row:not(:has(.wts-pr-count, .wts-pr-checks)) .wts-stack {
-  grid-column: 1 / -1;
-}
-
-.wts-pr-list .wts-pr-meta {
-  display: contents;
-}
-
-.wts-pr-meta {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.wts-pr-count {
-  display: flex;
-  grid-row: 1;
   grid-column: 2;
-  justify-self: end;
+}
+
+/* The PR mark before a PR's title. */
+.wts-pr-lead {
+  display: flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  width: 16px;
+}
+
+.wts-pr-lead svg,
+.wts-pr-lead .wts-git-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+/* A closed PR, offered only by Review PR's search; the sidebar never shows one. */
+.wts-branch-pr-closed {
+  color: var(--v2-text-text-muted, currentColor);
+  opacity: 0.65;
+}
+
+/* `.wts-muted` caps its width at 45%, which in a grid cell is 45% of the cell itself. */
+.wts-pr-time {
+  flex-shrink: 0;
+  justify-self: end;
+  max-width: none;
+  overflow: visible;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  opacity: 0.75;
-}
-
-.wts-pr-count svg {
-  width: 12px;
-  height: 12px;
-}
-
-.wts-pr-open {
-  color: #e3a33b;
-  opacity: 1;
-}
-
-.wts-pr-checks {
-  grid-row: 1;
-  grid-column: 3;
-  white-space: nowrap;
-  opacity: 0.8;
-}
-
-.wts-pr-checks[data-checks="SUCCESS"] {
-  color: var(--syntax-diff-add, #3fb950);
-}
-
-.wts-pr-checks[data-checks="FAILURE"],
-.wts-pr-checks[data-checks="ERROR"] {
-  color: var(--syntax-diff-delete, #f85149);
-  opacity: 1;
 }
 
 /* Pull request side panel. */
@@ -2921,9 +2879,13 @@
   cursor: pointer;
 }
 
-.wpr-meta-stats:hover {
+.wpr-meta-stats:not([data-static]):hover {
   background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
   text-decoration: underline;
+}
+
+.wpr-meta-stats[data-static] {
+  cursor: default;
 }
 
 .wpr-behind {
@@ -3739,7 +3701,11 @@
   cursor: pointer;
 }
 
-.wpr-path-link:hover .wpr-path-file {
+.wpr-path-link[data-static] {
+  cursor: inherit;
+}
+
+.wpr-path-link:not([data-static]):hover .wpr-path-file {
   color: var(--wcp-check-blue, #4f94f4);
   text-decoration: underline;
 }
@@ -4244,13 +4210,6 @@
   opacity: 0.6;
 }
 
-.wts-review-repo {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .wts-pr-link-spinner {
   display: inline-block;
   margin-left: 8px;
@@ -4406,14 +4365,6 @@
 .wts-pr-tip-fact[data-tone="new"] .wts-pr-tip-glyph {
   color: var(--wcp-check-blue, #4f94f4);
   opacity: 1;
-}
-
-.wts-pr-unread {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--wcp-check-blue, #4f94f4);
 }
 
 /* Activity strip under the left sidebar's search: session marks grouped by state, then the open PRs.
@@ -4648,8 +4599,7 @@
 }
 
 .wpr-empty-message,
-.wcp-loading,
-.wts-pr-checks {
+.wcp-loading {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4664,10 +4614,6 @@
 .wts-pr-tip-glyph .wts-spinner {
   width: 9px;
   height: 9px;
-  margin: 0;
-}
-
-.wts-pr-checks .wts-spinner {
   margin: 0;
 }
 
@@ -4735,8 +4681,7 @@
   color: var(--syntax-diff-add, #3fb950);
 }
 
-.wts-review-sub [data-tone="info"],
-.wts-pr-folder[data-tone="info"] {
+.wts-review-sub [data-tone="info"] {
   color: var(--wcp-check-blue, #3b6fd1);
 }
 

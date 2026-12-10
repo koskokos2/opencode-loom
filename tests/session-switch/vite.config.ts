@@ -1,7 +1,7 @@
 // Serves the session-switch suite against the fixture from make-fixture.ts.
 // Usage: SWITCH_FIXTURE=<dir> bunx vite --config tests/session-switch/vite.config.ts
 import { execFileSync } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
@@ -21,6 +21,7 @@ let viewed = new Set(initiallyViewed)
 // only in the branch's commits.
 const AGENT_EDIT_FILE = "src/area-0/module-00.ts"
 const AGENT_COMMIT_FILE = "src/area-1/module-01.ts"
+const AGENT_NEW_FILE = "src/area-0/agent-new.ts"
 const agentUndo: (() => void)[] = []
 const gitIn = (dir: string, ...argv: string[]) => execFileSync("git", ["-C", dir, ...argv], { stdio: "pipe" })
 
@@ -40,7 +41,20 @@ const rpc: Plugin = {
         res.setHeader("content-type", "application/json")
         res.end(JSON.stringify(result))
       }
-      // The agent working while you're away: editing a file early in the list, or committing one in the branch.
+      // The agent working while you're away: editing a file early in the list, committing one in the branch, or
+      // adding a file, which changes how many files the working copy has.
+      if (method === "testAgent" && input.kind === "new") {
+        const file = join(folders.main, AGENT_NEW_FILE)
+        writeFileSync(file, "export const added = true\n")
+        agentUndo.push(() => rmSync(file, { force: true }))
+        return reply({ ok: true })
+      }
+      // Everything in the other folder staged, so its working copy has nothing unstaged.
+      if (method === "testStageAll") {
+        gitIn(folders.other, "add", "-A")
+        agentUndo.push(() => gitIn(folders.other, "reset", "-q"))
+        return reply({ ok: true })
+      }
       if (method === "testAgent") {
         const file = join(folders.main, input.kind === "commit" ? AGENT_COMMIT_FILE : AGENT_EDIT_FILE)
         const original = readFileSync(file, "utf8")

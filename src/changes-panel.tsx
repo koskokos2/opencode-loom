@@ -69,11 +69,16 @@ const SPLIT_MIN_WIDTH = 560
 const BRANCH_MIN_WIDTH = 120
 // Characters at the end of a branch name that stay visible when the name is cut short.
 const BRANCH_TAIL = 14
+// Room the cut start of a branch name keeps for its "…".
+const BRANCH_ELLIPSIS_WIDTH = 14
 // How old the PR's viewed states may get before coming back on screen re-reads them.
 const VIEWED_STALE_MS = 30_000
 type ViewedState = "VIEWED" | "UNVIEWED" | "DISMISSED"
 const MODES = ["unstaged", "staged", "all"] as const
-type WorkMode = (typeof MODES)[number]
+export type WorkMode = (typeof MODES)[number]
+/** The mode that lists every changed file with the least else: staged when nothing is unstaged, all when mixed. */
+export const workingMode = (total: number, unstaged: number): WorkMode =>
+  unstaged === total ? "unstaged" : unstaged === 0 ? "staged" : "all"
 /** A commit view: every branch commit together, or one commit by id. */
 type CommitView = "all" | string
 const MODE_ICONS = { unstaged: "file-document", staged: "checklist", all: "sessions-stack" } as const
@@ -158,7 +163,10 @@ const caretAt = (x: number, y: number): { node: Node; offset: number } | undefin
 const IDENT_CHAR = /[\w$]/
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-const changesCache = new Map<string, Changes>()
+// Only refreshed while a panel for the folder is open, so `at` (when git last confirmed it) says how far behind it is.
+const changesCache = new Map<string, { changes: Changes; at: number }>()
+// A list older than this isn't shown while the fresh one loads, as files may have changed a lot since.
+const CHANGES_CACHE_SHOWN_MS = 15 * 60_000
 const commitsCache = new Map<string, BranchCommits>()
 const rangeFilesCache = new Map<string, { files: ChangedFile[]; total: number }>()
 const diffCache = new Map<string, FileDiff>()
@@ -828,6 +836,11 @@ export type ChangesPanelDeps = {
   revealTarget?: () => { sessionID: string; path: string; seq: number } | undefined
   /** Asks the session's panel to show all branch commits, as after checking a PR out for review. */
   commitsTarget?: () => { sessionID: string; seq: number } | undefined
+  /**
+   * Asks the session's panel to show the working copy as it is now, as the sidebar's change count promises, in `mode`
+   * until the fresh listing says another mode lists every file.
+   */
+  workingTarget?: () => { sessionID: string; seq: number; mode: WorkMode } | undefined
   /** The branch the folder's commits compare with, such as its PR's base; undefined uses the default branch. */
   commitBase?: (directory: string) => string | undefined
   /** The open or draft PR for the folder's checked-out branch, with its head and base commits on GitHub. */
@@ -853,6 +866,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   // session, so what was handled is tracked here rather than per mount; otherwise a remount would replay the last one.
   let lastCommitsSeq = 0
   let lastRevealSeq = 0
+  let lastWorkingSeq = 0
 
   function View(props: { sessionID: string; directory: string }): JSX.Element {
     const [expanded, setExpanded] = createSignal(false)
@@ -1235,21 +1249,23 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       try {
         const result = (await rpc.gitChanges({
           directory,
-          ...(shown?.version ? { since: shown.version } : {}),
+          ...(shown?.changes.version ? { since: shown.changes.version } : {}),
         })) as Changes
         if (current !== generation) return
-        if (result.unchanged && shown) {
-          setError(undefined)
-          return
+        const unchanged = result.unchanged && shown
+        if (unchanged) shown.at = Date.now()
+        else putLru(changesCache, directory, { changes: result, at: Date.now() }, DIR_CACHE_MAX)
+        // A list hidden while this refresh ran (see the working request) comes back once git confirms it.
+        if (!unchanged || !untrack(() => changes.loaded)) {
+          const fresh = unchanged ? shown.changes : result
+          // Matching tens of thousands of entries against an empty list only costs time.
+          batch(() => {
+            const files = storeCopy(fresh.files)
+            setChanges("files", changes.files.length ? reconcile(files, { key: "path" }) : files)
+            setChanges({ loaded: true, branch: fresh.branch, total: fresh.total })
+            bumpFiles()
+          })
         }
-        putLru(changesCache, directory, result, DIR_CACHE_MAX)
-        // Matching tens of thousands of entries against an empty list only costs time.
-        batch(() => {
-          const files = storeCopy(result.files)
-          setChanges("files", changes.files.length ? reconcile(files, { key: "path" }) : files)
-          setChanges({ loaded: true, branch: result.branch, total: result.total })
-          bumpFiles()
-        })
         setError(undefined)
       } catch (cause) {
         if (current === generation) setError(cause instanceof Error ? cause.message : String(cause))
@@ -1424,11 +1440,18 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // rather than the panel blanking to "Loading". Picking another commit or folder still waits for its own.
     const rangeShown = () => rangeLoaded() || (!!rangeFiles.key && !!commitView() && rangeFiles.view === rangeView())
 
+    // A working request waits for git rather than showing the cached list, which may not match the count clicked.
+    const workingPending = () => {
+      const req = untrack(() => deps.workingTarget?.())
+      return !!req && req.sessionID === untrack(() => props.sessionID) && req.seq !== lastWorkingSeq
+    }
     let directoryShown: string | undefined
     let sessionShown: string | undefined
     createEffect(() => {
       const directory = props.directory
-      const cachedChanges = getLru(changesCache, directory)
+      const cached = getLru(changesCache, directory)
+      if (cached && Date.now() - cached.at > CHANGES_CACHE_SHOWN_MS) changesCache.delete(directory)
+      const cachedChanges = workingPending() ? undefined : changesCache.get(directory)?.changes
       if (cachedChanges) {
         setChanges("files", reconcile(storeCopy(cachedChanges.files), { key: "path" }))
         setChanges({ loaded: true, branch: cachedChanges.branch, total: cachedChanges.total })
@@ -2310,6 +2333,32 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       void untrack(loadCommits)
     })
 
+    // The list stays hidden until git answers, so it never shows files the clicked count doesn't. The requested mode
+    // comes from the sidebar's last check, which may be behind, so the fresh listing has the last word unless the user
+    // picked a view meanwhile. A refresh already running is new enough to answer it.
+    createEffect(() => {
+      const req = deps.workingTarget?.()
+      if (!req || req.sessionID !== props.sessionID || req.seq === lastWorkingSeq) return
+      lastWorkingSeq = req.seq
+      untrack(() => {
+        batch(() => {
+          setCommitView(undefined)
+          setTurnView(false)
+          setWorkMode(req.mode)
+          setQuery("")
+          resetFilters()
+          setChanges({ loaded: false, branch: undefined, files: [], total: 0 })
+          bumpFiles()
+        })
+        void (running ?? load()).then(() => {
+          if (lastWorkingSeq !== req.seq || commitView() || turnView() || workMode() !== req.mode) return
+          const listed = changes.files
+          if (listed.length === 0) return
+          setWorkMode(workingMode(listed.length, listed.filter((file) => file.unstaged).length))
+        })
+      })
+    })
+
     createEffect(() => {
       const req = deps.revealTarget?.()
       if (!req || req.sessionID !== props.sessionID || req.seq === lastRevealSeq || !visible()) return
@@ -2437,7 +2486,16 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // Widths of hidden groups are remembered from when they last showed.
     const [fold, setFold] = createSignal(0)
     const BAR_GAP = 6
-    const barWidths = { mode: 0, modeCompact: 0, branch: 0, branchFixed: 0, branchCompact: 0, context: 0, view: 0 }
+    const barWidths = {
+      mode: 0,
+      modeCompact: 0,
+      branch: 0,
+      branchFixed: 0,
+      branchTail: 0,
+      branchCompact: 0,
+      context: 0,
+      view: 0,
+    }
     let barEl: HTMLDivElement | undefined
     let modeEl: HTMLDivElement | undefined
     let branchEl: HTMLSpanElement | undefined
@@ -2458,10 +2516,17 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!branchEl?.isConnected) {
         barWidths.branch = 0
         barWidths.branchFixed = 0
+        barWidths.branchTail = 0
         barWidths.branchCompact = 0
       } else if (level < 4) {
         const start = branchEl.querySelector<HTMLElement>(".wcp-branch-start")
-        barWidths.branch = branchEl.offsetWidth + (start ? start.scrollWidth - start.clientWidth : 0)
+        const end = branchEl.querySelector<HTMLElement>(".wcp-branch-end")
+        const endHidden = end ? end.scrollWidth - end.clientWidth : 0
+        barWidths.branch = branchEl.offsetWidth + (start ? start.scrollWidth - start.clientWidth : 0) + endHidden
+        // The narrowest the button gets with the whole end of the name showing: the start cut to its ellipsis.
+        barWidths.branchTail = start
+          ? barWidths.branch - start.scrollWidth + Math.min(start.scrollWidth, BRANCH_ELLIPSIS_WIDTH)
+          : barWidths.branch
         // A PR preview's number and exit button never shrink, so the branch floor grows by their width.
         const chip = branchEl.querySelector<HTMLElement>(".wcp-branch")
         const chipItem = Array.from(branchEl.children).find((child) => chip && child.contains(chip))
@@ -2488,7 +2553,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         fixed +
         BAR_GAP * (shown + groups(next) - 1) +
         (next < 3 ? barWidths.mode : barWidths.modeCompact || barWidths.mode) +
-        (next < 4 ? Math.min(barWidths.branch, BRANCH_MIN_WIDTH + barWidths.branchFixed) : barWidths.branchCompact) +
+        (next < 4
+          ? Math.min(barWidths.branch, Math.max(BRANCH_MIN_WIDTH + barWidths.branchFixed, barWidths.branchTail))
+          : barWidths.branchCompact) +
         (next < 1 ? barWidths.context : 0) +
         (next < 2 ? barWidths.view : 0)
       const width = barEl.clientWidth

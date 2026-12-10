@@ -103,7 +103,7 @@ function mountJourneys({ renderTree, reviewPickerRow, commitBoxHTML }) {
         tabs("PRs") +
           query("Search pull requests") +
           `<div class="prbar"><span class="pseg"><span class="pseg-i on">Mine</span><span class="pseg-i">Review requested</span></span></div>
-      <div class="wts-pr-list">${desktopPreview.prRow(reviewPickerRow(refunds, "checkout-api-partial-refunds"))}</div>`,
+      <div class="wts-pr-list">${desktopPreview.prRow(reviewPickerRow(refunds, "checkout-api-partial-refunds", "12m"), "", true)}</div>`,
       ),
     "own-pr": () =>
       frame(part(own, ".wpr-bar") + part(own, ".wpr-head") + prTabs(own, "Threads") + part(thread, ".wpr-thread-head")),

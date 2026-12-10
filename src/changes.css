@@ -224,9 +224,13 @@
 .wcp-branch-name {
   display: flex;
   min-width: 0;
+  overflow: hidden;
 }
 
+/* Shrinking is weighted by width, so the large factor takes the start down first. Fractional factors would not work
+   here: once only the end can shrink, a factor below 1 absorbs only that fraction of the overflow. */
 .wcp-branch-start {
+  flex-shrink: 1000;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -235,9 +239,9 @@
 
 /* Gives way only once the start is gone, just before the toolbar folds the button to its icon. */
 .wcp-branch-end {
-  flex-shrink: 0.001;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: pre;
 }
 

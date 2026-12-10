@@ -298,6 +298,7 @@ const parseStatus = (directory: string, output: string, watched: boolean): GitSt
   let behind: number | undefined
   let upstream: string | undefined
   let changes = 0
+  let unstaged = 0
   for (const line of output.split("\n")) {
     if (!line) continue
     if (line.startsWith("# branch.oid ")) {
@@ -316,11 +317,14 @@ const parseStatus = (directory: string, output: string, watched: boolean): GitSt
       }
     } else if (!line.startsWith("#")) {
       changes++
+      // "1 XY …" and "2 XY …" carry the worktree status in Y; untracked and conflicted files are always unstaged.
+      if (line[0] === "?" || line[0] === "u" || line[3] !== ".") unstaged++
     }
   }
   return {
     directory,
     changes,
+    unstaged,
     watched,
     ...(branch === undefined ? {} : { branch }),
     ...(head === undefined ? {} : { head }),
@@ -1125,8 +1129,8 @@ export default Plugin.define({
       },
 
       githubPullRequestStatuses: (input) => {
-        const { ids } = input as { ids: string[] }
-        return pullRequestStatuses(ids)
+        const { ids, merge } = input as { ids: string[]; merge?: boolean }
+        return pullRequestStatuses(ids, merge)
       },
 
       githubBranchPullRequests: (input) => {

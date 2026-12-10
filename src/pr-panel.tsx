@@ -1769,6 +1769,15 @@ export function createPrPanel(
       const current = deps.branchOf(props.directory)
       return current === value.branch || current === value.localBranch ? null : snapshotOf(value)
     }
+    // A preview is fetched into the folder's clone, so it needs the folder's origin to be the PR's repo; until that's
+    // read, Changes isn't offered rather than failing.
+    const canOpenChanges = () => {
+      const value = pr()
+      if (!value) return false
+      if (!previewOf(value)) return true
+      const known = folderRepo()
+      return known?.directory === props.directory && known.repo?.toLowerCase() === value.repo.toLowerCase()
+    }
     createEffect(() => {
       const value = pr()
       if (value) untrack(() => deps.refreshPreview?.(props.sessionID, snapshotOf(value)))
@@ -2022,20 +2031,30 @@ export function createPrPanel(
                         {currentPr().branch} → {currentPr().base}
                       </button>
                     </ui.Tooltip>
-                    <ui.Tooltip value={ctx.t("pr.openDiff")}>
-                      <button
-                        type="button"
-                        class="wpr-meta-stats"
-                        aria-label={ctx.t("pr.openDiff")}
-                        onClick={() => {
-                          const preview = previewOf(currentPr())
-                          deps.openChanges(props.sessionID, undefined, { commits: true, preview })
-                        }}
-                      >
-                        <span class="wpr-added">+{currentPr().additions}</span>{" "}
-                        <span class="wpr-deleted">−{currentPr().deletions}</span>
-                      </button>
-                    </ui.Tooltip>
+                    <Show
+                      when={canOpenChanges()}
+                      fallback={
+                        <span class="wpr-meta-stats" data-static="">
+                          <span class="wpr-added">+{currentPr().additions}</span>{" "}
+                          <span class="wpr-deleted">−{currentPr().deletions}</span>
+                        </span>
+                      }
+                    >
+                      <ui.Tooltip value={ctx.t("pr.openDiff")}>
+                        <button
+                          type="button"
+                          class="wpr-meta-stats"
+                          aria-label={ctx.t("pr.openDiff")}
+                          onClick={() => {
+                            const preview = previewOf(currentPr())
+                            deps.openChanges(props.sessionID, undefined, { commits: true, preview })
+                          }}
+                        >
+                          <span class="wpr-added">+{currentPr().additions}</span>{" "}
+                          <span class="wpr-deleted">−{currentPr().deletions}</span>
+                        </button>
+                      </ui.Tooltip>
+                    </Show>
                     <Show when={behindQuietly()}>
                       <div
                         class="wpr-behind"
@@ -3308,20 +3327,32 @@ export function createPrPanel(
                                 <span class="wpr-file-badge" style={{ color: badge.color }}>
                                   {badge.label}
                                 </span>
-                                <button
-                                  type="button"
-                                  class="wpr-path-link wpr-mono wpr-path-rtl"
-                                  title={ctx.t("pr.openInChanges", { path })}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    deps.openChanges(props.sessionID, path, { preview: previewOf(currentPr()) })
-                                  }}
+                                <Show
+                                  when={canOpenChanges()}
+                                  fallback={
+                                    <span class="wpr-path-link wpr-mono wpr-path-rtl" data-static="">
+                                      <bdi>
+                                        <span class="wpr-path-dir">{parts.dir}</span>
+                                        <span class="wpr-path-file">{parts.name}</span>
+                                      </bdi>
+                                    </span>
+                                  }
                                 >
-                                  <bdi>
-                                    <span class="wpr-path-dir">{parts.dir}</span>
-                                    <span class="wpr-path-file">{parts.name}</span>
-                                  </bdi>
-                                </button>
+                                  <button
+                                    type="button"
+                                    class="wpr-path-link wpr-mono wpr-path-rtl"
+                                    title={ctx.t("pr.openInChanges", { path })}
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      deps.openChanges(props.sessionID, path, { preview: previewOf(currentPr()) })
+                                    }}
+                                  >
+                                    <bdi>
+                                      <span class="wpr-path-dir">{parts.dir}</span>
+                                      <span class="wpr-path-file">{parts.name}</span>
+                                    </bdi>
+                                  </button>
+                                </Show>
                                 <span
                                   class="wpr-copy-btn wpr-thread-copy"
                                   data-copied={copiedPath() === id ? "" : undefined}

@@ -324,9 +324,6 @@ dialog.host-dialog:not([open]) {
   flex-wrap: wrap;
   row-gap: 0;
 }
-.pop .wts-pr-folder {
-  white-space: normal;
-}
 .wpr .wpr-comment > p {
   margin: 0;
   color: inherit;
