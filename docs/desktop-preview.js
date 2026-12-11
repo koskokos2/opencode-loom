@@ -74,13 +74,14 @@ const desktopPreview = (() => {
     return dialog
   }
   // `pr` is the state ("open", "draft" or "merged") of the pull request for the folder's branch.
-  function worktreeRow({ name, branch, pr, status, last, disabled, key }) {
+  // `muted` shows a disabled row's status without the warning tone.
+  function worktreeRow({ name, branch, pr, status, last, disabled, muted, key }) {
     const mark = pr
       ? `<span class="wts-branch-pr-${pr}" role="img" aria-label="Pull request"><span class="wts-pr-mark"><svg class="ic wts-git-icon" aria-hidden="true"><use href="#i-${pr === "merged" ? "pr-merged" : "pr"}"/></svg></span></span>`
       : ""
     return `<button type="button" role="option" class="wts-row wla-choice wts-review-choice" data-folder-choice="${escape(key)}" ${disabled ? "disabled" : ""}>
       <span class="wts-stack"><span class="wts-label">${escape(name)}${last ? '<span class="wts-review-badge">Last used</span>' : ""}</span>
-      <span class="wts-subtext wts-review-sub">${branch ? `<span class="wts-review-branch">${mark}<code>${escape(branch)}</code></span>` : ""}<span ${disabled ? 'data-tone="bad"' : ""}>${escape(status)}</span></span></span></button>`
+      <span class="wts-subtext wts-review-sub">${branch ? `<span class="wts-review-branch">${mark}<code>${escape(branch)}</code></span>` : ""}<span ${disabled && !muted ? 'data-tone="bad"' : ""}>${escape(status)}</span></span></span></button>`
   }
   function picker(trigger, { title, placeholder, options, initial, choose, palette = false, repo }) {
     const dialog = open(trigger, {
@@ -351,6 +352,23 @@ const desktopPreview = (() => {
       choose,
     })
   }
+  function move(trigger, title, current, folders, choose) {
+    const choices = [current, ...folders.filter((f) => f !== current)].filter(Boolean)
+    return picker(trigger, {
+      title: `Move “${title}” to`,
+      placeholder: "Search folders",
+      initial: choices.find((f) => f !== current)?.name,
+      options: choices.map((f) => ({
+        key: f.name,
+        name: f.name,
+        branch: f.branch,
+        disabled: f === current,
+        muted: true,
+        status: f === current ? "Current folder" : `${f.sessions.length} session${f.sessions.length === 1 ? "" : "s"}`,
+      })),
+      choose,
+    })
+  }
   function switchBranch(trigger, folder, current, branches, select) {
     const choices = branches.filter((b) => b.name !== current)
     return picker(trigger, {
@@ -414,6 +432,7 @@ const desktopPreview = (() => {
     keyHint,
     rename,
     fork,
+    move,
     switchBranch,
   }
 })()

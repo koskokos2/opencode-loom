@@ -36,7 +36,14 @@ import {
 import type { OpenCodeClient } from "@opencode/client"
 import { type AliasChoice, createAliases } from "./aliases"
 import { createChangesPanel, workingMode, type ScrollSpot, type WorkMode } from "./changes-panel"
-import { canFixPush, plainGitOutput } from "./git-recovery"
+import {
+  failureReportText,
+  plainGitOutput,
+  PUSH_COMMAND,
+  type FailurePr,
+  type FailureReport,
+  type FailureState,
+} from "./git-recovery"
 import { createPolishField } from "./polish"
 import { isMacPlatform } from "./key-hint"
 import { DEFAULT_COMMIT_INSTRUCTIONS, EDITABLE_PROMPTS, fillPrompt, type PromptKey, type PromptVars } from "./prompts"
@@ -89,6 +96,7 @@ import pr from "./icons/pr.svg?raw"
 import prMerged from "./icons/pr-merged.svg?raw"
 import split from "./icons/split.svg?raw"
 import textSearch from "./icons/text-search.svg?raw"
+import threads from "./icons/threads.svg?raw"
 import changesCss from "./changes.css?inline"
 import css from "./tree.css?inline"
 
@@ -509,6 +517,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const IDLE_AFTER_DAYS = [0, 1, 3, 7, 14, 21] as const
 // Rows PageUp and PageDown move the pop-up's highlight.
 const PAGE_ROWS = 8
+// "Clear sidebar search" choices: at once, after a delay, or never.
+const SEARCH_CLEAR_CHOICES = ["open", "10s", "30s", "1m", "never"] as const
+const SEARCH_CLEAR_DELAY_MS: Partial<Record<(typeof SEARCH_CLEAR_CHOICES)[number], number>> = {
+  "10s": 10_000,
+  "30s": 30_000,
+  "1m": 60_000,
+}
 // How recently the view may have left a session for its archive event to still count as archiving the open session.
 const CLOSED_TAB_WINDOW_MS = 3_000
 const GIT_FETCH_TICK_MS = 30_000
@@ -575,6 +590,7 @@ export default Plugin.define({
     prMerged,
     split,
     textSearch,
+    threads,
   },
   stores: {
     tree: Store.global(Schema.Struct({ collapsed: Schema.Array(Schema.String) }), { collapsed: [] }),
@@ -781,6 +797,9 @@ export default Plugin.define({
     openIn: Store.global(Schema.Struct({ app: Schema.String }), { app: "auto" }),
     folderOrder: Store.global(Schema.Struct({ by: Schema.Literals(["name", "recent"]) }), { by: "name" }),
     sessionOrder: Store.global(Schema.Struct({ by: Schema.Literals(["recent", "status"]) }), { by: "recent" }),
+    sidebarSearchClear: Store.global(Schema.Struct({ after: Schema.Literals(SEARCH_CLEAR_CHOICES) }), {
+      after: "open",
+    }),
     afterArchive: Store.global(Schema.Struct({ go: Schema.Literals(["previous", "next", "stay"]) }), {
       go: "previous",
     }),
@@ -1007,6 +1026,7 @@ export default Plugin.define({
       "messages.copied": "Setting copied",
       "messages.failed": "Search failed",
       "command.searchMessages": "Search session history",
+      "command.searchSidebar": "Search sidebar",
       "dialog.tabVisibility": "Visible tabs",
       "dialog.tabVisibilityDescription": "Choose which tabs to show in Sessions. At least one tab stays visible.",
       "hints.title": "Keyboard shortcuts",
@@ -1022,6 +1042,7 @@ export default Plugin.define({
       "hints.close": "close",
       "hints.back": "back",
       "hints.review": "review here",
+      "hints.moveHere": "move here",
       "hints.choosePr": "choose PR",
       "hints.jump": "jump to tab",
       "hints.menu": "actions",
@@ -1113,8 +1134,6 @@ export default Plugin.define({
       "pr.checksCancelled.other": "{{count}} checks cancelled ({{passed}}/{{total}} passed)",
       "pr.conflictNotice": "Merge conflicts with {{base}}",
       "pr.fixConflicts": "Fix conflicts",
-      "pr.fixConflictsPrompt":
-        "Resolve the merge conflicts between this pull request and {{base}}.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. Fetch and merge the latest {{base}} into it. Merge rather than rebase unless the repo clearly expects rebasing, and ask me before any force-push.\n3. Resolve each conflict so both sides' changes keep working. If you can't tell what the right result is, stop and ask.\n4. Run the relevant checks, commit the merge, and push.",
       "pr.blocker.behind": "Behind base",
       "pr.behindNotice": "{{base}} has new commits",
       "pr.behindUpdate": "Update",
@@ -1134,8 +1153,12 @@ export default Plugin.define({
       "pr.updatedToast": "Updated with the latest {{base}}",
       "pr.askMergeBase": "Ask agent",
       "pr.askMergeBaseHint": "Ask the agent to merge the latest base into this branch, run checks and push",
-      "pr.mergeBasePrompt":
-        "Bring this pull request up to date with {{base}}.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. Fetch and merge the latest {{base}} into it. Merge rather than rebase unless the repo clearly expects rebasing, and ask me before any force-push.\n3. If there are conflicts, resolve each so both sides' changes keep working. If you can't tell what the right result is, stop and ask.\n4. Run the relevant checks, commit the merge, and push.",
+      "pr.updateBasePrompt":
+        "Bring this pull request up to date with {{base}}, resolving any merge conflicts.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. Fetch and merge the latest {{base}} into it. Merge rather than rebase unless the repo clearly expects rebasing, and ask me before any force-push.\n3. Resolve each conflict so both sides' changes keep working. If you can't tell what the right result is, stop and ask.\n4. Run the relevant checks, commit the merge, and push.",
+      "pr.askPrompt":
+        "Help me decide how to handle the attached review feedback on this pull request: review threads or conversation comments. Check the current code first, since some of it may already be addressed. For each item, explain what the reviewer is asking for and whether you think they're right, and give me a few ways to respond, as code changes or a reply, with the trade-offs of each. If there's more than one, finish with the order you'd tackle them in. Don't change anything yet.",
+      "pr.fixPrompt":
+        "Address the attached review feedback on this pull request, one item at a time.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. For each item, make the smallest change that resolves it and run the relevant checks. Commit each fix with a one-line message, and push once at the end.\n3. For each item you fixed, reply as the PR author in a sentence or two saying what changed. Where reply and resolve commands are provided, use them to reply on the thread and resolve it; otherwise give me the reply to post.\nLeave anything you don't think needs a code change as it is, and tell me why.",
       "pr.forkPushNote":
         'This branch tracks {{head}} on the fork {{repo}} under a different name, so a plain `git push` fails. Push with `git push "$(git config branch.{{branch}}.remote)" HEAD:{{head}}`.',
       "pr.approve": "Approve",
@@ -1195,10 +1218,6 @@ export default Plugin.define({
       "pr.fixOneHint": "Ask the agent to fix this, push, reply on the thread and resolve it",
       "pr.fixAll": "Fix all",
       "pr.fixAllHint": "Ask the agent to fix every unresolved thread, push, reply on each and resolve them",
-      "pr.fixOnePrompt":
-        "Address this review thread on my pull request.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. Make the smallest change that resolves the comment, run the relevant checks, commit with a one-line message, and push.\n3. Reply on the thread as the PR author, in a sentence or two saying what changed, then resolve it. Use the reply and resolve commands provided.\nIf you don't think the comment needs a code change, leave the thread as it is and tell me why.",
-      "pr.fixAllPrompt":
-        "Address these {{count}} review threads on my pull request, one at a time.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. For each thread, make the smallest change that resolves it and run the relevant checks. Commit each fix with a one-line message, and push once at the end.\n3. Reply on each thread you fixed as the PR author, in a sentence or two saying what changed, then resolve it. Use the reply and resolve commands provided.\nLeave any thread you don't think needs a code change as it is, and list those at the end with your reasoning.",
       "pr.askOne": "Ask",
       "pr.attach": "Attach",
       "pr.attachHint": "Attach this thread to the message box without sending, then ask your own question",
@@ -1207,16 +1226,8 @@ export default Plugin.define({
       "pr.askOneHint": "Send this thread to the agent and ask it to assess the comment and suggest options",
       "pr.askAll": "Ask all",
       "pr.askAllHint": "Send every unresolved thread to the agent and ask it to assess each and suggest options",
-      "pr.askOnePrompt":
-        "Help me decide how to handle this review thread on my pull request. Check the current code first, since it may have changed since the comment. Then explain what the reviewer is asking for and whether you think they're right, and give me a few ways to respond, as code changes or a reply, with the trade-offs of each. Don't change anything yet.",
-      "pr.askAllPrompt":
-        "Help me decide how to handle these {{count}} review threads on my pull request. Check the current code first, since some may already be addressed. For each thread, explain what the reviewer is asking for and whether you think they're right, and give me a few ways to respond with their trade-offs. Finish with the order you'd tackle them in. Don't change anything yet.",
       "pr.askConvoHint": "Send this comment to the agent to assess and suggest options",
       "pr.fixConvoHint": "Ask the agent to address this comment on the PR's branch",
-      "pr.askConvoPrompt":
-        "Help me decide how to respond to this pull request comment. Explain what the commenter is asking for and whether you think they're right, then give me a few options with their trade-offs. Don't change anything yet.",
-      "pr.fixConvoPrompt":
-        "Address this pull request comment.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. Make the smallest change that resolves it, run the relevant checks, commit with a one-line message, and push.\n3. Give me a one- or two-sentence reply I can post, saying what changed.\nIf you don't think the comment needs a code change, tell me why instead.",
       "pr.checks": "Checks",
       "pr.showPassedChecks.one": "Show 1 passed check",
       "pr.showPassedChecks.other": "Show {{count}} passed checks",
@@ -1513,6 +1524,14 @@ export default Plugin.define({
       "settings.afterArchive.previous": "Open the previous session",
       "settings.afterArchive.next": "Open the session below it",
       "settings.afterArchive.stay": "Stay on the archived session",
+      "settings.searchClear": "Clear sidebar search",
+      "settings.searchClearDescription":
+        "When to clear the sidebar's search after you open a session from it. With a delay, typing in the search box again keeps it.",
+      "settings.searchClear.open": "After opening a session",
+      "settings.searchClear.10s": "10 seconds after opening a session",
+      "settings.searchClear.30s": "30 seconds after opening a session",
+      "settings.searchClear.1m": "1 minute after opening a session",
+      "settings.searchClear.never": "Never",
       "settings.marquee": "Scroll long names on hover",
       "settings.marqueeDescription":
         "A cut-off folder, branch or session name scrolls to show the rest. When off, hovering shows the full name as a tooltip.",
@@ -1657,6 +1676,10 @@ export default Plugin.define({
       rename: "Rename",
       "rename.title": "Rename session",
       "rename.failed": "Couldn't rename session",
+      move: "Move",
+      "move.title": "Move “{{title}}” to",
+      "move.current": "Current folder",
+      "move.failed": "Couldn't move session",
       markUnread: "Mark as unread",
       markRead: "Mark as read",
       hideFolder: "Hide folder",
@@ -1704,12 +1727,6 @@ export default Plugin.define({
       "git.stashMerge": "Stash, merge and reapply",
       "git.stashWarning":
         "Stash local changes (including untracked files), merge {{base}} into {{branch}}, then reapply your changes? A named stash backup is kept.",
-      "git.fixMergePrompt":
-        "Merging {{base}} into {{branch}} stopped before the merge commit; git's output is attached. Loom stashed nothing: all local changes are still in the worktree.\n1. Work out from the output what stopped the merge.\n2. Complete the merge of {{base}} into {{branch}} without losing local changes. Resolve conflicts so both sides' changes keep working, and stop and ask when you can't tell what the right result is.\n3. Commit the merge.\n4. Don't pull, push, reset, rebase or discard changes.\n5. Tell me what you did and where the branch ended up.",
-      "git.fixMergeStashedPrompt":
-        "Merging {{base}} into {{branch}} stopped before the merge commit; git's output is attached. Before merging, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. That stash has not been applied yet.\n1. Work out from the output what stopped the merge.\n2. Complete the merge of {{base}} into {{branch}}. Resolve conflicts so both sides' changes keep working, and stop and ask when you can't tell what the right result is.\n3. Commit the merge.\n4. Restore the local changes exactly once with `git stash apply --index {{stash}}`. Resolve the conflicts it reports so the merged code and the local changes both survive, and leave staged what the stash had staged.\n5. Keep stash {{stash}}; don't drop or pop it.\n6. Don't pull, push, reset, rebase or discard changes.\n7. Tell me what you did and where the branch ended up.",
-      "git.fixReapplyPrompt":
-        "{{base}} is merged into {{branch}}, but restoring the local changes afterwards failed; git's output is attached. Before merging, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. After the merge it ran `git stash apply --index {{stash}}` once, and that run stopped partway: the worktree may hold some of the changes, conflict markers, or none of them.\n1. Don't run `git stash apply` or `git stash pop` again; changes already restored would be applied twice.\n2. Compare the worktree with the stash: `git stash show -p --include-untracked {{stash}}` lists every stashed change, and `git diff {{stash}}^1 {{stash}}^2` shows which of them were staged.\n3. Resolve conflict markers and restore the missing changes by hand, so the merged code and the local changes both survive. Stop and ask when you can't tell what the right result is.\n4. Stage exactly what the stash had staged.\n5. Keep stash {{stash}}; don't drop it.\n6. Don't pull, push, reset, rebase or discard changes, and keep the merge commit.\n7. Tell me what you did and list any changes you couldn't restore.",
       "git.title.rebase": "Rebase onto base branch",
       "git.running.rebase": "Rebasing onto {{branch}}…",
       "git.rebaseBase": "Rebase {{base}}",
@@ -1721,12 +1738,6 @@ export default Plugin.define({
         "Rebasing rewrites {{branch}}'s commits, and it's already pushed to {{upstream}}, so the next push has to be a force push.",
       "git.stashRebaseWarning":
         "Stash local changes (including untracked files), rebase {{branch}} onto {{base}}, then reapply your changes? A named stash backup is kept.",
-      "git.fixRebasePrompt":
-        "Rebasing {{branch}} onto {{base}} stopped partway; git's output is attached. Loom stashed nothing: all local changes are still in the worktree.\n1. Work out from the output what stopped the rebase.\n2. If a rebase is in progress, finish it with `git rebase --continue`, resolving each conflict so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort the rebase without asking.\n3. If the rebase never started, rebase {{branch}} onto {{base}} without losing local changes.\n4. Don't pull, push, reset, merge or discard changes.\n5. Tell me what you did and where the branch ended up.",
-      "git.fixRebaseStashedPrompt":
-        "Rebasing {{branch}} onto {{base}} stopped partway; git's output is attached. Before rebasing, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. That stash has not been applied yet.\n1. Work out from the output what stopped the rebase.\n2. If a rebase is in progress, finish it with `git rebase --continue`, resolving each conflict so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort the rebase without asking.\n3. If the rebase never started, rebase {{branch}} onto {{base}}.\n4. Restore the local changes exactly once with `git stash apply --index {{stash}}`. Resolve the conflicts it reports so the rebased code and the local changes both survive, and leave staged what the stash had staged.\n5. Keep stash {{stash}}; don't drop or pop it.\n6. Don't pull, push, reset, merge or discard changes.\n7. Tell me what you did and where the branch ended up.",
-      "git.fixRebaseReapplyPrompt":
-        "{{branch}} is rebased onto {{base}}, but restoring the local changes afterwards failed; git's output is attached. Before rebasing, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. After the rebase it ran `git stash apply --index {{stash}}` once, and that run stopped partway: the worktree may hold some of the changes, conflict markers, or none of them.\n1. Don't run `git stash apply` or `git stash pop` again; changes already restored would be applied twice.\n2. Compare the worktree with the stash: `git stash show -p --include-untracked {{stash}}` lists every stashed change, and `git diff {{stash}}^1 {{stash}}^2` shows which of them were staged.\n3. Resolve conflict markers and restore the missing changes by hand, so the rebased code and the local changes both survive. Stop and ask when you can't tell what the right result is.\n4. Stage exactly what the stash had staged.\n5. Keep stash {{stash}}; don't drop it.\n6. Don't pull, push, reset, merge or discard changes, and keep the rebased commits.\n7. Tell me what you did and list any changes you couldn't restore.",
       "folder.copyPath": "Copy path",
       "folder.copiedPath": "Copied path",
       "folder.copyPrLink": "Copy PR link",
@@ -1753,21 +1764,19 @@ export default Plugin.define({
       "git.pulledFiles.other": "Updated: {{count}} files changed",
       "git.pulledWithBackup": "Pulled · local changes reapplied, stash backup kept",
       "git.stashPull": "Stash, pull and reapply",
-      "git.fixPullStashedPrompt":
-        "Pulling {{branch}} into this folder stopped partway; git's output is attached. Before pulling, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. That stash has not been applied yet.\n1. Work out from the output what stopped the pull.\n2. If a merge or rebase is in progress, finish it, resolving each conflict so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort without asking.\n3. If the pull never got to update the branch, pull again.\n4. Restore the local changes exactly once with `git stash apply --index {{stash}}`. Resolve the conflicts it reports so the pulled code and the local changes both survive, and leave staged what the stash had staged.\n5. Keep stash {{stash}}; don't drop or pop it.\n6. Don't push, force-push, reset or discard changes.\n7. Tell me what you did and where the branch ended up.",
-      "git.fixPullReapplyPrompt":
-        "{{branch}} is pulled, but restoring the local changes afterwards failed; git's output is attached. Before pulling, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. After the pull it ran `git stash apply --index {{stash}}` once, and that run stopped partway: the worktree may hold some of the changes, conflict markers, or none of them.\n1. Don't run `git stash apply` or `git stash pop` again; changes already restored would be applied twice.\n2. Compare the worktree with the stash: `git stash show -p --include-untracked {{stash}}` lists every stashed change, and `git diff {{stash}}^1 {{stash}}^2` shows which of them were staged.\n3. Resolve conflict markers and restore the missing changes by hand, so the pulled code and the local changes both survive. Stop and ask when you can't tell what the right result is.\n4. Stage exactly what the stash had staged.\n5. Keep stash {{stash}}; don't drop it.\n6. Don't pull again, push, reset, rebase or discard changes, and keep the pulled commits.\n7. Tell me what you did and list any changes you couldn't restore.",
       "git.pushed": "Pushed",
       "git.pushedTo": "Pushed to {{ref}}",
       "git.switchedTo": "Switched to {{branch}}",
       "git.switchedWithBackup": "Switched to {{branch}} · local changes reapplied, stash backup kept",
       "git.stashSwitch": "Stash, switch and reapply",
-      "git.fixSwitchReapplyPrompt":
-        "This folder is now on {{branch}}, but restoring the local changes afterwards failed; git's output is attached. Before switching, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. After the switch it ran `git stash apply --index {{stash}}` once, and that run stopped partway: the worktree may hold some of the changes, conflict markers, or none of them.\n1. Don't run `git stash apply` or `git stash pop` again; changes already restored would be applied twice.\n2. Compare the worktree with the stash: `git stash show -p --include-untracked {{stash}}` lists every stashed change, and `git diff {{stash}}^1 {{stash}}^2` shows which of them were staged.\n3. Resolve conflict markers and restore the missing changes by hand, so {{branch}}'s code and the local changes both survive. Stop and ask when you can't tell what the right result is.\n4. Stage exactly what the stash had staged.\n5. Keep stash {{stash}}; don't drop it.\n6. Don't switch branches, pull, push, reset, rebase or discard changes.\n7. Tell me what you did and list any changes you couldn't restore.",
       "git.failedGeneric": "git exited with an error",
       "git.fixInSession": "Fix in new session",
-      "git.fixPullPrompt":
-        "Pulling {{branch}} into this folder failed; git's output is attached. Get the pull done without losing work.\n1. Work out from the output why the pull failed.\n2. If local changes are in the way, keep them: commit them if they're clearly finished, otherwise stash them and reapply them after the pull. If it's unclear which, ask me.\n3. Pull again. Merge rather than rebase unless the repo clearly expects rebasing. Resolve any conflicts so both sides' changes keep working, and stop and ask if you can't tell what the right result is.\n4. Don't push, force-push, reset or discard changes without asking me first.\n5. Tell me what you did and where the branch ended up.",
+      "fix.actionPrompt":
+        "I asked Loom to {{action}}, and it failed. The attached report says where and when it ran, what Git looked like just before, and the output.\n1. Compare the report with how things are now. The action may have partly happened, been done another way since, or no longer apply.\n2. Work out from the output why it failed.\n3. If it's still needed, finish it, as close to what I asked for as you can. If it's already done or no longer makes sense, tell me instead of redoing it.\n4. If it stopped on conflicts, resolve them so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort without asking.\n5. Keep local work and existing commits. Don't force-push, reset, bypass hooks or discard anything beyond what I asked for without asking me first.\n6. Tell me what you did and where things stand now.",
+      "fix.stashedPrompt":
+        "I asked Loom to {{action}}, and it stopped partway. The attached report says where and when it ran, what Git looked like just before, and the output. Before starting, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. That stash has not been applied yet.\n1. Compare the report with how things are now, and work out from the output what stopped it.\n2. If a merge or rebase is in progress, finish it, resolving each conflict so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort without asking.\n3. If the action never got going and is still needed, do it now. If it no longer makes sense, tell me and go straight to restoring the changes.\n4. Restore the local changes exactly once with `git stash apply --index {{stash}}`. Resolve the conflicts it reports so the new code and the local changes both survive, and leave staged what the stash had staged.\n5. Keep stash {{stash}}; don't drop or pop it.\n6. Don't push, force-push, reset or discard changes.\n7. Tell me what you did and where the branch ended up.",
+      "fix.reapplyPrompt":
+        "I asked Loom to {{action}}. Loom set the local changes aside first, and putting them back failed. The attached report says where and when it ran, what Git looked like just before, and the output. Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}, then ran `git stash apply --index {{stash}}` once, and that run stopped partway: the worktree may hold some of the changes, conflict markers, or none of them.\n1. Check from the report and the current state whether the action itself happened. Don't redo it here; if it didn't happen, tell me.\n2. Don't run `git stash apply` or `git stash pop` again; changes already restored would be applied twice.\n3. Compare the worktree with the stash: `git stash show -p --include-untracked {{stash}}` lists every stashed change, and `git diff {{stash}}^1 {{stash}}^2` shows which of them were staged.\n4. Resolve conflict markers and restore the missing changes by hand, so the current code and the local changes both survive. Stop and ask when you can't tell what the right result is.\n5. Stage exactly what the stash had staged.\n6. Keep stash {{stash}}; don't drop it.\n7. Don't push, reset, rebase or discard changes.\n8. Tell me what you did and list any changes you couldn't restore.",
       "git.maintenancePrompt":
         'Loom\'s health check suggests maintenance for the {{repo}} repository; its findings are attached. Clean it up without losing work.\n1. Look before changing anything: list local branches with their last commit date, upstream, whether a worktree has them checked out, whether they\'re merged into the default branch, and whether they have commits that exist on no other branch or remote. List stashes with their dates and messages. If `gh` is available, check which branches have open pull requests.\n2. Propose what to remove as two lists, branches and stashes, each item with a one-line reason, and wait for my go-ahead before deleting anything. Never propose the default branch, a branch checked out in any worktree, a branch with an open pull request, or a branch whose commits exist nowhere else. Stashes named "Loom merge…" or "Loom rebase…" are backups Loom kept; suggest dropping old ones, but keep those from the last 7 days.\n3. Stash positions are shared by every worktree of the repo, so re-read `git stash list` right before dropping and drop from the highest position down.\n4. Without asking you may run housekeeping that loses no work: `git worktree prune`, `git fetch --prune`, `git pack-refs --all` and `git gc` (without `--prune=now`). If `.git/gc.log` exists, read it, fix the cause if you can, then delete it. Ask before `git maintenance start`, since it changes global git config and installs a scheduled job.\n5. Finish with the branch, stash and object counts before and after, and what you left alone and why.',
       "git.continue": "Continue",
@@ -1803,7 +1812,6 @@ export default Plugin.define({
       "changes.previewMismatch": "#{{number}} is in {{other}}, but this folder is {{repo}}.",
       "review.menu": "Review PR",
       "review.title": "Review PR in {{folder}}",
-      "review.titleNoCheckout": "Open PR in {{folder}} without checking out",
       "review.heldTitle": "Opening #{{number}} in {{folder}}",
       "review.heldDescription":
         "Its branch is already checked out there, and git can't check it out in {{source}} too.",
@@ -1827,7 +1835,6 @@ export default Plugin.define({
       "review.dirtyTitle": "{{folder}} has uncommitted changes",
       "review.whereTitle": "Where should #{{number}} be checked out?",
       "review.whereNoCheckout": "Where should #{{number}} open, without checking out?",
-      "review.noCheckout": "Opens on what's already checked out here",
       "review.noCheckoutToggle": "No checkout",
       "review.noCheckoutToggleTitle": "Open the PR in a folder as it is, without checking out its branch",
       "review.newWorktreeNeedsCheckout": "Needs a checkout",
@@ -1900,10 +1907,6 @@ export default Plugin.define({
       "changes.commit.committed": "Committed",
       "changes.commit.committedAndPushed": "Committed and pushed",
       "changes.commit.pushFailed": "Committed, but push failed",
-      "changes.commit.fixPushPrompt":
-        "Pushing {{branch}} failed. Inspect the attached Git output and verify the branch and intended upstream before retrying the push. Preserve existing commits and local work. Don't repeat a completed commit, amend commits, bypass hooks, or force-push. If the destination is unclear or a fix would risk losing work, ask before proceeding.",
-      "changes.commit.fixHookPrompt":
-        "A Git hook blocked a commit on {{branch}}. Verify the branch is still checked out before editing. Use the attached output and proposed commit message to diagnose the rejection. Fix the underlying issue while preserving staged and unstaged work. If only the commit message was rejected, suggest a corrected message. Don't bypass or disable hooks, stage unrelated changes, commit, or push. Tell me what to check before I retry.",
       "changes.commit.failed": "Commit failed",
       "changes.commit.stageAll": "Stage all",
       "changes.commit.collapse": "Collapse commit box",
@@ -2022,9 +2025,7 @@ export default Plugin.define({
       "changes.copiedRange": "Copied {{range}}",
       "changes.explain": "Explain",
       "changes.explainPrompt":
-        "In a short paragraph, explain what changed in this file and why it matters, the way a teammate would walk me through a diff. I'll ask if I want more detail. Don't edit any files.",
-      "changes.explainLinesPrompt":
-        "In a short paragraph, explain what the selected lines do and why they changed, the way a teammate would walk me through a diff. Bring in the rest of the file only where it's needed to make sense of them. I'll ask if I want more detail. Don't edit any files.",
+        "In a short paragraph, explain the attached change and why it matters, the way a teammate would walk me through a diff. It's either selected lines, quoted in full, or a whole file, named with the git command that shows its diff (read the file itself if it's new). For selected lines, focus on those and bring in the rest of the file only where it's needed to make sense of them. I'll ask if I want more detail. Don't edit any files.",
       "changes.revertAll": "Discard all changes",
       "changes.revertFolder": "Discard changes in this folder",
       "changes.revertOne": "Discard changes in {{file}}?",
@@ -2062,10 +2063,11 @@ export default Plugin.define({
       "prompts.noVars": "",
       "prompts.context":
         "The code, threads or checks the action is about are always attached; an empty prompt uses the default.",
+      "prompts.fixContext":
+        "A report is always attached: the action, where and when it ran, the Git state just before, the pull request and inputs involved, and the output. An empty prompt uses the default.",
       "prompts.commitContext":
         "Recent commit subjects, the changed files and the diff are always added after it; an empty prompt uses the default.",
-      "prompts.name.explainFile": "Explain a file",
-      "prompts.name.explainLines": "Explain selected lines",
+      "prompts.name.explain": "Explain changes",
       "prompts.name.commitDraft": "Draft commit message",
       "prompts.name.polish": "Polish writing",
       "prompts.where.polish": "Wand in commit messages and PR review fields.",
@@ -2080,61 +2082,27 @@ export default Plugin.define({
       "polish.failed": "Couldn’t polish text",
       "settings.polish": "Show polish wand",
       "settings.polishDescription": "Show the writing shortcut in commit messages and PR review fields.",
-      "prompts.name.askOne": "Ask about a review thread",
-      "prompts.name.askAll": "Ask about all review threads",
-      "prompts.name.fixOne": "Fix a review thread",
-      "prompts.name.fixAll": "Fix all review threads",
-      "prompts.name.askConvo": "Ask about a PR comment",
-      "prompts.name.fixConvo": "Fix a PR comment",
+      "prompts.name.askReview": "Ask about review feedback",
+      "prompts.name.fixReview": "Fix review feedback",
       "prompts.name.fixCi": "Fix CI",
-      "prompts.name.fixConflicts": "Fix conflicts",
-      "prompts.name.mergeBase": "Merge base",
-      "prompts.name.fixPull": "Fix a failed pull",
-      "prompts.name.fixPullStashed": "Fix a failed pull with stashed changes",
-      "prompts.name.fixPullReapply": "Restore changes after a pull",
-      "prompts.name.fixMerge": "Fix a failed base merge",
-      "prompts.name.fixMergeStashed": "Fix a failed base merge with stashed changes",
-      "prompts.name.fixReapply": "Restore changes after a base merge",
-      "prompts.name.fixRebase": "Fix a failed base rebase",
-      "prompts.name.fixRebaseStashed": "Fix a failed base rebase with stashed changes",
-      "prompts.name.fixRebaseReapply": "Restore changes after a base rebase",
+      "prompts.name.updateBase": "Update with base",
+      "prompts.name.fixAction": "Fix a failed action",
+      "prompts.name.fixStashed": "Fix an action stopped with stashed changes",
+      "prompts.name.fixReapply": "Restore stashed changes",
       "prompts.name.maintenance": "Clean up a repository",
-      "prompts.name.fixSwitchReapply": "Restore changes after a branch switch",
-      "prompts.name.fixPush": "Fix a failed push",
-      "prompts.name.fixCommitHook": "Fix a failed commit hook",
-      "prompts.where.explainFile": "Git changes › Explain on a file header.",
-      "prompts.where.explainLines": "Git changes › Explain on selected lines.",
+      "prompts.where.explain": "Git changes › Explain on a file header or on selected lines.",
       "prompts.where.commitDraft":
         "Git changes › Draft in the commit box. Generates the message without using the chat.",
-      "prompts.where.askOne": "Pull request › Ask on one review thread.",
-      "prompts.where.askAll": "Pull request › Ask all.",
-      "prompts.where.fixOne": "Pull request › Fix on one review thread.",
-      "prompts.where.fixAll": "Pull request › Fix all.",
-      "prompts.where.askConvo": "Pull request › Conversation › Ask.",
-      "prompts.where.fixConvo": "Pull request › Conversation › Fix.",
+      "prompts.where.askReview": "Pull request › Ask on a review thread, Ask all, or Conversation › Ask.",
+      "prompts.where.fixReview": "Pull request › Fix on a review thread, Fix all, or Conversation › Fix.",
       "prompts.where.fixCi": "Pull request › Checks › Fix CI.",
-      "prompts.where.fixConflicts": "Pull request › Fix conflicts.",
-      "prompts.where.mergeBase": "Pull request › Ask agent (behind base).",
-      "prompts.where.fixPull": "Pull › Fix in new session, after a pull fails.",
-      "prompts.where.fixPullStashed": "Pull › Fix in new session, after Stash, pull and reapply stops partway.",
-      "prompts.where.fixPullReapply":
-        "Pull › Fix in new session, after Stash, pull and reapply pulls but can't reapply the stash.",
-      "prompts.where.fixMerge":
-        "Merge base branch › Fix in new session, after a merge without local changes stops before its commit.",
-      "prompts.where.fixMergeStashed":
-        "Merge base branch › Fix in new session, after Stash, merge and reapply stops before the merge commit.",
+      "prompts.where.updateBase": "Pull request › Fix conflicts, or Ask agent when the branch is behind its base.",
+      "prompts.where.fixAction":
+        "Fix in new session, after a Git, worktree or pull request action fails: pull, push, switch, merge or rebase, commit, stage, discard, review checkout, worktree changes, and pull request merges, reviews and comments. The action is filled in as what you asked for, such as “push feature-x”.",
+      "prompts.where.fixStashed":
+        "Fix in new session, after Stash, pull, merge or rebase and reapply stops before Loom puts the stashed changes back.",
       "prompts.where.fixReapply":
-        "Merge base branch › Fix in new session, after Stash, merge and reapply merges but can't reapply the stash.",
-      "prompts.where.fixRebase":
-        "Rebase onto base branch (hold ⌥, or Shift on Windows and Linux, in the folder menu) › Fix in new session, after a rebase without local changes stops.",
-      "prompts.where.fixRebaseStashed":
-        "Rebase onto base branch (hold ⌥, or Shift on Windows and Linux, in the folder menu) › Fix in new session, after Stash, rebase and reapply stops before the rebase finishes.",
-      "prompts.where.fixRebaseReapply":
-        "Rebase onto base branch (hold ⌥, or Shift on Windows and Linux, in the folder menu) › Fix in new session, after Stash, rebase and reapply rebases but can't reapply the stash.",
-      "prompts.where.fixSwitchReapply":
-        "Switch branch › Fix in new session, after Stash, switch and reapply switches but can't reapply the stash.",
-      "prompts.where.fixPush": "Sidebar Push or Git changes › Commit & Push › Fix in new session, after a push fails.",
-      "prompts.where.fixCommitHook": "Git changes › Fix in new session, when a hook blocks a commit.",
+        "Fix in new session, after Loom stashed local changes for a pull, merge, rebase or switch and couldn't put them back.",
       "prompts.where.maintenance":
         "Git maintenance reminder or Settings › Repository maintenance › Clean up in new session.",
       "hidden.title": "Hidden folders",
@@ -3304,6 +3272,36 @@ export default Plugin.define({
       }
     }
 
+    // Asks where to move a session, as a step in the pop-up (opening it when needed).
+    const [moveStep, setMoveStep] = createSignal<SessionRow>()
+    // Set when the step opened the pop-up itself, so going back closes it rather than showing the tabs.
+    const [moveOpenedPopup, setMoveOpenedPopup] = createSignal(false)
+    const backFromMoveStep = () => {
+      if (moveOpenedPopup()) return dialog?.close()
+      setMoveStep(undefined)
+    }
+    const move = (session: SessionRow) => {
+      endReviewStep(undefined)
+      endPrStep()
+      setAliasFolder(undefined)
+      setMoveOpenedPopup(!dialog)
+      setMoveStep(session)
+      if (!dialog) openDialog()
+    }
+    // A running session moves at its next step.
+    const finishMove = async (session: SessionRow, directory: string) => {
+      backFromMoveStep()
+      const ref = server()
+      if (!ref) return
+      try {
+        await ref.client.session.move({ sessionID: session.id, directory })
+        expandDirectory(directory)
+        scheduleLoad(false)
+      } catch {
+        ctx.toast.show({ variant: "error", title: ctx.t("move.failed") })
+      }
+    }
+
     type MenuChoice = { label: string; run: () => void; count?: number; disabled?: boolean }
     type MenuAction = MenuChoice & { alt?: MenuChoice }
     type MenuEntry = MenuAction | "separator"
@@ -3535,6 +3533,7 @@ export default Plugin.define({
           },
       "separator",
       { label: ctx.t("rename"), run: () => void rename(session) },
+      { label: ctx.t("move"), run: () => move(session) },
       { label: ctx.t("fork"), run: () => void fork(session) },
       {
         label: ctx.t("changes"),
@@ -3638,8 +3637,17 @@ export default Plugin.define({
       summary?: (result: GitResult) => string | undefined
       /** Runs after the action finished and its dialog closed or stayed open on failure. */
       onDone?: (result: GitResult) => void
-      /** Offers a failed run to the agent in a fresh session: the prompt sent with git's output quoted. */
-      fix?: { prompt: (result: GitResult) => string; command: string; when?: (result: GitResult) => boolean }
+      /**
+       * Offers a failed run to the agent in a fresh session, with a report of what was asked for, where, and the
+       * folder's state when it started. `action` follows "I asked Loom to".
+       */
+      fix: {
+        action: string
+        command: string
+        source: string
+        pr?: FailurePr
+        details?: FailureReport["details"] | (() => FailureReport["details"])
+      }
       /** Offers a failed run another way to go, like stashing what blocked it; replaces Fix in new session. */
       retry?: { label: string; when: (result: GitResult) => boolean; run: () => void }
     }) => {
@@ -3649,6 +3657,8 @@ export default Plugin.define({
       const existing = gitRuns.get(input.directory)
       if (existing && existing !== "preparing") return existing.reveal()
       const runID = crypto.randomUUID()
+      const startedAt = Date.now()
+      const before = stateSnapshot(input.directory)
       const folder = basename(input.directory)
       const description = [folder, branch(input.directory)].filter(Boolean).join(" · ")
       const [output, setOutput] = createSignal("")
@@ -3664,13 +3674,33 @@ export default Plugin.define({
         handle?.close()
         input.retry?.run()
       }
-      const canFix = (done: GitResult | undefined) =>
-        done?.ok === false && !canRetry(done) && !!input.fix && (input.fix.when?.(done) ?? true)
+      const canFix = (done: GitResult | undefined) => done?.ok === false && !canRetry(done)
+      // A stash Loom made and couldn't put back needs its own care: one that was never applied, or one applied partway.
       const fix = () => {
         const failed = result()
-        if (!input.fix || !failed) return
+        if (!failed) return
         handle?.close()
-        void sendGitFailure(input.directory, input.fix.command, failed.output, input.fix.prompt(failed))
+        const { action, command, source, pr } = input.fix
+        const details = (typeof input.fix.details === "function" ? input.fix.details() : input.fix.details) ?? []
+        const stash = failed.stashBackup
+        void fixFailure(
+          {
+            action,
+            source,
+            directory: input.directory,
+            at: startedAt,
+            state: before,
+            pr,
+            details: stash ? [...details, { label: "Stash Loom made of the local changes", text: stash }] : details,
+            command,
+            output: terminalText(failed.output),
+          },
+          {
+            comment: stash
+              ? prompt(failed.mergeStep === "merge" ? "fix.stashedPrompt" : "fix.reapplyPrompt", { action, stash })
+              : undefined,
+          },
+        )
       }
 
       const show = () => {
@@ -3804,7 +3834,7 @@ export default Plugin.define({
     // A pull that local changes would block offers to stash them, pull, then reapply them; only a stashed pull that
     // still fails goes to Fix in new session.
     const runPull = (directory: string, stash = false) => {
-      const target = branch(directory) ?? "the current branch"
+      const target = branch(directory)
       runGit({
         action: "pull",
         directory,
@@ -3820,13 +3850,18 @@ export default Plugin.define({
               run: () => runPull(directory, true),
             },
         fix: {
-          command: "git pull",
-          prompt: ({ mergeStep, stashBackup: saved }) =>
-            mergeStep === "reapply" && saved
-              ? prompt("git.fixPullReapplyPrompt", { branch: target, stash: saved })
-              : mergeStep === "merge" && saved
-                ? prompt("git.fixPullStashedPrompt", { branch: target, stash: saved })
-                : prompt("git.fixPullPrompt", { branch: target }),
+          action: target ? `pull ${target} into this folder` : "pull into this folder",
+          command: "git pull --progress",
+          source: stash ? "Loom's Pull, retried as Stash, pull and reapply" : "Loom's Pull",
+          pr: failurePr(directory),
+          details: stash
+            ? [
+                {
+                  label: "How Loom ran it",
+                  text: "stashed all local changes including untracked files, pulled, then reapplied the stash with --index",
+                },
+              ]
+            : undefined,
         },
       })
     }
@@ -3842,9 +3877,10 @@ export default Plugin.define({
           if (done.ok && gitStates()[directory]?.tracking) scheduleBranchPrs(true)
         },
         fix: {
-          command: "git push",
-          prompt: () => pushRecoveryPrompt(target),
-          when: (done) => canFixPush(done.output),
+          action: target ? `push ${target}` : "push the checked-out branch",
+          command: PUSH_COMMAND,
+          source: "Loom's Push",
+          pr: failurePr(directory),
         },
       })
     }
@@ -3940,9 +3976,22 @@ export default Plugin.define({
               run: () => runSwitch(directory, target, choice, true),
             },
         fix: {
-          command: `git switch ${target}`,
-          when: (done) => done.mergeStep === "reapply" && !!done.stashBackup,
-          prompt: (done) => prompt("git.fixSwitchReapplyPrompt", { branch: target, stash: done.stashBackup ?? "" }),
+          action: `switch this folder to branch ${target}`,
+          command: choice.remote
+            ? `git switch --track ${choice.name} (or git switch ${target} if that local branch exists)`
+            : `git switch ${choice.name}`,
+          source: stash ? "Loom's Switch branch, retried as Stash, switch and reapply" : "Loom's Switch branch",
+          details: [
+            { label: "Chosen branch", text: choice.remote ? `${choice.name} (remote)` : `${choice.name} (local)` },
+            ...(stash
+              ? [
+                  {
+                    label: "How Loom ran it",
+                    text: "stashed all local changes including untracked files, switched, then reapplied the stash with --index",
+                  },
+                ]
+              : []),
+          ],
         },
       })
 
@@ -4060,10 +4109,42 @@ export default Plugin.define({
         scheduleLoad(true)
         return created.directory as string
       } catch (cause) {
+        const message = serverError(cause).message
+        const name = reviewWorktreeName(source, pr)
+        const at = Date.now()
+        const state = stateSnapshot(source)
         ctx.toast.show({
           variant: "error",
           title: ctx.t("review.worktreeFailed"),
-          description: serverError(cause).message,
+          description: message,
+          actions: [
+            {
+              label: ctx.t("git.fixInSession"),
+              run: () =>
+                void fixFailure({
+                  action: `create a new worktree named ${name} next to this folder, to check out pull request ${pr.repo}#${pr.number} for review`,
+                  source: "Loom's Review PR, in a new worktree",
+                  directory: source,
+                  at,
+                  state,
+                  pr: {
+                    repo: pr.repo,
+                    number: pr.number,
+                    title: pr.title,
+                    url: pr.url,
+                    branch: pr.branch,
+                    base: pr.base,
+                  },
+                  details: [
+                    {
+                      label: "How Loom runs it",
+                      text: "asks OpenCode to create and register the worktree from this folder; the PR is checked out there afterwards",
+                    },
+                  ],
+                  output: message,
+                }),
+            },
+          ],
         })
         return undefined
       }
@@ -4168,6 +4249,7 @@ export default Plugin.define({
         (holder ? undefined : "new")
       endReviewStep(undefined)
       return new Promise((resolve) => {
+        setMoveStep(undefined)
         setAliasFolder(undefined)
         setReviewOpenedPopup(!dialog || prStepOpenedPopup())
         setReviewStep({ pr, candidates, worktreeName: reviewWorktreeName(source, pr), remembered, initial, resolve })
@@ -4232,6 +4314,19 @@ export default Plugin.define({
         })
       })
 
+    const NoCheckoutToggle = (props: { pressed: boolean; onToggle: () => void }) => (
+      <button
+        type="button"
+        class="wts-review-mode"
+        aria-pressed={props.pressed}
+        title={ctx.t("review.noCheckoutToggleTitle")}
+        onClick={props.onToggle}
+      >
+        {ctx.t("review.noCheckoutToggle")}
+        <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
+      </button>
+    )
+
     const ReviewStep = (props: { step: ReviewStepState; end?: JSX.Element }) => {
       const [search, setSearch] = createSignal("")
       const holder = () => props.step.candidates.find((item) => item.onBranch)
@@ -4252,7 +4347,7 @@ export default Plugin.define({
               : { kind: "checkout", directory: item.directory },
         )
       const status = (item: ReviewCandidate) =>
-        (noCheckout() ? ctx.t("review.noCheckout") : item.reason) ??
+        item.reason ??
         (item.onBranch
           ? item.changes > 0
             ? ctx.t("review.onBranchDirty")
@@ -4275,34 +4370,30 @@ export default Plugin.define({
             <span class="wla-step-title">
               {ctx.t(noCheckout() ? "review.whereNoCheckout" : "review.whereTitle", { number: props.step.pr.number })}
             </span>
-            <span class="wts-tabs-end">
-              <Show when={!holder()}>
-                <button
-                  type="button"
-                  class="wts-review-mode"
-                  aria-pressed={noCheckout()}
-                  title={ctx.t("review.noCheckoutToggleTitle")}
-                  onClick={() => {
-                    setNoCheckoutPinned(!noCheckoutPinned())
-                    root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
-                  }}
-                >
-                  {ctx.t("review.noCheckoutToggle")}
-                  <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
-                </button>
-              </Show>
-              {props.end}
-            </span>
+            <span class="wts-tabs-end">{props.end}</span>
           </div>
           <div class="wts-search">
-            <ui.TextInput
-              type="search"
-              label={ctx.t("review.searchFolders")}
-              placeholder={ctx.t("review.searchFolders")}
-              value={search()}
-              onInput={setSearch}
-              autofocus
-            />
+            <div class="wts-search-field">
+              <ui.TextInput
+                type="search"
+                label={ctx.t("review.searchFolders")}
+                placeholder={ctx.t("review.searchFolders")}
+                value={search()}
+                onInput={setSearch}
+                autofocus
+              />
+              <Show when={!holder()}>
+                <span class="wts-search-end">
+                  <NoCheckoutToggle
+                    pressed={noCheckout()}
+                    onToggle={() => {
+                      setNoCheckoutPinned(!noCheckoutPinned())
+                      root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
+                    }}
+                  />
+                </span>
+              </Show>
+            </div>
           </div>
           <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("review.searchFolders")}>
             <For each={shown()}>
@@ -4344,11 +4435,9 @@ export default Plugin.define({
                           </span>
                         )}
                       </Show>
-                      <span
-                        data-tone={noCheckout() ? "good" : item.reason ? "bad" : item.onBranch ? "good" : undefined}
-                      >
-                        {status(item)}
-                      </span>
+                      <Show when={!noCheckout()}>
+                        <span data-tone={item.reason ? "bad" : item.onBranch ? "good" : undefined}>{status(item)}</span>
+                      </Show>
                     </span>
                   </span>
                 </button>
@@ -4428,6 +4517,7 @@ export default Plugin.define({
       endPrStep()
       endReviewStep(undefined)
       return new Promise<PrPick | undefined>((resolve) => {
+        setMoveStep(undefined)
         setAliasFolder(undefined)
         setPrStepOpenedPopup(!dialog)
         setPrStep({ folder, search, resolve })
@@ -4524,41 +4614,37 @@ export default Plugin.define({
               label={ctx.t("review.back")}
               onClick={backFromPrStep}
             />
-            <span class="wla-step-title">
-              {ctx.t(noCheckout() ? "review.titleNoCheckout" : "review.title", { folder: props.step.folder })}
-            </span>
+            <span class="wla-step-title">{ctx.t("review.title", { folder: props.step.folder })}</span>
             <span class="wts-tabs-end">
               <Show when={props.step.picked || (loading() && result())}>
                 <span class="wts-spinner" aria-hidden="true" />
               </Show>
-              <button
-                type="button"
-                class="wts-review-mode"
-                aria-pressed={noCheckout()}
-                title={ctx.t("review.noCheckoutToggleTitle")}
-                onClick={() => {
-                  setNoCheckoutPinned(!noCheckoutPinned())
-                  root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
-                }}
-              >
-                {ctx.t("review.noCheckoutToggle")}
-                <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
-              </button>
               {props.end}
             </span>
           </div>
           <div class="wts-search">
-            <ui.TextInput
-              type="search"
-              label={ctx.t("review.search")}
-              placeholder={ctx.t("review.search")}
-              value={query()}
-              onInput={setQuery}
-              onSubmit={() => {
-                if (loading()) submitPending = true
-              }}
-              autofocus
-            />
+            <div class="wts-search-field">
+              <ui.TextInput
+                type="search"
+                label={ctx.t("review.search")}
+                placeholder={ctx.t("review.search")}
+                value={query()}
+                onInput={setQuery}
+                onSubmit={() => {
+                  if (loading()) submitPending = true
+                }}
+                autofocus
+              />
+              <span class="wts-search-end">
+                <NoCheckoutToggle
+                  pressed={noCheckout()}
+                  onToggle={() => {
+                    setNoCheckoutPinned(!noCheckoutPinned())
+                    root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
+                  }}
+                />
+              </span>
+            </div>
           </div>
           <Show when={!status()} fallback={<EmptyState actions={status()?.actions}>{status()?.message}</EmptyState>}>
             <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("review.search")}>
@@ -4664,7 +4750,8 @@ export default Plugin.define({
         if (target.kind === "discard") {
           rememberReviewFolder(source, directory)
           return void prepareGit(directory, async () => {
-            if (await discardAll(directory)) runReviewCheckout(directory, pr)
+            if (await discardAll(directory, `Loom's Review PR, discarding changes before checking out #${pr.number}`))
+              runReviewCheckout(directory, pr)
           })
         }
         if (!(await confirmIfRunning(directory, ctx.t("git.title.review")))) return
@@ -4704,6 +4791,25 @@ export default Plugin.define({
         },
         onDone: (done) => {
           if (done.ok && checkout) void openReview(directory, pr, checkout)
+        },
+        fix: {
+          action: `check out pull request ${pr.repo}#${pr.number} in this folder to review it`,
+          command: `gh pr checkout ${pr.number} --repo ${pr.repo} --branch ${pr.fork && pr.author ? `${pr.author}/${pr.branch}` : pr.branch}`,
+          source: "Loom's Review PR",
+          pr: { repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, branch: pr.branch, base: pr.base },
+          details: () => [
+            {
+              label: "Why Loom stopped",
+              text:
+                checkout?.reason === "dirty"
+                  ? "the folder has uncommitted changes (listed in the output)"
+                  : checkout?.reason === "worktree"
+                    ? `branch ${checkout.branch ?? pr.branch} is checked out in another worktree: ${checkout.worktree ?? "unknown"}`
+                    : checkout?.reason === "mismatch"
+                      ? `this folder's origin is ${checkout.output || "not on GitHub"}, not ${pr.repo}`
+                      : "",
+            },
+          ],
         },
       })
     }
@@ -4849,9 +4955,6 @@ export default Plugin.define({
           })
           if (!ok) return
         }
-        const prompts = rebase
-          ? (["git.fixRebasePrompt", "git.fixRebaseReapplyPrompt", "git.fixRebaseStashedPrompt"] as const)
-          : (["git.fixMergePrompt", "git.fixReapplyPrompt", "git.fixMergeStashedPrompt"] as const)
         runGit({
           action,
           directory,
@@ -4859,16 +4962,30 @@ export default Plugin.define({
           start: (rpc, runID) =>
             rpc.gitMergeBase({ directory, runID, branch, base, stash: changes > 0, rebase }) as Promise<GitResult>,
           fix: {
-            command: `git ${action} origin/${base}`,
-            // Failures before the merge or rebase starts, like a moved branch or an incomplete stash, leave nothing to
-            // finish.
-            when: (done) => !!done.mergeStep,
-            prompt: ({ mergeStep, stashBackup: stash }) =>
-              !stash
-                ? prompt(prompts[0], { base: label, branch })
-                : mergeStep === "reapply"
-                  ? prompt(prompts[1], { base: label, branch, stash })
-                  : prompt(prompts[2], { base: label, branch, stash }),
+            action: rebase ? `rebase ${branch} onto origin/${base}` : `merge origin/${base} into ${branch}`,
+            command: rebase
+              ? `git -c rebase.updateRefs=false rebase --no-autostash origin/${base}`
+              : `git merge ${branch === base ? "--ff" : "--no-ff"} --no-edit --no-autostash --no-overwrite-ignore -m "Merge origin/${base} into ${branch}" origin/${base}`,
+            source: rebase ? "Loom's Rebase onto base branch" : "Loom's Merge base branch",
+            pr: failurePr(directory),
+            details: [
+              ...(changes
+                ? [
+                    {
+                      label: "How Loom ran it",
+                      text: `stashed all ${changes} local changes including untracked files, ran the ${action}, then reapplied the stash with --index`,
+                    },
+                  ]
+                : []),
+              ...(pushedTo
+                ? [
+                    {
+                      label: "Note",
+                      text: `${branch} was already pushed to ${pushedTo}; I accepted that the next push has to be a force push`,
+                    },
+                  ]
+                : []),
+            ],
           },
         })
       })
@@ -4898,10 +5015,12 @@ export default Plugin.define({
         await discardAll(directory)
       })
     // Stashes everything uncommitted in the folder, reporting how it went. True when nothing was left behind.
-    const discardAll = async (directory: string) => {
+    const discardAll = async (directory: string, source = "Loom's Discard changes") => {
       const rpc = gitRpc()
       if (!rpc) return false
       const folder = basename(directory)
+      const at = Date.now()
+      const state = stateSnapshot(directory)
       const result = (await rpc.gitDiscardAll({ directory }).catch((cause: unknown) => ({
         ok: false,
         output: cause instanceof Error ? cause.message : String(cause),
@@ -4911,12 +5030,34 @@ export default Plugin.define({
             paths: [...result.remaining.slice(0, 3), ...(result.remaining.length > 3 ? ["…"] : [])].join(", "),
           })
         : ""
+      const fixAction = {
+        label: ctx.t("git.fixInSession"),
+        run: () =>
+          void fixFailure({
+            action: "move every uncommitted change in this folder into a named stash, leaving it at its last commit",
+            source,
+            directory,
+            at,
+            state,
+            details: [
+              { label: "Paths left in place", text: (result.remaining ?? []).join("\n") },
+              { label: "Stash Loom made", text: result.stashBackup ?? "" },
+            ],
+            command: `git stash push --include-untracked -m "Loom discard in ${folder} (…)" -- . (ignored files stay; nested repositories are left out)`,
+            output: terminalText(result.output),
+          }),
+      }
       // git stashes nothing, and reports success, when the changes it counted are all outside this folder or are
       // things it can't stash, like nested repositories.
       if (result.ok && !/^Saved working directory/m.test(result.output))
         ctx.toast.show(
           left
-            ? { variant: "error", title: ctx.t("folder.discardFailed", { folder }), description: left }
+            ? {
+                variant: "error",
+                title: ctx.t("folder.discardFailed", { folder }),
+                description: left,
+                actions: [fixAction],
+              }
             : { variant: "default", title: ctx.t("folder.discardNone", { folder }) },
         )
       else if (result.ok)
@@ -4935,6 +5076,7 @@ export default Plugin.define({
           variant: "error",
           title: ctx.t("folder.discardFailed", { folder }),
           description: terminalText(result.output),
+          actions: [fixAction],
         })
       return result.ok && !left
     }
@@ -5069,7 +5211,10 @@ export default Plugin.define({
         danger: true,
       })
       if (!ok) return
+      const at = Date.now()
+      let forcedRun = false
       const attempt = async (force: boolean) => {
+        forcedRun = force
         const pending = ctx.toast.show({
           variant: "loading",
           title: ctx.t("worktree.deleting", { folder }),
@@ -5100,10 +5245,36 @@ export default Plugin.define({
         failure = await attempt(true)
       }
       if (failure) {
+        const message = failure.message
         ctx.toast.show({
           variant: "error",
           title: ctx.t("worktree.deleteFailed", { folder }),
-          description: failure.message,
+          description: message,
+          actions: [
+            {
+              label: ctx.t("git.fixInSession"),
+              // The worktree may be half gone, so the session starts in the project's main folder.
+              run: () =>
+                void fixFailure(
+                  {
+                    action: `remove the linked worktree at ${directory}${forcedRun ? ", discarding its uncommitted changes as I confirmed" : ""}`,
+                    source: "Loom's Delete worktree",
+                    directory,
+                    at,
+                    state: git ? toFailureState(git) : undefined,
+                    details: [
+                      { label: "Main folder of the project", text: canonical },
+                      {
+                        label: "How Loom runs it",
+                        text: `asks OpenCode to remove the worktree${forcedRun ? " with force" : ""}, which runs git worktree remove and unregisters it from OpenCode. The branch is kept. Afterwards Loom archives the worktree's ${inFolder.length} sessions.`,
+                      },
+                    ],
+                    output: message,
+                  },
+                  { in: canonical },
+                ),
+            },
+          ],
         })
         return
       }
@@ -5378,12 +5549,37 @@ export default Plugin.define({
       })
     }
 
-    const sendGitFailure = (directory: string, command: string, output: string, comment: string) =>
-      sendToNewSession(directory, {
-        text: `$ ${command}\n\n${terminalText(output)}`,
-        comment,
-        label: command,
-        subject: `\`${command}\` in ${directory}`,
+    const toFailureState = (state: GitState): FailureState => {
+      const { directory: _, watched: __, ...rest } = state
+      return rest
+    }
+    // What the sidebar last read of the folder, kept with a failure so the agent can tell what changed since.
+    const stateSnapshot = (directory: string) => {
+      const state = gitStates()[directory]
+      return state ? toFailureState(state) : undefined
+    }
+    const failurePr = (directory: string): FailurePr | undefined => {
+      const pr = branchPr(directory)
+      return pr && pr.state !== "merged"
+        ? {
+            repo: pr.repo,
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            branch: pr.branch,
+            base: pr.base,
+            headSha: pr.headSha,
+          }
+        : undefined
+    }
+    // Sends a failed action to the agent in a fresh session: the report quoted, with the generic recovery prompt
+    // unless `comment` replaces it. The session starts in the folder the action ran in, or `in`.
+    const fixFailure = (report: FailureReport, options: { comment?: string; in?: string } = {}) =>
+      sendToNewSession(options.in ?? report.directory, {
+        text: failureReportText(report),
+        comment: options.comment ?? prompt("fix.actionPrompt", { action: report.action }),
+        label: report.source.replace(/^Loom's /, ""),
+        subject: `Failed: ${report.action}, in ${report.directory}`,
       })
 
     // Repository maintenance: the server reads each repo's health when due; a repo with findings gets a reminder that
@@ -5568,8 +5764,6 @@ export default Plugin.define({
       return ctx.t(key, Object.fromEntries((spec?.vars ?? []).map((name) => [name, `{{${name}}}`])))
     }
     const prompt = (key: PromptKey, vars?: PromptVars) => fillPrompt(customPrompt(key) ?? defaultPrompt(key), vars)
-    const pushRecoveryPrompt = (branch?: string) =>
-      prompt("changes.commit.fixPushPrompt", { branch: branch ?? "the original branch" })
     const setPrompt = (key: PromptKey, text: string | undefined) =>
       stores.prompts.update((draft) => {
         const index = draft.list.findIndex((item) => item.key === key)
@@ -5712,20 +5906,8 @@ export default Plugin.define({
       changed: (directory) => void refreshGitFor([directory]),
       // A push moves the PR's head on GitHub; re-reading it soon keeps PR line comments available.
       pushed: () => scheduleBranchPrs(true),
-      fixPush: (directory, branch, output) =>
-        void sendGitFailure(
-          directory,
-          "git push",
-          `${output}\n\nThe commit succeeded locally.`,
-          pushRecoveryPrompt(branch),
-        ),
-      fixCommitHook: ({ directory, branch, message, output }) =>
-        void sendGitFailure(
-          directory,
-          "git commit",
-          `${output}\n\nProposed commit message:\n${message}`,
-          prompt("changes.commit.fixHookPrompt", { branch: branch ?? "the original branch" }),
-        ),
+      snapshot: stateSnapshot,
+      fixFailure: (report) => void fixFailure({ ...report, pr: report.pr ?? failurePr(report.directory) }),
       pullRequest: (directory) => {
         const pr = branchPr(directory)
         return pr && pr.state !== "merged" ? pr : undefined
@@ -6406,6 +6588,32 @@ export default Plugin.define({
       }
     }
     const sidebarSearch = makeSearch(query, setQuery, true)
+    // Opening a session from the sidebar's search clears it, at once or after a delay, as Settings › Loom chooses.
+    let searchClearTimer: ReturnType<typeof setTimeout> | undefined
+    const cancelSearchClear = () => {
+      clearTimeout(searchClearTimer)
+      searchClearTimer = undefined
+    }
+    const sidebarSearchFocused = () => !!document.activeElement?.closest(".wts-left .wts-search")
+    const scheduleSearchClear = (delay: number) => {
+      cancelSearchClear()
+      searchClearTimer = setTimeout(() => {
+        // Still working in the search box: wait another round.
+        if (sidebarSearchFocused()) return scheduleSearchClear(delay)
+        searchClearTimer = undefined
+        sidebarSearch.set("")
+      }, delay)
+    }
+    const openedFromSidebarSearch = () => {
+      if (!query().trim()) return
+      const after = stores.sidebarSearchClear.value.after
+      const delay = SEARCH_CLEAR_DELAY_MS[after]
+      if (after === "open") sidebarSearch.set("")
+      else if (delay) scheduleSearchClear(delay)
+    }
+    // A new search, or clearing it by hand, starts over: the timer runs again from the next session opened.
+    createEffect(on(query, cancelSearchClear, { defer: true }))
+    onCleanup(cancelSearchClear)
     const SearchContext = createContext(sidebarSearch)
 
     // A list's empty, loading or error message with the actions that get past it; centered in the pop-up.
@@ -7228,34 +7436,43 @@ export default Plugin.define({
         drag = undefined
         if (thumb) delete thumb.dataset.dragging
       }
-      // While the sidebar is searched, its first match is highlighted and Enter in the search box opens it. With no
-      // search nothing is highlighted, so the row of the open session stays the only marked one. The pop-up keeps its
-      // own highlight.
+      // While the sidebar is searched, its first match is highlighted, ↑ and ↓ in the search box move the highlight, and
+      // Enter opens the highlighted row. With no search nothing is highlighted, so the row of the open session stays
+      // the only marked one. The pop-up keeps its own highlight.
       let root: HTMLDivElement | undefined
-      let firstMatch: HTMLElement | undefined
-      let firstFrame = 0
+      let match: HTMLElement | undefined
+      // Set once the arrow keys move the highlight, so live list updates keep it there; a new search clears it.
+      let picked = false
+      let matchFrame = 0
+      const matchRows = () =>
+        search.query().trim()
+          ? [...(root?.querySelectorAll<HTMLElement>(".wts-list .wts-row") ?? [])].filter(
+              (row) => row.offsetParent !== null && !row.matches(":disabled"),
+            )
+          : []
+      const setMatch = (next: HTMLElement | undefined) => {
+        if (next === match) return
+        match?.removeAttribute("data-wts-highlight")
+        match = next
+        match?.setAttribute("data-wts-highlight", "")
+      }
       const markFirstMatch = () => {
         if (!search.sidebar) return
-        cancelAnimationFrame(firstFrame)
-        firstFrame = requestAnimationFrame(() => {
-          const rows = search.query().trim()
-            ? [...(root?.querySelectorAll<HTMLElement>(".wts-list .wts-row") ?? [])].filter(
-                (row) => row.offsetParent !== null && !row.matches(":disabled"),
-              )
-            : []
-          const next = rows.find((row) => row.matches(".wts-session-row")) ?? rows[0]
-          if (next === firstMatch) return
-          firstMatch?.removeAttribute("data-wts-highlight")
-          firstMatch = next
-          firstMatch?.setAttribute("data-wts-highlight", "")
+        cancelAnimationFrame(matchFrame)
+        matchFrame = requestAnimationFrame(() => {
+          const rows = matchRows()
+          if (picked && match && rows.includes(match)) return
+          picked = false
+          setMatch(rows.find((row) => row.matches(".wts-session-row")) ?? rows[0])
         })
       }
       createEffect(() => {
         search.query()
         search.messages()
+        picked = false
         markFirstMatch()
       })
-      onCleanup(() => cancelAnimationFrame(firstFrame))
+      onCleanup(() => cancelAnimationFrame(matchFrame))
       // The sidebar is too narrow for excerpts, so its toggle hands the search to the pop-up's History tab; the pop-up
       // switches its own list in place.
       const toggleMessages = () => {
@@ -7269,19 +7486,31 @@ export default Plugin.define({
           : search.messages()
             ? ctx.t("messages.toggleOff")
             : ctx.t("messages.toggleOn")
-      const openFirstMatch = (event: KeyboardEvent) => {
+      const searchKeys = (event: KeyboardEvent) => {
         if (event.key === "Enter" && event.altKey && !event.isComposing && event.target instanceof HTMLInputElement) {
           event.preventDefault()
           toggleMessages()
           return
         }
-        if (!search.sidebar || event.key !== "Enter" || event.isComposing || !firstMatch?.isConnected) return
-        if (!(event.target instanceof HTMLInputElement)) return
+        if (!search.sidebar || event.isComposing || !(event.target instanceof HTMLInputElement)) return
+        const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+        if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+          const rows = matchRows()
+          if (!rows.length) return
+          event.preventDefault()
+          const index = match ? rows.indexOf(match) : -1
+          const by = event.key === "ArrowDown" ? 1 : -1
+          const next = rows[index === -1 ? 0 : Math.max(0, Math.min(rows.length - 1, index + by))]
+          cancelAnimationFrame(matchFrame)
+          picked = true
+          setMatch(next)
+          next.scrollIntoView({ block: "nearest" })
+          return
+        }
+        if (event.key !== "Enter" || !match?.isConnected) return
         event.preventDefault()
         const target =
-          firstMatch instanceof HTMLButtonElement
-            ? firstMatch
-            : firstMatch.querySelector<HTMLElement>(".wts-worktree-toggle")
+          match instanceof HTMLButtonElement ? match : match.querySelector<HTMLElement>(".wts-worktree-toggle")
         target?.click()
       }
       const bindList = (element: HTMLDivElement) => {
@@ -7314,8 +7543,15 @@ export default Plugin.define({
         scrollTimer = setTimeout(() => delete element.dataset.scrolling, 700)
       }
       return (
-        <div class="wts" ref={root}>
-          <div class="wts-search" data-wts-message-toggle onKeyDown={openFirstMatch}>
+        <div
+          class="wts"
+          ref={root}
+          onClick={(event) => {
+            if (search.sidebar && event.target instanceof Element && event.target.closest(".wts-session-row"))
+              openedFromSidebarSearch()
+          }}
+        >
+          <div class="wts-search" data-wts-message-toggle onKeyDown={searchKeys}>
             <div class="wts-search-field">
               <ui.TextInput
                 type="search"
@@ -7483,6 +7719,8 @@ export default Plugin.define({
     const prPanel = createPrPanel(ctx, {
       PolishField,
       prompt,
+      snapshot: stateSnapshot,
+      fixFailure: (report) => void fixFailure(report),
       expanded: expandedPanels,
       views: prViews,
       rpc: gitRpc,
@@ -7583,6 +7821,7 @@ export default Plugin.define({
         collapse: ctx.icons.collapseH,
         pr: ctx.icons.pr,
         prMerged: ctx.icons.prMerged,
+        threads: ctx.icons.threads,
       },
     })
     // Besides the session's own PR tab ("pr"), a session can have a tab for each other PR the agent opened, keyed by
@@ -7879,6 +8118,40 @@ export default Plugin.define({
       section: "navigation",
       run: () => showMessageSearch(),
     }))
+
+    // Shares OpenCode's Search sessions shortcut by default. The shortcut belongs to the sidebar only while its search
+    // box is on screen; otherwise the command declines it and OpenCode's own search runs.
+    const sidebarSearchInput = () => {
+      const input = document.querySelector<HTMLInputElement>(".wts-left[data-ready] .wts-search input")
+      return input && input.offsetParent !== null ? input : undefined
+    }
+    const focusSidebarSearch = () => {
+      const input = sidebarSearchInput()
+      if (!input) return false
+      input.focus()
+      input.select()
+    }
+    ctx.add(Command, (): Command => ({
+      id: "search-sidebar",
+      title: ctx.t("command.searchSidebar"),
+      group: ctx.t("title"),
+      section: "navigation",
+      bind: "mod+shift+f",
+      enabled: stores.left.value.mode !== "off",
+      run: focusSidebarSearch,
+    }))
+    // Both commands sit on the same keys and OpenCode runs whichever it registered first, so the sidebar's takes the
+    // key on the window, before OpenCode's keymap sees it.
+    const sidebarSearchKey = (event: KeyboardEvent) => {
+      if (event.isComposing || dialog || stores.left.value.mode === "off") return
+      if (!ctx.keybinds.matches(`${ctx.id}.search-sidebar`, event)) return
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+      if (focusSidebarSearch() === false) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    window.addEventListener("keydown", sidebarSearchKey, true)
+    onCleanup(() => window.removeEventListener("keydown", sidebarSearchKey, true))
 
     // Shift+Tab also opens the pop-up, except where it still has a job: moving back through form fields, and inside
     // dialogs, menus and lists. The message box and plain page focus are taken over; the open pop-up cycles its tabs.
@@ -8614,6 +8887,7 @@ export default Plugin.define({
         return
       }
       endReviewStep(undefined)
+      setMoveStep(undefined)
       setAliasOpenedPopup(!dialog)
       if (!dialog) openDialog()
       setAliasFolder(directory)
@@ -8693,6 +8967,115 @@ export default Plugin.define({
         </Show>
       </div>
     )
+
+    // Lists folders like the New tab: the session's own folder first (disabled), then its project's, then the rest.
+    const MoveStep = (props: { session: SessionRow; end?: JSX.Element }) => {
+      const [search, setSearch] = createSignal("")
+      const folders = createMemo(() => {
+        const needle = search().trim().toLowerCase()
+        const activity = folderActivity()
+        const source = props.session.directory
+        const own = new Set([
+          ...(projects().find((project) => project.id === props.session.projectID)?.directories ?? []),
+          ...(sessions() ?? []).flatMap((row) => (row.projectID === props.session.projectID ? [row.directory] : [])),
+        ])
+        return gitDirectories()
+          .filter((directory) => !needle || folderMatches(directory, needle))
+          .sort(
+            (a, b) =>
+              Number(b === source) - Number(a === source) ||
+              Number(own.has(b)) - Number(own.has(a)) ||
+              (activity.get(b)?.latest ?? 0) - (activity.get(a)?.latest ?? 0) ||
+              FOLDER_NAMES.compare(basename(a), basename(b)) ||
+              a.localeCompare(b),
+          )
+      })
+      let root: HTMLDivElement | undefined
+      onMount(() => requestAnimationFrame(() => root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()))
+      return (
+        <div class="wts" ref={root}>
+          <div class="wla-step-head">
+            <ui.IconButton
+              icon="chevron-left"
+              size="small"
+              variant="ghost-muted"
+              label={ctx.t("aliases.back")}
+              onClick={backFromMoveStep}
+            />
+            <span class="wla-step-title">{ctx.t("move.title", { title: props.session.title })}</span>
+            <span class="wts-tabs-end">{props.end}</span>
+          </div>
+          <div class="wts-search">
+            <ui.TextInput
+              type="search"
+              label={ctx.t("dialog.searchFolders")}
+              placeholder={ctx.t("dialog.searchFolders")}
+              value={search()}
+              onInput={setSearch}
+              autofocus
+            />
+          </div>
+          <Show
+            when={folders().length > 0}
+            fallback={
+              <EmptyState actions={<Show when={search().trim()}>{<ClearSearch set={setSearch} />}</Show>}>
+                {ctx.t("dialog.noFolders")}
+              </EmptyState>
+            }
+          >
+            <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.searchFolders")}>
+              <For each={folders()}>
+                {(directory) => {
+                  const activity = () => folderActivity().get(directory)
+                  const current = () => directory === props.session.directory
+                  return (
+                    <button
+                      type="button"
+                      role="option"
+                      class="wts-row wts-new-row wts-move-row"
+                      disabled={current()}
+                      title={directory}
+                      onClick={() => void finishMove(props.session, directory)}
+                    >
+                      <ui.Icon name="folder" size="small" class="wts-folder-icon" />
+                      <span class="wts-stack">
+                        <ScrollingText text={basename(directory)} />
+                        <Show when={stores.branchLine.value.shown && branch(directory)}>
+                          {(name) => (
+                            <span class="wts-meta">
+                              <BranchPrIcon directory={directory} />
+                              <ScrollingText text={name()} class="wts-subtext wts-branch" />
+                            </span>
+                          )}
+                        </Show>
+                      </span>
+                      <span
+                        class="wts-muted wts-move-meta"
+                        title={
+                          current()
+                            ? undefined
+                            : activity()
+                              ? ctx.plural("dialog.folderSessions", activity()!.count, {
+                                  time: relativeTime(activity()!.latest, labelNow()),
+                                })
+                              : ctx.t("dialog.noSessionsYet")
+                        }
+                      >
+                        {current()
+                          ? ctx.t("move.current")
+                          : activity()
+                            ? `${activity()!.count} · ${relativeTime(activity()!.latest, labelNow())}`
+                            : "—"}
+                      </span>
+                    </button>
+                  )
+                }}
+              </For>
+            </div>
+          </Show>
+        </div>
+      )
+    }
 
     // The user's open and draft pull requests in the GitHub repos behind the listed folders, through the `gh` CLI.
     const [prs, setPrs] = createSignal<PullRequests>()
@@ -9824,6 +10207,7 @@ export default Plugin.define({
       | "hints.close"
       | "hints.back"
       | "hints.review"
+      | "hints.moveHere"
       | "hints.choosePr"
       | "hints.prFilter"
       | "hints.noCheckout"
@@ -9832,6 +10216,12 @@ export default Plugin.define({
     const noCheckoutHint = (): Hint => [[isMac ? "⇧" : "Shift", "↵"], "hints.noCheckout", [isMac ? "⌥" : "Alt", "↵"]]
     // The pop-up's keyboard shortcuts: all of them in the keyboard button's tooltip, the essentials in the footer.
     const hintList = (essentials = false): Hint[] => {
+      if (moveStep())
+        return [
+          [["↑", "↓"], "hints.move"],
+          [["↵"], "hints.moveHere"],
+          [["esc"], moveOpenedPopup() ? "hints.close" : "hints.back"],
+        ]
       const step = reviewStep()
       if (step)
         return [
@@ -10005,6 +10395,8 @@ export default Plugin.define({
           endReviewStep(undefined)
           setPrStepOpenedPopup(false)
           endPrStep()
+          setMoveOpenedPopup(false)
+          setMoveStep(undefined)
           const uses = stores.popupHints.value.uses
           if (usedKeyboard && uses < POPUP_HINT_USES) stores.popupHints.set({ uses: uses + 1 })
         })
@@ -10023,13 +10415,15 @@ export default Plugin.define({
         // claims it while a row's menu is open, while the alias step can go back, and while the search has text.
         const ownsEscape = () =>
           menu() !== undefined ||
-          (reviewStep()
-            ? !reviewOpenedPopup()
-            : prStep()
-              ? !prStepOpenedPopup()
-              : aliasFolder()
-                ? !aliasOpenedPopup()
-                : tabQuery(dialogTab())[0]().length > 0)
+          (moveStep()
+            ? !moveOpenedPopup()
+            : reviewStep()
+              ? !reviewOpenedPopup()
+              : prStep()
+                ? !prStepOpenedPopup()
+                : aliasFolder()
+                  ? !aliasOpenedPopup()
+                  : tabQuery(dialogTab())[0]().length > 0)
 
         const moveTab = (direction: -1 | 1) => {
           const tabs = visibleTabs()
@@ -10048,6 +10442,10 @@ export default Plugin.define({
           }
           if (menu()) return
           if (event.key === "Escape") {
+            if (moveStep()) {
+              consume(event)
+              return backFromMoveStep()
+            }
             if (reviewStep()) {
               consume(event)
               return backFromReviewStep()
@@ -10067,7 +10465,7 @@ export default Plugin.define({
             set("")
             return
           }
-          if (aliasFolder() || reviewStep() || prStep()) return
+          if (aliasFolder() || reviewStep() || prStep() || moveStep()) return
           if (event.key === "F6" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
             consume(event)
             if (!event.repeat) openTabVisibility()
@@ -10188,7 +10586,15 @@ export default Plugin.define({
           const at = segments.indexOf(prView())
           const toward =
             event.key === "ArrowLeft" ? segments[at - 1] : event.key === "ArrowRight" ? segments[at + 1] : undefined
-          if (toward && !field?.value && dialogTab() === "prs" && !aliasFolder() && !reviewStep() && !prStep()) {
+          if (
+            toward &&
+            !field?.value &&
+            dialogTab() === "prs" &&
+            !aliasFolder() &&
+            !reviewStep() &&
+            !prStep() &&
+            !moveStep()
+          ) {
             consume(event)
             setPrFilter(toward)
             highlight(undefined)
@@ -10201,7 +10607,8 @@ export default Plugin.define({
             highlightSource !== "keys" &&
             !aliasFolder() &&
             !reviewStep() &&
-            !prStep()
+            !prStep() &&
+            !moveStep()
           ) {
             if (field?.value) return
             consume(event)
@@ -10305,7 +10712,7 @@ export default Plugin.define({
           const tabs = visibleTabs()
           if (!tabs.includes(tab) && !direct) return setDialogTab(tabs[0])
           if (direct && tabs.includes(tab)) return setDialogTabSignal({ tab })
-          const step = aliasFolder() ?? reviewStep() ?? prStep()
+          const step = moveStep() ?? aliasFolder() ?? reviewStep() ?? prStep()
           highlight(undefined)
           if (tab !== shownTab || (shownStep && !step)) focusSearch()
           highlightFirst()
@@ -10322,116 +10729,128 @@ export default Plugin.define({
                 onPointerMove={pointed}
               >
                 <Show
-                  when={reviewStep()}
+                  when={moveStep()}
+                  keyed
                   fallback={
                     <Show
-                      when={prStep()}
+                      when={reviewStep()}
                       fallback={
                         <Show
-                          when={aliasFolder()}
+                          when={prStep()}
                           fallback={
-                            <>
-                              <div class="wts-tabs">
-                                <div class="wts-tablist" role="tablist" aria-label={ctx.t("title")}>
-                                  <For
-                                    each={DIALOG_TABS.filter(
-                                      (tab) => visibleTabs().includes(tab) || dialogTab() === tab,
-                                    )}
-                                  >
-                                    {(tab) => (
-                                      <button
-                                        type="button"
-                                        role="tab"
-                                        id={`wts-tab-${tab}`}
-                                        class="wts-tab"
-                                        aria-selected={dialogTab() === tab}
-                                        aria-controls="wts-tabpanel"
-                                        tabIndex={dialogTab() === tab ? 0 : -1}
-                                        onClick={() => setDialogTab(tab)}
+                            <Show
+                              when={aliasFolder()}
+                              fallback={
+                                <>
+                                  <div class="wts-tabs">
+                                    <div class="wts-tablist" role="tablist" aria-label={ctx.t("title")}>
+                                      <For
+                                        each={DIALOG_TABS.filter(
+                                          (tab) => visibleTabs().includes(tab) || dialogTab() === tab,
+                                        )}
                                       >
-                                        {ctx.t(`dialog.${tab}`)}
-                                        <Show when={tab === "active" && allActiveSessions().length}>
-                                          {(count) => (
-                                            <span
-                                              class="wts-tab-count"
-                                              aria-label={ctx.plural("dialog.tabCount.active", count())}
-                                            >
-                                              {count()}
-                                            </span>
-                                          )}
-                                        </Show>
-                                      </button>
-                                    )}
-                                  </For>
-                                </div>
-                                <span class="wts-tabs-end">
-                                  <KeyHints />
-                                  <ui.Tooltip placement="bottom" value={ctx.t("dialog.tabVisibility")} keys={["F6"]}>
-                                    <ui.IconButton
-                                      icon="eye"
-                                      size="small"
-                                      variant="ghost-muted"
-                                      label={ctx.t("dialog.tabVisibility")}
-                                      onClick={openTabVisibility}
-                                    />
-                                  </ui.Tooltip>
-                                </span>
-                              </div>
-                              <div
-                                class="wts-tabpanel"
-                                id="wts-tabpanel"
-                                role="tabpanel"
-                                aria-labelledby={`wts-tab-${dialogTab()}`}
-                              >
-                                <Switch>
-                                  <Match when={dialogTab() === "all"}>
-                                    <Tree flat onPick={handle.close} />
-                                  </Match>
-                                  <Match when={dialogTab() === "active"}>
-                                    <ActiveList onPick={handle.close} onTab={setDialogTab} />
-                                  </Match>
-                                  <Match when={dialogTab() === "new"}>
-                                    <NewList onPick={handle.close} />
-                                  </Match>
-                                  <Match when={dialogTab() === "prs"}>
-                                    <PrList />
-                                  </Match>
-                                  <Match when={dialogTab() === "messages"}>
-                                    <MessageSearch onPick={handle.close} />
-                                  </Match>
-                                </Switch>
-                              </div>
-                            </>
+                                        {(tab) => (
+                                          <button
+                                            type="button"
+                                            role="tab"
+                                            id={`wts-tab-${tab}`}
+                                            class="wts-tab"
+                                            aria-selected={dialogTab() === tab}
+                                            aria-controls="wts-tabpanel"
+                                            tabIndex={dialogTab() === tab ? 0 : -1}
+                                            onClick={() => setDialogTab(tab)}
+                                          >
+                                            {ctx.t(`dialog.${tab}`)}
+                                            <Show when={tab === "active" && allActiveSessions().length}>
+                                              {(count) => (
+                                                <span
+                                                  class="wts-tab-count"
+                                                  aria-label={ctx.plural("dialog.tabCount.active", count())}
+                                                >
+                                                  {count()}
+                                                </span>
+                                              )}
+                                            </Show>
+                                          </button>
+                                        )}
+                                      </For>
+                                    </div>
+                                    <span class="wts-tabs-end">
+                                      <KeyHints />
+                                      <ui.Tooltip
+                                        placement="bottom"
+                                        value={ctx.t("dialog.tabVisibility")}
+                                        keys={["F6"]}
+                                      >
+                                        <ui.IconButton
+                                          icon="eye"
+                                          size="small"
+                                          variant="ghost-muted"
+                                          label={ctx.t("dialog.tabVisibility")}
+                                          onClick={openTabVisibility}
+                                        />
+                                      </ui.Tooltip>
+                                    </span>
+                                  </div>
+                                  <div
+                                    class="wts-tabpanel"
+                                    id="wts-tabpanel"
+                                    role="tabpanel"
+                                    aria-labelledby={`wts-tab-${dialogTab()}`}
+                                  >
+                                    <Switch>
+                                      <Match when={dialogTab() === "all"}>
+                                        <Tree flat onPick={handle.close} />
+                                      </Match>
+                                      <Match when={dialogTab() === "active"}>
+                                        <ActiveList onPick={handle.close} onTab={setDialogTab} />
+                                      </Match>
+                                      <Match when={dialogTab() === "new"}>
+                                        <NewList onPick={handle.close} />
+                                      </Match>
+                                      <Match when={dialogTab() === "prs"}>
+                                        <PrList />
+                                      </Match>
+                                      <Match when={dialogTab() === "messages"}>
+                                        <MessageSearch onPick={handle.close} />
+                                      </Match>
+                                    </Switch>
+                                  </div>
+                                </>
+                              }
+                            >
+                              {(folder) => (
+                                <aliases.Step
+                                  folder={basename(folder())}
+                                  onBack={() => {
+                                    setAliasOpenedPopup(false)
+                                    setAliasFolder(undefined)
+                                  }}
+                                  onPick={(choice, remember) => {
+                                    if (remember) {
+                                      const source = aliasSource()
+                                      stores.rememberAlias.update((draft) => {
+                                        draft[source] = aliases.encode(choice)
+                                      })
+                                    }
+                                    void finishWithAlias(folder(), choice)
+                                  }}
+                                  rememberHint={ctx.t(`aliases.rememberHint.${aliasSource()}`)}
+                                  end={<KeyHints />}
+                                />
+                              )}
+                            </Show>
                           }
                         >
-                          {(folder) => (
-                            <aliases.Step
-                              folder={basename(folder())}
-                              onBack={() => {
-                                setAliasOpenedPopup(false)
-                                setAliasFolder(undefined)
-                              }}
-                              onPick={(choice, remember) => {
-                                if (remember) {
-                                  const source = aliasSource()
-                                  stores.rememberAlias.update((draft) => {
-                                    draft[source] = aliases.encode(choice)
-                                  })
-                                }
-                                void finishWithAlias(folder(), choice)
-                              }}
-                              rememberHint={ctx.t(`aliases.rememberHint.${aliasSource()}`)}
-                              end={<KeyHints />}
-                            />
-                          )}
+                          {(step) => <PrStep step={step()} end={<KeyHints />} />}
                         </Show>
                       }
                     >
-                      {(step) => <PrStep step={step()} end={<KeyHints />} />}
+                      {(step) => <ReviewStep step={step()} end={<KeyHints />} />}
                     </Show>
                   }
                 >
-                  {(step) => <ReviewStep step={step()} end={<KeyHints />} />}
+                  {(session) => <MoveStep session={session} end={<KeyHints />} />}
                 </Show>
                 <HintFooter />
               </div>
@@ -10444,60 +10863,30 @@ export default Plugin.define({
     ctx.add(Slot, { at: "window.bottom", render: () => <ContextMenu /> })
 
     const PROMPT_NAMES = {
-      "changes.explainPrompt": "prompts.name.explainFile",
-      "changes.explainLinesPrompt": "prompts.name.explainLines",
+      "changes.explainPrompt": "prompts.name.explain",
       "changes.commitDraftPrompt": "prompts.name.commitDraft",
-      "changes.commit.fixPushPrompt": "prompts.name.fixPush",
-      "changes.commit.fixHookPrompt": "prompts.name.fixCommitHook",
       "text.polishPrompt": "prompts.name.polish",
-      "pr.askOnePrompt": "prompts.name.askOne",
-      "pr.askAllPrompt": "prompts.name.askAll",
-      "pr.fixOnePrompt": "prompts.name.fixOne",
-      "pr.fixAllPrompt": "prompts.name.fixAll",
-      "pr.askConvoPrompt": "prompts.name.askConvo",
-      "pr.fixConvoPrompt": "prompts.name.fixConvo",
+      "pr.askPrompt": "prompts.name.askReview",
+      "pr.fixPrompt": "prompts.name.fixReview",
       "pr.fixCiPrompt": "prompts.name.fixCi",
-      "pr.fixConflictsPrompt": "prompts.name.fixConflicts",
-      "pr.mergeBasePrompt": "prompts.name.mergeBase",
-      "git.fixPullPrompt": "prompts.name.fixPull",
-      "git.fixPullStashedPrompt": "prompts.name.fixPullStashed",
-      "git.fixPullReapplyPrompt": "prompts.name.fixPullReapply",
-      "git.fixMergePrompt": "prompts.name.fixMerge",
-      "git.fixMergeStashedPrompt": "prompts.name.fixMergeStashed",
-      "git.fixReapplyPrompt": "prompts.name.fixReapply",
-      "git.fixRebasePrompt": "prompts.name.fixRebase",
-      "git.fixRebaseStashedPrompt": "prompts.name.fixRebaseStashed",
-      "git.fixRebaseReapplyPrompt": "prompts.name.fixRebaseReapply",
+      "pr.updateBasePrompt": "prompts.name.updateBase",
+      "fix.actionPrompt": "prompts.name.fixAction",
+      "fix.stashedPrompt": "prompts.name.fixStashed",
+      "fix.reapplyPrompt": "prompts.name.fixReapply",
       "git.maintenancePrompt": "prompts.name.maintenance",
-      "git.fixSwitchReapplyPrompt": "prompts.name.fixSwitchReapply",
     } as const satisfies Record<PromptKey, string>
     const PROMPT_WHERE = {
-      "changes.explainPrompt": "prompts.where.explainFile",
-      "changes.explainLinesPrompt": "prompts.where.explainLines",
+      "changes.explainPrompt": "prompts.where.explain",
       "changes.commitDraftPrompt": "prompts.where.commitDraft",
-      "changes.commit.fixPushPrompt": "prompts.where.fixPush",
-      "changes.commit.fixHookPrompt": "prompts.where.fixCommitHook",
       "text.polishPrompt": "prompts.where.polish",
-      "pr.askOnePrompt": "prompts.where.askOne",
-      "pr.askAllPrompt": "prompts.where.askAll",
-      "pr.fixOnePrompt": "prompts.where.fixOne",
-      "pr.fixAllPrompt": "prompts.where.fixAll",
-      "pr.askConvoPrompt": "prompts.where.askConvo",
-      "pr.fixConvoPrompt": "prompts.where.fixConvo",
+      "pr.askPrompt": "prompts.where.askReview",
+      "pr.fixPrompt": "prompts.where.fixReview",
       "pr.fixCiPrompt": "prompts.where.fixCi",
-      "pr.fixConflictsPrompt": "prompts.where.fixConflicts",
-      "pr.mergeBasePrompt": "prompts.where.mergeBase",
-      "git.fixPullPrompt": "prompts.where.fixPull",
-      "git.fixPullStashedPrompt": "prompts.where.fixPullStashed",
-      "git.fixPullReapplyPrompt": "prompts.where.fixPullReapply",
-      "git.fixMergePrompt": "prompts.where.fixMerge",
-      "git.fixMergeStashedPrompt": "prompts.where.fixMergeStashed",
-      "git.fixReapplyPrompt": "prompts.where.fixReapply",
-      "git.fixRebasePrompt": "prompts.where.fixRebase",
-      "git.fixRebaseStashedPrompt": "prompts.where.fixRebaseStashed",
-      "git.fixRebaseReapplyPrompt": "prompts.where.fixRebaseReapply",
+      "pr.updateBasePrompt": "prompts.where.updateBase",
+      "fix.actionPrompt": "prompts.where.fixAction",
+      "fix.stashedPrompt": "prompts.where.fixStashed",
+      "fix.reapplyPrompt": "prompts.where.fixReapply",
       "git.maintenancePrompt": "prompts.where.maintenance",
-      "git.fixSwitchReapplyPrompt": "prompts.where.fixSwitchReapply",
     } as const satisfies Record<PromptKey, string>
 
     // Starts from the user's version or the default; saving the default text (or nothing) goes back to the default.
@@ -10551,7 +10940,9 @@ export default Plugin.define({
                   ? "polish.context"
                   : key === "changes.commitDraftPrompt"
                     ? "prompts.commitContext"
-                    : "prompts.context",
+                    : key.startsWith("fix.")
+                      ? "prompts.fixContext"
+                      : "prompts.context",
               )}
             </p>
           </div>
@@ -11185,6 +11576,12 @@ export default Plugin.define({
             "activity strip style marks counts numbers off show hide waiting running unread pr status sidebar loom",
         },
         {
+          id: "search-clear",
+          title: ctx.t("settings.searchClear"),
+          description: ctx.t("settings.searchClearDescription"),
+          keywords: "sidebar search clear reset filter query delay seconds keep loom",
+        },
+        {
           id: "activity-time",
           title: ctx.t("settings.activityTime"),
           description: ctx.t("settings.activityTimeDescription"),
@@ -11365,6 +11762,24 @@ export default Plugin.define({
                   }
                   stores.activityStrip.set({ shown: true })
                   stores.stripStyle.set({ by: value })
+                }}
+              />
+            </ui.SettingsRow>
+            <ui.SettingsRow
+              id="search-clear"
+              title={ctx.t("settings.searchClear")}
+              description={ctx.t("settings.searchClearDescription")}
+            >
+              <ui.Select
+                label={ctx.t("settings.searchClear")}
+                options={SEARCH_CLEAR_CHOICES.map((value) => ({
+                  value,
+                  label: ctx.t(`settings.searchClear.${value}`),
+                }))}
+                value={stores.sidebarSearchClear.value.after}
+                onChange={(after) => {
+                  stores.sidebarSearchClear.set({ after })
+                  cancelSearchClear()
                 }}
               />
             </ui.SettingsRow>

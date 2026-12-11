@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom — Review PR step header options</title>
+    <style>
+      :root {
+        --page: #0e0e11;
+        --bg: #1b1b18;
+        --raised: #232320;
+        --fg: #ececea;
+        --mut: rgba(236, 236, 234, 0.6);
+        --faint: rgba(236, 236, 234, 0.4);
+        --bd: rgba(255, 255, 255, 0.1);
+        --bds: rgba(255, 255, 255, 0.16);
+        --hover: rgba(255, 255, 255, 0.06);
+        --add: #a6d55b;
+        --focus: #6fd6e0;
+        --warn: #e3a33b;
+        --mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      }
+      body.light {
+        --page: #e9e9ec;
+        --bg: #ffffff;
+        --raised: #f4f4f5;
+        --fg: #1f1f24;
+        --mut: rgba(31, 31, 36, 0.62);
+        --faint: rgba(31, 31, 36, 0.42);
+        --bd: rgba(0, 0, 0, 0.1);
+        --bds: rgba(0, 0, 0, 0.18);
+        --hover: rgba(0, 0, 0, 0.05);
+        --add: #1a7f37;
+        --focus: #1b8ea0;
+        --warn: #9a6700;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 24px 80px;
+        background: var(--page);
+        color: var(--fg);
+        font: 13px var(--sans);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      .lede {
+        max-width: 900px;
+        margin: 0 0 16px;
+        color: var(--mut);
+        line-height: 1.5;
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        padding: 10px 12px;
+        margin-bottom: 20px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--page) 88%, transparent);
+        backdrop-filter: blur(8px);
+      }
+      .controls label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mut);
+        white-space: nowrap;
+      }
+      .controls select {
+        padding: 3px 6px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+      }
+      .controls output {
+        width: 44px;
+        font: 11px var(--mono);
+      }
+      .shift-state {
+        font: 11px var(--mono);
+        color: var(--faint);
+      }
+      .shift-state.on {
+        color: var(--add);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(var(--w, 520px), 1fr));
+        gap: 28px 24px;
+        align-items: start;
+      }
+      .option-head {
+        margin-bottom: 8px;
+      }
+      .option-head b {
+        font-size: 13.5px;
+      }
+      .option-head p {
+        margin: 3px 0 0;
+        color: var(--mut);
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+      .tag {
+        display: inline-block;
+        padding: 0 6px;
+        margin-right: 6px;
+        border-radius: 4px;
+        background: var(--hover);
+        color: var(--mut);
+        font: 10.5px var(--mono);
+      }
+
+      /* ---------- pop-up replica ---------- */
+      .dlg {
+        position: relative;
+        width: var(--w, 520px);
+        max-width: 100%;
+        padding: 0 10px 10px;
+        border: 1px solid var(--bd);
+        border-radius: 14px;
+        background: var(--bg);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      }
+      .close {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+      }
+      .ib {
+        display: inline-grid;
+        flex-shrink: 0;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--mut);
+        cursor: pointer;
+      }
+      .ib:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .ib svg {
+        width: 16px;
+        height: 16px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 46px;
+        padding: 10px 40px 4px 0;
+      }
+      .title {
+        min-width: 0;
+        overflow: hidden;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .end {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 2px;
+        margin-left: auto;
+      }
+      kbd {
+        display: inline-grid;
+        place-items: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 3px;
+        border-radius: 4px;
+        background: var(--hover);
+        color: var(--mut);
+        font: 10.5px var(--sans);
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 10px;
+        margin-top: 4px;
+        border: 1px solid var(--focus);
+        border-radius: 8px;
+        color: var(--faint);
+      }
+      .search svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+      .search span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .rows {
+        margin-top: 6px;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        padding: 7px 8px;
+        border-radius: 8px;
+      }
+      .row:first-child {
+        background: var(--hover);
+      }
+      .row svg {
+        flex-shrink: 0;
+        width: 14px;
+        height: 14px;
+        margin-top: 2px;
+        color: var(--add);
+      }
+      .row .t {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row .s {
+        color: var(--mut);
+        font-size: 11.5px;
+      }
+      .row > div {
+        min-width: 0;
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 8px 0;
+        margin-top: 6px;
+        border-top: 1px solid var(--bd);
+        color: var(--mut);
+        font-size: 11.5px;
+      }
+      .foot .hint {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .muted {
+        color: var(--mut);
+        font-weight: 400;
+      }
+      .mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      /* A: current */
+      .a-mode {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-right: 4px;
+        padding: 2px 4px 2px 8px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .a-mode[aria-pressed="true"] {
+        border-color: color-mix(in srgb, var(--add) 60%, transparent);
+        background: color-mix(in srgb, var(--add) 14%, transparent);
+        color: var(--add);
+      }
+
+      /* B: quiet ghost toggle */
+      .b-mode {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 26px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .b-mode:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .b-mode .box {
+        display: inline-grid;
+        place-items: center;
+        width: 12px;
+        height: 12px;
+        border: 1.5px solid currentColor;
+        border-radius: 3px;
+        opacity: 0.7;
+      }
+      .b-mode[aria-pressed="true"] {
+        color: var(--add);
+      }
+      .b-mode[aria-pressed="true"] .box {
+        border-color: var(--add);
+        background: var(--add);
+        opacity: 1;
+      }
+      .b-mode[aria-pressed="true"] .box::after {
+        content: "";
+        width: 5px;
+        height: 3px;
+        margin-top: -1px;
+        border: solid var(--bg);
+        border-width: 0 0 1.5px 1.5px;
+        transform: rotate(-45deg);
+      }
+
+      /* C: two-line title + switch */
+      .c-head {
+        align-items: flex-start;
+      }
+      .c-titles {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        padding-top: 3px;
+      }
+      .c-titles .sub {
+        overflow: hidden;
+        color: var(--mut);
+        font: 11.5px var(--mono);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 26px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .switch:hover {
+        background: var(--hover);
+      }
+      .switch .track {
+        position: relative;
+        width: 24px;
+        height: 14px;
+        border-radius: 7px;
+        background: var(--bds);
+        transition: background 0.15s;
+      }
+      .switch .track::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--fg);
+        transition: transform 0.15s;
+      }
+      .switch[aria-checked="true"] {
+        color: var(--fg);
+      }
+      .switch[aria-checked="true"] .track {
+        background: var(--add);
+      }
+      .switch[aria-checked="true"] .track::after {
+        transform: translateX(10px);
+        background: var(--bg);
+      }
+
+      /* D: in the search row */
+      .d-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .d-row .search {
+        flex: 1;
+        min-width: 0;
+        margin-top: 0;
+      }
+      .d-chip {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        margin-right: -4px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 5px;
+        background: var(--hover);
+        color: var(--mut);
+        font: inherit;
+        font-size: 11.5px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .d-chip[aria-pressed="true"] {
+        background: color-mix(in srgb, var(--add) 18%, transparent);
+        color: var(--add);
+      }
+
+      /* E: segmented */
+      .seg {
+        display: flex;
+        padding: 2px;
+        margin: 2px 0 4px;
+        border-radius: 8px;
+        background: var(--hover);
+      }
+      .seg button {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 26px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .seg button[aria-selected="true"] {
+        background: var(--raised);
+        color: var(--fg);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--bd);
+      }
+      .seg svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      /* F: footer */
+      .f-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: auto;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      .f-check[aria-pressed="true"] {
+        color: var(--add);
+      }
+
+      /* G: icon toggle */
+      .g-mode[aria-pressed="true"] {
+        background: color-mix(in srgb, var(--add) 16%, transparent);
+        color: var(--add);
+      }
+      .g-banner {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 2px 0;
+        color: var(--add);
+        font-size: 11.5px;
+      }
+      .g-banner svg {
+        width: 12px;
+        height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Review PR step — header options</h1>
+    <p class="lede">
+      The current header packs a back button, a long title, a bordered “No checkout ⇧” pill, the keyboard button and
+      close into one row. The pill is the heaviest thing on it and pushes the folder name, the part you actually need,
+      into an ellipsis. Hold <kbd>⇧</kbd> anywhere on the page to see the momentary mode, or click a toggle to pin it.
+    </p>
+
+    <div class="controls">
+      <label
+        >Width <input id="w" type="range" min="360" max="760" step="10" value="520" /><output id="wv">520</output></label
+      >
+      <label
+        >Folder
+        <select id="folder">
+          <option value="acme-dashboard-frontend">long</option>
+          <option value="web">short</option>
+          <option value="acme-customer-dashboard-frontend-review-2">very long</option>
+        </select>
+      </label>
+      <label>Step <select id="step"><option value="pr">Pick PR</option><option value="where">Pick folder</option></select></label>
+      <label><input id="pinned" type="checkbox" /> No checkout pinned</label>
+      <label><input id="light" type="checkbox" /> Light</label>
+      <span id="shift" class="shift-state">⇧ up</span>
+    </div>
+
+    <div class="grid" id="grid"></div>
+
+    <script>
+      const icon = {
+        back: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>',
+        close:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
+        kbd: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M5 9.5h6" stroke-linecap="round" stroke-width="1.4"/></svg>',
+        search:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>',
+        pr: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6M12 11V6.5a2 2 0 0 0-2-2H7.5m0 0L9 3M7.5 4.5 9 6"/></svg>',
+        branch:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-7 2-7 4.5"/></svg>',
+        eye: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>',
+        nobranch:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-7 2-7 4.5M2 14 14 2"/></svg>',
+      }
+
+      let shiftHeld = false
+      const state = () => ({
+        folder: document.getElementById("folder").value,
+        step: document.getElementById("step").value,
+        on: shiftHeld || document.getElementById("pinned").checked,
+      })
+      const setPinned = (value) => {
+        document.getElementById("pinned").checked = value
+        render()
+      }
+
+      const closeBtn = `<button class="ib close" title="Close">${icon.close}</button>`
+      const back = `<button class="ib" title="Back">${icon.back}</button>`
+      const kb = `<button class="ib" title="Keyboard shortcuts">${icon.kbd}</button>`
+
+      const search = (s, trailing = "") =>
+        `<div class="search">${icon.search}<span>${s.step === "pr" ? "Search pull requests or paste a PR URL" : "Search worktrees"}</span>${trailing}</div>`
+
+      const rows = (s) =>
+        s.step === "pr"
+          ? `<div class="rows">
+              <div class="row">${icon.pr}<div><div class="t">Speed up the settings page load</div><div class="s">#482 · feature/settings-perf · 2h ago</div></div></div>
+              <div class="row">${icon.pr}<div><div class="t">Fix currency rounding in the summary card</div><div class="s">#479 · fix/rounding · yesterday</div></div></div>
+            </div>`
+          : `<div class="rows">
+              <div class="row">${icon.branch}<div><div class="t">${s.folder}</div><div class="s">${s.on ? "Opens on what's already checked out here" : "No uncommitted changes"}</div></div></div>
+              <div class="row" style="opacity:${s.on ? 0.45 : 1}">${icon.branch}<div><div class="t">New worktree</div><div class="s">${s.on ? "Needs a checkout" : "Creates a folder next to your other worktrees"}</div></div></div>
+            </div>`
+
+      // Current copy: the title itself changes with the mode.
+      const legacyTitle = (s) =>
+        s.step === "pr"
+          ? s.on
+            ? `Open PR in ${s.folder} without checking out`
+            : `Review PR in ${s.folder}`
+          : s.on
+            ? "Where should #482 open, without checking out?"
+            : "Where should #482 be checked out?"
+      const shortTitle = (s) => (s.step === "pr" ? "Review PR" : "Review #482")
+      const stableTitle = (s) =>
+        s.step === "pr" ? `Review PR in <span class="muted mono">${s.folder}</span>` : "Where should #482 open?"
+
+      const options = [
+        {
+          id: "A",
+          name: "Current",
+          tag: "baseline",
+          note: "Bordered pill with an inline ⇧ chip. Heaviest element in the row, title rewrites itself when toggled.",
+          html: (s) => `
+            <div class="head">${back}<span class="title">${legacyTitle(s)}</span>
+              <span class="end"><button class="a-mode" data-toggle aria-pressed="${s.on}">No checkout <kbd>⇧</kbd></button>${kb}</span>
+            </div>${search(s)}${rows(s)}`,
+        },
+        {
+          id: "B",
+          name: "Quiet checkbox toggle",
+          tag: "smallest change",
+          note: "Same spot, borderless and the same height as the icon buttons. ⇧ moves to the tooltip. Folder is muted mono so the title reads as “action · where”. Title no longer changes.",
+          html: (s) => `
+            <div class="head">${back}<span class="title">${stableTitle(s)}</span>
+              <span class="end"><button class="b-mode" data-toggle aria-pressed="${s.on}" title="Open without checking out its branch (hold ⇧)"><span class="box"></span>No checkout</button>${kb}</span>
+            </div>${search(s)}${rows(s)}`,
+        },
+        {
+          id: "C",
+          name: "Two-line title + switch",
+          tag: "most room for the name",
+          note: "Action on top, folder underneath, so the folder only truncates at very narrow widths. A switch reads clearly as on/off state rather than as a button.",
+          html: (s) => `
+            <div class="head c-head">${back}<span class="c-titles"><span class="title">${shortTitle(s)}</span><span class="sub">${s.step === "pr" ? s.folder : "Speed up the settings page load"}</span></span>
+              <span class="end"><button class="switch" data-toggle role="switch" aria-checked="${s.on}" title="Hold ⇧">No checkout<span class="track"></span></button>${kb}</span>
+            </div>${search(s)}${rows(s)}`,
+        },
+        {
+          id: "D",
+          name: "Mode chip inside the search field",
+          tag: "header stays clean",
+          note: "Mode is a modifier on what you're about to pick, so it sits next to the input. Header is back · title · keyboard · close only.",
+          html: (s) => `
+            <div class="head">${back}<span class="title">${stableTitle(s)}</span><span class="end">${kb}</span></div>
+            ${search(s, `<button class="d-chip" data-toggle aria-pressed="${s.on}" title="Hold ⇧">${s.on ? "✓ " : ""}No checkout <kbd>⇧</kbd></button>`)}${rows(s)}`,
+        },
+        {
+          id: "E",
+          name: "Segmented control under the title",
+          tag: "most explicit",
+          note: "Names both outcomes instead of a negative. Costs one row of height but it's self-explanatory for new users; ⇧ flips it while held.",
+          html: (s) => `
+            <div class="head">${back}<span class="title">${stableTitle(s)}</span><span class="end">${kb}</span></div>
+            <div class="seg" role="tablist">
+              <button role="tab" data-set="false" aria-selected="${!s.on}">${icon.branch}Check out</button>
+              <button role="tab" data-set="true" aria-selected="${s.on}">${icon.eye}Open as is <kbd>⇧</kbd></button>
+            </div>${search(s)}${rows(s)}`,
+        },
+        {
+          id: "F",
+          name: "Mode in the footer",
+          tag: "lowest emphasis",
+          note: "Header is fully clean. Toggle lives with the other keyboard hints, which fits since ⇧ is mostly a power-user modifier. Less discoverable once the hint footer is hidden.",
+          html: (s) => `
+            <div class="head">${back}<span class="title">${stableTitle(s)}</span><span class="end">${kb}</span></div>
+            ${search(s)}${rows(s)}
+            <div class="foot"><span class="hint"><kbd>↑</kbd><kbd>↓</kbd> move</span><span class="hint"><kbd>↵</kbd> review</span>
+              <button class="f-check" data-toggle aria-pressed="${s.on}">${s.on ? "☑" : "☐"} No checkout <kbd>⇧</kbd></button></div>`,
+        },
+        {
+          id: "G",
+          name: "Icon toggle + status line",
+          tag: "most compact",
+          note: "Crossed-branch icon button alongside the keyboard button; when on, a single line under the search explains the mode. Relies on the tooltip for discovery.",
+          html: (s) => `
+            <div class="head">${back}<span class="title">${stableTitle(s)}</span>
+              <span class="end"><button class="ib g-mode" data-toggle aria-pressed="${s.on}" title="No checkout (hold ⇧)">${icon.nobranch}</button>${kb}</span>
+            </div>${search(s)}
+            ${s.on ? `<div class="g-banner">${icon.eye}Opens on what's already checked out, without switching branches</div>` : ""}${rows(s)}`,
+        },
+      ]
+
+      const grid = document.getElementById("grid")
+      function render() {
+        const s = state()
+        grid.innerHTML = options
+          .map(
+            (o) => `<section>
+              <div class="option-head"><span class="tag">${o.id}</span><b>${o.name}</b> <span class="tag">${o.tag}</span><p>${o.note}</p></div>
+              <div class="dlg">${closeBtn}${o.html(s)}</div>
+            </section>`,
+          )
+          .join("")
+        document.getElementById("shift").textContent = shiftHeld ? "⇧ held" : "⇧ up"
+        document.getElementById("shift").classList.toggle("on", shiftHeld)
+      }
+
+      grid.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-toggle]")
+        if (toggle) return setPinned(!document.getElementById("pinned").checked)
+        const set = event.target.closest("[data-set]")
+        if (set) setPinned(set.dataset.set === "true")
+      })
+      const width = document.getElementById("w")
+      width.addEventListener("input", () => {
+        document.documentElement.style.setProperty("--w", width.value + "px")
+        document.getElementById("wv").textContent = width.value
+      })
+      for (const id of ["folder", "step", "pinned"]) document.getElementById(id).addEventListener("change", render)
+      document.getElementById("light").addEventListener("change", (e) => document.body.classList.toggle("light", e.target.checked))
+      addEventListener("keydown", (e) => {
+        if (e.key === "Shift" && !shiftHeld) ((shiftHeld = true), render())
+      })
+      addEventListener("keyup", (e) => {
+        if (e.key === "Shift") ((shiftHeld = false), render())
+      })
+      addEventListener("blur", () => ((shiftHeld = false), render()))
+      render()
+    </script>
+  </body>
+</html>

@@ -15,7 +15,7 @@ import {
 import { createStore, reconcile, unwrap } from "solid-js/store"
 import type { RpcClient } from "@opencode/client"
 import type { Context, IconName } from "@opencode/plugin/gui"
-import { commitHookFailed, plainGitOutput } from "./git-recovery"
+import { commitHookFailed, plainGitOutput, PUSH_COMMAND, type FailureReport, type FailureState } from "./git-recovery"
 import type { PolishField } from "./polish"
 import {
   blendedPairsOf,
@@ -913,13 +913,33 @@ export type ChangesPanelDeps = {
   }
   /** Called after Commit & Push pushed. */
   pushed?: () => void
-  fixPush: (directory: string, branch: string | undefined, output: string) => void
-  fixCommitHook: (input: { directory: string; branch?: string; message: string; output: string }) => void
+  /** The folder's git status as last read, recorded when an action starts in case it fails. */
+  snapshot: (directory: string) => FailureState | undefined
+  /** Offers a failed action to the agent in a fresh session in the folder. */
+  fixFailure: (report: FailureReport) => void
 }
+
+const PANEL_SOURCE = "Loom's Git changes panel"
+
+// One file per line with its staged and unstaged status, as git's letters.
+const fileList = (files: readonly ChangedFile[]) =>
+  files
+    .map((file) =>
+      [
+        file.oldPath ? `${file.oldPath} → ${file.path}` : file.path,
+        file.staged ? `staged ${file.staged}` : "",
+        file.unstaged ? `unstaged ${file.unstaged === "?" ? "untracked" : file.unstaged}` : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
+    )
+    .join("\n")
 
 export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   const ui = ctx.ui
   const panelKey = `${ctx.id}:changes`
+  // The side region API takes the panel's own id and adds the plugin id itself.
+  const panelId = "changes"
   // Reveal and commits requests stay set after they're handled, and the panel remounts when it's shown again for a
   // session, so what was handled is tracked here rather than per mount; otherwise a remount would replay the last one.
   let lastCommitsSeq = 0
@@ -937,7 +957,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!expanded()) return
       setExpanded(false)
       if (restoreWidth !== undefined) {
-        ctx.layout.side.resize(panelKey, restoreWidth)
+        ctx.layout.side.resize(panelId, restoreWidth)
         restoreWidth = undefined
       }
     }
@@ -947,8 +967,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setExpanded(true)
       const supported = !!document.querySelector('[data-pane-row] > [data-slot="session-chat-panel"]')
       if (supported) return
-      restoreWidth = ctx.layout.side.width(panelKey)
-      ctx.layout.side.resize(panelKey, 4_000)
+      // Before a first drag no width is stored for the panel, so the region's current width is what collapsing
+      // restores; without either, it stays as is rather than widening for good.
+      const region = document.querySelector("#review-panel")?.getBoundingClientRect().width
+      restoreWidth = ctx.layout.side.width(panelId) ?? (region ? Math.round(region) : undefined)
+      if (restoreWidth === undefined) return
+      ctx.layout.side.resize(panelId, 4_000)
     }
     const collapse = () => {
       unexpand()
@@ -1211,6 +1235,16 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       return undefined
     }
 
+    // When an action started and the folder's state just before, for the report if it fails.
+    const failureStart = () => ({
+      directory: props.directory,
+      at: Date.now(),
+      state: deps.snapshot(props.directory),
+    })
+    const fixActions = (report: FailureReport) => [
+      { label: ctx.t("git.fixInSession"), run: () => deps.fixFailure(report) },
+    ]
+
     const draftCommitMessage = async () => {
       const rpc = deps.rpc()
       if (!rpc || drafting() || committing() || polishingCommit()) return
@@ -1251,6 +1285,20 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!rpc || !canCommit()) return
       const directory = props.directory
       const branch = changes.branch
+      const started = failureStart()
+      const staged = changes.files.filter((file) => file.staged)
+      const commitFailed = (output: string): FailureReport => ({
+        ...started,
+        action: `commit the ${stagedCount()} staged files${branch ? ` on ${branch}` : ""} with the commit message below${push ? ", then push" : ""}`,
+        source: `${PANEL_SOURCE}: ${push ? "Commit & Push" : "Commit"}`,
+        command: `git commit -m <the message below>${push ? `, then ${PUSH_COMMAND}` : ""}`,
+        details: [
+          ...(commitHookFailed(output) ? [{ label: "Diagnosis", text: "a Git hook rejected the commit" }] : []),
+          { label: "Commit message", text: message },
+          { label: "Staged files", text: fileList(staged) },
+        ],
+        output,
+      })
       setCommitting(push ? "push" : "commit")
       try {
         const res = (await rpc.gitCommit({ directory, message, push })) as CommitResult
@@ -1269,28 +1317,36 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
             variant: "error",
             title: ctx.t("changes.commit.pushFailed"),
             description: plainGitOutput(res.output),
-            actions: [{ label: ctx.t("git.fixInSession"), run: () => deps.fixPush(directory, branch, res.output) }],
+            actions: fixActions({
+              ...started,
+              action: branch ? `push ${branch}` : "push the checked-out branch",
+              source: `${PANEL_SOURCE}: Commit & Push`,
+              command: PUSH_COMMAND,
+              details: [
+                {
+                  label: "Already done",
+                  text: "the commit succeeded locally, so the Git state above, read before it, is one commit behind; only the push after it failed",
+                },
+                { label: "Commit message", text: message },
+              ],
+              output: res.output,
+            }),
           })
         } else {
           ctx.toast.show({
             variant: "error",
             title: ctx.t("changes.commit.failed"),
             description: plainGitOutput(res.output),
-            actions: commitHookFailed(res.output)
-              ? [
-                  {
-                    label: ctx.t("git.fixInSession"),
-                    run: () => deps.fixCommitHook({ directory, branch, message, output: res.output }),
-                  },
-                ]
-              : undefined,
+            actions: fixActions(commitFailed(res.output)),
           })
         }
       } catch (cause) {
+        const output = cause instanceof Error ? cause.message : String(cause)
         ctx.toast.show({
           variant: "error",
           title: ctx.t("changes.commit.failed"),
-          description: cause instanceof Error ? cause.message : String(cause),
+          description: output,
+          actions: fixActions(commitFailed(output)),
         })
       } finally {
         setCommitting(false)
@@ -2650,15 +2706,23 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // Git writes go one at a time, and the panel stays busy until the refreshed status is in, so nothing acts on rows
     // the last write made stale.
     const mutating = () => busy() || !!committing()
-    const run = async (action: () => Promise<GitResult> | undefined) => {
+    type FailureIntent = Pick<FailureReport, "action" | "source" | "command" | "details">
+    const run = async (action: () => Promise<GitResult> | undefined, intent: FailureIntent) => {
       if (mutating()) return
       setBusy(true)
+      const started = failureStart()
+      const failed = (output: string) =>
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("changes.failed"),
+          description: output,
+          actions: fixActions({ ...started, ...intent, output }),
+        })
       try {
         const result = await action()
-        if (result && !result.ok)
-          ctx.toast.show({ variant: "error", title: ctx.t("changes.failed"), description: result.output })
+        if (result && !result.ok) failed(result.output)
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("changes.failed"), description: String(cause) })
+        failed(String(cause))
       } finally {
         await load()
         setBusy(false)
@@ -2670,10 +2734,21 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!rpc || group.length === 0 || readOnly() || mutating()) return
       const paths = group.map((file) => file.path)
       dropDiffCache(props.directory, paths)
-      void run(() =>
-        stageStateOf(group) === "all"
-          ? (rpc.gitUnstage({ directory: props.directory, paths }) as Promise<GitResult>)
-          : (rpc.gitStage({ directory: props.directory, paths }) as Promise<GitResult>),
+      const unstage = stageStateOf(group) === "all"
+      const verb = unstage ? "unstage" : "stage"
+      void run(
+        () =>
+          unstage
+            ? (rpc.gitUnstage({ directory: props.directory, paths }) as Promise<GitResult>)
+            : (rpc.gitStage({ directory: props.directory, paths }) as Promise<GitResult>),
+        {
+          action: paths.length === 1 ? `${verb} ${paths[0]}` : `${verb} the ${paths.length} files listed below`,
+          source: `${PANEL_SOURCE}: ${unstage ? "Unstage" : "Stage"}`,
+          command: unstage
+            ? "git restore --staged -- <files> (git rm --cached before the first commit)"
+            : "git add -A -- <files>",
+          details: [{ label: "Files, as the panel showed them", text: fileList(group) }],
+        },
       )
     }
 
@@ -2698,7 +2773,23 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       })
       if (!ok || mutating()) return
       dropDiffCache(props.directory, [...tracked, ...untracked])
-      void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }) as Promise<GitResult>)
+      void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }) as Promise<GitResult>, {
+        action:
+          targets.length === 1
+            ? `discard the unstaged changes to ${targets[0].path}${untracked.length ? ", deleting it since it's untracked" : ""}`
+            : `discard the unstaged changes to the ${targets.length} files listed below${untracked.length ? ", deleting the untracked ones" : ""}`,
+        source: `${PANEL_SOURCE}: Discard`,
+        command: [
+          tracked.length ? "git restore --worktree -- <tracked files>" : "",
+          untracked.length ? "git clean -f -q -- <untracked files>" : "",
+        ]
+          .filter(Boolean)
+          .join(", then "),
+        details: [
+          { label: "Confirmed by me", text: "yes, in the discard dialog; staged changes were to stay as they are" },
+          { label: "Files, as the panel showed them", text: fileList(targets) },
+        ],
+      })
     }
 
     // Dragging the file list's left edge resizes it; the diff column always keeps at least MIN_DIFF_WIDTH.
@@ -3143,6 +3234,31 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const rpc = deps.rpc()
       const target = prCommentTarget()
       if (!rpc || !target) return false
+      const started = failureStart()
+      const pr = pullRequest()
+      const failed = (output: string) =>
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("changes.prPostFailed"),
+          description: output,
+          actions: fixActions({
+            ...started,
+            action: `post the review comment below on ${file.path} in pull request ${target.repo}#${target.number}, at the lines given`,
+            source: `${PANEL_SOURCE}: Comment on PR`,
+            pr: {
+              repo: target.repo,
+              number: target.number,
+              title: pr?.title,
+              url: pr?.url,
+              branch: pr?.branch,
+              base: pr?.base,
+              headSha: target.commitId,
+            },
+            command: `gh api repos/${target.repo}/pulls/${target.number}/comments -f body=<comment> -f commit_id=${target.commitId} -f path=${file.path} -F line=${position.line} -f side=${position.side}${position.startLine !== undefined && position.startLine !== position.line ? ` -F start_line=${position.startLine} -f start_side=${position.startSide ?? position.side}` : ""}`,
+            details: [{ label: "Comment text", text }],
+            output,
+          }),
+        })
       try {
         const result = (await rpc.githubCommentLines({
           ...target,
@@ -3151,7 +3267,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           body: text,
         })) as GitResult & { url?: string }
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("changes.prPostFailed"), description: result.output })
+          failed(result.output)
           return false
         }
         ctx.toast.show({
@@ -3163,14 +3279,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         setCommentOpen(false)
         return true
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("changes.prPostFailed"), description: String(cause) })
+        failed(String(cause))
         return false
       }
     }
-    const explain = (file: ChangedFile) => {
-      const sel = selectionFor(file.path)
-      sendSelection(file, deps.prompt(sel ? "changes.explainLinesPrompt" : "changes.explainPrompt"), true)
-    }
+    const explain = (file: ChangedFile) => sendSelection(file, deps.prompt("changes.explainPrompt"), true)
     const explainFile = (file: ChangedFile) => sendSelection(file, deps.prompt("changes.explainPrompt"), true, true)
     const askAboutFile = (file: ChangedFile) => {
       const question = fileAskText().trim()
@@ -3199,15 +3312,42 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       }
       setBusy(true)
       let ok = false
+      const started = failureStart()
+      const failed = (output: string) =>
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("changes.failed"),
+          description: output,
+          actions: fixActions({
+            ...started,
+            action:
+              target === "discard"
+                ? `discard the selected changes in ${file.path}, as the patch below shows them`
+                : `${target} only the selected changes in ${file.path}, as the patch below shows them`,
+            source: `${PANEL_SOURCE}: ${target === "stage" ? "Stage" : target === "unstage" ? "Unstage" : "Discard"} selected lines or hunk`,
+            command:
+              target === "stage"
+                ? "git apply --cached --recount --whitespace=nowarn - (patch on stdin)"
+                : target === "unstage"
+                  ? "git apply --cached -R --recount --whitespace=nowarn - (patch on stdin)"
+                  : "git apply -R --recount --whitespace=nowarn - (patch on stdin)",
+            details: [
+              ...(target === "discard"
+                ? [{ label: "Confirmed by me", text: "yes, in the discard dialog; the rest of the file was to stay" }]
+                : []),
+              { label: "File, as the panel showed it", text: fileList([file]) },
+              { label: "Patch", text: patch },
+            ],
+            output,
+          }),
+        })
       try {
         dropDiffCache(props.directory, [file.path])
         const result = (await rpc.gitApplyPatch({ directory: props.directory, patch, target })) as GitResult
         ok = result.ok
-        if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("changes.failed"), description: result.output })
-        }
+        if (!result.ok) failed(result.output)
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("changes.failed"), description: String(cause) })
+        failed(String(cause))
       } finally {
         // The diff on screen refetches after this, so its selection would name lines the patch already moved.
         if (ok) clearLineSelection(file.path)

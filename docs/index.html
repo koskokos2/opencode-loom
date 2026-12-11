@@ -4305,6 +4305,22 @@
                   </div>
                   <div class="set-row">
                     <div class="lab">
+                      <b id="l-search-clear">Clear sidebar search</b
+                      ><span
+                        >When to clear the sidebar's search after you open a session from it. With a delay, typing in
+                        the search box again keeps it.</span
+                      >
+                    </div>
+                    <select class="asel" data-set="searchClear" aria-labelledby="l-search-clear">
+                      <option value="open">After opening a session</option>
+                      <option value="10s">10 seconds after opening a session</option>
+                      <option value="30s">30 seconds after opening a session</option>
+                      <option value="1m">1 minute after opening a session</option>
+                      <option value="never">Never</option>
+                    </select>
+                  </div>
+                  <div class="set-row">
+                    <div class="lab">
                       <b id="l-size">Folder name size</b
                       ><span>Text size for folder names in the left sidebar and the pop-up's All tab.</span>
                     </div>
@@ -4506,6 +4522,11 @@
           <button type="button" data-pop-example="messages">
             <b>Find a session by what was said in it</b><kbd>History</kbd>
           </button>
+          <p>
+            <kbd data-keys="mod shift F">⌘⇧F</kbd> puts the cursor in the sidebar’s search box in place of OpenCode’s
+            session search. With the sidebar closed, OpenCode’s search opens as usual. <kbd>↑</kbd> and
+            <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one.
+          </p>
           <p>Loom asks for an alias by default once you’ve added one. With no aliases, the session opens directly.</p>
           <p>Use the eye beside the keyboard icon to choose which tabs to show. Sessions remembers your choices.</p>
           <p>
@@ -4767,9 +4788,10 @@
               <h3><span class="rflow-n">8</span>Commit and push</h3>
               <p>
                 <strong>Draft</strong> writes a message in the repo’s style; edit it, then
-                <strong>Commit &amp; Push</strong>. If a commit hook rejects it or the push fails after the commit,
+                <strong>Commit &amp; Push</strong>. If the commit or the push fails,
                 <strong>Fix in new session</strong>
-                sends Git’s output to the agent in the same folder. Edit what it asks the agent to do in
+                sends the agent what you asked for, the folder’s Git state just before, and Git’s output, so it can
+                finish the job or tell you it’s already done. Edit what it asks the agent to do in
                 <strong>Settings › Loom › Agent prompts</strong>.
               </p>
             </li>
@@ -6058,7 +6080,9 @@
                 if (rejection) {
                   const fixPush = () => {
                     if (dialog.open) dialog.close()
-                    toast("New session opened with Git’s push error attached.")
+                    toast(
+                      "New session opened with a report: the push you asked for, the branch state before it and Git’s error.",
+                    )
                   }
                   if (!dialog.open) return recoveryToast("Push rejected", rejection, fixPush)
                   const status = $(".wts-git-run-status", dialog)
@@ -6307,6 +6331,25 @@
                     s.title = title
                     rerender()
                   }),
+              ],
+              [
+                "Move",
+                () => {
+                  const from = pg == null ? m.folders[fi] : m.folders.find((f) => f.name === s.folder)
+                  const choices = m.folders.filter((f) => !f.hidden && f !== from)
+                  desktopPreview.move(row, s.title, from, choices, (name) => {
+                    const to = choices.find((f) => f.name === name)
+                    if (!to) return
+                    if (pg != null) s.folder = to.name
+                    else {
+                      from.sessions.splice(si, 1)
+                      to.sessions.unshift(s)
+                    }
+                    to.collapsed = false
+                    rerender()
+                    toast(`Moved ${esc(s.title)} to ${esc(to.name)}.`)
+                  })
+                },
               ],
               [
                 "Fork",
@@ -6591,6 +6634,20 @@
         // Set by the pop-up demo; pages without it say what the click would do.
         let openDemoMessages = () => toast("Opens Sessions on the History tab with this search")
 
+        // ⌘⇧F (Ctrl+Shift+F) puts the cursor in the search box of the demo sidebar on screen, as in the plugin.
+        document.addEventListener("keydown", (event) => {
+          if (event.key.toLowerCase() !== "f" || !event.shiftKey || event.altKey || event.isComposing) return
+          if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
+          const input = $$(".demo-sidebar > .wts-search input").find((el) => {
+            const box = el.getBoundingClientRect()
+            return el.offsetParent !== null && box.bottom > 0 && box.top < innerHeight
+          })
+          if (!input) return
+          event.preventDefault()
+          input.focus({ preventScroll: true })
+          input.select()
+        })
+
         function mountSidebar(root, model, cfg) {
           const filter = {
             open: false,
@@ -6653,6 +6710,24 @@
             if (event.key === "Enter" && event.altKey && !event.isComposing) {
               event.preventDefault()
               return openMessages()
+            }
+            const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+            if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp") && input.value.trim()) {
+              const list = $$(".fold, .sess", rows).filter((row) => row.offsetParent !== null)
+              if (!list.length) return
+              event.preventDefault()
+              const current = rows.querySelector("[data-wts-highlight]")
+              const index = list.indexOf(current)
+              const by = event.key === "ArrowDown" ? 1 : -1
+              const next = list[index === -1 ? 0 : Math.max(0, Math.min(list.length - 1, index + by))]
+              current?.removeAttribute("data-wts-highlight")
+              next.setAttribute("data-wts-highlight", "")
+              // Scrolls only the demo's list, never the page around it.
+              const box = next.getBoundingClientRect(),
+                view = rows.getBoundingClientRect()
+              if (box.top < view.top) rows.scrollTop -= view.top - box.top
+              else if (box.bottom > view.bottom) rows.scrollTop += box.bottom - view.bottom
+              return
             }
             if (event.key === "Enter" && !event.isComposing) {
               event.preventDefault()
@@ -6732,6 +6807,28 @@
             if (!event.target.closest("[data-sf-all]")) return
             filter.only = null
             paint()
+          })
+          // Opening a session from the search clears it, at once or after a delay, as Clear sidebar search says.
+          const CLEAR_DELAYS = { "10s": 10_000, "30s": 30_000, "1m": 60_000 }
+          let clearTimer = 0
+          input.addEventListener("input", () => clearTimeout(clearTimer))
+          rows.addEventListener("click", (event) => {
+            if (!input.value.trim() || !event.target.closest(".sess") || event.target.closest("[data-act]")) return
+            const after = cfg.searchClear || "open"
+            const delay = CLEAR_DELAYS[after]
+            const clearSearch = () => {
+              if (document.activeElement === input) return (clearTimer = setTimeout(clearSearch, delay))
+              input.value = ""
+              paint()
+            }
+            clearTimeout(clearTimer)
+            if (delay) clearTimer = setTimeout(clearSearch, delay)
+            // After the tree's own click handler has opened the session.
+            else if (after === "open")
+              queueMicrotask(() => {
+                input.value = ""
+                paint()
+              })
           })
           new ResizeObserver(paintStrip).observe(strip)
           bindTree(root, model, paint, { per: () => cfg.per })
@@ -8052,7 +8149,8 @@
               if (opt.commitHookFailure && /^wip:/i.test(subject)) {
                 opt.outcome.textContent = `Local example · ${opt.commitHookFailure}`
                 return recoveryToast("Commit failed", opt.commitHookFailure, () => {
-                  opt.outcome.textContent = "Local example · New session opened with the hook output and draft message."
+                  opt.outcome.textContent =
+                    "Local example · New session opened with a report: the commit you asked for, the staged files, your message and the hook output."
                 })
               }
               commits.unshift({ id: (0xc340001 + commits.length).toString(16), subj: subject, files })
@@ -8069,7 +8167,8 @@
               if (push && opt.pushFailure) {
                 opt.outcome.textContent = `Local example · Committed: ${subject}. ${opt.pushFailure}`
                 return recoveryToast("Committed, but push failed", opt.pushFailure, () => {
-                  opt.outcome.textContent = "Local example · New session opened with Git’s push error attached."
+                  opt.outcome.textContent =
+                    "Local example · New session opened with a report: the push you asked for, the branch state before it and Git’s error."
                 })
               }
               opt.outcome.textContent = `Local example · ${push ? "Committed and pushed" : "Committed"}: ${subject}`
@@ -8428,6 +8527,7 @@
           counts: true,
           time: false,
           stripStyle: "marks",
+          searchClear: "open",
           size: 14,
           order: "name",
           sessionOrder: "recent",

@@ -1544,9 +1544,16 @@ export async function branchPullRequests(
                 sameOwner(node.headRepositoryOwner?.login, source.owner),
               )
       // A fork's branch or a PR ref only comes from checking out someone else's PR, so it's the better answer; a
-      // branch of origin pushed under another name only stands in when nothing has the local name.
+      // branch of origin under another name only stands in when nothing has the local name, and only while open: a new
+      // branch started from origin's branch tracks it too, and that branch's merged PR isn't this one's.
       const fork = !!source && ("pull" in source || !sameOwner(source.owner, repoOwner))
-      const nodes = fork ? (tracked.length > 0 ? tracked : named) : named.length > 0 ? named : tracked
+      const nodes = fork
+        ? tracked.length > 0
+          ? tracked
+          : named
+        : named.length > 0
+          ? named
+          : tracked.filter((node) => node.state === "OPEN")
       if (nodes.length === 0) continue
       nodes.sort((a, b) => {
         const rank = (node: BranchPrNode) => (node.state === "OPEN" ? 0 : 1)

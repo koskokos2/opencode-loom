@@ -30,11 +30,11 @@ window.mountPrReview = function ({
       ${authorPush ? '<button class="gbtn simulate-push" data-author-push title="Simulate the author pushing an expiry fix">Simulate push</button>' : ""}
     </div>
     <div class="wpr" data-view="pr">
-      <div class="wpr-bar"><span class="wpr-bar-id"><span class="wpr-bar-repo">${fixture.repo}</span><b class="wpr-bar-num">#${fixture.number}</b></span><div class="wpr-bar-actions">
+      <header class="wpr-head"><div class="wpr-title-row"><span class="wpr-state-icon"></span><h4 class="wpr-title"><a href="${esc(fixture.url)}" data-github-link>${fixture.title}</a></h4>
+        <div class="wpr-title-tools"><span class="wpr-title-num" title="${fixture.repo} #${fixture.number}"><span class="wpr-title-repo">${fixture.repo.split("/").pop()}</span><span>#${fixture.number}</span></span>
         ${iconButton("data-pr-refresh", "refresh", "Refresh review")}
         ${iconButton("data-expand-review", "expand-h", "Expand panel")}
-      </div></div>
-      <header class="wpr-head"><div class="wpr-title-row"><span class="wpr-state-icon"></span><h4 class="wpr-title"><a href="${esc(fixture.url)}" data-github-link>${fixture.title}</a></h4></div>
+        </div></div>
         <div class="wpr-meta-stack"><div class="wpr-meta-row"><button class="wpr-branch-inline" data-copy-branch title="Copy branch name">${fixture.branch} → ${fixture.base}</button>
           <button class="wpr-meta-stats" data-view-changes aria-label="Open the PR's commits in Changes" data-tip="Open the PR's commits in Changes"><span class="wpr-added"></span> <span class="wpr-deleted"></span></button></div>
           <div class="wpr-meta-row wpr-meta-who-row"><span class="wpr-meta-who"><button type="button" class="wpr-meta-author wpr-rev-link" data-reviewer="${esc(fixture.author)}" data-author-link><span>@${fixture.author}</span></button><span class="wpr-meta-sep">·</span>2m<span class="wpr-meta-sep" data-status-sep>·</span><span class="wpr-inline-status" data-review-status></span>
@@ -43,21 +43,21 @@ window.mountPrReview = function ({
                 ? `<span class="wpr-review-actions">${fixture.author !== fixture.viewer ? '<button class="wpr-approve" data-approve>✓ Approve</button><button class="wpr-request-changes" data-request-changes>Request changes</button>' : ""}${fixture.mergeState ? '<span class="wpr-merge-wrap"><button type="button" data-merge class="wpr-merge">Merge</button></span>' : ""}</span>`
                 : ""
             }
-            </span><span class="wpr-revs-inline"></span></div></div>
+            </span><span class="wpr-revs-inline"></span><div class="wpr-revs-summary" hidden><button type="button" class="wpr-revs-summary-button" data-revs-summary aria-haspopup="menu" aria-expanded="false"></button><div class="wpr-menu wpr-revs-menu" role="menu" aria-label="Reviewers" hidden></div></div></div></div>
       </header>
       <div class="wpr-blockers" data-ci-blocker hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="changes"></span><button class="wpr-blocker-link" data-go-checks></button>${action("Fix CI", "data-pr-ci", "edit")}</div></div>
       <div class="wpr-blockers" data-draft-blocker hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="draft"></span><span class="wpr-blocker-text">Draft pull request</span>${action("Mark ready", "data-mark-ready")}</div></div>
       <div class="wpr-blockers" data-new-commit hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="pending"></span><span class="wpr-blocker-text">1 new commit on the PR to pull</span><button class="gbtn" data-pull-commit>Pull</button></div></div>
       <nav class="wpr-tabs" role="tablist" aria-label="Pull request views">
         ${[
-          ["threads", "Threads"],
-          ["convo", "Conversation"],
-          ["checks", "Checks"],
-          ["description", "Description"],
+          ["threads", "Threads", "threads"],
+          ["convo", "Conversation", "comment"],
+          ["checks", "Checks", "circle-check"],
+          ["description", "Description", "file"],
         ]
           .map(
-            ([key, label]) =>
-              `<button type="button" class="wpr-tab" data-pr-tab="${key}"><span class="wpr-dot" hidden></span>${label} <span class="tc wpr-tab-count"></span></button>`,
+            ([key, label, icon]) =>
+              `<button type="button" class="wpr-tab" data-pr-tab="${key}" data-label="${label}"><span class="wpr-dot" hidden></span><span class="wpr-tab-icon">${ic(icon)}</span><span class="wpr-tab-label">${label}</span> <span class="tc wpr-tab-count"></span></button>`,
           )
           .join("")}</nav>
       <div class="wpr-thread-bar" data-filters>
@@ -79,10 +79,36 @@ window.mountPrReview = function ({
       <span class="review-feedback" role="status"></span>
     </div><div data-view="changes" class="review-changes" hidden></div>`
   if (primary) $('[data-view="pr"]').id = "pr-panel"
-  // Mirrors the plugin: at or below 560px the review and merge buttons get their own line.
+  // Mirrors the plugin: at or below 560px the review and merge buttons get their own line, and at or below 420px the
+  // title keeps to three lines, reviewers become counts and tabs become icons. Above 1500px the PR number and buttons
+  // follow the title instead of the right edge.
   new ResizeObserver(([entry]) => {
-    $(".wpr-meta-who-row").toggleAttribute("data-stacked-actions", entry.contentRect.width <= 560)
+    const width = entry.contentRect.width
+    $(".wpr-meta-who-row").toggleAttribute("data-stacked-actions", width <= 560)
+    $('[data-view="pr"]').toggleAttribute("data-tools-inline", width > 1500)
+    const narrow = width <= 420
+    if (narrow !== $('[data-view="pr"]').hasAttribute("data-narrow")) {
+      $('[data-view="pr"]').toggleAttribute("data-narrow", narrow)
+      for (const button of $$("[data-pr-tab]")) button.title = narrow ? button.dataset.label : ""
+      if (pr) paintReviewers()
+    }
+    joinMeta()
   }).observe($('[data-view="pr"]'))
+  // Mirrors the plugin: the branch and author lines share a line only when the whole author line fits beside the
+  // branch line, with the branch name cut to 200px if it must.
+  function joinMeta() {
+    const stack = $(".wpr-meta-stack")
+    const [branchRow, whoRow] = stack.children
+    stack.removeAttribute("data-joined")
+    if (whoRow.hasAttribute("data-stacked-actions")) return
+    stack.setAttribute("data-measure", "")
+    const branch = branchRow.querySelector(".wpr-branch-inline")
+    const need = whoRow.scrollWidth + 25 + branchRow.scrollWidth - Math.max(0, branch.scrollWidth - 200)
+    stack.removeAttribute("data-measure")
+    const style = getComputedStyle(stack)
+    const room = stack.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    stack.toggleAttribute("data-joined", need <= room)
+  }
   const pushButton = $("[data-author-push]")
   if (pushButton) session.replay.before(pushButton)
   const scene = stage.closest(".stage").dataset.reviewWorkspace
@@ -403,6 +429,63 @@ window.mountPrReview = function ({
     $$("[data-pr-ask], [data-pr-fix]").forEach((b) => (b.disabled = busy))
     if (pr.incoming) $$("[data-pr-fix]").forEach((b) => (b.disabled = true))
   }
+  // The order the narrow summary counts and lists reviewers in: whoever holds the PR up first.
+  const SUMMARY_ORDER = ["changes", "code-owner", "pending", "approved"]
+  const summaryKind = (r) => (codeOwnerPending(r) ? "code-owner" : reviewerState(r))
+  const SUMMARY_LABEL = {
+    changes: "changes requested",
+    "code-owner": "code owner review requested",
+    pending: "review requested",
+    approved: "approved",
+  }
+  function paintReviewers() {
+    const narrow = $('[data-view="pr"]').hasAttribute("data-narrow")
+    const inline = $(".wpr-revs-inline")
+    const summary = $(".wpr-revs-summary")
+    inline.hidden = narrow
+    summary.hidden = !narrow || !pr.reviewers.length
+    inline.innerHTML = narrow
+      ? ""
+      : pr.reviewers
+          .map(
+            (r) =>
+              `<button type="button" class="wpr-rev-inline wpr-rev-link" data-reviewer="${esc(r.login)}" data-tip-raw="${esc(reviewerCard(r))}">${reviewerMark(r)}<span>${r.login}</span></button>`,
+          )
+          .join("")
+    joinMeta()
+    if (!narrow) return toggleReviewers(false)
+    const parts = SUMMARY_ORDER.map((kind) => [kind, pr.reviewers.filter((r) => summaryKind(r) === kind)]).filter(
+      ([, list]) => list.length,
+    )
+    const label = parts.map(([kind, list]) => `${list.length} ${SUMMARY_LABEL[kind]}`).join(", ")
+    const button = $("[data-revs-summary]")
+    button.title = label
+    button.setAttribute("aria-label", `Reviewers: ${label}`)
+    button.innerHTML = parts
+      .map(([, list]) => `<span class="wpr-revs-count">${reviewerMark(list[0])}${list.length}</span>`)
+      .join("")
+    $(".wpr-revs-menu").innerHTML = parts
+      .flatMap(([kind, list]) =>
+        list.map(
+          (r) =>
+            `<button type="button" role="menuitem" class="wpr-revs-menu-row" data-reviewer="${esc(r.login)}">${reviewerMark(r)}<span class="wpr-revs-menu-name">${esc(r.login)}</span><span class="wpr-revs-menu-state">${SUMMARY_LABEL[kind][0].toUpperCase() + SUMMARY_LABEL[kind].slice(1)}</span></button>`,
+        ),
+      )
+      .join("")
+  }
+  function toggleReviewers(open) {
+    const button = $("[data-revs-summary]")
+    const menu = $(".wpr-revs-menu")
+    button.setAttribute("aria-expanded", String(open))
+    menu.hidden = !open
+    if (!open) return
+    const head = $(".wpr-head").getBoundingClientRect()
+    const box = button.getBoundingClientRect()
+    const width = Math.min(280, head.width - 16)
+    const overflow = box.left + width - (head.right - 8)
+    menu.style.width = `${width}px`
+    menu.style.left = `${-Math.max(0, Math.min(overflow, box.left - head.left - 8))}px`
+  }
   function paint() {
     paintThreads()
     const passed = pr.checks.filter((c) => c.passed).length
@@ -479,12 +562,7 @@ window.mountPrReview = function ({
     $("[data-review-status]").dataset.tone =
       pr.review === "Changes requested" ? "danger" : ready || pr.review === "Approved" ? "ok" : "muted"
     $("[data-author-link]").dataset.tipRaw = personCard({ login: pr.author }, "Opened this pull request 1d ago")
-    $(".wpr-revs-inline").innerHTML = pr.reviewers
-      .map(
-        (r) =>
-          `<button type="button" class="wpr-rev-inline wpr-rev-link" data-reviewer="${esc(r.login)}" data-tip-raw="${esc(reviewerCard(r))}">${reviewerMark(r)}<span>${r.login}</span></button>`,
-      )
-      .join("")
+    paintReviewers()
     if ($("[data-approve]"))
       $("[data-approve]").hidden = pr.reviewers.some((r) => r.login === pr.viewer && r.mark === "✓")
     const files = reviewFiles(pr.incoming ? [...pr.commits, pr.incoming] : pr.commits)
@@ -760,6 +838,11 @@ window.mountPrReview = function ({
     feedback("Comment posted in the local demo")
   })
   root.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("[data-revs-summary]").getAttribute("aria-expanded") === "true") {
+      e.stopPropagation()
+      toggleReviewers(false)
+      return $("[data-revs-summary]").focus({ preventScroll: true })
+    }
     if (e.target.matches("[role=tab]") && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
       e.preventDefault()
       const tabs = Array.from(e.target.parentElement.querySelectorAll('[role="tab"]:not([hidden])'))
@@ -812,8 +895,14 @@ window.mountPrReview = function ({
       )
     }
   root.addEventListener("click", async (e) => {
+    const summary = e.target.closest("[data-revs-summary]")
+    if (summary) return toggleReviewers(summary.getAttribute("aria-expanded") !== "true")
+    if (!e.target.closest(".wpr-revs-menu")) toggleReviewers(false)
     const reviewer = e.target.closest("[data-reviewer]")
-    if (reviewer) return feedback(`In Desktop this opens ${reviewer.dataset.reviewer} on GitHub`)
+    if (reviewer) {
+      toggleReviewers(false)
+      return feedback(`In Desktop this opens ${reviewer.dataset.reviewer} on GitHub`)
+    }
     const external = e.target.closest("[data-github-link]")
     if (external) {
       e.preventDefault()

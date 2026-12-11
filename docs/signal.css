@@ -500,18 +500,6 @@ body > .wrap:has(> .nav) {
     display: none;
   }
 }
-@container (max-width: 340px) {
-  .review-dock .wpr-bar {
-    position: relative;
-    z-index: 2;
-  }
-  .review-dock .wpr-more {
-    position: static;
-  }
-  .review-dock .wpr-bar .wpr-menu {
-    right: 6px;
-  }
-}
 .review-empty {
   padding: 12px;
   color: var(--mut);

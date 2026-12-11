@@ -1,0 +1,1890 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom — Folder groups: ten ways to show worktrees that work together</title>
+    <style>
+      :root {
+        --page: #0e0e11;
+        --bg: #1b1b18;
+        --fg: #ececea;
+        --mut: rgba(236, 236, 234, 0.6);
+        --bd: rgba(255, 255, 255, 0.1);
+        --card: rgba(255, 255, 255, 0.025);
+        --mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+        --add: #3fb950;
+        --del: #f85149;
+        --blue: #4f94f4;
+        --amber: #d29922;
+        --merged: #a371f7;
+        --purple: #a78bfa;
+        --cyan: #3bc9db;
+        --orange: #ffa94d;
+        --pink: #f783ac;
+        --green: #69db7c;
+        --yellow: #ffd43b;
+      }
+      body.light {
+        --page: #e9e9ec;
+        --bg: #ffffff;
+        --fg: #1f1f24;
+        --mut: rgba(31, 31, 36, 0.62);
+        --bd: rgba(0, 0, 0, 0.1);
+        --card: rgba(0, 0, 0, 0.02);
+        --add: #1a7f37;
+        --del: #cf222e;
+        --blue: #3b6fd1;
+        --amber: #9a6700;
+        --merged: #8250df;
+        --purple: #7048e8;
+        --cyan: #0c8599;
+        --orange: #d9480f;
+        --pink: #c2255c;
+        --green: #2b8a3e;
+        --yellow: #e67700;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 24px 80px;
+        background: var(--page);
+        color: var(--fg);
+        font: 13px var(--sans);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      h2 {
+        margin: 36px 0 6px;
+        font-size: 15px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 13.5px;
+      }
+      a {
+        color: var(--blue);
+      }
+      .lede {
+        max-width: 920px;
+        margin: 0 0 14px;
+        color: var(--mut);
+        line-height: 1.5;
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--page) 88%, transparent);
+        backdrop-filter: blur(8px);
+      }
+      .controls label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mut);
+        white-space: nowrap;
+      }
+      .controls nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        margin-left: auto;
+      }
+      .controls nav a {
+        color: var(--mut);
+        text-decoration: none;
+      }
+      .controls nav a:hover {
+        color: var(--fg);
+      }
+      select,
+      button.btn {
+        padding: 3px 8px;
+        border: 1px solid var(--bd);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+        cursor: pointer;
+      }
+      button.btn:hover {
+        border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+      }
+
+      /* Research */
+      .research {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+        gap: 10px;
+        max-width: 1320px;
+      }
+      .research section {
+        padding: 10px 12px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--card);
+        line-height: 1.5;
+      }
+      .research h3 {
+        margin-bottom: 4px;
+      }
+      .research p,
+      .research ul {
+        margin: 0;
+        color: var(--mut);
+      }
+      .research ul {
+        padding-left: 18px;
+      }
+      .takeaways {
+        max-width: 1000px;
+        margin: 10px 0 0;
+        padding-left: 20px;
+        line-height: 1.55;
+      }
+      .takeaways b {
+        font-weight: 600;
+      }
+
+      /* Variant cards */
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(640px, 1fr));
+        gap: 14px;
+        max-width: 1320px;
+      }
+      @media (max-width: 720px) {
+        .cards {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .card {
+        padding: 12px;
+        border: 1px solid var(--bd);
+        border-radius: 12px;
+        background: var(--card);
+        scroll-margin-top: 70px;
+      }
+      .card-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .card-head .num {
+        color: var(--mut);
+        font: 12px var(--mono);
+      }
+      .card-head .tag {
+        color: var(--mut);
+      }
+      .card-head .btn {
+        margin-left: auto;
+      }
+      .card-body {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      dl.notes {
+        display: grid;
+        grid-template-columns: 92px minmax(0, 1fr);
+        gap: 6px 10px;
+        margin: 0;
+        line-height: 1.45;
+      }
+      dl.notes dt {
+        color: var(--mut);
+      }
+      dl.notes dd {
+        margin: 0;
+      }
+      .cost {
+        display: inline-block;
+        padding: 0 6px;
+        border-radius: 4px;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+        font: 11.5px var(--mono);
+      }
+
+      /* ---------- Sidebar mock: sizes follow src/tree.css ---------- */
+      .sb {
+        position: relative;
+        width: 300px;
+        padding: 8px 6px 10px;
+        border: 1px solid var(--bd);
+        border-radius: 12px;
+        background: var(--bg);
+        font-size: 13px;
+        user-select: none;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        height: 30px;
+        margin: 0 2px 8px;
+        padding: 0 10px;
+        border: 1px solid var(--bd);
+        border-radius: 8px;
+        color: var(--mut);
+      }
+      .proj {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 8px 3px;
+        font-size: 12px;
+        font-weight: 600;
+        opacity: 0.55;
+      }
+      .f {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .f:hover,
+      .f.hot {
+        background: color-mix(in srgb, currentColor 7%, transparent);
+      }
+      .f[data-g].hot {
+        background: color-mix(in srgb, var(--g) 13%, transparent);
+      }
+      .f + .f,
+      .s + .f {
+        margin-top: 2px;
+      }
+      .ic {
+        position: relative;
+        flex: none;
+        width: 15px;
+        height: 15px;
+        margin-top: 1.8px;
+        opacity: 0.6;
+      }
+      .ic svg {
+        display: block;
+        width: 15px;
+        height: 15px;
+      }
+      .f:hover .ic {
+        opacity: 0.85;
+      }
+      .stack {
+        flex: 1;
+        min-width: 0;
+      }
+      .nm {
+        padding-right: 20px;
+        overflow: hidden;
+        font-size: 14px;
+        font-weight: 580;
+        letter-spacing: -0.005em;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--mut);
+        font-size: 12px;
+        line-height: 17px;
+      }
+      .br {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .br .bn {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .counts {
+        display: flex;
+        gap: 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      .f > .mark {
+        position: absolute;
+        top: 5px;
+        right: 8px;
+        display: flex;
+        align-items: center;
+        height: 18px;
+      }
+      .f.empty {
+        opacity: 0.55;
+      }
+      .pr {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+      }
+      .pr svg {
+        width: 13px;
+        height: 13px;
+      }
+      .pr.open {
+        color: var(--add);
+      }
+      .pr.merged {
+        color: var(--merged);
+      }
+      .pr.none {
+        opacity: 0.8;
+      }
+      .pdot {
+        position: absolute;
+        right: -2px;
+        bottom: -1px;
+        width: 6px;
+        height: 6px;
+        border: 1px solid var(--bg);
+        border-radius: 50%;
+        box-sizing: content-box;
+      }
+      .s {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 26px;
+        padding: 2px 8px 2px 29px;
+        border-radius: 8px;
+      }
+      .s:hover {
+        background: color-mix(in srgb, currentColor 7%, transparent);
+      }
+      .s .t {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        opacity: 0.72;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .s.active {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      .s.active .t,
+      .s.unread .t {
+        opacity: 1;
+      }
+      .s.unread .t {
+        font-weight: 620;
+      }
+      .sm {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+      }
+      .tm {
+        color: var(--mut);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .m-spin {
+        width: 12px;
+        height: 12px;
+        border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+        border-top-color: currentColor;
+        border-radius: 50%;
+        opacity: 0.8;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .m-wait {
+        display: grid;
+        place-items: center;
+        width: 14px;
+        height: 14px;
+        border: 1.4px solid var(--amber);
+        border-radius: 50%;
+        color: var(--amber);
+        font-size: 9.5px;
+        font-weight: 800;
+      }
+      .m-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--blue);
+      }
+      .gn {
+        color: var(--mut);
+        font-size: 11.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .chev {
+        display: inline-flex;
+        opacity: 0.5;
+        transition: transform 0.15s;
+      }
+      .chev svg {
+        width: 12px;
+        height: 12px;
+      }
+      .chev.open {
+        transform: rotate(90deg);
+      }
+      .grp {
+        position: relative;
+      }
+      .grp + .grp,
+      .grp + .proj {
+        margin-top: 8px;
+      }
+      .gico svg {
+        display: block;
+        width: 13px;
+        height: 13px;
+      }
+      [data-gt],
+      [data-seg] {
+        cursor: pointer;
+      }
+      .f.tint .ic {
+        color: var(--g);
+        opacity: 1;
+      }
+      .sb[data-enter] .grp::before,
+      .sb[data-enter] .grp::after {
+        animation: grow 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        transform-origin: top;
+      }
+      @keyframes grow {
+        from {
+          opacity: 0;
+          transform: scaleY(0);
+        }
+      }
+
+      /* 1 · Tab-group header */
+      .v1 .ghead {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px;
+        border-radius: 8px;
+      }
+      .v1 .ghead:hover {
+        background: color-mix(in srgb, currentColor 6%, transparent);
+      }
+      .v1 .gpill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 8px 1px 6px;
+        border-radius: 6px;
+        background: var(--g);
+        color: var(--bg);
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .v1 .ghead .sp {
+        flex: 1;
+      }
+      .v1 .gbody {
+        margin: 2px 0 0 7px;
+        padding-left: 3px;
+        border-left: 2px solid var(--g);
+      }
+
+      /* 2 · Gutter rail */
+      .v2 {
+        margin: 12px 0 4px;
+      }
+      .v2::before {
+        position: absolute;
+        top: 4px;
+        bottom: 12px;
+        left: 15px;
+        width: 2px;
+        border-radius: 2px;
+        background: var(--g);
+        content: "";
+        opacity: 0.75;
+      }
+      .v2 .f .ic {
+        border-radius: 3px;
+        background: var(--bg);
+        box-shadow: 0 0 0 3px var(--bg);
+      }
+      .v2 .rtag {
+        position: absolute;
+        z-index: 2;
+        top: -9px;
+        left: 8px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px;
+        border-radius: 5px;
+        background: var(--bg);
+        color: var(--g);
+        font-size: 11px;
+        font-weight: 650;
+      }
+      .v2 .rname {
+        max-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        transition: max-width 0.2s;
+      }
+      .v2:hover .rname {
+        max-width: 200px;
+      }
+
+      /* 3 · Tree guides */
+      .v3 .ghead3 {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px 3px;
+        border-radius: 8px;
+        color: var(--g);
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .v3 .ghead3 .sp {
+        flex: 1;
+      }
+      .v3 .tree {
+        margin-left: 14px;
+      }
+      .v3 .mem {
+        position: relative;
+        padding-left: 8px;
+      }
+      .v3 .mem::before {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        border-left: 1.5px solid var(--g);
+        content: "";
+        opacity: 0.7;
+      }
+      .v3 .mem::after {
+        position: absolute;
+        top: 14px;
+        left: 0;
+        width: 7px;
+        border-top: 1.5px solid var(--g);
+        content: "";
+        opacity: 0.7;
+      }
+      .v3 .mem:last-child::before {
+        bottom: auto;
+        width: 7px;
+        height: 15px;
+        border-bottom: 1.5px solid var(--g);
+        border-bottom-left-radius: 6px;
+      }
+      .v3 .mem:last-child::after {
+        display: none;
+      }
+
+      /* 4 · Tinted card */
+      .v4 .gcard {
+        position: relative;
+        margin: 14px 0 6px;
+        padding: 12px 0 4px;
+        border: 1px solid color-mix(in srgb, var(--g) 40%, transparent);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--g) 7%, transparent);
+      }
+      .v4 .gcard.col {
+        padding: 12px 8px 7px;
+      }
+      .v4 .legend {
+        position: absolute;
+        top: -10px;
+        left: 9px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 7px;
+        border: 1px solid color-mix(in srgb, var(--g) 40%, transparent);
+        border-radius: 999px;
+        background: var(--bg);
+        color: var(--g);
+        font-size: 11.5px;
+        font-weight: 650;
+      }
+      .v4 .legend .mark {
+        display: flex;
+        margin-left: 2px;
+        color: var(--fg);
+      }
+      .v4 .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .chip {
+        padding: 0 6px;
+        border-radius: 5px;
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        color: var(--mut);
+        font-size: 11.5px;
+        line-height: 18px;
+      }
+
+      /* 5 · Split row */
+      .v5 .split {
+        padding: 5px 6px 6px 8px;
+        border-radius: 9px;
+        background: color-mix(in srgb, var(--g) 9%, transparent);
+      }
+      .v5 .stop {
+        display: flex;
+        gap: 6px;
+      }
+      .v5 .stop .ic {
+        color: var(--g);
+        opacity: 1;
+      }
+      .v5 .segs {
+        display: flex;
+        gap: 2px;
+        margin-top: 5px;
+        padding: 2px;
+        border-radius: 7px;
+        background: color-mix(in srgb, currentColor 7%, transparent);
+      }
+      .v5 .seg {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        min-width: 0;
+        padding: 2px 4px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        font-size: 11.5px;
+        white-space: nowrap;
+      }
+      .v5 .seg.on {
+        background: var(--bg);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--g) 50%, transparent);
+        color: var(--fg);
+      }
+      .v5 .seg .m-spin,
+      .v5 .seg .m-wait {
+        transform: scale(0.85);
+      }
+      .v5 .sbody {
+        margin: 2px 0 0 10px;
+        border-left: 2px solid color-mix(in srgb, var(--g) 50%, transparent);
+      }
+
+      /* 6 · Merged folder */
+      .v6 .stackic {
+        width: 22px;
+        height: 18px;
+        opacity: 1;
+      }
+      .v6 .stackic span {
+        position: absolute;
+        top: calc(var(--i) * 2px);
+        left: calc(var(--i) * 3.5px);
+        padding: 0 1px;
+        border-radius: 2px;
+        background: var(--bg);
+        color: var(--g);
+        opacity: calc(1 - var(--i) * 0.28);
+      }
+      .v6 .stackic span svg {
+        width: 13px;
+        height: 13px;
+      }
+      .v6 .repos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px 4px;
+        margin-top: 3px;
+      }
+      .v6 .rchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 6px 0 4px;
+        border-radius: 5px;
+        background: color-mix(in srgb, currentColor 7%, transparent);
+        color: var(--mut);
+        font-size: 11px;
+        line-height: 17px;
+      }
+      .v6 .rchip .counts {
+        gap: 5px;
+      }
+      .v6 .s {
+        padding-left: 36px;
+      }
+      .v6 .rt {
+        position: absolute;
+        left: 16px;
+        display: grid;
+        place-items: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--g) 20%, transparent);
+        color: var(--g);
+        font-size: 9px;
+        font-weight: 750;
+      }
+
+      /* 7 · Corner badge + bracket */
+      .v7 {
+        margin: 6px 0;
+      }
+      .v7 .brk {
+        position: absolute;
+        top: 7px;
+        right: 0;
+        bottom: 7px;
+        width: 5px;
+        border: 2px solid var(--g);
+        border-left: 0;
+        border-radius: 0 5px 5px 0;
+        opacity: 0.8;
+      }
+      .v7 .f > .mark {
+        right: 13px;
+      }
+      .v7 .counts {
+        margin-right: 5px;
+      }
+      .v7 .s {
+        padding-right: 13px;
+      }
+      .cbadge {
+        position: absolute;
+        right: -5px;
+        bottom: -4px;
+        display: grid;
+        place-items: center;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--g);
+        color: var(--bg);
+        box-shadow: 0 0 0 1.5px var(--bg);
+      }
+      .cbadge svg {
+        width: 8px;
+        height: 8px;
+        stroke-width: 2;
+      }
+
+      /* 8 · Section + ghosts */
+      .v8sect {
+        opacity: 0.75;
+      }
+      .v8sect .gico {
+        opacity: 0.8;
+      }
+      .v8 .ghead8 {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 8px 2px;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .v8 .ghead8 .sp {
+        flex: 1;
+      }
+      .v8 .sw {
+        width: 9px;
+        height: 9px;
+        border-radius: 3px;
+        background: var(--g);
+      }
+      .v8 .f {
+        margin-left: 8px;
+      }
+      .ghost {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: 8px;
+        color: var(--mut);
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      .ghost:hover {
+        background: color-mix(in srgb, currentColor 6%, transparent);
+      }
+      .ghost .gico {
+        color: var(--g);
+      }
+      .ghost .gnm {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        font-style: italic;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ghost .gin {
+        flex: none;
+        padding: 0 5px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--g) 16%, transparent);
+        color: var(--g);
+        font-size: 11px;
+      }
+
+      /* 9 · Metro line */
+      .v9 {
+        margin-bottom: 6px;
+      }
+      .v9::before {
+        position: absolute;
+        top: 20px;
+        bottom: 14px;
+        left: 14.5px;
+        width: 3px;
+        border-radius: 2px;
+        background: var(--g);
+        content: "";
+      }
+      .v9.col::before {
+        display: none;
+      }
+      .v9 .lbadge {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px 2px 6px;
+      }
+      .v9 .lb {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 9px 1px 6px;
+        border-radius: 999px;
+        background: var(--g);
+        color: var(--bg);
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+      .v9 .f .ic {
+        display: grid;
+        place-items: center;
+        opacity: 1;
+      }
+      .station {
+        position: relative;
+        z-index: 1;
+        width: 13px;
+        height: 13px;
+        border: 3px solid var(--g);
+        border-radius: 50%;
+        background: var(--bg);
+      }
+      .station.live {
+        background: var(--g);
+        box-shadow:
+          0 0 0 2px var(--bg),
+          0 0 0 4px color-mix(in srgb, var(--g) 35%, transparent);
+      }
+
+      /* 10 · Focus lens */
+      .lens {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0 2px 6px;
+        padding: 5px 6px 5px 9px;
+        border-radius: 8px;
+        background: linear-gradient(
+          90deg,
+          color-mix(in srgb, var(--g) 26%, transparent),
+          color-mix(in srgb, var(--g) 6%, transparent)
+        );
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g) 40%, transparent);
+      }
+      .lens .gico {
+        color: var(--g);
+      }
+      .lens b {
+        font-weight: 650;
+      }
+      .lens .sp {
+        flex: 1;
+      }
+      .lens button {
+        width: 20px;
+        height: 20px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--mut);
+        cursor: pointer;
+      }
+      .lens button:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      .v10 .f .nm {
+        font-weight: 640;
+      }
+      .dim {
+        opacity: 0.42;
+        transition: opacity 0.2s;
+      }
+      .dim:hover {
+        opacity: 1;
+      }
+      .f.compact {
+        align-items: center;
+        padding: 2px 8px;
+      }
+      .f.compact .meta {
+        display: none;
+      }
+      .f.compact .nm {
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .f.compact .ic {
+        margin-top: 0;
+      }
+      .f.compact > .mark {
+        top: 2px;
+      }
+
+      /* Entry points */
+      .entries {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 14px;
+        max-width: 1320px;
+      }
+      .entry p {
+        margin: 8px 0 0;
+        color: var(--mut);
+        line-height: 1.5;
+      }
+      .menu {
+        position: absolute;
+        z-index: 3;
+        min-width: 172px;
+        padding: 4px;
+        border: 1px solid var(--bd);
+        border-radius: 9px;
+        background: color-mix(in srgb, var(--bg) 92%, var(--fg) 8%);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        font-size: 12.5px;
+      }
+      .menu div {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 8px;
+        border-radius: 5px;
+        white-space: nowrap;
+      }
+      .menu div.on {
+        background: var(--blue);
+        color: #fff;
+      }
+      .menu hr {
+        margin: 4px 6px;
+        border: 0;
+        border-top: 1px solid var(--bd);
+      }
+      .menu .sub {
+        margin-left: auto;
+        opacity: 0.6;
+      }
+      .menu .hint {
+        margin-left: auto;
+        padding-left: 10px;
+        color: var(--mut);
+        font-size: 11px;
+      }
+      .menu .gico {
+        color: var(--g);
+      }
+      .suggest {
+        margin: 0 2px 6px;
+        padding: 8px 9px;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--purple) 10%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--purple) 35%, transparent);
+        font-size: 12.5px;
+        line-height: 1.4;
+      }
+      .suggest .row {
+        display: flex;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .suggest button {
+        padding: 2px 9px;
+        border: 0;
+        border-radius: 5px;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+        color: inherit;
+        font: inherit;
+        font-size: 12px;
+      }
+      .suggest button.pri {
+        background: var(--purple);
+        color: var(--bg);
+        font-weight: 600;
+      }
+      .f.drop {
+        outline: 1.5px dashed var(--purple);
+        outline-offset: -1px;
+        background: color-mix(in srgb, var(--purple) 10%, transparent);
+      }
+      .f.lift {
+        position: absolute;
+        z-index: 4;
+        left: 40px;
+        width: 250px;
+        background: var(--bg);
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.4),
+          0 0 0 1px var(--bd);
+        transform: rotate(-1.5deg);
+      }
+      .drophint {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        padding: 0 6px;
+        border-radius: 4px;
+        background: var(--purple);
+        color: var(--bg);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 18px;
+      }
+      table.decide {
+        max-width: 1100px;
+        border-collapse: collapse;
+        line-height: 1.45;
+      }
+      table.decide th,
+      table.decide td {
+        padding: 6px 10px;
+        border: 1px solid var(--bd);
+        text-align: left;
+        vertical-align: top;
+      }
+      table.decide th {
+        color: var(--mut);
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Folder groups</h1>
+    <p class="lede">
+      You're building one feature across <b>web-app</b>, <b>checkout-api</b> and <b>ledger</b>. Each repo has its own
+      worktree folder in its own section, so the three folders sit far apart in the sidebar. A folder group pulls them
+      next to each other until the feature ships. The ten variants below each show a different way to draw that group.
+      The folders, branches, PR icons and status marks match the real sidebar. Click <b>Ungroup</b> on a card to watch
+      the folders move back to their repo sections. You can also click folders and group headers to expand or collapse
+      them, and hover a member to light up the rest of its group.
+    </p>
+
+    <div class="controls">
+      <label
+        >Theme
+        <select id="theme">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select></label
+      >
+      <label
+        >Group icon
+        <select id="icon">
+          <option value="thread">Thread (woven)</option>
+          <option value="link">Link</option>
+          <option value="layers">Layers</option>
+          <option value="bolt">Bolt</option>
+          <option value="hash">Hash</option>
+        </select>
+      </label>
+      <label
+        >First group colour
+        <select id="color">
+          <option value="purple">Purple</option>
+          <option value="orange">Orange</option>
+          <option value="pink">Pink</option>
+          <option value="green">Green</option>
+          <option value="yellow">Yellow</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="second" checked /> Second group</label>
+      <button class="btn" id="all">Ungroup all</button>
+      <nav>
+        <a href="#research">Research</a>
+        <a href="#variants">Variants</a>
+        <a href="#entry">Creating a group</a>
+        <a href="#decide">Open questions</a>
+      </nav>
+    </div>
+
+    <h2 id="research">What exists already</h2>
+    <div class="research">
+      <section>
+        <h3>Browser tab groups</h3>
+        <ul>
+          <li>
+            Chrome and Firefox give each group a name and one of about 9 colours. With vertical tabs, a colour line runs
+            down the group's tabs.
+          </li>
+          <li>
+            To create a group, right-click a tab and choose <i>Add tab to group</i>, or drag one tab onto another.
+            <i>Ungroup</i> keeps the tabs open.
+          </li>
+          <li>
+            Firefox keeps the active tab visible when its group is collapsed, and hovering a collapsed group previews
+            what's inside.
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h3>Arc and Zen</h3>
+        <ul>
+          <li><b>Split View</b> merges two tabs into one sidebar row with two halves. Variant 5 borrows it.</li>
+          <li><b>Spaces</b> switch the whole sidebar to one context. Variant 10 borrows a lighter version.</li>
+          <li><b>Folders</b> can nest, and each can have its own icon and colour.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Editors</h3>
+        <ul>
+          <li>VS Code draws tree indent guides, colours them per level and can highlight the active one.</li>
+          <li>
+            Multi-root workspaces show several repos in one Explorer. Each root stays a separate tree, with no link
+            between roots.
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h3>Multi-repo worktree tools</h3>
+        <ul>
+          <li>
+            <a href="https://super.engineering/docs/shared-context/">super.engineering</a>: a <i>branch group</i> is one
+            cross-repo feature. Its children are normal worktrees, and the group root holds a shared
+            <code>FEATURE.md</code>. Diffs are grouped by repo.
+          </li>
+          <li>
+            <a href="https://multirepo.dev/">multirepo</a>,
+            <a href="https://github.com/kivoradigital/wspace">wspace</a>,
+            <a href="https://github.com/guoyongchang/worktree-manager">worktree-manager</a>, termic: each creates one
+            worktree per repo on a shared branch.
+          </li>
+          <li>
+            <a href="https://help.gitkraken.com/gitkraken-desktop/workspaces/">GitKraken Workspaces</a>: named groups of
+            repos with fetch, pull and open actions for every repo at once.
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h3>Demand</h3>
+        <ul>
+          <li>
+            OpenCode: <i>grouped worktrees by workspaces</i> (#10060),
+            <i>multi-root / multi-repository workspaces</i> (#38984), <i>group sidebar sessions by project</i> (#55446).
+          </li>
+          <li>
+            Claude Code: <i>multi-folder workspace for cross-repo dev</i> (#56853),
+            <i>group sessions by worktree</i> (#83040).
+          </li>
+          <li>Cursor forum: <i>Group by directory</i> in the agents window.</li>
+        </ul>
+      </section>
+    </div>
+    <ol class="takeaways">
+      <li>
+        <b>Other tools create the group first.</b> One command makes a worktree in every repo. In Loom, the folders
+        already exist, and the group only needs to bring them together for a while. Browser tab groups are the closest
+        match, so Loom can use their terms: name, colour, collapse, <i>Add to group</i>, drag onto a folder,
+        <i>Ungroup</i>.
+      </li>
+      <li>
+        <b>Branch names already show which folders belong together.</b> Three folders on
+        <code>feat/partial-refunds</code> are almost certainly one feature. Suggesting the group costs little and saves
+        a manual step.
+      </li>
+      <li>
+        <b>Each repo keeps its own git details.</b> Every tool above keeps branches, counts, diffs and PRs per repo, so
+        group members should still look like normal folders.
+      </li>
+      <li>
+        <b>A collapsed group still shows the most urgent mark.</b> This is the existing collapsed-folder rule, applied
+        one level up.
+      </li>
+      <li>
+        <b>Groups end on their own.</b> When every member's PR is merged or every worktree is removed, Loom drops the
+        group, and its folders go back to their repo sections.
+      </li>
+    </ol>
+
+    <h2 id="variants">Ten variants</h2>
+    <div class="cards" id="cards"></div>
+
+    <h2 id="entry">Creating a group</h2>
+    <p class="lede">Most variants can share these entry points. Firefox and Chrome use the same three.</p>
+    <div class="entries" id="entries"></div>
+
+    <h2 id="decide">Open questions</h2>
+    <table class="decide">
+      <tr>
+        <th>Question</th>
+        <th>Options</th>
+        <th>Leaning</th>
+      </tr>
+      <tr>
+        <td>Where does a group appear?</td>
+        <td>Top of the list · where its first member was · in a pinned section</td>
+        <td>Top. It's the active feature, and the pinned-sessions area already sets that expectation.</td>
+      </tr>
+      <tr>
+        <td>Default name</td>
+        <td>Shared branch name · ticket ID found in the branch · first folder's name</td>
+        <td>Shared branch without its <code>feat/</code> prefix, falling back to the first folder. Editable inline.</td>
+      </tr>
+      <tr>
+        <td>Colour</td>
+        <td>Auto-assigned from a palette of about 8 · chosen by the user</td>
+        <td>
+          Auto-assigned, changeable from the group menu. Avoid amber, red and blue, which already mean waiting, failing
+          and unread.
+        </td>
+      </tr>
+      <tr>
+        <td>Group actions</td>
+        <td>
+          Pull all · Fetch all · Open every folder's Changes · New session with sibling folders attached as context ·
+          Ungroup
+        </td>
+        <td>Pull all, Ungroup and Rename first. The session idea needs host support for more than one directory.</td>
+      </tr>
+      <tr>
+        <td>Other views</td>
+        <td>Sessions pop-up, activity strip, <b>Most recent first</b> layout</td>
+        <td>Show the group colour as a small mark on member folders in those views, with no reordering.</td>
+      </tr>
+      <tr>
+        <td>Lifetime</td>
+        <td>Until manual ungroup · until all PRs merged · until worktrees removed</td>
+        <td>Remove a member when its worktree is removed. Offer to ungroup once every PR is merged.</td>
+      </tr>
+    </table>
+
+    <script>
+      const svg = (body, sw = 1.3) =>
+        `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+      const I = {
+        folder: svg('<path d="M1.5 13.5V2.5H5.5L7.5 4.5H14.5V13.5H1.5Z"/>', 1),
+        folderOpen: svg(
+          '<path d="M1.5 13.5V2.5H5.5L8.5 5.5H13.5V7.5"/><path d="M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/>',
+          1,
+        ),
+        pr: svg(
+          '<circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="12.5" r="1.75"/><path d="M4.5 5.25V10.75M11.5 10.75V5.5C11.5 4.4 10.6 3.5 9.5 3.5H8M9.5 2L8 3.5L9.5 5"/>',
+        ),
+        merged: svg(
+          '<circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="10.5" r="1.75"/><path d="M4.5 5.25V10.75M4.5 5.25C4.5 8 7 10.5 9.75 10.5"/>',
+        ),
+        branch: svg(
+          '<circle cx="5" cy="3.5" r="1.6"/><circle cx="5" cy="12.5" r="1.6"/><circle cx="11" cy="5.5" r="1.6"/><path d="M5 5.1v5.8M11 7.1c0 2.6-2.2 3.3-6 3.8"/>',
+        ),
+        chev: svg('<path d="M6 4l4 4-4 4"/>', 1.6),
+        groups: {
+          thread: '<path d="M1.5 5c3.2 0 3.3 6 6.5 6s3.3-6 6.5-6"/><path d="M1.5 11c3.2 0 3.3-6 6.5-6s3.3 6 6.5 6"/>',
+          link: '<path d="M6.6 9.4l2.8-2.8"/><path d="M7.2 4.6l1-1a2.8 2.8 0 014 4l-1 1"/><path d="M8.8 11.4l-1 1a2.8 2.8 0 01-4-4l1-1"/>',
+          layers: '<path d="M8 2l6 3-6 3-6-3 6-3z"/><path d="M2 8l6 3 6-3"/><path d="M2 11l6 3 6-3"/>',
+          bolt: '<path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8l1-5.5z"/>',
+          hash: '<path d="M3 6h10M3 10h10M6.5 2.5l-1 11M10.5 2.5l-1 11"/>',
+        },
+      }
+      const ctl = { icon: "thread", color: "purple", second: true }
+      const G = () => `<span class="gico">${svg(I.groups[ctl.icon], 1.5)}</span>`
+
+      const P = [
+        {
+          name: "web-app",
+          folders: [
+            { id: "w-main", name: "web-app", branch: "main", down: 1 },
+            {
+              id: "w-fx",
+              name: "web-app-fx-display",
+              branch: "fix/fx-display",
+              pr: "draft",
+              chg: 1,
+              sessions: [{ id: "s8", t: "Totals display" }],
+            },
+            {
+              id: "w-ref",
+              name: "web-app-refund-ui",
+              branch: "feat/partial-refunds",
+              pr: "open",
+              pdot: "blue",
+              up: 2,
+              chg: 3,
+              sessions: [
+                { id: "s1", t: "Refund dialog states", st: "run", time: "0m 42s" },
+                { id: "s2", t: "Refund history table" },
+              ],
+            },
+            {
+              id: "w-tok",
+              name: "web-app-surface-tokens",
+              branch: "feat/surface-tokens",
+              pr: "merged",
+              down: 1,
+              sessions: [{ id: "s9", t: "Semantic surface tokens" }],
+            },
+          ],
+        },
+        {
+          name: "checkout-api",
+          folders: [
+            { id: "c-main", name: "checkout-api", branch: "main" },
+            {
+              id: "c-fx",
+              name: "checkout-api-fx-rounding",
+              branch: "fix/fx-rounding",
+              pr: "open",
+              up: 1,
+              chg: 2,
+              sessions: [{ id: "s7", t: "FX rounding", st: "run", time: "3m 10s" }],
+            },
+            {
+              id: "c-ref",
+              name: "checkout-api-partial-refunds",
+              branch: "feat/partial-refunds",
+              pr: "open",
+              pdot: "red",
+              up: 2,
+              chg: 5,
+              sessions: [
+                { id: "s3", t: "Partial refunds", st: "run", time: "1m 59s", active: true },
+                { id: "s4", t: "Webhook retries", st: "wait" },
+                { id: "s5", t: "Idempotency keys for refunds" },
+              ],
+            },
+          ],
+        },
+        {
+          name: "ledger",
+          folders: [
+            { id: "l-main", name: "ledger", branch: "main" },
+            {
+              id: "l-ref",
+              name: "ledger-refund-reversals",
+              branch: "feat/partial-refunds",
+              chg: 2,
+              sessions: [{ id: "s6", t: "Reversal entries", st: "unread" }],
+            },
+          ],
+        },
+      ]
+      const byId = {}
+      for (const p of P)
+        for (const f of p.folders) {
+          f.repo = p.name
+          byId[f.id] = f
+          for (const s of f.sessions || []) s.f = f
+        }
+
+      const groups = () => {
+        const gs = [{ id: "g1", name: "Partial refunds", color: ctl.color, members: ["w-ref", "c-ref", "l-ref"] }]
+        if (ctl.second) gs.push({ id: "g2", name: "FX rounding", color: "cyan", members: ["c-fx", "w-fx"] })
+        for (const g of gs) {
+          g.fs = g.members.map((id) => byId[id])
+          const b = new Set(g.fs.map((f) => f.branch))
+          g.meta = b.size === 1 ? [...b][0] : `${g.fs.length} repos`
+          g.style = `--g:var(--${g.color})`
+        }
+        return gs
+      }
+      const groupOf = (gs, id) => gs.find((g) => g.members.includes(id))
+      const skipOf = (gs) => new Set(gs.flatMap((g) => g.members))
+      const allSessions = (fs) => fs.flatMap((f) => f.sessions || [])
+
+      const RANK = { wait: 3, run: 2, unread: 1 }
+      const markHTML = (s, time) =>
+        s.st === "wait"
+          ? '<span class="m-wait">!</span>'
+          : s.st === "run"
+            ? `${time ? `<span class="tm">${s.time}</span>` : ""}<span class="m-spin"></span>`
+            : s.st === "unread"
+              ? '<span class="m-dot"></span>'
+              : ""
+      const topMark = (ss) => {
+        let best = null
+        for (const s of ss) if (s.st && (!best || RANK[s.st] > RANK[best.st])) best = s
+        return best ? markHTML(best, false) : ""
+      }
+      const prHTML = (f) => {
+        if (!f.pr) return `<span class="pr none">${I.branch}</span>`
+        const dot = f.pdot
+          ? `<span class="pdot" style="background:var(--${f.pdot === "red" ? "del" : "blue"})"></span>`
+          : ""
+        return `<span class="pr ${f.pr}">${f.pr === "merged" ? I.merged : I.pr}${dot}</span>`
+      }
+      const countsHTML = (f) =>
+        [f.down && `↓${f.down}`, f.up && `↑${f.up}`, f.chg && `✱${f.chg}`]
+          .filter(Boolean)
+          .map((c) => `<span>${c}</span>`)
+          .join("")
+
+      function sessionHTML(s, o = {}) {
+        const cls = [s.active && "active", s.st === "unread" && "unread"].filter(Boolean).join(" ")
+        return `<div class="s ${cls}" data-k="${s.id}">${o.pre ? o.pre(s) : ""}<span class="t">${s.t}</span><span class="sm">${markHTML(s, true)}</span></div>`
+      }
+
+      function folderHTML(f, st, o = {}) {
+        const ss = f.sessions || []
+        const exp = st.expanded.has(f.id) && ss.length > 0
+        const icon = o.icon ?? (exp ? I.folderOpen : I.folder)
+        const cls = [!ss.length && "empty", o.cls].filter(Boolean).join(" ")
+        const g = o.g ? `data-g="${o.g}"` : ""
+        const row = `<div class="f ${cls}" data-k="${f.id}" data-f="${f.id}" ${g}><span class="ic">${icon}${o.badge || ""}</span><div class="stack"><div class="nm">${f.name}</div><div class="meta"><span class="br">${prHTML(f)}<span class="bn">${f.branch}</span></span><span class="counts">${countsHTML(f)}</span></div></div><span class="mark">${exp ? "" : topMark(ss)}</span></div>`
+        return row + (exp ? ss.map((s) => sessionHTML(s, o.sess)).join("") : "")
+      }
+
+      function sections(st, skip = new Set(), o = {}) {
+        return P.map((p) => {
+          const fs = p.folders.filter((f) => !skip.has(f.id) || o.ghost)
+          if (!fs.length) return ""
+          const rows = fs
+            .map((f) => (skip.has(f.id) ? o.ghost(f) : folderHTML(f, st, o.folder ? o.folder(f) : {})))
+            .join("")
+          return `<div class="proj" data-k="p-${p.name}">${p.name}</div>${rows}`
+        }).join("")
+      }
+
+      const V = [
+        {
+          title: "Tab-group header",
+          tag: "a named, coloured label, like browser tab groups",
+          notes: {
+            "Borrowed from": "Chrome and Firefox tab groups, with Firefox's coloured edge line for vertical tabs.",
+            "Good at":
+              "Instantly familiar. The group has a name, a colour and a collapse toggle, and its header is the obvious place to right-click for group actions.",
+            "Watch out": "Adds a row and a 10 px indent, which a narrow sidebar feels on long folder names.",
+            Cost: "Low",
+          },
+          render: (st, gs) =>
+            gs
+              .map((g) => {
+                const col = st.gcollapsed.has(g.id)
+                return `<div class="grp v1" style="${g.style}"><div class="ghead" data-k="gh-${g.id}" data-gt="${g.id}"><span class="gpill">${G()}<span>${g.name}</span></span><span class="gn">${g.fs.length}</span><span class="sp"></span><span class="mark">${col ? topMark(allSessions(g.fs)) : ""}</span><span class="chev ${col ? "" : "open"}">${I.chev}</span></div>${col ? "" : `<div class="gbody">${g.fs.map((f) => folderHTML(f, st, { g: g.id })).join("")}</div>`}</div>`
+              })
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Gutter rail",
+          tag: "no header row; a coloured line through the folder icons",
+          notes: {
+            "Borrowed from": "Firefox's vertical tab-group edge, and lane lines in git graphs.",
+            "Good at":
+              "Takes almost no space. Members still look like plain folders, and their icons take the group colour. The name appears when you hover the small tag at the top of the line.",
+            "Watch out":
+              "The name is hidden until you hover, and there's no header to collapse the group or open its menu, so those move to the members' right-click menu.",
+            Cost: "Low",
+          },
+          render: (st, gs) =>
+            gs
+              .map(
+                (g) =>
+                  `<div class="grp v2" style="${g.style}"><span class="rtag" data-k="gt-${g.id}">${G()}<span class="rname">${g.name}</span></span>${g.fs.map((f) => folderHTML(f, st, { g: g.id, cls: "tint" })).join("")}</div>`,
+              )
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Tree guides",
+          tag: "group heading with coloured ├ └ connectors",
+          notes: {
+            "Borrowed from": "VS Code and JetBrains tree indent guides.",
+            "Good at":
+              "Reads as structure, and the heading sits at the same level as the repo headings. The elbow lines still show membership after you scroll past the heading.",
+            "Watch out":
+              "The deepest indentation of all the variants. Session rows keep their usual inset, so they end up close to the guide lines.",
+            Cost: "Low",
+          },
+          render: (st, gs) =>
+            gs
+              .map((g) => {
+                const col = st.gcollapsed.has(g.id)
+                return `<div class="grp v3" style="${g.style}"><div class="ghead3" data-k="gh-${g.id}" data-gt="${g.id}">${G()}<span>${g.name}</span><span class="gn">${g.fs.length}</span><span class="sp"></span><span class="mark" style="color:var(--fg)">${col ? topMark(allSessions(g.fs)) : ""}</span><span class="chev ${col ? "" : "open"}" style="color:var(--fg)">${I.chev}</span></div>${col ? "" : `<div class="tree">${g.fs.map((f) => `<div class="mem">${folderHTML(f, st, { g: g.id })}</div>`).join("")}</div>`}</div>`
+              })
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Tinted card",
+          tag: "a soft container with a label on its border",
+          notes: {
+            "Borrowed from": "HTML fieldsets with a legend, and Notion callouts.",
+            "Good at":
+              "The clearest boundary of all the variants. The label on the border carries the icon, name and count without taking a row. When collapsed, the card shrinks to a line of repo chips.",
+            "Watch out":
+              "Heavy with three or more groups. The tint competes with the hover and selected-session fills, so it has to stay faint.",
+            Cost: "Low",
+          },
+          render: (st, gs) =>
+            gs
+              .map((g) => {
+                const col = st.gcollapsed.has(g.id)
+                const body = col
+                  ? `<div class="chips">${g.fs.map((f) => `<span class="chip">${f.repo}</span>`).join("")}</div>`
+                  : g.fs.map((f) => folderHTML(f, st, { g: g.id })).join("")
+                return `<div class="grp v4" style="${g.style}"><div class="gcard ${col ? "col" : ""}"><span class="legend" data-k="gh-${g.id}" data-gt="${g.id}">${G()}${g.name}<span class="gn">${g.fs.length}</span><span class="mark">${col ? topMark(allSessions(g.fs)) : ""}</span></span>${body}</div></div>`
+              })
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Split row",
+          tag: "one row for the feature, one segment per repo",
+          notes: {
+            "Borrowed from": "Arc's Split View, where two tabs share one sidebar row.",
+            "Good at":
+              "The whole feature takes one row, and clicking a segment switches repos in place. Segments show their own status marks, so a waiting session in another repo stays visible.",
+            "Watch out":
+              "Only one member's sessions show at a time, and branch and counts appear only for the open member. Breaks down beyond about 4 repos.",
+            Cost: "Medium",
+          },
+          render: (st, gs) =>
+            gs
+              .map((g) => {
+                const open = st.splitOpen[g.id]
+                const segs = g.fs
+                  .map(
+                    (f) =>
+                      `<button class="seg ${open === f.id ? "on" : ""}" data-seg="${g.id}:${f.id}">${f.repo}${open === f.id ? "" : topMark(f.sessions || [])}</button>`,
+                  )
+                  .join("")
+                const body = open
+                  ? `<div class="sbody">${folderHTML(byId[open], { ...st, expanded: new Set([open]) }, { g: g.id })}</div>`
+                  : ""
+                return `<div class="grp v5" style="${g.style}"><div class="split" data-k="gh-${g.id}"><div class="stop"><span class="ic">${svg(I.groups[ctl.icon], 1.5)}</span><div class="stack"><div class="nm">${g.name}</div><div class="meta"><span class="br"><span class="bn">${g.meta}</span></span></div></div></div><div class="segs">${segs}</div></div>${body}</div>`
+              })
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Merged folder",
+          tag: "the group becomes one folder; sessions from every repo in one list",
+          notes: {
+            "Borrowed from": "Stacked avatars in Slack and Linear, and GitKraken Workspaces.",
+            "Good at":
+              "Organises by feature instead of repo. All the feature's sessions sit in one list, each tagged with its repo's initial, and every repo's PR and counts fit on one chip line.",
+            "Watch out":
+              "The biggest change to how Loom works. Pull, push and Changes have to ask which repo. Hides that each member is its own folder.",
+            Cost: "High",
+          },
+          render: (st, gs) =>
+            gs
+              .map((g) => {
+                const col = st.gcollapsed.has(g.id)
+                const ss = allSessions(g.fs)
+                const icons = g.fs.map((f, i) => `<span style="--i:${i}">${I.folder}</span>`).join("")
+                const chips = g.fs
+                  .map(
+                    (f) =>
+                      `<span class="rchip">${prHTML(f)}${f.repo}<span class="counts">${countsHTML(f)}</span></span>`,
+                  )
+                  .join("")
+                const row = `<div class="f" data-k="gh-${g.id}" data-gt="${g.id}"><span class="ic stackic">${icons}</span><div class="stack"><div class="nm">${g.name}</div><div class="meta"><span class="br"><span class="bn">${g.meta}</span></span></div><div class="repos">${chips}</div></div><span class="mark">${col ? topMark(ss) : ""}</span></div>`
+                const sess = col
+                  ? ""
+                  : ss
+                      .map((s) =>
+                        sessionHTML(s, {
+                          pre: (s) => `<span class="rt" title="${s.f.repo}">${s.f.repo[0].toUpperCase()}</span>`,
+                        }),
+                      )
+                      .join("")
+                return `<div class="grp v6" style="${g.style}">${row}${sess}</div>`
+              })
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Corner badge + bracket",
+          tag: "the quietest version: a badge on each icon and a bracket on the right",
+          notes: {
+            "Borrowed from": "Finder tags, and bracket-pair guides in code editors.",
+            "Good at":
+              "Barely changes the current layout. The small icon badge also works in other views, such as the Sessions pop-up and the activity strip, where folders don't move.",
+            "Watch out":
+              "Easy to miss. The bracket sits right next to the status marks and counts, so they need a few pixels of extra room.",
+            Cost: "Low",
+          },
+          render: (st, gs) =>
+            gs
+              .map(
+                (g) =>
+                  `<div class="grp v7" style="${g.style}"><span class="brk" data-k="br-${g.id}" title="${g.name}"></span>${g.fs.map((f) => folderHTML(f, st, { g: g.id, cls: "tint", badge: `<span class="cbadge">${svg(I.groups[ctl.icon], 2)}</span>` })).join("")}</div>`,
+              )
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Pinned section + ghosts",
+          tag: "a Linked work section on top; repo sections keep a pointer",
+          notes: {
+            "Borrowed from": "Slack custom sections, and Mail's smart mailboxes.",
+            "Good at":
+              "Every repo section keeps a placeholder for its folder, so nobody wonders where a folder went. Clicking the placeholder scrolls to the group.",
+            "Watch out":
+              "Uses the most vertical space because each member appears twice. The placeholders could be a setting.",
+            Cost: "Medium",
+          },
+          render: (st, gs) => {
+            const head = `<div class="proj v8sect" data-k="sect">${G()}Linked work</div>`
+            const body = gs
+              .map((g) => {
+                const col = st.gcollapsed.has(g.id)
+                return `<div class="grp v8" style="${g.style}"><div class="ghead8" data-k="gh-${g.id}" data-gt="${g.id}"><span class="sw"></span>${g.name}<span class="gn">${g.fs.length}</span><span class="sp"></span><span class="mark">${col ? topMark(allSessions(g.fs)) : ""}</span><span class="chev ${col ? "" : "open"}">${I.chev}</span></div>${col ? "" : g.fs.map((f) => folderHTML(f, st, { g: g.id, cls: "tint" })).join("")}</div>`
+              })
+              .join("")
+            const ghost = (f) => {
+              const g = groupOf(gs, f.id)
+              return `<div class="ghost" data-k="ghost-${f.id}" style="${g.style}">${G()}<span class="gnm">${f.name}</span><span class="gin">${g.name}</span></div>`
+            }
+            return head + body + sections(st, skipOf(gs), { ghost })
+          },
+        },
+        {
+          title: "Metro line",
+          tag: "a line badge, with a station for each folder",
+          notes: {
+            "Borrowed from": "Transit maps and git graph lanes.",
+            "Good at":
+              "Easy to scan and lively. A filled station means something is running or waiting in that repo. Several groups read as separate lines.",
+            "Watch out":
+              "The station replaces the folder icon, so the open and closed folder cue is lost. More playful than the rest of Loom.",
+            Cost: "Medium",
+          },
+          render: (st, gs) =>
+            gs
+              .map((g) => {
+                const col = st.gcollapsed.has(g.id)
+                const live = (f) => (f.sessions || []).some((s) => s.st === "run" || s.st === "wait")
+                return `<div class="grp v9 ${col ? "col" : ""}" style="${g.style}"><div class="lbadge" data-k="gh-${g.id}" data-gt="${g.id}"><span class="lb">${G()}${g.name}</span><span class="gn">${g.fs.length}</span><span style="flex:1"></span>${col ? topMark(allSessions(g.fs)) : ""}</div>${col ? "" : g.fs.map((f) => folderHTML(f, st, { g: g.id, icon: `<span class="station ${live(f) ? "live" : ""}"></span>` })).join("")}</div>`
+              })
+              .join("") + sections(st, skipOf(gs)),
+        },
+        {
+          title: "Focus lens",
+          tag: "a group is a mode: it moves to the top and everything else dims",
+          notes: {
+            "Borrowed from": "Arc and Zen Spaces, and macOS Focus.",
+            "Good at":
+              'Turns the group into a working mode, which is closest to "I\'m on this feature now". Other folders shrink to one line and dim until you hover. × leaves the mode.',
+            "Watch out":
+              "Only one group at a time, and it's easy to forget the mode is on. Other groups show only as a colour badge on their folders.",
+            Cost: "Medium",
+          },
+          render: (st, gs) => {
+            const g = gs[0]
+            const lens = `<div class="lens" data-k="lens" style="${g.style}">${G()}<b>${g.name}</b><span class="gn">${g.fs.length} folders</span><span class="sp"></span><button data-lensx title="Leave focus">✕</button></div>`
+            const members = `<div class="grp v10" style="${g.style}">${g.fs.map((f) => folderHTML(f, st, { g: g.id, cls: "tint" })).join("")}</div>`
+            const rest = P.flatMap((p) => p.folders)
+              .filter((f) => !g.members.includes(f.id))
+              .map((f) => {
+                const og = groupOf(gs, f.id)
+                const badge = og ? `<span class="cbadge" style="${og.style}">${svg(I.groups[ctl.icon], 2)}</span>` : ""
+                return folderHTML(f, { ...st, expanded: new Set() }, { cls: "compact", badge })
+              })
+              .join("")
+            return (
+              lens + members + `<div class="proj" data-k="p-rest">Everything else</div><div class="dim">${rest}</div>`
+            )
+          },
+        },
+      ]
+
+      const states = V.map(() => ({
+        grouped: true,
+        expanded: new Set(["c-ref", "w-ref"]),
+        gcollapsed: new Set(),
+        splitOpen: { g1: "c-ref", g2: "c-fx" },
+      }))
+
+      function render(i, animate) {
+        const card = document.getElementById(`v${i + 1}`)
+        const sb = card.querySelector(".sb")
+        const st = states[i]
+        const before = new Map()
+        if (animate)
+          for (const el of sb.querySelectorAll("[data-k]")) before.set(el.dataset.k, el.getBoundingClientRect())
+        const gs = groups()
+        const list = st.grouped ? V[i].render(st, gs) : sections(st)
+        sb.innerHTML = (st.grouped && i === 9 ? "" : '<div class="search">Search sessions</div>') + list
+        card.querySelector(".card-head .btn").textContent = st.grouped ? "Ungroup" : "Group"
+        if (!animate) return
+        if (animate === "group") {
+          sb.dataset.enter = ""
+          setTimeout(() => delete sb.dataset.enter, 600)
+        }
+        for (const el of sb.querySelectorAll("[data-k]")) {
+          const b = before.get(el.dataset.k)
+          if (!b) {
+            el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 140, fill: "backwards" })
+            continue
+          }
+          const a = el.getBoundingClientRect()
+          const dx = b.left - a.left
+          const dy = b.top - a.top
+          if (Math.abs(dx) + Math.abs(dy) < 1) continue
+          el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }], {
+            duration: 460,
+            easing: "cubic-bezier(.2,.8,.2,1)",
+          })
+        }
+      }
+
+      function wire(i) {
+        const card = document.getElementById(`v${i + 1}`)
+        const sb = card.querySelector(".sb")
+        const st = states[i]
+        card.querySelector(".card-head .btn").addEventListener("click", () => {
+          st.grouped = !st.grouped
+          render(i, "group")
+        })
+        sb.addEventListener("click", (e) => {
+          const seg = e.target.closest("[data-seg]")
+          const gt = e.target.closest("[data-gt]")
+          const f = e.target.closest("[data-f]")
+          if (e.target.closest("[data-lensx]")) {
+            st.grouped = false
+            return render(i, "group")
+          }
+          if (seg) {
+            const [g, id] = seg.dataset.seg.split(":")
+            st.splitOpen[g] = st.splitOpen[g] === id ? null : id
+          } else if (gt) {
+            const g = gt.dataset.gt
+            st.gcollapsed.has(g) ? st.gcollapsed.delete(g) : st.gcollapsed.add(g)
+          } else if (f) {
+            const id = f.dataset.f
+            st.expanded.has(id) ? st.expanded.delete(id) : st.expanded.add(id)
+          } else return
+          render(i, true)
+        })
+        sb.addEventListener("mouseover", (e) => {
+          const g = e.target.closest("[data-g]")?.dataset.g || ""
+          if (sb.dataset.hot === g) return
+          sb.dataset.hot = g
+          for (const el of sb.querySelectorAll(".f[data-g]")) el.classList.toggle("hot", !!g && el.dataset.g === g)
+        })
+        sb.addEventListener("mouseleave", () => {
+          sb.dataset.hot = ""
+          for (const el of sb.querySelectorAll(".f.hot")) el.classList.remove("hot")
+        })
+      }
+
+      document.getElementById("cards").innerHTML = V.map(
+        (v, i) => `<article class="card" id="v${i + 1}">
+          <div class="card-head"><span class="num">${String(i + 1).padStart(2, "0")}</span><h3>${v.title}</h3><span class="tag">${v.tag}</span><button class="btn">Ungroup</button></div>
+          <div class="card-body"><div class="sb"></div><dl class="notes">${Object.entries(v.notes)
+            .map(([k, d]) => `<dt>${k}</dt><dd>${k === "Cost" ? `<span class="cost">${d}</span>` : d}</dd>`)
+            .join("")}</dl></div>
+        </article>`,
+      ).join("")
+      V.forEach((_, i) => {
+        wire(i)
+        render(i, false)
+      })
+
+      function renderEntries() {
+        const st = { expanded: new Set() }
+        const f = (id, o) => folderHTML(byId[id], st, o)
+        const purple = "--g:var(--purple)"
+        document.getElementById("entries").innerHTML = `
+          <div class="entry"><div class="sb" style="height:330px">
+            <div class="proj">checkout-api</div>${f("c-fx")}${f("c-ref", { cls: "hot" })}
+            <div class="menu" style="top:122px;left:4px;min-width:150px"><div>Changes</div><div>Pull</div><div>Push</div><hr /><div class="on">${G()}Add to group<span class="sub">›</span></div><div>Reveal</div><div>Remove worktree</div></div>
+            <div class="menu" style="top:182px;left:146px;${purple}"><div class="on">${G()}New group with<span class="hint">same branch</span></div><div style="padding-left:28px">web-app-refund-ui</div><div style="padding-left:28px">ledger-refund-reversals</div><hr /><div><span class="gico" style="color:var(--cyan)">${svg(I.groups[ctl.icon], 1.5)}</span>FX rounding<span class="hint">2</span></div><div style="padding-left:28px">New empty group</div></div>
+          </div><p><b>Right-click › Add to group.</b> Folders on the same branch come first, so one click groups the whole feature. Existing groups are listed with their colour.</p></div>
+          <div class="entry"><div class="sb" style="height:330px">
+            <div class="search">Search sessions</div>
+            <div class="suggest">${G().replace('class="gico"', 'class="gico" style="color:var(--purple);display:inline-block;vertical-align:-2px"')} <b>3 folders</b> are on <code>feat/partial-refunds</code>. Group them?<div class="row"><button class="pri">Group</button><button>Not now</button></div></div>
+            <div class="proj">web-app</div>${f("w-main")}${f("w-ref")}
+          </div><p><b>Suggestion.</b> When two or more repos have a worktree on the same branch, a dismissible card appears under the search box, in the same place as the maintenance reminder.</p></div>
+          <div class="entry"><div class="sb" style="height:330px;overflow:hidden">
+            <div class="search">Search sessions</div>
+            <div class="proj">checkout-api</div>${f("c-fx")}<div style="position:relative">${f("c-ref", { cls: "drop" })}<span class="drophint">Group</span></div>
+            <div class="proj">ledger</div>${f("l-main")}
+            <div style="position:absolute;top:150px;left:0;right:0">${f("l-ref", { cls: "lift" })}</div>
+          </div><p><b>Drag one folder onto another.</b> The target shows a dashed outline and a <i>Group</i> hint. Dropping on a group header adds the folder to that group. Dragging a member out removes it.</p></div>`
+      }
+      renderEntries()
+
+      const rerenderAll = () => {
+        V.forEach((_, i) => render(i, false))
+        renderEntries()
+      }
+      document
+        .getElementById("theme")
+        .addEventListener("change", (e) => document.body.classList.toggle("light", e.target.value === "light"))
+      document.getElementById("icon").addEventListener("change", (e) => {
+        ctl.icon = e.target.value
+        rerenderAll()
+      })
+      document.getElementById("color").addEventListener("change", (e) => {
+        ctl.color = e.target.value
+        rerenderAll()
+      })
+      document.getElementById("second").addEventListener("change", (e) => {
+        ctl.second = e.target.checked
+        V.forEach((_, i) => render(i, true))
+      })
+      document.getElementById("all").addEventListener("click", (e) => {
+        const to = !states.some((s) => s.grouped)
+        states.forEach((s) => (s.grouped = to))
+        V.forEach((_, i) => render(i, "group"))
+        e.target.textContent = to ? "Ungroup all" : "Group all"
+      })
+    </script>
+  </body>
+</html>

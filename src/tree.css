@@ -1462,8 +1462,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A folder's session count and last activity, swapped for + when the row is hovered or highlighted. */
-.wts-new-meta {
+/* A folder's session count and last activity; the New tab swaps it for + when the row is hovered or highlighted. */
+.wts-new-meta,
+.wts-move-meta {
   flex-shrink: 0;
   margin-left: auto;
   font-size: 12px;
@@ -1762,7 +1763,8 @@
   cursor: pointer;
 }
 
-.wla-choice:disabled {
+.wla-choice:disabled,
+.wts-move-row:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -2187,45 +2189,6 @@
   height: 100%;
   min-height: 0;
   font-size: 13px;
-}
-
-.wpr-bar {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 2px;
-  height: 34px;
-  padding: 4px 10px 0 16px;
-}
-
-.wpr-bar-id {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: 11.5px;
-  color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
-}
-
-.wpr-bar-repo {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wpr-bar-num {
-  flex-shrink: 0;
-  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
-  font-family: var(--font-family-mono, ui-monospace, monospace);
-  font-weight: 600;
-}
-
-.wpr-bar-actions {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 1px;
-  margin-left: 6px;
 }
 
 /* Approve sits after the review status in the author row, as a small pill rather than a toolbar button. */
@@ -2728,14 +2691,54 @@
 
 .wpr-head {
   flex-shrink: 0;
-  padding: 4px 16px 10px;
+  padding: 8px 10px 8px 16px;
 }
 
 .wpr-title-row {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+}
+
+/* The PR number, Refresh and Expand end the title row; the repo is in the number's tooltip. */
+.wpr-title-tools {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 1px;
+  margin: -2px 0 -2px auto;
+}
+
+/* On a wide panel they follow the title, so they stay next to it however wide the panel gets. */
+.wpr[data-tools-inline] .wpr-title-tools {
+  margin-left: 0;
+}
+
+/* The repo without its owner, then the number; the tooltip has both in full. */
+.wpr-title-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  margin-right: 3px;
+  color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wpr-title-repo {
+  max-width: 160px;
+  overflow: hidden;
+  font-family: var(--font-family-sans, inherit);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.wpr[data-narrow] .wpr-title-num {
+  display: none;
 }
 
 .wpr-state-icon {
@@ -2803,6 +2806,43 @@
   flex-direction: column;
   gap: 4px;
   padding-left: 24px;
+  padding-right: 6px;
+}
+
+/* Joined only when the panel measured that the whole author line fits beside the branch line, with the branch name
+   cut short if it must; neither line wraps while joined. */
+.wpr-meta-stack[data-joined] {
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+}
+
+.wpr-meta-stack[data-joined] > .wpr-meta-row:first-child {
+  flex: 0 1 auto;
+}
+
+.wpr-meta-stack[data-joined] > .wpr-meta-who-row {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+}
+
+/* Set for a moment while the panel measures each line's natural width. */
+.wpr-meta-stack[data-measure] > .wpr-meta-row {
+  flex: none;
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+/* On a thin panel the title keeps to three lines. */
+.wpr[data-narrow] .wpr-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .wpr-meta-row {
@@ -3007,6 +3047,86 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+/* On a thin panel the reviewers become counts by status, whoever holds the PR up first, and open a list. */
+.wpr-revs-summary {
+  position: relative;
+  display: inline-flex;
+  order: 2;
+}
+
+.wpr-revs-summary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 16%, transparent));
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wpr-revs-summary-button:hover,
+.wpr-revs-summary-button[aria-expanded="true"] {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wpr-revs-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.wpr-revs-menu {
+  right: auto;
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wpr-revs-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wpr-revs-menu-row:hover:not(:disabled) {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wpr-revs-menu-row:disabled {
+  cursor: default;
+}
+
+.wpr-revs-menu-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wpr-revs-menu-state {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+  opacity: 0.6;
 }
 
 .wpr-rev-inline {
@@ -3332,7 +3452,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 34px;
+  height: 30px;
   margin-bottom: -1px;
   padding: 0 6px;
   border: 0;
@@ -3359,6 +3479,29 @@
   font-size: 11px;
   font-weight: 400;
   opacity: 0.65;
+}
+
+.wpr-tab-icon {
+  display: none;
+}
+
+/* On a thin panel each tab is its icon and count; the label stays for screen readers, and the tooltip names it. */
+.wpr[data-narrow] .wpr-tab {
+  flex-shrink: 0;
+  padding: 0 7px;
+}
+
+.wpr[data-narrow] .wpr-tab-icon {
+  display: inline-flex;
+}
+
+.wpr[data-narrow] .wpr-tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .wpr-tab-head {
@@ -4690,15 +4833,20 @@
   color: var(--wcp-check-blue, #3b6fd1);
 }
 
+/* The no-checkout toggle sits inside the search box's right edge, as a modifier on the pick. */
+.wts-search-field:has(.wts-review-mode) input[type="search"] {
+  padding-right: 116px;
+}
+
 .wts-review-mode {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-right: 4px;
-  padding: 2px 4px 2px 8px;
-  border: 1px solid var(--border-weak-base, rgba(127, 127, 127, 0.3));
-  border-radius: 6px;
-  background: transparent;
+  height: 22px;
+  padding: 0 3px 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
   color: var(--text-weak, inherit);
   font: inherit;
   font-size: 12px;
@@ -4707,12 +4855,12 @@
 }
 
 .wts-review-mode:hover {
-  background: var(--surface-raised-base-hover, rgba(127, 127, 127, 0.12));
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--text-base, inherit);
 }
 
 .wts-review-mode[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 60%, transparent);
-  background: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 14%, transparent);
+  background: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 16%, transparent);
   color: var(--syntax-diff-add, #3fb950);
 }
 

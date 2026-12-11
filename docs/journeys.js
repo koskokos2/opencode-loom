@@ -64,7 +64,7 @@ function mountJourneys({ renderTree, reviewPickerRow, commitBoxHTML }) {
     ],
   }
   const tree = (folder) => frame(renderTree({ pinned: [], folders: [folder] }))
-  const reviewHead = part(review, ".wpr-bar") + part(review, ".wpr-head")
+  const reviewHead = part(review, ".wpr-head")
   const tabs = (active) =>
     `<div class="wts-tabs">${["All", "Active", "New", "PRs"].map((k) => `<span class="wts-tab" aria-selected="${k === active}">${k}</span>`).join("")}</div>`
   const query = (label, value) => `<div class="wts-search">${desktopPreview.searchField(label, value)}</div>`
@@ -105,8 +105,7 @@ function mountJourneys({ renderTree, reviewPickerRow, commitBoxHTML }) {
           `<div class="prbar"><span class="pseg"><span class="pseg-i on">Mine</span><span class="pseg-i">Review requested</span></span></div>
       <div class="wts-pr-list">${desktopPreview.prRow(reviewPickerRow(refunds, "checkout-api-partial-refunds", "12m"), "", true)}</div>`,
       ),
-    "own-pr": () =>
-      frame(part(own, ".wpr-bar") + part(own, ".wpr-head") + prTabs(own, "Threads") + part(thread, ".wpr-thread-head")),
+    "own-pr": () => frame(part(own, ".wpr-head") + prTabs(own, "Threads") + part(thread, ".wpr-thread-head")),
     thread: () =>
       frame(
         part(thread, ".wpr-thread-head") +
@@ -127,8 +126,7 @@ function mountJourneys({ renderTree, reviewPickerRow, commitBoxHTML }) {
     },
     checks: () =>
       frame(
-        part(own, ".wpr-bar") +
-          prTabs(own, "Conversation") +
+        prTabs(own, "Conversation") +
           `<div class="wpr-comment wpr-convo-unread"><div class="wpr-comment-head"><b class="wpr-author">coverage-bot</b><span class="wpr-role-tag" data-kind="bot">Bot</span><span class="wpr-tag" data-kind="warning">Warning</span><span class="wpr-tag" data-kind="new">Edited</span></div>${escape(refunds.conversation[0].nextBody)}</div>`,
       ),
     merge: () => dialog(desktopPreview.mergePreview(refunds)),

@@ -5,6 +5,7 @@ import type { Context, IconName } from "@opencode/plugin/gui"
 import type { PolishField } from "./polish"
 import { highlightLines, languageOf } from "./highlight"
 import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
+import type { FailureReport, FailureState } from "./git-recovery"
 import type { PromptKey, PromptVars } from "./prompts"
 import { reviewerMark, reviewerNotes, reviewerStatus, type CardLine } from "./reviewers"
 import type {
@@ -52,9 +53,19 @@ const HUNK_TAIL_LINES = 3
 const WIDE_WIDTH = 720
 // At or below this panel width, the review and merge buttons get their own line under the author line.
 const STACKED_ACTIONS_WIDTH = 560
+// At or below this panel width, the title keeps to three lines, reviewers shrink to counts and tabs to icons.
+const NARROW_WIDTH = 420
+// Above this panel width, the PR number, Refresh and Expand follow the title instead of the panel's right edge, which
+// would leave them far from it.
+const TOOLS_INLINE_WIDTH = 1500
+// The branch line and the author line share a line only when the whole author line fits beside the branch line with
+// the branch name cut to this width. JOIN_GAP is the divider's margin, padding and border between them.
+const JOIN_BRANCH_MIN = 200
+const JOIN_GAP = 25
 const BOT_CLAMP_CHARS = 220
 const BOT_CLAMP_LINES = 4
 const QUIET_MENU_WIDTH = 300
+const REVIEWERS_MENU_WIDTH = 280
 // Merge states where GitHub has already checked everything else, so a behind branch would have shown as BEHIND had the
 // repo required it to be up to date. BLOCKED and the rest can hide that requirement.
 const MERGE_ALLOWED_STATES = new Set(["CLEAN", "UNSTABLE", "HAS_HOOKS"])
@@ -397,16 +408,23 @@ export function createPrPanel(
     openIn?: (directory: string, file: string) => { label: string; icon: IconName; run: () => void } | undefined
     /** An agent prompt: the user's version from settings, else the default. */
     prompt: (key: PromptKey, vars?: PromptVars) => string
+    /** The folder's git status as last read, recorded when an action starts in case it fails. */
+    snapshot: (directory: string) => FailureState | undefined
+    /** Offers a failed action to the agent in a fresh session in the folder. */
+    fixFailure: (report: FailureReport) => void
     icons: {
       expand: IconName
       collapse: IconName
       pr: IconName
       prMerged: IconName
+      threads: IconName
     }
   },
 ) {
   const ui = ctx.ui
   const panelKey = `${ctx.id}:pr`
+  // The side region API takes the panel's own id and adds the plugin id itself.
+  const panelId = "pr"
 
   // Without `pr`, the session's own PR tab (`targetOf`, under `panelKey`); with it, an extra tab for that PR under
   // `tabKey`.
@@ -463,6 +481,12 @@ export function createPrPanel(
     const [now, setNow] = createSignal(Date.now())
     const [wide, setWide] = createSignal(false)
     const [stackedActions, setStackedActions] = createSignal(false)
+    const [narrow, setNarrow] = createSignal(false)
+    const [toolsInline, setToolsInline] = createSignal(false)
+    const [metaJoined, setMetaJoined] = createSignal(false)
+    const [reviewersOpen, setReviewersOpen] = createSignal(false)
+    const [reviewersMenuBox, setReviewersMenuBox] = createSignal({ left: 0, width: REVIEWERS_MENU_WIDTH })
+    let reviewersButton: HTMLButtonElement | undefined
     const [activeFile, setActiveFile] = createSignal<string>()
     const [scrolling, setScrolling] = createSignal(false)
     const [fadeTop, setFadeTop] = createSignal(false)
@@ -481,10 +505,50 @@ export function createPrPanel(
       const observer = new ResizeObserver(([entry]) => {
         setWide(entry.contentRect.width >= WIDE_WIDTH)
         setStackedActions(entry.contentRect.width <= STACKED_ACTIONS_WIDTH)
+        setNarrow(entry.contentRect.width <= NARROW_WIDTH)
+        setToolsInline(entry.contentRect.width > TOOLS_INLINE_WIDTH)
       })
       observer.observe(el)
       onCleanup(() => observer.disconnect())
     }
+
+    // Measures both meta lines at their natural width, so they join only when the author line fits whole; a joined
+    // line never wraps inside, so the header is never taller than with two lines. Re-measures when the header's width
+    // or content changes (reviewers loading, a button appearing).
+    const observeMeta = (stack: HTMLDivElement) => {
+      let frame = 0
+      const measure = () => {
+        frame = 0
+        const [branchRow, whoRow] = Array.from(stack.children) as HTMLElement[]
+        if (!branchRow || !whoRow || stackedActions()) return setMetaJoined(false)
+        stack.setAttribute("data-measure", "")
+        const branchWidth = branchRow.scrollWidth
+        const branch = branchRow.querySelector<HTMLElement>(".wpr-branch-inline")
+        const give = branch ? Math.max(0, branch.scrollWidth - JOIN_BRANCH_MIN) : 0
+        const whoWidth = whoRow.scrollWidth
+        stack.removeAttribute("data-measure")
+        const style = getComputedStyle(stack)
+        const room = stack.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        setMetaJoined(whoWidth + JOIN_GAP + branchWidth - give <= room)
+      }
+      const schedule = () => {
+        if (!frame) frame = requestAnimationFrame(measure)
+      }
+      const resize = new ResizeObserver(schedule)
+      const mutation = new MutationObserver(schedule)
+      resize.observe(stack)
+      mutation.observe(stack, { childList: true, subtree: true, characterData: true })
+      // A late font changes text widths without resizing a joined line, which doesn't wrap.
+      void document.fonts?.ready.then(schedule)
+      onCleanup(() => {
+        resize.disconnect()
+        mutation.disconnect()
+        cancelAnimationFrame(frame)
+      })
+    }
+    createEffect(() => {
+      if (!narrow()) setReviewersOpen(false)
+    })
 
     const updateScrollEdges = (el?: HTMLDivElement) => {
       const box = el ?? scrollEl
@@ -604,7 +668,7 @@ export function createPrPanel(
       if (!expanded()) return
       setExpanded(false)
       if (restoreWidth !== undefined) {
-        ctx.layout.side.resize(panelKey, restoreWidth)
+        ctx.layout.side.resize(panelId, restoreWidth)
         restoreWidth = undefined
       }
     }
@@ -613,8 +677,12 @@ export function createPrPanel(
       setExpanded(true)
       const supported = !!document.querySelector('[data-pane-row] > [data-slot="session-chat-panel"]')
       if (supported) return
-      restoreWidth = ctx.layout.side.width(panelKey)
-      ctx.layout.side.resize(panelKey, 4_000)
+      // Before a first drag no width is stored for the panel, so the region's current width is what collapsing
+      // restores; without either, it stays as is rather than widening for good.
+      const region = document.querySelector("#review-panel")?.getBoundingClientRect().width
+      restoreWidth = ctx.layout.side.width(panelId) ?? (region ? Math.round(region) : undefined)
+      if (restoreWidth === undefined) return
+      ctx.layout.side.resize(panelId, 4_000)
     }
     const collapse = () => {
       unexpand()
@@ -1092,11 +1160,7 @@ export function createPrPanel(
             mode === "fix" ? `${threadText(thread)}\n\n${handles(currentPr, thread)}` : threadText(thread),
           ),
         ].join("\n\n---\n\n"),
-        mode === "fix"
-          ? pushPrompt(currentPr, threads.length === 1 ? "pr.fixOnePrompt" : "pr.fixAllPrompt", {
-              count: threads.length,
-            })
-          : deps.prompt(threads.length === 1 ? "pr.askOnePrompt" : "pr.askAllPrompt", { count: threads.length }),
+        mode === "fix" ? pushPrompt(currentPr, "pr.fixPrompt") : deps.prompt("pr.askPrompt"),
       )
     }
 
@@ -1106,7 +1170,7 @@ export function createPrPanel(
       sendQuote(
         currentPr,
         `${header}\n\n@${comment.author}${label} (${comment.url}):\n${comment.body.trim()}`,
-        mode === "fix" ? pushPrompt(currentPr, "pr.fixConvoPrompt") : deps.prompt("pr.askConvoPrompt"),
+        mode === "fix" ? pushPrompt(currentPr, "pr.fixPrompt") : deps.prompt("pr.askPrompt"),
         mode === "fix" ? "edit" : "comment",
       )
     }
@@ -1126,7 +1190,7 @@ export function createPrPanel(
       sendQuote(
         currentPr,
         `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})\n\nMergeable state: CONFLICTING`,
-        pushPrompt(currentPr, "pr.fixConflictsPrompt", { base: currentPr.base }),
+        pushPrompt(currentPr, "pr.updateBasePrompt", { base: currentPr.base }),
         "edit",
       )
     }
@@ -1135,7 +1199,7 @@ export function createPrPanel(
       sendQuote(
         currentPr,
         `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})\n\nMerge state: ${currentPr.mergeState || "UNKNOWN"}${currentPr.behindBy ? `, ${currentPr.behindBy} commits behind ${currentPr.base}` : ""}`,
-        pushPrompt(currentPr, "pr.mergeBasePrompt", { base: currentPr.base }),
+        pushPrompt(currentPr, "pr.updateBasePrompt", { base: currentPr.base }),
         "edit",
       )
     }
@@ -1158,23 +1222,73 @@ export function createPrPanel(
       } catch {}
     }
 
+    // Records when a GitHub action started, and the folder's state then; the returned function reports its failure
+    // with Fix in new session.
+    const failure = (
+      title: string,
+      currentPr: Details,
+      intent: Pick<FailureReport, "action" | "source" | "command" | "details">,
+    ) => {
+      const started = { directory: props.directory, at: Date.now(), state: deps.snapshot(props.directory) }
+      return (output: string) =>
+        ctx.toast.show({
+          variant: "error",
+          title,
+          description: output,
+          actions: [
+            {
+              label: ctx.t("git.fixInSession"),
+              run: () =>
+                deps.fixFailure({
+                  ...started,
+                  ...intent,
+                  pr: {
+                    repo: currentPr.repo,
+                    number: currentPr.number,
+                    title: currentPr.title,
+                    url: currentPr.url,
+                    branch: currentPr.branch,
+                    base: currentPr.base,
+                    headSha: currentPr.headSha,
+                  },
+                  output,
+                }),
+            },
+          ],
+        })
+    }
+    const prName = (currentPr: Details) => `pull request ${currentPr.repo}#${currentPr.number}`
+    const threadPlace = (thread: ReviewThread) => `${thread.path}:${thread.line}${thread.outdated ? " (outdated)" : ""}`
+    const threadStart = (thread: ReviewThread) => {
+      const first = thread.comments[0]
+      return first ? `@${first.author} (${first.url}):\n${first.body.trim()}` : ""
+    }
+
     const toggleResolve = async (thread: ReviewThread) => {
       const rpc = deps.rpc()
-      if (!rpc || busyThreads[thread.id]) return
+      const currentPr = pr()
+      if (!rpc || !currentPr || busyThreads[thread.id]) return
       markThreadsSeen([thread])
       setBusyThreads(thread.id, true)
+      const verb = thread.resolved ? "unresolve" : "resolve"
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `${verb} the review thread at ${threadPlace(thread)} in ${prName(currentPr)}`,
+        source: `Loom's pull request panel: ${thread.resolved ? "Unresolve" : "Resolve"}`,
+        command: `gh api graphql (${verb}ReviewThread mutation, threadId ${thread.id})`,
+        details: [{ label: "Thread's first comment", text: threadStart(thread) }],
+      })
       try {
         const result = (await rpc.githubResolveThread({
           threadId: thread.id,
           resolved: !thread.resolved,
         })) as GitResult
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.output })
+          fail(result.output)
           return
         }
         await load()
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
+        fail(String(cause))
       } finally {
         setBusyThreads(thread.id, false)
       }
@@ -1186,6 +1300,16 @@ export function createPrPanel(
       if (!rpc || !body || !thread.replyTo || busyThreads[thread.id] || polishingReply()) return
       setBusyThreads(thread.id, true)
       setReplySending(resolveAfter ? "resolve" : "post")
+      const thenResolve = resolveAfter && !thread.resolved
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `post the reply below on the review thread at ${threadPlace(thread)} in ${prName(currentPr)}${thenResolve ? ", then resolve the thread" : ""}`,
+        source: `Loom's pull request panel: ${thenResolve ? "Reply and resolve" : "Reply"}`,
+        command: `gh api repos/${currentPr.repo}/pulls/${currentPr.number}/comments/${thread.replyTo}/replies -f body=<reply>`,
+        details: [
+          { label: "Thread's first comment", text: threadStart(thread) },
+          { label: "My reply", text: body },
+        ],
+      })
       try {
         const result = (await rpc.githubReplyThread({
           repo: currentPr.repo,
@@ -1194,13 +1318,21 @@ export function createPrPanel(
           body,
         })) as GitResult
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.output })
+          fail(result.output)
           return
         }
-        if (resolveAfter && !thread.resolved) {
+        if (thenResolve) {
           const resolved = (await rpc.githubResolveThread({ threadId: thread.id, resolved: true })) as GitResult
           if (!resolved.ok) {
-            ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: resolved.output })
+            failure(ctx.t("pr.actionFailed"), currentPr, {
+              action: `resolve the review thread at ${threadPlace(thread)} in ${prName(currentPr)}`,
+              source: "Loom's pull request panel: Reply and resolve",
+              command: `gh api graphql (resolveReviewThread mutation, threadId ${thread.id})`,
+              details: [
+                { label: "Already done", text: "my reply below was posted; only resolving the thread failed" },
+                { label: "My reply", text: body },
+              ],
+            })(resolved.output)
           }
         }
         // The reply box may have moved to another thread while this one was posting; that draft stays.
@@ -1210,7 +1342,7 @@ export function createPrPanel(
         }
         await load({ absorbThread: thread.id })
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
+        fail(String(cause))
       } finally {
         setBusyThreads(thread.id, false)
         setReplySending(undefined)
@@ -1222,6 +1354,12 @@ export function createPrPanel(
       const body = convoBody().trim()
       if (!rpc || !body || postingConvo() || polishingConvo()) return
       setPostingConvo(true)
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `post the comment below on the conversation of ${prName(currentPr)}`,
+        source: "Loom's pull request panel: Comment",
+        command: `gh api repos/${currentPr.repo}/issues/${currentPr.number}/comments -f body=<comment>`,
+        details: [{ label: "My comment", text: body }],
+      })
       try {
         const result = (await rpc.githubCommentPullRequest({
           repo: currentPr.repo,
@@ -1229,14 +1367,14 @@ export function createPrPanel(
           body,
         })) as GitResult
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.output })
+          fail(result.output)
           return
         }
         setComposingConvo(false)
         setConvoBody("")
         await load()
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
+        fail(String(cause))
       } finally {
         setPostingConvo(false)
       }
@@ -1257,20 +1395,26 @@ export function createPrPanel(
       })
       if (!ok) return
       setApproving(true)
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `approve ${prName(currentPr)}, with no review comment`,
+        source: "Loom's pull request panel: Approve",
+        command: `gh pr review ${currentPr.number} --approve --repo ${currentPr.repo}`,
+        details: [{ label: "My review before", text: currentPr.viewerReview || "none" }],
+      })
       try {
         const result = (await rpc.githubApprovePullRequest({
           repo: currentPr.repo,
           number: currentPr.number,
         })) as GitResult
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.output })
+          fail(result.output)
           return
         }
         ctx.toast.show({ variant: "success", title: ctx.t("pr.approvedToast", { number: currentPr.number }) })
         await load()
         deps.onReviewed?.()
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
+        fail(String(cause))
       } finally {
         setApproving(false)
       }
@@ -1328,6 +1472,19 @@ export function createPrPanel(
           const rpc = deps.rpc()
           if (!rpc || merging()) return
           setMerging(true)
+          const deleting = deleteBranch() && !merge.deleteBranch && !currentPr.fork
+          const fail = failure(ctx.t("pr.mergeFailed"), currentPr, {
+            action: `merge ${prName(currentPr)} into ${currentPr.base} using ${method() === "squash" ? "squash and merge" : method() === "rebase" ? "rebase and merge" : "a merge commit"}, only if its head is still ${currentPr.headSha}${deleting ? `, then delete the ${currentPr.branch} branch on GitHub` : ""}`,
+            source: "Loom's pull request panel: Merge",
+            command: `gh api -X PUT repos/${currentPr.repo}/pulls/${currentPr.number}/merge -f merge_method=${method()} -f sha=${currentPr.headSha}${method() !== "rebase" && title().trim() ? " -f commit_title=<title below>" : ""} (merge-async when GitHub requires it)`,
+            details: [
+              ...(method() !== "rebase" && title().trim() ? [{ label: "Commit title", text: title().trim() }] : []),
+              {
+                label: "Merge state GitHub reported",
+                text: `${currentPr.mergeState || "unknown"}, mergeable ${currentPr.mergeable || "unknown"}, checks ${currentPr.checks || "unknown"}, review ${currentPr.review || "none"}`,
+              },
+            ],
+          })
           try {
             const result = (await rpc.githubMergePullRequest({
               repo: currentPr.repo,
@@ -1335,12 +1492,10 @@ export function createPrPanel(
               sha: currentPr.headSha,
               method: method(),
               ...(method() !== "rebase" && title().trim() ? { title: title() } : {}),
-              ...(deleteBranch() && !merge.deleteBranch && !currentPr.fork
-                ? { deleteBranch: true, branch: currentPr.branch }
-                : {}),
+              ...(deleting ? { deleteBranch: true, branch: currentPr.branch } : {}),
             })) as GitResult
             if (!result.ok) {
-              ctx.toast.show({ variant: "error", title: ctx.t("pr.mergeFailed"), description: result.output })
+              fail(result.output)
               return
             }
             deps.setMergeMethod(currentPr.repo, method())
@@ -1352,7 +1507,7 @@ export function createPrPanel(
             })
             await load()
           } catch (cause) {
-            ctx.toast.show({ variant: "error", title: ctx.t("pr.mergeFailed"), description: String(cause) })
+            fail(String(cause))
           } finally {
             setMerging(false)
           }
@@ -1490,6 +1645,15 @@ export function createPrPanel(
           const rpc = deps.rpc()
           if (!rpc || !text().trim() || requestingChanges() || polishing()) return
           setRequestingChanges(true)
+          const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+            action: `request changes on ${prName(currentPr)}, with the review summary below`,
+            source: "Loom's pull request panel: Request changes",
+            command: `gh pr review ${currentPr.number} --request-changes --body <summary> --repo ${currentPr.repo}`,
+            details: [
+              { label: "My review before", text: currentPr.viewerReview || "none" },
+              { label: "Review summary", text: text() },
+            ],
+          })
           try {
             const result = (await rpc.githubRequestChanges({
               repo: currentPr.repo,
@@ -1497,7 +1661,7 @@ export function createPrPanel(
               body: text(),
             })) as GitResult
             if (!result.ok) {
-              ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.output })
+              fail(result.output)
               return
             }
             handle.close()
@@ -1508,7 +1672,7 @@ export function createPrPanel(
             await load()
             deps.onReviewed?.()
           } catch (cause) {
-            ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
+            fail(String(cause))
           } finally {
             setRequestingChanges(false)
           }
@@ -1572,15 +1736,20 @@ export function createPrPanel(
       })
       if (!ok) return
       setMarkingReady(true)
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `mark draft ${prName(currentPr)} ready for review`,
+        source: "Loom's pull request panel: Ready for review",
+        command: `gh api graphql (markPullRequestReadyForReview mutation, id ${currentPr.id})`,
+      })
       try {
         const result = (await rpc.githubMarkReady({ prId: currentPr.id })) as GitResult
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.output })
+          fail(result.output)
           return
         }
         await load()
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
+        fail(String(cause))
       } finally {
         setMarkingReady(false)
       }
@@ -1592,6 +1761,17 @@ export function createPrPanel(
       setUpdateMenuOpen(false)
       setQuietUpdateOpen(false)
       setUpdatingBranch(true)
+      const fail = failure(ctx.t("pr.updateFailed"), currentPr, {
+        action: `update ${prName(currentPr)}'s branch ${currentPr.branch} on GitHub with the latest ${currentPr.base}, by ${method === "rebase" ? "rebasing" : "merging"}, only if its head is still ${currentPr.headSha}`,
+        source: "Loom's pull request panel: Update branch",
+        command: `gh api graphql (updatePullRequestBranch mutation, id ${currentPr.id}, expectedHeadOid ${currentPr.headSha}, updateMethod ${method.toUpperCase()})`,
+        details: [
+          {
+            label: "Merge state GitHub reported",
+            text: `${currentPr.mergeState || "unknown"}${currentPr.behindBy !== undefined ? `, ${currentPr.behindBy} commits behind ${currentPr.base}` : ""}`,
+          },
+        ],
+      })
       try {
         const result = (await rpc.githubUpdateBranch({
           prId: currentPr.id,
@@ -1599,13 +1779,13 @@ export function createPrPanel(
           method,
         })) as GitResult
         if (!result.ok) {
-          ctx.toast.show({ variant: "error", title: ctx.t("pr.updateFailed"), description: result.output })
+          fail(result.output)
           return
         }
         ctx.toast.show({ variant: "success", title: ctx.t("pr.updatedToast", { base: currentPr.base }) })
         await load()
       } catch (cause) {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.updateFailed"), description: String(cause) })
+        fail(String(cause))
       } finally {
         setUpdatingBranch(false)
       }
@@ -1932,8 +2112,85 @@ export function createPrPanel(
       )
     }
 
+    const reviewerIcon = (state: PrReviewer["state"]) => (
+      <svg
+        class="wpr-rev-icon"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width={state === "approved" || state === "changes" ? 2 : 1.5}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        {state === "approved" ? (
+          <path d="M3 8.5l3.2 3.2L13 4.5" />
+        ) : state === "changes" ? (
+          <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+        ) : state === "dismissed" ? (
+          <circle cx="8" cy="8" r="5.5" />
+        ) : state === "commented" ? (
+          <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
+        ) : (
+          <>
+            <circle cx="8" cy="8" r="6" />
+            <path d="M8 4.8V8l2.2 1.4" />
+          </>
+        )}
+      </svg>
+    )
+    const reviewerGlyph = (kind: ReturnType<typeof reviewerMark>, reviewer?: PrReviewer) => (
+      <span
+        class="wpr-rev-glyph"
+        data-state={kind}
+        data-uncounted={reviewer?.uncounted ? "" : undefined}
+        aria-hidden="true"
+      >
+        {kind === "code-owner" ? <ui.Icon name="lock" size="small" class="wpr-rev-icon" /> : reviewerIcon(kind)}
+      </span>
+    )
+    const reviewerAge = (state: string, at: number | undefined) => {
+      const age = at ? relative(at, now()) : ""
+      if (!age) return state
+      return age === "now" ? ctx.t("pr.reviewer.justNow", { state }) : ctx.t("pr.reviewer.when", { state, age })
+    }
+    const reviewerText = (line: CardLine) =>
+      line.count !== undefined ? ctx.plural(line.key, line.count) : reviewerAge(ctx.t(line.key, line.vars), line.at)
+    // The narrow reviewer summary counts and lists whoever holds the PR up first.
+    const SUMMARY_ORDER: ReturnType<typeof reviewerMark>[] = [
+      "changes",
+      "code-owner",
+      "pending",
+      "commented",
+      "dismissed",
+      "approved",
+    ]
+    const reviewerSummary = (reviewers: PrReviewer[]) =>
+      SUMMARY_ORDER.map((kind) => ({ kind, count: reviewers.filter((r) => reviewerMark(r) === kind).length })).filter(
+        (part) => part.count > 0,
+      )
+    const SUMMARY_LABEL: Record<ReturnType<typeof reviewerMark>, string> = {
+      changes: "pr.reviewer.changes",
+      "code-owner": "pr.reviewer.codeOwner",
+      pending: "pr.reviewer.pending",
+      commented: "pr.reviewer.commented",
+      dismissed: "pr.reviewer.dismissed",
+      approved: "pr.reviewer.approved",
+    }
+    const summaryLabel = (reviewers: PrReviewer[]) =>
+      reviewerSummary(reviewers)
+        .map((part) => `${part.count} ${ctx.t(SUMMARY_LABEL[part.kind]).toLowerCase()}`)
+        .join(", ")
+    const reviewersByUrgency = (reviewers: PrReviewer[]) =>
+      [...reviewers].sort((a, b) => SUMMARY_ORDER.indexOf(reviewerMark(a)) - SUMMARY_ORDER.indexOf(reviewerMark(b)))
+
     return (
-      <div class="wpr" ref={observeRoot} data-expanded={expanded() ? "" : undefined}>
+      <div
+        class="wpr"
+        ref={observeRoot}
+        data-expanded={expanded() ? "" : undefined}
+        data-narrow={narrow() ? "" : undefined}
+        data-tools-inline={toolsInline() ? "" : undefined}
+      >
         <Show
           when={pr()}
           fallback={
@@ -1954,35 +2211,6 @@ export function createPrPanel(
         >
           {(currentPr) => (
             <>
-              <div class="wpr-bar">
-                <span class="wpr-bar-id" title={`${currentPr().repo} #${currentPr().number}`}>
-                  <span class="wpr-bar-repo">{currentPr().repo}</span>
-                  <span class="wpr-bar-num">#{currentPr().number}</span>
-                </span>
-                <div class="wpr-bar-actions">
-                  <ui.Tooltip value={ctx.t("prs.refresh")}>
-                    <ui.IconButton
-                      icon="refresh"
-                      size="small"
-                      variant="ghost-muted"
-                      busy={loading()}
-                      label={ctx.t("prs.refresh")}
-                      onClick={() => void load()}
-                    />
-                  </ui.Tooltip>
-                  <ui.Tooltip value={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}>
-                    <ui.IconButton
-                      icon={expanded() ? deps.icons.collapse : deps.icons.expand}
-                      size="small"
-                      variant="ghost-muted"
-                      pressed={expanded()}
-                      label={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}
-                      onClick={toggleExpanded}
-                    />
-                  </ui.Tooltip>
-                </div>
-              </div>
-
               <header class="wpr-head">
                 <div class="wpr-title-row">
                   <span
@@ -2017,9 +2245,35 @@ export function createPrPanel(
                       </ui.Tooltip>
                     </span>
                   </h2>
+                  <div class="wpr-title-tools">
+                    <span class="wpr-title-num" title={`${currentPr().repo} #${currentPr().number}`}>
+                      <span class="wpr-title-repo">{currentPr().repo.split("/").pop()}</span>
+                      <span>#{currentPr().number}</span>
+                    </span>
+                    <ui.Tooltip value={ctx.t("prs.refresh")}>
+                      <ui.IconButton
+                        icon="refresh"
+                        size="small"
+                        variant="ghost-muted"
+                        busy={loading()}
+                        label={ctx.t("prs.refresh")}
+                        onClick={() => void load()}
+                      />
+                    </ui.Tooltip>
+                    <ui.Tooltip value={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}>
+                      <ui.IconButton
+                        icon={expanded() ? deps.icons.collapse : deps.icons.expand}
+                        size="small"
+                        variant="ghost-muted"
+                        pressed={expanded()}
+                        label={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}
+                        onClick={toggleExpanded}
+                      />
+                    </ui.Tooltip>
+                  </div>
                 </div>
 
-                <div class="wpr-meta-stack">
+                <div class="wpr-meta-stack" ref={observeMeta} data-joined={metaJoined() ? "" : undefined}>
                   <div class="wpr-meta-row">
                     <ui.Tooltip value={ctx.t(copiedBranch() ? "pr.copiedBranch" : "pr.copyBranch")}>
                       <button
@@ -2273,63 +2527,13 @@ export function createPrPanel(
                         </span>
                       </Show>
                     </span>
-                    <Show when={currentPr().reviewers.length > 0}>
+                    <Show when={currentPr().reviewers.length > 0 && !narrow()}>
                       <span class="wpr-revs-inline">
                         <For each={currentPr().reviewers}>
                           {(reviewer) => {
-                            const glyph = (state: PrReviewer["state"]) => (
-                              <svg
-                                class="wpr-rev-icon"
-                                viewBox="0 0 16 16"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width={state === "approved" || state === "changes" ? 2 : 1.5}
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                {state === "approved" ? (
-                                  <path d="M3 8.5l3.2 3.2L13 4.5" />
-                                ) : state === "changes" ? (
-                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-                                ) : state === "dismissed" ? (
-                                  <circle cx="8" cy="8" r="5.5" />
-                                ) : state === "commented" ? (
-                                  <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
-                                ) : (
-                                  <>
-                                    <circle cx="8" cy="8" r="6" />
-                                    <path d="M8 4.8V8l2.2 1.4" />
-                                  </>
-                                )}
-                              </svg>
-                            )
-                            const withAge = (state: string, at: number | undefined) => {
-                              const age = at ? relative(at, now()) : ""
-                              if (!age) return state
-                              return age === "now"
-                                ? ctx.t("pr.reviewer.justNow", { state })
-                                : ctx.t("pr.reviewer.when", { state, age })
-                            }
-                            const text = (line: CardLine) =>
-                              line.count !== undefined
-                                ? ctx.plural(line.key, line.count)
-                                : withAge(ctx.t(line.key, line.vars), line.at)
-                            const status = () => text(reviewerStatus(reviewer))
-                            const extraLines = () => reviewerNotes(reviewer).map(text)
-                            const mark = (kind: ReturnType<typeof reviewerMark>) => (
-                              <span
-                                class="wpr-rev-glyph"
-                                data-state={kind}
-                                data-uncounted={reviewer.uncounted ? "" : undefined}
-                                aria-hidden="true"
-                              >
-                                {kind === "code-owner" ? (
-                                  <ui.Icon name="lock" size="small" class="wpr-rev-icon" />
-                                ) : (
-                                  glyph(kind)
-                                )}
-                              </span>
-                            )
+                            const status = () => reviewerText(reviewerStatus(reviewer))
+                            const extraLines = () => reviewerNotes(reviewer).map(reviewerText)
+                            const mark = (kind: ReturnType<typeof reviewerMark>) => reviewerGlyph(kind, reviewer)
                             const card = (
                               <span class="wpr-rev-card">
                                 <span class="wpr-rev-card-who">
@@ -2358,9 +2562,9 @@ export function createPrPanel(
                                   {(dismissed) => (
                                     <span class="wpr-rev-card-state">
                                       <span class="wpr-rev-glyph" data-state="dismissed" aria-hidden="true">
-                                        {glyph(dismissed().previous ?? "dismissed")}
+                                        {reviewerIcon(dismissed().previous ?? "dismissed")}
                                       </span>
-                                      {withAge(
+                                      {reviewerAge(
                                         ctx.t(
                                           dismissed().previous === "approved"
                                             ? "pr.reviewer.dismissedApproval"
@@ -2410,6 +2614,79 @@ export function createPrPanel(
                           }}
                         </For>
                       </span>
+                    </Show>
+                    <Show when={currentPr().reviewers.length > 0 && narrow()}>
+                      <div
+                        class="wpr-revs-summary"
+                        onFocusOut={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setReviewersOpen(false)
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Escape" || !reviewersOpen()) return
+                          event.stopPropagation()
+                          setReviewersOpen(false)
+                          reviewersButton?.focus({ preventScroll: true })
+                        }}
+                      >
+                        <button
+                          ref={reviewersButton}
+                          type="button"
+                          class="wpr-revs-summary-button"
+                          aria-haspopup="menu"
+                          aria-expanded={reviewersOpen()}
+                          title={summaryLabel(currentPr().reviewers)}
+                          aria-label={`${ctx.t("pr.reviewers")}: ${summaryLabel(currentPr().reviewers)}`}
+                          onClick={(event) => {
+                            // The summary sits wherever the author line wraps it, so the menu shifts left as far as it
+                            // must to stay inside the header.
+                            const head = event.currentTarget.closest(".wpr-head")?.getBoundingClientRect()
+                            const button = event.currentTarget.getBoundingClientRect()
+                            if (head) {
+                              const width = Math.min(REVIEWERS_MENU_WIDTH, head.width - 16)
+                              const overflow = button.left + width - (head.right - 8)
+                              const left = -Math.max(0, Math.min(overflow, button.left - head.left - 8))
+                              setReviewersMenuBox({ left, width })
+                            }
+                            setReviewersOpen((open) => !open)
+                          }}
+                        >
+                          <For each={reviewerSummary(currentPr().reviewers)}>
+                            {(part) => (
+                              <span class="wpr-revs-count">
+                                {reviewerGlyph(part.kind)}
+                                {part.count}
+                              </span>
+                            )}
+                          </For>
+                        </button>
+                        <Show when={reviewersOpen()}>
+                          <div
+                            class="wpr-menu wpr-revs-menu"
+                            style={{ left: `${reviewersMenuBox().left}px`, width: `${reviewersMenuBox().width}px` }}
+                            role="menu"
+                            aria-label={ctx.t("pr.reviewers")}
+                          >
+                            <For each={reviewersByUrgency(currentPr().reviewers)}>
+                              {(reviewer) => (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  class="wpr-revs-menu-row"
+                                  disabled={!reviewer.url}
+                                  onClick={() => {
+                                    setReviewersOpen(false)
+                                    if (reviewer.url) ctx.system.openExternal(reviewer.url)
+                                  }}
+                                >
+                                  {reviewerGlyph(reviewerMark(reviewer), reviewer)}
+                                  <span class="wpr-revs-menu-name">{reviewer.login}</span>
+                                  <span class="wpr-revs-menu-state">{reviewerText(reviewerStatus(reviewer))}</span>
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </Show>
+                      </div>
                     </Show>
                   </div>
                 </div>
@@ -2662,6 +2939,7 @@ export function createPrPanel(
                   aria-selected={activeTab() === "threads"}
                   class="wpr-tab"
                   data-active={activeTab() === "threads" ? "" : undefined}
+                  title={narrow() ? ctx.t("pr.tab.threads") : undefined}
                   onClick={() => switchTab("threads")}
                 >
                   <Show when={freshThreadCount() > 0 || yourTurnCount() > 0}>
@@ -2675,7 +2953,8 @@ export function createPrPanel(
                       }
                     />
                   </Show>
-                  <span>{ctx.t("pr.tab.threads")}</span>
+                  <ui.Icon name={deps.icons.threads} size="small" class="wpr-tab-icon" />
+                  <span class="wpr-tab-label">{ctx.t("pr.tab.threads")}</span>
                   <span class="wpr-tab-count">{unresolvedThreads().length}</span>
                 </button>
                 <button
@@ -2685,12 +2964,17 @@ export function createPrPanel(
                   class="wpr-tab"
                   data-active={activeTab() === "conversation" ? "" : undefined}
                   title={
-                    unreadComments().length > 0
-                      ? ctx.t("pr.readProgress", {
-                          read: conversation().length - unreadComments().length,
-                          total: conversation().length,
-                        })
-                      : undefined
+                    [
+                      narrow() ? ctx.t("pr.tab.conversation") : "",
+                      unreadComments().length > 0
+                        ? ctx.t("pr.readProgress", {
+                            read: conversation().length - unreadComments().length,
+                            total: conversation().length,
+                          })
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
                   }
                   onClick={() => switchTab("conversation")}
                 >
@@ -2699,7 +2983,8 @@ export function createPrPanel(
                       <span class="wpr-dot" data-state="changes" title={ctx.t("pr.unreadWarning")} />
                     </Show>
                   </Show>
-                  <span>{ctx.t("pr.tab.conversation")}</span>
+                  <ui.Icon name="comment" size="small" class="wpr-tab-icon" />
+                  <span class="wpr-tab-label">{ctx.t("pr.tab.conversation")}</span>
                   <Show when={conversation().length > 0}>
                     <span class="wpr-tab-count">
                       <Show when={unreadComments().length > 0} fallback={conversation().length}>
@@ -2714,6 +2999,7 @@ export function createPrPanel(
                   aria-selected={activeTab() === "checks"}
                   class="wpr-tab"
                   data-active={activeTab() === "checks" ? "" : undefined}
+                  title={narrow() ? ctx.t("pr.tab.checks") : undefined}
                   onClick={() => switchTab("checks")}
                 >
                   <Show when={hasNonPassingChecks()}>
@@ -2724,7 +3010,8 @@ export function createPrPanel(
                       <span class="wpr-dot" data-state="changes" />
                     </Show>
                   </Show>
-                  <span>{ctx.t("pr.tab.checks")}</span>
+                  <ui.Icon name="circle-check" size="small" class="wpr-tab-icon" />
+                  <span class="wpr-tab-label">{ctx.t("pr.tab.checks")}</span>
                   <Show when={currentPr().checkItems.length > 0}>
                     <span class="wpr-tab-count">
                       {passingChecks().length}/{currentPr().checkItems.length}
@@ -2738,9 +3025,11 @@ export function createPrPanel(
                     aria-selected={activeTab() === "description"}
                     class="wpr-tab"
                     data-active={activeTab() === "description" ? "" : undefined}
+                    title={narrow() ? ctx.t("pr.description") : undefined}
                     onClick={() => switchTab("description")}
                   >
-                    <span>{ctx.t("pr.description")}</span>
+                    <ui.Icon name="file-document" size="small" class="wpr-tab-icon" />
+                    <span class="wpr-tab-label">{ctx.t("pr.description")}</span>
                   </button>
                 </Show>
               </nav>

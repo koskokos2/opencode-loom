@@ -1,0 +1,2386 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom — PR panel header: fitting short and thin panes</title>
+    <link rel="stylesheet" href="docs/desktop-fonts.css" />
+    <!-- The real panel styles. "Main" below is exactly what ships; every other variant only adds rules on top. -->
+    <link rel="stylesheet" href="src/tree.css" />
+    <style>
+      :root {
+        --page: #0e0e11;
+        --card: #17171a;
+        --fg: #ececea;
+        --mut: rgba(236, 236, 234, 0.6);
+        --bd: rgba(255, 255, 255, 0.1);
+        --bds: rgba(255, 255, 255, 0.18);
+        --hover: rgba(255, 255, 255, 0.06);
+        --accent: #a2bcff;
+        --good: #6bd586;
+        --bad: #f17471;
+        --warn: #f2cf76;
+        --ui: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+        --code: ui-monospace, "SF Mono", Menlo, monospace;
+      }
+      body.light {
+        --page: #e9e9ec;
+        --card: #f6f6f8;
+        --fg: #1f1f24;
+        --mut: rgba(31, 31, 36, 0.62);
+        --bd: rgba(0, 0, 0, 0.1);
+        --bds: rgba(0, 0, 0, 0.2);
+        --hover: rgba(0, 0, 0, 0.05);
+        --accent: #3b6fd1;
+        --good: #1a7f37;
+        --bad: #cf222e;
+        --warn: #9a6700;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 24px 120px;
+        background: var(--page);
+        color: var(--fg);
+        font: 13px/1.45 var(--ui);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      h2.sec {
+        margin: 36px 0 6px;
+        font-size: 15px;
+      }
+      .lede,
+      .sec-lede {
+        max-width: 980px;
+        margin: 0 0 14px;
+        color: var(--mut);
+      }
+      code {
+        font: 12px var(--code);
+        color: var(--fg);
+      }
+      a {
+        color: var(--accent);
+      }
+
+      /* ---------- controls ---------- */
+      .controls {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px;
+        margin-bottom: 18px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--page) 90%, transparent);
+        backdrop-filter: blur(10px);
+      }
+      .crow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+      }
+      .crow-label {
+        min-width: 74px;
+        color: var(--mut);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .controls label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mut);
+        white-space: nowrap;
+      }
+      .controls select,
+      .controls input[type="number"] {
+        padding: 3px 6px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: var(--card);
+        color: var(--fg);
+        font: inherit;
+      }
+      .controls input[type="number"] {
+        width: 64px;
+        font-family: var(--code);
+      }
+      .controls input[type="range"] {
+        width: 150px;
+      }
+      .seg {
+        display: inline-flex;
+        padding: 2px;
+        border: 1px solid var(--bds);
+        border-radius: 7px;
+      }
+      .seg button {
+        padding: 2px 9px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--mut);
+        font: inherit;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--hover);
+        color: var(--fg);
+        box-shadow: inset 0 0 0 1px var(--bds);
+      }
+      .knobs {
+        display: none;
+      }
+      .controls[data-knobs] .knobs {
+        display: flex;
+      }
+      .knob-toggle {
+        margin-left: auto;
+        padding: 3px 9px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        cursor: pointer;
+      }
+      .pill-rec {
+        padding: 0 5px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--good) 18%, transparent);
+        color: var(--good);
+        font-size: 10.5px;
+      }
+
+      /* ---------- stage ---------- */
+      .stage {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 22px;
+      }
+      .col {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .col-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .col-head b {
+        font-size: 13px;
+      }
+      .tag {
+        display: inline-block;
+        padding: 0 6px;
+        border-radius: 4px;
+        background: var(--hover);
+        color: var(--mut);
+        font: 10.5px var(--code);
+      }
+      .metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        color: var(--mut);
+        font: 11px var(--code);
+      }
+      .metrics .good {
+        color: var(--good);
+      }
+      .metrics .bad {
+        color: var(--bad);
+      }
+      .bar-meter {
+        position: relative;
+        height: 4px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: var(--hover);
+      }
+      .bar-meter i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: var(--accent);
+        opacity: 0.7;
+      }
+
+      /* The side region replica: a fixed box the host would give the panel, resizable from its left edge. */
+      .pgp {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--v2-background-bg-base);
+        color: var(--v2-text-text-base);
+        font: 13px/1.4 var(--sans);
+      }
+      .pg-drag {
+        position: absolute;
+        inset: 0 auto 0 0;
+        z-index: 30;
+        width: 6px;
+        cursor: col-resize;
+      }
+      .pg-drag:hover,
+      .pg-drag[data-active] {
+        background: color-mix(in srgb, var(--accent) 45%, transparent);
+      }
+      .offstage {
+        position: absolute;
+        top: 0;
+        left: -99999px;
+        visibility: hidden;
+      }
+
+      /* ---------- host palette (the same values the site's Desktop replica uses) ---------- */
+      .pg-host {
+        color-scheme: dark;
+        --sans: "Desktop Inter", system-ui, sans-serif;
+        --mono: "Desktop OpenMono", ui-monospace, monospace;
+        --font-family-sans: var(--sans);
+        --font-family-mono: var(--mono);
+        --v2-background-bg-base: #161616;
+        --v2-background-bg-layer-01: #242424;
+        --v2-text-text-base: #fafafa;
+        --v2-text-text-muted: #aeaeae;
+        --v2-text-text-faint: #808080;
+        --v2-border-border-base: #ffffff1a;
+        --v2-border-border-muted: #ffffff14;
+        --v2-overlay-simple-overlay-hover: #ffffff0f;
+        --v2-state-fg-warning: #f2cf76;
+        --syntax-diff-add: #9bcd97;
+        --syntax-diff-delete: #faa494;
+        --wcp-check-blue: #4f94f4;
+      }
+      body.light .pg-host {
+        color-scheme: light;
+        --v2-background-bg-base: #ffffff;
+        --v2-background-bg-layer-01: #f4f4f4;
+        --v2-text-text-base: #171717;
+        --v2-text-text-muted: #5c5c5c;
+        --v2-text-text-faint: #8a8a8a;
+        --v2-border-border-base: #0000001a;
+        --v2-border-border-muted: #00000014;
+        --v2-overlay-simple-overlay-hover: #0000000a;
+        --v2-state-fg-warning: #9a6700;
+        --syntax-diff-add: #1a7f37;
+        --syntax-diff-delete: #cf222e;
+        --wcp-check-blue: #3b6fd1;
+      }
+
+      /* Stand-ins for host components the plugin renders through the app (IconButton, Button, Tooltip). */
+      :where(.pg-host) [data-component="tooltip-v2-trigger"] {
+        display: inline-flex;
+      }
+      .pg-ib {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--v2-text-text-faint);
+        cursor: pointer;
+      }
+      .pg-ib:hover {
+        background: var(--v2-overlay-simple-overlay-hover);
+        color: var(--v2-text-text-base);
+      }
+      .pg-ib svg {
+        width: 14px;
+        height: 14px;
+      }
+      .pg-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--v2-text-text-muted);
+        font: inherit;
+        font-size: 12.5px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .pg-btn:hover {
+        background: var(--v2-overlay-simple-overlay-hover);
+        color: var(--v2-text-text-base);
+      }
+      .pg-btn svg {
+        width: 13px;
+        height: 13px;
+      }
+      .pg-host svg {
+        flex-shrink: 0;
+      }
+      /* The app's small icon size, for icons tree.css doesn't size itself. */
+      :where(.pg-host) svg {
+        width: 14px;
+        height: 14px;
+      }
+      .wpr-state-icon svg {
+        width: 14px;
+        height: 14px;
+      }
+      .pg-avatar {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--av);
+        color: #fff;
+        font-size: 9.5px;
+        font-weight: 600;
+      }
+      .pg-line {
+        height: 8px;
+        margin: 7px 0;
+        border-radius: 4px;
+        background: color-mix(in srgb, currentColor 12%, transparent);
+      }
+      .pg-comment-who {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 4px;
+        font-size: 12px;
+      }
+      .pg-comment-who b {
+        font-weight: 600;
+      }
+      .pg-comment-who span {
+        opacity: 0.55;
+      }
+      .pg-file {
+        overflow: hidden;
+        font: 12px var(--mono);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* ---------- Elements only some variants show ---------- */
+      .pg-title-tools,
+      .pg-tab-tools,
+      .pg-mini,
+      .pg-revsum,
+      .pg-revav,
+      .pg-tab-ic,
+      .pg-title-more {
+        display: none;
+      }
+
+      /* ================= PR #3, copied from its diff ================= */
+      .pgp[data-spacing="tight"] .wpr-bar {
+        height: 30px;
+        padding: 2px 10px 0 16px;
+      }
+      .pgp[data-spacing="tight"] .wpr-head {
+        padding: 2px 16px 8px;
+      }
+      .pgp[data-spacing="tight"] .wpr-title-row {
+        margin-bottom: 4px;
+      }
+      .pgp[data-spacing="tight"] .wpr-tab {
+        height: 30px;
+      }
+
+      .pgp[data-join="on"] .wpr[data-wide] .wpr-meta-stack {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 20px;
+      }
+      .pgp[data-join="on"] .wpr[data-wide] .wpr-meta-stack > .wpr-meta-row:first-child {
+        flex: 0 1 auto;
+      }
+      .pgp[data-join="on"] .wpr[data-wide] .wpr-meta-stack > .wpr-meta-who-row {
+        flex: 1 1 360px;
+      }
+
+      .pgp[data-title="clamp3"] .wpr[data-narrow] .wpr-title {
+        display: -webkit-box;
+        overflow: hidden;
+        font-size: 14px;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+      }
+
+      .pgp:is([data-revs="scroll"], [data-revs="fade"]) .wpr[data-narrow] .wpr-revs-inline {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .pgp:is([data-revs="scroll"], [data-revs="fade"]) .wpr[data-narrow] .wpr-rev-inline {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+      .pgp:is([data-tabs="scroll"], [data-tabs="fade"]) .wpr[data-narrow] .wpr-tabs {
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .pgp:is([data-tabs="scroll"], [data-tabs="fade"]) .wpr[data-narrow] .wpr-tab {
+        flex-shrink: 0;
+      }
+
+      /* ================= Proposed refinements and alternatives ================= */
+
+      /* Join only when the whole author line fits beside the branch line, measured rather than guessed from a
+         breakpoint. The branch name gives way first, down to FIT_BRANCH_MIN; otherwise both keep their own lines. */
+      .pgp[data-join="fit"] .wpr-meta-stack[data-joined] {
+        flex-direction: row;
+        align-items: center;
+      }
+      .pgp[data-join="fit"] .wpr-meta-stack[data-joined] > .wpr-meta-row:first-child {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+      .pgp[data-join="fit"] .wpr-meta-stack[data-joined] > .wpr-meta-who-row {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        margin-left: 12px;
+        padding-left: 12px;
+        border-left: 1px solid var(--v2-border-border-base);
+      }
+      .wpr-meta-stack[data-measure] > .wpr-meta-row {
+        width: max-content;
+        flex-wrap: nowrap;
+      }
+
+      /* Edge fades: a scroller shows that it has more, on the side that has more. */
+      .pgp[data-revs="fade"] .wpr[data-narrow] .wpr-revs-inline,
+      .pgp[data-tabs="fade"] .wpr[data-narrow] .wpr-tabs {
+        --fs: 0px;
+        --fe: 0px;
+        mask-image: linear-gradient(
+          to right,
+          transparent 0,
+          #000 var(--fs),
+          #000 calc(100% - var(--fe)),
+          transparent 100%
+        );
+        -webkit-mask-image: linear-gradient(
+          to right,
+          transparent 0,
+          #000 var(--fs),
+          #000 calc(100% - var(--fe)),
+          transparent 100%
+        );
+      }
+      .pgp .wpr[data-narrow] [data-fade-start] {
+        --fs: 22px !important;
+      }
+      .pgp .wpr[data-narrow] [data-fade-end] {
+        --fe: 22px !important;
+      }
+
+      /* Reviewers as counts: who blocks is never scrolled out of sight, and the list is one click away. */
+      .pgp[data-revs="summary"] .wpr[data-narrow] .wpr-revs-inline,
+      .pgp[data-revs="avatars"] .wpr[data-narrow] .wpr-revs-inline {
+        display: none;
+      }
+      .pgp[data-revs="summary"] .wpr[data-narrow] .pg-revsum,
+      .pgp[data-revs="avatars"] .wpr[data-narrow] .pg-revav {
+        display: inline-flex;
+      }
+      .pg-revsum,
+      .pg-revav {
+        position: relative;
+        order: 2;
+        align-items: center;
+        gap: 8px;
+        height: 20px;
+        padding: 0 7px;
+        border: 1px solid var(--v2-border-border-base);
+        border-radius: 10px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .pg-revsum:hover,
+      .pg-revav:hover,
+      .pg-revsum[aria-expanded="true"],
+      .pg-revav[aria-expanded="true"] {
+        background: var(--v2-overlay-simple-overlay-hover);
+        color: var(--v2-text-text-base);
+      }
+      .pg-revsum > span:not(.pg-pop) {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+      }
+      .pg-revav {
+        gap: 0;
+        padding: 0 7px 0 2px;
+      }
+      .pg-revav .pg-avatar {
+        width: 16px;
+        height: 16px;
+        margin-right: -4px;
+        font-size: 8px;
+        box-shadow:
+          0 0 0 1.5px var(--v2-background-bg-base),
+          0 0 0 2.5px var(--ring);
+      }
+      .pg-revav .pg-more {
+        margin-left: 9px;
+      }
+      .pg-pop {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        z-index: 40;
+        display: none;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 210px;
+        padding: 4px;
+        border: 1px solid var(--v2-border-border-base);
+        border-radius: 8px;
+        background: var(--v2-background-bg-layer-01);
+        box-shadow: 0 8px 22px rgb(0 0 0 / 0.35);
+        color: var(--v2-text-text-base);
+        text-align: left;
+        cursor: default;
+      }
+      [aria-expanded="true"] > .pg-pop {
+        display: flex;
+      }
+      .pg-pop-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 5px;
+        font-size: 12px;
+      }
+      .pg-pop-row:hover {
+        background: var(--v2-overlay-simple-overlay-hover);
+      }
+      .pg-pop-row em {
+        margin-left: auto;
+        font-style: normal;
+        opacity: 0.55;
+      }
+
+      /* Title: two lines when space is tight. "clamp2" adds a toggle that appears only when something is cut off;
+         "clamp2plain" leaves the rest to the hover tooltip. */
+      .pgp:is([data-title="clamp2"], [data-title="clamp2plain"])
+        .wpr:is([data-narrow], [data-short])
+        .wpr-title:not([data-open]) {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+      .pgp[data-title="clamp2"] .wpr-title-row[data-cut] .pg-title-more,
+      .pgp[data-title="clamp2"] .wpr-title[data-open] ~ .pg-title-more {
+        display: inline-flex;
+      }
+      .pg-title-more {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+        margin: -1px -4px 0 -4px;
+      }
+      .wpr-title[data-open] ~ .pg-title-more svg {
+        transform: rotate(180deg);
+      }
+
+      /* Tabs as icons when thin, with their counts. "compact" keeps the active tab's label; "icons" drops every
+         label and leaves the underline to mark the active tab. */
+      .pgp:is([data-tabs="compact"], [data-tabs="icons"]) .wpr[data-narrow] .pg-tab-ic {
+        display: inline-flex;
+      }
+      .pgp[data-tabs="compact"] .wpr[data-narrow] .wpr-tab:not([data-active]) .pg-tab-label,
+      .pgp[data-tabs="icons"] .wpr[data-narrow] .pg-tab-label {
+        display: none;
+      }
+      .pgp:is([data-tabs="compact"], [data-tabs="icons"]) .wpr[data-narrow] .wpr-tab {
+        padding: 0 7px;
+      }
+      .pg-tab-ic svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      /* Repo bar folded away: its number and buttons move into the title row or the tab row. */
+      .pgp:is([data-bar="title"], [data-bar="title-left"], [data-bar="tabs"]) .wpr-bar {
+        display: none;
+      }
+      .pgp[data-bar="title"] .pg-title-tools,
+      .pgp[data-bar="tabs"] .pg-tab-tools {
+        display: inline-flex;
+      }
+      .pgp:is([data-bar="title"], [data-bar="title-left"]) .wpr-head {
+        padding-top: 10px;
+      }
+      .pgp:is([data-bar="title"], [data-bar="title-left"])[data-spacing="tight"] .wpr-head {
+        padding-top: 8px;
+      }
+
+      /* Left-aligned: the number and buttons follow the title's last word, like the copy button, and move to a new
+         line together. A clamp that cuts them off moves them to the row's end instead. */
+      .pgp[data-bar="title-left"] .pg-title-inline {
+        display: inline-flex;
+      }
+      .pgp[data-bar="title-left"] .wpr-title-row[data-cut] .pg-title-inline {
+        display: none;
+      }
+      .pgp[data-bar="title-left"] .wpr-title-row[data-cut] .pg-title-tools {
+        display: inline-flex;
+      }
+      .pg-title-inline {
+        display: none;
+        align-items: center;
+        gap: 1px;
+        margin: -4px 0 -4px 6px;
+        vertical-align: middle;
+        font-weight: 400;
+        white-space: nowrap;
+      }
+      .pg-title-inline .pg-num {
+        margin: 0 2px 0 0;
+      }
+      .pg-title-tools,
+      .pg-tab-tools {
+        flex-shrink: 0;
+        align-items: center;
+        gap: 1px;
+        margin: -3px -6px -3px auto;
+      }
+      .pg-tab-tools {
+        margin: 0 -2px 0 auto;
+        padding-left: 8px;
+      }
+      .wpr[data-narrow] .pg-title-tools .pg-num {
+        display: none;
+      }
+      .pg-num {
+        margin-right: 3px;
+        color: var(--v2-text-text-faint);
+        font: 600 11.5px var(--mono);
+        white-space: nowrap;
+      }
+
+      /* Condensed header: one line with what you act on. */
+      .wpr[data-condensed] .wpr-bar,
+      .wpr[data-condensed] .wpr-blockers,
+      .wpr[data-condensed] .wpr-head > :not(.pg-mini) {
+        display: none;
+      }
+      .wpr[data-condensed] .wpr-head {
+        padding: 0 10px 0 16px !important;
+      }
+      .wpr[data-condensed] .pg-mini {
+        display: flex;
+      }
+      .pg-mini {
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        min-width: 0;
+        font-size: 11.5px;
+        color: var(--v2-text-text-muted);
+      }
+      .pg-mini .wpr-state-icon {
+        margin: 0;
+      }
+      .pg-mini-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--v2-text-text-base);
+        font-size: 12.5px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pg-mini-attn {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+      }
+      .pg-mini .wpr-inline-status {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+      .wpr[data-narrow] .pg-mini .wpr-inline-status,
+      .wpr[data-narrow] .pg-mini .pg-mini-attn-text,
+      .wpr[data-narrow] .pg-mini .pg-num {
+        display: none;
+      }
+      .pg-unfold {
+        display: none;
+        margin: -3px -6px -3px 2px;
+      }
+      .wpr[data-pinned] .pg-unfold {
+        display: inline-flex;
+      }
+      .wpr[data-pinned] .pg-unfold svg {
+        transform: rotate(180deg);
+      }
+
+      /* ---------- width sweep ---------- */
+      .sweep {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 18px;
+      }
+
+      /* ---------- findings ---------- */
+      .findings {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+        gap: 12px;
+        max-width: 1400px;
+      }
+      .finding {
+        padding: 12px 14px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--card);
+      }
+      .finding h3 {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0 0 6px;
+        font-size: 13px;
+      }
+      .finding p {
+        margin: 0 0 6px;
+        color: var(--mut);
+      }
+      .finding p:last-child {
+        margin: 0;
+      }
+      .sev {
+        flex-shrink: 0;
+        padding: 0 6px;
+        border-radius: 4px;
+        font: 600 10px var(--code);
+        text-transform: uppercase;
+      }
+      .sev[data-s="bug"] {
+        background: color-mix(in srgb, var(--bad) 18%, transparent);
+        color: var(--bad);
+      }
+      .sev[data-s="ux"] {
+        background: color-mix(in srgb, var(--warn) 18%, transparent);
+        color: var(--warn);
+      }
+      .sev[data-s="nit"] {
+        background: var(--hover);
+        color: var(--mut);
+      }
+      .sev[data-s="good"] {
+        background: color-mix(in srgb, var(--good) 18%, transparent);
+        color: var(--good);
+      }
+      .try {
+        padding: 1px 7px;
+        margin-left: auto;
+        border: 1px solid var(--bds);
+        border-radius: 5px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      /* ---------- remembered width simulator ---------- */
+      .sim {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 16px;
+        max-width: 1400px;
+      }
+      @media (max-width: 1100px) {
+        .sim {
+          grid-template-columns: 1fr;
+        }
+      }
+      .sim-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-bottom: 10px;
+      }
+      .sim-controls label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mut);
+      }
+      .sim-controls select {
+        padding: 3px 6px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: var(--card);
+        color: var(--fg);
+        font: inherit;
+      }
+      .sim-win {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        height: 300px;
+        overflow: hidden;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--v2-background-bg-base);
+        color: var(--v2-text-text-base);
+      }
+      .sim-titlebar {
+        display: flex;
+        gap: 4px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--v2-border-border-base);
+      }
+      .sim-titlebar button,
+      .sim-side-tabs button {
+        padding: 2px 9px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--v2-text-text-muted);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .sim-titlebar button[aria-pressed="true"],
+      .sim-side-tabs button[aria-pressed="true"] {
+        background: var(--v2-overlay-simple-overlay-hover);
+        color: var(--v2-text-text-base);
+      }
+      .sim-body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+      }
+      .sim-main {
+        flex: 1;
+        min-width: 0;
+        padding: 14px;
+        opacity: 0.6;
+      }
+      .sim-divider {
+        flex-shrink: 0;
+        width: 5px;
+        cursor: col-resize;
+        background: var(--v2-border-border-base);
+      }
+      .sim-divider:hover,
+      .sim-divider[data-active] {
+        background: var(--accent);
+      }
+      .sim-side {
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+        min-width: 0;
+      }
+      .sim-side-tabs {
+        display: flex;
+        gap: 2px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--v2-border-border-base);
+      }
+      .sim-side-body {
+        flex: 1;
+        padding: 12px;
+        font-size: 12px;
+      }
+      .sim-width {
+        font: 600 22px var(--mono);
+      }
+      .sim-note {
+        margin-top: 6px;
+        color: var(--v2-text-text-muted);
+      }
+      .sim-log {
+        height: 360px;
+        overflow: auto;
+        padding: 8px 10px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--card);
+        font: 11.5px/1.5 var(--code);
+      }
+      .sim-log div {
+        padding: 2px 0;
+        border-bottom: 1px solid var(--bd);
+      }
+      .sim-log .k-save {
+        color: var(--good);
+      }
+      .sim-log .k-apply {
+        color: var(--accent);
+      }
+      .sim-log .k-warn {
+        color: var(--warn);
+      }
+      .sim-steps {
+        margin: 8px 0 0;
+        padding-left: 18px;
+        color: var(--mut);
+      }
+      .sim-state {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-top: 8px;
+        color: var(--mut);
+        font: 11.5px var(--code);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>PR panel header: fitting short and thin panes</h1>
+    <p class="lede">
+      A workbench for <a href="https://github.com/koskokos2/opencode-loom/pull/3">PR #3</a>. <b>Main</b> renders the
+      real <code>src/tree.css</code> against the panel's markup, <b>PR #3</b> adds the PR's rules verbatim, and
+      <b>Proposed</b> is whatever you compose from the knobs (presets included). Drag a panel's left edge to resize it
+      the way the side region resizes, scroll inside a panel to try the condensed header, and change the scenario to
+      stress long titles, long branches, many reviewers and stacked blockers. Under each panel: how many pixels the
+      header takes and how many are left for content.
+    </p>
+
+    <div class="controls" id="controls">
+      <div class="crow">
+        <span class="crow-label">Scenario</span>
+        <label
+          >Preset
+          <select id="scenario"></select
+        ></label>
+        <label
+          >Title
+          <select id="s-title">
+            <option value="short">Short</option>
+            <option value="medium">Medium</option>
+            <option value="long">Long</option>
+          </select></label
+        >
+        <label
+          >Branch
+          <select id="s-branch">
+            <option value="short">Short</option>
+            <option value="long">Long</option>
+          </select></label
+        >
+        <label
+          >Reviewers
+          <select id="s-revs">
+            <option>0</option>
+            <option>1</option>
+            <option>2</option>
+            <option>4</option>
+            <option>6</option>
+            <option>10</option>
+          </select></label
+        >
+        <label
+          >Viewer
+          <select id="s-viewer">
+            <option value="can">Can review</option>
+            <option value="approved">Already approved</option>
+            <option value="author">Is the author</option>
+          </select></label
+        >
+        <label
+          >Merge
+          <select id="s-merge">
+            <option value="ready">Allowed</option>
+            <option value="blocked">Blocked</option>
+            <option value="none">No permission</option>
+          </select></label
+        >
+        <label
+          >Status
+          <select id="s-status">
+            <option value="ready">Ready to merge</option>
+            <option value="approved">Approved</option>
+            <option value="changes">Changes requested</option>
+            <option value="behind">Behind base</option>
+            <option value="review">Review required</option>
+            <option value="none">None (merged)</option>
+          </select></label
+        >
+        <label
+          >Blockers
+          <select id="s-blockers">
+            <option value="">None</option>
+            <option value="checks">Failing checks</option>
+            <option value="conflict,checks">Conflicts + checks</option>
+            <option value="branch,behind,conflict,checks">Four</option>
+            <option value="draft">Draft</option>
+          </select></label
+        >
+        <label><input id="s-behind" type="checkbox" /> Update in branch line</label>
+      </div>
+      <div class="crow">
+        <span class="crow-label">Pane</span>
+        <label>Width <input id="w" type="range" min="260" max="1100" step="10" /><input id="wn" type="number" /></label>
+        <label
+          >Height <input id="h" type="range" min="320" max="1000" step="10" /><input id="hn" type="number"
+        /></label>
+        <span class="seg" id="sizes">
+          <button data-w="300" data-h="760">Thin &amp; tall</button>
+          <button data-w="420" data-h="640">Narrow</button>
+          <button data-w="560" data-h="520">Medium</button>
+          <button data-w="820" data-h="420">Wide &amp; short</button>
+          <button data-w="1040" data-h="380">Ultrawide</button>
+        </span>
+        <label
+          >View
+          <span class="seg" id="view">
+            <button data-v="compare" aria-pressed="true">Compare</button>
+            <button data-v="sweep">Width sweep</button>
+          </span></label
+        >
+        <label id="sweep-of-wrap" hidden
+          >Sweep
+          <select id="sweep-of">
+            <option value="main">Main</option>
+            <option value="pr">PR #3</option>
+            <option value="proposed" selected>Proposed</option>
+          </select></label
+        >
+        <label><input id="light" type="checkbox" /> Light</label>
+        <button class="knob-toggle" id="knob-toggle">Proposed knobs</button>
+      </div>
+      <div class="crow knobs" id="knobs">
+        <span class="crow-label">Proposed</span>
+        <label
+          >Preset
+          <select id="preset"></select
+        ></label>
+      </div>
+      <div class="crow knobs" id="knob-row"></div>
+    </div>
+
+    <div class="stage" id="stage"></div>
+    <div class="offstage" id="offstage"></div>
+
+    <h2 class="sec">What PR #3 gets right, and what to change</h2>
+    <p class="sec-lede">
+      Each card says what happens and why it matters; <b>Try</b> sets up the scenario, size and knobs that show it.
+    </p>
+    <div class="findings" id="findings"></div>
+
+    <h2 class="sec">Remembered width</h2>
+    <p class="sec-lede">
+      PR #3 keeps one width for every PR tab in every session and applies it whenever a PR tab shows. The PR notes that
+      it isn't known how OpenCode scopes the side region's width. The plugin API's own docs for
+      <code>ctx.layout.side.width</code> and <code>resize</code> say the host already stores a width per panel and
+      applies it while one of that panel's tabs shows, with no session argument. If that holds, the host already does
+      what the PR adds. The simulator lets you pick the host's behaviour and compare Loom policies on top of it. Drag
+      the divider, switch sessions and tabs, resize the window, and watch the log.
+    </p>
+    <div class="sim">
+      <div>
+        <div class="sim-controls">
+          <label
+            >Loom policy
+            <select id="sim-policy">
+              <option value="none">None (host decides)</option>
+              <option value="global" selected>Global, applied on show (PR #3)</option>
+              <option value="clamped">Global, clamped to window</option>
+              <option value="ratio">Share of window</option>
+              <option value="pronly">Global, restore on leave</option>
+            </select></label
+          >
+          <label
+            >Host stores width
+            <select id="sim-host">
+              <option value="panel">Per panel (what the plugin API describes)</option>
+              <option value="panel-session">Per panel, per session</option>
+              <option value="region">One per session, shared by all tabs</option>
+            </select></label
+          >
+          <label
+            >Window <input id="sim-win" type="range" min="900" max="2560" step="20" value="1600" /><code
+              id="sim-win-n"
+            ></code
+          ></label>
+          <label><input id="sim-expanded" type="checkbox" /> PR tab expanded</label>
+          <button class="try" id="sim-reset">Reset</button>
+        </div>
+        <div class="sim-win pg-host" id="sim-win-el"></div>
+        <div class="sim-state" id="sim-state"></div>
+        <ol class="sim-steps">
+          <li>
+            With the host storing per panel, drag in A's PR tab, then open B's PR tab under each policy. The log marks
+            applies that change nothing.
+          </li>
+          <li>
+            Switch the host to "One per session, shared by all tabs", drag A's PR tab, then open Changes. Under PR #3,
+            Changes now has the PR width. "Restore on leave" puts it back.
+          </li>
+          <li>
+            Shrink the window below the saved width and grow it back. Compare the global and share-of-window policies.
+          </li>
+        </ol>
+      </div>
+      <div class="sim-log" id="sim-log"></div>
+    </div>
+
+    <script>
+      /* ------------------------------------------------------------------ data */
+      const ICON = {
+        pr: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="12.5" r="1.8"/><path d="M4 5.3v5.4M12 10.7V6.5a2 2 0 0 0-2-2H7.5m0 0L9.5 2.5m-2 2 2 2"/></svg>',
+        merged:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="8" r="1.8"/><path d="M4 5.3v5.4M4 5.5c0 2.5 2.5 2.5 6.2 2.5"/></svg>',
+        refresh:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
+        expand:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg>',
+        copy: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5a1 1 0 0 1 1-1h6.5"/></svg>',
+        chevron:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>',
+        edit: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>',
+        comment:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>',
+        talk: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 2.5h8v5.5h-4.5l-2 1.8V8h-1.5zM11.5 5.5h3v5.5H13v1.8l-2-1.8H7.5v-1"/></svg>',
+        checks:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></svg>',
+        doc: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M6 8h4M6 10.5h4"/></svg>',
+        check:
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg>',
+        rail: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg>',
+        lock: '<svg class="wpr-rev-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
+      }
+      const revIcon = (state) =>
+        state === "code-owner"
+          ? ICON.lock
+          : `<svg class="wpr-rev-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${state === "approved" || state === "changes" ? 2 : 1.5}" stroke-linecap="round" stroke-linejoin="round">${
+              state === "approved"
+                ? '<path d="M3 8.5l3.2 3.2L13 4.5"/>'
+                : state === "changes"
+                  ? '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'
+                  : '<circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/>'
+            }</svg>`
+      const PEOPLE = [
+        { l: "mlee", s: "approved" },
+        { l: "jchen", s: "pending" },
+        { l: "rpatel", s: "changes" },
+        { l: "platform-team", s: "code-owner" },
+        { l: "alexandra-novak", s: "approved" },
+        { l: "tnguyen", s: "pending" },
+        { l: "payments-reviewers", s: "code-owner" },
+        { l: "bfernandez", s: "changes" },
+        { l: "security-oncall", s: "pending" },
+        { l: "ohara", s: "approved" },
+      ]
+      const AV = [
+        "#7c6cf0",
+        "#d9822b",
+        "#2f9e8f",
+        "#c2477d",
+        "#4f7fd9",
+        "#8a9a2b",
+        "#b0563c",
+        "#5a5fc7",
+        "#3c8f4f",
+        "#a04fb0",
+      ]
+      const RING = {
+        approved: "var(--syntax-diff-add)",
+        changes: "var(--syntax-diff-delete)",
+        pending: "transparent",
+        "code-owner": "var(--v2-text-text-faint)",
+      }
+      const TITLES = {
+        short: "Retry card auth on timeout",
+        medium: "feat(payments): add idempotent retry for card authorization timeouts",
+        long: "feat(payments): add idempotent retry for card authorization timeouts, record attempts per request ID, and surface duplicate captures in the reconciliation report",
+      }
+      const BRANCHES = {
+        short: "card-auth-retry",
+        long: "feat/pay-482-idempotent-card-authorization-retry-with-attempt-ledger",
+      }
+      const STATUS = {
+        ready: ["ok", "Ready to merge"],
+        approved: ["ok", "Approved"],
+        changes: ["danger", "Changes requested"],
+        behind: ["warn", "Behind main"],
+        review: ["muted", "Review required"],
+      }
+      const BLOCKERS = {
+        branch: { label: "on another branch", dot: "pending", text: "Folder on main, PR is {branch}", act: "Checkout" },
+        behind: {
+          label: "main has new commits",
+          dot: "pending",
+          text: "main has new commits",
+          act: "Update with merge",
+          split: true,
+          ask: true,
+        },
+        conflict: {
+          label: "conflicts",
+          dot: "changes",
+          text: "Merge conflicts with main",
+          act: "Fix conflicts",
+          icon: "edit",
+        },
+        checks: {
+          label: "2 checks failing",
+          dot: "changes",
+          link: "2 checks failing (34/36 passed)",
+          act: "Fix CI",
+          icon: "edit",
+        },
+        draft: { label: "draft", dot: "draft", text: "Draft pull request", act: "Mark ready" },
+      }
+      const SCENARIOS = {
+        typical: {
+          name: "Typical review",
+          title: "medium",
+          branch: "short",
+          revs: 2,
+          viewer: "can",
+          merge: "ready",
+          status: "ready",
+          blockers: "",
+          behind: false,
+        },
+        busy: {
+          name: "Busy PR",
+          title: "long",
+          branch: "long",
+          revs: 6,
+          viewer: "can",
+          merge: "blocked",
+          status: "changes",
+          blockers: "conflict,checks",
+          behind: true,
+        },
+        crowd: {
+          name: "Ten reviewers",
+          title: "medium",
+          branch: "short",
+          revs: 10,
+          viewer: "can",
+          merge: "blocked",
+          status: "changes",
+          blockers: "",
+          behind: false,
+        },
+        mine: {
+          name: "My PR, waiting",
+          title: "medium",
+          branch: "long",
+          revs: 4,
+          viewer: "author",
+          merge: "blocked",
+          status: "review",
+          blockers: "checks",
+          behind: true,
+        },
+        draft: {
+          name: "Draft",
+          title: "short",
+          branch: "short",
+          revs: 0,
+          viewer: "author",
+          merge: "none",
+          status: "review",
+          blockers: "draft",
+          behind: false,
+        },
+        merged: {
+          name: "Merged",
+          title: "medium",
+          branch: "short",
+          revs: 2,
+          viewer: "approved",
+          merge: "none",
+          status: "none",
+          blockers: "",
+          behind: false,
+          state: "merged",
+        },
+        worst: {
+          name: "Worst case",
+          title: "long",
+          branch: "long",
+          revs: 10,
+          viewer: "can",
+          merge: "blocked",
+          status: "changes",
+          blockers: "branch,behind,conflict,checks",
+          behind: true,
+        },
+      }
+
+      /* Knobs. Each maps to a data attribute on the panel wrapper; the CSS above does the rest. */
+      const KNOBS = [
+        {
+          id: "spacing",
+          label: "Spacing",
+          opts: [
+            ["main", "Today"],
+            ["tight", "Tighter (PR #3)"],
+          ],
+        },
+        {
+          id: "bar",
+          label: "Repo bar",
+          opts: [
+            ["row", "Own row"],
+            ["title", "Fold into title row"],
+            ["title-left", "Fold into title row, after the title"],
+            ["tabs", "Fold into tab row"],
+          ],
+        },
+        {
+          id: "join",
+          label: "Wide meta",
+          opts: [
+            ["off", "Two lines"],
+            ["on", "Share a line (PR #3)"],
+            ["fit", "Share only when it fits"],
+          ],
+        },
+        {
+          id: "collapse",
+          label: "Condense",
+          opts: [
+            ["off", "Never"],
+            ["scroll", "On scroll"],
+            ["short", "When short"],
+            ["both", "Short or scroll"],
+          ],
+        },
+        {
+          id: "title",
+          label: "Thin title",
+          opts: [
+            ["wrap", "Wrap"],
+            ["clamp3", "3 lines (PR #3)"],
+            ["clamp2", "2 lines + toggle"],
+            ["clamp2plain", "2 lines"],
+          ],
+        },
+        {
+          id: "revs",
+          label: "Thin reviewers",
+          opts: [
+            ["wrap", "Wrap"],
+            ["scroll", "Scroll (PR #3)"],
+            ["fade", "Scroll + edge fade"],
+            ["summary", "Counts + list"],
+            ["avatars", "Avatars + list"],
+          ],
+        },
+        {
+          id: "tabs",
+          label: "Thin tabs",
+          opts: [
+            ["clip", "Clip"],
+            ["scroll", "Scroll (PR #3)"],
+            ["fade", "Scroll + edge fade"],
+            ["compact", "Icons, active keeps label"],
+            ["icons", "Icons only"],
+          ],
+        },
+      ]
+      const MAIN = {
+        spacing: "main",
+        bar: "row",
+        join: "off",
+        collapse: "off",
+        title: "wrap",
+        revs: "wrap",
+        tabs: "clip",
+      }
+      const PR3 = {
+        spacing: "tight",
+        bar: "row",
+        join: "on",
+        collapse: "off",
+        title: "clamp3",
+        revs: "scroll",
+        tabs: "scroll",
+      }
+      const PRESETS = {
+        refined: {
+          name: "PR #3, refined ★",
+          k: {
+            spacing: "tight",
+            bar: "row",
+            join: "fit",
+            collapse: "off",
+            title: "clamp2",
+            revs: "summary",
+            tabs: "fade",
+          },
+        },
+        recommended: {
+          name: "PR #3 + condensing ★★",
+          k: {
+            spacing: "tight",
+            bar: "title",
+            join: "fit",
+            collapse: "both",
+            title: "clamp2",
+            revs: "summary",
+            tabs: "compact",
+          },
+        },
+        max: {
+          name: "Most room",
+          k: {
+            spacing: "tight",
+            bar: "tabs",
+            join: "fit",
+            collapse: "both",
+            title: "clamp2",
+            revs: "avatars",
+            tabs: "compact",
+          },
+        },
+        pr3: { name: "Same as PR #3", k: { ...PR3 } },
+        custom: { name: "Custom", k: null },
+      }
+      const WIDE = 720
+      const NARROW = 420
+      const STACKED = 560
+      const SHORT = 520
+      const CONDENSE_AT = 40
+
+      /* ------------------------------------------------------------------ state */
+      const $ = (id) => document.getElementById(id)
+      const state = {
+        w: 420,
+        h: 640,
+        view: "compare",
+        knobs: { ...PRESETS.recommended.k },
+        preset: "recommended",
+        tab: "threads",
+      }
+      const esc = (s) =>
+        String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+
+      function readScenario() {
+        return {
+          title: $("s-title").value,
+          branch: $("s-branch").value,
+          revs: PEOPLE.slice(0, +$("s-revs").value),
+          viewer: $("s-viewer").value,
+          merge: $("s-merge").value,
+          status: $("s-status").value,
+          blockers: $("s-blockers").value ? $("s-blockers").value.split(",") : [],
+          behind: $("s-behind").checked,
+          state: $("s-status").value === "none" ? "merged" : "open",
+        }
+      }
+      function setScenario(key) {
+        const s = SCENARIOS[key]
+        $("scenario").value = key
+        $("s-title").value = s.title
+        $("s-branch").value = s.branch
+        $("s-revs").value = String(s.revs)
+        $("s-viewer").value = s.viewer
+        $("s-merge").value = s.merge
+        $("s-status").value = s.status
+        $("s-blockers").value = s.blockers
+        $("s-behind").checked = s.behind
+      }
+
+      /* ------------------------------------------------------------------ markup */
+      const tt = (inner) => `<span data-component="tooltip-v2-trigger">${inner}</span>`
+      const ib = (icon, label, cls = "") =>
+        `<button type="button" class="pg-ib ${cls}" aria-label="${label}" title="${label}">${ICON[icon]}</button>`
+
+      function revList(s) {
+        const order = { changes: 0, "code-owner": 1, pending: 2, approved: 3 }
+        const word = {
+          changes: "requested changes",
+          "code-owner": "code owner, pending",
+          pending: "pending",
+          approved: "approved",
+        }
+        return [...s.revs]
+          .sort((a, b) => order[a.s] - order[b.s])
+          .map(
+            (p) =>
+              `<span class="pg-pop-row"><span class="wpr-rev-glyph" data-state="${p.s}">${revIcon(p.s)}</span>${esc(p.l)}<em>${word[p.s]}</em></span>`,
+          )
+          .join("")
+      }
+
+      function panel(k, s) {
+        const merged = s.state === "merged"
+        const status = STATUS[s.status]
+        const blockers = merged ? [] : s.blockers
+        const canReview = !merged && s.viewer === "can"
+        const canRequest = !merged && s.viewer !== "author"
+        const showMerge = !merged && s.merge !== "none"
+        const acts =
+          canReview || canRequest || showMerge
+            ? `<span class="wpr-review-actions">${canReview ? `<button type="button" class="wpr-approve"><span aria-hidden="true">✓</span>Approve</button>` : ""}${
+                canRequest ? `<button type="button" class="wpr-request-changes">Request changes</button>` : ""
+              }${showMerge ? tt(`<span class="wpr-merge-wrap"><button type="button" class="wpr-merge" ${s.merge === "ready" ? "" : "disabled"}>Merge</button></span>`) : ""}</span>`
+            : ""
+        const n = (st) => s.revs.filter((p) => p.s === st).length
+        const sumPart = (st) =>
+          n(st) ? `<span><span class="wpr-rev-glyph" data-state="${st}">${revIcon(st)}</span>${n(st)}</span>` : ""
+        const revs = s.revs.length
+          ? `<span class="wpr-revs-inline">${s.revs
+              .map((p) =>
+                tt(
+                  `<button type="button" class="wpr-rev-inline wpr-rev-link"><span class="wpr-rev-glyph" data-state="${p.s}" aria-hidden="true">${revIcon(p.s)}</span><span>${esc(p.l)}</span></button>`,
+                ),
+              )
+              .join("")}</span>
+            <button type="button" class="pg-revsum" aria-expanded="false" title="Reviewers">${sumPart("changes")}${sumPart("code-owner")}${sumPart("pending")}${sumPart("approved")}<span class="pg-pop">${revList(s)}</span></button>
+            <button type="button" class="pg-revav" aria-expanded="false" title="Reviewers">${[...s.revs]
+              .sort((a, b) => (a.s === "changes" ? -1 : b.s === "changes" ? 1 : 0))
+              .slice(0, 4)
+              .map(
+                (p) =>
+                  `<span class="pg-avatar" style="--av:${AV[PEOPLE.indexOf(p)]};--ring:${RING[p.s]}">${p.l[0].toUpperCase()}</span>`,
+              )
+              .join(
+                "",
+              )}${s.revs.length > 4 ? `<span class="pg-more">+${s.revs.length - 4}</span>` : `<span class="pg-more"></span>`}<span class="pg-pop">${revList(s)}</span></button>`
+          : ""
+        const severe = blockers.some((b) => BLOCKERS[b].dot === "changes")
+        const blockerRow = (b) => {
+          const B = BLOCKERS[b]
+          const text = B.link
+            ? `<button type="button" class="wpr-blocker-link">${B.link}</button>`
+            : `<span class="wpr-blocker-text">${B.text.replace("{branch}", BRANCHES[s.branch])}</span>`
+          const act = B.split
+            ? `<div class="wpr-update-split">${tt(`<button type="button" class="pg-btn wpr-update-main">${ICON.refresh}${B.act}</button>`)}<button type="button" class="wpr-update-caret">${ICON.chevron}</button></div>${tt(`<button type="button" class="pg-btn">${ICON.edit}Ask agent</button>`)}`
+            : `<button type="button" class="pg-btn">${B.icon ? ICON[B.icon] : ""}${B.act}</button>`
+          return `<div class="wpr-blocker-row"><span class="wpr-dot" data-state="${B.dot}"></span>${text}${act}</div>`
+        }
+        const blockerHtml = blockers.length
+          ? `<div class="wpr-blockers">${
+              blockers.length > 1
+                ? `<button type="button" class="wpr-blocker-summary" aria-expanded="false"><span class="wpr-dot" data-state="${severe ? "changes" : "pending"}"></span><span class="wpr-blocker-summary-text"><strong>${blockers.length} items need attention</strong><span class="wpr-meta-sep"> · </span><span>${blockers.map((b) => BLOCKERS[b].label).join(", ")}</span></span>${ICON.chevron}</button>`
+                : blockerRow(blockers[0])
+            }</div>`
+          : ""
+        const tabs = [
+          { id: "threads", label: "Threads", icon: "talk", count: "3", dot: "new" },
+          { id: "conversation", label: "Conversation", icon: "comment", count: "5/7", dot: "new" },
+          {
+            id: "checks",
+            label: "Checks",
+            icon: "checks",
+            count: blockers.includes("checks") ? "34/36" : "36/36",
+            dot: blockers.includes("checks") ? "changes" : "",
+          },
+          { id: "description", label: "Description", icon: "doc", count: "" },
+        ]
+        const tools = (cls) =>
+          `<span class="${cls}"><span class="pg-num" title="acme/payments-api #4512">#4512</span>${ib("refresh", "Refresh")}${ib("expand", "Expand")}</span>`
+        const attn = blockers.length
+          ? `<span class="pg-mini-attn"><span class="wpr-dot" data-state="${severe ? "changes" : "pending"}"></span><span class="pg-mini-attn-text">${blockers.length === 1 ? BLOCKERS[blockers[0]].label : `${blockers.length} need attention`}</span></span>`
+          : ""
+        const stateIcon = `<span class="wpr-state-icon" data-kind="${merged ? "merged" : "open"}">${merged ? ICON.merged : ICON.pr}</span>`
+
+        return `<div class="wpr">
+          <div class="wpr-bar"><span class="wpr-bar-id"><span class="wpr-bar-repo">acme/payments-api</span><span class="wpr-bar-num">#4512</span></span><div class="wpr-bar-actions">${ib("refresh", "Refresh")}${ib("expand", "Expand")}</div></div>
+          <header class="wpr-head">
+            <div class="pg-mini">${stateIcon}<span class="pg-mini-title" title="${esc(TITLES[s.title])}">${esc(TITLES[s.title])}</span>${attn}${
+              status && !merged ? `<span class="wpr-inline-status" data-tone="${status[0]}">${status[1]}</span>` : ""
+            }${showMerge ? `<button type="button" class="wpr-merge" ${s.merge === "ready" ? "" : "disabled"}>Merge</button>` : ""}<span class="pg-num">#4512</span>${ib("chevron", "Show full header", "pg-expand-head")}</div>
+            <div class="wpr-title-row">${stateIcon}<h2 class="wpr-title" title="${esc(TITLES[s.title])}">${tt(`<a href="#" onclick="return false">${esc(TITLES[s.title])}</a>`)}<span class="wpr-copy-btn wpr-title-copy">${ib("copy", "Copy link")}</span>${tools("pg-title-inline")}</h2>${ib("chevron", "Show full title", "pg-title-more")}${tools("pg-title-tools")}${ib("chevron", "Condense header", "pg-unfold")}</div>
+            <div class="wpr-meta-stack">
+              <div class="wpr-meta-row">${tt(`<button type="button" class="wpr-branch-inline">${BRANCHES[s.branch]} → main</button>`)}${tt(
+                `<button type="button" class="wpr-meta-stats"><span class="wpr-added">+1212</span> <span class="wpr-deleted">−81</span></button>`,
+              )}${s.behind && !merged ? `<div class="wpr-behind">${tt(`<button type="button" class="wpr-behind-button">${ICON.refresh}Update</button>`)}</div>` : ""}</div>
+              <div class="wpr-meta-row wpr-meta-who-row"><span class="wpr-meta-who">${tt(`<button type="button" class="wpr-meta-author wpr-rev-link"><span>@dkowalski</span></button>`)}<span class="wpr-meta-sep" aria-hidden="true">·</span><span>9m</span>${
+                status && !merged
+                  ? `<span class="wpr-meta-sep" aria-hidden="true">·</span><span class="wpr-inline-status" data-tone="${status[0]}">${status[1]}</span>`
+                  : ""
+              }${acts}</span>${revs}</div>
+            </div>
+          </header>
+          ${blockerHtml}
+          <nav class="wpr-tabs" role="tablist">${tabs
+            .map(
+              (t) =>
+                `<button type="button" role="tab" class="wpr-tab" data-tab="${t.id}" title="${t.label}" ${state.tab === t.id ? "data-active" : ""}>${t.dot ? `<span class="wpr-dot" data-state="${t.dot}"></span>` : ""}<span class="pg-tab-ic">${ICON[t.icon]}</span><span class="pg-tab-label">${t.label}</span>${t.count ? `<span class="wpr-tab-count">${t.count}</span>` : ""}</button>`,
+            )
+            .join("")}${tools("pg-tab-tools")}</nav>
+          ${
+            state.tab === "threads"
+              ? `<div class="wpr-thread-bar"><button type="button" class="pg-btn">${ICON.edit}Fix all</button><button type="button" class="pg-btn">${ICON.comment}Ask all</button><button type="button" class="pg-btn">${ICON.check}Mark threads seen</button></div>`
+              : ""
+          }
+          <div class="wpr-body"><div class="wpr-scroll">${body()}</div>${railHtml()}</div>
+        </div>`
+      }
+
+      const FILES = [
+        "src/payments/authorize.ts",
+        "src/payments/retry-ledger.ts",
+        "src/payments/authorize.ts",
+        "test/payments/authorize.test.ts",
+        "src/reconcile/report.ts",
+        "src/payments/retry-ledger.ts",
+      ]
+      const WHO = [
+        ["rpatel", "#c2477d"],
+        ["mlee", "#7c6cf0"],
+        ["jchen", "#d9822b"],
+        ["bfernandez", "#b0563c"],
+      ]
+      function body() {
+        return FILES.map(
+          (
+            f,
+            i,
+          ) => `<section class="wpr-thread"><div class="wpr-thread-head"><span class="pg-file">${f}</span><span class="wpr-spacer"></span><span class="wpr-collapsed-meta">L${40 + i * 17}</span></div>
+          <div class="wpr-comment"><div class="pg-comment-who"><span class="pg-avatar" style="--av:${WHO[i % 4][1]}">${WHO[i % 4][0][0].toUpperCase()}</span><b>${WHO[i % 4][0]}</b><span>${i + 2}h</span></div>
+          <div class="pg-line" style="width:92%"></div><div class="pg-line" style="width:78%"></div>${i % 2 ? '<div class="pg-line" style="width:55%"></div>' : ""}</div></section>`,
+        ).join("")
+      }
+      function railHtml() {
+        return `<aside class="wpr-rail" hidden><div class="wpr-rail-head">Files with comments</div>${[
+          ["authorize.ts", 2],
+          ["retry-ledger.ts", 2],
+          ["authorize.test.ts", 1],
+          ["report.ts", 1],
+        ]
+          .map(
+            ([n, c], i) =>
+              `<button type="button" class="wpr-rail-row ${i === 0 ? "wpr-rail-active" : ""}"><span class="wpr-rail-name">${n}</span><span class="wpr-rail-count">${c}</span></button>`,
+          )
+          .join("")}</aside>`
+      }
+
+      /* ------------------------------------------------------------------ behaviour */
+      function sizeFlags(root, w, h) {
+        const wpr = root.querySelector(".wpr")
+        const flag = (name, on) => (on ? wpr.setAttribute(name, "") : wpr.removeAttribute(name))
+        flag("data-wide", w >= WIDE)
+        flag("data-narrow", w <= NARROW)
+        flag("data-short", h < SHORT)
+        const who = root.querySelector(".wpr-meta-who-row")
+        if (who) who.toggleAttribute("data-stacked-actions", w <= STACKED)
+        const rail = root.querySelector(".wpr-rail")
+        if (rail) rail.hidden = !(w >= WIDE && state.tab === "threads")
+      }
+
+      function updateFades(root) {
+        root.querySelectorAll(".wpr-revs-inline, .wpr-tabs").forEach((el) => {
+          const over = el.scrollWidth > el.clientWidth + 1
+          el.toggleAttribute("data-fade-start", over && el.scrollLeft > 1)
+          el.toggleAttribute("data-fade-end", over && el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+        })
+      }
+
+      function updateTitleCut(root) {
+        const row = root.querySelector(".wpr-title-row")
+        const title = root.querySelector(".wpr-title")
+        if (!row || !title) return
+        // The copy button's negative margins overflow a one-line title by a few pixels; a cut line is ~19px.
+        row.toggleAttribute("data-cut", !title.hasAttribute("data-open") && title.scrollHeight > title.clientHeight + 8)
+      }
+
+      const FIT_BRANCH_MIN = 200
+      const FIT_GAP = 25
+      function updateJoined(root) {
+        const stack = root.querySelector(".wpr-meta-stack")
+        if (!stack) return
+        stack.removeAttribute("data-joined")
+        if (root._k.join !== "fit") return
+        const [branchRow, whoRow] = stack.children
+        stack.setAttribute("data-measure", "")
+        const branchW = branchRow.scrollWidth
+        const branchName = branchRow.querySelector(".wpr-branch-inline")
+        const shrinkable = branchName ? Math.max(0, branchName.scrollWidth - FIT_BRANCH_MIN) : 0
+        const whoW = whoRow.scrollWidth
+        stack.removeAttribute("data-measure")
+        const fits = whoW + FIT_GAP + branchW - shrinkable <= stack.clientWidth
+        stack.toggleAttribute("data-joined", fits)
+      }
+
+      /* The condensed header needs hysteresis: collapsing it grows the scroller, which would otherwise scroll it
+         straight back past the threshold. It condenses past CONDENSE_AT and only expands again at the very top. */
+      function condense(root, k, h) {
+        const wpr = root.querySelector(".wpr")
+        const byShort = (k.collapse === "short" || k.collapse === "both") && h < SHORT
+        const byScroll = (k.collapse === "scroll" || k.collapse === "both") && !!root._scrolled
+        const pinned = wpr.hasAttribute("data-pinned")
+        wpr.toggleAttribute("data-condensed", !pinned && (byShort || byScroll))
+      }
+
+      function wire(root, k, w, h) {
+        const wpr = root.querySelector(".wpr")
+        const scroll = root.querySelector(".wpr-scroll")
+        root._scrolled = false
+        scroll.addEventListener("scroll", () => {
+          const top = scroll.scrollTop
+          const was = root._scrolled
+          if (!was && top > CONDENSE_AT) root._scrolled = true
+          if (was && top <= 0) {
+            root._scrolled = false
+            wpr.removeAttribute("data-pinned")
+          }
+          if (was !== root._scrolled) {
+            condense(root, k, h)
+            afterLayout(root)
+            measure(root)
+          }
+        })
+        root
+          .querySelectorAll(".wpr-revs-inline, .wpr-tabs")
+          .forEach((el) => el.addEventListener("scroll", () => updateFades(root)))
+        root.addEventListener("click", (e) => {
+          const t = e.target.closest("button")
+          if (!t || !root.contains(t)) return
+          if (t.classList.contains("pg-title-more")) {
+            root.querySelector(".wpr-title").toggleAttribute("data-open")
+          } else if (t.classList.contains("pg-revsum") || t.classList.contains("pg-revav")) {
+            if (e.target.closest(".pg-pop")) return
+            t.setAttribute("aria-expanded", t.getAttribute("aria-expanded") === "true" ? "false" : "true")
+            return
+          } else if (t.classList.contains("pg-expand-head")) {
+            wpr.setAttribute("data-pinned", "")
+          } else if (t.classList.contains("pg-unfold")) {
+            wpr.removeAttribute("data-pinned")
+          } else if (t.classList.contains("wpr-blocker-summary")) {
+            const open = t.getAttribute("aria-expanded") !== "true"
+            t.setAttribute("aria-expanded", String(open))
+            t.parentElement.querySelectorAll(".wpr-blocker-row").forEach((r) => r.remove())
+            if (open)
+              t.insertAdjacentHTML(
+                "afterend",
+                readScenario()
+                  .blockers.map(
+                    (b) =>
+                      `<div class="wpr-blocker-row"><span class="wpr-dot" data-state="${BLOCKERS[b].dot}"></span><span class="wpr-blocker-text">${BLOCKERS[b].text || BLOCKERS[b].link}</span><button type="button" class="pg-btn">${BLOCKERS[b].act}</button></div>`,
+                  )
+                  .join(""),
+              )
+          } else if (t.dataset.tab) {
+            state.tab = t.dataset.tab
+            render()
+            return
+          } else return
+          condense(root, k, h)
+          afterLayout(root)
+          measure(root)
+        })
+      }
+
+      function afterLayout(root) {
+        updateJoined(root)
+        updateTitleCut(root)
+        updateFades(root)
+        // The "pinned" chevron only makes sense when the header would condense without it.
+        const wpr = root.querySelector(".wpr")
+        if (!(root._scrolled || ((root._k.collapse === "short" || root._k.collapse === "both") && root._h < SHORT)))
+          wpr.removeAttribute("data-pinned")
+      }
+
+      function measure(root) {
+        const wpr = root.querySelector(".wpr")
+        const bodyEl = wpr.querySelector(".wpr-body")
+        const chrome = Math.round(bodyEl.getBoundingClientRect().top - wpr.getBoundingClientRect().top)
+        root._chrome = chrome
+        const out = root.parentElement.querySelector(".metrics")
+        if (!out) return
+        const content = root._h - 2 - chrome
+        const base = root._base
+        const d = base == null ? "" : chrome - base
+        const pct = Math.max(0, Math.round((content / (root._h - 2)) * 100))
+        let condensed = ""
+        if (root._condensedChrome != null && !wpr.hasAttribute("data-condensed"))
+          condensed = `<span>scrolled ${root._condensedChrome}px</span>`
+        out.innerHTML = `<span>header ${chrome}px</span><span>content ${content}px · ${pct}%</span>${
+          d === ""
+            ? ""
+            : `<span class="${d < 0 ? "good" : d > 0 ? "bad" : ""}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}px vs main</span>`
+        }${condensed}`
+        const meter = root.parentElement.querySelector(".bar-meter i")
+        if (meter) meter.style.width = pct + "%"
+      }
+
+      function mount(container, k, s, w, h, base) {
+        const root = document.createElement("div")
+        root.className = "pgp pg-host"
+        Object.entries(k).forEach(([key, v]) => (root.dataset[key] = v))
+        root.style.width = w + "px"
+        root.style.height = h + "px"
+        root.innerHTML = panel(k, s) + `<div class="pg-drag" title="Drag to resize"></div>`
+        root._k = k
+        root._h = h
+        root._base = base
+        container.appendChild(root)
+        sizeFlags(root, w, h)
+        condense(root, k, h)
+        afterLayout(root)
+        wire(root, k, w, h)
+        // How tall the header gets once the content is scrolled, when that differs.
+        if (k.collapse === "scroll" || k.collapse === "both") {
+          const wpr = root.querySelector(".wpr")
+          if (!wpr.hasAttribute("data-condensed")) {
+            wpr.setAttribute("data-condensed", "")
+            root._condensedChrome = Math.round(
+              wpr.querySelector(".wpr-body").getBoundingClientRect().top - wpr.getBoundingClientRect().top,
+            )
+            wpr.removeAttribute("data-condensed")
+            afterLayout(root)
+          }
+        }
+        dragResize(root)
+        return root
+      }
+
+      function measureOff(k, s, w, h) {
+        const off = $("offstage")
+        const r = mount(off, k, s, w, h, null)
+        const wpr = r.querySelector(".wpr")
+        const v = Math.round(
+          wpr.querySelector(".wpr-body").getBoundingClientRect().top - wpr.getBoundingClientRect().top,
+        )
+        off.innerHTML = ""
+        return v
+      }
+
+      function dragResize(root) {
+        const handle = root.querySelector(".pg-drag")
+        if (state.view !== "compare") {
+          handle.remove()
+          return
+        }
+        // Every frame of the drag re-renders the panels, so the listeners live on the window, not on this handle.
+        handle.addEventListener("pointerdown", (e) => {
+          e.preventDefault()
+          const startX = e.clientX
+          const startW = state.w
+          document.body.style.cursor = "col-resize"
+          const move = (ev) =>
+            setSize(Math.round(Math.min(1100, Math.max(260, startW + (startX - ev.clientX)))), state.h)
+          const up = () => {
+            window.removeEventListener("pointermove", move)
+            window.removeEventListener("pointerup", up)
+            document.body.style.cursor = ""
+          }
+          window.addEventListener("pointermove", move)
+          window.addEventListener("pointerup", up)
+        })
+      }
+
+      /* ------------------------------------------------------------------ render */
+      let raf = 0
+      function setSize(w, h) {
+        state.w = w
+        state.h = h
+        $("w").value = $("wn").value = w
+        $("h").value = $("hn").value = h
+        cancelAnimationFrame(raf)
+        raf = requestAnimationFrame(render)
+      }
+
+      const VARIANTS = () => [
+        { id: "main", name: "Main", tag: "today", k: MAIN },
+        { id: "pr", name: "PR #3", tag: "as proposed", k: PR3 },
+        { id: "proposed", name: "Proposed", tag: PRESETS[state.preset].name, k: state.knobs },
+      ]
+
+      function column(container, v, s, w, h, base, caption) {
+        const col = document.createElement("div")
+        col.className = "col"
+        col.innerHTML = `<div class="col-head"><b>${caption ?? v.name}</b><span class="tag">${esc(v.tag)}</span></div>`
+        container.appendChild(col)
+        mount(col, v.k, s, w, h, base)
+        col.insertAdjacentHTML("beforeend", `<div class="bar-meter"><i></i></div><div class="metrics"></div>`)
+        col.style.width = w + 2 + "px"
+        measure(col.querySelector(".pgp"))
+      }
+
+      function render() {
+        document.body.classList.toggle("light", $("light").checked)
+        const s = readScenario()
+        const stage = $("stage")
+        stage.innerHTML = ""
+        $("sweep-of-wrap").hidden = state.view !== "sweep"
+        if (state.view === "compare") {
+          stage.className = "stage"
+          const base = measureOff(MAIN, s, state.w, state.h)
+          VARIANTS().forEach((v) => column(stage, v, s, state.w, state.h, v.id === "main" ? null : base))
+        } else {
+          stage.className = "sweep"
+          const v = VARIANTS().find((x) => x.id === $("sweep-of").value)
+          ;[300, 420, 560, 720, 960].forEach((w) => {
+            const base = v.id === "main" ? null : measureOff(MAIN, s, w, state.h)
+            column(stage, v, s, w, state.h, base, `${v.name} · ${w}px`)
+          })
+        }
+      }
+
+      /* ------------------------------------------------------------------ controls */
+      function buildControls() {
+        $("scenario").innerHTML = Object.entries(SCENARIOS)
+          .map(([k, v]) => `<option value="${k}">${v.name}</option>`)
+          .join("")
+        $("preset").innerHTML = Object.entries(PRESETS)
+          .map(([k, v]) => `<option value="${k}">${v.name}</option>`)
+          .join("")
+        $("knob-row").innerHTML = KNOBS.map(
+          (kn) =>
+            `<label>${kn.label}<select data-knob="${kn.id}">${kn.opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>`,
+        ).join("")
+        syncKnobs()
+        $("scenario").addEventListener("input", () => {
+          setScenario($("scenario").value)
+          render()
+        })
+        ;[
+          "s-title",
+          "s-branch",
+          "s-revs",
+          "s-viewer",
+          "s-merge",
+          "s-status",
+          "s-blockers",
+          "s-behind",
+          "light",
+          "sweep-of",
+        ].forEach((id) => $(id).addEventListener("input", render))
+        $("w").addEventListener("input", () => setSize(+$("w").value, state.h))
+        $("wn").addEventListener("change", () => setSize(+$("wn").value, state.h))
+        $("h").addEventListener("input", () => setSize(state.w, +$("h").value))
+        $("hn").addEventListener("change", () => setSize(state.w, +$("hn").value))
+        $("sizes").addEventListener("click", (e) => {
+          const b = e.target.closest("button")
+          if (b) setSize(+b.dataset.w, +b.dataset.h)
+        })
+        $("view").addEventListener("click", (e) => {
+          const b = e.target.closest("button")
+          if (!b) return
+          state.view = b.dataset.v
+          $("view")
+            .querySelectorAll("button")
+            .forEach((x) => x.setAttribute("aria-pressed", String(x === b)))
+          render()
+        })
+        $("knob-toggle").addEventListener("click", () => $("controls").toggleAttribute("data-knobs"))
+        $("preset").addEventListener("input", () => {
+          state.preset = $("preset").value
+          if (PRESETS[state.preset].k) state.knobs = { ...PRESETS[state.preset].k }
+          syncKnobs()
+          render()
+        })
+        $("knob-row").addEventListener("input", (e) => {
+          const sel = e.target.closest("select")
+          if (!sel) return
+          state.knobs = { ...state.knobs, [sel.dataset.knob]: sel.value }
+          const match = Object.entries(PRESETS).find(
+            ([, p]) => p.k && KNOBS.every((kn) => p.k[kn.id] === state.knobs[kn.id]),
+          )
+          state.preset = match ? match[0] : "custom"
+          syncKnobs()
+          render()
+        })
+        window.addEventListener("resize", () => render())
+        document.addEventListener("click", (e) => {
+          if (!e.target.closest(".pg-revsum, .pg-revav"))
+            document
+              .querySelectorAll('.pg-revsum[aria-expanded="true"], .pg-revav[aria-expanded="true"]')
+              .forEach((b) => b.setAttribute("aria-expanded", "false"))
+        })
+      }
+      function syncKnobs() {
+        $("preset").value = state.preset
+        document.querySelectorAll("[data-knob]").forEach((sel) => (sel.value = state.knobs[sel.dataset.knob]))
+      }
+
+      /* ------------------------------------------------------------------ findings */
+      const FINDINGS = [
+        {
+          s: "good",
+          t: "Tighter spacing is worth keeping as is",
+          p: [
+            "It takes back 14px on every pane without moving any control. The repo bar and tab row still read as separate rows at 30px. Joining the meta lines on wide panes is the right goal, but see the next card.",
+          ],
+          try: { scenario: "typical", w: 560, h: 520, preset: "pr3" },
+        },
+        {
+          s: "bug",
+          t: "On a typical PR, the shared line makes the header taller",
+          p: [
+            "At 720–900px with a short branch, the author line joins the branch line but only gets the space left beside it. Its reviewers wrap underneath, so the meta block grows from 39px to 43px, and the branch line floats at mid-height beside two lines. PR #3 ends up only 10px shorter than main there, against 14px from spacing alone. The busy and ten-reviewer cases lose the same way.",
+            "Joining only when the whole author line fits (the “Share only when it fits” knob) never does worse than main.",
+          ],
+          try: { scenario: "typical", w: 820, h: 520, knobs: { join: "fit" } },
+        },
+        {
+          s: "ux",
+          t: "Hidden-scrollbar strips hide state, not just names",
+          p: [
+            "Reviewers and tabs scroll sideways with <code>scrollbar-width: none</code> and nothing marks the cut. On a 300px pane with ten reviewers, the ones who requested changes can be off-screen, and that's the reason the PR can't merge. Trackpad users may find the scroll; mouse users get no hint.",
+            "Lowest-cost fix: edge fades that appear only on the side with more. Better for reviewers: collapse to counts (changes first) with the full list one click away, so the header shows who blocks at any width.",
+          ],
+          try: { scenario: "crowd", w: 300, h: 760, knobs: { revs: "summary", tabs: "fade" } },
+        },
+        {
+          s: "ux",
+          t: "A clamped title can't be read in full",
+          p: [
+            "The title link's tooltip says “Open on GitHub”, so a three-line clamp leaves no in-panel way to read the rest. Two lines plus a chevron that appears only when something is cut keeps the header smaller and the title reachable. The clamp also kicks in on short panes, not only thin ones.",
+            "The PR also drops the font to 14px at ≤420px. Half a pixel buys almost nothing and makes the title size jump while dragging.",
+          ],
+          try: { scenario: "busy", w: 340, h: 700, knobs: { title: "clamp2" } },
+        },
+        {
+          s: "ux",
+          t: "Width stands in for height",
+          p: [
+            "The motivation is a wide, short pane, but every rule keys off width. A wide, tall pane gets compacted it didn't need, and a narrow, short pane, the tightest case, gets nothing extra. A height check (or condensing on scroll, which doesn't care about either) aims at the real constraint.",
+            "Condensing on scroll turns the header into one line, with the title, what needs attention, the status and Merge, once you scroll past 40px. It expands again at the top or from its chevron. That saves more height than all the trimming combined, at any size.",
+          ],
+          try: { scenario: "busy", w: 420, h: 460, knobs: { collapse: "both" } },
+        },
+        {
+          s: "ux",
+          t: "The shared line gives up too early and runs together",
+          p: [
+            "Flex wrapping decides from the branch line's full width, so a long branch name sends the author line back onto its own row at most widths and the saving doesn't happen. When the two do share a line, the author line can still wrap inside its half, and only a 20px gap separates “+1212 −81 Update” from “@author”.",
+            "Instead, measure with the width observer the panel already has. Join only when the whole author line, reviewers included, fits beside the branch line, and let the branch name truncate to about 200px first, since it can still be copied. A divider separates the two halves while they're joined. Otherwise both lines stay exactly as on main.",
+          ],
+          try: { scenario: "mine", w: 900, h: 600, knobs: { join: "fit" } },
+        },
+        {
+          s: "ux",
+          t: "The repo bar is a full row for an ID and two buttons",
+          p: [
+            "At 30px it's still the second-tallest piece of chrome. Its number and buttons fit at the end of the title row, which wraps around them, or at the end of the tab row, which leaves room on all but the thinnest panes. The repo name moves to the number's tooltip; the session already says which repo it is.",
+            "Placed right after the title's last word, the number and buttons read as part of the title, the way the copy button already does, and take no width from the title's other lines. If a clamp would cut them off, they move to the row's end.",
+          ],
+          try: { scenario: "typical", w: 560, h: 520, knobs: { bar: "title" } },
+        },
+        {
+          s: "nit",
+          t: "Two narrow rules don't reach their elements",
+          p: [
+            "Each reviewer sits inside the app's tooltip trigger, so the flex items of <code>.wpr-revs-inline</code> are those triggers, not <code>.wpr-rev-inline</code>, and the <code>flex-shrink: 0</code> has no effect. The strip works because the triggers keep the default <code>min-width: auto</code> and <code>.wpr-rev-inline</code> is already <code>nowrap</code> on main, which also makes the <code>white-space</code> line redundant. If the host ever gives its trigger <code>min-width: 0</code>, the names will overlap.",
+          ],
+        },
+        {
+          s: "bug",
+          t: "Remembered width may duplicate the host, and its timing guess can save the wrong width",
+          p: [
+            "The plugin API docs say <code>ctx.layout.side.width/resize</code> already keep a width per panel and apply it while that panel's tabs show, with no session argument. If the host behaves as documented, the new store only repeats it. Check this in Desktop before merging; if it holds, dropping the feature also drops the timing logic.",
+            "If it stays, the 600ms settle window is a guess. A host report that arrives later is saved as the user's choice. Saving only when a drag ends, if the host exposes that, avoids guessing. A width saved on a large monitor is requested again on a laptop; the host clamps the panel, but the saved value stays. A share of the window carries across monitors. The simulator below covers each case.",
+          ],
+        },
+        {
+          s: "nit",
+          t: "The PR commits <code>dist/gui-experimental.cjs</code>",
+          p: [
+            "Its description says AGENTS.md asks for that, but the current AGENTS.md says CI rebuilds and commits it after each push to main and not to commit it with source changes. Dropping it also removes 200 lines of noise from the diff.",
+          ],
+        },
+        {
+          s: "nit",
+          t: "30px tabs are at the edge of a comfortable target",
+          p: [
+            "Fine with a pointer, but the tab row is the most-clicked part of the header. Icon tabs on thin panes give each target more width, which partly makes up for the lost height.",
+          ],
+          try: { scenario: "typical", w: 300, h: 760, knobs: { tabs: "compact" } },
+        },
+      ]
+      function buildFindings() {
+        $("findings").innerHTML = FINDINGS.map(
+          (f, i) =>
+            `<div class="finding"><h3><span class="sev" data-s="${f.s}">${f.s === "good" ? "keep" : f.s}</span><span>${f.t}</span>${
+              f.try ? `<button class="try" data-i="${i}">Try</button>` : ""
+            }</h3>${f.p.map((p) => `<p>${p}</p>`).join("")}</div>`,
+        ).join("")
+        $("findings").addEventListener("click", (e) => {
+          const b = e.target.closest(".try")
+          if (!b) return
+          const t = FINDINGS[+b.dataset.i].try
+          setScenario(t.scenario)
+          if (t.preset) {
+            state.preset = t.preset
+            state.knobs = { ...PRESETS[t.preset].k }
+          } else if (t.knobs) {
+            state.knobs = { ...PR3, ...t.knobs }
+            const match = Object.entries(PRESETS).find(
+              ([, p]) => p.k && KNOBS.every((kn) => p.k[kn.id] === state.knobs[kn.id]),
+            )
+            state.preset = match ? match[0] : "custom"
+          }
+          syncKnobs()
+          $("controls").setAttribute("data-knobs", "")
+          state.view = "compare"
+          $("view")
+            .querySelectorAll("button")
+            .forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === "compare")))
+          setSize(t.w, t.h)
+          window.scrollTo({ top: 0, behavior: "smooth" })
+        })
+      }
+
+      /* ------------------------------------------------------------------ remembered width simulator */
+      const MIN_SIDE = 280
+      const MIN_MAIN = 420
+      const DEFAULT_SIDE = 480
+      const sim = {}
+      const policy = () => $("sim-policy").value
+      const hostMode = () => $("sim-host").value
+      const maxSide = () => sim.win - MIN_MAIN
+      const clampW = (w) => Math.max(MIN_SIDE, Math.min(maxSide(), Math.round(w)))
+      // Where the host keeps a width: per panel for everyone, per panel per session, or one per session's region.
+      const hostKey = (id, tab) => (hostMode() === "panel" ? tab : hostMode() === "panel-session" ? `${id}:${tab}` : id)
+      const hostGet = (id, tab) => sim.host[hostKey(id, tab)] ?? DEFAULT_SIDE
+      const hostSet = (id, tab, w) => (sim.host[hostKey(id, tab)] = w)
+      const tabName = (tab) => (tab === "pr" ? "the PR tab" : tab === "changes" ? "Changes" : "no side tab")
+
+      function simReset() {
+        Object.assign(sim, {
+          win: +$("sim-win").value,
+          active: "A",
+          sessions: { A: { tab: "pr" }, B: { tab: "changes" } },
+          host: {},
+          saved: 0,
+          ratio: 0,
+          prev: {},
+          log: [],
+        })
+        simLog("Session A shows its PR tab. Nothing is saved yet, so the host's width stays.", "")
+        simRender()
+      }
+      function simLog(text, kind) {
+        sim.log.unshift({ text, kind })
+        sim.log = sim.log.slice(0, 80)
+      }
+      function onPrShown(id) {
+        const p = policy()
+        if (p === "none" || $("sim-expanded").checked) return
+        let want = 0
+        if (p === "global" || p === "pronly") want = sim.saved
+        if (p === "clamped" && sim.saved) want = Math.min(sim.saved, maxSide())
+        if (p === "ratio" && sim.ratio) want = sim.ratio * sim.win
+        if (!want) return
+        // Only a region-wide host width needs putting back for the other tabs.
+        if (p === "pronly" && hostMode() === "region") sim.prev[id] = hostGet(id, "pr")
+        const before = clampW(hostGet(id, "pr"))
+        const got = clampW(want)
+        hostSet(id, "pr", Math.round(want))
+        if (got === before && got === Math.round(want))
+          return simLog(
+            `Session ${id}: PR tab shows. Loom applies ${got}px, which the host already had. No change.`,
+            "",
+          )
+        simLog(
+          `Session ${id}: PR tab shows. Loom applies ${Math.round(want)}px${got !== Math.round(want) ? `, but the host can only fit ${got}px. The stored value stays ${Math.round(want)}px` : ""}.`,
+          got !== Math.round(want) ? "k-warn" : "k-apply",
+        )
+      }
+      function onPrHidden(id, next) {
+        if (policy() !== "pronly" || sim.prev[id] == null) return
+        hostSet(id, next, sim.prev[id])
+        simLog(`Session ${id}: PR tab hides. Loom restores the ${sim.prev[id]}px it found.`, "k-apply")
+        delete sim.prev[id]
+      }
+      function onDragEnd(id, tab, w) {
+        if (tab !== "pr") {
+          if (hostMode() === "region") delete sim.prev[id]
+          return simLog(`Session ${id}: dragged ${tabName(tab)} to ${w}px. Loom doesn't save it.`, "")
+        }
+        if ($("sim-expanded").checked) return simLog(`Expanded, so the width isn't saved.`, "")
+        const scope = {
+          panel: "every PR tab in every session",
+          "panel-session": "this session's PR tab",
+          region: "every tab in this session",
+        }[hostMode()]
+        const p = policy()
+        if (p === "none") return simLog(`Session ${id}: dragged to ${w}px. The host keeps it for ${scope}.`, "")
+        if (p === "ratio") {
+          sim.ratio = w / sim.win
+          return simLog(
+            `Saved ${(sim.ratio * 100).toFixed(1)}% of the window (${w}px of ${sim.win}px). The host also keeps ${w}px for ${scope}.`,
+            "k-save",
+          )
+        }
+        sim.saved = w
+        simLog(`Saved ${w}px for every PR tab. The host also keeps ${w}px for ${scope}.`, "k-save")
+      }
+      function simSwitchSession(id) {
+        if (id === sim.active) return
+        const from = sim.active
+        if (sim.sessions[from].tab === "pr") onPrHidden(from, "pr")
+        sim.active = id
+        simLog(`Switched to session ${id}, showing ${tabName(sim.sessions[id].tab)}.`, "")
+        if (sim.sessions[id].tab === "pr") onPrShown(id)
+        simRender()
+      }
+      function simSwitchTab(tab) {
+        const id = sim.active
+        const s = sim.sessions[id]
+        if (s.tab === tab) return
+        if (s.tab === "pr") onPrHidden(id, tab)
+        s.tab = tab
+        simLog(`Session ${id}: opened ${tabName(tab)}.`, "")
+        if (tab === "pr") onPrShown(id)
+        if (
+          tab === "changes" &&
+          hostMode() === "region" &&
+          policy() !== "none" &&
+          policy() !== "pronly" &&
+          (sim.saved || sim.ratio)
+        )
+          simLog(
+            `Session ${id}: Changes opens at ${clampW(hostGet(id, tab))}px, the width set for the PR tab.`,
+            "k-warn",
+          )
+        simRender()
+      }
+      function simRender() {
+        const s = sim.sessions[sim.active]
+        const el = $("sim-win-el")
+        const avail = el.parentElement.clientWidth || 900
+        const scale = Math.min(1, avail / sim.win)
+        const side = s.tab === "closed" ? 0 : clampW(hostGet(sim.active, s.tab))
+        const expanded = $("sim-expanded").checked && s.tab === "pr"
+        const shown = expanded ? sim.win - 40 : side
+        const stored = s.tab === "closed" ? 0 : hostGet(sim.active, s.tab)
+        el.style.width = sim.win * scale + "px"
+        el.innerHTML = `<div class="sim-titlebar">${["A", "B"]
+          .map((id) => `<button data-session="${id}" aria-pressed="${id === sim.active}">Session ${id}</button>`)
+          .join("")}</div>
+          <div class="sim-body"><div class="sim-main">Chat</div>${
+            s.tab === "closed"
+              ? `<div class="sim-side"><div class="sim-side-tabs"><button data-tab="changes">Changes</button><button data-tab="pr">PR</button></div></div>`
+              : `<div class="sim-divider" id="sim-divider"></div><div class="sim-side" style="width:${shown * scale}px"><div class="sim-side-tabs">${[
+                  ["changes", "Changes"],
+                  ["pr", "PR #4512"],
+                  ["closed", "×"],
+                ]
+                  .map(([t, l]) => `<button data-tab="${t}" aria-pressed="${s.tab === t}">${l}</button>`)
+                  .join(
+                    "",
+                  )}</div><div class="sim-side-body"><div class="sim-width">${shown}px</div><div class="sim-note">${
+                  s.tab === "pr" ? (expanded ? "PR tab, expanded" : "PR tab") : "Changes tab"
+                }${stored !== side && !expanded ? ` · host stores ${stored}px` : ""}</div></div></div>`
+          }</div>`
+        $("sim-win-n").textContent = sim.win + "px"
+        const row = (id) => {
+          const t = sim.sessions[id].tab
+          return `<span>${id}: ${t === "closed" ? "closed" : `${t} · ${clampW(hostGet(id, t))}px`}</span>`
+        }
+        $("sim-state").innerHTML = `${row("A")}${row("B")}<span>Loom saved: ${
+          policy() === "ratio"
+            ? sim.ratio
+              ? (sim.ratio * 100).toFixed(1) + "%"
+              : "—"
+            : policy() === "none"
+              ? "n/a"
+              : sim.saved
+                ? sim.saved + "px"
+                : "—"
+        }</span><span>widest side at this window: ${maxSide()}px</span>`
+        $("sim-log").innerHTML = sim.log.map((l) => `<div class="${l.kind}">${l.text}</div>`).join("")
+        const div = $("sim-divider")
+        if (div && !expanded)
+          div.addEventListener("pointerdown", (e) => {
+            e.preventDefault()
+            div.setPointerCapture(e.pointerId)
+            div.setAttribute("data-active", "")
+            const x0 = e.clientX
+            const w0 = clampW(hostGet(sim.active, s.tab))
+            let w = w0
+            const move = (ev) => {
+              w = clampW(w0 + (x0 - ev.clientX) / scale)
+              hostSet(sim.active, s.tab, w)
+              el.querySelector(".sim-side").style.width = w * scale + "px"
+              el.querySelector(".sim-width").textContent = w + "px"
+            }
+            const up = () => {
+              div.removeEventListener("pointermove", move)
+              div.removeEventListener("pointerup", up)
+              if (w !== w0) onDragEnd(sim.active, s.tab, w)
+              simRender()
+            }
+            div.addEventListener("pointermove", move)
+            div.addEventListener("pointerup", up)
+          })
+      }
+      function buildSim() {
+        $("sim-win-el").addEventListener("click", (e) => {
+          const b = e.target.closest("button")
+          if (!b) return
+          if (b.dataset.session) simSwitchSession(b.dataset.session)
+          if (b.dataset.tab) simSwitchTab(b.dataset.tab)
+        })
+        $("sim-win").addEventListener("input", () => {
+          sim.win = +$("sim-win").value
+          const s = sim.sessions[sim.active]
+          if (policy() === "ratio" && sim.ratio && s.tab === "pr")
+            hostSet(sim.active, "pr", clampW(sim.ratio * sim.win))
+          simRender()
+        })
+        $("sim-win").addEventListener("change", () => {
+          const s = sim.sessions[sim.active]
+          const w = s.tab === "closed" ? 0 : hostGet(sim.active, s.tab)
+          if (w > maxSide())
+            simLog(
+              `Window is ${sim.win}px. The side can be at most ${maxSide()}px, so the stored ${w}px doesn't fit.`,
+              "k-warn",
+            )
+          simRender()
+        })
+        $("sim-policy").addEventListener("input", simReset)
+        $("sim-host").addEventListener("input", simReset)
+        $("sim-expanded").addEventListener("input", simRender)
+        $("sim-reset").addEventListener("click", simReset)
+        window.addEventListener("resize", simRender)
+        simReset()
+      }
+
+      /* ------------------------------------------------------------------ boot */
+      buildControls()
+      buildFindings()
+      setScenario("busy")
+      $("controls").setAttribute("data-knobs", "")
+      setSize(420, 640)
+      buildSim()
+      document.fonts?.ready.then(render)
+    </script>
+  </body>
+</html>
