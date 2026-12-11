@@ -34,3 +34,72 @@ for (const key of [
   strings[key] = JSON.parse(literal)
 }
 await writeFile("docs/desktop/strings.js", `const desktopText = ${JSON.stringify(strings, null, 2)}\n`)
+
+// Renders the Markdown subset CHANGELOG.md uses: headings, paragraphs, flat bullet lists, and inline
+// code, bold, links and <kbd>. Anything else fails the build rather than publishing raw Markdown.
+const escapeHtml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+const inline = (text) =>
+  text
+    .split(/(`[^`]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? `<code>${escapeHtml(part.slice(1, -1))}</code>`
+        : escapeHtml(part)
+            .replace(/&lt;(\/?)kbd&gt;/g, "<$1kbd>")
+            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+            .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>'),
+    )
+    .join("")
+const longDate = (iso) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  })
+
+const blocks = []
+let list = null
+let paragraph = null
+const flush = () => {
+  if (paragraph) blocks.push(`<p>${inline(paragraph.join(" "))}</p>`)
+  if (list) blocks.push(`<ul>\n${list.map((item) => `  <li>${inline(item)}</li>`).join("\n")}\n</ul>`)
+  list = paragraph = null
+}
+for (const [index, line] of (await readFile("CHANGELOG.md", "utf8")).split("\n").entries()) {
+  const heading = line.match(/^(#{1,3}) (.+)$/)
+  if (heading) {
+    flush()
+    const [, hashes, text] = heading
+    const date = hashes === "##" && text.match(/^\d{4}-\d{2}-\d{2}$/)
+    blocks.push(
+      date
+        ? `<h2 id="${text}"><time datetime="${text}">${longDate(text)}</time></h2>`
+        : `<h${hashes.length}>${inline(text)}</h${hashes.length}>`,
+    )
+  } else if (line.startsWith("- ")) {
+    if (paragraph) flush()
+    ;(list ??= []).push(line.slice(2))
+  } else if (/^ {2}\S/.test(line) && list) {
+    list[list.length - 1] += ` ${line.trim()}`
+  } else if (!line.trim()) {
+    flush()
+  } else if (/^(\s|>|\||#|[*+] |\d+\. |```)/.test(line)) {
+    throw new Error(`CHANGELOG.md:${index + 1}: unsupported Markdown for the site: ${line}`)
+  } else {
+    if (list) flush()
+    ;(paragraph ??= []).push(line)
+  }
+}
+flush()
+const page = await readFile("docs/changelog.html", "utf8")
+const start = "<!-- changelog:start -->"
+const end = "<!-- changelog:end -->"
+if (!page.includes(start) || !page.includes(end))
+  throw new Error("docs/changelog.html is missing its changelog markers")
+await writeFile(
+  "docs/changelog.html",
+  page.slice(0, page.indexOf(start) + start.length) +
+    `\n${blocks.join("\n").replace(/^/gm, "        ")}\n        ` +
+    page.slice(page.indexOf(end)),
+)

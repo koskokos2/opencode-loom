@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "CHANGELOG.md"
       - "src/tree.css"
       - "src/changes.css"
       - "src/icons/*.svg"

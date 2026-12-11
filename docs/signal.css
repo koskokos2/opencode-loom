@@ -112,6 +112,19 @@ body > .wrap:has(> .nav) {
 .ed-chapters a span {
   color: var(--ink);
 }
+.nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  font: 12px var(--mono);
+  color: var(--g10);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.nav-link:hover,
+.nav-link[aria-current="page"] {
+  color: var(--g11);
+}
 .nav-present {
   margin: 0;
   border-color: var(--rule);

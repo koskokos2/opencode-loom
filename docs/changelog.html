@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Changelog — Loom for OpenCode</title>
+    <meta name="description" content="What changed in Loom for OpenCode, day by day." />
+    <meta name="color-scheme" content="dark" />
+    <style>
+      @font-face {
+        font-family: "OpenMono";
+        src: url("fonts/openmono-regular-latin.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Inter";
+        src: url("fonts/inter-latin.woff2") format("woff2");
+        font-weight: 100 900;
+        font-style: normal;
+        font-display: swap;
+      }
+      :root {
+        --mono: "OpenMono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        --sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--g1);
+      }
+      body {
+        margin: 0;
+        background: var(--g1);
+        color: var(--g9);
+        font: 400 16px/1.6 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: inherit;
+      }
+      code,
+      kbd {
+        font-family: var(--mono);
+        font-feature-settings: "calt" 0;
+      }
+      :focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: 2px;
+      }
+      .ic {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.5;
+      }
+      .wrap {
+        margin: 0 auto;
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        border-bottom: 1px solid var(--rule);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+        color: var(--g11);
+      }
+      .brand small {
+        color: var(--g8);
+      }
+      .nav .nav-link {
+        margin-left: auto;
+      }
+      .nav-gh {
+        display: inline-flex;
+        color: var(--g10);
+      }
+      .nav-gh:hover {
+        color: var(--g11);
+      }
+      .nav-gh .ic {
+        width: 22px;
+        height: 22px;
+      }
+      .log {
+        max-width: 760px;
+        padding-block: clamp(32px, 6vw, 72px);
+      }
+      .log h1,
+      .log h2 {
+        margin: 0;
+        color: var(--g11);
+        font-weight: 400;
+        letter-spacing: -0.02em;
+      }
+      .log h1 {
+        font: 400 clamp(34px, 5vw, 52px) / 1.1 var(--display);
+      }
+      .log > p {
+        margin: 16px 0 0;
+        max-width: 60ch;
+      }
+      .log h2 {
+        margin-top: 48px;
+        padding-top: 20px;
+        border-top: 1px solid var(--rule);
+        font: 13px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--g8);
+      }
+      .log h3 {
+        margin: 20px 0 0;
+        font: 500 15px var(--sans);
+        color: var(--g10);
+      }
+      .log ul {
+        margin: 14px 0 0;
+        padding-left: 20px;
+      }
+      .log li {
+        margin-top: 8px;
+      }
+      .log li::marker {
+        color: var(--g6);
+      }
+      .log strong {
+        color: var(--g10);
+        font-weight: 500;
+      }
+      .log a {
+        color: var(--link);
+      }
+      .log code {
+        font-size: 0.88em;
+        background: var(--g3);
+        padding: 1px 5px;
+        color: var(--g10);
+      }
+      .log kbd {
+        display: inline-block;
+        min-width: 22px;
+        padding: 0 6px;
+        font-size: 12.5px;
+        line-height: 18px;
+        text-align: center;
+        color: var(--g10);
+        background: var(--g3);
+        border: 1px solid var(--g5);
+        border-bottom-color: var(--g6);
+      }
+    </style>
+    <link rel="stylesheet" href="signal.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="loom" viewBox="0 0 20 20">
+        <g stroke-width="2.2" stroke-linecap="square">
+          <path d="M4 2v16M10 2v16M16 2v16" stroke="#aeaeae" />
+          <path d="M2 4h16M2 10h16M2 16h16" stroke="#eeeeee" />
+          <path
+            d="M10 2.6v2.8M4 8.6v2.8M16 8.6v2.8M10 14.6v2.8"
+            stroke="#0c0c0c"
+            stroke-width="4.4"
+            stroke-linecap="butt"
+          />
+          <path d="M10 2.6v2.8M4 8.6v2.8M16 8.6v2.8M10 14.6v2.8" stroke="#aeaeae" stroke-linecap="butt" />
+        </g>
+      </symbol>
+      <symbol id="i-github" viewBox="0 0 16 16">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M8 1.5a6.5 6.5 0 0 0-2.05 12.67c.32.06.44-.14.44-.31v-1.1c-1.8.39-2.18-.87-2.18-.87-.3-.75-.72-.95-.72-.95-.59-.4.04-.4.04-.4.65.05 1 .67 1 .67.58 1 1.52.71 1.89.54.06-.42.23-.71.41-.87-1.44-.16-2.95-.72-2.95-3.2 0-.71.25-1.29.67-1.74-.07-.16-.29-.82.06-1.71 0 0 .55-.18 1.79.66a6.2 6.2 0 0 1 3.26 0c1.24-.84 1.79-.66 1.79-.66.35.89.13 1.55.06 1.71.42.45.67 1.03.67 1.74 0 2.49-1.51 3.04-2.96 3.2.23.2.44.6.44 1.2v1.78c0 .17.12.37.44.31A6.5 6.5 0 0 0 8 1.5z"
+        />
+      </symbol>
+    </svg>
+
+    <div class="wrap">
+      <header class="nav">
+        <a class="brand" href="index.html" aria-label="Loom for OpenCode, home">
+          <svg width="22" height="22" aria-hidden="true"><use href="#loom" /></svg>
+          Loom <small>for OpenCode</small>
+        </a>
+        <a class="nav-link" href="changelog.html" aria-current="page">Changelog</a>
+        <a class="nav-gh" href="https://github.com/koskokos2/opencode-loom" aria-label="Loom on GitHub"
+          ><svg class="ic"><use href="#i-github" /></svg
+        ></a>
+      </header>
+    </div>
+
+    <main class="wrap">
+      <!-- prettier-ignore -->
+      <article class="log">
+        <!-- changelog:start -->
+        <h1>Changelog</h1>
+        <p>Loom installs from <code>main</code>, so there are no version numbers. Changes are listed by the day they landed, newest first.</p>
+        <h2 id="2026-12-11"><time datetime="2026-12-11">December 11, 2026</time></h2>
+        <ul>
+          <li>Move a session to another folder from its right-click menu. A running session moves after its current step.</li>
+          <li><kbd>⌘⇧F</kbd> (<kbd>Ctrl+Shift+F</kbd>) jumps to the sidebar search. <kbd>↑</kbd> and <kbd>↓</kbd> move through the matches and <kbd>↵</kbd> opens one.</li>
+          <li>New <strong>Clear sidebar search</strong> setting keeps your search for a while after you open a session, or never clears it.</li>
+          <li><strong>Fix in new session</strong> now also covers worktree and pull request actions, staging and discarding. The agent gets a report of what you asked for, the folder's state before it and the command output.</li>
+          <li>Code owner locks on reviewers now come from the base branch's <code>CODEOWNERS</code> and its branch rules, so they also mark owners GitHub isn't currently requesting.</li>
+          <li>The line you're reading in Changes stays at the top while diffs load or the agent edits the file, and each view remembers its own place.</li>
+          <li>The PR panel header is shorter: the PR number, refresh and expand buttons sit at the end of the title, and the branch and author lines share one line when they fit. On a narrow panel the title keeps to three lines, tabs show icons with counts, and reviewers shrink to a count per status that opens the full list.</li>
+          <li>Fixed <strong>Expand</strong> on the PR and Changes panels not widening them on OpenCode versions that can't hide the conversation.</li>
+        </ul>
+        <h2 id="2026-12-10"><time datetime="2026-12-10">December 10, 2026</time></h2>
+        <ul>
+          <li>Rows in the PRs tab and the <strong>Review PR</strong> picker show the same PR icon and status dot as the sidebar, plus when the PR was last updated.</li>
+          <li><strong>Review PR</strong> checks the PR out in the folder. Hold <kbd>⇧</kbd> or turn on <strong>No checkout</strong> to open it beside the current branch instead. If the folder has uncommitted changes, Loom asks before discarding them.</li>
+          <li>✱ and <strong>Changes</strong> always open on the folder's current uncommitted files.</li>
+          <li>The blue unread-comments dot only appears on PRs you opened.</li>
+        </ul>
+        <h2 id="2026-12-09"><time datetime="2026-12-09">December 9, 2026</time></h2>
+        <ul>
+          <li>Loom keeps the 45 most recently used sessions loaded and unloads the rest, so OpenCode starts faster. The open session and anything waiting or running stay loaded.</li>
+          <li>PR and Changes tabs reopen with their session, on the same view and scroll position, even after a restart.</li>
+          <li>New <strong>Session order</strong> setting can sort sessions by status: waiting first, then unread, then running.</li>
+          <li><strong>Hide idle folders</strong> can now ignore uncommitted changes and commits to push.</li>
+          <li>Reviewers who still owe a code owner review show a lock. Individual reviewers are listed before teams.</li>
+        </ul>
+        <h2 id="2026-12-08"><time datetime="2026-12-08">December 8, 2026</time></h2>
+        <ul>
+          <li>Loom warns when a repo needs housekeeping, such as too many branches or stashes or a failed <code>git gc</code>, and can hand the cleanup to an agent.</li>
+          <li>Changes can show a PR's commits straight from GitHub without checking it out.</li>
+          <li>Hold <kbd>⌥</kbd> (<kbd>Shift</kbd> on Windows and Linux) in a folder's menu to swap in alternate actions. <strong>Discard changes</strong> keeps a named stash as a backup.</li>
+          <li>When a Git action fails, <strong>Fix in new session</strong> hands it to an agent.</li>
+          <li>Switching branch or pulling with local changes can stash, run and reapply them.</li>
+          <li>Pushing from a fork's PR checkout sends commits to the fork's branch when the author allows edits.</li>
+          <li>↑ and ↓ counts on a fork's PR checkout compare against the PR's latest commit.</li>
+          <li>Install with <code>#main</code> to get updates automatically.</li>
+        </ul>
+        <h2 id="2026-12-07"><time datetime="2026-12-07">December 7, 2026</time></h2>
+        <ul>
+          <li>New <strong>History</strong> tab searches what was said in your sessions, using OpenCode's full-text index.</li>
+          <li>New <strong>Activity strip</strong> setting shows a mark per session, a count per state, or nothing.</li>
+          <li>Spinners in the sidebar now turn in step.</li>
+          <li>More choices for sessions per folder: 15, 25 and 30.</li>
+          <li>Hover a PR's author for details, like reviewers.</li>
+          <li>Starting a session from the pop-up puts the cursor in its message box.</li>
+          <li>The behind-base dot moves into the PR hover card when the branch has a PR, and no longer shows on branches that track <code>origin/main</code>.</li>
+          <li><strong>Hide idle sessions</strong> always keeps the open session visible.</li>
+          <li>Fixed bot comments being tagged as warnings because of text quoted further down.</li>
+        </ul>
+        <h2 id="2026-12-06"><time datetime="2026-12-06">December 6, 2026</time></h2>
+        <ul>
+          <li>Merge the base branch into a folder from its menu. A dot shows when a branch falls behind.</li>
+          <li><strong>Update branch</strong> in the PR panel when the PR is behind its base.</li>
+          <li>Changes shows images side by side, by swipe or by onion skin, and handles Git LFS files.</li>
+          <li>Changes can show just the agent's last turn, and you can ask the agent about a whole file.</li>
+          <li>New <strong>Sprint</strong> list in the PRs tab shows the current sprint's Linear tickets with open PRs.</li>
+          <li>Delete worktrees from the sidebar.</li>
+          <li>Git status refreshes more often for busy folders and less for quiet ones, with a new <strong>Git status</strong> settings page.</li>
+        </ul>
+        <h2 id="2026-12-05"><time datetime="2026-12-05">December 5, 2026</time></h2>
+        <ul>
+          <li><strong>Reveal in Finder</strong> in the folder menu.</li>
+          <li>Choose which Sessions tabs are visible. Loom remembers your choice.</li>
+          <li>Changes stays responsive with very large change sets.</li>
+          <li>After a Git action, only that folder's counts refresh.</li>
+        </ul>
+        <h2 id="2026-12-02"><time datetime="2026-12-02">December 2, 2026</time></h2>
+        <ul>
+          <li>Activity strip under the search lists every session that's waiting, running or unread, plus your open PRs.</li>
+          <li>A colored dot on each PR icon shows whether the PR is ready to merge, blocked, or waiting on checks or replies.</li>
+          <li>PR panel: mark files as viewed, request changes, read the description, and open a PR by pasting its link.</li>
+          <li>Rewrote the default agent prompts. Loom flags a prompt you edited when its default changes.</li>
+          <li>Fixed folders counting hidden and globally pinned sessions when deciding whether they're idle.</li>
+        </ul>
+        <h2 id="2026-12-01"><time datetime="2026-12-01">December 1, 2026</time></h2>
+        <ul>
+          <li>Comment on lines and approve a PR from the PR panel.</li>
+          <li>Select diff lines to <strong>Explain</strong> them or copy them with <kbd>⌘C</kbd>.</li>
+          <li>File icons in Changes, a file tree filtered by the current view, and a copy path button.</li>
+          <li>Edit the prompts behind <strong>Explain</strong>, <strong>Ask</strong>, <strong>Fix</strong> and the other agent actions.</li>
+          <li>Choose which editor <strong>Open in</strong> uses.</li>
+          <li>Fixed horizontal scrolling in Changes.</li>
+        </ul>
+        <h2 id="2026-11-30"><time datetime="2026-11-30">November 30, 2026</time></h2>
+        <ul>
+          <li>Settings page with model aliases, background fetch and other options.</li>
+          <li><strong>PRs</strong> tab and a pull request panel with live review comments, plus <strong>Fix</strong> and <strong>Ask</strong> to hand a thread to the agent.</li>
+          <li>PR icons on folders.</li>
+          <li>Shortcut hints in the Sessions pop-up.</li>
+          <li>Folder names and shortcuts work on Windows and Linux.</li>
+          <li>The sidebar keeps its scroll position when it reloads.</li>
+        </ul>
+        <h2 id="2026-11-28"><time datetime="2026-11-28">November 28, 2026</time></h2>
+        <ul>
+          <li>First version: sessions grouped into one folder per git worktree, with branch and ↓ ↑ ✱ counts, status marks for waiting, running and unread sessions, the <kbd>⌘⇧E</kbd> Sessions pop-up, and a Git changes panel for reviewing and staging.</li>
+        </ul>
+        <!-- changelog:end -->
+      </article>
+    </main>
+  </body>
+</html>
