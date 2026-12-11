@@ -102,6 +102,22 @@ const OPEN_SESSION_LIMIT = 45
 // A pinned session used within this many days stays loaded ahead of the rest; after that it ranks like any other.
 const PINNED_PRIORITY_DAYS = 5
 const SNAPSHOT_SESSIONS = 200
+// Commit and pull request preview views keep this many spots each per session, the most recently scrolled.
+const SCROLL_VIEWS_KEPT = 5
+const scrollSpotFields = {
+  path: Schema.optional(Schema.String),
+  offset: Schema.Number,
+  top: Schema.Number,
+  line: Schema.optional(
+    Schema.Struct({
+      kind: Schema.Literals(["context", "add", "del"]),
+      old: Schema.optional(Schema.Number),
+      new: Schema.optional(Schema.Number),
+      hash: Schema.Number,
+    }),
+  ),
+  lineOffset: Schema.optional(Schema.Number),
+}
 const SNAPSHOT_DELAY_MS = 5_000
 const REFRESH_DEBOUNCE_MS = 300
 const WHOLE_CONVERSATION = "whole-conversation"
@@ -688,17 +704,15 @@ export default Plugin.define({
       }),
       { list: [] },
     ),
-    // Where each session's Changes diff was scrolled, keyed by session and folder.
+    // Where each session's Changes diff was scrolled, keyed by session and folder, with a spot for each view. The
+    // spot outside `views` is the one last saved, which entries saved before views had their own are limited to.
     changesScroll: Store.global(
       Schema.Struct({
         list: Schema.Array(
           Schema.Struct({
             key: Schema.String,
-            path: Schema.optional(Schema.String),
-            offset: Schema.Number,
-            top: Schema.Number,
-            chunk: Schema.optional(Schema.Number),
-            within: Schema.optional(Schema.Number),
+            ...scrollSpotFields,
+            views: Schema.optional(Schema.Array(Schema.Struct({ view: Schema.String, ...scrollSpotFields }))),
           }),
         ),
       }),
@@ -5608,7 +5622,44 @@ export default Plugin.define({
       }
     }
     const prViews = savedMemory<PrTabView>(stores.prTabViews)
-    const changesScroll = savedMemory<ScrollSpot>(stores.changesScroll)
+    const scrollEntries = savedMemory<ScrollSpot & { views?: readonly (ScrollSpot & { view: string })[] }>(
+      stores.changesScroll,
+    )
+    const spotOf = ({ path, offset, top, line, lineOffset }: ScrollSpot): ScrollSpot => ({
+      path,
+      offset,
+      top,
+      line,
+      lineOffset,
+    })
+    // Single commits and pull request previews are capped per session; the working copy modes, all commits and the
+    // agent's last turn are a fixed few.
+    const viewGroup = (view: string) => (view.includes(":") ? view.slice(0, view.indexOf(":")) : undefined)
+    const changesScroll = {
+      get: (key: string, view: string) => {
+        const entry = scrollEntries.get(key)
+        if (!entry) return undefined
+        if (!entry.views) return spotOf(entry)
+        const found = entry.views.find((item) => item.view === view)
+        return found && spotOf(found)
+      },
+      set: (key: string, view: string, spot: ScrollSpot) => {
+        const views = (scrollEntries.get(key)?.views ?? []).filter((item) => item.view !== view)
+        views.push({ view, ...spotOf(spot) })
+        const group = viewGroup(view)
+        if (group) {
+          const same = views.filter((item) => viewGroup(item.view) === group)
+          for (const old of same.slice(0, Math.max(0, same.length - SCROLL_VIEWS_KEPT)))
+            views.splice(views.indexOf(old), 1)
+        }
+        scrollEntries.set(key, { ...spotOf(spot), views })
+      },
+      prune: (key: string, keep: (view: string) => boolean) => {
+        const entry = scrollEntries.get(key)
+        if (!entry?.views || entry.views.every((item) => keep(item.view))) return
+        scrollEntries.set(key, { ...spotOf(entry), views: entry.views.filter((item) => keep(item.view)) })
+      },
+    }
 
     // The Changes panel belongs to the routed session, so this routes to a session first: the given one, or for a
     // folder the current session when it belongs to that folder, else an unused or new session there.
@@ -6493,7 +6544,7 @@ export default Plugin.define({
     const onHidden = () => {
       if (document.visibilityState !== "hidden") return
       if (onScreen) viewedAt.set(onScreen, { at: Date.now() })
-      for (const memory of [viewedAt, prViews, changesScroll]) memory.flush()
+      for (const memory of [viewedAt, prViews, scrollEntries]) memory.flush()
     }
     document.addEventListener("visibilitychange", onHidden)
     onCleanup(() => document.removeEventListener("visibilitychange", onHidden))

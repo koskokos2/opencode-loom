@@ -34,6 +34,22 @@ git(main, "init", "-q", "-b", "main")
 git(main, "config", "user.email", "fixture@example.com")
 git(main, "config", "user.name", "fixture")
 for (let i = 0; i < FILES; i++) write(main, i, 0, 0)
+// Functions, for the diff's sticky scope header, and a block the working copy moves, for its "moved" pills.
+const SCOPED = "src/area-5/scoped.ts"
+const scoped = (moveBlock: boolean) => {
+  const functions = Array.from({ length: 12 }, (_, f) => [
+    `export function handler${f}(input: string, count: number) {`,
+    ...Array.from(
+      { length: 24 },
+      (_, l) => `  const value${l} = input.slice(${l}, ${l + f}) + String(count * ${l}) // f${f} l${l}`,
+    ),
+    "}",
+    "",
+  ])
+  if (moveBlock) functions.push(functions.splice(2, 1)[0]!)
+  return functions.flat().join("\n") + "\n"
+}
+writeFileSync(join(main, SCOPED), scoped(false))
 git(main, "add", "-A")
 git(main, "commit", "-q", "-m", "Base")
 
@@ -53,6 +69,7 @@ for (let c = 0; c < 3; c++) commitBand(other, "feature-b", 30 + c * 7, 10, c + 1
 for (let i = 0; i < 18; i++) write(main, i * 3, 9, 5)
 git(main, "add", pathFor(0), pathFor(3), pathFor(6))
 writeFileSync(join(main, "src/new-file.ts"), body(99, 0, 0))
+writeFileSync(join(main, SCOPED), scoped(true))
 for (let i = 0; i < 8; i++) write(other, 40 + i, 9, 4)
 
 // A pull request's branch shaped like a real one: dozens of files from a couple of lines to several hundred, most of

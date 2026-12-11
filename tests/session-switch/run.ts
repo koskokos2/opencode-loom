@@ -1,4 +1,6 @@
-// Runs the session-switch suite in headless Chrome against a running server (see vite.config.ts).
+// Runs the session-switch suite in headless Chrome. With SWITCH_FIXTURE set and no server at the URL, it starts the
+// suite's server for the run and stops it after; otherwise it uses the server already running (see vite.config.ts).
+// --eval also works against the Changes bench page (bench/panel).
 // Usage: bun tests/session-switch/run.ts [filter] [--url http://localhost:5198/] [--chrome <path>]
 import { spawn } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -15,6 +17,45 @@ const chromePath = option("chrome", "/Applications/Google Chrome.app/Contents/Ma
 // --eval runs an expression in the page once it's ready and prints the result, for investigating a failure.
 const script = option("eval", "")
 const filter = args[0] ?? ""
+
+const stopServer = () => {
+  try {
+    if (server?.pid) process.kill(-server.pid, "SIGTERM")
+  } catch {
+    // Already gone.
+  }
+  server = undefined
+}
+const reachable = () =>
+  fetch(url, { signal: AbortSignal.timeout(5_000) })
+    .then((r) => r.ok)
+    .catch(() => false)
+let server: ReturnType<typeof spawn> | undefined
+if (!(await reachable())) {
+  if (!process.env.SWITCH_FIXTURE) {
+    console.error(`No suite server at ${url}; set SWITCH_FIXTURE to start one, or start it yourself (see README.md).`)
+    process.exit(2)
+  }
+  server = spawn("bunx", ["vite", "--config", join(import.meta.dir, "vite.config.ts")], {
+    stdio: "ignore",
+    env: process.env,
+    // Its own process group, so stopping it also stops the vite process bunx starts.
+    detached: true,
+  })
+  for (let i = 0; i < 100 && !(await reachable()); i++) await Bun.sleep(200)
+  if (!(await reachable())) {
+    stopServer()
+    console.error("The suite server didn't start")
+    process.exit(2)
+  }
+}
+// A server that stops answering mid-run fails the run rather than leaving a scenario waiting for it.
+const watchdog = setInterval(async () => {
+  if (await reachable()) return
+  console.error(`The suite server at ${url} stopped answering`)
+  cleanup()
+  process.exit(2)
+}, 10_000)
 
 const profile = mkdtempSync(join(tmpdir(), "switch-chrome-"))
 const port = 9300 + Math.floor(Math.random() * 500)
@@ -33,10 +74,13 @@ const chrome = spawn(
   { stdio: "ignore" },
 )
 const cleanup = () => {
+  clearInterval(watchdog)
+  stopServer()
   chrome.kill()
   rmSync(profile, { recursive: true, force: true })
 }
 process.on("exit", cleanup)
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => process.exit(130))
 
 let target: { webSocketDebuggerUrl: string } | undefined
 for (let i = 0; i < 50 && !target; i++) {
@@ -77,10 +121,25 @@ await send("Runtime.enable")
 await send("Page.enable")
 await send("Emulation.setFocusEmulationEnabled", { enabled: true })
 await send("Page.navigate", { url })
-for (let i = 0; i < 100; i++) {
+let ready = false
+for (let i = 0; i < 100 && !ready; i++) {
   await Bun.sleep(200)
-  if (await evaluate("!!window.suite && !!document.querySelector('.wcp-mode-button')").catch(() => false)) break
+  ready = await evaluate("!!(window.suite || window.bench)").catch(() => false)
 }
+if (!ready) {
+  console.error("The suite page didn't load")
+  cleanup()
+  process.exit(2)
+}
+// A scenario that hangs, for example because the server went away, fails rather than stalling the run.
+const SCENARIO_LIMIT_MS = 180_000
+const withLimit = <T>(work: Promise<T>, name: string) =>
+  Promise.race([
+    work,
+    Bun.sleep(SCENARIO_LIMIT_MS).then(() => {
+      throw new Error(`${name} took over ${SCENARIO_LIMIT_MS / 1000}s`)
+    }),
+  ])
 
 if (script) {
   console.log(JSON.stringify(await evaluate(`(async () => { ${script} })()`), null, 1))
@@ -91,7 +150,11 @@ if (script) {
 const names = (await evaluate("suite.names()")) as string[]
 let failed = 0
 for (const name of names.filter((item) => item.includes(filter))) {
-  const [result] = await evaluate(`suite.run(${JSON.stringify(name)})`)
+  const [result] = await withLimit(evaluate(`suite.run(${JSON.stringify(name)})`), name).catch((cause: Error) => {
+    console.error(cause.message)
+    cleanup()
+    process.exit(2)
+  })
   if (result.pass) console.log(`pass  ${name}  (${(result.ms / 1000).toFixed(1)}s)`)
   else {
     failed++

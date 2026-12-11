@@ -15,6 +15,8 @@ const [sideWidth, setSideWidth] = createSignal(900)
 const [wrap, setWrap] = createSignal(false)
 const [layoutPref, setLayoutPref] = createSignal<"unified" | "split">("unified")
 const [filesShown, setFilesShown] = createSignal(true)
+const [contextLines, setContextLines] = createSignal(3)
+const [ignoreWhitespace, setIgnoreWhitespace] = createSignal(false)
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 // Moves the clock the panel reads ahead, so a scenario can leave a session for longer than it waits.
 const realNow = Date.now.bind(Date)
@@ -159,8 +161,8 @@ const panel = createChangesPanel(ctx as never, {
   rpc: () => rpc as never,
   switchBranch: () => {},
   changed: () => {},
-  fixPush: () => {},
-  fixCommitHook: () => {},
+  snapshot: () => undefined,
+  fixFailure: () => {},
   icons: {
     expand: "expand",
     collapse: "collapse",
@@ -172,7 +174,10 @@ const panel = createChangesPanel(ctx as never, {
     split: "split",
     pr: "pr",
   } as never,
-  scrollSpots: { get: (key) => spots.get(key), set: (key, spot) => void spots.set(key, spot) },
+  scrollSpots: {
+    get: (key, view) => spots.get(`${key}\n${view}`),
+    set: (key, view, spot) => void spots.set(`${key}\n${view}`, spot),
+  },
   expanded: { get: (id) => expandedBy.get(id) ?? false, set: (id, value) => void expandedBy.set(id, value) },
   fileList: { shown: filesShown, set: setFilesShown, width: () => 0, setWidth: () => {} },
   prefs: {
@@ -180,10 +185,10 @@ const panel = createChangesPanel(ctx as never, {
     setLayout: setLayoutPref,
     wrap,
     setWrap,
-    ignoreWhitespace: () => false,
-    setIgnoreWhitespace: () => {},
-    contextLines: () => 3,
-    setContextLines: () => {},
+    ignoreWhitespace,
+    setIgnoreWhitespace,
+    contextLines,
+    setContextLines,
     imageMode: () => "side",
     setImageMode: () => {},
     commitOpen: () => false,
@@ -259,17 +264,29 @@ const spot = (): Spot | undefined => {
       offset: Math.round(top - box.top),
       scrollTop: Math.round(root.scrollTop),
     }
-    for (const line of section.querySelectorAll<HTMLElement>(".wcp-line")) {
-      const rect = line.getBoundingClientRect()
+    for (const row of section.querySelectorAll<HTMLElement>(".wcp-line, .wcp-gap")) {
+      const rect = row.getBoundingClientRect()
       if (rect.top > top || rect.bottom <= top) continue
-      const numbers = [...line.querySelectorAll(".wcp-num")]
-        .map((num) => num.textContent?.match(/\d+/)?.[0] ?? "")
-        .join("/")
-      return { ...at, line: numbers, lineOffset: Math.round(top - rect.top) }
+      return { ...at, line: lineKey(row), lineOffset: Math.round(top - rect.top) }
     }
     return at
   }
   return { path: "", offset: 0, scrollTop: Math.round(root.scrollTop) }
+}
+/**
+ * The same name for a line in either layout: its new line number, or its old one after "-" for a deleted line. In split
+ * view the right cell has the new number; a row with only a left cell is a deleted line. A gap row is "gap".
+ */
+const lineKey = (row: HTMLElement) => {
+  if (row.classList.contains("wcp-gap")) return "gap"
+  const numberOf = (cell: Element | null | undefined) => cell?.querySelector(".wcp-num")?.textContent?.match(/\d+/)?.[0]
+  if (row.classList.contains("wcp-split-cell")) {
+    const left = row.dataset.side === "left" ? row : row.previousElementSibling
+    const right = row.dataset.side === "right" ? row : row.nextElementSibling
+    const added = numberOf(right)
+    return added ? added : `-${numberOf(left)}`
+  }
+  return row.dataset.kind === "del" ? `-${numberOf(row)}` : (numberOf(row) ?? "?")
 }
 const sameSpot = (a: Spot | undefined, b: Spot | undefined, tolerance = 3) =>
   !!a &&
@@ -501,6 +518,8 @@ const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = 
   setSideWidth(900)
   setWrap(false)
   setLayoutPref("unified")
+  setContextLines(3)
+  setIgnoreWhitespace(false)
   setFilesShown(true)
   await fetch("/rpc/testAgentUndo", { method: "POST" })
   setTabOpen(Object.fromEntries(open.map((name) => [sessions[name].id, true])))
@@ -681,6 +700,22 @@ const CONDITIONS: Record<string, Condition> = {
       notifyChanged(home.directory)
       await settle()
     },
+  },
+  // As above, with diffs slower than any fixed wait for them.
+  "diffs evicted, very slow to reload": {
+    views: ["all", "all-commits"],
+    away: async () => {
+      route("Q")
+      await settle()
+      await pickView("all-commits")
+      await scrollThrough()
+      route("B")
+      await settle()
+      await pickView("all")
+      await scrollThrough()
+      setDiffLatency(4500)
+    },
+    watchMs: 8000,
   },
   // A refresh right after returning, then the panel's own poll, which runs every few seconds.
   "refresh after return": { back: async () => notifyChanged(routed().directory), watchMs: 6500 },
@@ -980,6 +1015,373 @@ scenarios["a cached list under 15 minutes old shows at once"] = async () => {
   clockOffset = 14 * 60_000
   route("A")
   return checkReturn(await watch(), before)
+}
+
+// ---------- Scrolling in place ----------
+
+/** A scroll by `by` pixels the way a person scrolls: an input event, then the scroll. */
+const userScroll = async (by: number) => {
+  const root = scroller()!
+  root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+  root.scrollTop += by
+  await settle()
+}
+const viewTop = () => scroller()!.getBoundingClientRect().top
+/**
+ * Scrolls a point partway down the list to the top, then the first row below that `pick` accepts to the very top of
+ * the view, so the spot names that row with no offset into it.
+ */
+const scrollToRow = async (pick: (row: HTMLElement) => boolean, ratio: number | null = 0.45) => {
+  if (ratio !== null) await scrollDeep(ratio, 0)
+  const candidates = [...scroller()!.querySelectorAll<HTMLElement>(".wcp-line[data-idx]")].filter(
+    (row) => row.getBoundingClientRect().top > viewTop() + 80 && !row.classList.contains("wcp-split-cell"),
+  )
+  const split = [...scroller()!.querySelectorAll<HTMLElement>(".wcp-split-cell[data-side='right'][data-idx]")].filter(
+    (row) => row.getBoundingClientRect().top > viewTop() + 80,
+  )
+  const row = [...candidates, ...split].find(pick)
+  if (!row)
+    throw new Error(`No row to scroll to among ${candidates.length + split.length}, at ${JSON.stringify(spot())}`)
+  await userScroll(row.getBoundingClientRect().top - viewTop())
+  return spot()
+}
+const changedRow = (row: HTMLElement) => row.dataset.kind === "add" || row.dataset.kind === "blended"
+/** A context line with at least `count` context lines on each side. */
+const quietRow = (count: number) => (row: HTMLElement) => {
+  const around: (Element | null)[] = [row]
+  for (let i = 0, before = row.previousElementSibling, after = row.nextElementSibling; i < count; i++) {
+    around.push(before, after)
+    before = before?.previousElementSibling ?? null
+    after = after?.nextElementSibling ?? null
+  }
+  return around.every((item) => item instanceof HTMLElement && item.dataset.kind === "context")
+}
+// A working-copy file with long unchanged stretches between its changes, which show as gaps.
+const SCOPED = "src/area-5/scoped.ts"
+const openScoped = async () => {
+  await pickView("all")
+  setRevealTarget({ sessionID: sessions.A.id, path: SCOPED, seq: ++seq })
+  await settle()
+  await until(() => !!scroller()!.querySelector(".wcp-gap"))
+}
+const inScoped = (pick: (row: HTMLElement) => boolean) => (row: HTMLElement) =>
+  row.closest<HTMLElement>(".wcp-file")?.dataset.path === SCOPED && pick(row)
+/** The code shown in the row at the top of the view. */
+const topText = () => {
+  const root = scroller()
+  if (!root) return undefined
+  const top = viewTop() + 0.5
+  for (const row of root.querySelectorAll<HTMLElement>(".wcp-line[data-idx]")) {
+    const rect = row.getBoundingClientRect()
+    if (rect.top <= top && rect.bottom > top) return row.querySelector(".wcp-code")?.textContent ?? ""
+  }
+  return undefined
+}
+
+/**
+ * Checks that every painted frame shows `expected` at the top. Frames whose top row is still loading (no line at the
+ * top) are let through when `loads` is set, as long as the frames that do show lines show the expected one.
+ */
+const checkSteady = (
+  samples: Awaited<ReturnType<typeof watch>>,
+  expected: Spot | undefined,
+  options: { loads?: boolean } = {},
+) => {
+  const shown = samples.filter((sample) => sample.spot && !(options.loads && sample.spot.line === undefined))
+  const off = shown.filter((sample) => !sameSpot(sample.spot, expected))
+  const issues: string[] = []
+  if (off.length)
+    issues.push(
+      `${off.length} of ${samples.length} frames showed another spot, first at ${off[0]!.t}ms: ` +
+        `${JSON.stringify(off[0]!.spot)}; expected ${JSON.stringify(expected)}`,
+    )
+  const final = samples.at(-1)?.spot
+  if (!sameSpot(final, expected)) issues.push(`ended at ${JSON.stringify(final)}`)
+  return issues
+}
+
+const clickShowAllLines = async () => {
+  const button = document.querySelector<HTMLElement>('[aria-label="changes.showAllLines"]')
+  if (button) return button.click()
+  document.querySelector<HTMLElement>('[aria-label="changes.more"]')!.click()
+  await until(() => !!document.querySelector(".wcp-more-menu"))
+  const label = [...document.querySelectorAll(".wcp-more-menu .wcp-more-label")].find(
+    (item) => item.textContent === "changes.showAllLines",
+  )
+  label!.closest<HTMLElement>("button")!.click()
+}
+
+// A setting changed while reading: the line at the top stays at the top, in every frame.
+type Toggle = { setup?: () => unknown; act: () => unknown; loads?: boolean }
+const TOGGLES: Record<string, Toggle> = {
+  "wrap on": { setup: () => setSideWidth(520), act: () => setWrap(true) },
+  "wrap off": { setup: () => (setSideWidth(520), setWrap(true)), act: () => setWrap(false) },
+  "split on": { setup: () => setSideWidth(1100), act: () => setLayoutPref("split") },
+  "split off": { setup: () => (setSideWidth(1100), setLayoutPref("split")), act: () => setLayoutPref("unified") },
+  "more context": { act: () => setContextLines(12) },
+  "less context": { setup: () => setContextLines(12), act: () => setContextLines(3) },
+  "show all lines": { act: clickShowAllLines },
+  "ignore whitespace": { act: () => setIgnoreWhitespace(true), loads: true },
+  "narrower while wrapped": { setup: () => setWrap(true), act: () => setSideWidth(520) },
+  "file list hidden while wrapped": {
+    setup: () => (setSideWidth(1100), setWrap(true)),
+    act: () => setFilesShown(false),
+  },
+}
+for (const [name, toggle] of Object.entries(TOGGLES))
+  for (const view of ["all", "all-commits"] as const)
+    scenarios[`in place: ${name} · ${view}`] = async () => {
+      await reset(["A", "B"])
+      await toggle.setup?.()
+      await settle()
+      await pickView(view)
+      const before = await scrollToRow(changedRow)
+      await toggle.act()
+      return checkSteady(await watch(toggle.loads ? 3000 : 1500), before, { loads: toggle.loads })
+    }
+
+scenarios["in place: fewer context lines show the gap that hides the top line, and more bring it back"] = async () => {
+  await reset(["A", "B"])
+  setContextLines(12)
+  await openScoped()
+  const before = await scrollToRow(inScoped(quietRow(5)), null)
+  setContextLines(3)
+  const issues: string[] = []
+  const hidden = await watch(1000)
+  const wrong = hidden.filter((sample) => sample.spot?.path !== before?.path || sample.spot?.line !== "gap")
+  if (wrong.length) issues.push(`with less context, ${wrong.length} frames showed ${JSON.stringify(wrong[0]!.spot)}`)
+  setContextLines(12)
+  issues.push(...checkSteady(await watch(1000), before).map((issue) => `back: ${issue}`))
+  return issues
+}
+
+scenarios["in place: expanding a gap above the top line"] = async () => {
+  await reset(["A", "B"])
+  await openScoped()
+  // A row with a gap a little above it in the same file, so the gap is mounted but off screen once the row is on top.
+  const before = await scrollToRow(
+    inScoped((row) => {
+      let item = row.previousElementSibling
+      for (let i = 0; i < 6 && item; i++, item = item.previousElementSibling)
+        if (item.classList.contains("wcp-gap")) return true
+      return false
+    }),
+    null,
+  )
+  const gaps = [...scroller()!.querySelectorAll<HTMLElement>(".wcp-gap")].filter(
+    (gap) => gap.getBoundingClientRect().bottom <= viewTop(),
+  )
+  const gap = gaps.at(-1)
+  if (!gap) return ["could not set up: no gap above the top"]
+  gap.querySelector<HTMLElement>(".wcp-gap-label")!.click()
+  return checkSteady(await watch(1000), before)
+}
+
+scenarios["in place: selecting a line above the top opens its bar without moving the view"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all-commits")
+  const before = await scrollToRow(changedRow)
+  const above = [...scroller()!.querySelectorAll<HTMLElement>(".wcp-line[data-idx]")].filter(
+    (row) => row.getBoundingClientRect().bottom <= viewTop(),
+  )
+  const row = above.at(-3)
+  if (!row) return ["could not set up: no line above the top"]
+  row.querySelector(".wcp-num")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+  window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }))
+  document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }))
+  const samples = await watch(1000)
+  if (!document.querySelector(".wcp-sel-bar-row")) return ["could not set up: no selection bar"]
+  return checkSteady(samples, before)
+}
+
+scenarios["in place: collapsing the file you're reading keeps its header at the top"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all-commits")
+  const before = await scrollToRow(changedRow)
+  const section = scroller()!.querySelector<HTMLElement>(`.wcp-file[data-path="${CSS.escape(before!.path)}"]`)!
+  section.querySelector<HTMLElement>(".wcp-file-head")!.click()
+  const samples = await watch(1000)
+  const wrong = samples.filter((sample) => sample.spot?.path !== before!.path || sample.spot.offset > 3)
+  return wrong.length ? [`${wrong.length} frames showed ${JSON.stringify(wrong.at(-1)!.spot)}`] : []
+}
+
+/** The file listed after `path` in the file list. */
+const nextShown = (path: string) => {
+  const paths = [...document.querySelectorAll<HTMLElement>(".wcp-list .wcp-row.wcp-file")].map((row) => row.title)
+  return paths[paths.indexOf(path) + 1]
+}
+/** Checks frames after an action that takes the top file away: each shows it as before, or `next` at the top. */
+const checkMovedOn = (samples: Awaited<ReturnType<typeof watch>>, before: Spot | undefined, next: string) => {
+  const atNext = (s: Spot | undefined) => s?.path === next && s.offset <= 3
+  const wrong = samples.filter((sample) => !sameSpot(sample.spot, before) && !atNext(sample.spot))
+  const issues = wrong.length
+    ? [`${wrong.length} frames showed ${JSON.stringify(wrong[0]!.spot)}, between ${before?.path} and ${next}`]
+    : []
+  if (!atNext(samples.at(-1)?.spot)) issues.push(`ended at ${JSON.stringify(samples.at(-1)?.spot)}, expected ${next}`)
+  const back = samples.findIndex((sample) => atNext(sample.spot))
+  if (back !== -1 && samples.slice(back).some((sample) => !atNext(sample.spot)))
+    issues.push("went back to the old file after showing the next one")
+  return issues
+}
+
+scenarios["in place: marking the file you're reading viewed moves to the next file"] = async () => {
+  await prSetup()
+  await scrollDeep(0.45)
+  const top = spot()!
+  const section = scroller()!.querySelector<HTMLElement>(`.wcp-file[data-path="${CSS.escape(top.path)}"]`)!
+  if (section.querySelector(".wcp-file-head.wcp-file-viewed")) return ["could not set up: the top file is viewed"]
+  const before = await scrollToRow((row) => row.closest<HTMLElement>(".wcp-file")?.dataset.path === top.path, 0.45)
+  section.querySelector<HTMLElement>(".wcp-viewed .wcp-check")!.click()
+  const samples = await watch(1500)
+  // The file list is windowed, so the next file is the one the viewed file now sits right above.
+  const final = samples.at(-1)?.spot
+  const paths = [...scroller()!.querySelectorAll<HTMLElement>(".wcp-file[data-path]")].map((s) => s.dataset.path!)
+  const next =
+    final && paths[paths.indexOf(final.path) - 1] === before!.path ? final.path : `the file after ${before!.path}`
+  return checkMovedOn(samples, before, next)
+}
+
+scenarios["in place: staging the file at the top moves to the next file"] = async () => {
+  await reset(["A", "B"])
+  await pickView("unstaged")
+  const before = await scrollToRow(changedRow, 0.3)
+  const next = nextShown(before!.path)
+  if (!next) return ["could not set up: no file after the top one"]
+  const section = scroller()!.querySelector<HTMLElement>(`.wcp-file[data-path="${CSS.escape(before!.path)}"]`)!
+  section.querySelector<HTMLInputElement>(`.wcp-file-head input.wcp-check`)!.click()
+  return checkMovedOn(await watch(3000), before, next)
+}
+
+scenarios["in place: the agent editing above the top line in its file keeps that line on top"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  const before = await scrollToRow(changedRow, 0.3)
+  const text = topText()
+  await fetch("/rpc/testAgent", { method: "POST", body: JSON.stringify({ kind: "insert", path: before!.path }) })
+  notifyChanged(folders.main)
+  const samples = await watch(4000)
+  const issues: string[] = []
+  const shown = samples.filter((sample) => sample.spot?.line !== undefined)
+  const moved = shown.filter((sample) => sample.spot!.path !== before!.path)
+  if (moved.length) issues.push(`${moved.length} frames showed ${JSON.stringify(moved[0]!.spot)}`)
+  if (topText() !== text) issues.push(`ended on "${topText()}", expected "${text}"`)
+  if (Math.abs((spot()?.lineOffset ?? -99) - (before!.lineOffset ?? 0)) > 3)
+    issues.push(`ended ${spot()?.lineOffset}px into the line, expected ${before!.lineOffset}`)
+  return issues
+}
+
+// Each view keeps its own spot: leaving it for another view and coming back shows it where it was.
+for (const [view, other] of [
+  ["all-commits", "all"],
+  ["all", "staged"],
+  ["commit-2", "all-commits"],
+] as const)
+  scenarios[`in place: ${view} → ${other} → back keeps each view's spot`] = async () => {
+    await reset(["A", "B"])
+    await pickView(view)
+    const before = { label: labelOf(view), spot: await scrollToRow(changedRow, 0.4) }
+    await pickView(other)
+    const elsewhere = await scrollDeep(0.15)
+    await pickView(view)
+    const issues = checkReturn(await watch(), before).map((issue) => `back to ${view}: ${issue}`)
+    await pickView(other)
+    if (!sameSpot(spot(), elsewhere))
+      issues.push(`${other} showed ${JSON.stringify(spot())}, left at ${JSON.stringify(elsewhere)}`)
+    return issues
+  }
+
+// ---------- Scroll writers that already work ----------
+
+for (const latency of [400, 4500])
+  scenarios[`reveal pins the file to the top while diffs take ${latency}ms`] = async () => {
+    await reset(["A", "B"])
+    await pickView("all")
+    setDiffLatency(latency)
+    const path = (await workingFiles()).at(-3)!
+    setRevealTarget({ sessionID: sessions.A.id, path, seq: ++seq })
+    const samples = await watch(latency + 2500)
+    const first = samples.findIndex((sample) => sample.spot?.path === path)
+    if (first === -1) return [`never showed ${path}: ended at ${JSON.stringify(samples.at(-1)?.spot)}`]
+    const off = samples.slice(first).filter((sample) => sample.spot?.path !== path || sample.spot.offset > 3)
+    return off.length ? [`${off.length} frames after reaching it showed ${JSON.stringify(off[0]!.spot)}`] : []
+  }
+
+scenarios["a minimap click scrolls there and holds still while diffs load"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all-commits")
+  setDiffLatency(400)
+  const canvas = document.querySelector<HTMLCanvasElement>(".wcp-minimap")!
+  const rect = canvas.getBoundingClientRect()
+  const capture = Element.prototype.setPointerCapture
+  Element.prototype.setPointerCapture = () => {}
+  canvas.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, clientY: rect.top + rect.height * 0.6 }),
+  )
+  canvas.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }))
+  Element.prototype.setPointerCapture = capture
+  const samples = await watch(2500)
+  const root = scroller()!
+  const issues: string[] = []
+  const ratio = (root.scrollTop + root.clientHeight / 2) / root.scrollHeight
+  if (Math.abs(ratio - 0.6) > 0.08) issues.push(`ended at ${Math.round(ratio * 100)}% of the list, clicked at 60%`)
+  const first = samples.findIndex((sample) => sample.spot?.line !== undefined)
+  if (first === -1) return [...issues, "never showed a line"]
+  issues.push(...checkSteady(samples.slice(first), samples[first]!.spot, { loads: true }))
+  return issues
+}
+
+scenarios["a moved-code pill scrolls its other end under the headers and holds it"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  setRevealTarget({ sessionID: sessions.A.id, path: "src/area-5/scoped.ts", seq: ++seq })
+  await settle()
+  await until(() => !!scroller()!.querySelector(".wcp-move-pill"))
+  const pill = [...scroller()!.querySelectorAll<HTMLElement>(".wcp-move-pill")].find(
+    (item) => item.getBoundingClientRect().top > viewTop() + 60,
+  )
+  if (!pill) return ["could not set up: no moved-code pill on screen"]
+  pill.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+  pill.click()
+  await until(() => !!scroller()!.querySelector(".wcp-flash"), 3000)
+  const target = scroller()!.querySelector<HTMLElement>(".wcp-flash")!
+  await settle()
+  const issues: string[] = []
+  const below = target.getBoundingClientRect().top - viewTop()
+  // Near the end of the list the column can't scroll far enough to bring the line up that high.
+  const root = scroller()!
+  const atEnd = root.scrollTop >= root.scrollHeight - root.clientHeight - 1
+  if (atEnd ? below < 60 : Math.abs(below - 66) > 6)
+    issues.push(`the target line ended ${Math.round(below)}px below the top, expected 66`)
+  const at = spot()
+  issues.push(...checkSteady(await watch(800), at))
+  return issues
+}
+
+scenarios["the files menu keeps the highlighted file in view and opens it"] = async () => {
+  await reset(["A", "B"])
+  await pickView("all")
+  setSideWidth(600)
+  await settle()
+  document.querySelector<HTMLElement>("button.wcp-files-button")!.click()
+  await until(() => !!document.querySelector(".wcp-files-search"))
+  const search = document.querySelector<HTMLInputElement>(".wcp-files-search")!
+  for (let i = 0; i < 16; i++) {
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+    await frame()
+  }
+  await frames(3)
+  const list = document.querySelector<HTMLElement>(".wcp-files-list")!
+  const row = list.querySelector<HTMLElement>("[data-highlight]")
+  const issues: string[] = []
+  if (!row) return ["no highlighted row"]
+  const box = row.getBoundingClientRect()
+  const view = list.getBoundingClientRect()
+  if (box.top < view.top - 1 || box.bottom > view.bottom + 1) issues.push("the highlighted file is out of view")
+  const path = row.title
+  search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  await settle()
+  if (spot()?.path !== path || spot()!.offset > 3) issues.push(`opened at ${JSON.stringify(spot())}, expected ${path}`)
+  return issues
 }
 
 const suite = {

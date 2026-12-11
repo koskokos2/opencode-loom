@@ -136,8 +136,12 @@ const MENU_GROUP_HEIGHT = 22
 const MIN_VIEWPORT_PX = 600
 const STICKY_SCOPE_HEIGHT = 24
 const FLASH_MS = 900
-const REVEAL_PIN_MS = 3_000
-const REVEAL_STOP_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const
+// Input that ends a glide to a jump's target.
+const SCROLL_INPUT_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const
+const MAX_WRITES_PER_FRAME = 20
+const CHUNK_MEMORY_MAX = 200
+// A glide that hasn't reported its end by then is taken as finished.
+const GLIDE_MAX_MS = 1_000
 const IDENT_HIGHLIGHT = "wcp-ident"
 const MAX_IDENT_RANGES = 400
 const IDENT_STOPWORDS = new Set(
@@ -215,16 +219,57 @@ const viewedMemory = new Map<string, { files: Record<string, ViewedState>; at: n
 const collapsedMemory = new Map<string, Record<string, boolean>>()
 // Viewed files start collapsed once per session and PR head, as on GitHub; after that only your own toggles count.
 const viewedSeeded = new Set<string>()
-// Where a session's diff column was scrolled, as the file at the top and how far into it, so the spot survives
-// sections being re-estimated or files above it changing. `top` is the fallback once that file is gone. In a long
-// wrapped diff, `chunk` and `within` name the lines themselves, as its chunks off screen are sized from estimates.
-export type ScrollSpot = { path?: string; offset: number; top: number; chunk?: number; within?: number }
-type ChunkPlace = { chunk: number; within: number }
-/** Translates between scroll positions and content positions in a mounted long wrapped diff. */
-type ChunkAnchor = {
-  locate: (y: number) => ChunkPlace | undefined
-  place: (at: ChunkPlace) => number | undefined
+/**
+ * A diff line, named so it can be found again after the layout, the context shown or the patch changes: its kind,
+ * its line numbers and a hash of its text, which tells it apart once lines above it were added or removed.
+ */
+export type SpotLine = { kind: DiffLine["kind"]; old?: number; new?: number; hash: number }
+/**
+ * What's at the top of the diff column: the file there and how far into it, and the diff line there and how far into
+ * that line. The line, when known, wins over the offset, which depends on estimated heights and settings. `top` is the
+ * fallback when the file is gone and the files around it aren't known.
+ */
+export type ScrollSpot = { path?: string; offset: number; top: number; line?: SpotLine; lineOffset?: number }
+/** Finds lines in a mounted diff body, in the diff column's scroll coordinates. */
+type LineAnchor = {
+  /** The line painted at the top of the view and how far into it, or undefined above its first line. */
+  locate: () => { line: SpotLine; within: number } | undefined
+  /** Where to scroll to show `line` `within` pixels in at the top; for a hidden line, the gap that hides it. */
+  place: (line: SpotLine, within: number) => number | undefined
+  /** Measures the mounted chunks of a long wrapped diff now rather than when the resize observer next reports. */
+  measure: () => void
 }
+const textHash = (text: string) => {
+  let hash = 0
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0
+  return hash
+}
+const sameSpotLine = (a: SpotLine, b: SpotLine) =>
+  a.kind === b.kind && a.old === b.old && a.new === b.new && a.hash === b.hash
+// How many lines either way a saved line is looked for by its text, once lines above it were added or removed.
+const LINE_SEARCH = 2_000
+/** The line whose number is closest to the saved line's, on the side it has. */
+const nearestLine = (lines: readonly DiffLine[], line: SpotLine) => {
+  const side = line.old !== undefined ? "old" : "new"
+  const target = line[side]
+  if (target === undefined) return undefined
+  let best: number | undefined
+  let distance = Infinity
+  lines.forEach((item, index) => {
+    const number = item[side]
+    if (number !== undefined && Math.abs(number - target) < distance) {
+      distance = Math.abs(number - target)
+      best = index
+    }
+  })
+  return best
+}
+const spotLineOf = (line: DiffLine): SpotLine => ({
+  kind: line.kind,
+  old: line.old,
+  new: line.new,
+  hash: textHash(line.text),
+})
 
 const putLru = <V,>(map: Map<string, V>, key: string, value: V, max: number) => {
   if (map.has(key)) map.delete(key)
@@ -322,7 +367,15 @@ type RenderRow =
       top: number
       height: number
     }
-  | { kind: "gap"; block: Extract<Block, { kind: "gap" }>; hidden: number; top: number; height: number }
+  | {
+      kind: "gap"
+      block: Extract<Block, { kind: "gap" }>
+      /** The first line the gap hides, and how many. */
+      first: number
+      hidden: number
+      top: number
+      height: number
+    }
   | { kind: "selbar"; top: number; height: number }
 
 // A file's expanded gaps, valid while its patch and context settings (`key`) stay the same.
@@ -779,10 +832,15 @@ export type ChangesPanelDeps = {
     split: IconName
     pr: IconName
   }
-  /** Where each session's diff column was scrolled, per session and folder; saved across restarts. */
+  /**
+   * Where each session's diff column was scrolled, per session and folder (`key`) and per view: a working copy mode,
+   * `commits`, `commit:<sha>`, `turn` or `pr:<repo>#<number>`. Saved across restarts.
+   */
   scrollSpots: {
-    get: (key: string) => ScrollSpot | undefined
-    set: (key: string, spot: ScrollSpot) => void
+    get: (key: string, view: string) => ScrollSpot | undefined
+    set: (key: string, view: string, spot: ScrollSpot) => void
+    /** Drops the spots of the views `keep` rejects. */
+    prune?: (key: string, keep: (view: string) => boolean) => void
   }
   /** Whether the file list is shown and its width; saved across restarts. Width 0 means the default. */
   fileList: {
@@ -1025,6 +1083,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!commentOpen()) setDraft("text", "")
     })
     const gapStates = new Map<string, GapState>()
+    const chunkMemory = new Map<string, Map<number, number>>()
     let pendingClear: { anchor: number; index: number } | undefined
     const stopDrag = (event: PointerEvent) => {
       setDraggingPath(undefined)
@@ -1362,6 +1421,10 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const view = commitView()
       if (view && view !== "all" && !result.commits.some((entry) => entry.sha === view)) setCommitView("all")
       if (commitView() && result.commits.length === 0 && !pr) setCommitView(undefined)
+      if (!pr) {
+        const shas = new Set(result.commits.map((entry) => entry.sha))
+        deps.scrollSpots.prune?.(untrack(spotKey), (kept) => !kept.startsWith("commit:") || shas.has(kept.slice(7)))
+      }
     }
 
     // A range is between two commit SHAs, so its files never change and are kept across panel mounts.
@@ -1473,6 +1536,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       minimapMarks.clear()
       setMinimapVer((v) => v + 1)
       gapStates.clear()
+      chunkMemory.clear()
       setForcedFiles(reconcile({}))
       setSvgPreviews(reconcile({}))
       // A refresh still running for the previous folder would only delay this one; its result is discarded anyway.
@@ -1643,61 +1707,312 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const [scrollViewport, setScrollViewport] = createSignal({ top: 0, height: 0 })
     const [scrollHeight, setScrollHeight] = createSignal(0)
     const spotKey = () => `${props.sessionID}\n${props.directory}`
-    // A spot waiting to be scrolled back to once the panel is shown and its files are listed. Nothing is saved
-    // meanwhile, so the empty or hidden column can't overwrite it.
-    let pendingSpot: ScrollSpot | undefined
-    // A restored spot is first reached through estimated heights. It's held, rather than left to the anchoring below,
-    // while the sections around it are measured, until the person scrolls or the time runs out.
-    let heldSpot: (ScrollSpot & { path: string; until: number }) | undefined
-    const releaseSpot = () => (heldSpot = undefined)
-    const holding = () => {
-      if (heldSpot && performance.now() > heldSpot.until) releaseSpot()
-      return !!heldSpot
+    // Each view of a session keeps its own spot.
+    const spotView = () => {
+      const pr = previewKey()
+      if (pr) return `pr:${pr}`
+      if (turnView()) return "turn"
+      const commit = commitView()
+      if (commit) return commit === "all" ? "commits" : `commit:${commit}`
+      return workMode()
     }
-    const chunkAnchors = new Map<string, ChunkAnchor>()
-    const [anchorsVersion, setAnchorsVersion] = createSignal(0)
-    const saveSpot = (top: number) => {
+    // Whether the listed files are the view's own rather than another view's, still shown while its own load.
+    const listReady = () => (turnView() ? turnFiles.loaded : commitView() ? rangeShown() : changes.loaded)
+    const pathIndex = createMemo(() => {
+      const list = listed()
+      return untrack(() => new Map(list.map((file, index) => [file.path, index])))
+    })
+
+    // What the diff column keeps at its top. The person scrolling replaces it with what's on screen; otherwise it's
+    // placed again whenever the layout around it changes, so diffs loading, sections being measured, settings and
+    // files changing don't move what's on screen. A view's anchor starts as its saved spot, placed once its files are
+    // listed (`pending` until then), and kept until the person scrolls, however long its diffs take to load.
+    let anchor: ScrollSpot = { offset: 0, top: 0 }
+    let anchorFor: { key: string; view: string } | undefined
+    let pending = true
+    // The files listed when the anchor's file was last found, so a file that leaves is followed by the next one.
+    let anchorFiles: { files: ChangedFile[]; index: number } | undefined
+    // The scroll position last written or seen. A scroll to anywhere else is the person's (or the browser bringing
+    // something into view for them), and takes its anchor from what's on screen.
+    let expected = 0
+    // While a jump glides to its target, the scroll events it causes don't replace the anchor it set.
+    let gliding: (() => void) | undefined
+    const lineAnchors = new Map<string, LineAnchor>()
+    const contentTopOf = (root: HTMLElement, element: HTMLElement) =>
+      element.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+    const saveAnchor = () => {
+      if (anchorFor && !pending) deps.scrollSpots.set(anchorFor.key, anchorFor.view, { ...anchor })
+    }
+    /** Loads the anchor of the view now shown, when it's another view than the anchor belongs to. */
+    const anchorView = () => {
+      const key = untrack(spotKey)
+      const view = untrack(spotView)
+      if (anchorFor?.key === key && anchorFor.view === view) return
+      anchorFor = { key, view }
+      anchor = deps.scrollSpots.get(key, view) ?? { offset: 0, top: 0 }
+      anchorFiles = undefined
+      pending = true
+    }
+    /** The file and line at the top of the view. */
+    const locate = (root: HTMLElement): ScrollSpot | undefined => {
       const { files, offsets } = untrack(sectionModel)
-      if (files.length === 0) return
-      const index = Math.min(files.length - 1, sectionAt(offsets, top))
+      if (files.length === 0) return undefined
+      const top = root.scrollTop
+      let index = Math.min(files.length - 1, sectionAt(offsets, top))
+      // Mounted sections can differ from the model until they're measured; the DOM has the last word.
+      for (let step = 0; step < 4; step++) {
+        const section = sections.get(files[index].path)
+        if (!section?.isConnected) break
+        const start = contentTopOf(root, section)
+        if (top < start && index > 0) index--
+        else if (top >= start + section.offsetHeight && index < files.length - 1) index++
+        else break
+      }
       const path = files[index].path
-      const at = chunkAnchors.get(path)?.locate(top)
-      deps.scrollSpots.set(untrack(spotKey), { path, offset: top - offsets[index], top, ...at })
+      const section = sections.get(path)
+      const start = section?.isConnected ? contentTopOf(root, section) : offsets[index]
+      const spot: ScrollSpot = { path, offset: top - start, top }
+      const at = unwrap(collapsedFiles)[path] ? undefined : lineAnchors.get(path)?.locate()
+      if (at) {
+        spot.line = at.line
+        spot.lineOffset = at.within
+      }
+      anchorFiles = { files, index }
+      return spot
     }
-    /** Where the held spot is now: by its lines once its long wrapped diff is mounted, else by its offset. */
-    const heldTarget = (held: NonNullable<typeof heldSpot>, model: { files: ChangedFile[]; offsets: Float64Array }) => {
-      if (held.chunk !== undefined) {
-        const y = chunkAnchors.get(held.path)?.place({ chunk: held.chunk, within: held.within ?? 0 })
+    /** The listed file to show once the anchor's file has left the list: the next one still listed, else the last. */
+    const followerOf = (path: string) => {
+      const before = anchorFiles
+      if (!before) return undefined
+      const listedNow = untrack(pathIndex)
+      const at =
+        before.files[before.index]?.path === path ? before.index : before.files.findIndex((f) => f.path === path)
+      if (at === -1) return undefined
+      for (let i = at + 1; i < before.files.length; i++)
+        if (listedNow.has(before.files[i].path)) return { path: before.files[i].path, end: false }
+      for (let i = at - 1; i >= 0; i--)
+        if (listedNow.has(before.files[i].path)) return { path: before.files[i].path, end: true }
+      return undefined
+    }
+    // Mounted sections are measured before placing, rather than when the resize observer next reports them, so the
+    // offsets the windows are worked out from agree with the DOM the anchor is placed in.
+    // Only sections up to the anchor's can move it.
+    const measureMounted = () => {
+      const order = untrack(pathIndex)
+      const last = anchor.path === undefined ? -1 : (order.get(anchor.path) ?? -1)
+      let changed = false
+      const collapsed = unwrap(collapsedFiles)
+      for (const [path, element] of sections) {
+        const index = order.get(path)
+        if (index === undefined || index > last || !element.isConnected || collapsed[path]) continue
+        lineAnchors.get(path)?.measure()
+        if (sectionHeights.has(path) && element.querySelector(".wcp-placeholder")) continue
+        // Fractional, as the resize observer reports it, so the two don't keep correcting each other.
+        const height = element.getBoundingClientRect().height
+        if (height === 0 || sectionHeights.get(path) === height) continue
+        sectionHeights.set(path, height)
+        changed = true
+      }
+      if (changed) setHeightsVersion((v) => v + 1)
+    }
+    /** Where to scroll to put the anchor at the top. */
+    const anchorTarget = (root: HTMLElement) => {
+      measureMounted()
+      const model = untrack(sectionModel)
+      if (model.files.length === 0) return undefined
+      if (anchor.path === undefined) return anchor.top
+      let index = untrack(pathIndex).get(anchor.path)
+      if (index === undefined) {
+        const follower = followerOf(anchor.path)
+        if (!follower) return anchor.top
+        anchor = { path: follower.path, offset: follower.end ? Number.MAX_SAFE_INTEGER : 0, top: anchor.top }
+        saveAnchor()
+        index = untrack(pathIndex).get(follower.path)!
+      }
+      anchorFiles = { files: model.files, index }
+      const path = anchor.path!
+      const collapsed = !!unwrap(collapsedFiles)[path]
+      if (!collapsed && anchor.line) {
+        const y = lineAnchors.get(path)?.place(anchor.line, anchor.lineOffset ?? 0)
         if (y !== undefined) return y
       }
-      const index = model.files.findIndex((file) => file.path === held.path)
-      if (index === -1) return undefined
-      // An estimated height can be far shorter than the file was. Staying inside it keeps the file at the top, so it
-      // mounts and is measured, and the spot is placed again with its real height.
-      const height = model.offsets[index + 1] - model.offsets[index]
-      return model.offsets[index] + Math.min(held.offset, Math.max(0, height - 1))
+      const section = sections.get(path)
+      const mounted = !!section?.isConnected
+      const start = mounted ? contentTopOf(root, section!) : model.offsets[index]
+      const height = mounted ? section!.offsetHeight : model.offsets[index + 1] - model.offsets[index]
+      // A file collapsed while you were inside it keeps its header at the top.
+      const offset = collapsed && anchor.offset >= FILE_HEAD_HEIGHT ? 0 : anchor.offset
+      // Staying inside an estimated section keeps it at the top, so it mounts and is placed again by its real height.
+      return start + Math.max(0, Math.min(offset, height - 1))
     }
-    const keepHeld = () => {
-      const root = untrack(scroller)
-      const held = holding() && heldSpot
-      if (!root || !held || root.clientHeight === 0) return
-      const target = heldTarget(held, untrack(sectionModel))
-      if (target === undefined) return void releaseSpot()
-      if (Math.abs(root.scrollTop - target) >= 1) root.scrollTop = target
+    // Writes since the last frame. Placing settles in a few; a layout that keeps moving under the anchor waits for
+    // the next frame rather than looping without painting.
+    let writes = 0
+    let writesFrame = 0
+    const write = (root: HTMLElement, y: number) => {
+      const max = Math.max(0, root.scrollHeight - root.clientHeight)
+      const target = Math.max(0, Math.min(max, y))
+      if (Math.abs(root.scrollTop - target) >= 1) {
+        if (!writesFrame)
+          writesFrame = requestAnimationFrame(() => {
+            const capped = writes > MAX_WRITES_PER_FRAME
+            writes = 0
+            writesFrame = 0
+            if (capped) place()
+          })
+        if (++writes > MAX_WRITES_PER_FRAME) return
+        root.scrollTop = target
+      }
+      expected = root.scrollTop
+      // Windows follow before the frame paints, so the rows at the new spot mount and the anchor is placed exactly.
+      // Not synchronously: the window's own effects place the anchor again, which would nest updates without end.
+      if (viewportQueued) return
+      viewportQueued = true
+      queueMicrotask(() => {
+        viewportQueued = false
+        const top = root.scrollTop
+        const height = root.clientHeight
+        if (height > 0)
+          setScrollViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }))
+      })
     }
-    // A long wrapped diff that mounts or lays out its chunks can now place the held lines more exactly.
-    createEffect(on(anchorsVersion, keepHeld, { defer: true }))
-    const restoreSpot = () => {
-      const spot = pendingSpot
+    let viewportQueued = false
+    // Set while the column is hidden, which resets its scroll position without the person scrolling.
+    let hidden = false
+    /** Takes the anchor from what's on screen when the column has moved since it was last written or seen. */
+    const noticeScroll = (root: HTMLElement) => {
+      const now = root.scrollTop
+      if (Math.abs(now - expected) < 1) return
+      // Content shrinking below the view can pull the column up to its new end; the anchor waits for it to grow.
+      const clamped = expected > now && now >= root.scrollHeight - root.clientHeight - 1
+      expected = now
+      if (clamped || pending || gliding) return
+      const at = locate(root)
+      if (!at) return
+      anchor = at
+      saveAnchor()
+    }
+    let placing = false
+    let again = false
+    /** Puts the anchor back at the top after a layout change. */
+    const place = () => {
       const root = untrack(scroller)
-      if (!spot || !root || root.clientHeight === 0) return
-      const { files } = untrack(sectionModel)
-      if (files.length === 0) return
-      pendingSpot = undefined
-      const index = spot.path === undefined ? -1 : files.findIndex((file) => file.path === spot.path)
-      heldSpot = index === -1 ? undefined : { ...spot, path: spot.path!, until: performance.now() + REVEAL_PIN_MS }
-      const top = heldSpot ? heldTarget(heldSpot, untrack(sectionModel))! : spot.top
-      if (Math.abs(root.scrollTop - top) >= 1) root.scrollTop = top
+      if (!root) return
+      if (root.clientHeight === 0) return void (hidden = true)
+      anchorView()
+      if (pending) return restore()
+      if (gliding) return
+      if (placing) return void (again = true)
+      // The person may have scrolled since the last scroll event; their spot wins over the one placed before it.
+      if (hidden) {
+        hidden = false
+        expected = root.scrollTop
+      } else noticeScroll(root)
+      placing = true
+      try {
+        let y: number | undefined
+        for (let round = 0; round < 8; round++) {
+          again = false
+          y = anchorTarget(root)
+          if (y !== undefined) write(root, y)
+          if (!again) break
+        }
+        const path = anchor.path
+        const section = path ? sections.get(path) : undefined
+        if (!path || y === undefined || Math.abs(root.scrollTop - y) >= 1 || !section?.isConnected) return
+        if (anchor.line) {
+          // The offset is the fallback until the diff is back, so it follows where the line was placed.
+          const offset = root.scrollTop - contentTopOf(root, section)
+          if (Math.abs(offset - anchor.offset) < 1) return
+          anchor = { ...anchor, offset, top: root.scrollTop }
+          saveAnchor()
+        } else if (anchor.offset >= FILE_HEAD_HEIGHT && !unwrap(collapsedFiles)[path]) {
+          // An anchor that only has an offset, from a section that hadn't loaded, takes the line now shown there.
+          const at = locate(root)
+          if (at?.path === path && at.line && Math.abs(at.offset - anchor.offset) < 1) {
+            anchor = at
+            saveAnchor()
+          }
+        }
+      } finally {
+        placing = false
+      }
+    }
+    // Diffs report their changes one by one as an update renders them; placing once after all of them is enough.
+    let placeQueued = false
+    const placeSoon = () => {
+      if (placeQueued) return
+      placeQueued = true
+      queueMicrotask(() => {
+        placeQueued = false
+        place()
+      })
+    }
+    /** Places a view's saved spot once the panel shows and its files are listed. */
+    const restore = () => {
+      const root = untrack(scroller)
+      if (!pending || !root || root.clientHeight === 0) return
+      if (!untrack(listReady) || untrack(sectionModel).files.length === 0) return
+      pending = false
+      anchorFiles = undefined
+      place()
+    }
+    /** Makes `spot` the anchor and scrolls to it, gliding there when `smooth`. */
+    const scrollToSpot = (spot: ScrollSpot, smooth = false) => {
+      const root = untrack(scroller)
+      anchorView()
+      pending = false
+      anchor = spot
+      saveAnchor()
+      gliding?.()
+      if (!root) return
+      if (!smooth || prefersReducedMotion()) return place()
+      const y = anchorTarget(root)
+      if (y === undefined) return
+      const stop = () => {
+        clearTimeout(timer)
+        root.removeEventListener("scrollend", finish)
+        for (const type of SCROLL_INPUT_EVENTS) root.removeEventListener(type, interrupt)
+        if (gliding === stop) gliding = undefined
+      }
+      const finish = () => {
+        stop()
+        place()
+      }
+      // Input during the glide hands the column back to the person: their next scroll takes a new anchor.
+      const interrupt = () => {
+        stop()
+        expected = Number.NaN
+      }
+      const timer = setTimeout(finish, GLIDE_MAX_MS)
+      root.addEventListener("scrollend", finish)
+      for (const type of SCROLL_INPUT_EVENTS) root.addEventListener(type, interrupt, { passive: true })
+      gliding = stop
+      root.scrollTo({ top: y, behavior: "smooth" })
+    }
+    onCleanup(() => gliding?.())
+    /** Marking the file you're reading viewed moves on to the next one, whose header takes the top. */
+    const moveOnFrom = (path: string) => {
+      anchorView()
+      if (pending || anchor.path !== path) return
+      const index = untrack(pathIndex).get(path)
+      const next = index === undefined ? undefined : untrack(listed)[index + 1]
+      if (!next) return
+      anchor = { path: next.path, offset: 0, top: anchor.top }
+      saveAnchor()
+    }
+    /** Scrolls to `y` as if the person had, taking the anchor from what lands at the top. */
+    const scrollForPerson = (y: number) => {
+      const root = untrack(scroller)
+      if (!root || root.clientHeight === 0) return
+      anchorView()
+      pending = false
+      gliding?.()
+      write(root, y)
+      const at = locate(root)
+      if (!at) return
+      anchor = at
+      saveAnchor()
     }
     // Which files are collapsed belongs to the session shown; loaded before its spot, which depends on the heights.
     let collapsedKey: string | undefined
@@ -1713,28 +2028,22 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     )
     onCleanup(keepCollapsed)
     createEffect(
-      on(spotKey, (key) => {
-        releaseSpot()
-        pendingSpot = deps.scrollSpots.get(key) ?? { offset: 0, top: 0 }
+      on([spotKey, spotView], () => {
+        anchorView()
         // Sessions in one folder share the listed files, so nothing else may change to trigger the restore.
-        queueMicrotask(restoreSpot)
+        queueMicrotask(restore)
       }),
     )
     // Share one rAF-coalesced scroll + resize listener across all virtualized diffs in the panel.
     createEffect(() => {
       const root = scroller()
       if (!root) return
+      expected = root.scrollTop
       let raf = 0
       const sync = () => {
         const height = root.clientHeight
-        // A hidden column reads as scrolled to the top, so it's scrolled back once shown again.
-        if (height === 0) {
-          pendingSpot ??= deps.scrollSpots.get(untrack(spotKey))
-          return
-        }
-        restoreSpot()
+        if (height === 0) return
         const top = root.scrollTop
-        if (!pendingSpot && !holding()) saveSpot(top)
         setScrollViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }))
         setScrollHeight(root.scrollHeight)
       }
@@ -1745,20 +2054,26 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           sync()
         })
       }
-      // Saved at once too, so a switch away before the next frame still keeps the latest spot.
+      // The anchor is taken at once, so a switch away before the next frame still keeps the latest spot.
       const onScroll = () => {
-        if (!pendingSpot && !holding() && root.clientHeight > 0) saveSpot(root.scrollTop)
+        if (root.clientHeight === 0) return void (hidden = true)
+        anchorView()
+        if (hidden) place()
+        else noticeScroll(root)
+        schedule()
+      }
+      const onResize = () => {
+        place()
         schedule()
       }
       sync()
+      place()
       root.addEventListener("scroll", onScroll, { passive: true })
-      for (const type of REVEAL_STOP_EVENTS) root.addEventListener(type, releaseSpot, { passive: true })
-      const observer = new ResizeObserver(schedule)
+      const observer = new ResizeObserver(onResize)
       observer.observe(root)
       onCleanup(() => {
         if (raf) cancelAnimationFrame(raf)
         root.removeEventListener("scroll", onScroll)
-        for (const type of REVEAL_STOP_EVENTS) root.removeEventListener(type, releaseSpot)
         observer.disconnect()
       })
     })
@@ -1840,14 +2155,14 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         clear()
       })
     })
-    // Grouped tabs hide via display:none when another tab is selected; restore scroll offset and re-sync when returning.
+    // Grouped tabs hide via display:none when another tab is selected; the anchor is placed again when returning.
     createEffect(() => {
       if (!visible()) return
       const root = scroller()
       if (!root) return
       queueMicrotask(() => {
         if (root.clientHeight === 0) return
-        restoreSpot()
+        place()
         const top = root.scrollTop
         const height = root.clientHeight
         setScrollViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }))
@@ -1873,6 +2188,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         () => {
           // Mounted sections keep theirs: a section whose size doesn't change gets no new measurement.
           for (const path of [...sectionHeights.keys()]) if (!sections.has(path)) sectionHeights.delete(path)
+          chunkMemory.clear()
           for (const path of [...minimapMarks.keys()]) if (!sections.has(path)) minimapMarks.delete(path)
           setHeightsVersion((v) => v + 1)
           setMinimapVer((v) => v + 1)
@@ -1886,6 +2202,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         const element = entry.target as HTMLElement
         const path = element.dataset.path
         if (!path || !element.isConnected || unwrap(collapsedFiles)[path]) continue
+        // A placeholder echoes the height the section was given, which says nothing new once it has been measured.
+        if (sectionHeights.has(path) && element.querySelector(".wcp-placeholder")) continue
         const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight
         // A section always has its header, so no height means the panel is hidden, not that the section shrank.
         if (height === 0 || sectionHeights.get(path) === height) continue
@@ -1985,64 +2303,32 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         equals: (a, b) => a.start === b.start && a.end === b.end && a.top === b.top && a.bottom === b.bottom,
       },
     )
-    // Keeps what's on screen still when sections settle at their measured height: the first section that starts inside
-    // the view (or, when one section fills it, the section at its top) keeps its offset from the view's top. The
+    // Sections settling at their measured height and files being listed, leaving or collapsing all move the
+    // sections, so the anchor is placed again; a view's files arriving after it's shown restore its spot. The
     // browser's own scroll anchoring is off for the diff column; it picks a row as its anchor, and loses it whenever
     // that row is re-rendered in the same frame.
-    let anchorModel: { files: ChangedFile[]; offsets: Float64Array } | undefined
-    createEffect(() => {
-      const model = sectionModel()
-      const previous = anchorModel
-      anchorModel = model
-      const root = untrack(scroller)
-      if (!root || !previous || previous.files.length === 0) return
-      const top = root.scrollTop
-      const held = holding() && heldSpot
-      if (held) {
-        const target = heldTarget(held, model)
-        if (target === undefined) return void releaseSpot()
-        if (Math.abs(top - target) >= 1) root.scrollTop = target
-        return
-      }
-      if (top <= 0) return
-      let index = Math.min(previous.files.length - 1, sectionAt(previous.offsets, top))
-      const bottom = top + root.clientHeight
-      if (previous.offsets[index] < top && index + 1 < previous.files.length && previous.offsets[index + 1] < bottom)
-        index++
-      const path = previous.files[index].path
-      const next = model.files === previous.files ? index : model.files.findIndex((file) => file.path === path)
-      if (next === -1) return
-      const target = model.offsets[next] + (top - previous.offsets[index])
-      if (Math.abs(top - target) >= 1) root.scrollTop = target
-    })
-    // A session's files can arrive after it is shown; created after the anchoring above so the saved spot wins.
     createEffect(() => {
       void sectionModel()
-      if (pendingSpot) restoreSpot()
-    })
-    // A spot is saved as a file and an offset into it, read from the section model. Sections just scrolled into view
-    // are measured a frame after the scroll that showed them, so the spot is saved again once they are; otherwise it
-    // keeps the estimate's file until the next scroll, which may never come before you leave.
-    createEffect(() => {
-      void sectionModel()
-      const root = untrack(scroller)
-      if (!root || root.clientHeight === 0 || pendingSpot || holding()) return
-      saveSpot(root.scrollTop)
+      void listReady()
+      untrack(place)
     })
     const windowFiles = createMemo(() => {
       const { start, end } = sectionWindow()
       return sectionModel().files.slice(start, end)
     })
-    // A section's body height in its estimate, which its placeholder takes while the diff loads.
+    // The body height a section's placeholder takes while the diff loads: what it last measured with the current
+    // settings, else its estimate. A section mounting again then keeps its height instead of shrinking to the
+    // estimate and growing back once its diff is shown, which would move everything below it twice.
     const bodyEstimate = (file: ChangedFile) =>
-      untrack(() =>
-        estimateHeight(file, 1, {
-          collapsed: false,
-          forced: !!forcedFiles[file.path],
-          mode: mode(),
-          context: contextLines(),
-        }),
-      ) -
+      (sectionHeights.get(file.path) ??
+        untrack(() =>
+          estimateHeight(file, 1, {
+            collapsed: false,
+            forced: !!forcedFiles[file.path],
+            mode: mode(),
+            context: contextLines(),
+          }),
+        )) -
       (FILE_HEAD_HEIGHT + 2)
     const sectionOffset = (path: string) => {
       const { files, offsets } = sectionModel()
@@ -2064,8 +2350,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const rect = canvas.getBoundingClientRect()
       if (rect.height <= 0) return
       const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
-      releaseSpot()
-      root.scrollTop = Math.max(0, ratio * root.scrollHeight - root.clientHeight / 2)
+      scrollForPerson(ratio * root.scrollHeight - root.clientHeight / 2)
     }
     const drawMinimap = (canvas: HTMLCanvasElement, root: HTMLElement) => {
       const { files, offsets } = sectionModel()
@@ -2154,39 +2439,14 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       return { top: `${(vp.top / total) * 100}%`, height: `${(vp.height / total) * 100}%` }
     }
 
-    // Picking a file in the tree scrolls its diff into view, expanding it first when it was collapsed.
-    // Diffs load lazily and sections off screen are only estimated, so a single scroll lands on whatever file ends up
-    // at the old offset. The target stays pinned to the top until layout settles or the person scrolls themselves;
-    // until its section is mounted, its estimated offset brings it into the window.
-    let stopPinning: (() => void) | undefined
-    onCleanup(() => stopPinning?.())
+    // Picking a file in the tree scrolls its diff into view, expanding it first when it was collapsed. Its header is
+    // the anchor, so it stays at the top while the sections around it load and settle, until the person scrolls.
     const reveal = (path: string) => {
-      releaseSpot()
       setSelected(path)
       setCollapsedFiles(path, false)
-      stopPinning?.()
       queueMicrotask(() => {
-        const container = scroller()
-        if (!container || sectionOffset(path) === undefined) return
-        let frame = 0
-        const deadline = performance.now() + REVEAL_PIN_MS
-        const stop = () => {
-          cancelAnimationFrame(frame)
-          for (const type of REVEAL_STOP_EVENTS) container.removeEventListener(type, stop)
-          if (stopPinning === stop) stopPinning = undefined
-        }
-        const pin = () => {
-          const section = sections.get(path)
-          const offset = section?.isConnected ? section.offsetTop : sectionOffset(path)
-          if (offset === undefined || performance.now() > deadline) return stop()
-          const max = container.scrollHeight - container.clientHeight
-          const top = Math.min(offset, max)
-          if (Math.abs(container.scrollTop - top) > 1) container.scrollTop = top
-          frame = requestAnimationFrame(pin)
-        }
-        for (const type of REVEAL_STOP_EVENTS) container.addEventListener(type, stop, { passive: true })
-        stopPinning = stop
-        pin()
+        const offset = untrack(() => sectionOffset(path))
+        if (offset !== undefined) scrollToSpot({ path, offset: 0, top: offset })
       })
     }
 
@@ -2290,6 +2550,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const before = viewed()[path]
       const next = before !== "VIEWED"
       showViewed({ ...viewed(), [path]: next ? "VIEWED" : "UNVIEWED" })
+      if (next) moveOnFrom(path)
       setCollapsedFiles(path, next)
       const syncing = wanted.has(path)
       wanted.set(path, next)
@@ -4033,7 +4294,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           <FilesControl />
         </div>
         <Show
-          when={turnView() ? turnFiles.loaded : commitView() ? rangeShown() : changes.loaded}
+          when={listReady()}
           fallback={
             <div class="wcp-empty wcp-empty-state">
               <Show
@@ -4394,16 +4655,35 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                                   get: () => gapStates.get(file.path),
                                   set: (state) => gapStates.set(file.path, state),
                                 }}
+                                savedChunks={() => {
+                                  const key = `${file.path}\n${Math.round(panelWidth())}`
+                                  let heights = chunkMemory.get(key)
+                                  if (!heights) {
+                                    heights = new Map()
+                                    putLru(chunkMemory, key, heights, CHUNK_MEMORY_MAX)
+                                  }
+                                  return heights
+                                }}
                                 anchor={{
                                   set: (anchor) => {
-                                    chunkAnchors.set(file.path, anchor)
-                                    setAnchorsVersion((v) => v + 1)
+                                    lineAnchors.set(file.path, anchor)
+                                    placeSoon()
                                   },
                                   unset: (anchor) => {
-                                    if (chunkAnchors.get(file.path) === anchor) chunkAnchors.delete(file.path)
+                                    if (lineAnchors.get(file.path) === anchor) lineAnchors.delete(file.path)
                                   },
-                                  holds: () => holding() && heldSpot?.path === file.path,
-                                  keep: keepHeld,
+                                  changed: placeSoon,
+                                  jump: (line, within) =>
+                                    scrollToSpot(
+                                      {
+                                        path: file.path,
+                                        offset: 0,
+                                        top: untrack(() => sectionOffset(file.path)) ?? 0,
+                                        line,
+                                        lineOffset: within,
+                                      },
+                                      true,
+                                    ),
                                 }}
                                 estimatedHeight={bodyEstimate(file)}
                               />
@@ -4996,20 +5276,21 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     setDraft: (draft: Partial<{ text: string; to: "agent" | "pr" }>) => void
     /** Expanded gaps, kept by the panel while the section is unmounted. */
     savedGaps: { get: () => GapState | undefined; set: (state: GapState) => void }
+    /** Measured heights of a long wrapped diff's chunks, kept by the panel while the rows and width stay the same. */
+    savedChunks?: () => Map<number, number>
     /**
      * The body height the panel assumes until the diff has rendered. Placeholders take it, so measuring a section that
      * is still loading confirms the estimate instead of shrinking it and pulling many more sections into view.
      */
     estimatedHeight: number
-    /**
-     * Lets the panel save and restore a scroll spot by lines in a long wrapped diff. While the panel holds a restored
-     * spot in this file (`holds`), chunk layout changes go to `keep` instead of this diff's own anchoring.
-     */
+    /** Lets the panel keep a line of this diff at the top of the view (see the panel's anchor). */
     anchor?: {
-      set: (anchor: ChunkAnchor) => void
-      unset: (anchor: ChunkAnchor) => void
-      holds: () => boolean
-      keep: () => void
+      set: (anchor: LineAnchor) => void
+      unset: (anchor: LineAnchor) => void
+      /** This diff's rows moved: rows mounted, chunks measured, or rows added or removed. */
+      changed: () => void
+      /** Scrolls `line` to `within` pixels below the top of the view and keeps it there. */
+      jump: (line: SpotLine, within: number) => void
     }
   }): JSX.Element {
     const counts = () => countsIn(props.file, props.mode)
@@ -5390,7 +5671,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         const hidden = block.to - block.from - top - bottom
         pushRun(block.from, block.from + top)
         if (hidden > 0) {
-          items.push({ kind: "gap", block, hidden, top: y, height: GAP_HEIGHT })
+          items.push({ kind: "gap", block, first: block.from + top, hidden, top: y, height: GAP_HEIGHT })
           y += GAP_HEIGHT
         }
         pushRun(block.to - bottom, block.to)
@@ -5537,7 +5818,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     })
     // Wrapped rows vary in height, so a long wrapped diff mounts only the chunks near the viewport. The rest are spacers
     // sized from each chunk's measured height, or its unwrapped height grown as much as the measured chunks grew.
-    const chunkHeights = new Map<number, number>()
+    // Kept by the panel across remounts, so a section's height doesn't depend on which of its chunks happen to be
+    // mounted, which changes as the section scrolls in and out of view.
+    const chunkHeights = untrack(() => props.savedChunks?.() ?? new Map<number, number>())
     const [chunkVersion, setChunkVersion] = createSignal(0)
     createEffect(
       on(
@@ -5610,47 +5893,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       undefined,
       { equals: sameWindow },
     )
-    // Within a wrapped diff, the chunk at the top of the view keeps its place when chunks above it settle at their
-    // measured height (see the section anchoring in the panel, which handles whole sections).
-    let anchorChunks: Float64Array | undefined
-    createEffect(() => {
-      const offsets = chunkOffsets()
-      const previous = anchorChunks
-      anchorChunks = offsets
-      if (!previous || previous.length !== offsets.length || !untrack(wrapChunked)) return
-      if (props.anchor?.holds()) return props.anchor.keep()
-      const root = props.root
-      const container = untrack(linesEl)
-      if (!root || !container) return
-      const y = root.getBoundingClientRect().top - container.getBoundingClientRect().top
-      if (y <= 0 || y >= previous[previous.length - 1]) return
-      const index = sectionAt(previous, y)
-      const shift = offsets[index] - previous[index]
-      if (Math.abs(shift) >= 1) root.scrollTop += shift
-    })
-    createEffect(() => {
-      const anchor = props.anchor
-      const root = props.root
-      const lines = linesEl()
-      if (!anchor || !root || !lines || !wrapChunked()) return
-      // Chunk offsets are measured from the top of the lines.
-      const linesTop = () => lines.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
-      const chunkAnchor: ChunkAnchor = {
-        locate: (y) => {
-          const offsets = untrack(chunkOffsets)
-          const into = y - linesTop()
-          if (into < 0 || into >= offsets[offsets.length - 1]) return undefined
-          const chunk = Math.min(offsets.length - 2, sectionAt(offsets, into))
-          return { chunk, within: into - offsets[chunk] }
-        },
-        place: (at) => {
-          const offsets = untrack(chunkOffsets)
-          return at.chunk < offsets.length - 1 ? linesTop() + offsets[at.chunk] + at.within : undefined
-        },
-      }
-      anchor.set(chunkAnchor)
-      onCleanup(() => anchor.unset(chunkAnchor))
-    })
     const visibleChunks = createMemo(() => {
       const { start, end } = chunkWindow()
       return wrapChunks().slice(start, end)
@@ -5659,6 +5901,142 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const mountedRows = createMemo(() =>
       wrapChunked() ? visibleChunks().flatMap((chunk) => chunk.rows) : visibleRows(),
     )
+
+    // Finds a saved line in this diff: by its line numbers when the line there has the same text, else by its text
+    // nearby (lines above it changed), else the nearest line number. The old side's numbers are tried first for lines
+    // it has, as an edit to the working copy leaves them alone.
+    let lineIndex: { lines: readonly DiffLine[]; old: Map<number, number>; new: Map<number, number> } | undefined
+    let lastFound: { lines: readonly DiffLine[]; line: SpotLine; index: number | undefined } | undefined
+    const findLine = (line: SpotLine) => {
+      const all = untrack(lines)
+      if (lastFound?.lines === all && sameSpotLine(lastFound.line, line)) return lastFound.index
+      if (lineIndex?.lines !== all) {
+        lineIndex = { lines: all, old: new Map(), new: new Map() }
+        all.forEach((item, index) => {
+          if (item.old !== undefined && item.kind !== "add") lineIndex!.old.set(item.old, index)
+          if (item.new !== undefined && item.kind !== "del") lineIndex!.new.set(item.new, index)
+        })
+      }
+      const same = (index: number) => all[index].kind === line.kind && textHash(all[index].text) === line.hash
+      const guess =
+        (line.old !== undefined ? lineIndex.old.get(line.old) : undefined) ??
+        (line.new !== undefined ? lineIndex.new.get(line.new) : undefined)
+      let index: number | undefined
+      if (guess !== undefined && same(guess)) index = guess
+      else {
+        const from = guess ?? nearestLine(all, line)
+        for (let step = 1; step <= LINE_SEARCH && index === undefined && from !== undefined; step++) {
+          if (from - step >= 0 && same(from - step)) index = from - step
+          else if (from + step < all.length && same(from + step)) index = from + step
+        }
+        index ??= from
+      }
+      lastFound = { lines: all, line, index }
+      return index
+    }
+    // Where each line's row sits in the row list, for lines whose rows aren't mounted.
+    let rowIndex: { rows: RenderRow[]; at: Map<number, number> } | undefined
+    const rowOf = (index: number) => {
+      const items = untrack(rows).items
+      if (rowIndex?.rows !== items) {
+        const at = new Map<number, number>()
+        items.forEach((item, ordinal) => {
+          if (item.kind === "line") at.set(item.index, ordinal)
+          else if (item.kind === "blended") at.set(item.delIndex, ordinal).set(item.addIndex, ordinal)
+          else if (item.kind === "split") {
+            if (item.left) at.set(item.left.index, ordinal)
+            if (item.right) at.set(item.right.index, ordinal)
+          } else if (item.kind === "gap") for (let i = item.first; i < item.first + item.hidden; i++) at.set(i, ordinal)
+        })
+        rowIndex = { rows: items, at }
+      }
+      const ordinal = rowIndex.at.get(index)
+      return ordinal === undefined ? undefined : { ordinal, row: items[ordinal] }
+    }
+    createEffect(() => {
+      const anchor = props.anchor
+      const root = props.root
+      const container = linesEl()
+      if (!anchor || !root || !container) return
+      // Scroll coordinates of a point on screen.
+      const toContent = (clientY: number) => clientY - root.getBoundingClientRect().top + root.scrollTop
+      const lineAnchor: LineAnchor = {
+        locate: () => {
+          const y = root.getBoundingClientRect().top + 0.5
+          const all = untrack(lines)
+          const found = container.querySelectorAll<HTMLElement>("[data-idx], .wcp-gap, .wcp-sel-bar-row")
+          let lo = 0
+          let hi = found.length - 1
+          let at = -1
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1
+            if (found[mid].getBoundingClientRect().top <= y) {
+              at = mid
+              lo = mid + 1
+            } else hi = mid - 1
+          }
+          if (at === -1) return undefined
+          // The selection bar is named by the line after it, as a negative offset into that line.
+          let row = found[at]
+          while (row.classList.contains("wcp-sel-bar-row") && at < found.length - 1) row = found[++at]
+          if (row.classList.contains("wcp-sel-bar-row")) return undefined
+          const box = row.getBoundingClientRect()
+          // Past the last mounted row is a spacer for rows not mounted yet.
+          if (at === found.length - 1 && y >= box.bottom) return undefined
+          const index = Number(row.classList.contains("wcp-gap") ? row.dataset.gap : row.dataset.idx)
+          if (Number.isNaN(index) || !all[index]) return undefined
+          return { line: spotLineOf(all[index]), within: y - box.top }
+        },
+        measure: () => {
+          let measured = false
+          for (const element of container.querySelectorAll<HTMLElement>("[data-chunk]")) {
+            const height = element.getBoundingClientRect().height
+            const chunk = Number(element.dataset.chunk)
+            if (height === 0 || chunkHeights.get(chunk) === height) continue
+            chunkHeights.set(chunk, height)
+            measured = true
+          }
+          if (measured) setChunkVersion((v) => v + 1)
+        },
+        place: (line, within) => {
+          const index = findLine(line)
+          if (index === undefined) return undefined
+          const element = container.querySelector<HTMLElement>(`[data-idx="${index}"], [data-idx-from="${index}"]`)
+          if (element) {
+            const box = element.getBoundingClientRect()
+            return toContent(box.top) + Math.min(within, box.height - 1)
+          }
+          const found = rowOf(index)
+          if (!found) return undefined
+          // A line hidden in a gap shows the gap at the top.
+          if (found.row.kind === "gap") {
+            const gap = container.querySelector<HTMLElement>(`.wcp-gap[data-gap="${found.row.first}"]`)
+            if (gap) {
+              const box = gap.getBoundingClientRect()
+              return toContent(box.top) + Math.min(within, box.height - 1)
+            }
+          }
+          // Not mounted: placed by the row list, then exactly once the window has moved there and mounted it.
+          const into = found.row.kind === "gap" ? 0 : Math.min(within, found.row.height - 1)
+          const top = toContent(container.getBoundingClientRect().top)
+          if (!props.wrap) return top + found.row.top + into
+          if (!untrack(wrapChunked)) return undefined
+          const chunk = Math.floor(found.ordinal / WRAP_CHUNK_SIZE)
+          const offsets = untrack(chunkOffsets)
+          const first = untrack(wrapChunks)[chunk]
+          if (!first || chunk >= offsets.length - 1) return undefined
+          const scale = first.natural > 0 ? (offsets[chunk + 1] - offsets[chunk]) / first.natural : 1
+          return top + offsets[chunk] + (found.row.top - first.rows[0].top) * scale
+        },
+      }
+      anchor.set(lineAnchor)
+      onCleanup(() => anchor.unset(lineAnchor))
+    })
+    createEffect(() => {
+      void mountedRows()
+      void chunkOffsets()
+      untrack(() => props.anchor?.changed())
+    })
 
     // Highlight asynchronously off the initial paint frame; big files only highlight the visible line window on demand.
     const [highlighted, setHighlighted] = createStore<Record<number, string>>({})
@@ -5813,15 +6191,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         row = findRow()
         if (!row) return
       }
-      const top =
-        body.offsetParent === root
-          ? body.offsetTop + row.top
-          : root.scrollTop + body.getBoundingClientRect().top - root.getBoundingClientRect().top + row.top
       const reduced = prefersReducedMotion()
-      root.scrollTo({
-        top: Math.max(0, top - FILE_HEAD_HEIGHT - STICKY_SCOPE_HEIGHT - 8),
-        behavior: reduced ? "auto" : "smooth",
-      })
+      props.anchor?.jump(spotLineOf(lines()[targetIndex]), -(FILE_HEAD_HEIGHT + STICKY_SCOPE_HEIGHT + 8))
       setTimeout(
         () => {
           const el = linesEl()?.querySelector<HTMLElement>(`[data-idx="${targetIndex}"]`)
@@ -6265,7 +6636,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (row.kind === "selbar") return renderSelBar()
       if (row.kind === "gap") {
         return (
-          <div class="wcp-gap">
+          <div class="wcp-gap" data-gap={row.first} data-gap-end={row.first + row.hidden}>
             <span class="wcp-gap-arrows">
               <button type="button" aria-label={ctx.t("changes.expandDown")} onClick={() => growGap(row.block, "top")}>
                 <ui.Icon name="chevron-down" size="small" />

@@ -107,40 +107,46 @@ const [treeWidth, setTreeWidth] = createSignal(0)
 const [commitOpen, setCommitOpen] = createSignal(false)
 const savedMode = params.get("mode") ?? "all"
 
-const panel = createChangesPanel(ctx as never, {
-  rpc: () => rpc as never,
-  switchBranch: () => {},
-  changed: () => {},
-  icons: {
-    expand: "expand",
-    collapse: "collapse",
-    commit: "commit",
-    contextLess: "less",
-    contextMore: "more",
-    contextAll: "all",
-    filter: "filter",
-    split: "split",
-    pr: "pr",
+const panel = createChangesPanel(
+  ctx as never,
+  {
+    rpc: () => rpc as never,
+    switchBranch: () => {},
+    changed: () => {},
+    icons: {
+      expand: "expand",
+      collapse: "collapse",
+      commit: "commit",
+      contextLess: "less",
+      contextMore: "more",
+      contextAll: "all",
+      filter: "filter",
+      split: "split",
+      pr: "pr",
+    } as never,
+    fileList: { shown: filesShown, set: setFilesShown, width: treeWidth, setWidth: setTreeWidth },
+    prefs: {
+      layout,
+      setLayout,
+      wrap,
+      setWrap,
+      ignoreWhitespace,
+      setIgnoreWhitespace,
+      contextLines,
+      setContextLines,
+      imageMode,
+      setImageMode,
+      commitOpen,
+      setCommitOpen,
+    },
+    prompt: () => "",
+    commitInstructions: () => undefined,
+    view: { get: () => ({ mode: savedMode as never }), set: () => {} },
+    scrollSpots: { get: () => undefined, set: () => {} },
+    snapshot: () => undefined,
+    fixFailure: () => {},
   } as never,
-  fileList: { shown: filesShown, set: setFilesShown, width: treeWidth, setWidth: setTreeWidth },
-  prefs: {
-    layout,
-    setLayout,
-    wrap,
-    setWrap,
-    ignoreWhitespace,
-    setIgnoreWhitespace,
-    contextLines,
-    setContextLines,
-    imageMode,
-    setImageMode,
-    commitOpen,
-    setCommitOpen,
-  },
-  prompt: () => "",
-  commitInstructions: () => undefined,
-  view: { get: () => ({ mode: savedMode as never }), set: () => {} },
-})
+)
 
 const longTasks: { start: number; duration: number }[] = []
 new PerformanceObserver((list) => {

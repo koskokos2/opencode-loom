@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
-import { branchCommits, fileDiff, listChanges, rangeFiles } from "../../src/changes"
+import { branchCommits, fileDiff, listChanges, rangeFiles, stage, unstage } from "../../src/changes"
 
 const fixture = process.env.SWITCH_FIXTURE
 if (!fixture) throw new Error("Set SWITCH_FIXTURE to the directory make-fixture.ts built")
@@ -22,7 +22,7 @@ let viewed = new Set(initiallyViewed)
 const AGENT_EDIT_FILE = "src/area-0/module-00.ts"
 const AGENT_COMMIT_FILE = "src/area-1/module-01.ts"
 const AGENT_NEW_FILE = "src/area-0/agent-new.ts"
-const agentUndo: (() => void)[] = []
+const agentUndo: (() => unknown)[] = []
 const gitIn = (dir: string, ...argv: string[]) => execFileSync("git", ["-C", dir, ...argv], { stdio: "pipe" })
 
 const rpc: Plugin = {
@@ -55,6 +55,14 @@ const rpc: Plugin = {
         agentUndo.push(() => gitIn(folders.other, "reset", "-q"))
         return reply({ ok: true })
       }
+      // The agent adding lines at the start of a file with working-copy changes.
+      if (method === "testAgent" && input.kind === "insert") {
+        const file = join(folders.main, input.path as string)
+        const original = readFileSync(file, "utf8")
+        agentUndo.push(() => writeFileSync(file, original))
+        writeFileSync(file, Array.from({ length: 40 }, (_, l) => `// agent line ${l}`).join("\n") + "\n" + original)
+        return reply({ ok: true })
+      }
       if (method === "testAgent") {
         const file = join(folders.main, input.kind === "commit" ? AGENT_COMMIT_FILE : AGENT_EDIT_FILE)
         const original = readFileSync(file, "utf8")
@@ -69,8 +77,15 @@ const rpc: Plugin = {
         }
         return reply({ ok: true })
       }
+      // Staging changes the folder for real, so a file leaves the unstaged list; undone with the agent's edits.
+      if (method === "gitStage" || method === "gitUnstage") {
+        const paths = input.paths as string[]
+        const result = await (method === "gitStage" ? stage : unstage)(folders.main, paths)
+        agentUndo.push(() => (method === "gitStage" ? unstage : stage)(folders.main, paths))
+        return reply(result)
+      }
       if (method === "testAgentUndo") {
-        for (const undo of agentUndo.splice(0).reverse()) undo()
+        for (const undo of agentUndo.splice(0).reverse()) await undo()
         return reply({ ok: true })
       }
       if (method === "testResetViewed") {
