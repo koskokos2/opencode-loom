@@ -10,6 +10,9 @@
     "latestOpinionatedReviews": {
       "nodes": []
     },
+    "latestReviews": {
+      "nodes": []
+    },
     "dismissals": {
       "nodes": []
     },
@@ -23,9 +26,10 @@
           }
         }
       ]
-    },
-    "latestReviews": {
-      "nodes": []
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-b\npart1/part2/part3 @acme/team-c @acme/team-b\n",
+    "files": ["part1/part2/part3/part4/part5.tf", "part1/part2/part3/part4/part6.tf"]
   }
 }

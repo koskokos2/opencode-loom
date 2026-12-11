@@ -26,20 +26,6 @@
         }
       ]
     },
-    "dismissals": {
-      "nodes": []
-    },
-    "reviewRequests": {
-      "nodes": [
-        {
-          "asCodeOwner": true,
-          "requestedReviewer": {
-            "name": "Team B",
-            "combinedSlug": "acme/team-b"
-          }
-        }
-      ]
-    },
     "latestReviews": {
       "nodes": [
         {
@@ -70,6 +56,24 @@
           }
         }
       ]
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": true,
+          "requestedReviewer": {
+            "name": "Team B",
+            "combinedSlug": "acme/team-b"
+          }
+        }
+      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-b\npart1/part2/part3 @acme/team-a @acme/team-b\n",
+    "files": ["part1/part2/part3/part4/part5.tf"]
   }
 }

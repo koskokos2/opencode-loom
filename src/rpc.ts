@@ -384,7 +384,8 @@ export type PrCheck = {
 export type PrReviewer = {
   /** A person's login, or a team's display name. */
   login: string
-  state: "approved" | "changes" | "dismissed" | "pending"
+  /** `commented`: their latest review only commented, so it neither approves nor blocks. */
+  state: "approved" | "changes" | "commented" | "dismissed" | "pending"
   /** A person's full name, when they have set one. */
   name?: string
   team?: boolean
@@ -393,15 +394,21 @@ export type PrReviewer = {
   avatarUrl?: string
   /** Their profile or team page on GitHub. */
   url?: string
-  /** When they approved or requested changes. */
+  /** When they approved, requested changes or commented. */
   at?: number
-  /**
-   * A code owner review may be outstanding from them: GitHub requested one because CODEOWNERS owns files in the
-   * change and the PR isn't approved yet, or, for a team, a dismissal undid its code owner approval.
-   */
+  /** Asked to review again while their approval or change request still counts. */
+  rerequested?: boolean
+  /** Their approval or change request doesn't count because they can't push to the repository. */
+  uncounted?: boolean
+  /** The PR needs review and a CODEOWNERS line they're on has no approval yet. */
   codeOwner?: boolean
-  /** A team GitHub isn't requesting: its code owner approval was dismissed and nobody has approved for it since. */
-  codeOwnerDismissed?: boolean
+  /**
+   * Why a code owner GitHub isn't requesting is listed: a comment-only review closed the request, its approval was
+   * dismissed, GitHub requests code owners once a draft is ready, or the request was removed.
+   */
+  codeOwnerReason?: { kind: "commented"; by: string } | { kind: "dismissed" | "draft" | "needed" }
+  /** Changed files this owner owns on lines that still need an approval. */
+  ownedFiles?: number
   /** Teams this review was submitted for as their code owner. */
   codeOwnerFor?: string[]
   /** Their latest review was dismissed; kept when they're asked to review again. */
@@ -498,8 +505,6 @@ export type PullRequestDetails = {
     checks: string
     checkItems: PrCheck[]
     reviewers: PrReviewer[]
-    /** A ruleset on the base branch requires code owner review; absent when unknown, as with classic protection. */
-    codeOwnerReviewRequired?: boolean
     conversation: PrConversationComment[]
     /** Set when GitHub has older comments or review summaries than the ones loaded. */
     conversationMore?: ConversationCursors

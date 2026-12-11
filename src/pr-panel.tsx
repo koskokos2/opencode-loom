@@ -6,7 +6,7 @@ import type { PolishField } from "./polish"
 import { highlightLines, languageOf } from "./highlight"
 import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
 import type { PromptKey, PromptVars } from "./prompts"
-import { reviewerMark } from "./reviewers"
+import { reviewerMark, reviewerNotes, reviewerStatus, type CardLine } from "./reviewers"
 import type {
   BranchPullRequest,
   ConversationCursors,
@@ -2293,6 +2293,8 @@ export function createPrPanel(
                                   <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
                                 ) : state === "dismissed" ? (
                                   <circle cx="8" cy="8" r="5.5" />
+                                ) : state === "commented" ? (
+                                  <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
                                 ) : (
                                   <>
                                     <circle cx="8" cy="8" r="6" />
@@ -2308,21 +2310,19 @@ export function createPrPanel(
                                 ? ctx.t("pr.reviewer.justNow", { state })
                                 : ctx.t("pr.reviewer.when", { state, age })
                             }
-                            const status = () => {
-                              if (reviewer.codeOwner && reviewer.state === "pending") {
-                                const kind = reviewer.codeOwnerDismissed
-                                  ? "codeOwnerAgain"
-                                  : reviewer.team
-                                    ? "teamCodeOwner"
-                                    : "codeOwner"
-                                const required = currentPr().codeOwnerReviewRequired ? "Required" : ""
-                                return ctx.t(`pr.reviewer.${kind}${required}`)
-                              }
-                              if (reviewer.team && reviewer.state === "pending") return ctx.t("pr.reviewer.teamPending")
-                              return withAge(ctx.t(`pr.reviewer.${reviewer.state}`), reviewer.at)
-                            }
+                            const text = (line: CardLine) =>
+                              line.count !== undefined
+                                ? ctx.plural(line.key, line.count)
+                                : withAge(ctx.t(line.key, line.vars), line.at)
+                            const status = () => text(reviewerStatus(reviewer))
+                            const extraLines = () => reviewerNotes(reviewer).map(text)
                             const mark = (kind: ReturnType<typeof reviewerMark>) => (
-                              <span class="wpr-rev-glyph" data-state={kind} aria-hidden="true">
+                              <span
+                                class="wpr-rev-glyph"
+                                data-state={kind}
+                                data-uncounted={reviewer.uncounted ? "" : undefined}
+                                aria-hidden="true"
+                              >
                                 {kind === "code-owner" ? (
                                   <ui.Icon name="lock" size="small" class="wpr-rev-icon" />
                                 ) : (
@@ -2351,6 +2351,9 @@ export function createPrPanel(
                                     {status()}
                                   </span>
                                 </Show>
+                                <For each={extraLines()}>
+                                  {(line) => <span class="wpr-rev-card-state">{line}</span>}
+                                </For>
                                 <Show when={reviewer.dismissed}>
                                   {(dismissed) => (
                                     <span class="wpr-rev-card-state">

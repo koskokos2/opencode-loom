@@ -3119,8 +3119,13 @@
   opacity: 0.55;
 }
 
-.wpr-rev-glyph[data-state="pending"] {
+.wpr-rev-glyph[data-state="pending"],
+.wpr-rev-glyph[data-state="commented"] {
   opacity: 0.55;
+}
+
+.wpr-rev-glyph[data-uncounted] {
+  opacity: 0.45;
 }
 
 .wpr-dot {

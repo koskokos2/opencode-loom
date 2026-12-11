@@ -9,13 +9,15 @@ import type {
   ConversationCursors,
   OlderConversation,
   PrConversationComment,
+  PrReviewer,
   PullRequest,
   PullRequestDetails,
   PullRequests,
   PullRequestStatuses,
   SprintPullRequest,
 } from "./rpc"
-import { parseReviewers, REVIEWER_FIELDS } from "./reviewers"
+import { readCodeOwnersPage } from "./codeowners"
+import { namedBySlug, parseReviewers, renameTeams, REVIEWER_FIELDS, type CodeOwnersInput } from "./reviewers"
 
 const TIMEOUT_MS = 30_000
 const MAX_PRS = 50
@@ -734,44 +736,112 @@ async function commitsBehindBase(owner: string, name: string, number: number): P
   }
 }
 
-const CODE_OWNER_RULE_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+const CODE_OWNERS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String, $first: Boolean!) {
   repository(owner: $owner, name: $name) {
+    defaultBranchRef @include(if: $first) { name }
+    codeowners @include(if: $first) { errors { kind line column } }
     pullRequest(number: $number) {
-      baseRef {
+      baseRefName
+      files(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { path } }
+      baseRef @include(if: $first) {
+        refUpdateRule { requiresCodeOwnerReviews }
         rules(first: 100) {
-          nodes { type parameters { ... on PullRequestParameters { requireCodeOwnerReview } } }
+          nodes {
+            type
+            parameters { ... on PullRequestParameters { requireCodeOwnerReview } }
+            repositoryRuleset { enforcement }
+          }
+        }
+        target {
+          ... on Commit {
+            github: file(path: ".github/CODEOWNERS") { object { ... on Blob { text isTruncated } } }
+            root: file(path: "CODEOWNERS") { object { ... on Blob { text isTruncated } } }
+            docs: file(path: "docs/CODEOWNERS") { object { ... on Blob { text isTruncated } } }
+          }
         }
       }
     }
   }
 }`
 
-// Rulesets are readable without admin rights, unlike classic branch protection, so `false` only means no ruleset
-// requires it. Fetched apart from the details so a failure here can't fail the whole panel.
-async function codeOwnerReviewRequired(owner: string, name: string, number: number): Promise<boolean | undefined> {
-  const output = await run("gh", [
-    "api",
-    "graphql",
-    "-f",
-    `query=${CODE_OWNER_RULE_QUERY}`,
-    "-f",
-    `owner=${owner}`,
-    "-f",
-    `name=${name}`,
-    "-F",
-    `number=${number}`,
-  ])
-  if (output.code !== 0) return undefined
-  try {
-    const rules = JSON.parse(output.stdout)?.data?.repository?.pullRequest?.baseRef?.rules?.nodes
-    if (!Array.isArray(rules)) return undefined
-    return rules.some(
-      (rule: { type?: string; parameters?: { requireCodeOwnerReview?: boolean } | null } | null) =>
-        rule?.type === "PULL_REQUEST" && !!rule.parameters?.requireCodeOwnerReview,
-    )
-  } catch {
-    return undefined
+// Enough pages for all but the largest PRs; past that the reviewer list falls back to GitHub's own requests.
+const MAX_FILE_PAGES = 10
+
+// The base branch's CODEOWNERS, the PR's changed files, and whether code owner review is required. Fetched apart from
+// the details so a failure here can't fail the whole panel. Only the first page carries CODEOWNERS and the rules; the
+// rest page through the files. Undefined when the reply can't be read, or the files can't be listed in full while
+// there is a CODEOWNERS to match them against.
+export async function codeOwnersOf(owner: string, name: string, number: number): Promise<CodeOwnersInput | undefined> {
+  let first: Omit<CodeOwnersInput, "files"> | undefined
+  const files: string[] = []
+  let after: string | undefined
+  for (let page = 0; page < MAX_FILE_PAGES; page++) {
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      `query=${CODE_OWNERS_QUERY}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-F",
+      `number=${number}`,
+      "-F",
+      `first=${page === 0}`,
+      ...(after ? ["-f", `after=${after}`] : []),
+    ])
+    const reply = readCodeOwnersPage(output.stdout)
+    if (!reply) return undefined
+    if (page === 0) {
+      first = {
+        text: reply.text,
+        ...(reply.required !== undefined ? { required: reply.required } : {}),
+        ...(reply.errors ? { errors: reply.errors } : {}),
+      }
+      // Without CODEOWNERS the files aren't needed; whether code owner review is required still is.
+      if (reply.text === null) return { ...first, files: [] }
+    }
+    files.push(...reply.files)
+    if (!reply.next) return first && { ...first, files }
+    after = reply.next
   }
+  return first && { ...first, text: null, files: [] }
+}
+
+const teamNameCache = new Map<string, string>()
+const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+
+// Display names for teams listed by slug, cached for the session. A team the token can't read keeps its slug.
+async function withTeamNames(reviewers: PrReviewer[]): Promise<PrReviewer[]> {
+  const missing = [
+    ...new Set(
+      reviewers.filter((r) => namedBySlug(r) && SLUG.test(r.slug!) && !teamNameCache.has(r.slug!)).map((r) => r.slug!),
+    ),
+  ]
+  if (missing.length) {
+    const byOrg = new Map<string, string[]>()
+    for (const slug of missing) {
+      const [org, team] = slug.split("/")
+      byOrg.set(org, [...(byOrg.get(org) ?? []), team])
+    }
+    const parts = [...byOrg].map(
+      ([org, teams], o) =>
+        `o${o}: organization(login: "${org}") { ${teams.map((team, t) => `t${t}: team(slug: "${team}") { name }`).join(" ")} }`,
+    )
+    const output = await run("gh", ["api", "graphql", "-f", `query=query { ${parts.join(" ")} }`])
+    let data: Record<string, any> = {}
+    try {
+      data = JSON.parse(output.stdout)?.data ?? {}
+    } catch {}
+    ;[...byOrg].forEach(([org, teams], o) =>
+      teams.forEach((team, t) => {
+        const slug = `${org}/${team}`
+        teamNameCache.set(slug, data[`o${o}`]?.[`t${t}`]?.name ?? slug.split("/")[1])
+      }),
+    )
+  }
+  return renameTeams(reviewers, teamNameCache)
 }
 
 /** One pull request with its checks, reviewers, conversation, and review threads. */
@@ -779,7 +849,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   const [owner, name] = repo.split("/")
   if (!owner || !name || !Number.isInteger(number)) return { status: "error", message: "Invalid pull request" }
   const behindPromise = commitsBehindBase(owner, name, number)
-  const codeOwnerRulePromise = codeOwnerReviewRequired(owner, name, number)
+  const codeOwnersPromise = codeOwnersOf(owner, name, number)
   const output = await run("gh", [
     "api",
     "graphql",
@@ -838,12 +908,11 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
     .flatMap((node) => (node ? (parseCheck(node) ?? []) : []))
     .sort((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status] || a.name.localeCompare(b.name))
 
-  const reviewers = parseReviewers(pr)
+  const reviewers = await withTeamNames(parseReviewers(pr, await codeOwnersPromise))
 
   const conversation = parseConversation(pr)
   const conversationMore = conversationCursors(pr)
   const behindBy = await behindPromise
-  const codeOwnerRule = await codeOwnerRulePromise
 
   const threads = (pr.reviewThreads.nodes as ThreadNode[]).map((thread) => ({
     id: thread.id,
@@ -918,7 +987,6 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
       checks: rollup?.state ?? "",
       checkItems,
       reviewers,
-      ...(codeOwnerRule !== undefined ? { codeOwnerReviewRequired: codeOwnerRule } : {}),
       conversation,
       ...(conversationMore ? { conversationMore } : {}),
       threads,

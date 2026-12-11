@@ -38,6 +38,49 @@
         }
       ]
     },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-09T15:28:05Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T15:29:32Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              },
+              {
+                "name": "Team B",
+                "combinedSlug": "acme/team-b"
+              },
+              {
+                "name": "Team C",
+                "combinedSlug": "acme/team-c"
+              },
+              {
+                "name": "Team D",
+                "combinedSlug": "acme/team-d"
+              }
+            ]
+          }
+        }
+      ]
+    },
     "dismissals": {
       "nodes": [
         {
@@ -81,49 +124,29 @@
           }
         }
       ]
-    },
-    "latestReviews": {
-      "nodes": [
-        {
-          "author": {
-            "login": "bot-1",
-            "__typename": "Bot"
-          },
-          "state": "COMMENTED",
-          "submittedAt": "2026-12-09T15:28:05Z",
-          "onBehalfOf": {
-            "nodes": []
-          }
-        },
-        {
-          "author": {
-            "login": "bob",
-            "__typename": "User"
-          },
-          "state": "APPROVED",
-          "submittedAt": "2026-12-09T15:29:32Z",
-          "onBehalfOf": {
-            "nodes": [
-              {
-                "name": "Team A",
-                "combinedSlug": "acme/team-a"
-              },
-              {
-                "name": "Team B",
-                "combinedSlug": "acme/team-b"
-              },
-              {
-                "name": "Team C",
-                "combinedSlug": "acme/team-c"
-              },
-              {
-                "name": "Team D",
-                "combinedSlug": "acme/team-d"
-              }
-            ]
-          }
-        }
-      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-c @acme/team-b\n/part1 @acme/team-c\n/part2/part3 @acme/team-e\npart4.yaml @acme/team-b\n/part1/part5/part6/**/part7.json @acme/team-a\n/part1/part5/ @acme/team-a\n/part1/part3 @acme/team-e\n/part1/part3/part6/part8/ @acme/team-d @acme/team-a @acme/team-e\n/part1/part3/part6/part5/ @acme/team-a\n/part1/part3/part6/part9/ @acme/team-a @acme/team-d\n**/part10/part11/\n/part2/part3/part10/part11/*.json @acme/team-e\n",
+    "files": [
+      "part2/part3/part10/part11/part12.json",
+      "part2/part3/part10/part11/part13.json",
+      "part2/part3/part10/part11/part14.json",
+      "part2/part3/part10/part11/part15.json",
+      "part1/part3/part6/part8/part16.tsp",
+      "part1/part3/part6/part9/part16.tsp",
+      "part1/part3/part6/part9/part10/part17.ts",
+      "part1/part3/part6/part9/part10/part18.ts",
+      "part1/part3/part6/part5/part16.tsp",
+      "part1/part3/part6/part5/part10/part19.ts",
+      "part1/part3/part6/part5/part10/part20.ts",
+      "part1/part5/part6/part21/part7.json",
+      "part1/part5/part6/part21/part10/part22.ts",
+      "part1/part5/part6/part21/part10/part23.ts",
+      "part1/part5/part6/part21/part10/part24.ts",
+      "part1/part5/part6/part21/part10/part25/part26/part27.ts",
+      "part4.yaml",
+      "part28.yaml"
+    ]
   }
 }

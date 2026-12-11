@@ -22,6 +22,21 @@
         }
       ]
     },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T16:24:20Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    },
     "dismissals": {
       "nodes": []
     },
@@ -54,21 +69,14 @@
           }
         }
       ]
-    },
-    "latestReviews": {
-      "nodes": [
-        {
-          "author": {
-            "login": "bob",
-            "__typename": "User"
-          },
-          "state": "APPROVED",
-          "submittedAt": "2026-12-09T16:24:20Z",
-          "onBehalfOf": {
-            "nodes": []
-          }
-        }
-      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-b\npart1/ @acme/team-a @acme/team-b\npart1/part2 @acme/team-a @acme/team-b @carol @dave\n",
+    "files": [
+      "part1/part2/part3/part4/part5/part6/part7.tf",
+      "part1/part2/part8/part4/part5/part6/part7.tf",
+      "part1/part2/part9/part4/part5/part6/part7.tf"
+    ]
   }
 }

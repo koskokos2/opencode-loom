@@ -10,6 +10,21 @@
     "latestOpinionatedReviews": {
       "nodes": []
     },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-09T15:57:23Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        }
+      ]
+    },
     "dismissals": {
       "nodes": [
         {
@@ -46,21 +61,25 @@
           }
         }
       ]
-    },
-    "latestReviews": {
-      "nodes": [
-        {
-          "author": {
-            "login": "bot-1",
-            "__typename": "Bot"
-          },
-          "state": "COMMENTED",
-          "submittedAt": "2026-12-09T15:57:23Z",
-          "onBehalfOf": {
-            "nodes": []
-          }
-        }
-      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-a\n/.cursor/** @acme/team-a\n/part1/part2/** @acme/team-a\n",
+    "files": [
+      ".cursor/part3/part4/part5.md",
+      ".cursor/part3/part4/part6.md",
+      ".cursor/part3/part7.md",
+      "part1/part2/part8/part7/part9.ts",
+      "part1/part2/part8/part7/part7.ts",
+      "part1/part2/part8/part7/part10.ts",
+      "part1/part2/part8/part7/part11.ts",
+      "part1/part2/part8/part6/part12.ts",
+      "part1/part2/part8/part13/part12.ts",
+      "part1/part2/part8/part13/part14.ts",
+      "part1/part2/part8/part13/part15.ts",
+      "part1/part2/part8/part13/part13.ts",
+      "part1/part2/part8/part13/part16.ts",
+      "part1/part2/part8/part13/part17.ts"
+    ]
   }
 }

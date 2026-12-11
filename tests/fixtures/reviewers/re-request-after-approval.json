@@ -26,6 +26,37 @@
         }
       ]
     },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-08T20:40:06Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "carol",
+            "__typename": "User"
+          },
+          "state": "DISMISSED",
+          "submittedAt": "2026-12-08T21:15:56Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              }
+            ]
+          }
+        }
+      ]
+    },
     "dismissals": {
       "nodes": [
         {
@@ -79,37 +110,28 @@
           }
         }
       ]
-    },
-    "latestReviews": {
-      "nodes": [
-        {
-          "author": {
-            "login": "bot-1",
-            "__typename": "Bot"
-          },
-          "state": "COMMENTED",
-          "submittedAt": "2026-12-08T20:40:06Z",
-          "onBehalfOf": {
-            "nodes": []
-          }
-        },
-        {
-          "author": {
-            "login": "carol",
-            "__typename": "User"
-          },
-          "state": "DISMISSED",
-          "submittedAt": "2026-12-08T21:15:56Z",
-          "onBehalfOf": {
-            "nodes": [
-              {
-                "name": "Team A",
-                "combinedSlug": "acme/team-a"
-              }
-            ]
-          }
-        }
-      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-b @acme/team-c\n/part1 @acme/team-b\n/part2/part3/ @acme/team-a\n/part1/part4/ @acme/team-a\n**/part5/part6/\n",
+    "files": [
+      "part2/part3/part7.tsp",
+      "part2/part3/part5/part8/part9.ts",
+      "part2/part3/part5/part9/part7/part10.ts",
+      "part2/part3/part5/part9/part7/part11.ts",
+      "part2/part3/part5/part6/part7/part12.json",
+      "part1/part4/part5/part13/part14.ts",
+      "part1/part4/part5/part13/part15.ts",
+      "part1/part4/part5/part13/part16.ts",
+      "part1/part4/part5/part17/part18.ts",
+      "part1/part4/part5/part19/part20.ts",
+      "part1/part4/part5/part19/part21.ts",
+      "part1/part4/part5/part19/part22.ts",
+      "part1/part4/part5/part23/part24/part25/part26.ts",
+      "part1/part4/part5/part23/part24/part25/part27.ts",
+      "part1/part4/part5/part23/part24/part28/part29.ts",
+      "part1/part4/part5/part23/part24/part28/part30.ts",
+      "part1/part4/part5/part23/part24/part16.ts"
+    ]
   }
 }

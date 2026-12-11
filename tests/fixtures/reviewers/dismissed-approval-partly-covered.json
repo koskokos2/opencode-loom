@@ -26,6 +26,57 @@
         }
       ]
     },
+    "latestReviews": {
+      "nodes": [
+        {
+          "author": {
+            "login": "bot-1",
+            "__typename": "Bot"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "2026-12-09T14:15:13Z",
+          "onBehalfOf": {
+            "nodes": []
+          }
+        },
+        {
+          "author": {
+            "login": "bob",
+            "__typename": "User"
+          },
+          "state": "APPROVED",
+          "submittedAt": "2026-12-09T16:22:06Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              }
+            ]
+          }
+        },
+        {
+          "author": {
+            "login": "carol",
+            "__typename": "User"
+          },
+          "state": "DISMISSED",
+          "submittedAt": "2026-12-09T13:11:26Z",
+          "onBehalfOf": {
+            "nodes": [
+              {
+                "name": "Team A",
+                "combinedSlug": "acme/team-a"
+              },
+              {
+                "name": "Team B",
+                "combinedSlug": "acme/team-b"
+              }
+            ]
+          }
+        }
+      ]
+    },
     "dismissals": {
       "nodes": [
         {
@@ -80,57 +131,42 @@
           }
         }
       ]
-    },
-    "latestReviews": {
-      "nodes": [
-        {
-          "author": {
-            "login": "bot-1",
-            "__typename": "Bot"
-          },
-          "state": "COMMENTED",
-          "submittedAt": "2026-12-09T14:15:13Z",
-          "onBehalfOf": {
-            "nodes": []
-          }
-        },
-        {
-          "author": {
-            "login": "bob",
-            "__typename": "User"
-          },
-          "state": "APPROVED",
-          "submittedAt": "2026-12-09T16:22:06Z",
-          "onBehalfOf": {
-            "nodes": [
-              {
-                "name": "Team A",
-                "combinedSlug": "acme/team-a"
-              }
-            ]
-          }
-        },
-        {
-          "author": {
-            "login": "carol",
-            "__typename": "User"
-          },
-          "state": "DISMISSED",
-          "submittedAt": "2026-12-09T13:11:26Z",
-          "onBehalfOf": {
-            "nodes": [
-              {
-                "name": "Team A",
-                "combinedSlug": "acme/team-a"
-              },
-              {
-                "name": "Team B",
-                "combinedSlug": "acme/team-b"
-              }
-            ]
-          }
-        }
-      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-c @acme/team-b\npart1.md @acme/team-c\n/part2 @acme/team-c\n/part3/part4/part5/part6/part7/part8/part9/part9.ts @acme/team-c\n/part2/part10/part5/part8/ @acme/team-b\n/part3/part4/part5/part6/part11/ @acme/team-b\n/part2/part10\n/part2/part12/ @acme/team-a\n/part2/part13/ @acme/team-e\n/part2/part13/part14/ @acme/team-d @acme/team-c\n/part3/part4/part5/part6/part11/part15.ts @acme/team-b @acme/team-a\n/part3/part4/part16/part11/part17.ts @acme/team-c @acme/team-b @acme/team-a\n",
+    "files": [
+      "part3/part4/part5/part6/part7/part8/part9/part9.ts",
+      "part3/part4/part5/part6/part11/part15.ts",
+      "part3/part4/part16/part7/part8/part9/part18.ts",
+      "part3/part4/part16/part11/part17.ts",
+      "part2/part10/part1.md",
+      "part2/part10/part5/part8/part19.ts",
+      "part2/part12/part1.md",
+      "part2/part12/part5/part20/part21/part7/part22.ts",
+      "part2/part12/part5/part20/part21/part7/part23.ts",
+      "part2/part12/part5/part20/part21/part7/part24.ts",
+      "part2/part12/part5/part20/part25/part26.ts",
+      "part2/part12/part5/part20/part25/part27.ts",
+      "part2/part12/part5/part28/part7/part29.ts",
+      "part2/part12/part5/part30/part31/part7/part32/part32.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part37.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part38/part39.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part38/part40.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part38/part41.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part42/part43.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part42/part44.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part42/part45.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part46/part47.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part35/part36/part46/part48.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part49/part50/part51/part38/part52.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part49/part50/part51/part42/part52.ts",
+      "part2/part12/part5/part30/part33/part7/part34/part49/part50/part51/part46/part52.ts",
+      "part2/part12/part5/part30/part33/part53.ts",
+      "part2/part13/part14/part20/part5/part20/part54.ts",
+      "part2/part13/part14/part20/part5/part20/part55.ts",
+      "part2/part13/part14/part20/part5/part20/part56.ts",
+      "part2/part13/part14/part20/part5/part20/part57.ts"
+    ]
   }
 }

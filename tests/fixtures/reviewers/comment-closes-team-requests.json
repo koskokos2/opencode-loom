@@ -26,19 +26,6 @@
         }
       ]
     },
-    "dismissals": {
-      "nodes": []
-    },
-    "reviewRequests": {
-      "nodes": [
-        {
-          "asCodeOwner": false,
-          "requestedReviewer": {
-            "login": "carol"
-          }
-        }
-      ]
-    },
     "latestReviews": {
       "nodes": [
         {
@@ -54,7 +41,7 @@
         },
         {
           "author": {
-            "login": "dave",
+            "login": "carol",
             "__typename": "User"
           },
           "state": "COMMENTED",
@@ -115,6 +102,49 @@
           }
         }
       ]
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "asCodeOwner": false,
+          "requestedReviewer": {
+            "login": "dave"
+          }
+        }
+      ]
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-c @acme/team-b\n/part1 @acme/team-c\n/part1/part2/ @acme/team-b\npart3.yaml @acme/team-b\n/part1/part4/part5.json @acme/team-a\n/part1/part6\n/part1/part4/ @acme/team-a\n",
+    "files": [
+      "part7/part8/part9/part10/part11.snap",
+      "part1/part12/part13/part14/part15.json",
+      "part1/part4/part5.json",
+      "part1/part4/part13/part16/part17/part18/part19.ts",
+      "part1/part4/part13/part16/part20/part21.ts",
+      "part1/part4/part13/part16/part22/part23/part24.ts",
+      "part1/part4/part13/part16/part22/part23/part25.ts",
+      "part1/part4/part13/part16/part22/part23/part26.ts",
+      "part1/part4/part13/part16/part22/part23/part27.ts",
+      "part1/part4/part13/part16/part22/part28/part29.ts",
+      "part1/part4/part13/part16/part22/part28/part30.ts",
+      "part1/part4/part13/part16/part22/part28/part31.ts",
+      "part1/part4/part13/part16/part22/part28/part32.ts",
+      "part1/part4/part13/part16/part22/part28/part33.ts",
+      "part1/part4/part13/part16/part22/part34/part35/part36.ts",
+      "part1/part4/part13/part37/part38.ts",
+      "part1/part4/part13/part37/part39.ts",
+      "part1/part4/part13/part37/part33.ts",
+      "part1/part4/part13/part40/part16/part41/part41.ts",
+      "part1/part4/part13/part40/part16/part41/part42.ts",
+      "part1/part4/part13/part40/part16/part41/part34.ts",
+      "part1/part4/part43.json",
+      "part1/part6/part13/part44.ts",
+      "part1/part2/part13/part45/part46/part47.ts",
+      "part3.yaml"
+    ]
   }
 }

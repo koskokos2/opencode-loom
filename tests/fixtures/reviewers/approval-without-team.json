@@ -21,12 +21,6 @@
         }
       ]
     },
-    "dismissals": {
-      "nodes": []
-    },
-    "reviewRequests": {
-      "nodes": []
-    },
     "latestReviews": {
       "nodes": [
         {
@@ -63,6 +57,26 @@
           }
         }
       ]
+    },
+    "dismissals": {
+      "nodes": []
+    },
+    "reviewRequests": {
+      "nodes": []
     }
+  },
+  "codeOwners": {
+    "text": "* @acme/team-a\n",
+    "files": [
+      ".agents/part1/part2/part3.md",
+      "part4/part5/.gitignore",
+      "part4/part5/.npmrc",
+      "part4/part5/.nvmrc",
+      "part4/part5/part6.md",
+      "part4/part5/part7.json",
+      "part4/part5/part2.mjs",
+      "part4/part5/part8.json",
+      "part4/part5/part9.json"
+    ]
   }
 }
