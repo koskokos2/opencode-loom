@@ -35,6 +35,7 @@ import type {
   ReviewComment,
   ReviewThread,
 } from "./rpc"
+import type { Lane } from "./requests"
 import { waitingForViewer } from "./review-threads"
 
 type Rpc = RpcClient<typeof Loom>
@@ -385,6 +386,14 @@ export function createPrPanel(
   deps: {
     PolishField: PolishField
     rpc: () => Rpc | undefined
+    /**
+     * Reads a PR from GitHub, sharing a read already running for it; `fresh` waits for one that starts after the call.
+     * Without it, the panel calls `githubPullRequest` itself.
+     */
+    readPullRequest?: (
+      target: { repo: string; number: number },
+      options?: { fresh?: boolean; lane?: Lane },
+    ) => Promise<PullRequestDetails>
     /** Shows the conversation again if the session's side panel is at full width. */
     exitFullWidth?: (sessionID: string) => void
     /** The pull request shown for each session, kept across reloads. */
@@ -736,14 +745,21 @@ export function createPrPanel(
       cached.olderLoaded = olderLoaded()
     }
     let generation = 0
-    const load = async (options?: { absorbThread?: string }) => {
+    // `auto` loads, on opening and polling, may share a read already running; any other load follows an action or a
+    // click and waits for a read that starts after it.
+    const load = async (options?: { absorbThread?: string; auto?: "open" | "poll" }) => {
       const rpc = deps.rpc()
       const currentTarget = target()
       if (!rpc || !currentTarget) return
       const current = ++generation
       setLoading(true)
       try {
-        const next = (await rpc.githubPullRequest(currentTarget)) as PullRequestDetails
+        const next = deps.readPullRequest
+          ? await deps.readPullRequest(currentTarget, {
+              fresh: !options?.auto,
+              lane: options?.auto === "poll" ? "background" : "interactive",
+            })
+          : ((await rpc.githubPullRequest(currentTarget)) as PullRequestDetails)
         if (current !== generation) return
         if (next.status === "ok" && next.pr) {
           const comments = watched(next.pr)
@@ -827,7 +843,7 @@ export function createPrPanel(
       setComposingConvo(false)
       setConvoBody("")
       setEditing(undefined)
-      void load()
+      void load({ auto: "open" })
     })
     // After the reset above, so a new PR's spots are in place first.
     createEffect(() => {
@@ -848,7 +864,7 @@ export function createPrPanel(
     // Side panels stay mounted while another tab is in front, so visibility is checked on each tick.
     const onScreen = () => !!root && root.checkVisibility() && !document.hidden && document.hasFocus()
     const pollTimer = setInterval(() => {
-      if (onScreen() && !closedOrMerged()) void load()
+      if (onScreen() && !closedOrMerged()) void load({ auto: "poll" })
     }, POLL_MS)
     const tickTimer = setInterval(() => {
       if (onScreen()) setNow(Date.now())

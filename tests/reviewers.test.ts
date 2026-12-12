@@ -6,28 +6,33 @@ import {
   ownersOf,
   parseCodeOwners,
   readCodeOwnersPage,
-} from "../src/codeowners.ts"
-import {
-  namedBySlug,
-  parseReviewers,
-  renameTeams,
-  reviewerMark,
-  reviewerNotes,
-  reviewerStatus,
-} from "../src/reviewers.ts"
+  type CodeOwnersError,
+} from "../src/codeowners"
+import { namedBySlug, parseReviewers, renameTeams, reviewerMark, reviewerNotes, reviewerStatus } from "../src/reviewers"
+import type { CodeOwnersInput } from "../src/reviewers"
+import type { PrReviewer } from "../src/rpc"
 
 // Fixtures are anonymised GitHub replies from real pull requests, with the base branch's CODEOWNERS lines that match
 // the changed files; record more with scripts/record-reviewer-fixture.ts.
-const fixture = (name) =>
+type Fixture = { pr: Record<string, any>; codeOwners?: CodeOwnersInput | null }
+const fixture = (name: string): Fixture =>
   JSON.parse(readFileSync(new URL(`./fixtures/reviewers/${name}.json`, import.meta.url), "utf8"))
 
-const MARKS = { approved: "✓", changes: "×", commented: "💬", dismissed: "○", pending: "◷", "code-owner": "🔒" }
+const MARKS: Record<ReturnType<typeof reviewerMark>, string> = {
+  approved: "✓",
+  changes: "×",
+  commented: "💬",
+  dismissed: "○",
+  pending: "◷",
+  "code-owner": "🔒",
+}
 
 // The reviewer row as the panel draws it: each reviewer's mark and name, in order.
-const row = (reviewers) => reviewers.map((reviewer) => `${MARKS[reviewerMark(reviewer)]} ${reviewer.login}`).join("  ")
-const parse = ({ pr, codeOwners }) => parseReviewers(pr, codeOwners)
-const withoutCodeOwners = ({ pr }) => parseReviewers(pr)
-const find = (reviewers, login) => reviewers.find((reviewer) => reviewer.login === login)
+const row = (reviewers: PrReviewer[]) =>
+  reviewers.map((reviewer) => `${MARKS[reviewerMark(reviewer)]} ${reviewer.login}`).join("  ")
+const parse = ({ pr, codeOwners }: Fixture) => parseReviewers(pr, codeOwners)
+const withoutCodeOwners = ({ pr }: Fixture) => parseReviewers(pr)
+const find = (reviewers: PrReviewer[], login: string) => reviewers.find((reviewer) => reviewer.login === login)!
 
 describe("shared code owners, PR approved", () => {
   const reviewers = parse(fixture("shared-owners-approved"))
@@ -141,11 +146,11 @@ describe("people as code owners", () => {
 })
 
 describe("rules without a recorded PR", () => {
-  const user = (login, __typename) => ({ login, ...(__typename ? { __typename } : {}) })
-  const team = (name) => ({ name, combinedSlug: `acme/${name.toLowerCase().replace(/\s+/g, "-")}` })
-  const behalf = (...names) => ({ nodes: names.map(team) })
-  const pr = (reviewDecision, parts) => ({ author: user("alice"), reviewDecision, ...parts })
-  const nodes = (...items) => ({ nodes: items })
+  const user = (login: string, __typename?: string) => ({ login, ...(__typename ? { __typename } : {}) })
+  const team = (name: string) => ({ name, combinedSlug: `acme/${name.toLowerCase().replace(/\s+/g, "-")}` })
+  const behalf = (...names: string[]) => ({ nodes: names.map(team) })
+  const pr = (reviewDecision: string, parts: object) => ({ author: user("alice"), reviewDecision, ...parts })
+  const nodes = (...items: object[]) => ({ nodes: items })
 
   test("never lists the PR's author", () => {
     const data = pr("REVIEW_REQUIRED", {
@@ -213,7 +218,7 @@ describe("rules without a recorded PR", () => {
 })
 
 describe("CODEOWNERS matching", () => {
-  const owner = (text, path) =>
+  const owner = (text: string, path: string) =>
     ownersOf(parseCodeOwners(text), path)
       .map((o) => (o.kind === "user" ? o.login : o.kind === "team" ? o.slug : "email"))
       .join(" ")
@@ -260,23 +265,35 @@ describe("CODEOWNERS matching", () => {
 
 // Each test pins one behaviour we chose for the reviewer list, so a change to it is deliberate.
 describe("decided behaviour", () => {
-  const user = (login, __typename = "User") => ({ login, __typename })
-  const team = (name) => ({ name, combinedSlug: `acme/${name.toLowerCase().replace(/\s+/g, "-")}` })
-  const behalf = (...names) => ({ nodes: names.map(team) })
-  const nodes = (...items) => ({ nodes: items })
-  const pr = (reviewDecision, parts = {}) => ({ author: user("alice"), reviewDecision, ...parts })
-  const approved = (login, ...teams) => ({ author: user(login), state: "APPROVED", onBehalfOf: behalf(...teams) })
-  const changes = (login, ...teams) => ({
+  const user = (login: string, __typename = "User") => ({ login, __typename })
+  const team = (name: string) => ({ name, combinedSlug: `acme/${name.toLowerCase().replace(/\s+/g, "-")}` })
+  const behalf = (...names: string[]) => ({ nodes: names.map(team) })
+  const nodes = (...items: object[]) => ({ nodes: items })
+  const pr = (reviewDecision: string | null, parts: object = {}) => ({
+    author: user("alice"),
+    reviewDecision,
+    ...parts,
+  })
+  const approved = (login: string, ...teams: string[]) => ({
+    author: user(login),
+    state: "APPROVED",
+    onBehalfOf: behalf(...teams),
+  })
+  const changes = (login: string, ...teams: string[]) => ({
     author: user(login),
     state: "CHANGES_REQUESTED",
     onBehalfOf: behalf(...teams),
   })
-  const commented = (login, ...teams) => ({ author: user(login), state: "COMMENTED", onBehalfOf: behalf(...teams) })
-  const ownerTeam = (name) => ({ asCodeOwner: true, requestedReviewer: team(name) })
-  const handTeam = (name) => ({ asCodeOwner: false, requestedReviewer: team(name) })
-  const handPerson = (login) => ({ asCodeOwner: false, requestedReviewer: user(login) })
-  const ownerPerson = (login) => ({ asCodeOwner: true, requestedReviewer: user(login) })
-  const co = (text, files = ["api/a.ts"]) => ({ text, files })
+  const commented = (login: string, ...teams: string[]) => ({
+    author: user(login),
+    state: "COMMENTED",
+    onBehalfOf: behalf(...teams),
+  })
+  const ownerTeam = (name: string) => ({ asCodeOwner: true, requestedReviewer: team(name) })
+  const handTeam = (name: string) => ({ asCodeOwner: false, requestedReviewer: team(name) })
+  const handPerson = (login: string) => ({ asCodeOwner: false, requestedReviewer: user(login) })
+  const ownerPerson = (login: string) => ({ asCodeOwner: true, requestedReviewer: user(login) })
+  const co = (text: string, files = ["api/a.ts"]) => ({ text, files })
 
   describe("when locks appear", () => {
     test("no locks once the PR is approved, with or without CODEOWNERS", () => {
@@ -358,7 +375,7 @@ describe("decided behaviour", () => {
           review: { author: user("carol"), onBehalfOf: behalf("Team A") },
         }),
       })
-      expect(find(parseReviewers(data, co(text)), "Team A").codeOwnerReason.kind).toBe("commented")
+      expect(find(parseReviewers(data, co(text)), "Team A").codeOwnerReason?.kind).toBe("commented")
     })
 
     test("a draft: GitHub requests code owners once it's ready", () => {
@@ -430,10 +447,13 @@ describe("decided behaviour", () => {
 })
 
 describe("hover card wording", () => {
-  const keys = (reviewer) => [reviewerStatus(reviewer).key, ...reviewerNotes(reviewer).map((line) => line.key)]
+  const keys = (reviewer: PrReviewer) => [
+    reviewerStatus(reviewer).key,
+    ...reviewerNotes(reviewer).map((line) => line.key),
+  ]
 
   test("each reason for a code owner gets its own status line", () => {
-    const owner = (codeOwnerReason) => ({
+    const owner = (codeOwnerReason: PrReviewer["codeOwnerReason"]): PrReviewer => ({
       login: "Team A",
       team: true,
       state: "pending",
@@ -498,7 +518,7 @@ describe("hover card wording", () => {
 
 describe("team names", () => {
   test("a team listed by slug takes its display name when known, and the list is sorted again", () => {
-    const reviewers = [
+    const reviewers: PrReviewer[] = [
       { login: "bob", state: "pending" },
       { login: "zeta", team: true, slug: "acme/zeta", state: "pending", codeOwner: true },
       { login: "Payments", team: true, slug: "acme/payments", state: "pending" },
@@ -511,7 +531,11 @@ describe("team names", () => {
 })
 
 describe("reading GitHub's CODEOWNERS reply", () => {
-  const reply = (target, files = ["a.ts"], pageInfo = { hasNextPage: false }) =>
+  const reply = (
+    target: object | null,
+    files = ["a.ts"],
+    pageInfo: { hasNextPage: boolean; endCursor?: string } = { hasNextPage: false },
+  ) =>
     JSON.stringify({
       data: {
         repository: {
@@ -520,18 +544,18 @@ describe("reading GitHub's CODEOWNERS reply", () => {
       },
       errors: [{ type: "NOT_FOUND", message: "Could not resolve file for path '.github/CODEOWNERS'." }],
     })
-  const blob = (text, isTruncated = false) => ({ object: { text, isTruncated } })
+  const blob = (text: string, isTruncated = false) => ({ object: { text, isTruncated } })
 
   test("uses .github/ first, then the root, then docs/, and reads the reply despite not-found errors", () => {
-    expect(readCodeOwnersPage(reply({ github: blob("g"), root: blob("r"), docs: blob("d") })).text).toBe("g")
-    expect(readCodeOwnersPage(reply({ github: null, root: blob("r"), docs: blob("d") })).text).toBe("r")
-    expect(readCodeOwnersPage(reply({ github: null, root: null, docs: blob("d") })).text).toBe("d")
+    expect(readCodeOwnersPage(reply({ github: blob("g"), root: blob("r"), docs: blob("d") }))!.text).toBe("g")
+    expect(readCodeOwnersPage(reply({ github: null, root: blob("r"), docs: blob("d") }))!.text).toBe("r")
+    expect(readCodeOwnersPage(reply({ github: null, root: null, docs: blob("d") }))!.text).toBe("d")
   })
 
   test("no file, or a truncated one, means CODEOWNERS can't be used", () => {
-    expect(readCodeOwnersPage(reply({ github: null, root: null, docs: null })).text).toBeNull()
-    expect(readCodeOwnersPage(reply({ root: blob("r", true) })).text).toBeNull()
-    expect(readCodeOwnersPage(reply(null)).text).toBeNull()
+    expect(readCodeOwnersPage(reply({ github: null, root: null, docs: null }))!.text).toBeNull()
+    expect(readCodeOwnersPage(reply({ root: blob("r", true) }))!.text).toBeNull()
+    expect(readCodeOwnersPage(reply(null))!.text).toBeNull()
   })
 
   test("returns the page's files and where the next page starts", () => {
@@ -548,12 +572,16 @@ describe("reading GitHub's CODEOWNERS reply", () => {
 })
 
 describe("who counts, and whether code owners are required", () => {
-  const user = (login) => ({ login, __typename: "User" })
-  const team = (name) => ({ name, combinedSlug: `acme/${name.toLowerCase().replace(/\s+/g, "-")}` })
-  const behalf = (...names) => ({ nodes: names.map(team) })
-  const nodes = (...items) => ({ nodes: items })
-  const pr = (reviewDecision, parts = {}) => ({ author: user("alice"), reviewDecision, ...parts })
-  const review = (login, state, push, ...teams) => ({
+  const user = (login: string) => ({ login, __typename: "User" })
+  const team = (name: string) => ({ name, combinedSlug: `acme/${name.toLowerCase().replace(/\s+/g, "-")}` })
+  const behalf = (...names: string[]) => ({ nodes: names.map(team) })
+  const nodes = (...items: object[]) => ({ nodes: items })
+  const pr = (reviewDecision: string | null, parts: object = {}) => ({
+    author: user("alice"),
+    reviewDecision,
+    ...parts,
+  })
+  const review = (login: string, state: string, push: boolean, ...teams: string[]) => ({
     author: user(login),
     state,
     authorCanPushToRepository: push,
@@ -621,7 +649,7 @@ describe("who counts, and whether code owners are required", () => {
   })
 
   describe("reading the branch's rules", () => {
-    const rule = (requireCodeOwnerReview, enforcement = "ACTIVE") => ({
+    const rule = (requireCodeOwnerReview: boolean, enforcement = "ACTIVE") => ({
       type: "PULL_REQUEST",
       parameters: { requireCodeOwnerReview },
       repositoryRuleset: { enforcement },
@@ -655,7 +683,10 @@ describe("who counts, and whether code owners are required", () => {
 
   describe("owners GitHub ignores in CODEOWNERS", () => {
     const text = "/api/ @acme/core @ghost @bob\n/web/ @acme/web\n"
-    const owners = (errors) => ownersOf(parseCodeOwners(text, errors), "api/a.ts").map((o) => o.login ?? o.slug)
+    const owners = (errors: CodeOwnersError[]) =>
+      ownersOf(parseCodeOwners(text, errors), "api/a.ts").map((o) =>
+        o.kind === "user" ? o.login : o.kind === "team" ? o.slug : undefined,
+      )
 
     test("an unknown owner, missing or without write access, is dropped from its line by column", () => {
       expect(owners([{ kind: "Unknown owner", line: 1, column: 18 }])).toEqual(["acme/core", "bob"])
@@ -675,7 +706,7 @@ describe("who counts, and whether code owners are required", () => {
     })
 
     test("GitHub's errors are kept only when the PR targets the default branch, which they describe", () => {
-      const reply = (baseRefName) =>
+      const reply = (baseRefName: string) =>
         JSON.stringify({
           data: {
             repository: {
@@ -690,7 +721,7 @@ describe("who counts, and whether code owners are required", () => {
           },
         })
       expect(readCodeOwnersPage(reply("main"))).toMatchObject({ required: true, errors: [{ line: 1, column: 18 }] })
-      expect(readCodeOwnersPage(reply("release")).errors).toBeUndefined()
+      expect(readCodeOwnersPage(reply("release"))!.errors).toBeUndefined()
     })
   })
 })

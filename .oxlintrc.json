@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["dist/**", "docs/**"],
+  "rules": {
+    "no-unassigned-vars": "off",
+    "no-unused-expressions": "off",
+    "unicorn/no-useless-spread": "off"
+  }
+}

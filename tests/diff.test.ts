@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { blocksOf, parsePatch } from "../src/diff.ts"
+import { blocksOf, parsePatch } from "../src/diff"
 
 const sections = [
   "@@ -10,4 +10,5 @@ function a() {",
@@ -37,7 +37,7 @@ describe("parsePatch", () => {
 
 describe("blocksOf", () => {
   test("no gap spans lines the patch leaves out", () => {
-    const context = (from, count) => Array.from({ length: count }, (_, i) => ` line ${from + i}`)
+    const context = (from: number, count: number) => Array.from({ length: count }, (_, i) => ` line ${from + i}`)
     const patch = ["@@ -1,10 +1,10 @@", ...context(1, 10), "@@ -50,10 +50,10 @@", ...context(50, 10)].join("\n")
     const lines = parsePatch(patch)
     for (const block of blocksOf(lines, 3)) {

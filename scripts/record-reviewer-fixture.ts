@@ -1,4 +1,4 @@
-// Records a pull request's reviewer data as an anonymised fixture for tests/reviewers.test.js.
+// Records a pull request's reviewer data as an anonymised fixture for tests/reviewers.test.ts.
 //
 //   bun scripts/record-reviewer-fixture.ts <owner/repo#number> <fixture-name> "<what the case shows>"
 //   bun scripts/record-reviewer-fixture.ts --from <pull-request.json> <fixture-name> "<what the case shows>"

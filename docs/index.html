@@ -4267,6 +4267,24 @@
                 <div class="set-h">
                   <svg class="ic"><use href="#i-sessions" /></svg>Loom
                 </div>
+                <div class="set-sec-t">About</div>
+                <div class="set-card">
+                  <div class="set-row">
+                    <div class="lab">
+                      <b>Changelog</b>
+                      <span id="changelog-updated">What changed in Loom, newest first.</span>
+                    </div>
+                    <a
+                      class="host-button"
+                      data-component="button-v2"
+                      data-size="small"
+                      data-variant="ghost"
+                      href="changelog.html"
+                    >
+                      View changelog
+                    </a>
+                  </div>
+                </div>
                 <div class="set-sec-t"><span>Left sidebar</span></div>
                 <div class="set-card">
                   <div class="set-row">
@@ -8715,6 +8733,8 @@
           return { reset, show: () => resize(root.clientWidth) }
         }
         /* ---------- settings demo ---------- */
+        if (desktopText["changelog.updated"])
+          $("#changelog-updated").textContent = `Last updated ${desktopText["changelog.updated"]}`
         const setCfg = {
           marquee: true,
           layout: "folders",

@@ -10,7 +10,8 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 - Search **History** by project or partial word. Sessions with all your search terms in one message come first.
 - Recall your last 100 sidebar searches or hold <kbd>⇧</kbd> when opening a session to keep your search.
 - **Full width** now works on every side panel tab, including terminals. Each session remembers your choice.
-- Fixed incorrect PR links in the sidebar and unresponsive checkboxes in older PR comments.
+- See when Loom last changed at the top of **Settings › Loom**, and open the changelog from there.
+- Fixed new sessions and other clicks stalling while GitHub was slow, incorrect PR links in the sidebar, and unresponsive checkboxes in older PR comments.
 
 ## 2026-12-11
 

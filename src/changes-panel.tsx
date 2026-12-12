@@ -52,6 +52,7 @@ import type {
   PrFetch,
   PrFilePatches,
 } from "./rpc"
+import { createShared, type Lane, type Scheduler } from "./requests"
 
 type Rpc = RpcClient<typeof Loom>
 /** "turn" shows the files the session's newest agent turn changed, from the agent's own snapshots rather than git. */
@@ -99,7 +100,7 @@ const LARGE_GENERATED_LINES = 300
 const HIGHLIGHT_CACHE_MAX = 40
 const DIFF_CACHE_MAX = 80
 const DIR_CACHE_MAX = 30
-const MAX_CONCURRENT_DIFFS = 4
+const MAX_CONCURRENT_DIFFS = 3
 const MAX_CONCURRENT_IMAGES = 2
 const SCROLL_HL_DEBOUNCE_MS = 40
 const FILE_HEAD_HEIGHT = 34
@@ -223,6 +224,15 @@ const viewedMemory = new Map<string, { files: Record<string, ViewedState>; at: n
 const collapsedMemory = new Map<string, Record<string, boolean>>()
 // Viewed files start collapsed once per session and PR head, as on GitHub; after that only your own toggles count.
 const viewedSeeded = new Set<string>()
+// Panels showing the same PR head share one read of its viewed marks.
+type ViewedRead = { ok: boolean; files: Record<string, ViewedState>; writes: number }
+const viewedReads = createShared<ViewedRead>()
+// Marks GitHub accepted from this window, by `repo#number@head` and path, numbered in the order they landed. A read
+// that started before a mark landed can't have seen it, so the mark wins over what that read says.
+let viewedWriteCount = 0
+const viewedWrites = new Map<string, Map<string, { state: ViewedState; at: number }>>()
+// The same commit list or PR fetch asked for while it runs is shared.
+const commitReads = createShared<unknown>()
 /**
  * A diff line, named so it can be found again after the layout, the context shown or the patch changes: its kind,
  * its line numbers and a hash of its text, which tells it apart once lines above it were added or removed.
@@ -835,6 +845,8 @@ export const prOfChangesTab = (id: string): PrRef | undefined => {
 export type ChangesPanelDeps = {
   PolishField: PolishField
   rpc: () => Rpc | undefined
+  /** Schedules the panel's reads alongside the window's other automatic ones; without it they run at once. */
+  scheduler?: Scheduler
   switchBranch: (directory: string) => void
   /** Rechecks the sidebar's git numbers for a folder. Stages, reverts and commits report themselves. */
   changed: (directory: string) => void
@@ -949,6 +961,8 @@ const fileList = (files: readonly ChangedFile[]) =>
 
 export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   const ui = ctx.ui
+  const read = <T,>(lane: Lane, label: string, task: () => Promise<T>, signal?: AbortSignal) =>
+    deps.scheduler ? deps.scheduler.schedule(lane, task, { label, signal }) : task()
   const panelKey = `${ctx.id}:changes`
   // Reveal and working requests stay set after they're handled, and the panel remounts when it's shown again for a
   // session, so what was handled is tracked here rather than per mount; otherwise a remount would replay the last one.
@@ -1283,7 +1297,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         if (res.committed) {
           updateCommitMsg("")
           await load()
-          void loadCommits()
+          void loadCommits({ fresh: true })
           if (res.pushed) deps.pushed?.()
         }
         if (res.ok) {
@@ -1332,18 +1346,21 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     }
 
     let generation = 0
-    const fetchChanges = async () => {
+    const fetchChanges = async (background = false) => {
       const rpc = deps.rpc()
       if (!rpc || prKey) return
+      changesStale = false
       const current = ++generation
       const directory = props.directory
       // The panel shows the cached result for this folder, so the server can answer "unchanged" against its version.
       const shown = untrack(() => changes.loaded) ? getLru(changesCache, directory) : undefined
       try {
-        const result = (await rpc.gitChanges({
-          directory,
-          ...(shown?.changes.version ? { since: shown.changes.version } : {}),
-        })) as Changes
+        const result = (await read(background ? "background" : "interactive", "gitChanges", () =>
+          rpc.gitChanges({
+            directory,
+            ...(shown?.changes.version ? { since: shown.changes.version } : {}),
+          }),
+        )) as Changes
         if (current !== generation) return
         const unchanged = result.unchanged && shown
         if (unchanged) shown.at = Date.now()
@@ -1370,17 +1387,18 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     let running: Promise<void> | undefined
     let rerun: Promise<void> | undefined
     let lastLoadMs = 0
-    const startLoad = () => {
+    const startLoad = (background = false) => {
       const started = performance.now()
-      const task: Promise<void> = fetchChanges().finally(() => {
+      const task: Promise<void> = fetchChanges(background).finally(() => {
         lastLoadMs = performance.now() - started
         if (running === task) running = undefined
       })
       running = task
       return task
     }
-    const load = (): Promise<void> => {
-      if (!running) return startLoad()
+    // `background` marks a poll, which waits behind reads you're looking at.
+    const load = (background = false): Promise<void> => {
+      if (!running) return startLoad(background)
       rerun ??= running.then(() => {
         rerun = undefined
         return load()
@@ -1397,29 +1415,37 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const commitsKey = (directory: string, base: string | undefined, head?: string, baseSha?: string) =>
       `${directory}\n${base ?? ""}\n${head ?? ""}\n${baseSha ?? ""}`
     // A preview's commits change only with its PR details, so polls leave them alone instead of asking GitHub again.
-    const loadCommits = async (options?: { poll?: boolean }) => {
+    // `fresh` (and a poll) asks for a list read after the call, as after a commit; otherwise a read already running for
+    // the same commits is shared.
+    const loadCommits = async (options?: { poll?: boolean; fresh?: boolean }) => {
       const rpc = deps.rpc()
       if (!rpc) return
       // Untracked, so the folder's load effect calling this doesn't re-run, and reset the view, on new PR details.
       const pr = untrack(preview)
       if (prKey && options?.poll) return
+      commitsStale = false
       if (remote()) return loadRemote()
       if (prKey && !pr) return
       const current = ++commitsGeneration
       const base = commitBase()
       const baseSha = untrack(prBaseSha)
       const directory = props.directory
+      const fresh = !!(options?.poll || options?.fresh)
+      const lane: Lane = options?.poll ? "background" : "interactive"
       let head: string | undefined
       if (pr) {
         if (!untrack(() => commits())) setPreviewStatus({ fetching: true })
-        const fetched = (await rpc
-          .gitFetchPr({
-            directory,
-            repo: pr.repo,
-            number: pr.number,
-            ...(pr.headSha ? { headSha: pr.headSha } : {}),
-            ...(pr.base ? { base: pr.base } : {}),
-            ...(pr.baseSha ? { baseSha: pr.baseSha } : {}),
+        const input = {
+          directory,
+          repo: pr.repo,
+          number: pr.number,
+          ...(pr.headSha ? { headSha: pr.headSha } : {}),
+          ...(pr.base ? { base: pr.base } : {}),
+          ...(pr.baseSha ? { baseSha: pr.baseSha } : {}),
+        }
+        const fetched = (await commitReads
+          .run(`gitFetchPr\n${JSON.stringify(input)}`, () => read(lane, "gitFetchPr", () => rpc.gitFetchPr(input)), {
+            fresh,
           })
           .catch((cause: unknown) => ({ ok: false, reason: "error", output: String(cause) }))) as PrFetch
         if (current !== commitsGeneration) return
@@ -1437,12 +1463,15 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         head = fetched.head
       }
       setPreviewStatus(undefined)
-      const result = (await rpc
-        .gitCommits({
-          directory,
-          ...(base ? { base } : {}),
-          ...(baseSha ? { baseSha } : {}),
-          ...(head ? { head } : {}),
+      const input = {
+        directory,
+        ...(base ? { base } : {}),
+        ...(baseSha ? { baseSha } : {}),
+        ...(head ? { head } : {}),
+      }
+      const result = (await commitReads
+        .run(`gitCommits\n${JSON.stringify(input)}`, () => read(lane, "gitCommits", () => rpc.gitCommits(input)), {
+          fresh,
         })
         .catch(() => undefined)) as BranchCommits | undefined
       if (current !== commitsGeneration) return
@@ -1482,8 +1511,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!rpc) return
       let cancelled = false
       onCleanup(() => (cancelled = true))
-      rpc
-        .gitRangeFiles({ directory: props.directory, ...target })
+      const directory = props.directory
+      read("interactive", "gitRangeFiles", () => rpc.gitRangeFiles({ directory, ...target }))
         .then((result) => {
           if (cancelled) return
           const range = result as { files: ChangedFile[]; total: number }
@@ -1570,7 +1599,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const cached = untrack(() => remoteFiles.loaded) ? undefined : getLru(remoteCache, key)
       if (cached) showRemote(cached)
       else if (!untrack(() => remoteFiles.loaded)) setPreviewStatus({ fetching: true })
-      const result = (await rpc.githubPrFiles({ repo: pr.repo, number: pr.number }).catch((cause: unknown) => ({
+      const result = (await read("interactive", "githubPrFiles", () =>
+        rpc.githubPrFiles({ repo: pr.repo, number: pr.number }),
+      ).catch((cause: unknown) => ({
         ok: false,
         output: String(cause),
         files: [],
@@ -1600,6 +1631,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     }
     let directoryShown: string | undefined
     let sessionShown: string | undefined
+    // Reads skipped while the panel was off screen, made once it's shown.
+    let changesStale = false
+    let commitsStale = false
     createEffect(() => {
       const directory = props.directory
       const cached = getLru(changesCache, directory)
@@ -1636,16 +1670,29 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setForcedFiles(reconcile({}))
       setSvgPreviews(reconcile({}))
       // A refresh still running for the previous folder would only delay this one; its result is discarded anyway.
-      void startLoad()
-      void loadCommits()
+      // A panel that isn't on screen shows what's cached and reads git once it is (below).
+      if (untrack(visible)) {
+        void startLoad()
+        void loadCommits()
+      } else {
+        changesStale = true
+        commitsStale = true
+      }
     })
+    createEffect(
+      on(visible, (shown) => {
+        if (!shown) return
+        if (changesStale) void load()
+        if (commitsStale) void loadCommits()
+      }),
+    )
     // Polls stay at least POLL_BACKOFF refresh durations apart, so slow repositories aren't kept busy refreshing.
     let pollTimer: ReturnType<typeof setTimeout> | undefined
     let polling = true
     const schedulePoll = () => {
       pollTimer = setTimeout(
         async () => {
-          if (!document.hidden && visible()) await load()
+          if (!document.hidden && visible()) await load(true)
           if (polling) schedulePoll()
         },
         Math.max(POLL_MS, lastLoadMs * POLL_BACKOFF),
@@ -1661,7 +1708,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!rpc) return
       onCleanup(
         rpc.events.on("changed", (event) => {
-          if (event.data.directory === props.directory) void load()
+          if (event.data.directory !== props.directory) return
+          if (untrack(visible)) void load()
+          else changesStale = true
         }),
       )
     })
@@ -2637,9 +2686,20 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const rpc = deps.rpc()
       if (!target || !rpc) return
       if (!force && target.key === viewedFor && Date.now() - viewedLoadedAt < VIEWED_STALE_MS) return
-      const result = (await rpc
-        .githubViewedFiles({ repo: target.repo, number: target.number })
-        .catch(() => undefined)) as { ok: boolean; files: Record<string, ViewedState> } | undefined
+      // Off screen, the marks remembered for the PR stay up and GitHub is asked once the panel shows.
+      if (!force && !untrack(visible)) return
+      const result = await viewedReads
+        .run(
+          target.key,
+          () => {
+            const writes = viewedWriteCount
+            return read("interactive", "githubViewedFiles", () =>
+              rpc.githubViewedFiles({ repo: target.repo, number: target.number }),
+            ).then((answer) => ({ ...(answer as Omit<ViewedRead, "writes">), writes }))
+          },
+          { fresh: force },
+        )
+        .catch(() => undefined)
       if (!result?.ok || viewedTarget()?.key !== target.key) return
       const seedKey = `${untrack(spotKey)}\n${target.key}`
       const first = !viewedSeeded.has(seedKey)
@@ -2649,6 +2709,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       // A file with toggles still on their way keeps the state you chose rather than what GitHub had a moment ago.
       const current = viewed()
       const merged = { ...result.files }
+      for (const [path, write] of viewedWrites.get(target.key) ?? [])
+        if (write.at > result.writes) merged[path] = write.state
       for (const path of wanted.keys()) if (current[path]) merged[path] = current[path]
       showViewed(merged)
       // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
@@ -2697,7 +2759,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         while ((confirmed.get(path) === "VIEWED") !== (sending = wanted.get(path)!)) {
           const result = (await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })) as GitResult
           if (!result.ok) throw new Error(result.output)
-          confirmed.set(path, sending ? "VIEWED" : "UNVIEWED")
+          const state = sending ? "VIEWED" : "UNVIEWED"
+          confirmed.set(path, state)
+          const writes = viewedWrites.get(target.key) ?? new Map<string, { state: ViewedState; at: number }>()
+          writes.set(path, { state, at: ++viewedWriteCount })
+          putLru(viewedWrites, target.key, writes, DIR_CACHE_MAX)
         }
       } catch (cause) {
         const state = confirmed.get(path)
@@ -3320,12 +3386,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (props.pr) {
         // New PR details re-read its commits or files on their own when the PR moved on.
         deps.prDetails?.refresh(props.pr)
-        void loadCommits()
+        void loadCommits({ fresh: true })
         void loadViewed(true)
         return
       }
       void load()
-      void loadCommits()
+      void loadCommits({ fresh: true })
       void loadViewed(true)
       deps.changed(props.directory)
     }
@@ -5678,17 +5744,24 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const mode = props.mode
       if (cached || !rpc || !near() || mode === "turn" || (mode === "range" && !range)) return
       let cancelled = false
+      const controller = new AbortController()
       const unqueue = scheduleImageFetch(async () => {
         if (cancelled) return
         try {
-          const result = (await rpc.gitFileImage({
+          const input = {
             directory: props.directory,
             path: props.file.path,
             ...(props.file.oldPath ? { oldPath: props.file.oldPath } : {}),
             mode,
             untracked: props.file.unstaged === "?" && (mode === "unstaged" || mode === "all"),
             ...(mode === "range" && range ? range : {}),
-          })) as FileImage
+          }
+          const result = (await read(
+            "interactive",
+            "gitFileImage",
+            () => rpc.gitFileImage(input),
+            controller.signal,
+          )) as FileImage
           if (cancelled) return
           putImage(key, result)
           setImage({ key, value: result })
@@ -5698,6 +5771,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       })
       onCleanup(() => {
         cancelled = true
+        controller.abort()
         unqueue()
       })
     })
@@ -5727,14 +5801,17 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (cached) {
         setDiff((prev) => (prev && sameDiff(prev, cached) ? prev : cached))
         setFailed(undefined)
+        // Between two commits a file's diff never changes, so one already read is final.
+        if (mode === "range") return
       }
       const rpc = deps.rpc()
       if (!rpc || !near() || gated() || props.svgPreview || mode === "turn" || (mode === "range" && !range)) return
       let cancelled = false
+      const controller = new AbortController()
       const unqueue = scheduleDiffFetch(async () => {
         if (cancelled) return
         try {
-          const result = await rpc.gitFileDiff({
+          const input = {
             directory: props.directory,
             path: props.file.path,
             ...(props.file.oldPath ? { oldPath: props.file.oldPath } : {}),
@@ -5742,7 +5819,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
             untracked: props.file.unstaged === "?" && (mode === "unstaged" || mode === "all"),
             ignoreWhitespace: props.ignoreWhitespace,
             ...(mode === "range" && range ? range : {}),
-          })
+          }
+          const result = await read("interactive", "gitFileDiff", () => rpc.gitFileDiff(input), controller.signal)
           if (cancelled) return
           const next = result as FileDiff
           putLru(diffCache, key, next, DIFF_CACHE_MAX)
@@ -5754,6 +5832,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       })
       onCleanup(() => {
         cancelled = true
+        controller.abort()
         unqueue()
       })
     })

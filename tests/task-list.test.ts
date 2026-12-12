@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { setTask, taskMarks } from "../src/task-list.ts"
+import { setTask, taskMarks } from "../src/task-list"
 
 describe("task lists", () => {
   test("toggles items by their order in the comment", () => {

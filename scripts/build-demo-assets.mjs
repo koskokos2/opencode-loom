@@ -35,7 +35,6 @@ for (const key of [
   if (!literal) throw new Error(`Missing preview string: ${key}`)
   strings[key] = JSON.parse(literal)
 }
-await writeFile("docs/desktop/strings.js", `const desktopText = ${JSON.stringify(strings, null, 2)}\n`)
 
 // Renders the Markdown subset CHANGELOG.md uses: headings, paragraphs, flat bullet lists, and inline
 // code, bold, links and <kbd>. Anything else fails the build rather than publishing raw Markdown.
@@ -85,7 +84,7 @@ for (const [index, line] of (await readFile("CHANGELOG.md", "utf8")).split("\n")
     flush()
     const [, hashes, text] = heading
     const date = hashes === "##" && text.match(/^\d{4}-\d{2}-\d{2}$/)
-    if (date) day++
+    if (date && !day++) strings["changelog.updated"] = longDate(text)
     blocks.push(
       date
         ? `<h2 id="${text}"><time datetime="${text}">${longDate(text)}</time></h2>`
@@ -108,6 +107,7 @@ for (const [index, line] of (await readFile("CHANGELOG.md", "utf8")).split("\n")
 flush()
 if (latestWords > 180)
   console.warn(`CHANGELOG.md: the newest day has ${latestWords} words. Consider merging related bullets.`)
+await writeFile("docs/desktop/strings.js", `const desktopText = ${JSON.stringify(strings, null, 2)}\n`)
 const page = await readFile("docs/changelog.html", "utf8")
 const start = "<!-- changelog:start -->"
 const end = "<!-- changelog:end -->"

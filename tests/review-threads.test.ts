@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { waitingForViewer } from "../src/review-threads.ts"
+import { waitingForViewer } from "../src/review-threads"
 
-const thread = (byViewer, resolved = false) => ({ resolved, comments: byViewer.map((mine) => ({ byViewer: mine })) })
+const thread = (byViewer: boolean[], resolved = false) => ({
+  resolved,
+  comments: byViewer.map((mine) => ({ byViewer: mine })),
+})
 
 describe("review threads waiting for you", () => {
   test("on your PR, waits while someone else has the last word", () => {

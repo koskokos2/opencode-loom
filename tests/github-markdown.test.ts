@@ -7,7 +7,7 @@ import {
   splitSuggestions,
   suggestionsOf,
   withTimeTags,
-} from "../src/github-markdown.ts"
+} from "../src/github-markdown"
 
 describe("suggestions", () => {
   test("splits a comment around its suggestion blocks", () => {
@@ -40,7 +40,7 @@ describe("GitHub rendering", () => {
   })
 
   test("links references, mentions and commits", () => {
-    const refs = (text) => githubRefs(text, "acme/web").map((ref) => [ref.text, ref.url])
+    const refs = (text: string) => githubRefs(text, "acme/web").map((ref) => [ref.text, ref.url])
     expect(refs("Fixes #12 and acme/api#3, see a1b2c3d by @jane-doe for @acme/payments")).toEqual([
       ["#12", "https://github.com/acme/web/issues/12"],
       ["acme/api#3", "https://github.com/acme/api/issues/3"],

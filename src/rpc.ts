@@ -2086,6 +2086,15 @@ export const Loom = Rpc.define({
         additionalProperties: false,
       },
     },
+    // Sent when a background fetch of a repository succeeds, with every folder asked about that belongs to it.
+    fetched: {
+      schema: {
+        type: "object",
+        properties: { directories: { type: "array", items: { type: "string" } } },
+        required: ["directories"],
+        additionalProperties: false,
+      },
+    },
     // Sent after a stage, unstage, revert, commit, pull, push or branch switch, so every window showing that folder
     // refreshes.
     changed: {

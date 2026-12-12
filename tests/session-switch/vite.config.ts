@@ -191,6 +191,7 @@ const rpc: Plugin = {
         }))
         return reply({ ok: true, output: "", headSha: target.head, files, truncated: false })
       }
+      if (method === "testViewed") return reply({ viewed: [...viewed] })
       if (method === "testResetViewed") {
         viewed = new Set(initiallyViewed)
         return reply({ ok: true })
@@ -244,5 +245,12 @@ const rpc: Plugin = {
 export default defineConfig({
   root: new URL(".", import.meta.url).pathname,
   plugins: [solid(), rpc],
-  server: { port: Number(process.env.SWITCH_PORT ?? 5198), strictPort: true, fs: { allow: ["../.."] } },
+  server: {
+    port: Number(process.env.SWITCH_PORT ?? 5198),
+    strictPort: true,
+    fs: { allow: ["../.."] },
+    // A server started for one run keeps the code its pages loaded: an edit or a new tsconfig mid-run would otherwise
+    // reload or hot-update the pages under the running scenarios.
+    ...(process.env.SWITCH_STATIC ? { hmr: false, watch: null } : {}),
+  },
 })

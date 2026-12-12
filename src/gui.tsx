@@ -54,6 +54,7 @@ import {
   type FailureState,
 } from "./git-recovery"
 import { createPolishField } from "./polish"
+import { createScheduler, createShared, type Lane } from "./requests"
 import { isMacPlatform } from "./key-hint"
 import { DEFAULT_COMMIT_INSTRUCTIONS, EDITABLE_PROMPTS, fillPrompt, type PromptKey, type PromptVars } from "./prompts"
 import { createPrPanel, type PrPreview, type PrTabView } from "./pr-panel"
@@ -110,6 +111,8 @@ import {
   type LinearAuth,
   type LinearSignIn,
 } from "./rpc"
+import changelog from "../CHANGELOG.md?raw"
+import { changelogForDialog, latestChangelogDate, longDate } from "./changelog"
 import changes from "./icons/changes.svg?raw"
 import collapseH from "./icons/collapse-h.svg?raw"
 import collapseV from "./icons/collapse-v.svg?raw"
@@ -1536,6 +1539,11 @@ export default Plugin.define({
       retry: "Retry",
       newSession: "New session in this worktree",
       "settings.title": "Loom",
+      "settings.about": "About",
+      "settings.changelog": "Changelog",
+      "settings.changelogUpdated": "Last updated {{date}}",
+      "settings.changelogDescription": "What changed in Loom, newest first.",
+      "settings.changelogOpen": "View changelog",
       "settings.sessions": "Sessions",
       "settings.sidebar": "Left sidebar",
       "settings.git": "Git",
@@ -2416,6 +2424,10 @@ export default Plugin.define({
       disposed = true
       clearTimeout(snapshotTimer)
     })
+    // Loom's automatic reads share these slots, so the window's connections to the server always have room for the
+    // app's own requests and your actions, which bypass it.
+    const requests = createScheduler()
+    onCleanup(() => requests.dispose())
     // Saved rows stay as they are until the live list has replaced them. Saves at most once per SNAPSHOT_DELAY_MS
     // with whatever is current then, so steady refreshes during a long run can't keep postponing it.
     const saveSnapshot = () => {
@@ -2500,10 +2512,20 @@ export default Plugin.define({
     const [removableWorktrees, setRemovableWorktrees] = createSignal<ReadonlySet<string>>(new Set())
     // The worktree list only holds what OpenCode created or last discovered, so worktrees added with git elsewhere
     // stay hidden until a refresh; one that finds changes sends `worktree.updated`, which reloads the projects.
+    let worktreesRefreshing = false
     const refreshWorktrees = () => {
       const ref = server()
-      if (!ref) return
-      for (const project of projects()) void ref.client.worktree.refresh({ projectID: project.id }).catch(() => {})
+      if (!ref || worktreesRefreshing) return
+      worktreesRefreshing = true
+      void Promise.all(
+        projects().map((project) =>
+          requests
+            .schedule("maintenance", () => ref.client.worktree.refresh({ projectID: project.id }), {
+              label: "worktree.refresh",
+            })
+            .catch(() => {}),
+        ),
+      ).finally(() => (worktreesRefreshing = false))
     }
 
     type SessionInfo = Awaited<ReturnType<OpenCodeClient["session"]["get"]>>
@@ -2771,24 +2793,30 @@ export default Plugin.define({
           }
         })
         try {
-          const { states, checks } = (await rpc.gitState(
-            {
-              directories: batch,
-              bases: baseHints(batch),
-              priorities: Object.fromEntries(
-                batch.map((directory) => [
-                  directory,
-                  Math.max(
-                    priority(directory),
-                    options.urgent ? GIT_STATUS_PRIORITY.refresh : GIT_STATUS_PRIORITY.idle,
+          const lane: Lane = options.urgent || options.fresh ? "interactive" : "background"
+          const { states, checks } = (await requests.schedule(
+            lane,
+            () =>
+              rpc.gitState(
+                {
+                  directories: batch,
+                  bases: baseHints(batch),
+                  priorities: Object.fromEntries(
+                    batch.map((directory) => [
+                      directory,
+                      Math.max(
+                        priority(directory),
+                        options.urgent ? GIT_STATUS_PRIORITY.refresh : GIT_STATUS_PRIORITY.idle,
+                      ),
+                    ]),
                   ),
-                ]),
+                  requestID,
+                  ...(options.fresh ? { fresh: true } : {}),
+                  ...(options.refreshWatcher ? { refreshWatcher: true } : {}),
+                },
+                { signal: ctx.signal },
               ),
-              requestID,
-              ...(options.fresh ? { fresh: true } : {}),
-              ...(options.refreshWatcher ? { refreshWatcher: true } : {}),
-            },
-            { signal: ctx.signal },
+            { label: "gitState", signal: ctx.signal },
           )) as { states: GitState[]; checks?: GitCheck[] }
           if (active()) applyGit(seq, batch, states, checks)
           succeeded = true
@@ -2902,16 +2930,20 @@ export default Plugin.define({
     }
 
     // Asks the server to fetch, while this window is focused; the server decides which repos are due, so frequent
-    // asks from several windows still fetch each repo at most once per period.
+    // asks from several windows still fetch each repo at most once per period. It answers at once and reports each
+    // repository that fetched with a `fetched` event (see below).
     const fetchRemotes = async () => {
       const ref = server()
       const directories = gitDirectories()
       const minutes = stores.fetch.value.minutes
       if (!ref || minutes <= 0 || directories.length === 0 || document.hidden || !document.hasFocus()) return
       try {
-        const { fetched } = (await ref.client.rpc(Loom).gitFetch({ directories, periodMs: minutes * 60_000 })) as {
-          fetched: string[]
-        }
+        const rpc = ref.client.rpc(Loom)
+        const { fetched } = (await requests.schedule(
+          "maintenance",
+          () => rpc.gitFetch({ directories, periodMs: minutes * 60_000 }),
+          { label: "gitFetch" },
+        )) as { fetched: string[] }
         if (fetched.length > 0) void refreshGitFor(withSiblingWorktrees(fetched))
       } catch {
         // The server part may still be loading; the next tick retries.
@@ -2994,8 +3026,14 @@ export default Plugin.define({
     createEffect(() => {
       const ref = server()
       if (!ref) return
+      const rpc = ref.client.rpc(Loom)
+      onCleanup(rpc.events.on("changed", (event) => void refreshGitFor([event.data.directory as string])))
+      // A fetch moves remote refs, which every worktree of the repository shares.
       onCleanup(
-        ref.client.rpc(Loom).events.on("changed", (event) => void refreshGitFor([event.data.directory as string])),
+        rpc.events.on(
+          "fetched",
+          (event) => void refreshGitFor(withSiblingWorktrees(event.data.directories as string[])),
+        ),
       )
     })
 
@@ -3024,6 +3062,9 @@ export default Plugin.define({
     let branchPrsRetry = 0
     const branchPrsHoldUntil = Date.now() + BRANCH_PRS_STARTUP_MS
     let branchPrTimer: ReturnType<typeof setTimeout> | undefined
+    // One load runs at a time; asks meanwhile share a single follow-up, forced if any of them was.
+    let branchPrsRunning = false
+    let branchPrsAgain: boolean | undefined
     const branchPairs = createMemo(() =>
       gitDirectories().flatMap((directory) => {
         const current = branch(directory)
@@ -3035,9 +3076,17 @@ export default Plugin.define({
       const folders = branchPairs()
       if (!ref || folders.length === 0) return
       if (branchPrsDisabled && !force) return
+      if (branchPrsRunning) {
+        branchPrsAgain = !!branchPrsAgain || force
+        return
+      }
+      branchPrsRunning = true
       const current = ++branchPrsGen
       try {
-        const result = (await ref.client.rpc(Loom).githubBranchPullRequests({ folders })) as BranchPullRequests
+        const rpc = ref.client.rpc(Loom)
+        const result = (await requests.schedule("background", () => rpc.githubBranchPullRequests({ folders }), {
+          label: "githubBranchPullRequests",
+        })) as BranchPullRequests
         if (current !== branchPrsGen) return
         branchPrsLoaded = true
         if (result.status === "missing" || result.status === "logged-out") {
@@ -3051,12 +3100,17 @@ export default Plugin.define({
           setBranchPrs(result.prs)
           saveSnapshot()
           // gh works, so the PRs tab's list is fetched now rather than when the tab first opens.
-          if (prs() === undefined) void loadPrs()
+          if (prs() === undefined) void loadPrs("background")
         }
       } catch {
         if (disposed || branchPrsLoaded || current !== branchPrsGen) return
         clearTimeout(branchPrTimer)
         branchPrTimer = setTimeout(() => void loadBranchPrs(force), retryDelay(branchPrsRetry++))
+      } finally {
+        branchPrsRunning = false
+        const again = branchPrsAgain
+        branchPrsAgain = undefined
+        if (again !== undefined && !disposed) void loadBranchPrs(again)
       }
     }
     const scheduleBranchPrs = (force = false) => {
@@ -6257,12 +6311,21 @@ export default Plugin.define({
       }
       healthChecking = true
       try {
-        const { repos } = (await ref.client
-          .rpc(Loom)
-          .gitHealth(
-            { directories, branches: settings.branches, stashes: settings.stashes, ...(fresh ? { fresh: true } : {}) },
-            { signal: ctx.signal },
-          )) as { repos: RepoHealth[] }
+        const rpc = ref.client.rpc(Loom)
+        const { repos } = (await requests.schedule(
+          fresh ? "interactive" : "maintenance",
+          () =>
+            rpc.gitHealth(
+              {
+                directories,
+                branches: settings.branches,
+                stashes: settings.stashes,
+                ...(fresh ? { fresh: true } : {}),
+              },
+              { signal: ctx.signal },
+            ),
+          { label: "gitHealth", signal: ctx.signal },
+        )) as { repos: RepoHealth[] }
         if (disposed || !stores.maintenance.value.enabled) return
         for (const health of repos) {
           if (health.issues.length === 0) {
@@ -6361,6 +6424,24 @@ export default Plugin.define({
     // When each PR's details were last read, so a tab opened right after a read doesn't ask GitHub again.
     const prDetailsReadAt = new Map<string, number>()
     const PR_DETAILS_FRESH_MS = 15_000
+    // One read of a PR from GitHub at a time, shared by its changes tab and its PR panel. `fresh` asks for a read
+    // that starts after the call, as after an action on the PR.
+    const pullRequestReads = createShared<PullRequestDetails>()
+    const readPullRequest = (
+      rpc: NonNullable<ReturnType<typeof gitRpc>>,
+      pr: PrRef,
+      options?: { fresh?: boolean; lane?: Lane },
+    ) =>
+      pullRequestReads.run(
+        prRefKey(pr).toLowerCase(),
+        () =>
+          requests.schedule(
+            options?.lane ?? "interactive",
+            () => rpc.githubPullRequest({ repo: pr.repo, number: pr.number }) as Promise<PullRequestDetails>,
+            { label: "githubPullRequest" },
+          ),
+        { fresh: options?.fresh },
+      )
     const refreshPrDetails = (pr: PrRef, options?: { unlessFresh?: boolean }): Promise<PullRequestDetails["pr"]> => {
       const rpc = gitRpc()
       const key = prRefKey(pr).toLowerCase()
@@ -6369,13 +6450,18 @@ export default Plugin.define({
       if (pending) return pending
       if (options?.unlessFresh && Date.now() - (prDetailsReadAt.get(key) ?? 0) < PR_DETAILS_FRESH_MS)
         return Promise.resolve(undefined)
-      const read = readPrDetails(rpc, pr, key).finally(() => prDetailsLoading.delete(key))
+      const read = readPrDetails(rpc, pr, key, !options?.unlessFresh).finally(() => prDetailsLoading.delete(key))
       prDetailsLoading.set(key, read)
       return read
     }
-    const readPrDetails = async (rpc: NonNullable<ReturnType<typeof gitRpc>>, pr: PrRef, key: string) => {
+    const readPrDetails = async (
+      rpc: NonNullable<ReturnType<typeof gitRpc>>,
+      pr: PrRef,
+      key: string,
+      fresh: boolean,
+    ) => {
       try {
-        const result = (await rpc.githubPullRequest({ repo: pr.repo, number: pr.number })) as PullRequestDetails
+        const result = await readPullRequest(rpc, pr, { fresh })
         const details = result.pr
         if (result.status !== "ok" || !details) throw new Error(result.message || result.status)
         savePrDetails({
@@ -6572,6 +6658,7 @@ export default Plugin.define({
     const gitChanges = createChangesPanel(ctx, {
       PolishField,
       rpc: gitRpc,
+      scheduler: requests,
       exitFullWidth: (session) => expandedPanels.set(session, false),
       scrollSpots: changesScroll,
       prompt,
@@ -8893,6 +8980,10 @@ export default Plugin.define({
       exitFullWidth: (session) => expandedPanels.set(session, false),
       views: prViews,
       rpc: gitRpc,
+      readPullRequest: (target, options) => {
+        const rpc = gitRpc()
+        return rpc ? readPullRequest(rpc, target, options) : Promise.reject(new Error("Not connected"))
+      },
       targetOf: prTargetOf,
       branchPrOf: branchPr,
       branchOf: (directory) => branch(directory),
@@ -10619,9 +10710,10 @@ export default Plugin.define({
     onCleanup(() => clearTimeout(sprintPoll))
     // PRs whose review decision and checks were asked for since the last full load; polls only ask for new ones.
     let statusAsked = new Set<string>()
-    const loadSprint = async (force = false, poll = false) => {
-      const rpc = gitRpc()
-      if (!rpc || sprintLoading()) return
+    const loadSprint = async (force = false, poll = false, lane: Lane = poll ? "background" : "interactive") => {
+      const direct = gitRpc()
+      if (!direct || sprintLoading()) return
+      const rpc = requests.wrap(direct, lane)
       clearTimeout(sprintPoll)
       setSprintLoading(true)
       if (!poll) {
@@ -10690,9 +10782,11 @@ export default Plugin.define({
         if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
       }
     }
-    const loadPrs = async () => {
-      const rpc = gitRpc()
-      if (!rpc || prsLoading()) return
+    // Loads you asked for, such as opening the PRs tab, go ahead of the sidebar's own background reads.
+    const loadPrs = async (lane: Lane = "interactive") => {
+      const direct = gitRpc()
+      if (!direct || prsLoading()) return
+      const rpc = requests.wrap(direct, lane)
       setPrsLoading(true)
       const failed = (result: PullRequests) => {
         if (prs()?.status === "ok" && result.status === "error") {
@@ -11188,8 +11282,8 @@ export default Plugin.define({
       }, PRS_TAB_DELAY_MS)
       const timer = setInterval(() => {
         if (document.hidden || !document.hasFocus()) return
-        void loadPrs()
-        if (showSprint()) void loadSprint()
+        void loadPrs("background")
+        if (showSprint()) void loadSprint(false, false, "background")
       }, PRS_REFRESH_MS)
       onCleanup(() => {
         clearTimeout(start)
@@ -12313,7 +12407,8 @@ export default Plugin.define({
       // Keeps the PRs tab's count current without visiting it, at most once per PRS_REFRESH_MS, and only while gh
       // works (the branch PR icons find out at startup).
       const ghWorks = prs()?.status === "ok" || (prs() === undefined && !branchPrsDisabled)
-      if (ghWorks && gitDirectories().length > 0 && Date.now() - prsLoadedAt() > PRS_REFRESH_MS) void loadPrs()
+      if (ghWorks && gitDirectories().length > 0 && Date.now() - prsLoadedAt() > PRS_REFRESH_MS)
+        void loadPrs("background")
       dialog = ctx.dialogs.open((handle) => {
         // Built per opening, so the pop-up's grouped list isn't kept current while it's closed.
         const dialogSearch = makeSearch(dialogQuery, setDialogQuery, false)
@@ -13157,6 +13252,17 @@ export default Plugin.define({
         </>
       )
     }
+    const changelogDate = latestChangelogDate(changelog)
+    const changelogUpdated = () =>
+      changelogDate
+        ? ctx.t("settings.changelogUpdated", { date: longDate(changelogDate) })
+        : ctx.t("settings.changelogDescription")
+    const showChangelog = () =>
+      ctx.dialogs.open(() => (
+        <ui.Dialog size="x-large" title={ctx.t("settings.changelog")} description={changelogUpdated()}>
+          <ui.Markdown text={changelogForDialog(changelog)} />
+        </ui.Dialog>
+      ))
     const showGitWatcherSetup = () =>
       ctx.dialogs.open(() => {
         const [info, setInfo] = createSignal<GitInfo>()
@@ -13411,6 +13517,12 @@ export default Plugin.define({
       icon: "sessions-stack",
       entries: [
         {
+          id: "changelog",
+          title: ctx.t("settings.changelog"),
+          description: changelogUpdated(),
+          keywords: "changelog what's new release notes updates version history loom",
+        },
+        {
           id: "left-mode",
           title: ctx.t("settings.leftMode"),
           description: ctx.t("settings.leftModeDescription"),
@@ -13608,6 +13720,13 @@ export default Plugin.define({
       ],
       render: () => (
         <ui.SettingsLayout title={ctx.t("settings.title")}>
+          <ui.SettingsSection title={ctx.t("settings.about")}>
+            <ui.SettingsRow id="changelog" title={ctx.t("settings.changelog")} description={changelogUpdated()}>
+              <ui.Button size="small" variant="ghost" onClick={showChangelog}>
+                {ctx.t("settings.changelogOpen")}
+              </ui.Button>
+            </ui.SettingsRow>
+          </ui.SettingsSection>
           <ui.SettingsSection title={ctx.t("settings.sidebar")}>
             <ui.SettingsRow
               id="left-mode"

@@ -1176,7 +1176,9 @@ export default Plugin.define({
         return branchPullRequests(folders.filter((item) => isAbsolute(item.directory)).slice(0, MAX_DIRECTORIES))
       },
 
-      // Fetches the repositories behind these folders that are due; returns the folders whose repo fetched.
+      // Starts fetching the repositories behind these folders that are due and answers at once, so a slow remote doesn't
+      // hold one of the window's few connections. Each repository's folders are reported in a `fetched` event as soon
+      // as its own fetch succeeds; `fetched` in the answer stays empty.
       gitFetch: async (input) => {
         const { directories, periodMs } = input as { directories: string[]; periodMs?: number }
         const period = Math.max(MIN_FETCH_PERIOD_MS, periodMs ?? FETCH_PERIOD_MS)
@@ -1189,21 +1191,19 @@ export default Plugin.define({
             now - (lastFetch.get(repo) ?? 0) >= period &&
             !folders.some((folder) => busy.has(folder)),
         )
-        const fetched = await Promise.all(
-          due.map(async ([repo, folders]) => {
-            fetching.add(repo)
-            lastFetch.set(repo, now)
-            try {
-              const result = await fetchRepo(folders[0])
+        for (const [repo, folders] of due) {
+          fetching.add(repo)
+          lastFetch.set(repo, now)
+          void fetchRepo(folders[0])
+            .then(async (result) => {
               void noteWarnings(folders[0], result.output)
               if (!result.ok && AUTH_FAILURE.test(result.output)) fetchDisabled.add(repo)
-              return result.ok ? folders : []
-            } finally {
-              fetching.delete(repo)
-            }
-          }),
-        )
-        return { fetched: fetched.flat() }
+              if (result.ok) await registration.events.emit("fetched", { directories: folders })
+            })
+            .catch(() => undefined)
+            .finally(() => fetching.delete(repo))
+        }
+        return { fetched: [] }
       },
 
       // Reads the health of the repositories behind these folders that are due; returns one entry per checked repo.

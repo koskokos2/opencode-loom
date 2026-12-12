@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "CHANGELOG.md"
       - "dist/gui-experimental.cjs"
       - "vite.config.ts"
       - "package.json"

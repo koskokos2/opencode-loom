@@ -9,9 +9,17 @@ import {
   withKnownColors,
   withoutMembers,
   wordsMatch,
-} from "../src/folder-groups.ts"
+  type FolderGroup,
+  type GroupColor,
+} from "../src/folder-groups"
 
-const group = (id, members, color = "purple") => ({ id, name: id, color, members, created: 0 })
+const group = (id: string, members: string[], color: GroupColor = "purple"): FolderGroup => ({
+  id,
+  name: id,
+  color,
+  members,
+  created: 0,
+})
 
 describe("folder groups", () => {
   test("a folder belongs to one group at a time", () => {
@@ -80,6 +88,6 @@ describe("folder groups", () => {
     ]
     expect(withKnownColors(groups).map((group) => group.color)).toEqual(["purple", "pink"])
     const valid = groups.slice(0, 1)
-    expect(withKnownColors(valid)).toBe(valid)
+    expect<unknown>(withKnownColors(valid)).toBe(valid)
   })
 })

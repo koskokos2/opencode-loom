@@ -32,19 +32,24 @@ Further scenarios cover what already scrolled on purpose: a reveal keeps the fil
 
 The `pr tabs:` scenarios check that PR changes tabs and **Git changes** draw only their own files and lines in every painted frame. Each frame's paths, and each added, removed and modified line, are compared with the PR's own diff. They cover two PRs of one repo and both sessions' Git changes across two sessions, PRs of two repos sharing a number (one read from GitHub's diff), and one PR read from different folders in two sessions, each returning to its own place. A push to a PR while its tab is open must show the new commit and keep the place.
 
+The `data:` scenarios check that what the panel reads reaches the screen whatever it was doing when the data changed. They cover a viewed mark made during **Refresh**, a failed read of GitHub's marks followed by **Refresh**, marks made on GitHub while the panel was away that must show once a hidden panel is shown, and leaving and reopening mid-load. They also cover changes made while the pane is hidden, with and without a change notification, and a push while a PR tab is away. The panel's reads go through the same request scheduler as in the app; `methodLatency` and `failNext` in `main.tsx` slow down or fail one RPC method for a scenario.
+
 A working copy request is what the sidebar's ✱ and the **Changes** menu items send. Its scenarios check that the panel leaves a commit view and clears the search, waits for git instead of showing the cached list, and opens on staged when everything is staged. They also check that it corrects a mode asked for from an out-of-date count, isn't replayed on a return, and waits for its own session. Two more move the clock to check that a cached list older than 15 minutes isn't shown on a return, while a newer one still shows at once.
 
 ## Run
 
 ```sh
-bun tests/session-switch/make-fixture.ts /tmp/switch-fixture
-export SWITCH_FIXTURE=/tmp/switch-fixture
-bun tests/session-switch/run.ts            # every scenario, in headless Chrome
+bun tests/session-switch/run.ts            # every scenario, four at a time, in headless Chrome
 bun tests/session-switch/run.ts unmount    # scenarios whose names include "unmount"
 bun tests/session-switch/run.ts --url "http://localhost:5198/?latency=250"   # slower RPCs, to widen races
+bun tests/session-switch/run.ts --workers 1   # one at a time, against SWITCH_FIXTURE or your own server
 ```
 
-The runner starts the suite's server for the run when none is answering at the URL, and stops it afterwards. To keep one running between runs, start it yourself with `bunx vite --config tests/session-switch/vite.config.ts`. A run exits with status 2 instead of waiting when the server is missing or stops answering, the page doesn't load, or a scenario takes over 3 minutes. Results print as each scenario finishes; piping them through `grep` buffers them until the end.
+By default the runner uses four workers, each with its own fixture, server (ports from 5300) and headless Chrome, which it builds and starts for the run; only the query of `--url` carries over. The slowest scenarios start first, results print in the order scenarios finish, and failures are listed again at the end. The whole suite takes about 8 minutes instead of 18. Scenarios check timing frame by frame, so keep the worker count well below the machine's cores.
+
+`--workers 1` runs in one page against the server at `--url`. When none is answering there, the runner starts one for `SWITCH_FIXTURE` (built with `bun tests/session-switch/make-fixture.ts <dir>`) and stops it afterwards. To keep one running between runs, start it yourself with `SWITCH_FIXTURE=<dir> bunx vite --config tests/session-switch/vite.config.ts`. `--eval` always runs in one page this way.
+
+A run exits with status 2 instead of waiting when a server is missing or stops answering, or a page doesn't load. A scenario that takes over 3 minutes fails with what its page was doing: whether it still answers and paints, and its latest RPC calls. Its worker stops and the others run the remaining scenarios. Servers the runner starts don't watch files, so editing the code mid-run doesn't reload the pages; the run tests the code as it was when it started. Results print as each scenario finishes; piping them through `grep` buffers them until the end.
 
 Add `trace` to the URL (`--url "http://localhost:5198/?trace"`) to list every scroll write after a return, with where it came from, in failures of the conditions above. `--eval "<statements>"` runs code in the page instead of the suite; `debug` there exposes the harness's helpers.
 

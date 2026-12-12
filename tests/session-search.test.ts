@@ -1,16 +1,16 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
-import { porterStem } from "../src/porter.ts"
-import { searchTerms } from "../src/session-search.ts"
+import { porterStem } from "../src/porter"
+import { searchTerms } from "../src/session-search"
 
 // The tokenizer OpenCode builds its session index with.
-const index = (bodies) => {
+const index = (bodies: string[]) => {
   const db = new Database(":memory:")
   db.run("CREATE VIRTUAL TABLE t USING fts5(body, tokenize='porter unicode61 remove_diacritics 2')")
   for (const body of bodies) db.run("INSERT INTO t(body) VALUES (?)", [body])
-  return (expression) =>
+  return (expression: string) =>
     db
-      .query("SELECT body FROM t WHERE t MATCH ? ORDER BY bm25(t)")
+      .query<{ body: string }, [string]>("SELECT body FROM t WHERE t MATCH ? ORDER BY bm25(t)")
       .all(expression)
       .map((row) => row.body)
 }
@@ -74,6 +74,6 @@ test("the stemmer matches SQLite's", () => {
   db.run("CREATE VIRTUAL TABLE t USING fts5(body, tokenize='porter unicode61 remove_diacritics 2')")
   db.run("CREATE VIRTUAL TABLE v USING fts5vocab(t, 'instance')")
   words.forEach((word, i) => db.run("INSERT INTO t(rowid, body) VALUES (?, ?)", [i + 1, word]))
-  for (const { doc, term } of db.query("SELECT doc, term FROM v").all())
+  for (const { doc, term } of db.query<{ doc: number; term: string }, []>("SELECT doc, term FROM v").all())
     expect([words[doc - 1], porterStem(words[doc - 1])]).toEqual([words[doc - 1], term])
 })

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { commitHookFailed, failureReportText, plainGitOutput } from "../src/git-recovery.ts"
+import { commitHookFailed, failureReportText, plainGitOutput } from "../src/git-recovery"
 
 test("recognizes explicitly reported commit hook failures, including colored output", () => {
   expect(commitHookFailed("error: pre-commit hook failed")).toBe(true)

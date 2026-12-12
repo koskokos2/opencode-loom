@@ -2,6 +2,7 @@ import { createSignal, Show, splitProps, type JSX } from "solid-js"
 import { render } from "solid-js/web"
 import { createChangesPanel, prChangesTabId, prRefKey, type PrRef, type ScrollSpot } from "../../src/changes-panel"
 import "../../src/changes.css"
+import { createScheduler } from "../../src/requests"
 import "../../src/expand.css"
 
 // ---------- Stand-in host ----------
@@ -23,12 +24,20 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const realNow = Date.now.bind(Date)
 let clockOffset = 0
 Date.now = () => realNow() + clockOffset
+// The panel's caches outlive a scenario, so each scenario starts from the latest time any scenario moved to rather than
+// going back, which would leave cached entries dated in the future.
+const aheadBy = (ms: number) => {
+  clockOffset += ms
+}
 
 type Listener = (event: { data: { directory: string } }) => void
 const listeners = new Set<Listener>()
 type Call = { method: string; directory?: string; at: number }
 const calls: Call[] = []
 let inFlight = 0
+// Extra time for one method's calls, and how many of its next calls fail, set by a scenario.
+const methodLatency = new Map<string, number>()
+const failNext = new Map<string, number>()
 
 const rpc = new Proxy(
   {
@@ -46,8 +55,13 @@ const rpc = new Proxy(
         calls.push({ method, directory: input?.directory, at: performance.now() })
         inFlight++
         try {
-          const extra = latency + (method === "gitFileDiff" ? diffLatency() : 0)
+          const extra = latency + (method === "gitFileDiff" ? diffLatency() : 0) + (methodLatency.get(method) ?? 0)
           if (extra) await wait(extra)
+          const failing = failNext.get(method) ?? 0
+          if (failing > 0) {
+            failNext.set(method, failing - 1)
+            throw new Error(`${method} failed for the test`)
+          }
           const response = await fetch(`/rpc/${method}`, { method: "POST", body: JSON.stringify(input ?? {}) })
           const result = await response.json()
           if (!response.ok) throw new Error(result.error)
@@ -171,6 +185,8 @@ let seq = 0
 const panel = createChangesPanel(ctx as never, {
   PolishField: PolishField as never,
   rpc: () => rpc as never,
+  // As in the app, the panel's reads share one window's scheduler.
+  scheduler: createScheduler(),
   switchBranch: () => {},
   changed: () => {},
   snapshot: () => undefined,
@@ -546,7 +562,7 @@ const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = 
   setExpandedBy({})
   setRevealTarget(undefined)
   setWorkingTarget(undefined)
-  clockOffset = 0
+  // Real time has passed too, so keeping the offset never moves the clock backward.
   setPaneShown(true)
   setDiffLatency(0)
   setSideWidth(900)
@@ -556,6 +572,8 @@ const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = 
   setIgnoreWhitespace(false)
   setFilesShown(true)
   setPrTabs({})
+  methodLatency.clear()
+  failNext.clear()
   await fetch("/rpc/testAgentUndo", { method: "POST" })
   setTabOpen(Object.fromEntries(open.map((name) => [sessions[name].id, true])))
   setRouted({ ...sessions[home] })
@@ -1012,7 +1030,7 @@ scenarios["a cached list older than 15 minutes isn't shown"] = async () => {
   await settle()
   await fetch("/rpc/testAgent", { method: "POST", body: JSON.stringify({ kind: "new" }) })
   const counts = await freshCounts(folders.main)
-  clockOffset = 16 * 60_000
+  aheadBy(16 * 60_000)
   route("A")
   return checkFresh(await watch(), { label: MODE_LABEL.all, count: counts.all })
 }
@@ -1023,7 +1041,7 @@ scenarios["a cached list under 15 minutes old shows at once"] = async () => {
   const before = { label: labelOf("all"), spot: await scrollDeep(0.3) }
   route("D")
   await settle()
-  clockOffset = 14 * 60_000
+  aheadBy(14 * 60_000)
   route("A")
   return checkReturn(await watch(), before)
 }
@@ -1639,6 +1657,159 @@ scenarios["pr tabs: a push while the tab is open"] = async () => {
   if (!sameSpot(spot(), place))
     issues.push(`after the push: moved to ${JSON.stringify(spot())} from ${JSON.stringify(place)}`)
   // The new file sorts first, above the place kept, and lists only once it's scrolled to.
+  await scrollDeep(0, 0)
+  if (!document.querySelector('#review-panel .wcp-file[data-path="apps/service-api/src/pushed.ts"]'))
+    issues.push("after the push: the pushed file isn't shown")
+  return issues
+}
+
+// ---------- Loading data ----------
+
+// What the panel reads in the background reaches the screen whatever it was doing when the data changed: hidden,
+// unmounted, mid-load, failing once, or with your own change still on its way to GitHub.
+const within = async (check: () => boolean, ms: number) => {
+  const started = performance.now()
+  while (performance.now() - started < ms) {
+    if (check()) return true
+    await frame()
+  }
+  return check()
+}
+const fileHead = (path: string) =>
+  document.querySelector<HTMLElement>(`.wcp-diff .wcp-file[data-path="${CSS.escape(path)}"] .wcp-file-head`)
+const viewedOnScreen = (path: string) => !!fileHead(path)?.classList.contains("wcp-file-viewed")
+const firstUnviewed = () =>
+  [...document.querySelectorAll<HTMLElement>(".wcp-diff .wcp-file[data-path]")].find(
+    (section) => !section.querySelector(".wcp-file-head")?.classList.contains("wcp-file-viewed"),
+  )?.dataset.path
+/**
+ * Scrolls down until a file that isn't viewed is drawn and returns it. Viewed files start collapsed only the first time
+ * a session shows a PR head, so an earlier scenario may have left them expanded and the first one far down.
+ */
+const scrollToUnviewed = async () => {
+  for (let step = 0; step < 40; step++) {
+    const path = firstUnviewed()
+    if (path) {
+      fileHead(path)!.scrollIntoView({ block: "start" })
+      await settle()
+      return path
+    }
+    const root = scroller()!
+    root.dispatchEvent(new WheelEvent("wheel", { bubbles: true }))
+    root.scrollTop += root.clientHeight
+    await settle(150)
+  }
+  return undefined
+}
+const clickRefresh = async () => {
+  document.querySelector<HTMLElement>('.wcp-more button[aria-label="changes.more"]')!.click()
+  await until(() => !!document.querySelector(".wcp-more-menu"))
+  document.querySelector<HTMLElement>('.wcp-more-row:has([data-icon="outline-rotate-clockwise"])')!.click()
+}
+const serverViewed = async () => new Set((await post<{ viewed: string[] }>("testViewed")).viewed)
+
+scenarios["data: a viewed mark made during a refresh survives it"] = async () => {
+  await prSetup()
+  const path = await scrollToUnviewed()
+  if (!path) return ["could not set up: no file is unviewed"]
+  methodLatency.set("githubSetViewed", 1500)
+  fileHead(path)!.querySelector<HTMLElement>(".wcp-viewed .wcp-check")!.click()
+  await frames(2)
+  await clickRefresh()
+  await wait(2500)
+  await settle()
+  const issues: string[] = []
+  if (!viewedOnScreen(path)) issues.push(`${path} lost its viewed mark after the refresh`)
+  if (!(await serverViewed()).has(path)) issues.push(`${path} wasn't marked viewed on GitHub`)
+  await clickRefresh()
+  await settle()
+  if (!viewedOnScreen(path)) issues.push(`${path} lost its viewed mark after a second refresh`)
+  return issues
+}
+
+scenarios["data: viewed marks come back on refresh after a failed read"] = async () => {
+  await prSetup()
+  const path = await scrollToUnviewed()
+  if (!path) return ["could not set up: no file is unviewed"]
+  route("R")
+  await settle()
+  await post("githubSetViewed", { path, viewed: true })
+  aheadBy(31_000)
+  failNext.set("githubViewedFiles", Infinity)
+  route("P")
+  await wait(1500)
+  await settle()
+  if (viewedOnScreen(path)) return ["could not set up: the new mark showed although GitHub's answer failed"]
+  failNext.delete("githubViewedFiles")
+  await clickRefresh()
+  return (await within(() => viewedOnScreen(path), 4000)) ? [] : [`${path} didn't show as viewed after Refresh`]
+}
+
+/** Hides the pane, lets the agent add a file, and says whether the list counts it within `ms` of showing it again. */
+const hiddenAgentFile = async (notify: boolean, ms: number) => {
+  await reset()
+  await pickView("all")
+  const before = fileCount()
+  if (before === undefined) return ["could not set up: no file count"]
+  setPaneShown(false)
+  await frames(5)
+  await post("testAgent", { kind: "new" })
+  if (notify) notifyChanged(folders.main)
+  await wait(1000)
+  setPaneShown(true)
+  return (await within(() => fileCount() === before + 1, ms))
+    ? []
+    : [`the list counted ${fileCount()} files ${ms}ms after showing, expected ${before + 1}`]
+}
+scenarios["data: changes reported while the pane is hidden show when it's back"] = () => hiddenAgentFile(true, 3000)
+scenarios["data: edits made while the pane is hidden show soon after it's back"] = () => hiddenAgentFile(false, 7000)
+
+scenarios["data: marks made on GitHub while away show when a hidden panel is shown"] = async () => {
+  await prSetup()
+  const path = await scrollToUnviewed()
+  if (!path) return ["could not set up: no file is unviewed"]
+  route("R")
+  await settle()
+  await post("githubSetViewed", { path, viewed: true })
+  aheadBy(31_000)
+  setPaneShown(false)
+  route("P")
+  await wait(1000)
+  setPaneShown(true)
+  return (await within(() => viewedOnScreen(path), 4000)) ? [] : [`${path} didn't show as viewed within 4s`]
+}
+
+scenarios["data: viewed marks still arrive when the panel is left and reopened mid-load"] = async () => {
+  await prSetup()
+  const path = await scrollToUnviewed()
+  if (!path) return ["could not set up: no file is unviewed"]
+  route("R")
+  await settle()
+  await post("githubSetViewed", { path, viewed: true })
+  aheadBy(31_000)
+  methodLatency.set("githubViewedFiles", 1500)
+  route("P")
+  await wait(300)
+  route("R")
+  await wait(100)
+  route("P")
+  return (await within(() => viewedOnScreen(path), 5000)) ? [] : [`${path} didn't show as viewed within 5s`]
+}
+
+scenarios["data: a push while the PR tab is away shows on return"] = async () => {
+  await prTabsSetup()
+  const issues: string[] = []
+  const tab = { pr: SERVICE, source: folders.pr }
+  const before = await prAllowed(SERVICE)
+  showTab("P", tab)
+  issues.push(...(await watchContent(before)).map((issue) => `before the push: ${issue}`))
+  showTab("A")
+  await settle()
+  const { head } = await post<{ head: string }>("testPush", { key: KEY(SERVICE) })
+  setPrDetails((all) => ({ ...all, [KEY(SERVICE)]: { ...all[KEY(SERVICE)]!, headSha: head } }))
+  const after = await prAllowed(SERVICE)
+  route("P")
+  issues.push(...(await watchContent(mergeAllowed(after, before), 4000)).map((issue) => `after the push: ${issue}`))
   await scrollDeep(0, 0)
   if (!document.querySelector('#review-panel .wcp-file[data-path="apps/service-api/src/pushed.ts"]'))
     issues.push("after the push: the pushed file isn't shown")
