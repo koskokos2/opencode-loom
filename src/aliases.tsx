@@ -395,13 +395,15 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
     onBack: () => void
     /** `remember` is set when the user ticked the step's "don't ask again" box. */
     onPick: (choice: AliasChoice, remember: boolean) => void
+    /** Starts the "don't ask again" box ticked, for a step asked for over a remembered choice. */
+    remembered?: boolean
     /** Tooltip of the "don't ask again" box, naming where the step was opened from. */
     rememberHint: string
     /** Shown at the end of the step's header, such as a shortcuts button. */
     end?: JSX.Element
   }): JSX.Element {
     const [search, setSearch] = createSignal("")
-    const [remember, setRemember] = createSignal(false)
+    const [remember, setRemember] = createSignal(!!props.remembered)
     const pick = (choice: AliasChoice) => props.onPick(choice, remember())
     const matches = (text: string) => !search().trim() || text.toLowerCase().includes(search().trim().toLowerCase())
     const aliases = () => deps.list().filter((alias) => matches(`${alias.name} ${describe(alias)}`))

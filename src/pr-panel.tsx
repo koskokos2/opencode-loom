@@ -385,11 +385,8 @@ export function createPrPanel(
   deps: {
     PolishField: PolishField
     rpc: () => Rpc | undefined
-    /** Whether the session shows its side panels expanded, restored when this panel is shown again. */
-    expanded?: {
-      get: (sessionID: string) => boolean
-      set: (sessionID: string, expanded: boolean) => void
-    }
+    /** Shows the conversation again if the session's side panel is at full width. */
+    exitFullWidth?: (sessionID: string) => void
     /** The pull request shown for each session, kept across reloads. */
     targetOf: (sessionID: string) => PrTarget | undefined
     /** What each PR tab last showed, keyed by session and tab; saved across restarts. */
@@ -407,17 +404,12 @@ export function createPrPanel(
       directory: string,
     ) => { head?: string; ahead?: number; behind?: number; upstream?: string; tracking?: string } | undefined
     pull: (directory: string) => void
-    /** Called whenever a load finds the PR merged, so other views can catch up before their own refresh. */
-    onMerged?: (target: PrTarget) => void
-    /** Called after each load with how many review threads are waiting for the viewer, for the same reason. */
-    onThreads?: (target: PrTarget, waiting: number) => void
-    /** Called after each load with the PR's review decision, checks and merge state, for the same reason. */
-    onStatus?: (
-      target: PrTarget,
-      status: { review: string; checks: string; mergeState: string; approvals: number },
-    ) => void
+    /** Keeps branch marks and open PR lists current between their own refreshes. */
+    onStatus?: (pr: Details, waiting: number) => void
     /** Called after the user approves or requests changes, since that can take the PR off lists of pending reviews. */
     onReviewed?: () => void
+    /** Called after the user reopens a PR; closing it had dropped it from the sidebar and PR lists. */
+    onReopened?: () => void
     /** Whether the "Files with comments" list shows, remembered across PRs and reloads. */
     filesRail: { shown: () => boolean; set: (shown: boolean) => void }
     /** The merge method last used in a repo, remembered across reloads. */
@@ -453,10 +445,9 @@ export function createPrPanel(
     /** Offers a failed action to the agent in a fresh session in the folder. */
     fixFailure: (report: FailureReport) => void
     icons: {
-      expand: IconName
-      collapse: IconName
       fold: IconName
       pr: IconName
+      prClosed: IconName
       prMerged: IconName
       threads: IconName
     }
@@ -464,8 +455,6 @@ export function createPrPanel(
 ) {
   const ui = ctx.ui
   const panelKey = `${ctx.id}:pr`
-  // The side region API takes the panel's own id and adds the plugin id itself.
-  const panelId = "pr"
 
   // Without `pr`, the session's own PR tab (`targetOf`, under `panelKey`); with it, an extra tab for that PR under
   // `tabKey`.
@@ -483,7 +472,6 @@ export function createPrPanel(
     const pr = () => prStore.data
     const [loadError, setLoadError] = createSignal<LoadError>()
     const [loading, setLoading] = createSignal(false)
-    const [expanded, setExpanded] = createSignal(false)
     const [activeTab, setActiveTab] = createSignal<PrTab>("threads")
     const [blockersOpen, setBlockersOpen] = createSignal(false)
     const [copiedBranch, setCopiedBranch] = createSignal(false)
@@ -516,6 +504,12 @@ export function createPrPanel(
     const [convoBody, setConvoBody] = createSignal("")
     const [polishingConvo, setPolishingConvo] = createSignal(false)
     const [postingConvo, setPostingConvo] = createSignal(false)
+    // The comment being edited and the body it had when editing started.
+    const [editing, setEditing] = createSignal<{ id: string; original: string }>()
+    const [editBody, setEditBody] = createSignal("")
+    const [savingEdit, setSavingEdit] = createSignal(false)
+    const [polishingEdit, setPolishingEdit] = createSignal(false)
+    const [deletingId, setDeletingId] = createSignal<string>()
     const [markingReady, setMarkingReady] = createSignal(false)
     const [updatingBranch, setUpdatingBranch] = createSignal(false)
     // What is being re-run: "failed", "all", or one job's ID.
@@ -527,6 +521,7 @@ export function createPrPanel(
     let quietUpdateButton: HTMLButtonElement | undefined
     const updateMethod = (): UpdateMethod => deps.updateMethodOf(pr()?.repo ?? "") ?? "merge"
     const [approving, setApproving] = createSignal(false)
+    const [changingState, setChangingState] = createSignal(false)
     const [requestingChanges, setRequestingChanges] = createSignal(false)
     // Which reply button is in flight, so that one shows a spinner.
     const [replySending, setReplySending] = createSignal<"post" | "resolve">()
@@ -547,7 +542,6 @@ export function createPrPanel(
     let root: HTMLDivElement | undefined
     let scrollEl: HTMLDivElement | undefined
     let scrollTimer: ReturnType<typeof setTimeout> | undefined
-    let restoreWidth: number | undefined
     const threadSections = new Map<string, HTMLElement>()
     const isMac = isMacPlatform(ctx.desktop?.os)
     const SubmitKeys = () => <KeyHint keys={submitKeys(isMac)} mac={isMac} />
@@ -712,49 +706,6 @@ export function createPrPanel(
       if (scrollTimer) clearTimeout(scrollTimer)
     })
 
-    const visible = () => {
-      const current = ctx.sessions.current()
-      return !!current && current.id === props.sessionID && ctx.layout.state(tabKey(), current) === "visible"
-    }
-    const unexpand = () => {
-      if (!expanded()) return
-      setExpanded(false)
-      if (restoreWidth !== undefined) {
-        ctx.layout.side.resize(panelId, restoreWidth)
-        restoreWidth = undefined
-      }
-    }
-    const expand = () => {
-      if (expanded()) return
-      setExpanded(true)
-      const supported = !!document.querySelector('[data-pane-row] > [data-slot="session-chat-panel"]')
-      if (supported) return
-      // Before a first drag no width is stored for the panel, so the region's current width is what collapsing
-      // restores; without either, it stays as is rather than widening for good.
-      const region = document.querySelector("#review-panel")?.getBoundingClientRect().width
-      restoreWidth = ctx.layout.side.width(panelId) ?? (region ? Math.round(region) : undefined)
-      if (restoreWidth === undefined) return
-      ctx.layout.side.resize(panelId, 4_000)
-    }
-    const collapse = () => {
-      unexpand()
-      deps.expanded?.set(props.sessionID, false)
-    }
-    const toggleExpanded = () => {
-      if (expanded()) {
-        collapse()
-        return
-      }
-      expand()
-      deps.expanded?.set(props.sessionID, true)
-    }
-    // The conversation is shown while this session's panel is hidden; the saved state expands it again on return.
-    createEffect(() => {
-      const restore = visible() && deps.expanded?.get(props.sessionID)
-      untrack(() => (restore ? expand() : unexpand()))
-    })
-    onCleanup(unexpand)
-
     // What counts as seen in threads is saved per PR across reloads: comments up to the time you last pressed Mark
     // seen (or first opened the PR), comments you posted yourself, and comments of threads you acted on (reply,
     // resolve, Fix, Ask, Attach, collapse) or comments you expanded or opened on GitHub. Anything else is new, even if
@@ -829,17 +780,7 @@ export function createPrPanel(
           )
           setPrStore("data", reconcile(next.pr, { key: "id" }))
           setLoadError(undefined)
-          if (next.pr.state === "MERGED") deps.onMerged?.(currentTarget)
-          deps.onThreads?.(
-            currentTarget,
-            next.pr.threads.filter((thread) => threadWaitsForViewer(next.pr!, thread)).length,
-          )
-          deps.onStatus?.(currentTarget, {
-            review: next.pr.review,
-            checks: next.pr.checks,
-            mergeState: next.pr.mergeState,
-            approvals: next.pr.reviewers.filter((reviewer) => reviewer.state === "approved").length,
-          })
+          deps.onStatus?.(next.pr, next.pr.threads.filter((thread) => threadWaitsForViewer(next.pr!, thread)).length)
           queueMicrotask(() => updateScrollEdges())
         } else {
           setLoadError({
@@ -885,6 +826,7 @@ export function createPrPanel(
       setReplyBody("")
       setComposingConvo(false)
       setConvoBody("")
+      setEditing(undefined)
       void load()
     })
     // After the reset above, so a new PR's spots are in place first.
@@ -972,7 +914,7 @@ export function createPrPanel(
         setLoadingOlder(false)
       }
     }
-    const isOwn = (comment: ConvoComment) => !!pr()?.viewer && comment.author === pr()!.viewer
+    const isOwn = (comment: { author: string }) => !!pr()?.viewer && comment.author === pr()!.viewer
     // Your own comments always count as read; an edit after a comment was marked read makes it unread again.
     const readMap = createMemo(() => new Map(deps.convoReadOf(seenKey()).map((entry) => [entry.id, entry.at] as const)))
     const readState = (comment: ConvoComment): "read" | "unread" | "edited" => {
@@ -1137,8 +1079,8 @@ export function createPrPanel(
       const now = Date.now()
       if (lastSent && lastSent.key === key && now - lastSent.at < 1500) return
       lastSent = { key, at: now }
-      // Exit full-width Expand so the chat pane is visible when the agent replies.
-      collapse()
+      // Leaves full width so the conversation is visible when the agent replies.
+      deps.exitFullWidth?.(props.sessionID)
       const commentID = `${ctx.id}:pr-${currentPr.number}-${Date.now()}`
       box.attach({
         type: "quote",
@@ -1158,7 +1100,7 @@ export function createPrPanel(
     const attachQuote = (currentPr: Details, text: string, target: string) => {
       const box = composer()
       if (!box) return
-      collapse()
+      deps.exitFullWidth?.(props.sessionID)
       box.attach({
         type: "quote",
         commentID: `${ctx.id}:pr-${currentPr.number}-${Date.now()}`,
@@ -1489,6 +1431,196 @@ export function createPrPanel(
         return false
       }
     }
+
+    type EditableComment = {
+      id: string
+      author: string
+      body: string
+      url: string
+      canEdit?: boolean
+      canDelete?: boolean
+    }
+    // GitHub also lets maintainers edit and delete other people's comments; the panel offers it only on your own.
+    const canEditComment = (comment: EditableComment) => !!comment.canEdit && isOwn(comment)
+    const canDeleteComment = (comment: EditableComment) => !!comment.canDelete && isOwn(comment)
+    // Polls refresh only the newest conversation page and each thread's latest replies, so a saved edit or deletion
+    // is applied to older pages and earlier replies here.
+    const patchLoaded = (id: string, body?: string) => {
+      const replace = <T extends { id: string; body: string }>(list: readonly T[]) =>
+        list.flatMap((comment) => (comment.id !== id ? [comment] : body === undefined ? [] : [{ ...comment, body }]))
+      if (older().some((comment) => comment.id === id)) {
+        setOlder(replace(older()))
+        cacheOlder(seenKey())
+      }
+      for (const [threadId, loaded] of Object.entries(earlier)) {
+        if (loaded?.comments.some((comment) => comment.id === id))
+          setEarlier(threadId, "comments", replace(loaded.comments))
+      }
+    }
+    const startEdit = async (comment: EditableComment) => {
+      const open = editing()
+      if (open && open.id !== comment.id && !savingEdit() && editBody().trimEnd() !== open.original.trimEnd()) {
+        const discard = await ctx.dialogs.confirm({
+          title: ctx.t("pr.discardEditTitle"),
+          description: ctx.t("pr.discardEditDescription"),
+          confirm: ctx.t("pr.discardEdit"),
+          danger: true,
+        })
+        if (!discard || editing()?.id !== open.id) return
+      }
+      // Unfolded, so a folded comment stays open to show the result once editing ends.
+      setOpenRead(comment.id, true)
+      setEditing({ id: comment.id, original: comment.body })
+      setEditBody(comment.body)
+    }
+    const saveEdit = async (currentPr: Details, comment: EditableComment) => {
+      const rpc = deps.rpc()
+      const edit = editing()
+      // Leading spaces stay: they can start indented code.
+      const body = editBody().trimEnd()
+      if (!rpc || edit?.id !== comment.id || !body.trim() || savingEdit() || polishingEdit()) return
+      if (body === edit.original.trimEnd()) {
+        setEditing(undefined)
+        return
+      }
+      setSavingEdit(true)
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `replace the text of my comment ${comment.url} in ${prName(currentPr)} with the new text below`,
+        source: "Loom's pull request panel: Edit comment",
+        command: `gh api graphql (comment update mutation, id ${comment.id})`,
+        details: [
+          { label: "Comment before", text: edit.original },
+          { label: "New text", text: body },
+        ],
+      })
+      try {
+        const result = (await rpc.githubEditComment({ id: comment.id, body, expected: edit.original })) as GitResult
+        if (!result.ok) {
+          fail(result.output)
+          return
+        }
+        if (editing()?.id === comment.id) setEditing(undefined)
+        patchLoaded(comment.id, body)
+        await load()
+      } catch (cause) {
+        fail(String(cause))
+      } finally {
+        setSavingEdit(false)
+      }
+    }
+    const removeComment = async (currentPr: Details, comment: EditableComment) => {
+      const rpc = deps.rpc()
+      if (!rpc || deletingId()) return
+      const ok = await ctx.dialogs.confirm({
+        title: ctx.t("pr.deleteCommentTitle"),
+        description: ctx.t("pr.deleteCommentDescription"),
+        confirm: ctx.t("pr.deleteComment"),
+        danger: true,
+      })
+      if (!ok || deletingId()) return
+      setDeletingId(comment.id)
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `delete my comment ${comment.url} in ${prName(currentPr)}`,
+        source: "Loom's pull request panel: Delete comment",
+        command: `gh api graphql (comment delete mutation, id ${comment.id})`,
+        details: [{ label: "Comment", text: comment.body }],
+      })
+      try {
+        const result = (await rpc.githubDeleteComment({ id: comment.id })) as GitResult
+        if (!result.ok) {
+          fail(result.output)
+          return
+        }
+        if (editing()?.id === comment.id) setEditing(undefined)
+        patchLoaded(comment.id)
+        await load()
+      } catch (cause) {
+        fail(String(cause))
+      } finally {
+        setDeletingId(undefined)
+      }
+    }
+    const CommentTools = (props: { pr: Details; comment: EditableComment }) => (
+      <Show
+        when={editing()?.id !== props.comment.id && (canEditComment(props.comment) || canDeleteComment(props.comment))}
+      >
+        <span class="wpr-comment-tools">
+          <Show when={canEditComment(props.comment)}>
+            <ui.Tooltip value={ctx.t("pr.editComment")}>
+              <ui.IconButton
+                icon="pencil-line"
+                size="small"
+                variant="ghost-muted"
+                label={ctx.t("pr.editComment")}
+                onClick={() => void startEdit(props.comment)}
+              />
+            </ui.Tooltip>
+          </Show>
+          <Show when={canDeleteComment(props.comment)}>
+            <ui.Tooltip value={ctx.t("pr.deleteComment")}>
+              <ui.IconButton
+                icon="trash"
+                size="small"
+                variant="ghost-muted"
+                label={ctx.t("pr.deleteComment")}
+                disabled={deletingId() === props.comment.id}
+                onClick={() => void removeComment(props.pr, props.comment)}
+              />
+            </ui.Tooltip>
+          </Show>
+        </span>
+      </Show>
+    )
+    const CommentEditor = (props: { pr: Details; comment: EditableComment }) => (
+      <div class="wpr-reply-box wpr-edit-box">
+        <deps.PolishField
+          target={`edit:${props.comment.id}`}
+          value={editBody()}
+          disabled={savingEdit()}
+          onBusyChange={setPolishingEdit}
+        >
+          <textarea
+            ref={(el) =>
+              queueMicrotask(() => {
+                // Opens tall enough for the whole comment, up to the box's maximum height.
+                el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+                el.focus()
+                el.setSelectionRange(el.value.length, el.value.length)
+              })
+            }
+            class="wpr-reply-input"
+            value={editBody()}
+            disabled={savingEdit()}
+            onInput={(event) => setEditBody(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault()
+                setEditing(undefined)
+              } else if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                event.preventDefault()
+                void saveEdit(props.pr, props.comment)
+              }
+            }}
+          />
+        </deps.PolishField>
+        <div class="wpr-reply-foot">
+          <span class="wpr-spacer" />
+          <button type="button" class="wpr-reply-ghost" disabled={savingEdit()} onClick={() => setEditing(undefined)}>
+            {ctx.t("pr.cancel")}
+          </button>
+          <button
+            type="button"
+            class="wpr-reply-btn wpr-reply-primary"
+            disabled={savingEdit() || polishingEdit() || !editBody().trim()}
+            aria-busy={savingEdit()}
+            onClick={() => void saveEdit(props.pr, props.comment)}
+          >
+            {ctx.t("pr.saveComment")}
+            <SubmitKeys />
+          </button>
+        </div>
+      </div>
+    )
 
     const submitPrComment = async (currentPr: Details) => {
       const rpc = deps.rpc()
@@ -1894,6 +2026,106 @@ export function createPrPanel(
       } finally {
         setMarkingReady(false)
       }
+    }
+
+    // Hidden rather than disabled when GitHub wouldn't allow it, so merged PRs and read-only viewers see nothing.
+    const stateAction = (currentPr: Details): "close" | "reopen" | undefined =>
+      currentPr.state === "OPEN" && currentPr.canClose
+        ? "close"
+        : currentPr.state === "CLOSED" && currentPr.canReopen
+          ? "reopen"
+          : undefined
+
+    const setPrState = async (currentPr: Details, state: "closed" | "open", comment = "") => {
+      const rpc = deps.rpc()
+      if (!rpc || changingState()) return false
+      setChangingState(true)
+      const closing = state === "closed"
+      const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
+        action: `${closing ? "close" : "reopen"} ${prName(currentPr)}${comment.trim() ? ", posting the comment below first" : ""}`,
+        source: `Loom's pull request panel: ${closing ? "Close" : "Reopen"} pull request`,
+        command: `gh pr ${closing ? "close" : "reopen"} ${currentPr.number} --repo ${currentPr.repo}${comment.trim() ? " --comment <comment>" : ""}`,
+        details: comment.trim() ? [{ label: "Comment", text: comment.trim() }] : [],
+      })
+      try {
+        const result = (await rpc.githubSetPullRequestState({
+          repo: currentPr.repo,
+          number: currentPr.number,
+          state,
+          ...(comment.trim() ? { comment } : {}),
+        })) as GitResult
+        if (!result.ok) {
+          fail(result.output)
+          return false
+        }
+        ctx.toast.show({
+          variant: "success",
+          title: ctx.t(closing ? "pr.closedToast" : "pr.reopenedToast", { number: currentPr.number }),
+        })
+        await load()
+        if (!closing) deps.onReopened?.()
+        return true
+      } catch (cause) {
+        fail(String(cause))
+        return false
+      } finally {
+        setChangingState(false)
+      }
+    }
+
+    const reopenPr = (currentPr: Details) => setPrState(currentPr, "open")
+
+    const closePr = (currentPr: Details) => {
+      const [polishing, setPolishing] = createSignal(false)
+      const [text, setText] = createSignal("")
+      ctx.dialogs.open((handle) => {
+        const submit = async () => {
+          if (polishing()) return
+          if (await setPrState(currentPr, "closed", text())) handle.close()
+        }
+        return (
+          <ui.Dialog
+            title={ctx.t("pr.closeTitle", { number: currentPr.number })}
+            footer={
+              <>
+                <ui.Button variant="ghost" onClick={handle.close}>
+                  {ctx.t("pr.cancel")}
+                </ui.Button>
+                <ui.Button variant="submit" disabled={changingState() || polishing()} onClick={() => void submit()}>
+                  {ctx.t(changingState() ? "pr.closing" : "pr.close")}
+                  <SubmitKeys />
+                </ui.Button>
+              </>
+            }
+          >
+            <div class="wpr-review-editor">
+              <p class="wpr-review-note">{ctx.t("pr.closeDescription")}</p>
+              <deps.PolishField
+                target={`${currentPr.repo}#${currentPr.number}`}
+                value={text()}
+                disabled={changingState()}
+                onBusyChange={setPolishing}
+              >
+                <textarea
+                  class="wpr-review-input"
+                  rows={4}
+                  autofocus
+                  aria-label={ctx.t("pr.closeCommentPlaceholder")}
+                  placeholder={ctx.t("pr.closeCommentPlaceholder")}
+                  value={text()}
+                  onInput={(event) => setText(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                      event.preventDefault()
+                      void submit()
+                    }
+                  }}
+                />
+              </deps.PolishField>
+            </div>
+          </ui.Dialog>
+        )
+      })
     }
 
     const updateBranch = async (currentPr: Details, method = updateMethod()) => {
@@ -2371,7 +2603,6 @@ export function createPrPanel(
       void showPassedChecks()
       void shownGroups()
       void composingConvo()
-      void expanded()
       void visibleThreads().length
       void conversation().length
       queueMicrotask(() => updateScrollEdges())
@@ -2712,7 +2943,6 @@ export function createPrPanel(
       <div
         class="wpr"
         ref={observeRoot}
-        data-expanded={expanded() ? "" : undefined}
         data-narrow={narrow() ? "" : undefined}
         data-tools-inline={toolsInline() ? "" : undefined}
       >
@@ -2744,7 +2974,16 @@ export function createPrPanel(
                     title={stateLabel(currentPr())}
                     aria-label={stateLabel(currentPr())}
                   >
-                    <ui.Icon name={currentPr().state === "MERGED" ? deps.icons.prMerged : deps.icons.pr} size="small" />
+                    <ui.Icon
+                      name={
+                        currentPr().state === "MERGED"
+                          ? deps.icons.prMerged
+                          : currentPr().state === "CLOSED"
+                            ? deps.icons.prClosed
+                            : deps.icons.pr
+                      }
+                      size="small"
+                    />
                   </span>
                   <h2 class="wpr-title">
                     <ui.Tooltip value={ctx.t("pr.openOnGitHub")}>
@@ -2775,6 +3014,20 @@ export function createPrPanel(
                       <span class="wpr-title-repo">{currentPr().repo.split("/").pop()}</span>
                       <span>#{currentPr().number}</span>
                     </span>
+                    <Show when={stateAction(currentPr())}>
+                      {(action) => (
+                        <ui.Tooltip value={ctx.t(action() === "close" ? "pr.close" : "pr.reopen")}>
+                          <ui.IconButton
+                            icon={action() === "close" ? deps.icons.prClosed : deps.icons.pr}
+                            size="small"
+                            variant="ghost-muted"
+                            busy={changingState()}
+                            label={ctx.t(action() === "close" ? "pr.close" : "pr.reopen")}
+                            onClick={() => (action() === "close" ? closePr(currentPr()) : void reopenPr(currentPr()))}
+                          />
+                        </ui.Tooltip>
+                      )}
+                    </Show>
                     <ui.Tooltip value={ctx.t("prs.refresh")}>
                       <ui.IconButton
                         icon="refresh"
@@ -2783,16 +3036,6 @@ export function createPrPanel(
                         busy={loading()}
                         label={ctx.t("prs.refresh")}
                         onClick={() => void load()}
-                      />
-                    </ui.Tooltip>
-                    <ui.Tooltip value={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}>
-                      <ui.IconButton
-                        icon={expanded() ? deps.icons.collapse : deps.icons.expand}
-                        size="small"
-                        variant="ghost-muted"
-                        pressed={expanded()}
-                        label={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}
-                        onClick={toggleExpanded}
                       />
                     </ui.Tooltip>
                   </div>
@@ -3733,37 +3976,56 @@ export function createPrPanel(
                         <For each={conversation()}>
                           {(comment) => {
                             const state = () => readState(comment)
-                            const folded = () => state() === "read" && !openRead[comment.id]
+                            const isEditing = () => editing()?.id === comment.id
+                            const folded = () => state() === "read" && !openRead[comment.id] && !isEditing()
                             const warning = () => !!warningKind(comment.body, comment.isBot)
+                            const foldedRow = (ref?: (el: HTMLElement) => void) => (
+                              <button
+                                type="button"
+                                ref={ref}
+                                class="wpr-convo-row"
+                                title={ctx.t("pr.expandComment")}
+                                onClick={() => setOpenRead(comment.id, true)}
+                              >
+                                <Avatar login={comment.author} url={comment.avatarUrl} />
+                                <span class="wpr-author">{comment.author}</span>
+                                <Show when={comment.isBot}>
+                                  <span class="wpr-role-tag" data-kind="bot">
+                                    {ctx.t("pr.bot")}
+                                  </span>
+                                </Show>
+                                <Show when={comment.role}>{(role) => <span class="wpr-role-tag">{role()}</span>}</Show>
+                                <Show when={warning()}>
+                                  <span class="wpr-tag" data-kind="warning">
+                                    {ctx.t("pr.warning")}
+                                  </span>
+                                </Show>
+                                <span class="wpr-convo-row-text">{firstLine(comment.body)}</span>
+                                <span class="wpr-convo-row-age">{relative(comment.created, now())}</span>
+                              </button>
+                            )
                             return (
                               <Show
                                 when={!folded()}
                                 fallback={
-                                  <button
-                                    type="button"
-                                    ref={(el) => convoItems.set(comment.id, el)}
-                                    class="wpr-convo-row"
-                                    title={ctx.t("pr.expandComment")}
-                                    onClick={() => setOpenRead(comment.id, true)}
+                                  <Show
+                                    when={canEditComment(comment)}
+                                    fallback={foldedRow((el) => convoItems.set(comment.id, el))}
                                   >
-                                    <Avatar login={comment.author} url={comment.avatarUrl} />
-                                    <span class="wpr-author">{comment.author}</span>
-                                    <Show when={comment.isBot}>
-                                      <span class="wpr-role-tag" data-kind="bot">
-                                        {ctx.t("pr.bot")}
-                                      </span>
-                                    </Show>
-                                    <Show when={comment.role}>
-                                      {(role) => <span class="wpr-role-tag">{role()}</span>}
-                                    </Show>
-                                    <Show when={warning()}>
-                                      <span class="wpr-tag" data-kind="warning">
-                                        {ctx.t("pr.warning")}
-                                      </span>
-                                    </Show>
-                                    <span class="wpr-convo-row-text">{firstLine(comment.body)}</span>
-                                    <span class="wpr-convo-row-age">{relative(comment.created, now())}</span>
-                                  </button>
+                                    {/* A sibling of the row, since a button can't hold another button. */}
+                                    <div ref={(el) => convoItems.set(comment.id, el)} class="wpr-convo-fold">
+                                      {foldedRow()}
+                                      <ui.Tooltip value={ctx.t("pr.editComment")}>
+                                        <ui.IconButton
+                                          icon="pencil-line"
+                                          size="small"
+                                          variant="ghost-muted"
+                                          label={ctx.t("pr.editComment")}
+                                          onClick={() => void startEdit(comment)}
+                                        />
+                                      </ui.Tooltip>
+                                    </div>
+                                  </Show>
                                 }
                               >
                                 <article
@@ -3818,7 +4080,8 @@ export function createPrPanel(
                                         </span>
                                       </ui.Tooltip>
                                     </Show>
-                                    <Show when={state() === "read"}>
+                                    <CommentTools pr={currentPr()} comment={comment} />
+                                    <Show when={state() === "read" && !isEditing()}>
                                       <span class="wpr-convo-read">
                                         <ui.Tooltip value={ctx.t("pr.collapseComment")}>
                                           <ui.IconButton
@@ -3832,79 +4095,88 @@ export function createPrPanel(
                                       </span>
                                     </Show>
                                   </div>
-                                  <CommentBody
-                                    id={`c:${comment.id}`}
-                                    body={comment.body}
-                                    isBot={comment.isBot}
-                                    onTask={
-                                      comment.canEdit
-                                        ? async (index, checked) => {
-                                            // Ticking a box edits the comment; one already read stays read.
-                                            const wasRead = readState(comment) === "read"
-                                            const ok = await toggleTask(comment, index, checked)
-                                            const updated = conversation().find((item) => item.id === comment.id)
-                                            if (ok && wasRead && updated) setRead(updated, true)
-                                            return ok
-                                          }
-                                        : undefined
-                                    }
-                                  />
-                                  <div class="wpr-convo-foot">
-                                    <Show
-                                      when={state() === "read"}
-                                      fallback={
-                                        <ui.Button
-                                          size="small"
-                                          variant="ghost"
-                                          icon="check"
-                                          onClick={() => setRead(comment, true)}
-                                        >
-                                          {ctx.t("pr.markRead")}
-                                        </ui.Button>
+                                  <Show
+                                    when={!isEditing()}
+                                    fallback={<CommentEditor pr={currentPr()} comment={comment} />}
+                                  >
+                                    <CommentBody
+                                      id={`c:${comment.id}`}
+                                      body={comment.body}
+                                      isBot={comment.isBot}
+                                      onTask={
+                                        comment.canEdit
+                                          ? async (index, checked) => {
+                                              // Ticking a box edits the comment; one already read stays read.
+                                              const wasRead = readState(comment) === "read"
+                                              const ok = await toggleTask(comment, index, checked)
+                                              const updated = conversation().find((item) => item.id === comment.id)
+                                              if (ok && wasRead && updated) setRead(updated, true)
+                                              return ok
+                                            }
+                                          : undefined
                                       }
-                                    >
-                                      <Show when={!isOwn(comment)}>
-                                        <ui.Button size="small" variant="ghost" onClick={() => setRead(comment, false)}>
-                                          {ctx.t("pr.markUnread")}
-                                        </ui.Button>
+                                    />
+                                    <div class="wpr-convo-foot">
+                                      <Show
+                                        when={state() === "read"}
+                                        fallback={
+                                          <ui.Button
+                                            size="small"
+                                            variant="ghost"
+                                            icon="check"
+                                            onClick={() => setRead(comment, true)}
+                                          >
+                                            {ctx.t("pr.markRead")}
+                                          </ui.Button>
+                                        }
+                                      >
+                                        <Show when={!isOwn(comment)}>
+                                          <ui.Button
+                                            size="small"
+                                            variant="ghost"
+                                            onClick={() => setRead(comment, false)}
+                                          >
+                                            {ctx.t("pr.markUnread")}
+                                          </ui.Button>
+                                        </Show>
                                       </Show>
-                                    </Show>
-                                    <Show when={!closedOrMerged() && !comment.isBot}>
-                                      <ui.Tooltip value={ctx.t("pr.fixConvoHint")}>
+                                      <Show when={!closedOrMerged() && !comment.isBot}>
+                                        <ui.Tooltip value={ctx.t("pr.fixConvoHint")}>
+                                          <ui.Button
+                                            size="small"
+                                            variant="ghost"
+                                            icon="edit"
+                                            disabled={!canAsk()}
+                                            onClick={() => askConversation(currentPr(), comment, "fix")}
+                                          >
+                                            {ctx.t("pr.fixOne")}
+                                          </ui.Button>
+                                        </ui.Tooltip>
+                                      </Show>
+                                      <ui.Tooltip value={ctx.t("pr.askConvoHint")}>
                                         <ui.Button
                                           size="small"
                                           variant="ghost"
-                                          icon="edit"
+                                          icon="comment"
                                           disabled={!canAsk()}
-                                          onClick={() => askConversation(currentPr(), comment, "fix")}
+                                          onClick={() => askConversation(currentPr(), comment, "assess")}
                                         >
-                                          {ctx.t("pr.fixOne")}
+                                          {ctx.t("pr.askOne")}
                                         </ui.Button>
                                       </ui.Tooltip>
-                                    </Show>
-                                    <ui.Tooltip value={ctx.t("pr.askConvoHint")}>
-                                      <ui.Button
-                                        size="small"
-                                        variant="ghost"
-                                        icon="comment"
-                                        disabled={!canAsk()}
-                                        onClick={() => askConversation(currentPr(), comment, "assess")}
-                                      >
-                                        {ctx.t("pr.askOne")}
-                                      </ui.Button>
-                                    </ui.Tooltip>
-                                    <ui.Tooltip value={ctx.t("pr.attachConvoHint")}>
-                                      <ui.Button
-                                        size="small"
-                                        variant="ghost"
-                                        icon="outline-quote"
-                                        disabled={!canAttach()}
-                                        onClick={() => attachConversation(currentPr(), comment)}
-                                      >
-                                        {ctx.t("pr.attach")}
-                                      </ui.Button>
-                                    </ui.Tooltip>
-                                  </div>
+                                      <ui.Tooltip value={ctx.t("pr.attachConvoHint")}>
+                                        <ui.Button
+                                          size="small"
+                                          variant="ghost"
+                                          icon="outline-quote"
+                                          disabled={!canAttach()}
+                                          onClick={() => attachConversation(currentPr(), comment)}
+                                        >
+                                          {ctx.t("pr.attach")}
+                                        </ui.Button>
+                                      </ui.Tooltip>
+                                    </div>
+                                  </Show>
                                 </article>
                               </Show>
                             )
@@ -3965,17 +4237,25 @@ export function createPrPanel(
                                     {ctx.t("pr.new")}
                                   </span>
                                 </Show>
+                                <CommentTools pr={currentPr()} comment={comment} />
                               </div>
-                              <CommentBody
-                                id={bodyId}
-                                body={comment.body}
-                                isBot={comment.isBot}
-                                onExpand={() => markCommentsSeen([comment.url])}
-                                onTask={
-                                  comment.canEdit ? (index, checked) => toggleTask(comment, index, checked) : undefined
-                                }
-                                suggestion={suggestionContext(currentPr(), thread, comment)}
-                              />
+                              <Show
+                                when={editing()?.id !== comment.id}
+                                fallback={<CommentEditor pr={currentPr()} comment={comment} />}
+                              >
+                                <CommentBody
+                                  id={bodyId}
+                                  body={comment.body}
+                                  isBot={comment.isBot}
+                                  onExpand={() => markCommentsSeen([comment.url])}
+                                  onTask={
+                                    comment.canEdit
+                                      ? (index, checked) => toggleTask(comment, index, checked)
+                                      : undefined
+                                  }
+                                  suggestion={suggestionContext(currentPr(), thread, comment)}
+                                />
+                              </Show>
                             </div>
                           )
                           const renderThreadContent = () => {

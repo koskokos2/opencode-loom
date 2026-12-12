@@ -941,18 +941,30 @@
   --wts-group: #c8d060;
 }
 
-/* The tag sits in the gap above the members, its icon centred on the folder icons' column (8px padding + 7px). */
+/* The tag sits in the 24px above the members, its icon centred on the folder icons' column (8px padding + 7px). Its top
+   and a folded group's row both sit the folder gap below what precedes them (10px, or 3px after a collapsed row), so
+   folding doesn't shift the header. The list is block layout, so after the pinned section its 10px bottom margin
+   collapses into these and the result still lands 10px under the divider. */
 .wts-group {
   position: relative;
-  margin-top: 26px;
+  margin-top: 34px;
 }
 
 .wts-group.wts-group-folded {
   margin-top: 10px;
 }
 
-.wts-list .wts-group:first-child,
-.wts-pinned + .wts-group {
+.wts-worktree.wts-flat.wts-collapsed + .wts-group,
+.wts-group-folded + .wts-group {
+  margin-top: 27px;
+}
+
+.wts-worktree.wts-flat.wts-collapsed + .wts-group.wts-group-folded,
+.wts-group-folded + .wts-group.wts-group-folded {
+  margin-top: 3px;
+}
+
+.wts-list .wts-group:first-child {
   margin-top: 24px;
 }
 
@@ -960,12 +972,12 @@
   margin-top: 0;
 }
 
-.wts-pinned + .wts-group.wts-group-folded {
+.wts-group + .wts-worktree.wts-flat {
   margin-top: 10px;
 }
 
-.wts-group + .wts-worktree.wts-flat {
-  margin-top: 10px;
+.wts-group-folded + .wts-worktree.wts-flat {
+  margin-top: 3px;
 }
 
 /* The tag spans the row like a folder row does, so the whole line takes the pointer and the hover fill; its icon stays
@@ -1939,6 +1951,26 @@
   display: none;
 }
 
+/* With ⌥ held over a remembered model alias choice, the row says it will ask for one instead of showing +. */
+.wts-new-ask {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+[data-wts-ask] .wts-new-row:hover .wts-new-ask,
+[data-wts-ask] .wts-new-row:focus-visible .wts-new-ask,
+[data-wts-ask] .wts-new-row[data-wts-highlight] .wts-new-ask {
+  display: inline;
+}
+
+[data-wts-ask] .wts-new-row:hover .wts-new-plus,
+[data-wts-ask] .wts-new-row:focus-visible .wts-new-plus,
+[data-wts-ask] .wts-new-row[data-wts-highlight] .wts-new-plus {
+  display: none;
+}
+
 /* Full name of a cut-off label when scrolling is off; drawn by the plugin since native title tooltips don't show. */
 .wts-tooltip {
   position: fixed;
@@ -2337,19 +2369,43 @@
   display: none;
 }
 
-/* Where the search looks: every project, or the one the open session belongs to. */
+/* Where the search looks: every project, the open session's, then the others in sidebar order, scrolling sideways.
+   An edge with more chips past it fades out. */
 .wts-text-scope {
+  --wts-fade-start: 0px;
+  --wts-fade-end: 0px;
   display: flex;
   gap: 4px;
-  width: fit-content;
   max-width: 100%;
-  padding: 0 6px 6px;
+  margin-bottom: 6px;
+  padding: 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--wts-fade-start),
+    #000 calc(100% - var(--wts-fade-end)),
+    transparent
+  );
+}
+
+.wts-text-scope::-webkit-scrollbar {
+  display: none;
+}
+
+.wts-text-scope[data-fade-start] {
+  --wts-fade-start: 28px;
+}
+
+.wts-text-scope[data-fade-end] {
+  --wts-fade-end: 40px;
 }
 
 .wts-text-chip {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 260px;
+  flex-shrink: 0;
+  max-width: 200px;
   height: 22px;
   padding: 0 9px;
   overflow: hidden;
@@ -2363,10 +2419,6 @@
   white-space: nowrap;
   opacity: 0.7;
   cursor: pointer;
-}
-
-.wts-text-chip:first-child {
-  flex-shrink: 0;
 }
 
 .wts-text-chip:hover {
@@ -2393,6 +2445,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   opacity: 0.5;
+}
+
+/* Starts the sessions that have only some of the search's words. */
+.wts-text-divider {
+  margin-top: 6px;
+  padding: 6px 8px 4px 14px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+.wts-text-wider {
+  padding-left: 8px;
 }
 
 .wts-text-sort {
@@ -2618,20 +2683,258 @@
   white-space: nowrap;
 }
 
+/* Pull requests: keep the list mounted when a narrow panel drills into a review. */
+.wpq {
+  container: pr-queue / inline-size;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-size: 13px;
+  color: var(--v2-text-text-base, inherit);
+  --wpq-border: var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+  --wpq-muted: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
+}
+
+.wpq-list,
+.wpq-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wpq-list {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0
+    clamp(var(--wpq-min-list, 232px), var(--wpq-width, clamp(272px, 36%, 410px)), 100% - var(--wpq-min-preview, 320px));
+  border-right: 1px solid var(--wpq-border);
+}
+
+.wpq-list > .wcp-resize {
+  left: auto;
+  right: -4px;
+  width: 8px;
+}
+
+.wpq-list > .wcp-resize:focus-visible {
+  outline: 1px solid var(--wcp-check-blue, #4f94f4);
+  outline-offset: -2px;
+}
+
+.wpq-preview,
+.wpq-preview > .wpr,
+.wpq-search > [data-component="text-input-v2"],
+.wpq .wts-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.wpq-controls,
+.wpq-bar {
+  flex: none;
+  border-bottom: 1px solid var(--wpq-border);
+  padding: 10px;
+}
+
+.wpq-bar,
+.wpq-search,
+.wpq-chips,
+.wpq-line,
+.wpq-facts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wpq-bar {
+  padding: 4px 10px;
+}
+
+.wpq-chips,
+.wpq-facts {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wpq-chips {
+  margin-top: 8px;
+}
+
+.wpq-sort {
+  position: relative;
+  flex: none;
+}
+
+.wpq-sort > button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 5px;
+  color: var(--v2-text-text-muted, currentColor);
+}
+
+.wpq-sort > button:hover,
+.wpq-sort > button[aria-expanded="true"] {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wpq-sort > button:focus-visible {
+  outline: 2px solid var(--wcp-check-blue, #4f94f4);
+}
+
+.wpq-sort > .wpr-menu {
+  inset: calc(100% + 6px) 0 auto auto;
+  min-width: 140px;
+  font-size: 12px;
+}
+
+.wpq-sort .wpr-merge-option {
+  align-items: center;
+  white-space: nowrap;
+  padding: 5px 8px;
+  gap: 8px;
+}
+
+.wpq-sort .wpr-merge-option .wts-spacer {
+  flex: 1;
+}
+
+.wpq-back {
+  display: none;
+  margin: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--wpq-muted);
+  font: inherit;
+  font-size: 12px;
+  border: none;
+}
+
+.wpq-scroll {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  scrollbar-width: thin;
+}
+
+.wpq-scroll .wts-pr-banner-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wpq-scroll summary {
+  padding: 5px 4px 9px;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.wpq-card {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  margin-bottom: 7px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: var(--v2-background-bg-layer-01, color-mix(in srgb, currentColor 4%, transparent));
+  border: 1px solid var(--wpq-border);
+  border-radius: 9px;
+}
+
+.wpq-card:hover {
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.wpq-card[aria-pressed="true"],
+.wpq-card:focus-visible {
+  border-color: var(--wcp-check-blue, #4f94f4);
+  background: color-mix(in srgb, var(--wcp-check-blue, #4f94f4) 8%, transparent);
+}
+
+.wpq-line,
+.wpq-meta,
+.wpq-facts,
+.wpq-empty {
+  font-size: 12px;
+  color: var(--wpq-muted);
+}
+
+.wpq-title,
+.wpq-card {
+  overflow-wrap: anywhere;
+}
+
+.wpq-title {
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.wpq-repo,
+.wpq-meta {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.wpq-facts:empty {
+  display: none;
+}
+
+.wpq-facts span {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.wpq-facts [data-tone="good"] {
+  color: var(--syntax-diff-add, #3fb950);
+}
+.wpq-facts [data-tone="bad"] {
+  color: var(--syntax-diff-delete, #f85149);
+}
+.wpq-facts [data-tone="wait"] {
+  color: var(--v2-text-text-warning, #d29922);
+}
+.wpq-facts [data-tone="new"] {
+  color: var(--wcp-check-blue, #4f94f4);
+}
+
+.wpq-empty {
+  text-align: center;
+  margin: auto;
+  padding: 24px;
+}
+
+@container pr-queue (max-width: 619px) {
+  .wpq-list {
+    flex: 1;
+    border: none;
+  }
+  .wpq-list > .wcp-resize,
+  .wpq[data-preview] .wpq-list,
+  .wpq:not([data-preview]) .wpq-preview {
+    display: none;
+  }
+  .wpq-back {
+    display: inline-flex;
+  }
+}
+
 /* Pull request side panel. */
-[data-pane-row]:has(.wpr[data-expanded]) > [data-slot="session-chat-panel"] {
-  display: none !important;
-}
-
-[data-pane-row]:has(.wpr[data-expanded]) #review-panel {
-  flex: 1 1 auto !important;
-  width: auto !important;
-}
-
-[data-pane-row]:has(.wpr[data-expanded]) [data-slot="session-review-content"] {
-  width: 100% !important;
-}
-
 .wpr {
   display: flex;
   flex-direction: column;
@@ -4808,16 +5111,20 @@
 }
 
 /* Each conversation comment stands alone, like a review thread, so they're split by the same tinted band. */
-.wpr-convo-section > :is(.wpr-convo-item, .wpr-convo-row) {
+.wpr-convo-section > :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold) {
   position: relative;
 }
 
-.wpr-convo-section > :is(.wpr-convo-item, .wpr-convo-row) + :is(.wpr-convo-item, .wpr-convo-row) {
+.wpr-convo-section
+  > :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold)
+  + :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold) {
   margin-top: 10px;
   border-top: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
 }
 
-.wpr-convo-section > :is(.wpr-convo-item, .wpr-convo-row) + :is(.wpr-convo-item, .wpr-convo-row)::before {
+.wpr-convo-section
+  > :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold)
+  + :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold)::before {
   content: "";
   position: absolute;
   top: -11px;
@@ -4934,6 +5241,52 @@
   flex-shrink: 0;
   font-size: 11px;
   opacity: 0.7;
+}
+
+/* A folded comment of your own, with an edit button beside the row. */
+.wpr-convo-fold {
+  display: flex;
+  align-items: center;
+  padding-right: 16px;
+}
+
+.wpr-convo-fold:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 5%, transparent));
+}
+
+.wpr-convo-fold > .wpr-convo-row {
+  flex: 1;
+  padding-right: 6px;
+}
+
+.wpr-convo-fold > .wpr-convo-row:hover {
+  background: none;
+}
+
+/* Edit and delete on your own comments. The negative margin keeps the buttons from making the head taller than the
+   heads of comments without them, which would push the name out of line with its avatar. */
+.wpr-comment-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-block: -4px;
+  margin-left: auto;
+}
+
+/* Collapse joins the edit and delete buttons as one group. */
+.wpr-comment-tools + .wpr-convo-read {
+  margin-left: -4px;
+}
+
+.wpr-edit-box {
+  margin-top: 2px;
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+
+.wpr-edit-box .wpr-reply-input {
+  max-height: min(60vh, 480px);
 }
 
 .wpr-scroll:focus {

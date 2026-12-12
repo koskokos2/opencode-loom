@@ -10,12 +10,15 @@ Whenever a change adds, removes, or alters user-facing behavior, settings, menus
 
 ## Changelog
 
-Whenever a change adds, removes, or alters something a Loom user can notice, or fixes a bug they could have hit, add a bullet to `CHANGELOG.md` in the same change:
+Keep `CHANGELOG.md` a short daily summary of what's worth knowing. Update it in the same change as a new capability, a meaningful workflow improvement, a breaking change or a significant bug fix.
 
-- Put it under today's `## YYYY-MM-DD` heading, newest day first; create the heading if it doesn't exist.
-- Write one or two plain sentences about what the user can now do or what behaves differently. Name settings, menus and buttons as they appear in the UI, in bold. Start fixes with "Fixed".
-- Skip internal refactors, tests, CI, website-only edits, and changes reverted before they reached `main`. When a later change on the same day reworks an earlier bullet, edit that bullet rather than adding another.
-- Use only headings, paragraphs, flat `- ` bullets, inline code, bold, links, and `<kbd>`. The site's `docs/changelog.html` is generated from this file by `bun run build:demo-assets`, which fails on other block syntax such as tables, quotes, numbered or nested lists, and code blocks; commit the regenerated page with the change.
+- Read today's entire `## YYYY-MM-DD` entry first. Create it at the top if needed. Extend a related bullet or add a new one.
+- After adding your change, do an editorial pass over the whole day. You may rewrite, merge, extend or reorder earlier bullets from that day, even if someone else wrote them. Describe the final behaviour, put the most important changes first and leave earlier dates alone.
+- Aim for 3–7 bullets and 100–150 words on a busy day, usually under 25 words per bullet. Keep quiet days shorter. If the entry runs long, consolidate it without dropping important changes.
+- Say what people can now do. Leave instructions, edge cases and shortcut lists to the README. Use exact UI labels in bold. Put fixes last and start them with "Fixed".
+- Skip minor polish, wording changes, internal refactors, tests, CI, website-only edits and changes reverted before reaching `main`. Fold fixes to features introduced today into the feature's bullet.
+- Run `bun run build:demo-assets` and commit the regenerated `docs/changelog.html` with the change. The build warns when the newest day exceeds 180 words or a bullet exceeds 35. Review those warnings before finishing.
+- Use only headings, paragraphs, flat `- ` bullets, inline code, bold, links and `<kbd>`. Other block syntax fails the site build.
 
 ## Plugin conventions
 

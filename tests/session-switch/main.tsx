@@ -2,6 +2,7 @@ import { createSignal, Show, splitProps, type JSX } from "solid-js"
 import { render } from "solid-js/web"
 import { createChangesPanel, prChangesTabId, prRefKey, type PrRef, type ScrollSpot } from "../../src/changes-panel"
 import "../../src/changes.css"
+import "../../src/expand.css"
 
 // ---------- Stand-in host ----------
 
@@ -160,7 +161,8 @@ const ctx = {
 // Host-side memory the real plugin keeps in stores, here synchronous and in memory.
 const views = new Map<string, { mode: "unstaged" | "staged" | "all"; commit?: string; turn?: boolean }>()
 const spots = new Map<string, ScrollSpot>()
-const expandedBy = new Map<string, boolean>()
+// Sessions whose side region is at full width, which the app's header button sets.
+const [expandedBy, setExpandedBy] = createSignal<Record<string, boolean>>({})
 const [revealTarget, setRevealTarget] = createSignal<{ sessionID: string; path: string; seq: number }>()
 type WorkMode = "unstaged" | "staged" | "all"
 const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
@@ -174,8 +176,6 @@ const panel = createChangesPanel(ctx as never, {
   snapshot: () => undefined,
   fixFailure: () => {},
   icons: {
-    expand: "expand",
-    collapse: "collapse",
     commit: "commit",
     contextLess: "less",
     contextMore: "more",
@@ -188,7 +188,7 @@ const panel = createChangesPanel(ctx as never, {
     get: (key, view) => spots.get(`${key}\n${view}`),
     set: (key, view, spot) => void spots.set(`${key}\n${view}`, spot),
   },
-  expanded: { get: (id) => expandedBy.get(id) ?? false, set: (id, value) => void expandedBy.set(id, value) },
+  exitFullWidth: (id) => setExpandedBy((all) => ({ ...all, [id]: false })),
   fileList: { shown: filesShown, set: setFilesShown, width: () => 0, setWidth: () => {} },
   prefs: {
     layout: layoutPref,
@@ -225,9 +225,14 @@ render(
   () => (
     <Show when={mountKey()} keyed>
       {(_key) => (
-        // The app's markup, which the panel's expand relies on: expanding hides the conversation beside it.
+        // The app's markup, which full width relies on: it hides the conversation beside the side region.
         <div data-pane-row class="pane-row">
           <div data-slot="session-chat-panel" class="chat" />
+          <span
+            hidden
+            class="wts-panel-expand"
+            data-expanded={listed() && paneShown() && expandedBy()[routed().id] ? "" : undefined}
+          />
           <Show when={listed()}>
             <div
               id="review-panel"
@@ -538,7 +543,7 @@ type Result = { name: string; pass: boolean; issues: string[]; ms: number }
 const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = "A") => {
   views.clear()
   spots.clear()
-  expandedBy.clear()
+  setExpandedBy({})
   setRevealTarget(undefined)
   setWorkingTarget(undefined)
   clockOffset = 0
@@ -633,23 +638,14 @@ scenarios["pr: your own viewed and collapse toggles survive a return"] = async (
   return issues
 }
 
-/** Expands the panel with its own button, from a side region narrow enough to hide the file list until then. */
+/** Puts the side region at full width, from a width narrow enough to hide the file list until then. */
 const expand = async () => {
   setSideWidth(600)
   await settle()
-  const button = document.querySelector<HTMLElement>('[aria-label="changes.expand"]')
-  if (button) button.click()
-  else {
-    // A narrow toolbar folds the button into its More menu.
-    document.querySelector<HTMLElement>('[aria-label="changes.more"]')!.click()
-    await until(() => !!document.querySelector(".wcp-more-menu"))
-    const label = [...document.querySelectorAll(".wcp-more-menu .wcp-more-label")].find(
-      (item) => item.textContent === "changes.expand",
-    )
-    label!.closest<HTMLElement>("button")!.click()
-  }
+  setExpandedBy((all) => ({ ...all, [routed().id]: true }))
   await settle()
-  if (!expandedBy.get(routed().id)) throw new Error("The panel didn't expand")
+  if (document.querySelector('[data-slot="session-chat-panel"]')!.checkVisibility())
+    throw new Error("The side region didn't take the full width")
 }
 
 /** Scrolls the whole diff column through the view, so every file's diff loads. */

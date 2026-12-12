@@ -24,6 +24,8 @@ for (const key of [
   "pr.fixCiPrompt",
   "pr.approveDescription",
   "pr.requestChangesDescription",
+  "pr.closeDescription",
+  "pr.closeCommentPlaceholder",
   "git.runningWarning",
   "changes.revertDescription",
   "prompts.context",
@@ -59,9 +61,20 @@ const longDate = (iso) =>
   })
 
 const blocks = []
+const wordCount = (text) => text.match(/\S+/g)?.length ?? 0
+let day = 0
+let latestWords = 0
 let list = null
 let paragraph = null
 const flush = () => {
+  if (day === 1) {
+    if (paragraph) latestWords += wordCount(paragraph.join(" "))
+    for (const item of list ?? []) {
+      const words = wordCount(item)
+      latestWords += words
+      if (words > 35) console.warn(`CHANGELOG.md: consider shortening this ${words}-word bullet: ${item.slice(0, 60)}…`)
+    }
+  }
   if (paragraph) blocks.push(`<p>${inline(paragraph.join(" "))}</p>`)
   if (list) blocks.push(`<ul>\n${list.map((item) => `  <li>${inline(item)}</li>`).join("\n")}\n</ul>`)
   list = paragraph = null
@@ -72,6 +85,7 @@ for (const [index, line] of (await readFile("CHANGELOG.md", "utf8")).split("\n")
     flush()
     const [, hashes, text] = heading
     const date = hashes === "##" && text.match(/^\d{4}-\d{2}-\d{2}$/)
+    if (date) day++
     blocks.push(
       date
         ? `<h2 id="${text}"><time datetime="${text}">${longDate(text)}</time></h2>`
@@ -92,6 +106,8 @@ for (const [index, line] of (await readFile("CHANGELOG.md", "utf8")).split("\n")
   }
 }
 flush()
+if (latestWords > 180)
+  console.warn(`CHANGELOG.md: the newest day has ${latestWords} words. Consider merging related bullets.`)
 const page = await readFile("docs/changelog.html", "utf8")
 const start = "<!-- changelog:start -->"
 const end = "<!-- changelog:end -->"

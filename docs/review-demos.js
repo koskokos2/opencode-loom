@@ -241,6 +241,182 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
     return { openPicker, chooseFolder }
   }
 
+  function mountQueue() {
+    const session = workspace("queue", "web-app")
+    const panel = session.panel
+    const rows = [
+      ["refunds", "Changes requested", "bad", ["Mine", "Sprint", "Activity"]],
+      ["flags", "Review requested", "new", ["Review requested", "Sprint"]],
+      ["ready", "Ready to merge", "good", ["Mine", "Activity"]],
+      ["draft", "Draft", "neutral", ["Mine"]],
+    ]
+    panel.innerHTML = `<div class="wpq">
+      <div class="wpq-list"><div class="wcp-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Pull requests" title="Drag to resize, double-click to reset"></div><div class="wpq-controls">
+      <div class="wpq-search">${desktopPreview.searchField("Search pull requests")}
+      <div class="wpq-sort"></div>
+      <button type="button" class="ibtn" aria-label="Refresh" title="Refresh">${ic("refresh")}</button></div>
+      <div class="wpq-chips"></div></div>
+      <div class="wpq-scroll"></div></div>
+      <div class="wpq-preview"><div class="wpq-bar"><button type="button" class="wpq-back">‹ Back to list</button>
+      <span class="wts-spacer"></span><button type="button" class="gbtn" data-full>Open in tab ↗</button></div>
+      <div class="wpq-empty">Select a pull request to preview it here.</div></div></div>`
+    const root = panel.querySelector(".wpq")
+    const preview = root.querySelector(".wpq-preview")
+    const input = root.querySelector("input")
+    const chips = root.querySelector(".wpq-chips")
+    const sort = mountQueueSort(root.querySelector(".wpq-sort"), ["Priority", "Newest", "Oldest"])
+    const newest = ["flags", "refunds", "ready", "draft"]
+    const list = root.querySelector(".wpq-scroll")
+    const full = root.querySelector("[data-full]")
+    const sources = new Set()
+    const reviews = new Map()
+    let selected
+    const storageKey = "loom-demo-queue"
+    const pane = root.querySelector(".wpq-list")
+    const handle = pane.querySelector(".wcp-resize")
+    let width, dragOffset
+    function resize(size) {
+      width = size === undefined ? undefined : Math.max(232, Math.min(root.clientWidth - 320, Math.round(size)))
+      if (width) root.style.setProperty("--wpq-width", `${width}px`)
+      else root.style.removeProperty("--wpq-width")
+      save()
+    }
+    const pointerX = (event) => (event.clientX * root.clientWidth) / root.getBoundingClientRect().width
+    handle.onpointerdown = (event) => {
+      if (event.button !== 0 || !event.isPrimary) return
+      event.preventDefault()
+      dragOffset = pointerX(event) - pane.offsetWidth
+      handle.setPointerCapture(event.pointerId)
+    }
+    handle.onpointermove = (event) => {
+      if (handle.hasPointerCapture(event.pointerId)) resize(pointerX(event) - dragOffset)
+    }
+    handle.ondblclick = () => resize()
+    handle.onkeydown = (event) => {
+      if (event.key === "ArrowLeft") resize(pane.offsetWidth - 16)
+      else if (event.key === "ArrowRight") resize(pane.offsetWidth + 16)
+      else if (event.key === "Enter") resize()
+      else return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const dimensions = new ResizeObserver(() => {
+      handle.setAttribute("aria-valuemin", "232")
+      handle.setAttribute("aria-valuemax", String(Math.max(232, root.clientWidth - 320)))
+      handle.setAttribute("aria-valuenow", String(pane.offsetWidth))
+    })
+    dimensions.observe(pane)
+    dimensions.observe(root)
+    function save() {
+      try {
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({ query: input.value, sources: [...sources], sort: sort.value, selected, width }),
+        )
+      } catch {}
+    }
+    function paint() {
+      const matches = rows.filter(([key]) => {
+        const pr = reviewFixtures[key]
+        return `${pr.repo} #${pr.number} ${pr.title} ${pr.branch} ${pr.author}`
+          .toLowerCase()
+          .includes(input.value.toLowerCase())
+      })
+      chips.innerHTML = ["Mine", "Sprint", "Review requested", "Activity"]
+        .map((name) => {
+          const requested = name === "Review requested"
+          return `<button class="wpr-chip" data-source="${name}" data-group="${requested ? "you" : ""}" aria-pressed="${sources.has(name)}">${requested ? '<span class="wpr-chip-mark"></span>' : ""}${name} ${matches.filter((row) => row[3].includes(name)).length}</button>`
+        })
+        .join("")
+      if (sort.value !== "Priority")
+        matches.sort(([a], [b]) => (newest.indexOf(a) - newest.indexOf(b)) * (sort.value === "Newest" ? 1 : -1))
+      list.innerHTML =
+        matches
+          .filter((row) => row[3].some((name) => sources.has(name)))
+          .map(([key, status, tone]) => {
+            const pr = reviewFixtures[key]
+            return `<button class="wpq-card" data-sample="${key}" aria-pressed="${selected === key}"><span class="wpq-line">${ic("pr")} ${esc(pr.repo.split("/").pop())} #${pr.number}</span><span class="wpq-title">${esc(pr.title)}</span><span class="wpq-meta">@${esc(pr.author)} · ${esc(pr.branch)}</span><span class="wpq-facts"><span data-tone="${tone}">${status}</span></span></button>`
+          })
+          .join("") || "No matching pull requests"
+      save()
+    }
+    function select(key) {
+      selected = key
+      root.toggleAttribute("data-preview", !!key)
+      root.removeAttribute("data-full")
+      preview.querySelector(".wpq-empty").hidden = !!key
+      preview.querySelector(".wpq-bar").hidden = !key
+      full.textContent = "Open in tab ↗"
+      if (key && !reviews.has(key)) {
+        const dock = document.createElement("div")
+        dock.dataset.scene = `queue-${key}`
+        preview.append(dock)
+        const review = window.mountPrReview({
+          root: dock,
+          session,
+          sample: key,
+          ic,
+          esc,
+          selectId: `queue-${key}-commit`,
+          syncOpenButtons,
+        })
+        reviews.set(key, { dock, review })
+        review.reset()
+      }
+      for (const [id, { dock }] of reviews) dock.hidden = id !== key
+      paint()
+    }
+    full.onclick = () => {
+      const opened = root.toggleAttribute("data-full")
+      full.textContent = opened ? "‹ Pull requests" : "Open in tab ↗"
+      reviews.get(selected).review.open(false)
+    }
+    preview.querySelector(".wpq-back").onclick = () => select()
+    chips.onclick = (event) => {
+      const name = event.target.closest("button")?.dataset.source
+      if (!name) return
+      if (!sources.has(name)) sources.add(name)
+      else if (sources.size > 1) sources.delete(name)
+      paint()
+    }
+    list.onclick = (event) => {
+      const key = event.target.closest("button")?.dataset.sample
+      if (key) select(key)
+    }
+    input.oninput = paint
+    root.querySelector(".wpq-search button.ibtn").onclick = () => {
+      reviews.get(selected)?.dock.querySelector("[data-pr-refresh]")?.click()
+      paint()
+    }
+    sort.onchange = paint
+    session.replay.onclick = () => {
+      session.reset("main", "Review pull requests from this session.")
+      sources.clear()
+      sources.add("Sprint")
+      input.value = ""
+      sort.value = "Priority"
+      resize()
+      for (const { review } of reviews.values()) review.reset()
+      select()
+    }
+    session.reset("main", "Review pull requests from this session.")
+    try {
+      const state = JSON.parse(localStorage.getItem(storageKey))
+      if (state) {
+        if (typeof state.query === "string") input.value = state.query
+        if (Number.isFinite(state.width)) {
+          width = state.width
+          root.style.setProperty("--wpq-width", `${width}px`)
+        }
+        if (["Priority", "Newest", "Oldest"].includes(state.sort)) sort.value = state.sort
+        for (const name of state.sources) if (rows.some((row) => row[3].includes(name))) sources.add(name)
+        if (rows.some((row) => row[0] === state.selected)) selected = state.selected
+      }
+    } catch {}
+    if (!sources.size) sources.add("Sprint")
+    select(selected)
+  }
+  mountQueue()
   const refunds = workspace("prs", "checkout-api-partial-refunds")
   refunds.log.id = "pr-convo"
   const threads = window.mountPrReview({

@@ -323,11 +323,14 @@ export type SessionTextResult = {
   fork: boolean
   /** Up to three excerpts; a fork lists only what it added after splitting off. */
   matches: SessionTextMatch[]
+  /** No one message (or the title) has every word of the search; listed after the sessions where one does. */
+  partial?: boolean
 }
 
 /**
  * `unavailable`: OpenCode's full-text index is off, which its experimental `sqlite_fts` flag turns on. `unsupported`:
- * this OpenCode's SQLite can't build the index. `limited`: the search returned as many sessions as it lists at most.
+ * this OpenCode's SQLite can't build the index. `limited`: as many sessions had every word in one message as the
+ * search lists at most.
  */
 export type SessionTextSearch = {
   status: "ok" | "unavailable" | "unsupported" | "error"
@@ -367,6 +370,7 @@ export type ReviewComment = {
   url: string
   /** The `gh` user may edit the comment, such as ticking its checklist. */
   canEdit?: boolean
+  canDelete?: boolean
   /** Part of the `gh` user's review that isn't submitted yet, so only they can see it. */
   pending?: boolean
 }
@@ -464,6 +468,8 @@ export type PrConversationComment = {
   url: string
   /** The `gh` user may edit the comment, such as ticking its checklist. */
   canEdit?: boolean
+  /** The `gh` user may delete the comment; never set on review summaries. */
+  canDelete?: boolean
 }
 
 /** Where a pull request's older comments and review summaries start; a side is absent once nothing is older. */
@@ -542,6 +548,10 @@ export type PullRequestDetails = {
     description: string
     /** The `gh` user may edit the description, such as ticking its checklist. */
     canEditDescription?: boolean
+    /** The `gh` user may close this open PR. */
+    canClose?: boolean
+    /** The `gh` user may reopen this closed PR. */
+    canReopen?: boolean
     /** The PR's latest commit on GitHub. */
     headSha: string
     /** The latest commit of the base branch on GitHub; GitHub's PR diff starts where the PR left it. */
@@ -1233,6 +1243,24 @@ export const Loom = Rpc.define({
       },
       output: result,
     },
+    githubEditComment: {
+      input: {
+        type: "object",
+        properties: { id: { type: "string" }, body: { type: "string" }, expected: { type: "string" } },
+        required: ["id", "body", "expected"],
+        additionalProperties: false,
+      },
+      output: result,
+    },
+    githubDeleteComment: {
+      input: {
+        type: "object",
+        properties: { id: { type: "string" } },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      output: result,
+    },
     githubCommitSuggestion: {
       input: {
         type: "object",
@@ -1412,6 +1440,20 @@ export const Loom = Rpc.define({
         type: "object",
         properties: { repo: { type: "string" }, number: { type: "number" }, body: { type: "string" } },
         required: ["repo", "number", "body"],
+        additionalProperties: false,
+      },
+      output: result,
+    },
+    githubSetPullRequestState: {
+      input: {
+        type: "object",
+        properties: {
+          repo: { type: "string" },
+          number: { type: "number" },
+          state: { type: "string", enum: ["closed", "open"] },
+          comment: { type: "string" },
+        },
+        required: ["repo", "number", "state"],
         additionalProperties: false,
       },
       output: result,
@@ -1970,6 +2012,7 @@ export const Loom = Rpc.define({
                     additionalProperties: false,
                   },
                 },
+                partial: { type: "boolean" },
               },
               required: ["sessionID", "title", "directory", "updated", "archived", "fork", "matches"],
               additionalProperties: false,

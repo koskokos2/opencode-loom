@@ -1384,11 +1384,25 @@
       .txtscope {
         display: flex;
         gap: 4px;
-        width: fit-content;
-        padding: 0 0 6px;
+        margin-bottom: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .txtscope::-webkit-scrollbar {
+        display: none;
+      }
+      .txtscope.fade-end {
+        mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+      }
+      .txtscope.fade-start {
+        mask-image: linear-gradient(to right, transparent, #000 28px);
+      }
+      .txtscope.fade-start.fade-end {
+        mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 40px), transparent);
       }
       .txtchip {
         all: unset;
+        flex: none;
         height: 22px;
         padding: 0 9px;
         border-radius: 999px;
@@ -1457,6 +1471,16 @@
       }
       .txtstatus > span:first-child {
         opacity: 0.5;
+      }
+      .txtdivider {
+        margin-top: 6px;
+        padding: 6px 8px 4px;
+        border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+        font-size: 12px;
+        opacity: 0.5;
+      }
+      .more.txtwider {
+        padding-left: 4px;
       }
       .txtsnip mark,
       .txtpreview mark {
@@ -3258,6 +3282,21 @@
       .newrow.hl .nmeta {
         display: none;
       }
+      .nask {
+        display: none;
+        flex: none;
+        margin-left: auto;
+        font-size: 12px;
+        opacity: 0.5;
+      }
+      .pop[data-ask] .newrow:hover .nask,
+      .pop[data-ask] .newrow.hl .nask {
+        display: inline;
+      }
+      .pop[data-ask] .newrow:hover .nplus,
+      .pop[data-ask] .newrow.hl .nplus {
+        display: none;
+      }
       .pop-empty-act {
         display: flex;
         justify-content: center;
@@ -4543,15 +4582,22 @@
             <kbd>⇧</kbd>-click opens it and keeps the search. <kbd>↑</kbd> in the empty box brings back your last
             search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100.
           </p>
-          <p>Loom asks for an alias by default once you’ve added one. With no aliases, the session opens directly.</p>
+          <p>
+            Loom asks for an alias by default once you’ve added one. With no aliases, the session opens directly. After
+            <strong>Don’t ask again</strong>, <kbd data-keys="alt">⌥</kbd><kbd>↵</kbd> on the <strong>New</strong> tab,
+            or holding the sidebar’s +, still asks.
+          </p>
           <p>Use the eye beside the keyboard icon to choose which tabs to show. Sessions remembers your choices.</p>
           <p>
             With a Linear MCP server connected, <strong>Sprint</strong> lists the tickets in your teams’ current cycles
             that have an open pull request linked.
           </p>
           <p>
-            <strong>History</strong> uses OpenCode’s experimental full-text index. Turn it on with
-            <code>"experimental": { "sqlite_fts": true }</code> in your OpenCode config.
+            <strong>History</strong> lists sessions with every word you type in one message first, matching the last
+            word as you type it. When fewer than 20 sessions have that, <strong>Other matches</strong> follow: sessions
+            with the words spread over several messages, or with only some of them. The chips under the search narrow it
+            to one project: the open session’s, or any other in sidebar order. It uses OpenCode’s experimental full-text
+            index. Turn it on with <code>"experimental": { "sqlite_fts": true }</code> in your OpenCode config.
           </p>
         </div>
         <div class="stage center" data-present="pop" style="padding: 40px 28px">
@@ -4712,7 +4758,8 @@
               <p>
                 <strong>Reply</strong> or <strong>Reply &amp; resolve</strong> when the answer is “no” or just “yep”. It
                 posts to GitHub as you. Nothing to add? <strong>Resolve</strong> sits right next to
-                <strong>Reply</strong>.
+                <strong>Reply</strong>. Worded it badly? The pencil on your own comment or reply edits it in place, and
+                the bin deletes it.
               </p>
             </li>
             <li>
@@ -4734,7 +4781,8 @@
               <h3><span class="rflow-n">7</span>Approved? Merge it</h3>
               <p>
                 With approval and passing required checks, Merge lets you choose a method, edit the title, and
-                optionally delete the remote branch.
+                optionally delete the remote branch. Not landing it after all? The closed-PR button next to the PR
+                number closes it with an optional comment, and reopens it later.
                 <button class="rflow-link" data-try-merge>Try the merge dialog →</button>
                 <span data-merge-result role="status"></span>
               </p>
@@ -4932,6 +4980,9 @@
             <button type="button" data-review-demo="prs" aria-controls="thread-scene" aria-pressed="true">
               Review threads
             </button>
+            <button type="button" data-review-demo="queue" aria-controls="queue-scene" aria-pressed="false">
+              Pull requests
+            </button>
             <button
               type="button"
               data-review-demo="review-checkout"
@@ -4949,6 +5000,20 @@
             <button type="button" data-review-demo="draft" aria-controls="draft-scene" aria-pressed="false">
               Draft to review
             </button>
+          </div>
+          <div id="queue-scene" hidden>
+            <p class="try">
+              Choose <strong>Pull requests</strong> in a session’s panel menu. New sessions start with
+              <strong>Sprint</strong> when available, otherwise <strong>Mine</strong>. Use the
+              <strong>Sort by</strong> icon next to <strong>Refresh</strong> to change the order. The menu opens just
+              below the icon and shows each icon and checks the current order. A list marks <strong>Priority</strong>, a
+              clock with a down arrow marks <strong>Newest</strong> and an up arrow marks <strong>Oldest</strong>.
+              Combine the source chips, select a PR to review it, then choose <strong>Open in tab</strong> to keep it in
+              this session without switching branches. Drag the divider to resize the list, or double-click to reset it.
+              Each session remembers the width, search, filters, sort order, collapsed groups, scroll position and
+              selected PR. On a narrow panel, <strong>Back to list</strong> clears the selection.
+            </p>
+            <div class="stage" data-review-workspace="queue"><div class="flow-panel"></div></div>
           </div>
           <div id="thread-scene">
             <p class="try">Click +/−, then a line number. Leave a comment and find it back in Threads.</p>
@@ -5044,16 +5109,16 @@
                 <td>GitHub CLI, signed in</td>
                 <td class="opt">Optional</td>
                 <td>
-                  Only for the PRs tab and the pull request panel. Covers repos whose <code>origin</code> is on
-                  github.com; GitHub Enterprise isn't supported yet.
+                  For the PRs tab and pull request panels. Covers repos whose <code>origin</code> is on github.com;
+                  GitHub Enterprise isn't supported yet.
                 </td>
               </tr>
               <tr>
                 <td>Linear MCP server</td>
                 <td class="opt">Optional</td>
                 <td>
-                  Only for the PRs tab's Sprint list. Loom uses the Linear server you've already connected in OpenCode
-                  and needs no key of its own.
+                  For Sprint in the PRs tab and Pull requests panel. Loom uses the Linear server you've already
+                  connected in OpenCode and needs no key of its own.
                 </td>
               </tr>
               <tr>
@@ -5126,6 +5191,7 @@
     <script src="review-fixtures.js"></script>
     <script src="review-diff.js"></script>
     <script src="pr-review.js"></script>
+    <script src="queue-sort.js"></script>
     <script src="review-demos.js"></script>
     <script src="journeys.js"></script>
     <script src="recovery-demo.js"></script>
@@ -5159,6 +5225,8 @@
         })
         // Shown in the shortcuts tooltip and the footer while the PRs tab is open.
         const POP_PR_KEYS = '<div class="krow"><kbd>←</kbd><kbd>→</kbd>switch PR list</div>'
+        // Shown on the New tab once "Don't ask again" has remembered a model alias.
+        const POP_ASK_KEYS = `<div class="krow"><kbd>${keyName.alt}</kbd><kbd>↵</kbd>choose model alias</div>`
         const POP_HINTS = (pr = "") =>
           `<div class="krow"><kbd>⇥</kbd>switch tab</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>1–5</kbd>jump to tab</div><div class="krow"><kbd>F6</kbd>choose visible tabs</div>${pr}<div class="krow"><kbd>↑</kbd><kbd>↓</kbd>move</div><div class="krow"><kbd>↵</kbd>open</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>.</kbd>actions</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>F</kbd>search</div><div class="krow"><kbd>esc</kbd>back</div><div class="krow"><kbd>${keyName.mod}</kbd><kbd>W</kbd>close</div>`
         const POP_FOOT = (pr = "") =>
@@ -5208,6 +5276,7 @@
         const KEY_TIPS = {
           main: POP_HINTS(),
           prs: POP_HINTS(POP_PR_KEYS),
+          ask: POP_HINTS(POP_ASK_KEYS),
           alias: `<div class="krow"><kbd>↑↓</kbd>move</div><div class="krow"><kbd>↵</kbd>create</div><div class="krow"><kbd>esc</kbd>back</div>`,
         }
 
@@ -6624,47 +6693,64 @@
             ],
           },
         ]
+        // Words match at the start of a word; a one-letter word only as a whole word.
+        const wordPattern = (terms) =>
+          terms.map((term) => (term.length > 1 ? term : `${term}(?![\\p{L}\\p{N}])`)).join("|")
         const markTerms = (text, q) => {
-          const terms = [...new Set(q.match(/[\p{L}\p{N}_]+/gu) || [])].sort((a, b) => b.length - a.length)
+          const terms = [...new Set((q.match(/[\p{L}\p{N}]+/gu) || []).map((w) => w.toLowerCase()))].sort(
+            (a, b) => b.length - a.length,
+          )
           if (!terms.length) return esc(text)
-          const pattern = new RegExp(`(${terms.join("|")})`, "giu")
+          const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(${wordPattern(terms)})`, "giu")
           return text
             .split(pattern)
             .map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)))
             .join("")
         }
-        // "All projects", or only the open session's project (checkout-api and its worktrees in the demo).
+        // "All projects", the open session's project (checkout-api and its worktrees in the demo), then the other
+        // projects in sidebar order.
         let historyScope = "all"
         let historySort = "best"
         let historyExpanded = -1
-        const HISTORY_PROJECT = "checkout-api"
+        const HISTORY_SCOPES = ["all", "checkout-api", "web-app", "design-system"]
         // The history search's chips, status line and result rows, with its prompt, empty and no-match states.
         function messagesHTML(raw, clear) {
-          const chips = `<div class="txtscope" role="radiogroup" aria-label="Switch where to search" data-tip="Switch where to search · ${isMac ? "⌥" : "Alt+"}P">${[
-            ["all", "All projects"],
-            ["project", HISTORY_PROJECT],
-          ]
-            .map(
-              ([value, label]) =>
-                `<button type="button" role="radio" class="txtchip" aria-checked="${historyScope === value}" data-history-scope="${value}">${label}</button>`,
-            )
-            .join("")}</div>`
+          const chips = `<div class="txtscope" role="radiogroup" aria-label="Switch where to search" data-tip="Switch where to search · ${isMac ? "⌥" : "Alt+"}P">${HISTORY_SCOPES.map(
+            (value) =>
+              `<button type="button" role="radio" class="txtchip" aria-checked="${historyScope === value}" data-history-scope="${value}">${value === "all" ? "All projects" : value}</button>`,
+          ).join("")}</div>`
           if (!raw)
             return (
               chips +
-              `<div class="pop-empty"><div>Finds sessions by what was said in them: your prompts, the agent's replies and compaction summaries.<br><br>Use "quotes" for an exact phrase, word* for a prefix and AND to require every word.</div></div>`
+              `<div class="pop-empty"><div>Finds sessions by what was said in them: your prompts, the agent's replies and compaction summaries.<br><br>Sessions with every word in one message come first. The last word matches as you type it.</div></div>`
             )
-          const words = raw.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || []
-          const hits = MESSAGE_HITS.map((hit, i) => ({ hit, i })).filter(
-            ({ hit }) =>
-              (historyScope === "all" || hit.folder.startsWith(HISTORY_PROJECT)) &&
-              words.some((w) => [hit.title, ...hit.snippets.map((s) => s[2])].join(" ").toLowerCase().includes(w)),
-          )
-          if (historySort === "newest") hits.sort((a, b) => a.hit.age - b.hit.age)
+          const words = raw.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
+          const has = (s, w) => new RegExp(`(?<![\\p{L}\\p{N}])(${wordPattern([w])})`, "iu").test(s)
+          const texts = (hit) => [hit.title, ...hit.snippets.map((s) => s[2])]
+          // Sessions with every word in one message (or the title), then the other matches.
+          const search = (scope) => {
+            const inScope = MESSAGE_HITS.map((hit, i) => ({ hit, i })).filter(
+              ({ hit }) => scope === "all" || hit.folder.startsWith(scope),
+            )
+            const complete = inScope.filter(({ hit }) => texts(hit).some((t) => words.every((w) => has(t, w))))
+            const partial = inScope
+              .filter(
+                ({ hit }) =>
+                  !complete.some((c) => c.hit === hit) && words.some((w) => texts(hit).some((t) => has(t, w))),
+              )
+              .map((entry) => ({ ...entry, partial: true }))
+            return { complete, partial }
+          }
+          const found = search(historyScope)
+          const newest = (list) => (historySort === "newest" ? list.sort((a, b) => a.hit.age - b.hit.age) : list)
+          const hits = [...newest(found.complete), ...newest(found.partial)]
+          const wider = historyScope !== "all" && found.complete.length < 3 ? search("all").complete.length : 0
+          const widerLabel =
+            wider > found.complete.length ? `${wider} ${wider === 1 ? "session" : "sessions"} in all projects` : ""
           if (!hits.length)
             return (
               chips +
-              `<div class="pop-empty"><div>No session mentions that</div>${clear ? `<div class="pop-empty-act">${clear}</div>` : ""}</div>`
+              `<div class="pop-empty"><div>No session mentions that</div><div class="pop-empty-act">${widerLabel ? `<button type="button" class="host-button" data-component="button-v2" data-size="small" data-variant="ghost" data-history-scope="all">${widerLabel}</button>` : ""}${clear || ""}</div></div>`
             )
           const sort = ["best", "newest"]
             .map(
@@ -6676,8 +6762,12 @@
             chips +
             `<div class="txtstatus"><span aria-live="polite">${hits.length} ${hits.length === 1 ? "session" : "sessions"}</span>${hits.length > 1 ? `<span class="txtsort" role="radiogroup" aria-label="Sort by">${sort}</span>` : ""}</div>` +
             hits
-              .map(({ hit, i }) => {
-                const excerpts = hit.snippets.filter(([, , s]) => words.some((w) => s.toLowerCase().includes(w)))
+              .map(({ hit, i, partial }, n) => {
+                const divider =
+                  partial && !hits[n - 1]?.partial
+                    ? '<div class="txtdivider" aria-hidden="true" data-tip="No single message in these sessions has every word">Other matches</div>'
+                    : ""
+                const excerpts = hit.snippets.filter(([, , s]) => words.some((w) => has(s, w)))
                 const lines = excerpts.length
                   ? excerpts
                       .map(
@@ -6696,9 +6786,12 @@
                       )
                       .join("")}</div>`
                   : ""
-                return `<div class="row txtrow ${open ? "open" : ""}" data-nav data-msg="${i}"><span class="txthead"><span class="ttl">${esc(hit.title)}</span>${hit.fork ? '<span class="txtbadge">Fork</span>' : ""}${hit.archived ? '<span class="txtbadge">Archived</span>' : ""}<span class="fr ctx">${esc(hit.folder)}</span><button type="button" class="aclear txtexpand" data-preview="${i}" aria-expanded="${open}" aria-label="${open ? "Hide preview" : "Preview"}" data-tip="${open ? "Hide preview" : "Preview"} · →">${ic(open ? "chev-down" : "chev-right")}</button></span>${lines}</div>${preview}`
+                return `${divider}<div class="row txtrow ${open ? "open" : ""}" data-nav data-msg="${i}"><span class="txthead"><span class="ttl">${esc(hit.title)}</span>${hit.fork ? '<span class="txtbadge">Fork</span>' : ""}${hit.archived ? '<span class="txtbadge">Archived</span>' : ""}<span class="fr ctx">${esc(hit.folder)}</span><button type="button" class="aclear txtexpand" data-preview="${i}" aria-expanded="${open}" aria-label="${open ? "Hide preview" : "Preview"}" data-tip="${open ? "Hide preview" : "Preview"} · →">${ic(open ? "chev-down" : "chev-right")}</button></span>${lines}</div>${preview}`
               })
-              .join("")
+              .join("") +
+            (widerLabel
+              ? `<div class="more txtwider"><button type="button" data-nav data-history-scope="all">${widerLabel}</button></div>`
+              : "")
           )
         }
         const toggleHistoryPreview = (i) => {
@@ -9204,7 +9297,7 @@
               l
                 .map(
                   (f) =>
-                    `<div class="row newrow" data-nav data-newf="${esc(f.name)}" data-tip="~/dev/${esc(f.name)}">${ic("folder")}<div class="fstack"><span class="nname" data-mq="mid">${esc(f.name)}</span><span class="br" data-mq="mid">${esc(f.branch)}</span></div><span class="nmeta">${meta(f)}</span><span class="nplus">${ic("plus")}</span></div>`,
+                    `<div class="row newrow" data-nav data-newf="${esc(f.name)}" data-tip="~/dev/${esc(f.name)}">${ic("folder")}<div class="fstack"><span class="nname" data-mq="mid">${esc(f.name)}</span><span class="br" data-mq="mid">${esc(f.branch)}</span></div><span class="nmeta">${meta(f)}</span><span class="nplus">${ic("plus")}</span><span class="nask">Choose model alias</span></div>`,
                 )
                 .join("") +
               `</div>`
@@ -9227,7 +9320,7 @@
           const updated = sprint
             ? `<span data-tip="${cycles ? `${cycles}, ends Dec 17` : ""}">updated just now</span>`
             : '<span data-tip="2 GitHub repos">updated just now</span>'
-          const h = `<div class="prbar"><span class="pseg">${seg("mine", "Mine", PRS.length)}${setCfg.sprint ? seg("sprint", "Sprint", sprintRows.length) : ""}${seg("req", "Review requested", REQ.length)}</span><span class="sp"></span>${updated}<button type="button" class="ibtn" style="width:24px;height:24px" data-tip="Refresh">${ic("refresh")}</button></div>`
+          const h = `<div class="prbar"><span class="pseg">${seg("mine", "Mine", PRS.length)}${setCfg.sprint ? seg("sprint", "Sprint", sprintRows.length) : ""}${seg("req", "Review requested", REQ.length)}</span><span class="sp"></span><button type="button" class="ibtn" data-open-queue aria-label="Open pull requests panel" data-tip="Open pull requests panel">${ic("expand-h")}</button>${updated}<button type="button" class="ibtn" style="width:24px;height:24px" data-tip="Refresh">${ic("refresh")}</button></div>`
           if (sprint && !sprintRows.length)
             return h + emptyHTML("No tickets in your teams' current cycles have an open pull request linked.")
           if (!l.length) return h + emptyHTML("No matching pull requests", clearBtn)
@@ -9266,10 +9359,10 @@
           const foot = P.step
             ? `<label class="remember" data-tip="The pop-up uses what you pick from now on. Ask again in Loom's settings undoes it."><input type="checkbox" data-remember ${P.remember ? "checked" : ""} />Don't ask again</label>`
             : P.footer
-              ? `<div class="pop-foot wts-hint-footer">${POP_FOOT(P.tab === 3 ? POP_PR_KEYS : "")}<button type="button" data-hidefoot>Hide</button></div>`
+              ? `<div class="pop-foot wts-hint-footer">${POP_FOOT(P.tab === 3 ? POP_PR_KEYS : P.tab === 2 && P.remembered ? POP_ASK_KEYS : "")}<button type="button" data-hidefoot>Hide</button></div>`
               : ""
           pop.innerHTML = `<div class="pop-head">${head}
-    <span class="ibtn kb" data-tip-html="${P.step ? "alias" : P.tab === 3 ? "prs" : "main"}" aria-label="Keyboard shortcuts">${ic("keyboard")}</span>
+    <span class="ibtn kb" data-tip-html="${P.step ? "alias" : P.tab === 3 ? "prs" : P.tab === 2 && P.remembered ? "ask" : "main"}" aria-label="Keyboard shortcuts">${ic("keyboard")}</span>
     ${P.step ? "" : `<button type="button" class="ibtn" data-tab-visibility data-tip="Visible tabs · F6" aria-label="Visible tabs" aria-haspopup="dialog">${ic("eye")}</button>`}
     <button type="button" class="ibtn" data-close data-tip="Close" aria-label="Close">${ic("x")}</button></div>
     <div class="pop-s wts-search">${
@@ -9292,11 +9385,22 @@
             row.classList.add("hl")
             if (keepFocus) revealListRow($(".pop-list", pop), row)
           }
+          const scopes = $(".txtscope", pop)
+          if (scopes) {
+            $('[aria-checked="true"]', scopes)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+            fadeScopes(scopes)
+            scopes.addEventListener("scroll", () => fadeScopes(scopes))
+          }
           if (keepFocus === "input") {
             const i = $(".pop-s input", pop)
             i.focus({ preventScroll: true })
             i.setSelectionRange(i.value.length, i.value.length)
           } else if (keepFocus) pop.focus({ preventScroll: true })
+        }
+        // History's project chips scroll sideways; an edge with more chips past it fades out.
+        function fadeScopes(scopes) {
+          scopes.classList.toggle("fade-start", scopes.scrollLeft > 1)
+          scopes.classList.toggle("fade-end", scopes.scrollLeft + scopes.clientWidth < scopes.scrollWidth - 1)
         }
         // Each tab has its own search box, so switching tabs puts the caret in the new one.
         const popTab = (tab) => {
@@ -9320,11 +9424,13 @@
           const tabs = visiblePopTabs()
           popTab(tabs.includes(P.tab) ? P.tab : tabs[0])
         }
-        function popActivate(row) {
+        // `ask` (⌥↵ or ⌥-click) shows the alias step even after "Don't ask again", with the box still ticked.
+        function popActivate(row, ask = false) {
           if (!row) return
           if (row.dataset.alias) return startWithAlias(P.step, row.dataset.alias)
           if (row.dataset.newf) {
-            if (P.remembered) return startWithAlias(row.dataset.newf, P.remembered)
+            if (P.remembered && !ask) return startWithAlias(row.dataset.newf, P.remembered)
+            P.remember = !!P.remembered
             P.step = row.dataset.newf
             P.hl = -1
             P.aq = ""
@@ -9355,10 +9461,13 @@
             return toast(`Opened “${esc(s.title)}”`)
           }
         }
-        // With "Don't ask again" ticked, later folder picks in the New tab skip the step and reuse the choice.
+        // With "Don't ask again" ticked, later folder picks in the New tab skip the step and reuse the choice; unticking
+        // it after ⌥ asked over a remembered choice forgets that choice.
         function startWithAlias(folder, a) {
-          const remembering = P.remember
-          if (remembering) P.remembered = a
+          const fromStep = !!P.step
+          const remembering = fromStep && P.remember
+          const forgetting = fromStep && !P.remember && !!P.remembered
+          if (fromStep) P.remembered = remembering ? a : null
           P.remember = false
           P.step = null
           P.aq = ""
@@ -9378,7 +9487,13 @@
             : a === "Default model"
               ? `${opened} with the default model`
               : `${opened}. OpenCode's model picker opens.`
-          return toast(remembering ? `${how}. The pop-up won't ask again.` : how)
+          return toast(
+            remembering
+              ? `${how}. The pop-up won't ask again; ${keys("alt")}↵ still asks.`
+              : forgetting
+                ? `${how}. The pop-up asks again from now on.`
+                : how,
+          )
         }
         pop.addEventListener("click", (e) => {
           const q = (s) => e.target.closest(s)
@@ -9407,6 +9522,7 @@
           if (t) return popTab(+t.dataset.tab)
           const g = q("[data-gotab]")
           if (g) return popTab(+g.dataset.gotab)
+          if (q("[data-open-queue]")) return launchReviewDemo("queue")
           const f = q("[data-prf]")
           if (f) {
             P.prf = f.dataset.prf
@@ -9438,7 +9554,8 @@
             const a = q("[data-act]").dataset.act
             if (a === "new") {
               const f = popM.folders[+q(".row").dataset.f]
-              if (P.remembered) return startWithAlias(f.name, P.remembered)
+              if (P.remembered && !e.altKey) return startWithAlias(f.name, P.remembered)
+              P.remember = !!P.remembered
               P.step = f.name
               P.hl = -1
               return paintPop(true)
@@ -9474,7 +9591,7 @@
           const row = q("[data-nav]")
           if (row) {
             P.hl = $$("[data-nav]", pop).indexOf(row)
-            popActivate(row)
+            popActivate(row, e.altKey)
             return
           }
           pop.focus({ preventScroll: true })
@@ -9524,6 +9641,11 @@
           P.typed = false
           P.src = "pointer"
         })
+        // Holding ⌥ on the New tab previews that the row will ask for a model alias over the remembered one.
+        const markAsk = (e) => pop.toggleAttribute("data-ask", e.altKey && P.tab === 2 && !P.step && !!P.remembered)
+        document.addEventListener("keydown", markAsk)
+        document.addEventListener("keyup", markAsk)
+        addEventListener("blur", () => pop.removeAttribute("data-ask"))
         pop.addEventListener("keydown", (e) => {
           const inInput = e.target.matches("input")
           const rows = $$("[data-nav]", pop)
@@ -9536,7 +9658,8 @@
           const historyShown = !P.step && (P.tab === 4 || (P.tab === 0 && P.msg))
           if (historyShown && e.altKey && e.code === "KeyP") {
             e.preventDefault()
-            historyScope = historyScope === "all" ? "project" : "all"
+            const at = HISTORY_SCOPES.indexOf(historyScope)
+            historyScope = HISTORY_SCOPES[(at + (e.shiftKey ? HISTORY_SCOPES.length - 1 : 1)) % HISTORY_SCOPES.length]
             P.hl = -1
             return paintPop("input")
           }
@@ -9631,7 +9754,7 @@
           if (e.key === "Enter" || (e.key === " " && P.hl >= 0 && !P.typed && !(inInput && e.target.value))) {
             if (e.target.matches("[data-tab-visibility]")) return
             e.preventDefault()
-            if (P.hl >= 0) popActivate(rows[P.hl])
+            if (P.hl >= 0) popActivate(rows[P.hl], e.altKey)
             return
           }
           if (e.key === "Escape") {
@@ -9822,7 +9945,7 @@
             id: "tour-pr-tools",
             siteId: "prs",
             chapter: "PR live demos",
-            title: "From checkout to merge.",
+            title: "Choose a sort order just below the toolbar icon.",
             parts: ["review-demos"],
             fit: false,
           },

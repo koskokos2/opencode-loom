@@ -30,13 +30,16 @@ window.mountPrReview = function ({
     <div class="ptabs" role="tablist" aria-label="Review panels">
       <button class="ptab2" data-panel="pr">${ic("pr")} #${fixture.number} PR</button>
       <button class="ptab2" data-panel="changes" hidden>${ic("changes")} #${fixture.number} changes</button>
-      ${authorPush ? '<button class="gbtn simulate-push" data-author-push title="Simulate the author pushing an expiry fix">Simulate push</button>' : ""}
+      <span class="ptabs-end">
+        ${authorPush ? '<button class="gbtn simulate-push" data-author-push title="Simulate the author pushing an expiry fix">Simulate push</button>' : ""}
+        ${iconButton("data-expand-review", "expand-h", "Full width")}
+      </span>
     </div>
     <div class="wpr" data-view="pr">
       <header class="wpr-head"><div class="wpr-title-row"><span class="wpr-state-icon"></span><h4 class="wpr-title"><a href="${esc(fixture.url)}" data-github-link>${fixture.title}</a></h4>
         <div class="wpr-title-tools"><span class="wpr-title-num" title="${fixture.repo} #${fixture.number}"><span class="wpr-title-repo">${fixture.repo.split("/").pop()}</span><span>#${fixture.number}</span></span>
+        ${iconButton("data-pr-close", "pr-closed", "Close pull request")}
         ${iconButton("data-pr-refresh", "refresh", "Refresh review")}
-        ${iconButton("data-expand-review", "expand-h", "Expand panel")}
         </div></div>
         <div class="wpr-meta-stack"><div class="wpr-meta-row"><button class="wpr-branch-inline" data-copy-branch title="Copy branch name">${fixture.branch} → ${fixture.base}</button>
           <button class="wpr-meta-stats" data-view-changes aria-label="Open the PR's changes" data-tip="Open the PR's changes"><span class="wpr-added"></span> <span class="wpr-deleted"></span></button></div>
@@ -121,7 +124,7 @@ window.mountPrReview = function ({
   }
   const pushButton = $("[data-author-push]")
   if (pushButton) session.replay.before(pushButton)
-  const scene = stage.closest(".stage").dataset.reviewWorkspace
+  const scene = root.dataset.scene || stage.closest(".stage").dataset.reviewWorkspace
   for (const button of $$("[data-panel], [data-pr-tab]")) {
     const key = button.dataset.panel || button.dataset.prTab
     const pane = button.dataset.panel ? $(`[data-view="${key}"]`) : $(`[data-body="${key}"]`)
@@ -611,19 +614,24 @@ window.mountPrReview = function ({
     toggle.hidden = !passed || passed === pr.checks.length
     toggle.innerHTML = `${ic(passedOpen ? "chev-down" : "chev-right")}<span>${passedOpen ? "Hide" : "Show"} ${passed} passed check${passed === 1 ? "" : "s"}</span>`
     toggle.setAttribute("aria-expanded", String(passedOpen))
-    const state = pr.merged ? "Merged" : pr.draft ? "Draft" : "Open"
+    const state = pr.merged ? "Merged" : pr.closed ? "Closed" : pr.draft ? "Draft" : "Open"
     const stateIcon = $(".wpr-state-icon")
     stateIcon.dataset.kind = state.toLowerCase()
     stateIcon.title = stateIcon.ariaLabel = state
-    stateIcon.innerHTML = ic(pr.merged ? "pr-merged" : "pr")
-    const ready = pr.mergeState === "CLEAN" && !pr.draft && !pr.merged
-    const status = pr.merged ? "" : ready ? "Ready to merge" : pr.review
+    stateIcon.innerHTML = ic(pr.merged ? "pr-merged" : pr.closed ? "pr-closed" : "pr")
+    const closeButton = $("[data-pr-close]")
+    const closeLabel = pr.closed ? "Reopen pull request" : "Close pull request"
+    closeButton.hidden = !!pr.merged
+    closeButton.ariaLabel = closeButton.dataset.tip = closeLabel
+    closeButton.innerHTML = ic(pr.closed ? "pr" : "pr-closed")
+    const ready = pr.mergeState === "CLEAN" && !pr.draft && !pr.merged && !pr.closed
+    const status = pr.merged || pr.closed ? "" : ready ? "Ready to merge" : pr.review
     $("[data-review-status]").textContent = status
     $("[data-status-sep]").hidden = !status
-    $("[data-draft-blocker]").hidden = !pr.draft
+    $("[data-draft-blocker]").hidden = !pr.draft || !!pr.closed
     if ($("[data-merge]")) {
       const button = $("[data-merge]")
-      button.parentElement.hidden = !!pr.draft || !!pr.merged
+      button.parentElement.hidden = !!pr.draft || !!pr.merged || !!pr.closed
       button.disabled = !ready
       button.parentElement.title = ready ? `Merge into ${pr.base}` : "Blocked by required reviews or checks"
     }
@@ -889,8 +897,8 @@ window.mountPrReview = function ({
     stage.classList.remove("review-expanded")
     $("[data-expand-review]").innerHTML = ic("expand-h")
     $("[data-expand-review]").setAttribute("aria-pressed", "false")
-    $("[data-expand-review]").setAttribute("aria-label", "Expand panel")
-    $("[data-expand-review]").dataset.tip = "Expand panel"
+    $("[data-expand-review]").setAttribute("aria-label", "Full width")
+    $("[data-expand-review]").dataset.tip = "Full width"
     $('[data-panel="changes"]').hidden = !commitsOpen
     diff.render(commitsOpen ? "all" : "unstaged")
     setTab(startTab)
@@ -1004,6 +1012,37 @@ window.mountPrReview = function ({
     // Acting on a thread (reply, resolve, Fix, Ask, Attach, collapse) marks its comments seen.
     const markSeen = (threads) => threads.forEach((thread) => thread.comments.forEach((c) => (c.fresh = false)))
     if (d.panel) return showPanel(d.panel)
+    if (d.prClose !== undefined && !pr.merged) {
+      if (pr.closed) {
+        pr.closed = false
+        paint()
+        return feedback(`Reopened #${pr.number} in the local demo`)
+      }
+      const dialog = desktopPreview.open(b, {
+        title: `Close #${pr.number}?`,
+        body: `<div class="wpr-review-editor"><p class="wpr-review-note">${esc(desktopText["pr.closeDescription"])}</p><textarea class="wpr-review-input" rows="4" aria-label="Comment" placeholder="${esc(desktopText["pr.closeCommentPlaceholder"])}" autofocus></textarea></div>`,
+        footer:
+          desktopPreview.button("Cancel", "ghost", "data-dialog-dismiss") +
+          desktopPreview.button("Close pull request", "submit", "data-confirm"),
+      })
+      const input = dialog.querySelector("textarea"),
+        submit = dialog.querySelector("[data-confirm]")
+      submit.insertAdjacentHTML("beforeend", desktopPreview.keyHint())
+      input.onkeydown = (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault()
+          submit.click()
+        }
+      }
+      submit.onclick = () => {
+        if (input.value.trim()) pr.conversation.push({ who: pr.viewer, body: input.value.trim() })
+        pr.closed = true
+        dialog.close()
+        paint()
+        feedback(`Closed #${pr.number} in the local demo`)
+      }
+      return
+    }
     if (d.markReady !== undefined && pr.draft) {
       b.closest("details")?.removeAttribute("open")
       return desktopPreview.confirm(b, {
@@ -1118,7 +1157,7 @@ window.mountPrReview = function ({
     if (d.expandReview !== undefined) {
       const expanded = stage.classList.toggle("review-expanded")
       b.setAttribute("aria-pressed", String(expanded))
-      b.setAttribute("aria-label", expanded ? "Collapse panel" : "Expand panel")
+      b.setAttribute("aria-label", expanded ? "Exit full width" : "Full width")
       b.dataset.tip = b.getAttribute("aria-label")
       b.innerHTML = ic(expanded ? "collapse-h" : "expand-h")
       return

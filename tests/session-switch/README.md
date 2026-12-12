@@ -14,7 +14,7 @@ The same ways of leaving run against a pull request under review in "all commits
 
 Conditions the real app varies around a switch run against the working copy, all commits and the PR scrolled down, leaving via a same-folder switch and via a remount:
 
-- `expanded`, `expanded, wrapped`: the panel is expanded with its own button, so it widens on every return and narrows when it leaves.
+- `expanded`, `expanded, wrapped`: the side region is at full width for the session, so the panel widens on every return and narrows when it leaves.
 - `wrapped, no file list` and `split`.
 - `pane resizes on return`: the side region settles at its width just after the session shows.
 - `diffs evicted, slow to reload`: other sessions push this one's diffs out of the shared cache, and diffs take 1.5 s to come back.

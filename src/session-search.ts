@@ -1,4 +1,5 @@
 import type { Plugin } from "@opencode/plugin"
+import { porterStem } from "./porter"
 import type { SessionTextMatch, SessionTextPreview, SessionTextResult, SessionTextSearch } from "./rpc"
 
 // Message search reads OpenCode's own full-text index of session history. The index exists only while the
@@ -59,6 +60,71 @@ const timeOf = (value: unknown) => {
 
 const KINDS = new Set<SessionTextMatch["kind"]>(["user", "assistant", "compaction", "title"])
 
+const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text)
+
+// Endings the index's stemmer removes or rewrites. An unfinished word may stop partway through one of them.
+const ENDINGS = [
+  ...["s", "es", "ies", "ed", "ing", "ly", "er", "ers", "est", "y"],
+  ...["ion", "ions", "ional", "ation", "ations", "ational", "ative", "ator", "ate", "ated", "ating"],
+  ...["ment", "ments", "ement", "ness", "ful", "fulness", "ous", "ousness", "ive", "iveness", "ivity"],
+  ...["ize", "ized", "izes", "izing", "ization", "izations", "izer", "alize", "alism", "ism"],
+  ...["able", "ible", "ability", "ance", "ence", "ency", "ent", "ently", "ant"],
+  ...["al", "ally", "ality", "ity", "ities", "ic", "ical", "icate", "logy", "logies"],
+]
+
+/**
+ * Words that, searched as prefixes, find every indexed word starting with `word`. The index holds stems, so a prefix
+ * that runs past a word's stem finds nothing: "configurati" misses "configuration", stored as "configur". So `word`
+ * is also finished with each common ending, and each different stem that brings is searched too, unless a shorter
+ * one already covers it. Each is returned as a word the index stems that way. Only ASCII words are stemmed.
+ */
+export const prefixForms = (word: string) => {
+  const lower = word.toLowerCase()
+  if (!/^[a-z0-9]+$/.test(lower)) return [word]
+  const forms = new Map([[porterStem(lower), lower]])
+  for (const ending of ENDINGS)
+    for (let typed = 0; typed < ending.length; typed++)
+      if (lower.endsWith(ending.slice(0, typed))) {
+        const finished = lower + ending.slice(typed)
+        const stem = porterStem(finished)
+        // Stacked endings can shrink a word to a stem that finds unrelated words: "unef" finished as "uneful" stems to
+        // "un". The word as typed still searches its own stem, however short.
+        if (stem.length < 3) continue
+        if (!forms.has(stem)) forms.set(stem, finished)
+      }
+  const stems = [...forms.keys()]
+  return stems
+    .filter((stem) => !stems.some((other) => other !== stem && stem.startsWith(other)))
+    .map((stem) => forms.get(stem)!)
+}
+
+/**
+ * The words and quoted phrases of a search, as index terms. Each is quoted, so nothing typed reads as index syntax:
+ * AND, OR, NOT, `*`, `-` and brackets are plain text. An unclosed quote runs to the end of the text.
+ *
+ * The last word is still being typed unless a space or quote follows it, so it also matches as a prefix (see
+ * {@link prefixForms}), ranking the word as typed first. A one-letter prefix would match nearly every word, so a
+ * last word of one letter is left out until the next letter, unless it's all there is.
+ */
+export const searchTerms = (query: string) => {
+  const texts = query
+    .split('"')
+    .flatMap((part, index) => (index % 2 ? [part] : part.split(/\s+/)))
+    .map((text) => text.trim().replace(/\s+/g, " "))
+    .filter(hasWord)
+  const quoted = (list: string[]) => list.map((text) => `"${text}"`)
+  const last = texts.at(-1)
+  if (!last || /["\s]$/.test(query)) return quoted(texts)
+  const word = last.match(/[\p{L}\p{N}]+/gu)!.at(-1)!
+  const head = last.slice(0, last.lastIndexOf(word))
+  if (word.length > 1) {
+    const prefixes = prefixForms(word).map((form) => `"${head}${form}"*`)
+    return [...quoted(texts.slice(0, -1)), `("${last}" OR ${prefixes.join(" OR ")})`]
+  }
+  const kept = hasWord(head) ? [...texts.slice(0, -1), head.trim()] : texts.slice(0, -1)
+  return quoted(kept.length > 0 ? kept : texts)
+}
+
 export const searchSessionText = async (
   ctx: Context,
   query: string,
@@ -66,19 +132,13 @@ export const searchSessionText = async (
 ): Promise<SessionTextSearch> => {
   const tool = await findTool(ctx).catch(() => undefined)
   if (!tool) return { status: "unavailable", results: [] }
-  const text = query.trim()
-  if (!text) return { status: "ok", results: [] }
-  let output: unknown
-  try {
-    output = await call(tool, { query: text, scope, limit: LIMIT })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    // OpenCode reports this when its SQLite can't create the full-text table, so turning the flag on doesn't help.
-    if (/index is unavailable/i.test(message)) return { status: "unsupported", results: [] }
-    return { status: "error", message, results: [] }
+  const terms = searchTerms(query)
+  if (terms.length === 0) return { status: "ok", results: [] }
+  const find = async (expression: string) => {
+    const found = ((await call(tool, { query: expression, scope, limit: LIMIT })) as { results?: unknown } | undefined)
+      ?.results
+    return Array.isArray(found) ? (found as ToolResult[]) : []
   }
-  const found = (output as { results?: unknown } | undefined)?.results
-  if (!Array.isArray(found)) return { status: "ok", results: [] }
 
   const sessions = new Map<string, Promise<SessionInfo | undefined>>()
   const info = (sessionID: string) => {
@@ -99,51 +159,79 @@ export const searchSessionText = async (
     return current
   }
 
+  const resolve = (found: ToolResult[]) =>
+    Promise.all(
+      found.map(async (item) => {
+        if (typeof item?.sessionID !== "string") return undefined
+        const root = await rootOf(item.sessionID)
+        if (!root) return undefined
+        const matches = (Array.isArray(item.matches) ? (item.matches as ToolMatch[]) : []).flatMap(
+          (match): SessionTextMatch[] => {
+            const kind = match.type as SessionTextMatch["kind"]
+            if (!KINDS.has(kind) || typeof match.snippet !== "string" || !match.snippet.trim()) return []
+            const time = timeOf(match.time)
+            return [
+              {
+                text: match.snippet,
+                kind,
+                session: item.sessionID as string,
+                ...(time !== undefined ? { time } : {}),
+                ...(typeof match.messageID === "string" ? { messageID: match.messageID } : {}),
+                ...(item.sessionID !== root.id ? { subagent: true } : {}),
+              },
+            ]
+          },
+        )
+        return { root, matches }
+      }),
+    ).then((entries) => entries.flatMap((entry) => (entry ? [entry] : [])))
+
+  // The index matches each message (or title) on its own, so a session with every word in one message comes first.
+  // Sessions with the words spread over several messages, or with only some, follow, marked `partial`; a session
+  // already listed doesn't gain their excerpts. They're only searched for when the first search isn't full: in a long
+  // history nearly every search is, and theirs is the slower search, scoring every message with any of the words.
+  let exact: Awaited<ReturnType<typeof resolve>>
+  let loose: typeof exact = []
+  let limited = false
+  try {
+    const every = await find(terms.join(" AND "))
+    limited = every.length >= LIMIT
+    exact = await resolve(every)
+    if (terms.length > 1 && !limited) {
+      const roots = new Set(exact.map((entry) => entry.root.id))
+      loose = (await resolve(await find(terms.join(" OR ")))).filter((entry) => !roots.has(entry.root.id))
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    // OpenCode reports this when its SQLite can't create the full-text table, so turning the flag on doesn't help.
+    if (/index is unavailable/i.test(message)) return { status: "unsupported", results: [] }
+    return { status: "error", message, results: [] }
+  }
+
   // Results arrive best match first; a subagent's matches join its main session's entry, keeping the rank of the
   // first match.
-  const resolved = await Promise.all(
-    (found as ToolResult[]).map(async (item) => {
-      if (typeof item?.sessionID !== "string") return undefined
-      const root = await rootOf(item.sessionID)
-      if (!root) return undefined
-      const matches = (Array.isArray(item.matches) ? (item.matches as ToolMatch[]) : []).flatMap(
-        (match): SessionTextMatch[] => {
-          const kind = match.type as SessionTextMatch["kind"]
-          if (!KINDS.has(kind) || typeof match.snippet !== "string" || !match.snippet.trim()) return []
-          const time = timeOf(match.time)
-          return [
-            {
-              text: match.snippet,
-              kind,
-              session: item.sessionID as string,
-              ...(time !== undefined ? { time } : {}),
-              ...(typeof match.messageID === "string" ? { messageID: match.messageID } : {}),
-              ...(item.sessionID !== root.id ? { subagent: true } : {}),
-            },
-          ]
-        },
-      )
-      return { root, matches }
-    }),
-  )
   const byRoot = new Map<string, SessionTextResult>()
-  for (const entry of resolved) {
-    if (!entry) continue
-    const { root, matches } = entry
-    const existing = byRoot.get(root.id)
-    if (existing) {
-      existing.matches.push(...matches)
-      continue
+  for (const [entries, partial] of [
+    [exact, false],
+    [loose, true],
+  ] as const) {
+    for (const { root, matches } of entries) {
+      const existing = byRoot.get(root.id)
+      if (existing) {
+        existing.matches.push(...matches)
+        continue
+      }
+      byRoot.set(root.id, {
+        sessionID: root.id,
+        title: root.title || "",
+        directory: root.location.directory,
+        updated: root.time.updated,
+        archived: root.time.archived !== undefined,
+        fork: root.fork !== undefined,
+        matches: [...matches],
+        ...(partial ? { partial: true } : {}),
+      })
     }
-    byRoot.set(root.id, {
-      sessionID: root.id,
-      title: root.title || "",
-      directory: root.location.directory,
-      updated: root.time.updated,
-      archived: root.time.archived !== undefined,
-      fork: root.fork !== undefined,
-      matches: [...matches],
-    })
   }
 
   // A fork starts as a copy of its parent, so its early excerpts repeat ones already listed. Originals keep theirs;
@@ -165,7 +253,7 @@ export const searchSessionText = async (
     const title = result.matches.find((match) => match.kind === "title")
     return title ? [{ ...result, matches: [title] }] : []
   })
-  return { status: "ok", results: kept, ...(found.length >= LIMIT ? { limited: true } : {}) }
+  return { status: "ok", results: kept, ...(limited ? { limited: true } : {}) }
 }
 
 type ReadMessage = { messageID?: unknown; type?: unknown; time?: unknown; text?: unknown }

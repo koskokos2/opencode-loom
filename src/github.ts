@@ -428,14 +428,19 @@ export async function pullRequestsByRef(
   return { status: "ok", prs: found }
 }
 
+const COMMENT_NODE_FIELDS =
+  "id author { login __typename avatarUrl(size: 40) } body createdAt lastEditedAt url viewerCanUpdate viewerCanDelete"
+const REVIEW_NODE_FIELDS =
+  "id author { login __typename avatarUrl(size: 40) } state body submittedAt lastEditedAt url viewerCanUpdate"
+
 // Comments and review summaries, newest 50 of each; `before` pages back to older ones.
 const CONVERSATION_FIELDS = `comments(last: 50) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { id author { login __typename avatarUrl(size: 40) } body createdAt lastEditedAt url viewerCanUpdate }
+        nodes { ${COMMENT_NODE_FIELDS} }
       }
       reviews(last: 50) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { id author { login __typename avatarUrl(size: 40) } state body submittedAt lastEditedAt url viewerCanUpdate }
+        nodes { ${REVIEW_NODE_FIELDS} }
       }`
 
 type ConversationPage<T> = { pageInfo?: { hasPreviousPage: boolean; startCursor: string | null }; nodes?: T[] }
@@ -447,6 +452,7 @@ type CommentNode = {
   lastEditedAt: string | null
   url: string
   viewerCanUpdate?: boolean
+  viewerCanDelete?: boolean
 }
 type ReviewNode = {
   id: string
@@ -476,6 +482,7 @@ const parseConversation = (node: {
         ...(comment.lastEditedAt ? { edited: Date.parse(comment.lastEditedAt) } : {}),
         url: comment.url,
         ...(comment.viewerCanUpdate ? { canEdit: true } : {}),
+        ...(comment.viewerCanDelete ? { canDelete: true } : {}),
       })),
     ...(node.reviews?.nodes ?? [])
       .filter((review) => review.state !== "PENDING" && !!review.submittedAt && review.body.trim().length > 0)
@@ -512,11 +519,11 @@ const OLDER_CONVERSATION_QUERY = `query($owner: String!, $name: String!, $number
     pullRequest(number: $number) {
       comments(last: 50, before: $comments) @include(if: $withComments) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { id author { login __typename avatarUrl(size: 40) } body createdAt lastEditedAt url }
+        nodes { ${COMMENT_NODE_FIELDS} }
       }
       reviews(last: 50, before: $reviews) @include(if: $withReviews) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { id author { login __typename avatarUrl(size: 40) } state body submittedAt lastEditedAt url }
+        nodes { ${REVIEW_NODE_FIELDS} }
       }
     }
   }
@@ -589,6 +596,7 @@ const THREAD_COMMENT_FIELDS = `id
               createdAt
               url
               viewerCanUpdate
+              viewerCanDelete
               state`
 // A review thread's first comment, which holds the code it's on, and its latest 50. Anything between waits for
 // earlierThreadComments, so the last word is always known however long the thread grows.
@@ -605,6 +613,7 @@ type ThreadCommentNode = {
   createdAt: string
   url: string
   viewerCanUpdate?: boolean
+  viewerCanDelete?: boolean
   state?: string
 }
 
@@ -618,6 +627,7 @@ const toReviewComment = (comment: ThreadCommentNode): ReviewComment => ({
   created: Date.parse(comment.createdAt),
   url: comment.url,
   ...(comment.viewerCanUpdate ? { canEdit: true } : {}),
+  ...(comment.viewerCanDelete ? { canDelete: true } : {}),
   ...(comment.state === "PENDING" ? { pending: true } : {}),
 })
 
@@ -697,6 +707,8 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
       viewerDidAuthor
       viewerCanUpdateBranch
       viewerCanUpdate
+      viewerCanClose
+      viewerCanReopen
       viewerLatestReview { state }
       body
       headRefOid
@@ -1111,6 +1123,8 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
         (pr.viewerLatestReview?.state ?? ""),
       description: typeof pr.body === "string" ? pr.body : "",
       ...(pr.viewerCanUpdate ? { canEditDescription: true } : {}),
+      ...(pr.viewerCanClose ? { canClose: true } : {}),
+      ...(pr.viewerCanReopen ? { canReopen: true } : {}),
       headSha: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
       ...(typeof pr.baseRefOid === "string" && pr.baseRefOid ? { baseSha: pr.baseRefOid } : {}),
       fork: !!pr.isCrossRepository,
@@ -1226,6 +1240,28 @@ const UPDATE_COMMENT_MUTATIONS: Record<string, string> = {
  * `expected` is the body the user saw: if it changed on GitHub since, nothing is written, so a newer edit isn't
  * overwritten.
  */
+const DELETE_COMMENT_MUTATIONS: Record<string, string> = {
+  IssueComment: `mutation($id: ID!) {
+  deleteIssueComment(input: { id: $id }) { clientMutationId }
+}`,
+  PullRequestReviewComment: `mutation($id: ID!) {
+  deletePullRequestReviewComment(input: { id: $id }) { clientMutationId }
+}`,
+}
+
+const sameBody = (a: string, b: string) => a.replace(/\r\n/g, "\n") === b.replace(/\r\n/g, "\n")
+
+async function readComment(id: string): Promise<{ type: string; body: string } | GitResult> {
+  const fetched = await run("gh", ["api", "graphql", "-f", `query=${COMMENT_BODY_QUERY}`, "-f", `id=${id}`])
+  if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the comment")
+  let node: { __typename?: string; body?: string } | undefined
+  try {
+    node = (JSON.parse(fetched.stdout) as { data?: { node?: { __typename?: string; body?: string } } }).data?.node
+  } catch {}
+  if (!node?.__typename || typeof node.body !== "string") return { ok: false, output: "Couldn't read the comment" }
+  return { type: node.__typename, body: node.body }
+}
+
 export async function setCommentTask(input: {
   id: string
   index: number
@@ -1234,21 +1270,48 @@ export async function setCommentTask(input: {
 }): Promise<GitResult> {
   const { id, index, checked, expected } = input
   if (!id || !Number.isInteger(index) || index < 0) return { ok: false, output: "Invalid checklist item" }
-  const fetched = await run("gh", ["api", "graphql", "-f", `query=${COMMENT_BODY_QUERY}`, "-f", `id=${id}`])
-  if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the comment")
-  let node: { __typename?: string; body?: string } | undefined
-  try {
-    node = (JSON.parse(fetched.stdout) as { data?: { node?: { __typename?: string; body?: string } } }).data?.node
-  } catch {}
-  const mutation = node?.__typename ? UPDATE_COMMENT_MUTATIONS[node.__typename] : undefined
-  if (!mutation || typeof node?.body !== "string") return { ok: false, output: "Couldn't read the comment" }
-  if (node.body.replace(/\r\n/g, "\n") !== expected.replace(/\r\n/g, "\n"))
+  const node = await readComment(id)
+  if ("ok" in node) return node
+  const mutation = UPDATE_COMMENT_MUTATIONS[node.type]
+  if (!mutation) return { ok: false, output: "Couldn't read the comment" }
+  if (!sameBody(node.body, expected))
     return { ok: false, output: "The comment changed on GitHub. Refresh and try again." }
   const body = setTask(node.body, index, checked)
   if (body === undefined) return { ok: false, output: "Couldn't find that checklist item" }
   if (body === node.body) return { ok: true, output: "" }
   const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`, "-f", `body=${body}`])
   return ghResult(output, "Couldn't update the checklist")
+}
+
+/**
+ * Replaces the text of a comment, review summary or review thread comment. `expected` is the body the user started
+ * editing from: if it changed on GitHub since, nothing is written, so a newer edit isn't overwritten.
+ */
+export async function editComment(input: { id: string; body: string; expected: string }): Promise<GitResult> {
+  const { id, expected } = input
+  const body = input.body.trimEnd()
+  if (!id) return { ok: false, output: "Missing comment id" }
+  if (!body.trim()) return { ok: false, output: "Comment cannot be empty" }
+  const node = await readComment(id)
+  if ("ok" in node) return node
+  const mutation = node.type === "PullRequest" ? undefined : UPDATE_COMMENT_MUTATIONS[node.type]
+  if (!mutation) return { ok: false, output: "This comment can't be edited" }
+  if (!sameBody(node.body, expected))
+    return { ok: false, output: "The comment changed on GitHub. Refresh and try again." }
+  if (sameBody(node.body, body)) return { ok: true, output: "" }
+  const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`, "-f", `body=${body}`])
+  return ghResult(output, "Couldn't save the comment")
+}
+
+/** Deletes a conversation comment or review thread comment. Review summaries can't be deleted once submitted. */
+export async function deleteComment(id: string): Promise<GitResult> {
+  if (!id) return { ok: false, output: "Missing comment id" }
+  const node = await readComment(id)
+  if ("ok" in node) return node
+  const mutation = DELETE_COMMENT_MUTATIONS[node.type]
+  if (!mutation) return { ok: false, output: "This comment can't be deleted" }
+  const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`])
+  return ghResult(output, "Couldn't delete the comment")
 }
 
 const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/
@@ -1364,6 +1427,27 @@ export async function rerunChecks(input: {
     .map((output) => ghResult(output, "Couldn't re-run workflow"))
     .flatMap((result) => (result.ok ? [] : [result.output]))
   return errors.length ? { ok: false, output: errors.join("\n") } : { ok: true, output: "" }
+}
+
+/** Closes or reopens the pull request; `comment` is posted first. Closing leaves the head branch in place. */
+export async function setPullRequestState(
+  repo: string,
+  number: number,
+  state: "closed" | "open",
+  comment?: string,
+): Promise<GitResult> {
+  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
+    return { ok: false, output: "Invalid pull request" }
+  const trimmed = comment?.trim()
+  const output = await run("gh", [
+    "pr",
+    state === "closed" ? "close" : "reopen",
+    String(number),
+    "--repo",
+    repo,
+    ...(trimmed ? [`--comment=${trimmed}`] : []),
+  ])
+  return ghResult(output, state === "closed" ? "Couldn't close pull request" : "Couldn't reopen pull request")
 }
 
 /** Approves the pull request as the `gh` user, with no review comment. */
@@ -1740,9 +1824,9 @@ const BRANCH_PR_FIELDS = `id number title url state isDraft viewerDidAuthor upda
 const sameOwner = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
 /**
- * Where a local branch's PR lives on GitHub when its name alone can't find it: the PR ref it tracks, or the branch it
- * tracks under another name or in a fork (`gh pr checkout` sets either up for a PR from a fork). Undefined for a
- * branch without an upstream, tracking a local branch, or tracking origin's branch of the same name.
+ * Where a local branch's PR lives on GitHub when its name alone can't find it: the PR ref or fork's branch it tracks
+ * (`gh pr checkout` sets either up for a PR from a fork). Undefined for a branch without an upstream, tracking a local
+ * branch, or tracking any of origin's branches: a branch started from another one tracks it, and its PR isn't this one's.
  */
 type BranchUpstream = { pull: number } | { head: string; owner: string }
 const branchUpstream = async (
@@ -1766,7 +1850,7 @@ const branchUpstream = async (
   const remote = config.get(`branch.${branch}.remote`)
   if (!remote) return undefined
   const owner = githubRepo(config.get(`remote.${remote}.url`) ?? remote)?.split("/")[0]
-  if (!owner || (head === branch && sameOwner(owner, originOwner))) return undefined
+  if (!owner || sameOwner(owner, originOwner)) return undefined
   return { head, owner }
 }
 
@@ -1888,7 +1972,6 @@ export async function branchPullRequests(
     const repoData = data[entry.alias]
     if (!repoData) continue
     const defaultBranch = repoData.defaultBranchRef?.name as string | undefined
-    const [repoOwner] = entry.repo.split("/")
     const usable = (list: readonly (Partial<BranchPrNode> | null | undefined)[]) =>
       list.filter(
         (node): node is BranchPrNode =>
@@ -1903,23 +1986,11 @@ export async function branchPullRequests(
         ? []
         : "pull" in source
           ? usable([upstreamData as Partial<BranchPrNode> | null])
-          : // Origin's default branch is never a PR's head here, as for a branch checked out under that name.
-            sameOwner(source.owner, repoOwner) && source.head === defaultBranch
-            ? []
-            : usable((upstreamData?.nodes ?? []) as Partial<BranchPrNode>[]).filter((node) =>
-                sameOwner(node.headRepositoryOwner?.login, source.owner),
-              )
-      // A fork's branch or a PR ref only comes from checking out someone else's PR, so it's the better answer; a
-      // branch of origin under another name only stands in when nothing has the local name, and only while open: a new
-      // branch started from origin's branch tracks it too, and that branch's merged PR isn't this one's.
-      const fork = !!source && ("pull" in source || !sameOwner(source.owner, repoOwner))
-      const nodes = fork
-        ? tracked.length > 0
-          ? tracked
-          : named
-        : named.length > 0
-          ? named
-          : tracked.filter((node) => node.state === "OPEN")
+          : usable((upstreamData?.nodes ?? []) as Partial<BranchPrNode>[]).filter((node) =>
+              sameOwner(node.headRepositoryOwner?.login, source.owner),
+            )
+      // A fork's branch or a PR ref only comes from checking out someone else's PR, so it's the better answer.
+      const nodes = tracked.length > 0 ? tracked : named
       if (nodes.length === 0) continue
       nodes.sort((a, b) => {
         const rank = (node: BranchPrNode) => (node.state === "OPEN" ? 0 : 1)

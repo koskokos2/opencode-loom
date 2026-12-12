@@ -1,21 +1,5 @@
 /* Git changes panel. Colors come from the app's theme variables, with fallbacks for themes that lack them. */
 
-/* Expand: hides the conversation so the side panel takes the full width. Matching stops when the panel collapses,
-   closes or the app's markup changes, and the conversation comes back. */
-[data-pane-row]:has(.wcp[data-expanded]) > [data-slot="session-chat-panel"] {
-  display: none !important;
-}
-
-/* The side region keeps its previous width on the panel and its content; let both fill the freed space. */
-[data-pane-row]:has(.wcp[data-expanded]) #review-panel {
-  flex: 1 1 auto !important;
-  width: auto !important;
-}
-
-[data-pane-row]:has(.wcp[data-expanded]) [data-slot="session-review-content"] {
-  width: 100% !important;
-}
-
 .wcp {
   display: flex;
   flex-direction: column;

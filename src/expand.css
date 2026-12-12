@@ -1,0 +1,21 @@
+/* Full width: the side region's header button hides the conversation so the side panel takes the whole row, whatever
+   tab it shows. Matching stops when the button collapses, the side region closes or the app's markup changes, and the
+   conversation comes back. */
+[data-pane-row]:has(.wts-panel-expand[data-expanded]) > [data-slot="session-chat-panel"] {
+  display: none !important;
+}
+
+/* The side region keeps its previous width on the panel and its content; let both fill the freed space. */
+[data-pane-row]:has(.wts-panel-expand[data-expanded]) #review-panel {
+  flex: 1 1 auto !important;
+  width: auto !important;
+}
+
+[data-pane-row]:has(.wts-panel-expand[data-expanded]) [data-slot="session-review-content"] {
+  width: 100% !important;
+}
+
+.wts-panel-expand {
+  display: flex;
+  align-items: center;
+}

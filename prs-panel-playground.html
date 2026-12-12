@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Loom · Pull requests playground</title>
     <link rel="stylesheet" href="docs/desktop-fonts.css" />
+    <link rel="stylesheet" href="src/tree.css" />
     <style>
       * {
         box-sizing: border-box;
@@ -269,10 +270,6 @@
         padding: 10px 14px;
         border-bottom: 1px solid var(--bd);
       }
-      #strip {
-        display: flex;
-        gap: 1px;
-      }
       .mark {
         position: relative;
         display: inline-flex;
@@ -301,21 +298,20 @@
       }
       nav {
         display: flex;
-        gap: 14px;
-        padding: 0 16px;
-        overflow: auto;
-        scrollbar-width: thin;
+        gap: 4px;
+        padding: 9px 14px;
+        flex-wrap: wrap;
+        --v2-text-text-muted: var(--mut);
+        --v2-text-text-base: var(--fg);
+        --v2-border-border-base: color-mix(in srgb, var(--fg) 16%, transparent);
       }
-      nav button {
-        flex: none;
-        padding: 11px 0 9px;
-        border-bottom: 2px solid transparent;
-        border-radius: 0;
-        gap: 5px;
+      nav svg {
+        width: 12px;
+        height: 12px;
       }
-      nav button[aria-pressed="true"] {
-        background: none;
-        border-color: var(--accent);
+      nav .wpr-chip[data-scope="Review requested"][aria-pressed="true"] {
+        border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
       }
       .filters {
         padding: 10px 14px;
@@ -567,11 +563,10 @@
           padding-inline: 8px;
         }
         nav {
-          gap: 10px;
-          padding-inline: 10px;
+          padding-inline: 8px;
         }
-        nav button {
-          font-size: 12px;
+        nav button:not([aria-pressed="true"]) .chip-label {
+          display: none;
         }
         .filters {
           padding: 8px;
@@ -581,9 +576,6 @@
         }
         .filters select {
           flex: 1;
-        }
-        .optional {
-          display: none;
         }
       }
       @container (max-width:410px) {
@@ -671,10 +663,9 @@
         <div class="row top">
           <span id="symbol"></span>
           <h2>Pull requests</h2>
-          <span class="count" id="total"></span><span class="push mut optional">Activity</span>
-          <div id="strip"></div>
+          <span class="count" id="total"></span>
         </div>
-        <nav></nav>
+        <nav aria-label="Pull request sources"></nav>
         <div class="row filters">
           <div class="row search box">
             <span id="glass" class="mut"></span
@@ -695,12 +686,7 @@
             <option>Later</option>
             <option>Merged</option>
           </select>
-          <select id="sort" aria-label="Sort">
-            <option>Priority</option>
-            <option>Latest</option>
-            <option>Oldest</option>
-            <option>Smallest diff</option>
-          </select>
+          <div class="wpq-sort"></div>
         </div>
         <div id="content"></div>
         <footer>
@@ -741,12 +727,11 @@
             <label>Latest activity<input type="checkbox" id="latest" checked /></label>
             <label>Checks &amp; reviewers<input type="checkbox" id="checks" checked /></label>
             <label>Quick actions<input type="checkbox" id="actions" checked /></label>
-            <label>Activity strip<input type="checkbox" id="activity" checked /></label>
           </section>
           <section>
             <h3>Try a workflow</h3>
             <p>
-              Pick a PR icon to jump to its card. Reply to a thread, review a change or defer it with the clock.
+              Combine source chips to build your queue. Reply to a thread, review a change or defer it with the clock.
               Simulate an update to bring a PR back.
             </p>
             <p>All changes stay in this preview. Reset restores the examples.</p>
@@ -756,6 +741,20 @@
     </main>
     <dialog></dialog>
     <div role="status" id="toast"></div>
+    <svg aria-hidden="true" style="display: none">
+      <g id="desktop-symbols"></g>
+      <symbol id="i-sort-diff" viewBox="0 0 16 16">
+        <path
+          d="M2 4h3M2 8h5M2 12h7M13 2v12m-2-2 2 2 2-2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.35"
+          stroke-linecap="round"
+        />
+      </symbol>
+    </svg>
+    <script src="docs/desktop/icons.js"></script>
+    <script src="docs/queue-sort.js"></script>
     <script>
       const $ = (selector) => document.querySelector(selector)
       const paths = {
@@ -768,6 +767,7 @@
         fail: "M5 5l14 14M5 19 19 5",
         chat: "M3 4h18v13h-7l-4 4v-4H3Z",
         folder: "M2 6V4h7l3 3h10v13H2Z",
+        sprint: "M21 10a9 9 0 1 0-2 8M21 4v6h-6",
         down: "M6 9l6 6 6-6",
         right: "M9 6l6 6-6 6",
         Stack: "M3 3h18v7H3ZM3 14h18v7H3Z",
@@ -1052,7 +1052,7 @@
       let prs = initial(),
         layout = "Stack",
         density = "Detailed",
-        scope = "All",
+        sources = new Set(["Sprint"]),
         selected,
         expanded,
         visible = [],
@@ -1061,15 +1061,20 @@
         content = $("#content"),
         query = $("#query"),
         filter = $("#filter"),
-        sort = $("#sort"),
+        sort = mountQueueSort($(".wpq-sort"), ["Priority", "Newest", "Oldest", "Smallest diff"]),
         group = $("#group"),
         modal = $("dialog")
       const scopes = {
-        All: (p) => true,
         Mine: (p) => p.author === "you",
         "Review requested": (p) => p.requested,
         Sprint: (p) => p.ticket,
         Activity: (p) => p.local,
+      }
+      const sourceMarks = {
+        Mine: icon("pr"),
+        "Review requested": '<i class="dot blue"></i>',
+        Sprint: icon("sprint"),
+        Activity: icon("folder"),
       }
       const filters = {
         "All states": (p) => !p.later && p.state !== "merged",
@@ -1200,30 +1205,27 @@
             .includes(q),
         )
         $("nav").innerHTML = Object.entries(scopes)
-          .map(
-            ([name, test]) =>
-              `<button data-scope="${name}" aria-pressed="${scope === name}">${name}<span class="count">${matches.filter(test).length}</span></button>`,
-          )
+          .map(([name, test]) => {
+            const count = matches.filter(test).length
+            const pressed = sources.has(name)
+            return `<button class="wpr-chip" data-scope="${name}" aria-pressed="${pressed}" title="${name}" aria-label="${name} ${count}" ${count ? "" : "data-empty"}>${sourceMarks[name]}<span class="chip-label">${name}</span><span class="wpr-chip-count">${count}</span></button>`
+          })
           .join("")
         $("#total").textContent = prs.filter((p) => p.state !== "merged").length
-        $("#strip").innerHTML = prs
-          .filter((p) => p.local && p.state !== "merged")
-          .map(
-            (p) => `<button data-jump="${p.id}" title="${p.repo} #${p.id} · ${states[p.state][0]}">${mark(p)}</button>`,
+        const list = matches
+          .filter((p) => [...sources].some((name) => scopes[name](p)))
+          .sort(
+            (a, b) =>
+              ({
+                Priority:
+                  lanes.indexOf(lane(a)) - lanes.indexOf(lane(b)) ||
+                  Number(b.unread) - Number(a.unread) ||
+                  a.age - b.age,
+                Newest: a.age - b.age,
+                Oldest: b.age - a.age,
+                "Smallest diff": a.add + a.del - b.add - b.del,
+              })[sort.value],
           )
-          .join("")
-        $("#strip").style.display = $("#activity").checked ? "" : "none"
-        $(".optional").style.display = $("#activity").checked ? "" : "none"
-        const list = matches.filter(scopes[scope]).sort(
-          (a, b) =>
-            ({
-              Priority:
-                lanes.indexOf(lane(a)) - lanes.indexOf(lane(b)) || Number(b.unread) - Number(a.unread) || a.age - b.age,
-              Latest: a.age - b.age,
-              Oldest: b.age - a.age,
-              "Smallest diff": a.add + a.del - b.add - b.del,
-            })[sort.value],
-        )
         const groups = new Map()
         for (const p of list) {
           const key = { "Next action": lane(p), Repository: p.repo, Author: "@" + p.author, None: "Pull requests" }[
@@ -1248,7 +1250,7 @@
         $("#size").textContent = Math.round(panel.getBoundingClientRect().width) + " px"
       }
       function clearFilters() {
-        scope = "All"
+        sources = new Set(["Sprint"])
         filter.selectedIndex = 0
         query.value = ""
         collapsed.clear()
@@ -1434,21 +1436,18 @@
           return render(true)
         }
         if (b?.dataset.scope) {
-          scope = b.dataset.scope
+          const name = b.dataset.scope
+          if (!sources.has(name)) sources.add(name)
+          else if (sources.size > 1) sources.delete(name)
           collapsed.clear()
-          return render(true)
+          render(true)
+          $(`nav [data-scope="${name}"]`).focus({ preventScroll: true })
+          return
         }
         if (b?.dataset.group) {
           const key = b.dataset.group
           collapsed.has(key) ? collapsed.delete(key) : collapsed.add(key)
           return render()
-        }
-        if (b?.dataset.jump) {
-          const id = Number(b.dataset.jump)
-          clearFilters()
-          if (prs.find((p) => p.id === id).later) filter.value = "Later"
-          expanded = id
-          return reveal(id)
         }
         const article = e.target.closest("article")
         if (article && (b || !article.closest(".detail")))
@@ -1483,6 +1482,7 @@
           p.note = "Added a test case to the discussion."
         }
         clearFilters()
+        if (!p.ticket) sources.add(p.author === "you" ? "Mine" : p.requested ? "Review requested" : "Activity")
         reveal(p.id)
         toast(`New activity on #${p.id}`)
       }
@@ -1538,7 +1538,8 @@
         layout = "Stack"
         density = "Detailed"
         selected = expanded = null
-        group.selectedIndex = sort.selectedIndex = 0
+        group.selectedIndex = 0
+        sort.value = "Priority"
         $("#width").value = 650
         document.querySelectorAll("input[type=checkbox]").forEach((x) => (x.checked = true))
         resize()

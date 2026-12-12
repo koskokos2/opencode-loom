@@ -839,8 +839,6 @@ export type ChangesPanelDeps = {
   /** Rechecks the sidebar's git numbers for a folder. Stages, reverts and commits report themselves. */
   changed: (directory: string) => void
   icons: {
-    expand: IconName
-    collapse: IconName
     commit: IconName
     contextLess: IconName
     contextMore: IconName
@@ -900,11 +898,8 @@ export type ChangesPanelDeps = {
     /** Calls `changed` whenever the session's agent may have changed files; returns the unsubscribe. */
     watch: (sessionID: string, changed: () => void) => () => void
   }
-  /** Whether the session shows its side panels expanded, restored when this panel is shown again. */
-  expanded?: {
-    get: (sessionID: string) => boolean
-    set: (sessionID: string, expanded: boolean) => void
-  }
+  /** Shows the conversation again if the session's side panel is at full width. */
+  exitFullWidth?: (sessionID: string) => void
   /** Opens the folder, or a file in it, in the app chosen in settings; undefined when there is nothing to offer. */
   openIn?: (directory: string, file?: string) => { label: string; icon: IconName; run: () => void } | undefined
   /**
@@ -955,8 +950,6 @@ const fileList = (files: readonly ChangedFile[]) =>
 export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   const ui = ctx.ui
   const panelKey = `${ctx.id}:changes`
-  // The side region API takes the panel's own id and adds the plugin id itself.
-  const panelId = "changes"
   // Reveal and working requests stay set after they're handled, and the panel remounts when it's shown again for a
   // session, so what was handled is tracked here rather than per mount; otherwise a remount would replay the last one.
   let lastRevealSeq = 0
@@ -974,8 +967,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     /** A local clone this PR tab could read from instead of GitHub's diff. */
     offer?: { folder: string; use: () => void }
   }): JSX.Element {
-    const [expanded, setExpanded] = createSignal(false)
-    let restoreWidth: number | undefined
     // In lower case, as GitHub ignores case in repo names, so the PR's saved view and place don't split by casing.
     const prKey = untrack(() => (props.pr ? prRefKey(props.pr).toLowerCase() : undefined))
     const tabKey = untrack(() => (props.pr ? `${ctx.id}:${prChangesTabId(props.pr)}` : panelKey))
@@ -984,47 +975,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const current = ctx.sessions.current()
       return !!current && current.id === props.sessionID && ctx.layout.state(tabKey, current) === "visible"
     }
-    const unexpand = () => {
-      if (!expanded()) return
-      setExpanded(false)
-      if (restoreWidth !== undefined) {
-        ctx.layout.side.resize(panelId, restoreWidth)
-        restoreWidth = undefined
-      }
-    }
-    // Hides the conversation through the app's markup (see changes.css); without that markup, widens the panel instead.
-    const expand = () => {
-      if (expanded()) return
-      setExpanded(true)
-      const supported = !!document.querySelector('[data-pane-row] > [data-slot="session-chat-panel"]')
-      if (supported) return
-      // Before a first drag no width is stored for the panel, so the region's current width is what collapsing
-      // restores; without either, it stays as is rather than widening for good.
-      const region = document.querySelector("#review-panel")?.getBoundingClientRect().width
-      restoreWidth = ctx.layout.side.width(panelId) ?? (region ? Math.round(region) : undefined)
-      if (restoreWidth === undefined) return
-      ctx.layout.side.resize(panelId, 4_000)
-    }
-    const collapse = () => {
-      unexpand()
-      deps.expanded?.set(props.sessionID, false)
-    }
-    const toggleExpanded = () => {
-      if (expanded()) {
-        collapse()
-        return
-      }
-      expand()
-      deps.expanded?.set(props.sessionID, true)
-    }
-    // Never leave the conversation hidden after switching sessions, switching side-panel tabs, or closing the panel;
-    // the saved state expands it again when this session's panel is shown.
-    createEffect(() => {
-      const restore = visible() && deps.expanded?.get(props.sessionID)
-      untrack(() => (restore ? expand() : unexpand()))
-    })
-    onCleanup(unexpand)
-
     // A PR tab keeps its own view beside the session's, and only ever shows the PR's commits.
     const viewKey = (sessionID: string) => (prKey ? `${sessionID}\n${prKey}` : sessionID)
     const savedTurn = (saved: { commit?: CommitView; turn?: boolean } | undefined) =>
@@ -3425,7 +3375,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const sendSelection = (file: ChangedFile, comment: string, send: boolean, wholeFile = false) => {
       const target = composer()
       if (!target) return
-      collapse()
+      deps.exitFullWidth?.(props.sessionID)
       const sel = wholeFile ? undefined : selectionFor(file.path)
       const commentID = `${ctx.id}:comment-${Date.now()}`
       if (sel) {
@@ -4135,7 +4085,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         class="wcp"
         classList={{ "wcp-busy": busy() }}
         style={{ "--wcp-mono": ctx.appearance.font("mono") }}
-        data-expanded={expanded() && visible() ? "" : undefined}
       >
         <div class="wcp-bar" ref={bindBar}>
           <div class="wcp-mode" ref={(element) => (modeEl = element)}>
@@ -4368,16 +4317,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
               <span class="wcp-bar-sep" />
             </span>
             <span class="wcp-view-group" ref={(element) => (expandEl = element)}>
-              <ui.Tooltip value={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}>
-                <ui.IconButton
-                  icon={expanded() ? deps.icons.collapse : deps.icons.expand}
-                  size="small"
-                  variant="ghost-muted"
-                  pressed={expanded()}
-                  label={ctx.t(expanded() ? "changes.collapse" : "changes.expand")}
-                  onClick={toggleExpanded}
-                />
-              </ui.Tooltip>
               <Show when={!prKey && deps.openIn?.(props.directory)}>
                 {(action) => (
                   <ui.Tooltip value={action().label}>
@@ -4533,22 +4472,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                     <span class="wcp-more-label">
                       {ctx.t(allCollapsed() ? "changes.expandAll" : "changes.collapseAll")}
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="wcp-more-row"
-                    onClick={() => {
-                      toggleExpanded()
-                      setMoreOpen(false)
-                    }}
-                  >
-                    <ui.Icon
-                      name={expanded() ? deps.icons.collapse : deps.icons.expand}
-                      size="small"
-                      class="wcp-more-icon"
-                    />
-                    <span class="wcp-more-label">{ctx.t(expanded() ? "changes.collapse" : "changes.expand")}</span>
                   </button>
                   <Show when={!prKey && deps.openIn?.(props.directory)}>
                     {(action) => (

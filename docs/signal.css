@@ -450,6 +450,19 @@ body > .wrap:has(> .nav) {
   width: 48%;
   overflow: auto;
 }
+#queue-scene .w-panel {
+  width: 76%;
+}
+#queue-scene .review-expanded .w-panel {
+  width: 100%;
+}
+#queue-scene .wpq[data-full] .wpq-list,
+#queue-scene .wpq[data-full] .wpq-back {
+  display: none;
+}
+#queue-scene .review-dock {
+  flex: 1;
+}
 :is(#thread-scene, #ready-scene, #draft-scene) .workflow-win,
 :is(#tour-lines, #tour-pr-tools, #changes, #prs) .stage .win {
   height: 570px;
@@ -610,8 +623,11 @@ body > .wrap:has(> .nav) {
   margin: 0;
   padding: 4px 10px;
 }
-.review-dock .simulate-push {
+.review-dock .ptabs-end {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .workflow-win [data-worktree-picker] select,
 #review-query {

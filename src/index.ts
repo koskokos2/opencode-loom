@@ -9,6 +9,8 @@ import {
   branchPullRequests,
   commentPullRequest,
   commentPullRequestLines,
+  deleteComment,
+  editComment,
   folderRepos,
   markPullRequestReady,
   updatePullRequestBranch,
@@ -25,6 +27,7 @@ import {
   commitSuggestion,
   setCommentTask,
   setFileViewed,
+  setPullRequestState,
   githubRepo,
   replyReviewThread,
   remotesOf,
@@ -1014,6 +1017,10 @@ export default Plugin.define({
 
       githubSetCommentTask: (input) => setCommentTask(input as Parameters<typeof setCommentTask>[0]),
 
+      githubEditComment: (input) => editComment(input as Parameters<typeof editComment>[0]),
+
+      githubDeleteComment: (input) => deleteComment((input as { id: string }).id),
+
       githubCommitSuggestion: (input) => commitSuggestion(input as Parameters<typeof commitSuggestion>[0]),
 
       githubMarkReady: (input) => {
@@ -1047,6 +1054,16 @@ export default Plugin.define({
       githubRequestChanges: (input) => {
         const { repo, number, body } = input as { repo: string; number: number; body: string }
         return requestChanges(repo, number, body)
+      },
+
+      githubSetPullRequestState: (input) => {
+        const { repo, number, state, comment } = input as {
+          repo: string
+          number: number
+          state: "closed" | "open"
+          comment?: string
+        }
+        return setPullRequestState(repo, number, state, comment)
       },
 
       githubApprovePullRequest: (input) => {
