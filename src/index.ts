@@ -14,17 +14,23 @@ import {
   updatePullRequestBranch,
   mergePullRequest,
   olderConversation,
+  earlierThreadComments,
   pullRequestDetails,
   pullRequestList,
   pullRequests,
   pullRequestsByRef,
   pullRequestStatuses,
+  pullRequestFilePatches,
   pullRequestViewedFiles,
+  commitSuggestion,
+  setCommentTask,
   setFileViewed,
   githubRepo,
   replyReviewThread,
+  remotesOf,
   repoOf,
   requestChanges,
+  rerunChecks,
   resolveReviewThread,
   reviewBranchName,
   reviewPullRequest,
@@ -775,11 +781,10 @@ export default Plugin.define({
           baseSha?: string
         }
         if (!isAbsolute(directory)) return { ok: false, reason: "error", output: "Not an absolute path." }
-        const origin = await repoOf(directory)
-        if (!origin || origin.toLowerCase() !== repo.toLowerCase()) {
-          return { ok: false, reason: "mismatch", output: origin ?? "" }
-        }
-        const fetched = await fetchPullRequest(directory, pr)
+        // A fork's clone usually has the PR's repo as `upstream` rather than `origin`.
+        const remote = (await remotesOf(directory)).find((item) => item.repo.toLowerCase() === repo.toLowerCase())
+        if (!remote) return { ok: false, reason: "mismatch", output: (await repoOf(directory)) ?? "" }
+        const fetched = await fetchPullRequest(directory, { ...pr, remote: remote.name })
         return fetched.ok ? fetched : { ...fetched, reason: "error" }
       },
 
@@ -982,6 +987,11 @@ export default Plugin.define({
         return olderConversation(repo, number, cursors)
       },
 
+      githubEarlierThreadComments: (input) => {
+        const { threadId, cursor } = input as { threadId: string; cursor: string }
+        return earlierThreadComments(threadId, cursor)
+      },
+
       githubPullRequest: (input) => {
         const { repo, number } = input as { repo: string; number: number }
         return pullRequestDetails(repo, number)
@@ -1002,12 +1012,18 @@ export default Plugin.define({
         return replyReviewThread(repo, number, replyTo, body)
       },
 
+      githubSetCommentTask: (input) => setCommentTask(input as Parameters<typeof setCommentTask>[0]),
+
+      githubCommitSuggestion: (input) => commitSuggestion(input as Parameters<typeof commitSuggestion>[0]),
+
       githubMarkReady: (input) => {
         const { prId } = input as { prId: string }
         return markPullRequestReady(prId)
       },
 
       githubUpdateBranch: (input) => updatePullRequestBranch(input as Parameters<typeof updatePullRequestBranch>[0]),
+
+      githubRerunChecks: (input) => rerunChecks(input as Parameters<typeof rerunChecks>[0]),
 
       githubCommentLines: (input) => commentPullRequestLines(input as Parameters<typeof commentPullRequestLines>[0]),
 
@@ -1016,6 +1032,11 @@ export default Plugin.define({
       githubViewedFiles: (input) => {
         const { repo, number } = input as { repo: string; number: number }
         return pullRequestViewedFiles(repo, number)
+      },
+
+      githubPrFiles: (input) => {
+        const { repo, number } = input as { repo: string; number: number }
+        return pullRequestFilePatches(repo, number)
       },
 
       githubSetViewed: (input) => {
@@ -1236,15 +1257,17 @@ export default Plugin.define({
       githubFolderRepos: async (input) => {
         const { directories } = input as { directories: string[] }
         const repos: Record<string, string> = {}
+        const remotes: Record<string, string[]> = {}
         await Promise.all(
           directories
             .filter((item) => isAbsolute(item))
             .map(async (item) => {
-              const repo = await repoOf(item)
+              const [repo, all] = await Promise.all([repoOf(item), remotesOf(item)])
               if (repo) repos[item] = repo
+              if (all.length > 0) remotes[item] = all.map((remote) => remote.repo)
             }),
         )
-        return { repos }
+        return { repos, remotes }
       },
 
       agentPrs: async (input) => {

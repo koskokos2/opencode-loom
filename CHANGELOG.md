@@ -2,8 +2,17 @@
 
 Loom installs from `main`, so there are no version numbers. Changes are listed by the day they landed, newest first.
 
+## 2026-12-12
+
+- A pasted link to a PR from a repo you haven't cloned now offers **Open #N in this session**. It opens the PR and GitHub's diff in their own tabs in your current session, leaving the session's own PR tab as it is and checking nothing out, and shows before you press <kbd>Enter</kbd> if the PR can't be read.
+
 ## 2026-12-11
 
+- Each PR now opens in its own **#123 changes** tab next to **Git changes**, so you can review several PRs and your local edits in one session. PR tabs are titled **#123 PR**.
+- A PR from a repo that isn't the session folder's now opens too. Loom reads it from a sidebar folder with a remote on that repo, including a fork's `upstream`, preferring one on the PR's branch, and keeps using that folder in the session. Without a clone, it shows GitHub's diff, marked by a green border around the PR's branch, with **Viewed** and **Comment on PR** still working, and moves to a clone once one appears, or when you click **Use local clone**.
+- A PR's changes tab shows new commits in place when the PR is pushed to, and keeps what it loaded with a **Retry** button when a refresh from GitHub fails.
+- Fixed Changes sometimes showing an earlier version of a line in a long diff after a small edit to the file, such as a one-character fix pushed to a PR.
+- Diffs that leave out unchanged lines between sections, such as the agent's last turn, now mark each break with how many lines are left out.
 - Move a session to another folder from its right-click menu. A running session moves after its current step.
 - <kbd>⌘⇧F</kbd> (<kbd>Ctrl+Shift+F</kbd>) jumps to the sidebar search. <kbd>↑</kbd> and <kbd>↓</kbd> move through the matches and <kbd>↵</kbd> opens one.
 - New **Clear sidebar search** setting keeps your search for a while after you open a session, or never clears it.
@@ -12,6 +21,17 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 - The line you're reading in Changes stays at the top while diffs load or the agent edits the file, and each view remembers its own place.
 - The PR panel header is shorter: the PR number, refresh and expand buttons sit at the end of the title, and the branch and author lines share one line when they fit. On a narrow panel the title keeps to three lines, tabs show icons with counts, and reviewers shrink to a count per status that opens the full list.
 - Fixed **Expand** on the PR and Changes panels not widening them on OpenCode versions that can't hide the conversation.
+- PR tooltips in the activity strip under the search now name the repository, since those icons sit away from their folder.
+- The **Fold to one line** button on read PR comments now shows a vertical fold icon instead of the sideways one used by **Collapse**.
+- The PR panel's **Checks** tab can re-run GitHub Actions: **Re-run failed** restarts failed and cancelled jobs, **Re-run all** restarts every finished workflow run, and the button on a failed check re-runs just that job.
+- Checklist boxes in PR comments, review threads and the PR description can be ticked right in the PR panel, saving the change to GitHub, wherever GitHub lets you edit the text.
+- Suggested changes in review threads show as a diff of the lines they replace. **Commit suggestion** commits one to the PR's branch on GitHub when those lines haven't changed since; otherwise **Fix** hands it to the agent with the diff spelled out.
+- PR comments and descriptions look more like GitHub: alerts such as `[!WARNING]` are coloured and titled, `#123`, `@name` and commit hashes link to GitHub, and bot timestamps read like "3 hours ago" with the exact time on hover.
+- Fixed the code shown in review threads losing its line colours past the end of short lines when scrolled sideways.
+- Fixed linked images in PR comments and descriptions, such as a bot's review button or a status badge, opening an image preview instead of their link.
+- A PR's blue dot now means review threads are waiting for you, not just unresolved. Once you've replied, a thread stops counting even if nobody resolves it, and counts again when someone else answers. The PR tooltip and the PR panel's **Waiting for you** tag use the same rule.
+- The PR panel's Threads tab has chips for **Waiting for you**, **Waiting on others** and **Resolved**, replacing **Show resolved**. Your own PRs open on **Waiting for you** only, and **Fix all** and **Ask all** act on the open threads shown.
+- Long review threads in the PR panel show the first comment and the latest 50 replies, so the newest reply is never cut off. **Load earlier replies** brings in the ones between.
 
 ## 2026-12-10
 

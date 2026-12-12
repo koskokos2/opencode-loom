@@ -350,6 +350,7 @@ const sumCounts = (counts: Map<string, { added: number; deleted: number }>) =>
   )
 
 const FULL_SHA = /^[0-9a-f]{40}$/
+const REMOTE_NAME = /^[A-Za-z0-9][\w.-]*$/
 const FETCH_TIMEOUT_MS = 5 * 60_000
 // Another fetch or pull in the same repository holds a ref lock; it's usually done within a second or two.
 const REF_LOCKED = /cannot lock ref|unable to update local ref|Unable to create '[^']*\.lock'/i
@@ -359,11 +360,11 @@ const LOCK_RETRY_MS = 1_500
 const hasCommit = async (directory: string, sha: string | undefined, signal?: AbortSignal) =>
   !!sha && FULL_SHA.test(sha) && (await git(directory, ["cat-file", "-e", `${sha}^{commit}`], signal)).code === 0
 
-const fetchOrigin = async (directory: string, refspec: string) => {
+const fetchRemote = async (directory: string, remote: string, refspec: string) => {
   for (let attempt = 0; ; attempt++) {
     const fetched = await git(
       directory,
-      ["fetch", "--quiet", "--no-tags", "origin", refspec],
+      ["fetch", "--quiet", "--no-tags", remote, refspec],
       undefined,
       FETCH_TIMEOUT_MS,
     )
@@ -383,11 +384,11 @@ const prFetches = new Map<string, Promise<PrFetchResult>>()
  */
 export function fetchPullRequest(
   directory: string,
-  input: { number: number; headSha?: string; base?: string; baseSha?: string },
+  input: { number: number; headSha?: string; base?: string; baseSha?: string; remote?: string },
 ): Promise<PrFetchResult> {
   // Requests for the same PR share one run, which no single caller can cancel: two fetches at once would contend for
   // the same ref locks.
-  const key = JSON.stringify([directory, input.number, input.headSha, input.base, input.baseSha])
+  const key = JSON.stringify([directory, input.number, input.headSha, input.base, input.baseSha, input.remote])
   const running = prFetches.get(key)
   if (running) return running
   const task = fetchPullRequestOnce(directory, input).finally(() => prFetches.delete(key))
@@ -397,29 +398,30 @@ export function fetchPullRequest(
 
 async function fetchPullRequestOnce(
   directory: string,
-  input: { number: number; headSha?: string; base?: string; baseSha?: string },
+  input: { number: number; headSha?: string; base?: string; baseSha?: string; remote?: string },
 ): Promise<PrFetchResult> {
-  const { number, headSha, base, baseSha } = input
+  const { number, headSha, base, baseSha, remote = "origin" } = input
   if (!Number.isInteger(number) || number <= 0) return { ok: false, output: "Invalid pull request" }
+  if (!REMOTE_NAME.test(remote)) return { ok: false, output: "Invalid remote" }
   const ref = `refs/pull/${number}/head`
-  const listed = await git(directory, ["ls-remote", "origin", ref])
+  const listed = await git(directory, ["ls-remote", remote, ref])
   const listedHead = listed.code === 0 ? listed.stdout.split(/\s/, 1)[0] : ""
   if (!FULL_SHA.test(listedHead)) {
     if (headSha && (await hasCommit(directory, headSha))) return { ok: true, head: headSha }
     return {
       ok: false,
-      output: listed.code === 0 ? `origin has no ${ref}` : listed.stderr.trim() || "git ls-remote failed",
+      output: listed.code === 0 ? `${remote} has no ${ref}` : listed.stderr.trim() || "git ls-remote failed",
     }
   }
   const head = listedHead
   if (!(await hasCommit(directory, head))) {
-    const fetched = await fetchOrigin(directory, ref)
+    const fetched = await fetchRemote(directory, remote, ref)
     if (fetched.code !== 0) return { ok: false, output: fetched.stderr.trim() || "git fetch failed" }
     if (!(await hasCommit(directory, head))) return { ok: false, output: `Couldn't fetch ${head} from ${ref}` }
   }
   // A missing or protected base only costs measuring from GitHub's exact base commit, so its failure is ignored.
   if (baseSha && base && BRANCH_NAME.test(base) && !(await hasCommit(directory, baseSha)))
-    await fetchOrigin(directory, `+refs/heads/${base}:refs/remotes/origin/${base}`)
+    await fetchRemote(directory, remote, `+refs/heads/${base}:refs/remotes/${remote}/${base}`)
   return { ok: true, head }
 }
 

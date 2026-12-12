@@ -127,7 +127,8 @@ export type DiffMode = "unstaged" | "staged" | "all" | "range"
 /**
  * An open or draft pull request. `review` is GitHub's review decision (APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED)
  * and `checks` the latest commit's check rollup (SUCCESS, FAILURE, ERROR, PENDING, EXPECTED); both empty when unknown.
- * `comments` counts conversation and review comments; `unresolved` counts open review threads.
+ * `comments` counts conversation and review comments; `unresolved` counts open review threads, and `waiting`, set only
+ * on the user's own PRs, those where someone else had the last word.
  */
 export type PullRequest = {
   repo: string
@@ -141,6 +142,7 @@ export type PullRequest = {
   checks: string
   comments: number
   unresolved: number
+  waiting?: number
   author?: string
   base?: string
   /** The head branch lives in a fork. */
@@ -257,8 +259,8 @@ export type BranchPullRequest = {
   checks?: string
   /** GitHub's merge state: CLEAN, BLOCKED, BEHIND, DIRTY (conflicts), UNSTABLE, HAS_HOOKS, DRAFT or UNKNOWN. */
   mergeState?: string
-  /** Open review threads, counted from the first 100. */
-  unresolved?: number
+  /** Open review threads where someone else had the last word and it's your PR or you've joined in, from the first 100. */
+  waiting?: number
   /** Reviewers whose latest opinionated review approves, counted from the first 50. */
   approvals?: number
   /** When someone other than you last left a conversation comment or review summary, in ms. */
@@ -353,12 +355,20 @@ export type BranchPullRequests = {
 }
 
 export type ReviewComment = {
+  /** GraphQL node id, for editing the comment. */
+  id: string
   author: string
+  /** The author's GitHub user ID, for crediting them as co-author of a suggestion. */
+  authorId?: number
   avatarUrl?: string
   isBot: boolean
   body: string
   created: number
   url: string
+  /** The `gh` user may edit the comment, such as ticking its checklist. */
+  canEdit?: boolean
+  /** Part of the `gh` user's review that isn't submitted yet, so only they can see it. */
+  pending?: boolean
 }
 
 export type ReviewThread = {
@@ -367,11 +377,29 @@ export type ReviewThread = {
   /** REST id of the thread's first comment, for replying to it. */
   replyTo: number
   path: string
+  /** The last line the thread is on: at the PR's head, or where it was made once outdated. */
   line: number
+  /** The first line of a multi-line thread at the PR's head. */
+  startLine?: number
+  /** The line range the thread was made on, in the diff hunk it was made on. */
+  originalLine?: number
+  originalStartLine?: number
+  /** On removed lines (the diff's left side), where suggestions don't apply. */
+  leftSide?: boolean
   outdated: boolean
   resolved: boolean
   diffHunk: string
+  /** The first comment, then the latest ones; `earlier` counts those between, which githubEarlierThreadComments pages. */
   comments: ReviewComment[]
+  earlier?: { count: number; cursor: string }
+}
+
+/** A page of a review thread's comments older than the ones shown, oldest first; `cursor` pages further back. */
+export type EarlierThreadComments = {
+  status: "ok" | "missing" | "logged-out" | "error"
+  message?: string
+  comments: ReviewComment[]
+  cursor?: string
 }
 
 export type PrCheck = {
@@ -379,6 +407,9 @@ export type PrCheck = {
   status: "pass" | "fail" | "cancelled" | "pending"
   url?: string
   duration?: number
+  /** Set for GitHub Actions jobs: the job and the workflow run it belongs to, which `gh run rerun` takes. */
+  jobId?: number
+  runId?: number
 }
 
 export type PrReviewer = {
@@ -431,6 +462,8 @@ export type PrConversationComment = {
   /** When the comment was last edited, if ever. */
   edited?: number
   url: string
+  /** The `gh` user may edit the comment, such as ticking its checklist. */
+  canEdit?: boolean
 }
 
 /** Where a pull request's older comments and review summaries start; a side is absent once nothing is older. */
@@ -441,6 +474,26 @@ export type OlderConversation = {
   message?: string
   conversation?: PrConversationComment[]
   more?: ConversationCursors
+}
+
+/** A file a pull request changes, with GitHub's patch for it; GitHub omits the patch of binary and very large files. */
+export type PrFilePatch = {
+  path: string
+  oldPath?: string
+  status: "A" | "M" | "D" | "R" | "C"
+  added: number
+  deleted: number
+  patch?: string
+}
+
+export type PrFilePatches = {
+  ok: boolean
+  output: string
+  /** The commit the patches are of. */
+  headSha?: string
+  files: PrFilePatch[]
+  /** GitHub stopped listing files before the end. */
+  truncated: boolean
 }
 
 export type PullRequestDetails = {
@@ -487,6 +540,8 @@ export type PullRequestDetails = {
     viewerReview: string
     /** The PR's description as Markdown; empty when it has none. */
     description: string
+    /** The `gh` user may edit the description, such as ticking its checklist. */
+    canEditDescription?: boolean
     /** The PR's latest commit on GitHub. */
     headSha: string
     /** The latest commit of the base branch on GitHub; GitHub's PR diff starts where the PR left it. */
@@ -609,6 +664,7 @@ const pullRequestSchema = {
     checks: { type: "string" },
     comments: { type: "number" },
     unresolved: { type: "number" },
+    waiting: { type: "number" },
     author: { type: "string" },
     base: { type: "string" },
     fork: { type: "boolean" },
@@ -1117,6 +1173,25 @@ export const Loom = Rpc.define({
         additionalProperties: false,
       },
     },
+    githubEarlierThreadComments: {
+      input: {
+        type: "object",
+        properties: { threadId: { type: "string" }, cursor: { type: "string" } },
+        required: ["threadId", "cursor"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          status: { type: "string", enum: ["ok", "missing", "logged-out", "error"] },
+          message: { type: "string" },
+          comments: { type: "array" },
+          cursor: { type: "string" },
+        },
+        required: ["status", "comments"],
+        additionalProperties: false,
+      },
+    },
     githubPullRequest: {
       input: {
         type: "object",
@@ -1140,6 +1215,38 @@ export const Loom = Rpc.define({
         type: "object",
         properties: { threadId: { type: "string" }, resolved: { type: "boolean" } },
         required: ["threadId", "resolved"],
+        additionalProperties: false,
+      },
+      output: result,
+    },
+    githubSetCommentTask: {
+      input: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          index: { type: "number" },
+          checked: { type: "boolean" },
+          expected: { type: "string" },
+        },
+        required: ["id", "index", "checked", "expected"],
+        additionalProperties: false,
+      },
+      output: result,
+    },
+    githubCommitSuggestion: {
+      input: {
+        type: "object",
+        properties: {
+          repo: { type: "string" },
+          branch: { type: "string" },
+          path: { type: "string" },
+          startLine: { type: "number" },
+          endLine: { type: "number" },
+          original: { type: "array", items: { type: "string" } },
+          replacement: { type: "array", items: { type: "string" } },
+          message: { type: "string" },
+        },
+        required: ["repo", "branch", "path", "startLine", "endLine", "original", "replacement", "message"],
         additionalProperties: false,
       },
       output: result,
@@ -1176,6 +1283,20 @@ export const Loom = Rpc.define({
           method: { type: "string", enum: ["merge", "rebase"] },
         },
         required: ["prId", "sha", "method"],
+        additionalProperties: false,
+      },
+      output: result,
+    },
+    githubRerunChecks: {
+      input: {
+        type: "object",
+        properties: {
+          repo: { type: "string" },
+          runs: { type: "array", items: { type: "number" } },
+          job: { type: "number" },
+          failed: { type: "boolean" },
+        },
+        required: ["repo"],
         additionalProperties: false,
       },
       output: result,
@@ -1239,6 +1360,41 @@ export const Loom = Rpc.define({
           },
         },
         required: ["ok", "output", "files"],
+        additionalProperties: false,
+      },
+    },
+    githubPrFiles: {
+      input: {
+        type: "object",
+        properties: { repo: { type: "string" }, number: { type: "number" } },
+        required: ["repo", "number"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          output: { type: "string" },
+          headSha: { type: "string" },
+          files: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                path: { type: "string" },
+                oldPath: { type: "string" },
+                status: { type: "string", enum: ["A", "M", "D", "R", "C"] },
+                added: { type: "number" },
+                deleted: { type: "number" },
+                patch: { type: "string" },
+              },
+              required: ["path", "status", "added", "deleted"],
+              additionalProperties: false,
+            },
+          },
+          truncated: { type: "boolean" },
+        },
+        required: ["ok", "output", "files", "truncated"],
         additionalProperties: false,
       },
     },
@@ -1491,7 +1647,7 @@ export const Loom = Rpc.define({
                 review: { type: "string" },
                 checks: { type: "string" },
                 mergeState: { type: "string" },
-                unresolved: { type: "number" },
+                waiting: { type: "number" },
                 approvals: { type: "number" },
                 othersCommentedAt: { type: "number" },
                 byOthers: { type: "boolean" },
@@ -1685,7 +1841,8 @@ export const Loom = Rpc.define({
         },
       },
     },
-    // Each folder's GitHub repo, from its `origin`; folders without one are left out.
+    // Each folder's GitHub repo, from its `origin`, and the repos of all its remotes, such as a fork's `upstream`;
+    // folders without one are left out.
     githubFolderRepos: {
       input: {
         type: "object",
@@ -1695,7 +1852,10 @@ export const Loom = Rpc.define({
       },
       output: {
         type: "object",
-        properties: { repos: { type: "object", additionalProperties: { type: "string" } } },
+        properties: {
+          repos: { type: "object", additionalProperties: { type: "string" } },
+          remotes: { type: "object", additionalProperties: { type: "array", items: { type: "string" } } },
+        },
         required: ["repos"],
         additionalProperties: false,
       },

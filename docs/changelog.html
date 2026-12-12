@@ -202,8 +202,17 @@
         <!-- changelog:start -->
         <h1>Changelog</h1>
         <p>Loom installs from <code>main</code>, so there are no version numbers. Changes are listed by the day they landed, newest first.</p>
+        <h2 id="2026-12-12"><time datetime="2026-12-12">December 12, 2026</time></h2>
+        <ul>
+          <li>A pasted link to a PR from a repo you haven't cloned now offers <strong>Open #N in this session</strong>. It opens the PR and GitHub's diff in their own tabs in your current session, leaving the session's own PR tab as it is and checking nothing out, and shows before you press <kbd>Enter</kbd> if the PR can't be read.</li>
+        </ul>
         <h2 id="2026-12-11"><time datetime="2026-12-11">December 11, 2026</time></h2>
         <ul>
+          <li>Each PR now opens in its own <strong>#123 changes</strong> tab next to <strong>Git changes</strong>, so you can review several PRs and your local edits in one session. PR tabs are titled <strong>#123 PR</strong>.</li>
+          <li>A PR from a repo that isn't the session folder's now opens too. Loom reads it from a sidebar folder with a remote on that repo, including a fork's <code>upstream</code>, preferring one on the PR's branch, and keeps using that folder in the session. Without a clone, it shows GitHub's diff, marked by a green border around the PR's branch, with <strong>Viewed</strong> and <strong>Comment on PR</strong> still working, and moves to a clone once one appears, or when you click <strong>Use local clone</strong>.</li>
+          <li>A PR's changes tab shows new commits in place when the PR is pushed to, and keeps what it loaded with a <strong>Retry</strong> button when a refresh from GitHub fails.</li>
+          <li>Fixed Changes sometimes showing an earlier version of a line in a long diff after a small edit to the file, such as a one-character fix pushed to a PR.</li>
+          <li>Diffs that leave out unchanged lines between sections, such as the agent's last turn, now mark each break with how many lines are left out.</li>
           <li>Move a session to another folder from its right-click menu. A running session moves after its current step.</li>
           <li><kbd>⌘⇧F</kbd> (<kbd>Ctrl+Shift+F</kbd>) jumps to the sidebar search. <kbd>↑</kbd> and <kbd>↓</kbd> move through the matches and <kbd>↵</kbd> opens one.</li>
           <li>New <strong>Clear sidebar search</strong> setting keeps your search for a while after you open a session, or never clears it.</li>
@@ -212,6 +221,17 @@
           <li>The line you're reading in Changes stays at the top while diffs load or the agent edits the file, and each view remembers its own place.</li>
           <li>The PR panel header is shorter: the PR number, refresh and expand buttons sit at the end of the title, and the branch and author lines share one line when they fit. On a narrow panel the title keeps to three lines, tabs show icons with counts, and reviewers shrink to a count per status that opens the full list.</li>
           <li>Fixed <strong>Expand</strong> on the PR and Changes panels not widening them on OpenCode versions that can't hide the conversation.</li>
+          <li>PR tooltips in the activity strip under the search now name the repository, since those icons sit away from their folder.</li>
+          <li>The <strong>Fold to one line</strong> button on read PR comments now shows a vertical fold icon instead of the sideways one used by <strong>Collapse</strong>.</li>
+          <li>The PR panel's <strong>Checks</strong> tab can re-run GitHub Actions: <strong>Re-run failed</strong> restarts failed and cancelled jobs, <strong>Re-run all</strong> restarts every finished workflow run, and the button on a failed check re-runs just that job.</li>
+          <li>Checklist boxes in PR comments, review threads and the PR description can be ticked right in the PR panel, saving the change to GitHub, wherever GitHub lets you edit the text.</li>
+          <li>Suggested changes in review threads show as a diff of the lines they replace. <strong>Commit suggestion</strong> commits one to the PR's branch on GitHub when those lines haven't changed since; otherwise <strong>Fix</strong> hands it to the agent with the diff spelled out.</li>
+          <li>PR comments and descriptions look more like GitHub: alerts such as <code>[!WARNING]</code> are coloured and titled, <code>#123</code>, <code>@name</code> and commit hashes link to GitHub, and bot timestamps read like "3 hours ago" with the exact time on hover.</li>
+          <li>Fixed the code shown in review threads losing its line colours past the end of short lines when scrolled sideways.</li>
+          <li>Fixed linked images in PR comments and descriptions, such as a bot's review button or a status badge, opening an image preview instead of their link.</li>
+          <li>A PR's blue dot now means review threads are waiting for you, not just unresolved. Once you've replied, a thread stops counting even if nobody resolves it, and counts again when someone else answers. The PR tooltip and the PR panel's <strong>Waiting for you</strong> tag use the same rule.</li>
+          <li>The PR panel's Threads tab has chips for <strong>Waiting for you</strong>, <strong>Waiting on others</strong> and <strong>Resolved</strong>, replacing <strong>Show resolved</strong>. Your own PRs open on <strong>Waiting for you</strong> only, and <strong>Fix all</strong> and <strong>Ask all</strong> act on the open threads shown.</li>
+          <li>Long review threads in the PR panel show the first comment and the latest 50 replies, so the newest reply is never cut off. <strong>Load earlier replies</strong> brings in the ones between.</li>
         </ul>
         <h2 id="2026-12-10"><time datetime="2026-12-10">December 10, 2026</time></h2>
         <ul>

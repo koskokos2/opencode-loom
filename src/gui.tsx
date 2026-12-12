@@ -35,7 +35,16 @@ import {
 } from "@opencode/plugin/gui"
 import type { OpenCodeClient } from "@opencode/client"
 import { type AliasChoice, createAliases } from "./aliases"
-import { createChangesPanel, workingMode, type ScrollSpot, type WorkMode } from "./changes-panel"
+import {
+  createChangesPanel,
+  prChangesTabId,
+  prOfChangesTab,
+  prRefKey,
+  workingMode,
+  type PrRef,
+  type ScrollSpot,
+  type WorkMode,
+} from "./changes-panel"
 import {
   failureReportText,
   plainGitOutput,
@@ -64,6 +73,7 @@ import {
   type GitWatcher,
   Loom,
   type PullRequest,
+  type PullRequestDetails,
   type PullRequests,
   type PullRequestStatuses,
   type RepoHealth,
@@ -83,6 +93,7 @@ import {
 } from "./rpc"
 import changes from "./icons/changes.svg?raw"
 import collapseH from "./icons/collapse-h.svg?raw"
+import collapseV from "./icons/collapse-v.svg?raw"
 import commit from "./icons/commit.svg?raw"
 import contextAll from "./icons/context-all.svg?raw"
 import contextLess from "./icons/context-less.svg?raw"
@@ -488,6 +499,8 @@ const RUN_GRACE_MS = 2_000
 const ATTENTION_DELAY_MS = 1_200
 const RECENT_MODELS = 5
 const PR_TABS_KEPT = 50
+const PR_DETAILS_KEPT = 50
+const PR_SOURCES_KEPT = 200
 const AGENT_PRS_HANDLED_KEPT = 2_000
 // An agent's PR offer older than this is no longer opened or offered, e.g. for a session first visited weeks later.
 const AGENT_PR_FRESH_MS = 7 * 24 * 60 * 60_000
@@ -579,6 +592,7 @@ export default Plugin.define({
     changes,
     expandH,
     collapseH,
+    collapseV,
     commit,
     contextLess,
     contextMore,
@@ -654,7 +668,7 @@ export default Plugin.define({
             review: Schema.optional(Schema.String),
             checks: Schema.optional(Schema.String),
             mergeState: Schema.optional(Schema.String),
-            unresolved: Schema.optional(Schema.Number),
+            waiting: Schema.optional(Schema.Number),
             approvals: Schema.optional(Schema.Number),
             othersCommentedAt: Schema.optional(Schema.Number),
             byOthers: Schema.optional(Schema.Boolean),
@@ -753,12 +767,16 @@ export default Plugin.define({
       }),
       { list: [] },
     ),
-    // The PR each session's Changes panel shows from GitHub without a checkout, as last read from GitHub.
-    prPreviews: Store.global(
+    // The folder each session's Changes tab for a PR reads it from, keyed by session and PR; "" is GitHub's own diff.
+    prChangesSources: Store.global(
+      Schema.Struct({ list: Schema.Array(Schema.Struct({ key: Schema.String, directory: Schema.String })) }),
+      { list: [] },
+    ),
+    // The details of each PR with a Changes tab, as last read from GitHub; the most recent PR_DETAILS_KEPT are kept.
+    prDetails: Store.global(
       Schema.Struct({
         list: Schema.Array(
           Schema.Struct({
-            session: Schema.String,
             repo: Schema.String,
             number: Schema.Number,
             branch: Schema.String,
@@ -1061,7 +1079,11 @@ export default Plugin.define({
       "prs.linkReview": "Review #{{number}}",
       "prs.linkOpening": "Opening #{{number}}…",
       "prs.linkChecking": "Checking the pull request…",
-      "prs.linkNoFolder": "None of your folders has {{repo}} as its origin.",
+      "prs.linkOpenHere": "Open #{{number}} in this session",
+      "prs.linkOpenHereHint":
+        "No local clone of {{repo}}. Opens the PR and GitHub's diff here, without checking anything out.",
+      "prs.linkNoSession": "No local clone of {{repo}}. Open a session first to read this PR in it.",
+      "prs.linkUnreadable": "Couldn't read #{{number}}: {{message}}",
       "prs.linkNotFound": "Couldn't find pull request #{{number}}",
       "command.reviewPr": "Review pull request",
       "prs.refresh": "Refresh",
@@ -1105,13 +1127,14 @@ export default Plugin.define({
       "prs.checksRunning": "Checks running",
       "prs.comments.one": "{{count}} comment",
       "prs.comments.other": "{{count}} comments",
-      "prs.unresolved.one": "{{count}} unresolved review thread",
-      "prs.unresolved.other": "{{count}} unresolved review threads",
+      "prs.waitingForYou.one": "{{count}} review thread waiting for you",
+      "prs.waitingForYou.other": "{{count}} review threads waiting for you",
       "prs.behindBlocks": "Behind base, blocks merging",
       "prs.newComments": "New conversation comments",
       "prs.unreadComments.one": "{{count}} unread conversation comment",
       "prs.unreadComments.other": "{{count}} unread conversation comments",
       "pr.title": "Pull request",
+      "pr.tabTitle": "#{{number}} PR",
       "pr.tab.threads": "Threads",
       "pr.warning": "Warning",
       "pr.tab.checks": "Checks",
@@ -1214,10 +1237,20 @@ export default Plugin.define({
       "pr.copiedLink": "Copied link",
       "pr.retry": "Retry",
       "pr.actionFailed": "GitHub action failed",
+      "pr.taskFailed": "Couldn't update the checklist",
+      "pr.suggestedChange": "Suggested change",
+      "pr.commitSuggestion": "Commit suggestion",
+      "pr.committingSuggestion": "Committing…",
+      "pr.suggestionDeletes": "Deletes the commented lines",
+      "pr.suggestionCommitted": "Suggestion committed",
+      "pr.suggestionFailed": "Couldn't commit the suggestion",
+      "pr.fixWithAgent": "Fix with agent",
       "pr.fixOne": "Fix",
       "pr.fixOneHint": "Ask the agent to fix this, push, reply on the thread and resolve it",
       "pr.fixAll": "Fix all",
       "pr.fixAllHint": "Ask the agent to fix every unresolved thread, push, reply on each and resolve them",
+      "pr.fixShown": "Fix {{count}}",
+      "pr.fixShownHint": "Ask the agent to fix the open threads shown, push, reply on each and resolve them",
       "pr.askOne": "Ask",
       "pr.attach": "Attach",
       "pr.attachHint": "Attach this thread to the message box without sending, then ask your own question",
@@ -1226,6 +1259,8 @@ export default Plugin.define({
       "pr.askOneHint": "Send this thread to the agent and ask it to assess the comment and suggest options",
       "pr.askAll": "Ask all",
       "pr.askAllHint": "Send every unresolved thread to the agent and ask it to assess each and suggest options",
+      "pr.askShown": "Ask {{count}}",
+      "pr.askShownHint": "Send the open threads shown to the agent and ask it to assess each and suggest options",
       "pr.askConvoHint": "Send this comment to the agent to assess and suggest options",
       "pr.fixConvoHint": "Ask the agent to address this comment on the PR's branch",
       "pr.checks": "Checks",
@@ -1237,6 +1272,18 @@ export default Plugin.define({
       "pr.fixCiHint": "Send failing CI checks to the agent to investigate and fix",
       "pr.fixCiPrompt":
         "Fix the {{count}} failing CI checks on my pull request.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. Read the failure logs (for GitHub Actions: `gh run view <run-id> --log-failed`) and find the root cause.\n3. Fix it with the smallest change. Change a test only if the test itself is wrong, and never skip or disable a check to get it passing.\n4. Run the failing checks locally where you can, commit with a one-line message, and push.\nIf a failure looks flaky or unrelated to this PR, tell me instead of changing code.",
+      "pr.rerunFailedChecks": "Re-run failed",
+      "pr.rerunFailedHint": "Re-run the failed and cancelled GitHub Actions jobs",
+      "pr.rerunAll": "Re-run all",
+      "pr.rerunAllHint": "Re-run every job in the PR's finished GitHub Actions workflow runs",
+      "pr.rerunAllTitle": "Re-run all checks?",
+      "pr.rerunAllDescription.one":
+        "Every job in 1 GitHub Actions workflow run starts again, including jobs that passed.",
+      "pr.rerunAllDescription.other":
+        "Every job in {{count}} GitHub Actions workflow runs starts again, including jobs that passed.",
+      "pr.rerunJob": "Re-run job",
+      "pr.rerunStarted": "Re-run requested",
+      "pr.rerunFailed": "Couldn't re-run checks",
       "pr.logs": "Logs",
       "pr.reviewers": "Reviewers",
       "pr.reviewer.approved": "Approved",
@@ -1280,13 +1327,13 @@ export default Plugin.define({
       "pr.editedHint": "Edited {{age}} ago, after you read it",
       "pr.editedJustNow": "Edited just now, after you read it",
       "pr.loadOlder": "Load older comments",
-      "pr.yourTurnDot.one": "{{count}} thread waiting on you",
-      "pr.yourTurnDot.other": "{{count}} threads waiting on you",
+      "pr.loadEarlierReplies.one": "Load {{count}} earlier reply",
+      "pr.loadEarlierReplies.other": "Load {{count}} earlier replies",
       "pr.newThreadComments": "New comments since you marked threads seen",
       "pr.expandComment": "Show the whole comment",
       "pr.collapseComment": "Fold to one line",
-      "pr.yourTurn": "Your turn",
-      "pr.yourTurnHint": "Someone else had the last word in this thread",
+      "pr.yourTurn": "Waiting for you",
+      "pr.yourTurnHint": "Someone else had the last word in this thread. Reply or resolve it to clear this.",
       "pr.none": "Pick a pull request in the Sessions pop-up's PRs tab.",
       "pr.loading": "Loading pull request…",
       "pr.open": "Open",
@@ -1308,8 +1355,17 @@ export default Plugin.define({
       "pr.updatedAgo": "updated {{time}}",
       "pr.unresolved": "Unresolved comments",
       "pr.allResolved": "No unresolved review threads.",
-      "pr.showResolved": "Show resolved ({{count}})",
-      "pr.hideResolved": "Hide resolved",
+      "pr.filter.label": "Show threads",
+      "pr.filter.you": "Waiting for you",
+      "pr.filter.youHint": "Show or hide open threads where someone else had the last word",
+      "pr.filter.others": "Waiting on others",
+      "pr.filter.othersHint": "Show or hide open threads that aren't waiting for you",
+      "pr.filter.resolved": "Resolved",
+      "pr.filter.resolvedHint": "Show or hide resolved threads",
+      "pr.nothingForYou": "Nothing is waiting for you.",
+      "pr.showWaitingOnOthers.one": "Show the one waiting on others",
+      "pr.showWaitingOnOthers.other": "Show the {{count}} waiting on others",
+      "pr.noMatchingThreads": "No threads match the filters above.",
       "pr.resolved": "Resolved",
       "pr.outdated": "Outdated",
       "pr.reply": "Reply on GitHub",
@@ -1324,7 +1380,7 @@ export default Plugin.define({
       "pr.showMoreLines.one": "Show 1 more line",
       "pr.showMoreLines.other": "Show {{count}} more lines",
       "pr.showLess": "Show less",
-      "pr.openInChanges": "Reveal {{path}} in Changes",
+      "pr.openInChanges": "Reveal {{path}} in the PR's changes",
       "pr.addComment": "Comment",
       "pr.commentPlaceholder": "Comment on pull request…",
       "pr.postComment": "Post comment",
@@ -1805,8 +1861,25 @@ export default Plugin.define({
       "changes.noCommits": "No commits ahead of {{base}}",
       "changes.noBase": "No base branch found",
       "changes.comparedWith": "Compared with {{base}}",
-      "changes.previewHint": "#{{number}} ({{branch}}) as it is on GitHub · this folder isn't checked out to it",
-      "changes.previewExit": "Show this folder's changes",
+      "changes.prTitle": "#{{number}} changes",
+      "changes.prFromFolder":
+        "#{{number}} ({{branch}}) at its latest commit on GitHub · diff from local clone {{folder}}",
+      "changes.prFromGitHub":
+        "#{{number}} ({{branch}}) at its latest commit on GitHub · diff from GitHub, no local clone of this repo",
+      "changes.remoteCommits": "Without a local clone of this repo, commits aren't listed",
+      "changes.remoteNoPatch": "GitHub doesn't show a diff for this file.",
+      "changes.remoteTruncated": "GitHub lists only the first {{shown}} files of this pull request.",
+      "changes.viewOnGitHub": "View on GitHub",
+      "changes.skipped": "{{count}} unmodified lines not in this diff",
+      "changes.retry": "Retry",
+      "changes.cloneOffer": "{{folder}} has this repo. Read the PR from it for commits, full context and images.",
+      "changes.cloneUse": "Use local clone",
+      "changes.refreshFailed": "Couldn't refresh #{{number}} from GitHub. Showing what was loaded before.",
+      "changes.prMoved": "#{{number}} has new commits. Its changes now show them.",
+      "changes.prRetargeted": "#{{number}} now merges into {{base}}. Its changes were reloaded.",
+      "changes.prSourceGone": "#{{number}} can't be read from {{folder}} anymore",
+      "changes.prSourceNow": "Its changes are now read from {{folder}}.",
+      "changes.prSourceGitHub": "Its changes now show GitHub's diff.",
       "changes.previewFetching": "Fetching #{{number}} from GitHub…",
       "changes.previewFailed": "Couldn't fetch #{{number}} from GitHub.",
       "changes.previewMismatch": "#{{number}} is in {{other}}, but this folder is {{repo}}.",
@@ -1855,7 +1928,7 @@ export default Plugin.define({
       "review.done": "Checked out #{{number}} for review",
       "git.title.review": "Review PR",
       "git.running.review": "Checking out {{branch}}…",
-      "pr.openDiff": "Open the PR's commits in Changes",
+      "pr.openDiff": "Open the PR's changes",
       "changes.mode.staged": "Staged",
       "changes.mode.all": "Uncommitted",
       "changes.mode.turn": "Last agent turn",
@@ -2825,8 +2898,8 @@ export default Plugin.define({
     }
     const markBranchPrMerged = (target: { repo: string; number: number }) =>
       patchBranchPr(target, (pr) => pr.state !== "merged", { state: "merged" })
-    const setBranchPrUnresolved = (target: { repo: string; number: number }, unresolved: number) =>
-      patchBranchPr(target, (pr) => pr.unresolved !== unresolved, { unresolved })
+    const setBranchPrWaiting = (target: { repo: string; number: number }, waiting: number) =>
+      patchBranchPr(target, (pr) => pr.waiting !== waiting, { waiting })
     type PrStatus = { review: string; checks: string; mergeState: string; approvals: number }
     const setBranchPrStatus = (target: { repo: string; number: number }, status: PrStatus) =>
       patchBranchPr(
@@ -2860,8 +2933,8 @@ export default Plugin.define({
       return loaded === undefined || pr.othersCommentedAt > loaded
     }
     // The one mark beside an open PR's icon, most urgent first: attention (changes requested, failing checks or
-    // conflicts), unresolved (open review threads, or unread conversation comments on your own PR, since reading them
-    // is only tracked here and nothing you do on GitHub clears them), running (checks in progress),
+    // conflicts), unresolved (review threads waiting for you, or unread conversation comments on your own PR, since
+    // reading them is only tracked here and nothing you do on GitHub clears them), running (checks in progress),
     // waiting (blocked though reviews are satisfied; GitHub reports BEHIND only when an up-to-date branch is required
     // and nothing else blocks), ready (mergeable with reviews satisfied), or none worth showing. Reviews are satisfied
     // when approved, or when the repo requires none and GitHub reports no review decision.
@@ -2870,7 +2943,7 @@ export default Plugin.define({
       if (pr.state !== "open") return undefined
       if (pr.review === "CHANGES_REQUESTED" || pr.checks === "FAILURE" || pr.checks === "ERROR") return "attention"
       if (pr.mergeState === "DIRTY") return "attention"
-      if ((pr.unresolved ?? 0) > 0) return "unresolved"
+      if ((pr.waiting ?? 0) > 0) return "unresolved"
       if (!pr.byOthers && (unreadOf(pr.repo, pr.number) > 0 || commentedSince(pr))) return "unresolved"
       if (pr.checks === "PENDING" || pr.checks === "EXPECTED") return "running"
       const reviewed = pr.review !== "REVIEW_REQUIRED"
@@ -2921,18 +2994,25 @@ export default Plugin.define({
         pr.review === "REVIEW_REQUIRED" ||
         pr.review === "CHANGES_REQUESTED" ||
         (!!pr.checks && pr.checks !== "SUCCESS") ||
-        !!pr.unresolved
+        !!pr.waiting
       if (pr.mergeState === "BLOCKED" && !blockExplained) facts.push({ label: ctx.t("pr.blocked"), tone: "neutral" })
-      if (pr.unresolved) facts.push({ label: ctx.plural("prs.unresolved", pr.unresolved), tone: "new" })
+      if (pr.waiting) facts.push({ label: ctx.plural("prs.waitingForYou", pr.waiting), tone: "new" })
       return [...facts, ...unreadFact]
     }
     // One line for screen readers; the tooltip shows the same as a card.
-    const prSummary = (pr: BranchPullRequest, directory?: string) =>
-      [`#${pr.number}`, prStateLabel(pr), ...prFacts(pr, directory).map((fact) => fact.label)].join(" · ") +
-      ` — ${pr.title}`
-    const PrTooltip = (props: { pr: BranchPullRequest; directory?: string }) => (
+    const prSummary = (pr: BranchPullRequest, directory?: string, showRepo?: boolean) =>
+      [
+        `${showRepo ? `${pr.repo.split("/").pop()} ` : ""}#${pr.number}`,
+        prStateLabel(pr),
+        ...prFacts(pr, directory).map((fact) => fact.label),
+      ].join(" · ") + ` — ${pr.title}`
+    // `showRepo` names the repository where no folder row next to the icon does.
+    const PrTooltip = (props: { pr: BranchPullRequest; directory?: string; showRepo?: boolean }) => (
       <div class="wts-pr-tip">
         <div class="wts-pr-tip-head">
+          <Show when={props.showRepo}>
+            <span class="wts-pr-tip-repo">{props.pr.repo.split("/").pop()}</span>
+          </Show>
           <span class="wts-pr-tip-num">#{props.pr.number}</span>
           <span class="wts-pr-tip-state" data-state={props.pr.state}>
             {prStateLabel(props.pr)}
@@ -4829,15 +4909,13 @@ export default Plugin.define({
       if (ref) await readGitBatches(ref, [directory], { fresh: true, urgent: true })
       const sessionID = await newSession(directory)
       if (!sessionID) return
-      setPrTarget(sessionID, { repo: pr.repo, number: pr.number })
-      setCommitsTarget({ sessionID, seq: ++commitsSeq })
-      if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
-      whenRouted(sessionID, () => {
-        const session = ctx.sessions.current()
-        if (!session) return
-        // The review starts on the PR; Changes waits beside it.
-        ctx.layout.open(prPanel.panelKey, session)
-        ctx.layout.open(gitChanges.panelKey, session, { tab: "append" })
+      openPrWithChanges(sessionID, {
+        repo: pr.repo,
+        number: pr.number,
+        branch: pr.branch,
+        base: pr.base,
+        title: pr.title,
+        url: pr.url,
       })
     }
 
@@ -5702,58 +5780,131 @@ export default Plugin.define({
       ),
     )
 
-    const [revealFile, setRevealFile] = createSignal<{ sessionID: string; path: string; seq: number }>()
+    const [revealFile, setRevealFile] = createSignal<{ sessionID: string; path: string; seq: number; pr?: string }>()
     let revealSeq = 0
-    const [commitsTarget, setCommitsTarget] = createSignal<{ sessionID: string; seq: number }>()
-    let commitsSeq = 0
     const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
     let workingSeq = 0
 
-    const prPreviewOf = (sessionID: string): BranchPullRequest | undefined => {
-      const item = stores.prPreviews.value.list.find((entry) => entry.session === sessionID)
-      if (!item) return undefined
-      const { session: _, ...pr } = item
-      return { ...pr, state: "open" }
+    // GitHub ignores case in repo names.
+    const isPr = (a: PrRef, b: PrRef) => a.number === b.number && a.repo.toLowerCase() === b.repo.toLowerCase()
+    const prDetailsOf = (pr: PrRef): BranchPullRequest | undefined => {
+      const item = stores.prDetails.value.list.find((entry) => isPr(entry, pr))
+      return item ? { ...item, state: "open" } : undefined
     }
-    const setPrPreview = (session: string, pr: PrPreview | undefined) => {
-      const list = stores.prPreviews.value.list
-      const index = list.findIndex((entry) => entry.session === session)
-      if (index === -1 && !pr) return
-      stores.prPreviews.update((draft) => {
-        const at = draft.list.findIndex((entry) => entry.session === session)
-        if (at !== -1) draft.list.splice(at, 1)
-        if (pr) {
-          const { repo, number, branch, base, title, url, id, headSha, baseSha } = pr
-          draft.list.push({
-            session,
-            repo,
-            number,
-            branch,
-            base,
-            title,
-            url,
-            ...(id ? { id } : {}),
-            ...(headSha ? { headSha } : {}),
-            ...(baseSha ? { baseSha } : {}),
-          })
-        }
-        if (draft.list.length > PR_TABS_KEPT) draft.list.splice(0, draft.list.length - PR_TABS_KEPT)
-        return undefined
-      })
-    }
-    // Keeps a session's preview at the PR's latest commits on GitHub, without starting one.
-    const refreshPrPreview = (session: string, pr: PrPreview) => {
-      const known = stores.prPreviews.value.list.find((entry) => entry.session === session)
-      if (!known || known.repo !== pr.repo || known.number !== pr.number) return
-      const same =
+    // Records a PR's details; unchanged details leave the store alone. Commits and the node id missing from `next` are
+    // kept from before until GitHub is read again.
+    const savePrDetails = (next: PrPreview) => {
+      const known = stores.prDetails.value.list.find((entry) => isPr(entry, next))
+      const pr = {
+        ...next,
+        id: next.id ?? known?.id,
+        headSha: next.headSha ?? known?.headSha,
+        baseSha: next.baseSha ?? known?.baseSha,
+      }
+      if (
+        known &&
         known.branch === pr.branch &&
         known.base === pr.base &&
         known.title === pr.title &&
+        known.url === pr.url &&
         (known.headSha ?? "") === (pr.headSha ?? "") &&
         (known.baseSha ?? "") === (pr.baseSha ?? "") &&
         (known.id ?? "") === (pr.id ?? "")
-      if (!same) setPrPreview(session, pr)
+      )
+        return
+      stores.prDetails.update((draft) => {
+        const at = draft.list.findIndex((entry) => isPr(entry, pr))
+        if (at !== -1) draft.list.splice(at, 1)
+        const { repo, number, branch, base, title, url, id, headSha, baseSha } = pr
+        draft.list.push({
+          repo,
+          number,
+          branch,
+          base,
+          title,
+          url,
+          ...(id ? { id } : {}),
+          ...(headSha ? { headSha } : {}),
+          ...(baseSha ? { baseSha } : {}),
+        })
+        if (draft.list.length > PR_DETAILS_KEPT) draft.list.splice(0, draft.list.length - PR_DETAILS_KEPT)
+        return undefined
+      })
     }
+    // Why a PR's details couldn't be read, by `owner/repo#number`, until a later read succeeds.
+    const [prDetailsErrors, setPrDetailsErrors] = createSignal<Record<string, string>>({})
+    // Reads of a PR under way, shared by everyone asking for it meanwhile.
+    const prDetailsLoading = new Map<string, Promise<PullRequestDetails["pr"]>>()
+    /** Reads the PR from GitHub into the details store; resolves to the details, or undefined when it couldn't. */
+    // When each PR's details were last read, so a tab opened right after a read doesn't ask GitHub again.
+    const prDetailsReadAt = new Map<string, number>()
+    const PR_DETAILS_FRESH_MS = 15_000
+    const refreshPrDetails = (pr: PrRef, options?: { unlessFresh?: boolean }): Promise<PullRequestDetails["pr"]> => {
+      const rpc = gitRpc()
+      const key = prRefKey(pr).toLowerCase()
+      if (!rpc) return Promise.resolve(undefined)
+      const pending = prDetailsLoading.get(key)
+      if (pending) return pending
+      if (options?.unlessFresh && Date.now() - (prDetailsReadAt.get(key) ?? 0) < PR_DETAILS_FRESH_MS)
+        return Promise.resolve(undefined)
+      const read = readPrDetails(rpc, pr, key).finally(() => prDetailsLoading.delete(key))
+      prDetailsLoading.set(key, read)
+      return read
+    }
+    const readPrDetails = async (rpc: NonNullable<ReturnType<typeof gitRpc>>, pr: PrRef, key: string) => {
+      try {
+        const result = (await rpc.githubPullRequest({ repo: pr.repo, number: pr.number })) as PullRequestDetails
+        const details = result.pr
+        if (result.status !== "ok" || !details) throw new Error(result.message || result.status)
+        savePrDetails({
+          repo: details.repo,
+          number: details.number,
+          branch: details.branch,
+          base: details.base,
+          title: details.title,
+          url: details.url,
+          id: details.id,
+          headSha: details.headSha,
+          ...(details.baseSha ? { baseSha: details.baseSha } : {}),
+        })
+        setPrDetailsErrors(({ [key]: _, ...rest }) => rest)
+        prDetailsReadAt.set(key, Date.now())
+        return details
+      } catch (cause) {
+        setPrDetailsErrors((known) => ({ ...known, [key]: cause instanceof Error ? cause.message : String(cause) }))
+        return undefined
+      }
+    }
+    // The sidebar folders a PR's commits can be read from, best first: those with a remote on the PR's repo (`origin`,
+    // or `upstream` in a fork's clone), on its branch first, then the session's own folder. Undefined when unknown.
+    const prSources = async (sessionDirectory: string, pr: PrPreview) => {
+      const rpc = gitRpc()
+      if (!rpc) return undefined
+      const candidates = [...new Set([sessionDirectory, ...gitDirectories()])]
+      const result = (await rpc.githubFolderRepos({ directories: candidates }).catch(() => undefined)) as
+        { repos: Record<string, string>; remotes?: Record<string, string[]> } | undefined
+      if (!result) return undefined
+      const repo = pr.repo.toLowerCase()
+      const matching = candidates.filter((item) =>
+        (result.remotes?.[item] ?? [result.repos[item] ?? ""]).some((each) => each.toLowerCase() === repo),
+      )
+      const onBranch = (item: string) => !!pr.branch && gitStates()[item]?.branch === pr.branch
+      const rank = (item: string) => (onBranch(item) ? 0 : 2) + (item === sessionDirectory ? 0 : 1)
+      return matching.sort((a, b) => rank(a) - rank(b))
+    }
+    // The folder each session's tab for a PR reads it from ("" for GitHub's diff), kept so the tab never moves to
+    // another folder that suits it better later.
+    const prSourceKey = (sessionID: string, pr: PrRef) => `${sessionID}\n${prRefKey(pr).toLowerCase()}`
+    const savedPrSource = (key: string) =>
+      stores.prChangesSources.value.list.find((entry) => entry.key === key)?.directory
+    const savePrSource = (key: string, directory: string) =>
+      stores.prChangesSources.update((draft) => {
+        const at = draft.list.findIndex((entry) => entry.key === key)
+        if (at !== -1) draft.list.splice(at, 1)
+        draft.list.push({ key, directory })
+        if (draft.list.length > PR_SOURCES_KEPT) draft.list.splice(0, draft.list.length - PR_SOURCES_KEPT)
+        return undefined
+      })
 
     const customPrompt = (key: PromptKey) =>
       stores.prompts.value.list.find((item) => item.key === key)?.text.trim() || undefined
@@ -5912,7 +6063,11 @@ export default Plugin.define({
         const pr = branchPr(directory)
         return pr && pr.state !== "merged" ? pr : undefined
       },
-      prPreview: { get: prPreviewOf, clear: (session) => setPrPreview(session, undefined) },
+      prDetails: {
+        get: prDetailsOf,
+        refresh: (pr) => void refreshPrDetails(pr),
+        error: (pr) => prDetailsErrors()[prRefKey(pr).toLowerCase()],
+      },
       icons: {
         expand: ctx.icons.expandH,
         collapse: ctx.icons.collapseH,
@@ -6021,17 +6176,13 @@ export default Plugin.define({
       },
       openIn: openInAction,
       revealTarget: revealFile,
-      commitsTarget,
       workingTarget,
       commitBase,
     })
-    // `preview` shows that PR in the session's Changes without a checkout; null goes back to the folder's own commits.
     const showChanges = async (
       target: ({ sessionID: string } | { directory: string }) & {
         path?: string
-        commits?: boolean
-        preview?: PrPreview | null
-        /** Shows the working copy as it is now: no PR preview, commit view or agent turn, and a fresh listing. */
+        /** Shows the working copy as it is now: no commit view or agent turn, and a fresh listing. */
         working?: boolean
       },
     ) => {
@@ -6044,7 +6195,6 @@ export default Plugin.define({
             : await newSession(target.directory, { keepCollapsed: true })
       if (!sessionID) return
       if (target.working) {
-        setPrPreview(sessionID, undefined)
         const directory = "directory" in target ? target.directory : sessionsById().get(sessionID)?.directory
         const state = directory ? gitStates()[directory] : undefined
         const mode =
@@ -6059,13 +6209,29 @@ export default Plugin.define({
         })
         setWorkingTarget({ sessionID, seq: ++workingSeq, mode })
       }
-      if (target.preview !== undefined) setPrPreview(sessionID, target.preview ?? undefined)
       if (target.path) setRevealFile({ sessionID, path: target.path, seq: ++revealSeq })
-      if (target.commits) setCommitsTarget({ sessionID, seq: ++commitsSeq })
       if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
       whenRouted(sessionID, () => {
         const session = ctx.sessions.current()
         if (session) ctx.layout.open(gitChanges.panelKey, session)
+      })
+    }
+    // The session's Changes tab for a PR, under the casing it was opened with.
+    const prChangesKey = (session: SessionRef, pr: PrRef) => {
+      const storedId = ctx.layout.stored(session).find((id) => {
+        const shown = prOfChangesTab(id)
+        return !!shown && isPr(shown, pr)
+      })
+      return `${ctx.id}:${storedId ?? prChangesTabId(pr)}`
+    }
+    // Opens the session's Changes tab for a PR, beside the folder's own, revealing `path` in it.
+    const showPrChanges = (sessionID: string, pr: PrPreview, path?: string) => {
+      savePrDetails(pr)
+      if (path) setRevealFile({ sessionID, path, seq: ++revealSeq, pr: prRefKey(pr) })
+      if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
+      whenRouted(sessionID, () => {
+        const session = ctx.sessions.current()
+        if (session) ctx.layout.open(prChangesKey(session, pr), session, { tab: "select" })
       })
     }
 
@@ -6255,13 +6421,18 @@ export default Plugin.define({
 
     // The checked-out branch's PR: the icon keeps GitHub's state colour, and a corner dot shows how close an open PR
     // is to merging. Clicking opens the PR panel; the tooltip has the full summary.
-    const BranchPrIcon = (props: { directory: string; onPick?: () => void; placement?: "top" | "bottom" }) => (
+    const BranchPrIcon = (props: {
+      directory: string
+      onPick?: () => void
+      placement?: "top" | "bottom"
+      showRepo?: boolean
+    }) => (
       <Show when={branchPr(props.directory)}>
         {(current) => (
           <GitItem
             class={`wts-branch-pr wts-branch-pr-${current().state}`}
-            title={prSummary(current(), props.directory)}
-            tooltip={<PrTooltip pr={current()} directory={props.directory} />}
+            title={prSummary(current(), props.directory, props.showRepo)}
+            tooltip={<PrTooltip pr={current()} directory={props.directory} showRepo={props.showRepo} />}
             placement={props.placement}
             run={() => {
               props.onPick?.()
@@ -7047,7 +7218,7 @@ export default Plugin.define({
                         <For each={stripPrs()}>
                           {(item) => (
                             <span>
-                              #{item.pr.number} {item.pr.title}
+                              {item.pr.repo.split("/").pop()} #{item.pr.number} {item.pr.title}
                             </span>
                           )}
                         </For>
@@ -7068,7 +7239,7 @@ export default Plugin.define({
               >
                 <span class="wts-strip-prs">
                   <For each={stripPrs()}>
-                    {(item) => <BranchPrIcon directory={item.directory} placement="bottom" />}
+                    {(item) => <BranchPrIcon directory={item.directory} placement="bottom" showRepo />}
                   </For>
                 </span>
               </Show>
@@ -7697,15 +7868,167 @@ export default Plugin.define({
       },
       closable: "compact",
     }
+    const prChangesTabs = new Map<string, PanelTab>()
+    const prChangesTab = (id: string, pr: PrRef) => {
+      let tab = prChangesTabs.get(id)
+      if (!tab) {
+        tab = {
+          id,
+          get title() {
+            return ctx.t("changes.prTitle", { number: pr.number })
+          },
+          closable: "compact",
+        }
+        prChangesTabs.set(id, tab)
+      }
+      return tab
+    }
+    const ChangesStatus = (props: { text: string; busy?: boolean; retry?: () => void }) => (
+      <div class="wcp">
+        <div class="wcp-empty wcp-empty-state">
+          <Show when={props.busy} fallback={<span class="wcp-preview-error">{props.text}</span>}>
+            <span class="wcp-loading">
+              <span class="wts-spinner" aria-hidden="true" />
+              {props.text}
+            </span>
+          </Show>
+          <Show when={props.retry}>
+            {(retry) => (
+              <button type="button" class="wcp-empty-action" onClick={() => retry()()}>
+                {ctx.t("changes.retry")}
+              </button>
+            )}
+          </Show>
+        </div>
+      </div>
+    )
+    // A PR's Changes tab: its details from GitHub, then the folder this session reads it from, or GitHub's patches.
+    // The folder is picked once per session and kept: every clone shows the same diff, so moving between them gains
+    // nothing. A folder that can no longer read the PR is replaced, and a tab on GitHub's diff moves to a clone once
+    // one appears, while it's off screen or when asked, so it never changes under the person reading it.
+    const PrChangesTab = (props: { sessionID: string; directory: string; pr: PrRef; tabKey: string }) => {
+      const hasDetails = createMemo(() => !!prDetailsOf(props.pr))
+      createEffect(() => {
+        if (gitRpc()) untrack(() => void refreshPrDetails(props.pr, { unlessFresh: true }))
+      })
+      const key = () => prSourceKey(props.sessionID, props.pr)
+      const saved = createMemo(() => savedPrSource(key()))
+      const visible = createMemo(() => {
+        const current = ctx.sessions.current()
+        return !!current && current.id === props.sessionID && ctx.layout.state(props.tabKey, current) === "visible"
+      })
+      // A clone found while the tab shows GitHub's diff.
+      const [clone, setClone] = createSignal<{ key: string; folder: string }>()
+      // Sessions the tab has checked since it opened. Nothing has been read on the first check, so a clone found then is
+      // used straight away.
+      const opened = new Set<string>()
+      createEffect(
+        on([key, hasDetails, () => !!gitRpc(), gitDirectories, visible] as const, ([sourceKey, known, connected]) => {
+          const pr = untrack(() => prDetailsOf(props.pr))
+          if (!known || !connected || !pr) return
+          let cancelled = false
+          onCleanup(() => (cancelled = true))
+          const sessionDirectory = untrack(() => props.directory)
+          void prSources(sessionDirectory, pr).then((found) => {
+            if (cancelled || !found) return
+            const current = savedPrSource(sourceKey)
+            const first = !opened.has(sourceKey)
+            opened.add(sourceKey)
+            if (current === undefined || (current === "" && first && found[0]))
+              return savePrSource(sourceKey, found[0] ?? "")
+            if (current === "") return setClone(found[0] ? { key: sourceKey, folder: found[0] } : undefined)
+            setClone(undefined)
+            if (found.includes(current)) return
+            const next = found[0] ?? ""
+            savePrSource(sourceKey, next)
+            ctx.toast.show({
+              title: ctx.t("changes.prSourceGone", { number: pr.number, folder: basename(current) }),
+              description: next
+                ? ctx.t("changes.prSourceNow", { folder: basename(next) })
+                : ctx.t("changes.prSourceGitHub"),
+            })
+          })
+        }),
+      )
+      const offer = () => {
+        const found = clone()
+        return found && found.key === key() && saved() === "" ? found : undefined
+      }
+      const useClone = () => {
+        const found = offer()
+        if (found) savePrSource(found.key, found.folder)
+      }
+      createEffect(() => {
+        if (offer() && !visible()) untrack(useClone)
+      })
+      const shown = createMemo(
+        () => {
+          const directory = saved()
+          return hasDetails() && directory !== undefined ? { directory, session: props.sessionID } : undefined
+        },
+        undefined,
+        { equals: (a, b) => a?.directory === b?.directory && a?.session === b?.session },
+      )
+      const error = () => prDetailsErrors()[prRefKey(props.pr).toLowerCase()]
+      return (
+        <Show
+          when={shown()}
+          keyed
+          fallback={
+            <Show
+              when={!hasDetails() && error()}
+              fallback={<ChangesStatus busy text={ctx.t("changes.previewFetching", { number: props.pr.number })} />}
+            >
+              {(message) => (
+                <ChangesStatus
+                  text={ctx.t("pr.failed", { message: message() })}
+                  retry={() => void refreshPrDetails(props.pr)}
+                />
+              )}
+            </Show>
+          }
+        >
+          {(found) => (
+            <gitChanges.View
+              sessionID={found.session}
+              directory={found.directory || props.directory}
+              pr={props.pr}
+              remote={!found.directory}
+              offer={offer() && { folder: offer()!.folder, use: useClone }}
+            />
+          )}
+        </Show>
+      )
+    }
     ctx.add(Panel, {
       id: "changes",
       region: "side",
-      list: (input) => (input.open.includes("changes") ? [changesTab] : []),
-      render: (props) => (
-        <Show when={changesActive()}>
-          <gitChanges.View sessionID={props.session.id} directory={props.session.directory} />
-        </Show>
-      ),
+      list: (input) => {
+        const tabs: PanelTab[] = []
+        for (const id of input.open) {
+          if (id === "changes") tabs.push(changesTab)
+          const pr = prOfChangesTab(id)
+          if (pr) tabs.push(prChangesTab(id, pr))
+        }
+        return tabs
+      },
+      render: (props) => {
+        const pr = untrack(() => prOfChangesTab(props.tab.id))
+        return (
+          <Show when={changesActive()}>
+            {pr ? (
+              <PrChangesTab
+                sessionID={props.session.id}
+                directory={props.session.directory}
+                pr={pr}
+                tabKey={`${ctx.id}:${props.tab.id}`}
+              />
+            ) : (
+              <gitChanges.View sessionID={props.session.id} directory={props.session.directory} />
+            )}
+          </Show>
+        )
+      },
     })
     const setPrTarget = (session: string, target: { repo: string; number: number }) =>
       stores.prTabs.update((draft) => {
@@ -7731,7 +8054,7 @@ export default Plugin.define({
       gitStateOf: (directory) => gitStates()[directory],
       pull: (directory) => void pull(directory),
       onMerged: markBranchPrMerged,
-      onThreads: setBranchPrUnresolved,
+      onThreads: setBranchPrWaiting,
       onStatus: (target, status) => {
         setBranchPrStatus(target, status)
         setListedPrStatus(target, status)
@@ -7807,18 +8130,13 @@ export default Plugin.define({
           draft.list.push({ repo, method })
           return undefined
         }),
-      openChanges: (sessionID, path, options) =>
-        void showChanges({
-          sessionID,
-          ...(path ? { path } : {}),
-          ...(options?.commits ? { commits: true } : {}),
-          ...(options?.preview !== undefined ? { preview: options.preview } : {}),
-        }),
-      refreshPreview: refreshPrPreview,
+      openChanges: (sessionID, pr, path) => showPrChanges(sessionID, pr, path),
+      refreshDetails: (pr) => prDetailsOf(pr) && savePrDetails(pr),
       openIn: openInAction,
       icons: {
         expand: ctx.icons.expandH,
         collapse: ctx.icons.collapseH,
+        fold: ctx.icons.collapseV,
         pr: ctx.icons.pr,
         prMerged: ctx.icons.prMerged,
         threads: ctx.icons.threads,
@@ -7837,7 +8155,13 @@ export default Plugin.define({
     const agentTab = (id: string, pr: { repo: string; number: number }) => {
       let tab = agentTabs.get(id)
       if (!tab) {
-        tab = { id, title: `#${pr.number}`, closable: "compact" }
+        tab = {
+          id,
+          get title() {
+            return ctx.t("pr.tabTitle", { number: pr.number })
+          },
+          closable: "compact",
+        }
         agentTabs.set(id, tab)
       }
       return tab
@@ -7850,7 +8174,12 @@ export default Plugin.define({
         for (const id of input.open) {
           if (id === "pr") {
             const pr = prTargetOf(input.session.id) ?? branchPr(input.session.directory)
-            tabs.push({ id: "pr", group: "pr", title: pr ? `#${pr.number}` : ctx.t("pr.title"), closable: "compact" })
+            tabs.push({
+              id: "pr",
+              group: "pr",
+              title: pr ? ctx.t("pr.tabTitle", { number: pr.number }) : ctx.t("pr.title"),
+              closable: "compact",
+            })
             continue
           }
           const pr = agentTabOf(id)
@@ -7931,6 +8260,10 @@ export default Plugin.define({
         session.id,
         pendingOffers(session.id).filter((item) => samePr(item, offer)),
       )
+      showPrTab(session, offer)
+    }
+    // `keepOwn` leaves the session's own PR tab on its PR even while that tab is closed.
+    const showPrTab = (session: SessionRef, offer: { repo: string; number: number }, keepOwn = false) => {
       const directory = sessionsById().get(session.id)?.directory
       const target = prTargetOf(session.id) ?? (directory ? branchPr(directory) : undefined)
       const mainOpen = tabOpen(prPanel.panelKey, session)
@@ -7941,12 +8274,12 @@ export default Plugin.define({
         return !!pr && samePr(pr, offer)
       })
       const existing = storedId ? `${ctx.id}:${storedId}` : tabOpen(ownKey, session) ? ownKey : undefined
-      const shownIn = mainOpen && target && samePr(target, offer) ? prPanel.panelKey : existing
+      const shownIn = (mainOpen || keepOwn) && target && samePr(target, offer) ? prPanel.panelKey : existing
       if (shownIn) {
         selectTab(shownIn, session)
         return
       }
-      if (mainOpen && target) return addTab(ownKey, session)
+      if (target && (mainOpen || keepOwn)) return addTab(ownKey, session)
       setPrTarget(session.id, { repo: offer.repo, number: offer.number })
       addTab(prPanel.panelKey, session)
     }
@@ -9492,7 +9825,7 @@ export default Plugin.define({
           review: pr.review,
           checks: pr.checks,
           mergeState: pr.mergeState,
-          unresolved: pr.unresolved,
+          waiting: pr.waiting,
         },
       }
     }
@@ -9672,6 +10005,41 @@ export default Plugin.define({
       const info = linkInfo()
       return link.known === undefined || (info?.url === link.url && info.loading)
     }
+    // A link to a repo no folder has is read from GitHub straight away, so access and the PR's state show before Enter.
+    // A read that failed is tried again, and one over a minute old is redone, whenever the link shows again.
+    const [remoteLink, setRemoteLink] = createSignal<{
+      url: string
+      loading: boolean
+      at: number
+      pr?: NonNullable<PullRequestDetails["pr"]>
+    }>()
+    const REMOTE_LINK_FRESH_MS = 60_000
+    createEffect(() => {
+      const link = pastedLink()
+      if (!link || link.known !== false || !gitRpc()) return
+      const url = link.url
+      const known = untrack(remoteLink)
+      if (known?.url === url && (known.loading || (known.pr && Date.now() - known.at < REMOTE_LINK_FRESH_MS))) return
+      setRemoteLink({ url, loading: true, at: Date.now() })
+      void refreshPrDetails(link).then((pr) => {
+        if (remoteLink()?.url === url) setRemoteLink({ url, loading: false, at: Date.now(), ...(pr ? { pr } : {}) })
+      })
+    })
+    const remoteLinkOf = (url: string) => {
+      const info = remoteLink()
+      return info?.url === url ? info : undefined
+    }
+    const remoteLinkError = (link: PrRef) => prDetailsErrors()[prRefKey(link).toLowerCase()]
+    // Without a folder for the repo nothing can be checked out, so the PR and GitHub's diff open in the open session,
+    // beside the PR the session already shows rather than in its place.
+    const openRemoteLink = (link: { repo: string; number: number; url: string }) => {
+      const pr = remoteLinkOf(link.url)?.pr
+      const session = ctx.sessions.current()
+      if (!pr || !session) return
+      dialog?.close()
+      showPrTab(session, pr, true)
+      ctx.layout.open(prChangesKey(session, pr), session, { tab: "append" })
+    }
     const linkItem = (url: string) => {
       const info = linkInfo()
       return info?.url === url ? info.item : undefined
@@ -9740,33 +10108,34 @@ export default Plugin.define({
         if (session) ctx.layout.open(prPanel.panelKey, session)
       })
     }
-    // Opens a PR for review in `directory` without checking it out: the PR panel, with Changes beside it showing the
-    // PR's commits fetched from GitHub. Without a known base those commits can't be told apart, so only the panel opens.
+    // Opens a PR for review in `directory` without checking it out: the PR panel, with the PR's Changes tab beside it.
     const openPrPreview = async (
       directory: string,
       pr: Pick<PullRequest, "repo" | "number" | "title" | "url" | "branch" | "base" | "id">,
     ) => {
-      if (!pr.base) return openPrPanel(directory, pr)
       dialog?.close()
       const sessionID = await newSession(directory)
       if (!sessionID) return
-      setPrTarget(sessionID, { repo: pr.repo, number: pr.number })
-      setPrPreview(sessionID, {
+      openPrWithChanges(sessionID, {
         repo: pr.repo,
         number: pr.number,
         branch: pr.branch,
-        base: pr.base,
+        base: pr.base ?? "",
         title: pr.title,
         url: pr.url,
         ...(pr.id ? { id: pr.id } : {}),
       })
-      setCommitsTarget({ sessionID, seq: ++commitsSeq })
+    }
+    // The review starts on the PR; its Changes tab waits beside it.
+    const openPrWithChanges = (sessionID: string, pr: PrPreview) => {
+      setPrTarget(sessionID, { repo: pr.repo, number: pr.number })
+      if (pr.base) savePrDetails(pr)
       if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
       whenRouted(sessionID, () => {
         const session = ctx.sessions.current()
         if (!session) return
         ctx.layout.open(prPanel.panelKey, session)
-        ctx.layout.open(gitChanges.panelKey, session, { tab: "append" })
+        ctx.layout.open(prChangesKey(session, pr), session, { tab: "append" })
       })
     }
 
@@ -9782,6 +10151,57 @@ export default Plugin.define({
         const session = ctx.sessions.current()
         if (session) ctx.layout.open(prPanel.panelKey, session)
       })
+    }
+
+    const RemoteLinkRow = (props: { link: { repo: string; number: number; url: string } }) => {
+      const info = () => remoteLinkOf(props.link.url)
+      const pr = () => info()?.pr
+      const error = () => (info()?.loading || pr() ? undefined : remoteLinkError(props.link))
+      const session = () => ctx.sessions.current()
+      const state = () => {
+        const value = pr()?.state.toLowerCase()
+        return value === "merged" || value === "closed" ? value : undefined
+      }
+      return (
+        <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.prs")}>
+          <button
+            type="button"
+            role="option"
+            class="wts-row wts-pr-row"
+            disabled={!pr() || !session()}
+            onClick={() => openRemoteLink(props.link)}
+          >
+            <span class="wts-stack">
+              <span class="wts-label">
+                {ctx.t("prs.linkOpenHere", { number: props.link.number })}
+                <Show when={pr()}>{(item) => <span class="wts-pr-link-title">{item().title}</span>}</Show>
+                <Show when={info()?.loading ?? true}>
+                  <span class="wts-spinner wts-pr-link-spinner" aria-label={ctx.t("prs.linkChecking")} />
+                </Show>
+              </span>
+              <span class="wts-subtext wts-pr-line">
+                <span>{props.link.repo}</span>
+                <Show when={state()}>
+                  {(value) => (
+                    <span class="wts-pr-state" data-state={value()}>
+                      {ctx.t(value() === "merged" ? "review.merged" : "review.closed")}
+                    </span>
+                  )}
+                </Show>
+                <span>
+                  {error() !== undefined
+                    ? error()
+                      ? ctx.t("prs.linkUnreadable", { number: props.link.number, message: error() ?? "" })
+                      : ctx.t("prs.linkNotFound", { number: props.link.number })
+                    : session()
+                      ? ctx.t("prs.linkOpenHereHint", { repo: props.link.repo })
+                      : ctx.t("prs.linkNoSession", { repo: props.link.repo })}
+                </span>
+              </span>
+            </span>
+          </button>
+        </div>
+      )
     }
 
     const PrList = () => {
@@ -10090,10 +10510,7 @@ export default Plugin.define({
           </Show>
           <Show when={pastedLink()}>
             {(link) => (
-              <Show
-                when={link().known !== false}
-                fallback={<EmptyState>{ctx.t("prs.linkNoFolder", { repo: link().repo })}</EmptyState>}
-              >
+              <Show when={link().known !== false} fallback={<RemoteLinkRow link={link()} />}>
                 <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.prs")}>
                   <button
                     type="button"

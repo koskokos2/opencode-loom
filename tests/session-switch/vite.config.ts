@@ -24,6 +24,67 @@ const AGENT_COMMIT_FILE = "src/area-1/module-01.ts"
 const AGENT_NEW_FILE = "src/area-0/agent-new.ts"
 const agentUndo: (() => unknown)[] = []
 const gitIn = (dir: string, ...argv: string[]) => execFileSync("git", ["-C", dir, ...argv], { stdio: "pipe" })
+const gitOut = (dir: string, argv: string[], env?: Record<string, string>, input?: string) =>
+  execFileSync("git", ["-C", dir, ...argv], {
+    stdio: "pipe",
+    maxBuffer: 1 << 28,
+    ...(env ? { env: { ...process.env, ...env } } : {}),
+    ...(input !== undefined ? { input } : {}),
+  })
+    .toString()
+    .trim()
+
+// The pull requests PR tabs show, by lower-case `owner/repo#number`. The worktrees share one object store, so every
+// folder can read every head. Two repos have a #4521, and `example/other` has no clone, so its tab shows GitHub's diff.
+const prBase = gitOut(folders.main, ["rev-parse", "main"])
+const prs: Record<string, { head: string }> = {
+  "example/service#4521": { head: pr.head },
+  "example/service#77": { head: gitOut(folders.main, ["rev-parse", "feature-b"]) },
+  "example/other#4521": { head: gitOut(folders.main, ["rev-parse", "feature"]) },
+}
+const prOf = (input: { repo?: string; number?: number }) => prs[`${input.repo ?? ""}#${input.number}`.toLowerCase()]
+
+type DiffFile = { path: string; status: "A" | "M" | "D"; patch: string; adds: string[]; dels: string[] }
+const diffFiles = (from: string, to: string): DiffFile[] => {
+  const text = gitOut(folders.main, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U3", from, to])
+  return text
+    .split(/^diff --git /m)
+    .slice(1)
+    .map((chunk) => {
+      const lines = chunk.split("\n")
+      const path = lines[0]!.split(" b/").at(-1)!
+      const hunk = lines.findIndex((line) => line.startsWith("@@"))
+      const body = hunk === -1 ? [] : lines.slice(hunk)
+      return {
+        path,
+        status: chunk.includes("\nnew file mode") ? "A" : chunk.includes("\ndeleted file mode") ? "D" : "M",
+        patch: body.join("\n").trimEnd(),
+        adds: body.filter((line) => line.startsWith("+")).map((line) => line.slice(1)),
+        dels: body.filter((line) => line.startsWith("-")).map((line) => line.slice(1)),
+      }
+    })
+}
+// A push to a pull request: a commit on its head adding a file, made without touching any checkout.
+const PUSHED_FILE = "apps/service-api/src/pushed.ts"
+const pushTo = (key: string) => {
+  const target = prs[key]!
+  const before = target.head
+  const blob = gitOut(
+    folders.main,
+    ["hash-object", "-w", "--stdin"],
+    undefined,
+    "export const pushed = 'pushed line'\n",
+  )
+  const index = join(fixture!, `push-index-${process.pid}`)
+  const env = { GIT_INDEX_FILE: index }
+  gitOut(folders.main, ["read-tree", before], env)
+  gitOut(folders.main, ["update-index", "--add", "--cacheinfo", `100644,${blob},${PUSHED_FILE}`], env)
+  const tree = gitOut(folders.main, ["write-tree"], env)
+  rmSync(index, { force: true })
+  target.head = gitOut(folders.main, ["commit-tree", tree, "-p", before, "-m", "pr: pushed"])
+  agentUndo.push(() => (target.head = before))
+  return target.head
+}
 
 const rpc: Plugin = {
   name: "switch-rpc",
@@ -88,10 +149,55 @@ const rpc: Plugin = {
         for (const undo of agentUndo.splice(0).reverse()) await undo()
         return reply({ ok: true })
       }
+      if (method === "testPrs")
+        return reply({
+          base: prBase,
+          heads: Object.fromEntries(Object.entries(prs).map(([key, value]) => [key, value.head])),
+        })
+      // Every path the folder's Git changes can list: its working copy and its branch's commits.
+      if (method === "testGitPaths") {
+        const dir = input.directory as string
+        const [working, branch] = await Promise.all([
+          listChanges(dir),
+          rangeFiles(dir, prBase, gitOut(dir, ["rev-parse", "HEAD"])),
+        ])
+        return reply({ paths: [...working.files, ...branch.files].map((file) => file.path) })
+      }
+      if (method === "testPush") return reply({ head: pushTo(String(input.key)) })
+      // Every line each pull request adds and removes, by file, for checking what a PR tab draws.
+      if (method === "testPrExpected") {
+        const target = prOf(input)
+        if (!target) return reply({ files: {} })
+        return reply({
+          files: Object.fromEntries(
+            diffFiles(prBase, target.head).map((file) => [file.path, { adds: file.adds, dels: file.dels }]),
+          ),
+        })
+      }
+      // GitHub's pull request ref, already in every folder's object store.
+      if (method === "gitFetchPr") {
+        const target = prOf(input)
+        return reply(target ? { ok: true, head: target.head } : { ok: false, reason: "error", output: "No such PR" })
+      }
+      if (method === "githubPrFiles") {
+        const target = prOf(input)
+        if (!target) return reply({ ok: false, output: "Not Found (HTTP 404)", files: [], truncated: false })
+        const files = diffFiles(prBase, target.head).map((file) => ({
+          path: file.path,
+          status: file.status,
+          added: file.adds.length,
+          deleted: file.dels.length,
+          patch: file.patch,
+        }))
+        return reply({ ok: true, output: "", headSha: target.head, files, truncated: false })
+      }
       if (method === "testResetViewed") {
         viewed = new Set(initiallyViewed)
         return reply({ ok: true })
       }
+      // Only the session folder's own pull request has files marked viewed.
+      if (method === "githubViewedFiles" && input.repo && `${input.repo}#${input.number}` !== "example/service#4521")
+        return reply({ ok: true, files: {} })
       if (method === "githubViewedFiles") {
         // GitHub lists every file of the pull request, viewed or not.
         const [listed] = await Promise.all([

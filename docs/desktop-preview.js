@@ -317,7 +317,7 @@ const desktopPreview = (() => {
               DIRTY: "Conflicts",
               BEHIND: "Behind base, blocks merging",
             }[p.merge],
-            p.open && `${p.open} unresolved review thread${p.open === 1 ? "" : "s"}`,
+            p.open && `${p.open} review thread${p.open === 1 ? "" : "s"} waiting for you`,
           ]),
     ].filter(Boolean)
     const tip = [`#${p.n}`, { merged: "Merged", draft: "Draft", open: "Open" }[state], ...facts].join(" · ")

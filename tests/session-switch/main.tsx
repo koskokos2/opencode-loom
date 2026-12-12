@@ -1,6 +1,6 @@
 import { createSignal, Show, splitProps, type JSX } from "solid-js"
 import { render } from "solid-js/web"
-import { createChangesPanel, type ScrollSpot } from "../../src/changes-panel"
+import { createChangesPanel, prChangesTabId, prRefKey, type PrRef, type ScrollSpot } from "../../src/changes-panel"
 import "../../src/changes.css"
 
 // ---------- Stand-in host ----------
@@ -126,6 +126,17 @@ const [paneShown, setPaneShown] = createSignal(true)
 const [tabOpen, setTabOpen] = createSignal<Record<string, boolean>>({})
 const listed = () => !!tabOpen()[routed().id]
 const panelKey = "opencode-worktree-sidebar:changes"
+// The tab each session shows in place of Git changes: a PR's changes, read from `source`, or from GitHub when "".
+type PrTab = { session: string; pr: PrRef; source: string }
+const [prTabs, setPrTabs] = createSignal<Record<string, PrTab>>({})
+const prTab = () => prTabs()[routed().id]
+const shownKey = () => {
+  const tab = prTab()
+  return tab ? `opencode-worktree-sidebar:${prChangesTabId(tab.pr)}` : panelKey
+}
+// PR details as the host's store holds them, by lower-case `owner/repo#number`.
+type PrDetails = typeof pullRequest
+const [prDetails, setPrDetails] = createSignal<Record<string, PrDetails>>({})
 
 const ctx = {
   id: "opencode-worktree-sidebar",
@@ -140,7 +151,7 @@ const ctx = {
   screen: { current: () => undefined },
   layout: {
     state: (key: string, session: Session) =>
-      key !== panelKey || session.id !== routed().id || !listed() ? "closed" : paneShown() ? "visible" : "active",
+      key !== shownKey() || session.id !== routed().id || !listed() ? "closed" : paneShown() ? "visible" : "active",
     side: { width: sideWidth, resize: (_key: string, width: number) => setSideWidth(width) },
   },
   appearance: { font: () => "ui-monospace, monospace" },
@@ -151,7 +162,6 @@ const views = new Map<string, { mode: "unstaged" | "staged" | "all"; commit?: st
 const spots = new Map<string, ScrollSpot>()
 const expandedBy = new Map<string, boolean>()
 const [revealTarget, setRevealTarget] = createSignal<{ sessionID: string; path: string; seq: number }>()
-const [commitsTarget, setCommitsTarget] = createSignal<{ sessionID: string; seq: number }>()
 type WorkMode = "unstaged" | "staged" | "all"
 const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
 let seq = 0
@@ -201,9 +211,12 @@ const panel = createChangesPanel(ctx as never, {
     set: (id, view) => void views.set(id, { ...view }),
   },
   revealTarget,
-  commitsTarget,
   workingTarget,
   pullRequest: (directory) => (directory === folders.pr ? pullRequest : undefined),
+  prDetails: {
+    get: (pr) => prDetails()[prRefKey(pr).toLowerCase()],
+    refresh: () => {},
+  },
 })
 
 // Bumped between scenarios so each starts from a fresh mount; the panel's module caches stay warm, as in the app.
@@ -221,7 +234,20 @@ render(
               class="host-pane"
               style={{ display: paneShown() ? "flex" : "none", width: `${sideWidth()}px` }}
             >
-              <panel.View sessionID={routed().id} directory={routed().directory} />
+              <Show
+                when={prTab()}
+                keyed
+                fallback={<panel.View sessionID={routed().id} directory={routed().directory} />}
+              >
+                {(tab) => (
+                  <panel.View
+                    sessionID={tab.session}
+                    directory={tab.source || routed().directory}
+                    pr={tab.pr}
+                    remote={!tab.source}
+                  />
+                )}
+              </Show>
             </div>
           </Show>
         </div>
@@ -350,11 +376,15 @@ const timeouts: string[] = []
 
 // Resolves once a frame has rendered: after its animation callbacks, resize observers and layout, which is what was
 // painted. Sampling inside the frame callback would catch layouts that the same frame corrects before painting.
-const channel = new MessageChannel()
+// A channel per call, so two watchers sampling the same frames don't take each other's message.
 const painted = () =>
   new Promise<void>((resolve) =>
     requestAnimationFrame(() => {
-      channel.port1.onmessage = () => resolve()
+      const channel = new MessageChannel()
+      channel.port1.onmessage = () => {
+        channel.port1.close()
+        resolve()
+      }
       channel.port2.postMessage(0)
     }),
   )
@@ -510,7 +540,6 @@ const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = 
   spots.clear()
   expandedBy.clear()
   setRevealTarget(undefined)
-  setCommitsTarget(undefined)
   setWorkingTarget(undefined)
   clockOffset = 0
   setPaneShown(true)
@@ -521,6 +550,7 @@ const reset = async (open: SessionName[] = ["A", "B", "C"], home: SessionName = 
   setContextLines(3)
   setIgnoreWhitespace(false)
   setFilesShown(true)
+  setPrTabs({})
   await fetch("/rpc/testAgentUndo", { method: "POST" })
   setTabOpen(Object.fromEntries(open.map((name) => [sessions[name].id, true])))
   setRouted({ ...sessions[home] })
@@ -811,21 +841,6 @@ scenarios["a handled reveal isn't replayed"] = async () => {
   await settle()
   await wait(3200)
   const before = { label: labelOf("all"), spot: await scrollDeep(0.1) }
-  const issues: string[] = []
-  for (const away of ["same-folder", "unmount"] as const) {
-    issues.push(...(await awayAndBack(away)))
-    issues.push(...checkReturn(await watch(), before).map((issue) => `${away}: ${issue}`))
-  }
-  return issues
-}
-
-scenarios["a handled commits request isn't replayed"] = async () => {
-  await reset(["A", "B"])
-  setCommitsTarget({ sessionID: sessions.A.id, seq: ++seq })
-  await settle()
-  if (modeLabel() !== "changes.allCommits") return [`could not set up: label "${modeLabel()}"`]
-  await pickView("all")
-  const before = { label: labelOf("all"), spot: await scrollDeep(0.2) }
   const issues: string[] = []
   for (const away of ["same-folder", "unmount"] as const) {
     issues.push(...(await awayAndBack(away)))
@@ -1384,6 +1399,256 @@ scenarios["the files menu keeps the highlighted file in view and opens it"] = as
   return issues
 }
 
+// ---------- PR tabs ----------
+
+// Each session's PR tabs and Git changes draw only their own files and lines, in every painted frame, however tabs and
+// sessions are switched: two PRs of one repo, PRs of two repos sharing a number, one PR read from two folders, and a
+// push while its tab is open.
+const SERVICE = { repo: "example/service", number: 4521 }
+const SERVICE_77 = { repo: "example/service", number: 77 }
+const OTHER = { repo: "example/other", number: 4521 }
+const post = async <T,>(method: string, input: unknown = {}) =>
+  (await (await fetch(`/rpc/${method}`, { method: "POST", body: JSON.stringify(input) })).json()) as T
+const BRANCHES: Record<string, string> = {
+  "example/service#4521": "pr-branch",
+  "example/service#77": "feature-b",
+  "example/other#4521": "feature",
+}
+/** Puts each PR's current head into the host's details store, as a read from GitHub does. */
+const loadPrDetails = async () => {
+  const { base, heads } = await post<{ base: string; heads: Record<string, string> }>("testPrs")
+  setPrDetails(
+    Object.fromEntries(
+      Object.entries(heads).map(([key, head]) => {
+        const [repo, number] = key.split("#") as [string, string]
+        return [
+          key,
+          {
+            ...pullRequest,
+            repo,
+            number: Number(number),
+            branch: BRANCHES[key]!,
+            url: `https://github.com/${repo}/pull/${number}`,
+            id: `PR_${repo}_${number}`,
+            headSha: head,
+            baseSha: base,
+          },
+        ]
+      }),
+    ),
+  )
+}
+/** What a tab may draw: its paths and, for a PR, the exact lines each file adds and removes. */
+type Allowed = { name: string; files: Map<string, { adds: Set<string>; dels: Set<string> } | undefined> }
+const prAllowed = async (pr: PrRef): Promise<Allowed> => {
+  const { files } = await post<{ files: Record<string, { adds: string[]; dels: string[] }> }>("testPrExpected", pr)
+  const trim = (lines: string[]) => new Set(lines.map((line) => line.trimEnd()))
+  return {
+    name: prRefKey(pr),
+    files: new Map(
+      Object.entries(files).map(([path, file]) => [path, { adds: trim(file.adds), dels: trim(file.dels) }]),
+    ),
+  }
+}
+const gitAllowed = async (session: SessionName): Promise<Allowed> => {
+  const { paths } = await post<{ paths: string[] }>("testGitPaths", { directory: sessions[session].directory })
+  return { name: `Git changes of ${session}`, files: new Map(paths.map((path) => [path, undefined])) }
+}
+const mergeAllowed = (a: Allowed, b: Allowed): Allowed => {
+  const files = new Map(a.files)
+  for (const [path, lines] of b.files) {
+    const known = files.get(path)
+    files.set(
+      path,
+      known && lines
+        ? { adds: new Set([...known.adds, ...lines.adds]), dels: new Set([...known.dels, ...lines.dels]) }
+        : (known ?? lines),
+    )
+  }
+  return { name: a.name, files }
+}
+
+// A modified line drawn as one row interleaves its old and new text, so the new one is in it in order.
+const BLEND_PREFIX = 8
+const blendIndex = new WeakMap<Set<string>, Map<string, string[]>>()
+const blendedOf = (adds: Set<string>, text: string) => {
+  let index = blendIndex.get(adds)
+  if (!index) {
+    index = new Map()
+    for (const line of adds) {
+      const key = line.slice(0, BLEND_PREFIX)
+      index.set(key, [...(index.get(key) ?? []), line])
+    }
+    blendIndex.set(adds, index)
+  }
+  const within = (line: string) => {
+    let at = 0
+    for (const char of text) if (at < line.length && char === line[at]) at++
+    return at === line.length
+  }
+  return (index.get(text.slice(0, BLEND_PREFIX)) ?? []).some(within) || [...adds].some(within)
+}
+/** Everything drawn that `allowed` doesn't have: paths in the file list or diff, and added or removed lines. */
+const strayContent = (allowed: Allowed) => {
+  const pane = document.getElementById("review-panel")
+  if (!pane) return { stray: [] as string[], lines: 0, paths: 0 }
+  const stray: string[] = []
+  const paths = new Set<string>()
+  for (const item of pane.querySelectorAll<HTMLElement>("[data-path]")) {
+    const path = item.dataset.path!
+    paths.add(path)
+    if (!allowed.files.has(path)) stray.push(`path ${path}`)
+  }
+  let lines = 0
+  for (const section of pane.querySelectorAll<HTMLElement>(".wcp-file[data-path]")) {
+    const expected = allowed.files.get(section.dataset.path!)
+    if (!expected) continue
+    for (const row of section.querySelectorAll<HTMLElement>(
+      '[data-kind="add"], [data-kind="del"], [data-kind="blended"]',
+    )) {
+      const text = (row.querySelector(".wcp-code")?.textContent ?? "").trimEnd()
+      lines++
+      const known =
+        row.dataset.kind === "blended"
+          ? blendedOf(expected.adds, text)
+          : (row.dataset.kind === "add" ? expected.adds : expected.dels).has(text)
+      if (!known)
+        stray.push(`${row.dataset.kind} line in ${section.dataset.path}: ${JSON.stringify(text.slice(0, 80))}`)
+    }
+  }
+  return { stray, lines, paths: paths.size }
+}
+/** Checks every painted frame for `ms`, then that the tab ends up drawing something of its own. */
+const watchContent = async (allowed: Allowed, ms = 2500) => {
+  const issues: string[] = []
+  const started = performance.now()
+  let bad = 0
+  let first: string | undefined
+  let frames = 0
+  while (performance.now() - started < ms) {
+    await painted()
+    frames++
+    const { stray } = strayContent(allowed)
+    if (!stray.length) continue
+    bad++
+    first ??= `${Math.round(performance.now() - started)}ms: ${stray.slice(0, 3).join("; ")}`
+  }
+  if (bad) issues.push(`${allowed.name}: drew another tab's content in ${bad} of ${frames} frames, first at ${first}`)
+  await settle()
+  const end = strayContent(allowed)
+  if (end.stray.length)
+    issues.push(`${allowed.name}: settled on another tab's content: ${end.stray.slice(0, 3).join("; ")}`)
+  else if (
+    // Git changes of a clean working copy may rightly show nothing; a PR always has lines to show.
+    [...allowed.files.values()][0] !== undefined &&
+    end.lines === 0
+  )
+    issues.push(`${allowed.name}: drew nothing of its own`)
+  return issues
+}
+
+const KEY = (pr: PrRef) => prRefKey(pr).toLowerCase()
+/** Shows `session` with its PR tab for `pr` read from `source` ("" for GitHub's diff), or its Git changes. */
+const showTab = (session: SessionName, tab?: { pr: PrRef; source: string }) => {
+  const id = sessions[session].id
+  setPrTabs((all) => {
+    const next = { ...all }
+    if (tab) next[id] = { session: id, pr: tab.pr, source: tab.source }
+    else delete next[id]
+    return next
+  })
+  route(session)
+}
+const prTabsSetup = async () => {
+  await reset(["A", "P"], "A")
+  await loadPrDetails()
+}
+
+scenarios["pr tabs: two PRs and Git changes across two sessions"] = async () => {
+  await prTabsSetup()
+  const issues: string[] = []
+  const steps: [string, SessionName, { pr: PrRef; source: string } | undefined][] = [
+    ["A's Git changes", "A", undefined],
+    ["A's #77 from another clone", "A", { pr: SERVICE_77, source: folders.main }],
+    ["P's #4521", "P", { pr: SERVICE, source: folders.pr }],
+    ["P's Git changes", "P", undefined],
+    ["back to A's #77", "A", { pr: SERVICE_77, source: folders.main }],
+    ["A's Git changes again", "A", undefined],
+    ["P's Git changes again", "P", undefined],
+  ]
+  for (const [label, session, tab] of steps) {
+    const allowed = tab ? await prAllowed(tab.pr) : await gitAllowed(session)
+    showTab(session, tab)
+    issues.push(...(await watchContent(allowed)).map((issue) => `${label}: ${issue}`))
+  }
+  return issues
+}
+
+scenarios["pr tabs: one number in two repos"] = async () => {
+  await prTabsSetup()
+  const issues: string[] = []
+  const steps: [string, SessionName, { pr: PrRef; source: string }][] = [
+    ["A's example/service#4521", "A", { pr: SERVICE, source: folders.pr }],
+    ["A's example/other#4521 from GitHub", "A", { pr: OTHER, source: "" }],
+    ["A's example/service#4521 again", "A", { pr: SERVICE, source: folders.pr }],
+    ["P's example/other#4521 from GitHub", "P", { pr: OTHER, source: "" }],
+    ["back to A's example/service#4521", "A", { pr: SERVICE, source: folders.pr }],
+    ["back to P's example/other#4521", "P", { pr: OTHER, source: "" }],
+  ]
+  for (const [label, session, tab] of steps) {
+    const allowed = await prAllowed(tab.pr)
+    showTab(session, tab)
+    issues.push(...(await watchContent(allowed)).map((issue) => `${label}: ${issue}`))
+  }
+  return issues
+}
+
+scenarios["pr tabs: one PR in two sessions from different folders"] = async () => {
+  await prTabsSetup()
+  const allowed = await prAllowed(SERVICE_77)
+  const issues: string[] = []
+  // A reads #77 from a clone on another branch; P from the worktree checked out on #77's branch.
+  showTab("A", { pr: SERVICE_77, source: folders.main })
+  issues.push(...(await watchContent(allowed)).map((issue) => `A: ${issue}`))
+  const before = { label: modeLabel(), spot: await scrollDeep(0.6), display: display() }
+  showTab("P", { pr: SERVICE_77, source: folders.other })
+  issues.push(...(await watchContent(allowed)).map((issue) => `P: ${issue}`))
+  const pSpot = await scrollDeep(0.2)
+  if (sameSpot(pSpot, before.spot)) issues.push("could not set up: P scrolled to A's spot")
+  route("A")
+  const [samples, content] = await Promise.all([watch(2500), watchContent(allowed)])
+  issues.push(...checkReturn(samples, before).map((issue) => `back to A: ${issue}`))
+  issues.push(...content.map((issue) => `back to A: ${issue}`))
+  route("P")
+  await settle()
+  if (!sameSpot(spot(), pSpot))
+    issues.push(`back to P: ended at ${JSON.stringify(spot())}, expected ${JSON.stringify(pSpot)}`)
+  return issues
+}
+
+scenarios["pr tabs: a push while the tab is open"] = async () => {
+  await prTabsSetup()
+  const issues: string[] = []
+  const tab = { pr: SERVICE, source: folders.pr }
+  const before = await prAllowed(SERVICE)
+  showTab("P", tab)
+  issues.push(...(await watchContent(before)).map((issue) => `before the push: ${issue}`))
+  const place = await scrollDeep(0.5)
+  const { head } = await post<{ head: string }>("testPush", { key: KEY(SERVICE) })
+  const after = await prAllowed(SERVICE)
+  // The tab may show the commits it had until the new ones load, but nothing that's in neither.
+  const either = mergeAllowed(after, before)
+  setPrDetails((all) => ({ ...all, [KEY(SERVICE)]: { ...all[KEY(SERVICE)]!, headSha: head } }))
+  issues.push(...(await watchContent(either, 4000)).map((issue) => `after the push: ${issue}`))
+  if (!sameSpot(spot(), place))
+    issues.push(`after the push: moved to ${JSON.stringify(spot())} from ${JSON.stringify(place)}`)
+  // The new file sorts first, above the place kept, and lists only once it's scrolled to.
+  await scrollDeep(0, 0)
+  if (!document.querySelector('#review-panel .wcp-file[data-path="apps/service-api/src/pushed.ts"]'))
+    issues.push("after the push: the pushed file isn't shown")
+  return issues
+}
+
 const suite = {
   names: () => Object.keys(scenarios),
   calls,
@@ -1424,5 +1689,23 @@ Object.assign(window, {
   route,
   settle,
   display,
-  debug: { reset, pickView, scrollDeep, spots, setWrap, setSideWidth, scroller, frames, expandedBy, painted },
+  debug: {
+    reset,
+    pickView,
+    scrollDeep,
+    spots,
+    setWrap,
+    setSideWidth,
+    scroller,
+    frames,
+    expandedBy,
+    painted,
+    showTab,
+    prTabsSetup,
+    prAllowed,
+    strayContent,
+    folders,
+    calls,
+    setPrDetails,
+  },
 })

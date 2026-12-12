@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type {
   BranchPullRequest,
   BranchPullRequests,
@@ -11,13 +14,19 @@ import type {
   PrConversationComment,
   PrReviewer,
   PullRequest,
+  PrFilePatch,
+  PrFilePatches,
   PullRequestDetails,
   PullRequests,
   PullRequestStatuses,
+  EarlierThreadComments,
+  ReviewComment,
   SprintPullRequest,
 } from "./rpc"
 import { readCodeOwnersPage } from "./codeowners"
 import { namedBySlug, parseReviewers, renameTeams, REVIEWER_FIELDS, type CodeOwnersInput } from "./reviewers"
+import { waitingForViewer } from "./review-threads"
+import { setTask } from "./task-list"
 
 const TIMEOUT_MS = 30_000
 const MAX_PRS = 50
@@ -25,9 +34,9 @@ const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1",
 
 type Output = { code: number | string; stdout: string; stderr: string }
 
-const run = (command: string, args: string[]) =>
+const run = (command: string, args: string[], maxBuffer = 8 * 1024 * 1024) =>
   new Promise<Output>((resolve) => {
-    execFile(command, args, { timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, env: ENV }, (error, stdout, stderr) => {
+    execFile(command, args, { timeout: TIMEOUT_MS, maxBuffer, env: ENV }, (error, stdout, stderr) => {
       const code = error ? ((error as NodeJS.ErrnoException).code ?? 1) : 0
       resolve({ code, stdout: String(stdout), stderr: String(stderr) })
     })
@@ -51,6 +60,31 @@ export const repoOf = async (directory: string) => {
   return repo
 }
 
+const remoteRepos = new Map<string, { at: number; remotes: { name: string; repo: string }[] }>()
+const REMOTES_FRESH_MS = 60_000
+/** The GitHub repo of each of the folder's remotes, `origin` first; read again after a minute, as remotes get added. */
+export const remotesOf = async (directory: string) => {
+  const known = remoteRepos.get(directory)
+  if (known && Date.now() - known.at < REMOTES_FRESH_MS) return known.remotes
+  const output = await run("git", ["-C", directory, "remote", "-v"])
+  const remotes: { name: string; repo: string }[] = []
+  for (const line of output.code === 0 ? output.stdout.split("\n") : []) {
+    const [name, url, kind] = line.split(/\s+/)
+    if (kind !== "(fetch)" || !name || !url) continue
+    const repo = githubRepo(url)
+    if (repo && !remotes.some((item) => item.name === name)) remotes.push({ name, repo })
+  }
+  remotes.sort((a, b) => (a.name === "origin" ? -1 : b.name === "origin" ? 1 : 0))
+  remoteRepos.set(directory, { at: Date.now(), remotes })
+  return remotes
+}
+
+type TurnComment = { viewerDidAuthor?: boolean; state?: string }
+const turnsOf = (nodes: readonly TurnComment[] | undefined) =>
+  (nodes ?? []).map((comment) => ({ byViewer: !!comment.viewerDidAuthor, pending: comment.state === "PENDING" }))
+// Asking for comments here, beyond their count, would multiply the list's cost; addWaiting looks them up instead.
+const LIST_THREAD_FIELDS = "reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }"
+
 const PR_LIST_FIELDS = `nodes {
       ... on PullRequest {
         number
@@ -65,12 +99,13 @@ const PR_LIST_FIELDS = `nodes {
         author { login }
         repository { nameWithOwner }
         comments { totalCount }
-        reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }
+        ${LIST_THREAD_FIELDS}
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }`
 
 const QUERY = `query($q: String!, $r: String!, $n: Int!) {
+  viewer { login }
   mine: search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
   requested: search(query: $r, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
 }`
@@ -166,12 +201,15 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
   if (failure) return failure
 
   type Search = { nodes: Partial<Node>[] } | null
-  const data = (JSON.parse(output.stdout) as { data: { mine: Search; requested: Search } }).data
+  const data = (JSON.parse(output.stdout) as { data: { viewer?: { login?: string }; mine: Search; requested: Search } })
+    .data
+  const prs = toPullRequests(data.mine?.nodes)
+  await addOwnWaiting(prs, data.viewer?.login ?? "")
   return {
     status: "ok",
     repos: list,
     folders,
-    prs: toPullRequests(data.mine?.nodes),
+    prs,
     requested: toPullRequests(data.requested?.nodes),
   }
 }
@@ -192,11 +230,11 @@ const PR_LIST_LIGHT_FIELDS = `nodes {
         author { login }
         repository { nameWithOwner }
         comments { totalCount }
-        reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }
+        ${LIST_THREAD_FIELDS}
       }
     }`
 
-const LIGHT_QUERY = `query($q: String!, $n: Int!) { search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_LIGHT_FIELDS} } }`
+const LIGHT_QUERY = `query($q: String!, $n: Int!) { viewer { login } search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_LIGHT_FIELDS} } }`
 
 /**
  * One half of pullRequests, `only` the user's own PRs (in `prs`) or those waiting on their review (in `requested`),
@@ -223,9 +261,15 @@ export async function pullRequestList(
   ])
   const failure = ghFailed(output, list, folders)
   if (failure) return failure
-  const nodes = (JSON.parse(output.stdout) as { data: { search: { nodes: Partial<Node>[] } | null } }).data.search
-    ?.nodes
-  const found = toPullRequests(nodes?.map((node) => ({ ...node, reviewDecision: null, commits: { nodes: [] } })))
+  const data = (
+    JSON.parse(output.stdout) as {
+      data: { viewer?: { login?: string }; search: { nodes: Partial<Node>[] } | null }
+    }
+  ).data
+  const found = toPullRequests(
+    data.search?.nodes.map((node) => ({ ...node, reviewDecision: null, commits: { nodes: [] } })),
+  )
+  if (only === "mine") await addOwnWaiting(found, data.viewer?.login ?? "")
   return only === "mine"
     ? { status: "ok", repos: list, folders, prs: found, partial: true }
     : { status: "ok", repos: list, folders, prs: [], requested: found, partial: true }
@@ -287,7 +331,7 @@ export async function pullRequestStatuses(ids: readonly string[], merge = false)
 const REF_BATCH = 25
 const REF_FIELDS = `id number title url isDraft updatedAt headRefName baseRefName isCrossRepository
   author { login } repository { nameWithOwner } comments { totalCount }
-  reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }`
+  ${LIST_THREAD_FIELDS}`
 // Merged and closed PRs no longer change, so they're looked up once per process.
 const settledPrs = new Map<string, SprintPullRequest>()
 const SETTLED_KEPT = 500
@@ -387,11 +431,11 @@ export async function pullRequestsByRef(
 // Comments and review summaries, newest 50 of each; `before` pages back to older ones.
 const CONVERSATION_FIELDS = `comments(last: 50) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { id author { login __typename avatarUrl(size: 40) } body createdAt lastEditedAt url }
+        nodes { id author { login __typename avatarUrl(size: 40) } body createdAt lastEditedAt url viewerCanUpdate }
       }
       reviews(last: 50) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { id author { login __typename avatarUrl(size: 40) } state body submittedAt lastEditedAt url }
+        nodes { id author { login __typename avatarUrl(size: 40) } state body submittedAt lastEditedAt url viewerCanUpdate }
       }`
 
 type ConversationPage<T> = { pageInfo?: { hasPreviousPage: boolean; startCursor: string | null }; nodes?: T[] }
@@ -402,6 +446,7 @@ type CommentNode = {
   createdAt: string
   lastEditedAt: string | null
   url: string
+  viewerCanUpdate?: boolean
 }
 type ReviewNode = {
   id: string
@@ -411,6 +456,7 @@ type ReviewNode = {
   submittedAt: string | null
   lastEditedAt: string | null
   url: string
+  viewerCanUpdate?: boolean
 }
 
 const parseConversation = (node: {
@@ -429,6 +475,7 @@ const parseConversation = (node: {
         created: Date.parse(comment.createdAt),
         ...(comment.lastEditedAt ? { edited: Date.parse(comment.lastEditedAt) } : {}),
         url: comment.url,
+        ...(comment.viewerCanUpdate ? { canEdit: true } : {}),
       })),
     ...(node.reviews?.nodes ?? [])
       .filter((review) => review.state !== "PENDING" && !!review.submittedAt && review.body.trim().length > 0)
@@ -442,6 +489,7 @@ const parseConversation = (node: {
         created: Date.parse(review.submittedAt!),
         ...(review.lastEditedAt ? { edited: Date.parse(review.lastEditedAt) } : {}),
         url: review.url,
+        ...(review.viewerCanUpdate ? { canEdit: true } : {}),
       })),
   ].sort((a, b) => a.created - b.created)
 
@@ -533,6 +581,90 @@ export async function olderConversation(
   }
 }
 
+const THREAD_COMMENT_FIELDS = `id
+              databaseId
+              author { login __typename avatarUrl(size: 40) ... on User { databaseId } }
+              body
+              diffHunk
+              createdAt
+              url
+              viewerCanUpdate
+              state`
+// A review thread's first comment, which holds the code it's on, and its latest 50. Anything between waits for
+// earlierThreadComments, so the last word is always known however long the thread grows.
+const THREAD_LATEST = 50
+const THREAD_COMMENTS = `head: comments(first: 1) { nodes { ${THREAD_COMMENT_FIELDS} } }
+          comments(last: ${THREAD_LATEST}) { totalCount pageInfo { startCursor } nodes { ${THREAD_COMMENT_FIELDS} } }`
+
+type ThreadCommentNode = {
+  id: string
+  databaseId: number
+  author: (ActorNode & { databaseId?: number }) | null
+  body: string
+  diffHunk?: string
+  createdAt: string
+  url: string
+  viewerCanUpdate?: boolean
+  state?: string
+}
+
+const toReviewComment = (comment: ThreadCommentNode): ReviewComment => ({
+  id: comment.id,
+  author: comment.author?.login ?? "ghost",
+  ...(comment.author?.databaseId ? { authorId: comment.author.databaseId } : {}),
+  ...(comment.author?.avatarUrl ? { avatarUrl: comment.author.avatarUrl } : {}),
+  isBot: comment.author?.__typename === "Bot",
+  body: comment.body,
+  created: Date.parse(comment.createdAt),
+  url: comment.url,
+  ...(comment.viewerCanUpdate ? { canEdit: true } : {}),
+  ...(comment.state === "PENDING" ? { pending: true } : {}),
+})
+
+const EARLIER_THREAD_QUERY = `query($id: ID!, $before: String!) {
+  node(id: $id) {
+    ... on PullRequestReviewThread {
+      comments(last: ${THREAD_LATEST}, before: $before) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes { ${THREAD_COMMENT_FIELDS} }
+      }
+    }
+  }
+}`
+
+/**
+ * The page of a review thread's comments before `cursor`, oldest first, leaving out the thread's first comment, which
+ * the thread always shows. `cursor` is absent once the page reaches it.
+ */
+export async function earlierThreadComments(threadId: string, cursor: string): Promise<EarlierThreadComments> {
+  const output = await run("gh", [
+    "api",
+    "graphql",
+    "-f",
+    `query=${EARLIER_THREAD_QUERY}`,
+    "-f",
+    `id=${threadId}`,
+    "-f",
+    `before=${cursor}`,
+  ])
+  if (output.code === "ENOENT") return { status: "missing", comments: [] }
+  if (output.code !== 0) return { status: "error", message: `${output.stderr}\n${output.stdout}`.trim(), comments: [] }
+  type Page = { pageInfo?: { hasPreviousPage: boolean; startCursor: string | null }; nodes?: ThreadCommentNode[] }
+  let page: Page | undefined
+  try {
+    page = (JSON.parse(output.stdout) as { data?: { node?: { comments?: Page } | null } }).data?.node?.comments
+  } catch {
+    return { status: "error", message: "Unexpected response from GitHub CLI", comments: [] }
+  }
+  if (!page?.nodes) return { status: "error", message: "Review thread not found", comments: [] }
+  const more = !!page.pageInfo?.hasPreviousPage && !!page.pageInfo.startCursor
+  return {
+    status: "ok",
+    comments: (more ? page.nodes : page.nodes.slice(1)).map(toReviewComment),
+    ...(more ? { cursor: page.pageInfo!.startCursor! } : {}),
+  }
+}
+
 const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
@@ -564,6 +696,7 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
       mergeStateStatus
       viewerDidAuthor
       viewerCanUpdateBranch
+      viewerCanUpdate
       viewerLatestReview { state }
       body
       headRefOid
@@ -579,6 +712,8 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
                 nodes {
                   __typename
                   ... on CheckRun {
+                    databaseId
+                    checkSuite { workflowRun { databaseId } }
                     name
                     status
                     conclusion
@@ -606,16 +741,10 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
           path
           line
           originalLine
-          comments(first: 50) {
-            nodes {
-              databaseId
-              author { login __typename avatarUrl(size: 40) }
-              body
-              diffHunk
-              createdAt
-              url
-            }
-          }
+          startLine
+          originalStartLine
+          diffSide
+          ${THREAD_COMMENTS}
         }
       }
     }
@@ -631,21 +760,22 @@ type ThreadNode = {
   path: string
   line: number | null
   originalLine: number | null
+  startLine: number | null
+  originalStartLine: number | null
+  diffSide: "LEFT" | "RIGHT" | null
+  head: { nodes: ThreadCommentNode[] }
   comments: {
-    nodes: {
-      databaseId: number
-      author: ActorNode
-      body: string
-      diffHunk?: string
-      createdAt: string
-      url: string
-    }[]
+    totalCount: number
+    pageInfo: { startCursor: string | null }
+    nodes: ThreadCommentNode[]
   }
 }
 
 type CheckContextNode =
   | {
       __typename: "CheckRun"
+      databaseId: number | null
+      checkSuite: { workflowRun: { databaseId: number | null } | null } | null
       name: string
       status: string
       conclusion: string | null
@@ -677,11 +807,14 @@ const parseCheck = (node: CheckContextNode): PrCheck | undefined => {
     const end = node.completedAt ? Date.parse(node.completedAt) : Number.NaN
     const duration =
       Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.round((end - start) / 1000)) : undefined
+    // Only GitHub Actions check runs belong to a workflow run; for those the check run's ID is the job's ID.
+    const runId = node.checkSuite?.workflowRun?.databaseId
     return {
       name: node.name,
       status,
       ...(node.detailsUrl ? { url: node.detailsUrl } : {}),
       ...(duration !== undefined ? { duration } : {}),
+      ...(runId && node.databaseId ? { runId, jobId: node.databaseId } : {}),
     }
   }
   if (node.__typename === "StatusContext") {
@@ -914,23 +1047,30 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   const conversationMore = conversationCursors(pr)
   const behindBy = await behindPromise
 
-  const threads = (pr.reviewThreads.nodes as ThreadNode[]).map((thread) => ({
-    id: thread.id,
-    replyTo: thread.comments.nodes[0]?.databaseId ?? 0,
-    path: thread.path,
-    line: thread.line ?? thread.originalLine ?? 0,
-    outdated: thread.isOutdated,
-    resolved: thread.isResolved,
-    diffHunk: thread.comments.nodes[0]?.diffHunk ?? "",
-    comments: thread.comments.nodes.map((comment) => ({
-      author: comment.author?.login ?? "ghost",
-      ...(comment.author?.avatarUrl ? { avatarUrl: comment.author.avatarUrl } : {}),
-      isBot: comment.author?.__typename === "Bot",
-      body: comment.body,
-      created: Date.parse(comment.createdAt),
-      url: comment.url,
-    })),
-  }))
+  const threads = (pr.reviewThreads.nodes as ThreadNode[]).map((thread) => {
+    const head = thread.head.nodes[0]
+    const latest = thread.comments.nodes
+    const nodes = head && latest[0]?.id !== head.id ? [head, ...latest] : latest
+    const hidden = thread.comments.totalCount - nodes.length
+    const cursor = thread.comments.pageInfo.startCursor
+    return {
+      id: thread.id,
+      replyTo: nodes[0]?.databaseId ?? 0,
+      path: thread.path,
+      line: thread.line ?? thread.originalLine ?? 0,
+      ...(thread.line && thread.startLine && thread.startLine < thread.line ? { startLine: thread.startLine } : {}),
+      ...(thread.originalLine ? { originalLine: thread.originalLine } : {}),
+      ...(thread.originalLine && thread.originalStartLine && thread.originalStartLine < thread.originalLine
+        ? { originalStartLine: thread.originalStartLine }
+        : {}),
+      ...(thread.diffSide === "LEFT" ? { leftSide: true } : {}),
+      outdated: thread.isOutdated,
+      resolved: thread.isResolved,
+      diffHunk: nodes[0]?.diffHunk ?? "",
+      comments: nodes.map(toReviewComment),
+      ...(hidden > 0 && cursor ? { earlier: { count: hidden, cursor } } : {}),
+    }
+  })
 
   return {
     status: "ok",
@@ -970,6 +1110,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
           )?.find((review) => review.author?.login === viewer)?.state) ||
         (pr.viewerLatestReview?.state ?? ""),
       description: typeof pr.body === "string" ? pr.body : "",
+      ...(pr.viewerCanUpdate ? { canEditDescription: true } : {}),
       headSha: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
       ...(typeof pr.baseRefOid === "string" && pr.baseRefOid ? { baseSha: pr.baseRefOid } : {}),
       fork: !!pr.isCrossRepository,
@@ -1055,6 +1196,122 @@ export async function markPullRequestReady(prId: string): Promise<GitResult> {
   return ghResult(output, "Couldn't mark pull request ready for review")
 }
 
+const COMMENT_BODY_QUERY = `query($id: ID!) {
+  node(id: $id) {
+    __typename
+    ... on IssueComment { body }
+    ... on PullRequestReview { body }
+    ... on PullRequestReviewComment { body }
+    ... on PullRequest { body }
+  }
+}`
+
+const UPDATE_COMMENT_MUTATIONS: Record<string, string> = {
+  IssueComment: `mutation($id: ID!, $body: String!) {
+  updateIssueComment(input: { id: $id, body: $body }) { issueComment { id } }
+}`,
+  PullRequestReview: `mutation($id: ID!, $body: String!) {
+  updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { pullRequestReview { id } }
+}`,
+  PullRequestReviewComment: `mutation($id: ID!, $body: String!) {
+  updatePullRequestReviewComment(input: { pullRequestReviewCommentId: $id, body: $body }) { pullRequestReviewComment { id } }
+}`,
+  PullRequest: `mutation($id: ID!, $body: String!) {
+  updatePullRequest(input: { pullRequestId: $id, body: $body }) { pullRequest { id } }
+}`,
+}
+
+/**
+ * Checks or clears the `index`th task item in a comment, review summary, review thread comment or PR description.
+ * `expected` is the body the user saw: if it changed on GitHub since, nothing is written, so a newer edit isn't
+ * overwritten.
+ */
+export async function setCommentTask(input: {
+  id: string
+  index: number
+  checked: boolean
+  expected: string
+}): Promise<GitResult> {
+  const { id, index, checked, expected } = input
+  if (!id || !Number.isInteger(index) || index < 0) return { ok: false, output: "Invalid checklist item" }
+  const fetched = await run("gh", ["api", "graphql", "-f", `query=${COMMENT_BODY_QUERY}`, "-f", `id=${id}`])
+  if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the comment")
+  let node: { __typename?: string; body?: string } | undefined
+  try {
+    node = (JSON.parse(fetched.stdout) as { data?: { node?: { __typename?: string; body?: string } } }).data?.node
+  } catch {}
+  const mutation = node?.__typename ? UPDATE_COMMENT_MUTATIONS[node.__typename] : undefined
+  if (!mutation || typeof node?.body !== "string") return { ok: false, output: "Couldn't read the comment" }
+  if (node.body.replace(/\r\n/g, "\n") !== expected.replace(/\r\n/g, "\n"))
+    return { ok: false, output: "The comment changed on GitHub. Refresh and try again." }
+  const body = setTask(node.body, index, checked)
+  if (body === undefined) return { ok: false, output: "Couldn't find that checklist item" }
+  if (body === node.body) return { ok: true, output: "" }
+  const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`, "-f", `body=${body}`])
+  return ghResult(output, "Couldn't update the checklist")
+}
+
+const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/
+
+/**
+ * Commits a review suggestion on GitHub, as **Commit suggestion** does: lines `startLine`–`endLine` of the file on the
+ * PR's branch become `replacement`. Nothing is written unless those lines still read `original`, the code the
+ * suggestion was made on, so a suggestion never lands on code that has moved or changed.
+ */
+export async function commitSuggestion(input: {
+  repo: string
+  branch: string
+  path: string
+  startLine: number
+  endLine: number
+  original: string[]
+  replacement: string[]
+  message: string
+}): Promise<GitResult> {
+  const { repo, branch, path, startLine, endLine, original, replacement, message } = input
+  if (
+    !REPO_NAME.test(repo) ||
+    !BRANCH_NAME.test(branch) ||
+    !path ||
+    path.split("/").some((part) => !part || part === "." || part === "..") ||
+    !Number.isInteger(startLine) ||
+    !Number.isInteger(endLine) ||
+    startLine < 1 ||
+    endLine < startLine ||
+    original.length !== endLine - startLine + 1 ||
+    !message.trim()
+  )
+    return { ok: false, output: "Invalid suggestion" }
+  const encoded = path.split("/").map(encodeURIComponent).join("/")
+  const fetched = await run("gh", ["api", `repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(branch)}`])
+  if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the file on GitHub")
+  let file: { type?: string; encoding?: string; content?: string; sha?: string } | undefined
+  try {
+    file = JSON.parse(fetched.stdout)
+  } catch {}
+  if (file?.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string" || !file.sha)
+    return { ok: false, output: "GitHub didn't return the file's text, so the suggestion can't be committed there" }
+  const text = Buffer.from(file.content, "base64").toString("utf8")
+  const eol = text.includes("\r\n") ? "\r\n" : "\n"
+  const lines = text.split(eol)
+  const current = lines.slice(startLine - 1, endLine)
+  if (current.length !== original.length || current.some((line, index) => line !== original[index]))
+    return { ok: false, output: "The code changed since the suggestion was made, so it can't be committed as is" }
+  const next = [...lines.slice(0, startLine - 1), ...replacement, ...lines.slice(endLine)].join(eol)
+  const directory = await mkdtemp(join(tmpdir(), "loom-suggestion-"))
+  const request = join(directory, "request.json")
+  try {
+    await writeFile(
+      request,
+      JSON.stringify({ message, content: Buffer.from(next, "utf8").toString("base64"), sha: file.sha, branch }),
+    )
+    const output = await run("gh", ["api", "-X", "PUT", `repos/${repo}/contents/${encoded}`, "--input", request])
+    return ghResult(output, "Couldn't commit the suggestion")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
 /** Brings the head branch up to date with its base on GitHub. GitHub refuses if the PR head moved past `sha`. */
 export async function updatePullRequestBranch(input: {
   prId: string
@@ -1077,6 +1334,36 @@ export async function updatePullRequestBranch(input: {
     `method=${method.toUpperCase()}`,
   ])
   return ghResult(output, "Couldn't update branch")
+}
+
+const ACTIONS_ID = (id: unknown): id is number => Number.isSafeInteger(id) && (id as number) > 0
+
+/**
+ * Re-runs GitHub Actions work: one `job`, or each of `runs` (only their failed and cancelled jobs when `failed`).
+ * GitHub refuses runs that are still in progress.
+ */
+export async function rerunChecks(input: {
+  repo: string
+  runs?: number[]
+  job?: number
+  failed?: boolean
+}): Promise<GitResult> {
+  const { repo, runs = [], job, failed } = input
+  const valid =
+    REPO_NAME.test(repo) &&
+    (job === undefined ? runs.length > 0 && runs.every(ACTIONS_ID) : ACTIONS_ID(job) && runs.length === 0)
+  if (!valid) return { ok: false, output: "Invalid re-run request" }
+  if (job !== undefined)
+    return ghResult(await run("gh", ["run", "rerun", "--job", String(job), "--repo", repo]), "Couldn't re-run job")
+  const outputs = await Promise.all(
+    [...new Set(runs)].map((id) =>
+      run("gh", ["run", "rerun", String(id), ...(failed ? ["--failed"] : []), "--repo", repo]),
+    ),
+  )
+  const errors = outputs
+    .map((output) => ghResult(output, "Couldn't re-run workflow"))
+    .flatMap((result) => (result.ok ? [] : [result.output]))
+  return errors.length ? { ok: false, output: errors.join("\n") } : { ok: true, output: "" }
 }
 
 /** Approves the pull request as the `gh` user, with no review comment. */
@@ -1319,6 +1606,84 @@ export async function pullRequestViewedFiles(
   return { ok: true, output: "", files }
 }
 
+type RestPrFile = {
+  filename: string
+  previous_filename?: string
+  status: string
+  additions: number
+  deletions: number
+  patch?: string
+}
+const PR_FILE_STATUS: Record<string, PrFilePatch["status"]> = {
+  added: "A",
+  removed: "D",
+  renamed: "R",
+  copied: "C",
+}
+const MAX_PR_FILE_PAGES = 30
+
+// GitHub caps each file's patch, but a page of 100 large ones can still run to tens of megabytes.
+const PR_FILES_BUFFER = 64 * 1024 * 1024
+
+const prHeadSha = async (repo: string, number: number): Promise<{ sha: string } | { error: Output }> => {
+  const output = await run("gh", ["api", `repos/${repo}/pulls/${number}`, "--jq", ".head.sha"])
+  const sha = output.stdout.trim()
+  return output.code === 0 && COMMIT_SHA.test(sha) ? { sha } : { error: output }
+}
+
+/**
+ * A pull request's changed files with GitHub's own patches, for showing it without a local clone. GitHub leaves out
+ * the patch of binary and very large files, and lists at most 3,000 files. `headSha` is the commit the patches are
+ * of; the list is read again if the PR moved on while it was being paged through.
+ */
+export async function pullRequestFilePatches(repo: string, number: number): Promise<PrFilePatches> {
+  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
+    return { ok: false, output: "Invalid pull request", files: [], truncated: false }
+  let failure = ""
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const read = await prHeadSha(repo, number)
+    if ("error" in read)
+      return { ...ghResult(read.error, "Couldn't read the pull request"), files: [], truncated: false }
+    const before = read.sha
+    const files: PrFilePatch[] = []
+    let truncated = true
+    let failed: Output | undefined
+    for (let page = 1; page <= MAX_PR_FILE_PAGES; page++) {
+      const output = await run(
+        "gh",
+        ["api", `repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`],
+        PR_FILES_BUFFER,
+      )
+      if (output.code !== 0) {
+        failed = output
+        break
+      }
+      const items = JSON.parse(output.stdout) as RestPrFile[]
+      for (const item of items) {
+        files.push({
+          path: item.filename,
+          ...(item.previous_filename && item.previous_filename !== item.filename
+            ? { oldPath: item.previous_filename }
+            : {}),
+          status: PR_FILE_STATUS[item.status] ?? "M",
+          added: item.additions,
+          deleted: item.deletions,
+          ...(item.patch !== undefined ? { patch: item.patch } : {}),
+        })
+      }
+      if (items.length < 100) {
+        truncated = false
+        break
+      }
+    }
+    if (failed) return { ...ghResult(failed, "Couldn't load the pull request's files"), files: [], truncated: false }
+    const after = await prHeadSha(repo, number)
+    if ("sha" in after && after.sha === before) return { ok: true, output: "", headSha: before, files, truncated }
+    failure = "The pull request changed while its files were loading"
+  }
+  return { ok: false, output: failure, files: [], truncated: false }
+}
+
 const MARK_VIEWED = `mutation($id: ID!, $path: String!) {
   markFileAsViewed(input: { pullRequestId: $id, path: $path }) { clientMutationId }
 }`
@@ -1518,6 +1883,7 @@ export async function branchPullRequests(
   const data = (JSON.parse(output.stdout) as { data?: Record<string, Record<string, any> | null> }).data ?? {}
   const viewer = (data.viewer?.login as string | undefined) ?? ""
   const prs: Record<string, BranchPullRequest> = {}
+  const turns: { pr: BranchPullRequest; stamp: string; byOthers: boolean }[] = []
   for (const entry of meta) {
     const repoData = data[entry.alias]
     if (!repoData) continue
@@ -1561,6 +1927,8 @@ export async function branchPullRequests(
       })
       const best = nodes[0]
       const commented = othersCommentedAt(best, viewer)
+      const byOthers = best.viewerDidAuthor === false
+      const unresolved = best.reviewThreads?.nodes?.filter((thread) => thread.isResolved === false).length
       const pr: BranchPullRequest = {
         repo: entry.repo,
         branch: item.branch,
@@ -1577,21 +1945,111 @@ export async function branchPullRequests(
         ...(best.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state
           ? { checks: best.commits.nodes[0].commit.statusCheckRollup.state }
           : {}),
-        ...(best.reviewThreads?.nodes
-          ? { unresolved: best.reviewThreads.nodes.filter((thread) => thread.isResolved === false).length }
-          : {}),
+        ...(unresolved === 0 ? { waiting: 0 } : {}),
         ...(best.latestOpinionatedReviews?.nodes
           ? {
               approvals: best.latestOpinionatedReviews.nodes.filter((review) => review.state === "APPROVED").length,
             }
           : {}),
         ...(commented ? { othersCommentedAt: commented } : {}),
-        ...(best.viewerDidAuthor === false ? { byOthers: true } : {}),
+        ...(byOthers ? { byOthers: true } : {}),
       }
+      if (unresolved && pr.state === "open")
+        turns.push({ pr, stamp: turnStamp(viewer, Date.parse(best.updatedAt), unresolved), byOthers })
       for (const directory of item.directories) prs[directory] = pr
     }
   }
+  await addWaiting(turns)
   return { status: "ok", prs }
+}
+
+// Whose turn each open thread is takes every thread's comments, which costs far more of GitHub's hourly GraphQL budget
+// than the rest of the sidebar's query, so it's looked up separately, only for PRs with open threads, and again only
+// once the PR changes or the count grows old.
+const threadTurns = new Map<string, { stamp: string; at: number; waiting: number }>()
+const THREAD_TURNS_MAX_AGE_MS = 5 * 60_000
+const THREAD_TURNS_KEPT = 200
+const turnStamp = (viewer: string, updated: number, unresolved: number) => `${viewer}|${updated}|${unresolved}`
+
+/** Sets `waiting` on the `gh` user's own PRs, as the sidebar does. */
+const addOwnWaiting = async (prs: PullRequest[], viewer: string) => {
+  for (const pr of prs) if (pr.unresolved === 0) pr.waiting = 0
+  await addWaiting(
+    prs
+      .filter((pr) => pr.unresolved > 0 && !pr.draft)
+      .map((pr) => ({ pr, stamp: turnStamp(viewer, pr.updated, pr.unresolved), byOthers: false })),
+  )
+}
+
+/**
+ * Sets `waiting` on each PR with open review threads. `stamp` changes whenever the PR or the `gh` user does. A failed
+ * lookup keeps the last count, even from before the PR last changed, and leaves a PR never counted without one.
+ */
+async function addWaiting(
+  items: readonly { pr: { repo: string; number: number; waiting?: number }; stamp: string; byOthers: boolean }[],
+) {
+  const now = Date.now()
+  const keyOf = (pr: { repo: string; number: number }) => `${pr.repo.toLowerCase()}#${pr.number}`
+  const due = new Map<string, (typeof items)[number]>()
+  for (const item of items) {
+    const known = threadTurns.get(keyOf(item.pr))
+    if (!known || known.stamp !== item.stamp || now - known.at >= THREAD_TURNS_MAX_AGE_MS) due.set(keyOf(item.pr), item)
+  }
+  const counts = await threadsWaiting([...due.values()])
+  for (const [key, item] of due) {
+    const waiting = counts.get(`${item.pr.repo}#${item.pr.number}`)
+    if (waiting === undefined) continue
+    threadTurns.delete(key)
+    threadTurns.set(key, { stamp: item.stamp, at: now, waiting })
+  }
+  while (threadTurns.size > THREAD_TURNS_KEPT) threadTurns.delete(threadTurns.keys().next().value!)
+  for (const { pr } of items) {
+    const known = threadTurns.get(keyOf(pr))
+    if (known) pr.waiting = known.waiting
+  }
+}
+
+// Ten PRs of 100 threads with 51 comments each keeps a batch well under GitHub's limit on nodes per query.
+const TURNS_BATCH = 10
+
+/**
+ * How many review threads are waiting for you on each PR, keyed `repo#number`, reading the same comments per thread as
+ * the PR panel. PRs whose lookup failed are left out.
+ */
+async function threadsWaiting(items: readonly { pr: { repo: string; number: number }; byOthers: boolean }[]) {
+  const counts = new Map<string, number>()
+  const batches: (typeof items)[] = []
+  for (let i = 0; i < items.length; i += TURNS_BATCH) batches.push(items.slice(i, i + TURNS_BATCH))
+  await Promise.all(
+    batches.map(async (batch) => {
+      const fields = batch.map(({ pr }, i) => {
+        const [owner, name] = pr.repo.split("/")
+        return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${pr.number}) { reviewThreads(first: 100) { nodes { isResolved head: comments(first: 1) { nodes { id viewerDidAuthor state } } comments(last: ${THREAD_LATEST}) { nodes { id viewerDidAuthor state } } } } } }`
+      })
+      const output = await run("gh", ["api", "graphql", "-f", `query=query { ${fields.join(" ")} }`])
+      type Node = TurnComment & { id?: string }
+      type Threads = { nodes?: { isResolved?: boolean; head?: { nodes?: Node[] }; comments?: { nodes?: Node[] } }[] }
+      let data: Record<string, { pullRequest?: { reviewThreads?: Threads } | null } | null> | undefined
+      try {
+        data = (JSON.parse(output.stdout) as { data?: typeof data }).data
+      } catch {
+        return
+      }
+      batch.forEach(({ pr, byOthers }, i) => {
+        const threads = data?.[`p${i}`]?.pullRequest?.reviewThreads?.nodes
+        if (!threads) return
+        // The same comments the PR panel reads: the first one, then the latest page.
+        const waiting = threads.filter((thread) => {
+          const head = thread.head?.nodes?.[0]
+          const latest = thread.comments?.nodes ?? []
+          const nodes = head && latest[0]?.id !== head.id ? [head, ...latest] : latest
+          return waitingForViewer({ resolved: thread.isResolved !== false, comments: turnsOf(nodes) }, !byOthers)
+        }).length
+        counts.set(`${pr.repo}#${pr.number}`, waiting)
+      })
+    }),
+  )
+  return counts
 }
 
 const REVIEW_PR_FIELDS = `id number title url isDraft state updatedAt headRefName baseRefName isCrossRepository

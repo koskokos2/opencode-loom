@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom — Threads waiting for you: filter options</title>
+    <style>
+      :root {
+        --page: #0e0e11;
+        --bg: #1b1b18;
+        --chrome: #151513;
+        --fg: #ececea;
+        --mut: rgba(236, 236, 234, 0.6);
+        --faint: rgba(236, 236, 234, 0.38);
+        --bd: rgba(255, 255, 255, 0.1);
+        --bds: rgba(255, 255, 255, 0.16);
+        --hover: rgba(255, 255, 255, 0.06);
+        --press: rgba(255, 255, 255, 0.1);
+        --add: #a6d55b;
+        --del: #ef6f8e;
+        --warn: #e3a33b;
+        --blue: #5b8def;
+        --mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      }
+      body.light {
+        --page: #e9e9ec;
+        --bg: #ffffff;
+        --chrome: #f4f4f6;
+        --fg: #1f1f24;
+        --mut: rgba(31, 31, 36, 0.62);
+        --faint: rgba(31, 31, 36, 0.4);
+        --bd: rgba(0, 0, 0, 0.1);
+        --bds: rgba(0, 0, 0, 0.18);
+        --hover: rgba(0, 0, 0, 0.05);
+        --press: rgba(0, 0, 0, 0.09);
+        --add: #1a7f37;
+        --del: #cf222e;
+        --warn: #9a6700;
+        --blue: #2f6fd6;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 24px 80px;
+        background: var(--page);
+        color: var(--fg);
+        font: 13px var(--sans);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      .lede {
+        max-width: 900px;
+        margin: 0 0 16px;
+        color: var(--mut);
+        line-height: 1.5;
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        padding: 10px 12px;
+        margin-bottom: 20px;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--page) 88%, transparent);
+        backdrop-filter: blur(8px);
+      }
+      .controls label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mut);
+        white-space: nowrap;
+      }
+      .controls select,
+      .controls input[type="number"] {
+        padding: 3px 6px;
+        border: 1px solid var(--bds);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+      }
+      .controls input[type="number"] {
+        width: 64px;
+        font-family: var(--mono);
+      }
+      .grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 34px 28px;
+        align-items: flex-start;
+      }
+      .option {
+        flex: 0 0 auto;
+      }
+      .option-head {
+        margin-bottom: 10px;
+      }
+      .option-head b {
+        font-size: 13.5px;
+      }
+      .option-head p {
+        margin: 3px 0 0;
+        color: var(--mut);
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+      .option-head .tradeoff {
+        font-style: italic;
+      }
+      .tag {
+        display: inline-block;
+        padding: 0 6px;
+        margin-right: 6px;
+        border-radius: 4px;
+        background: var(--hover);
+        color: var(--mut);
+        font: 10.5px var(--mono);
+      }
+      .tag.rec {
+        background: color-mix(in srgb, var(--blue) 22%, transparent);
+        color: var(--fg);
+      }
+
+      /* ---------- panel replica ---------- */
+      .panel {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        height: 560px;
+        overflow: hidden;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        background: var(--bg);
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        padding: 0 10px;
+        border-bottom: 1px solid var(--bd);
+        flex-shrink: 0;
+      }
+      .tab {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 9px 8px 8px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--mut);
+        font: inherit;
+        font-size: 12.5px;
+        cursor: default;
+      }
+      .tab.on {
+        border-bottom-color: var(--fg);
+        color: var(--fg);
+      }
+      .tab i {
+        font-style: normal;
+        font: 11px var(--mono);
+        opacity: 0.7;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--blue);
+      }
+
+      .tbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--bd);
+        flex-shrink: 0;
+      }
+      .tbar .sp {
+        flex: 1;
+      }
+      .gb {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 24px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .gb:hover {
+        background: var(--hover);
+      }
+      .gb[aria-pressed="true"] {
+        background: var(--press);
+      }
+      .gb .n {
+        font: 11px var(--mono);
+        color: var(--mut);
+      }
+      .gb .ic {
+        opacity: 0.7;
+        font-size: 11px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 24px;
+        padding: 0 9px;
+        border: 1px solid var(--bds);
+        border-radius: 999px;
+        background: none;
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .chip:hover {
+        background: var(--hover);
+      }
+      .chip[aria-pressed="true"] {
+        border-color: color-mix(in srgb, var(--blue) 70%, transparent);
+        background: color-mix(in srgb, var(--blue) 16%, transparent);
+      }
+      .chip .n {
+        font: 11px var(--mono);
+      }
+      .chips {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+      }
+      .ring {
+        width: 7px;
+        height: 7px;
+        border: 1.5px solid var(--mut);
+        border-radius: 50%;
+      }
+      .ok {
+        color: var(--add);
+        font-size: 11px;
+      }
+      .chip[data-kind="others"][aria-pressed="true"] {
+        border-color: var(--mut);
+        background: var(--press);
+      }
+      .chip[data-kind="done"][aria-pressed="true"] {
+        border-color: color-mix(in srgb, var(--add) 70%, transparent);
+        background: color-mix(in srgb, var(--add) 16%, transparent);
+      }
+      .divider {
+        width: 1px;
+        height: 16px;
+        margin: 0 4px;
+        background: var(--bds);
+      }
+      .chip .x {
+        margin-left: 2px;
+        opacity: 0.6;
+      }
+      .stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 24px;
+        padding: 0 2px 0 8px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--blue) 14%, transparent);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .stepper .lab {
+        margin-right: 4px;
+      }
+      .stepper button {
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: var(--fg);
+        font: inherit;
+        cursor: pointer;
+      }
+      .stepper button:hover {
+        background: var(--press);
+      }
+
+      .scroll {
+        flex: 1;
+        overflow: auto;
+      }
+      .link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--blue);
+        font: inherit;
+        cursor: pointer;
+      }
+      .file {
+        padding: 8px 16px 4px;
+        color: var(--mut);
+        font: 11.5px var(--mono);
+      }
+      .thread {
+        margin: 4px 12px 10px;
+        border: 1px solid var(--bd);
+        border-radius: 8px;
+        transition:
+          box-shadow 0.2s,
+          opacity 0.2s;
+      }
+      .thread.flash {
+        box-shadow: 0 0 0 2px var(--blue);
+      }
+      .thread-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--bd);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .thread.folded .thread-head {
+        border-bottom: 0;
+      }
+      .thread-head .line {
+        font: 11.5px var(--mono);
+        color: var(--mut);
+      }
+      .thread-head .sum {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--mut);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+      .pill {
+        padding: 0 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        line-height: 17px;
+        white-space: nowrap;
+      }
+      .pill.new {
+        background: color-mix(in srgb, var(--blue) 20%, transparent);
+        color: var(--fg);
+      }
+      .pill.others {
+        background: var(--hover);
+        color: var(--mut);
+      }
+      .pill.done {
+        background: color-mix(in srgb, var(--add) 18%, transparent);
+        color: var(--fg);
+      }
+      .comment {
+        display: flex;
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      .comment + .comment {
+        border-top: 1px solid var(--bd);
+      }
+      .av {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        font: 600 10px var(--sans);
+      }
+      .who {
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .who span {
+        margin-left: 6px;
+        color: var(--faint);
+        font-weight: 400;
+      }
+      .body {
+        margin-top: 2px;
+        line-height: 1.5;
+      }
+      .empty {
+        padding: 28px 20px;
+        color: var(--mut);
+        text-align: center;
+        line-height: 1.6;
+      }
+      .notes {
+        max-width: 900px;
+        margin-top: 34px;
+        color: var(--mut);
+        line-height: 1.55;
+      }
+      .notes h2 {
+        color: var(--fg);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Threads tab: showing only what's waiting for you</h1>
+    <p class="lede">
+      Variants of A2: a row of chips in the Threads tab's bar for the threads waiting for you, the ones waiting on
+      others, and resolved threads. They differ in what pressing a chip means and in how Show resolved fits in. The
+      sample PR is yours, with 3 threads waiting for you, 2 waiting on others and 2 resolved. Each panel works: click
+      the chips, thread headers and arrows, and change the width to see the narrow layout.
+    </p>
+
+    <div class="controls">
+      <label>Panel width <input id="width" type="number" value="440" step="20" /></label>
+      <label
+        >Sample
+        <select id="sample">
+          <option value="mixed">3 waiting for you, 2 on others</option>
+          <option value="none">Nothing waiting for you</option>
+          <option value="all">Everything waiting for you</option>
+        </select></label
+      >
+      <label><input id="light" type="checkbox" /> Light</label>
+      <button class="link" id="reset" type="button">Reset all panels</button>
+    </div>
+
+    <div class="grid" id="options"></div>
+
+    <div class="notes">
+      <h2>Shared by every variant</h2>
+      <p>
+        <b>Narrow panels.</b> When the bar can't fit on one line, chips drop their labels from the right: Resolved
+        first, then Waiting on others, then Waiting for you. A folded chip keeps its mark and count, and its name in the
+        tooltip. A chip with nothing to count stays in place, dimmed, so it's still there to press once a thread joins
+        it.
+      </p>
+      <p>
+        <b>Fix and Ask.</b> While a filter hides open threads they act on what's on screen and say so: Fix 3, Ask 3.
+      </p>
+      <p>
+        <b>Remembering the choice.</b> Either reset the chips on every PR, or remember them per PR; pressed chips stay
+        visible either way, so nothing is hidden without a cue.
+      </p>
+      <p>
+        <b>A thread changing group while you look.</b> Replying moves a thread out of Waiting for you. Under a filter it
+        would vanish mid-read, so it stays on screen until the next PR load or until the chips change.
+      </p>
+    </div>
+
+    <script>
+      const PEOPLE = {
+        you: { name: "you", color: "#6b7280" },
+        mara: { name: "mara-k", color: "#c2410c" },
+        theo: { name: "theo-dev", color: "#0f766e" },
+        bot: { name: "coverage-bot", color: "#7c3aed" },
+      }
+      // turn: "you" waiting for you, "others" you had the last word, "done" resolved.
+      const THREADS = [
+        {
+          id: 1,
+          file: "src/refunds/handler.ts",
+          line: 42,
+          comments: [["mara", "Should a retried refund reuse the original idempotency key?", "12m"]],
+        },
+        {
+          id: 2,
+          file: "src/refunds/handler.ts",
+          line: 88,
+          comments: [
+            ["theo", "This swallows the gateway error.", "2h"],
+            ["you", "Now rethrown with the gateway code attached.", "1h"],
+          ],
+        },
+        {
+          id: 3,
+          file: "src/ledger/rounding.ts",
+          line: 12,
+          comments: [["bot", "Lines 12–19 aren't covered by any test.", "3h"]],
+        },
+        {
+          id: 4,
+          file: "src/ledger/rounding.ts",
+          line: 30,
+          comments: [
+            ["mara", "Banker's rounding here?", "1d"],
+            ["you", "Half-up, to match the statements.", "1d"],
+            ["mara", "Statements use banker's rounding since March, worth checking.", "20m"],
+          ],
+        },
+        {
+          id: 5,
+          file: "src/api/routes.ts",
+          line: 7,
+          comments: [
+            ["theo", "Rename to /refunds/partial?", "5h"],
+            ["you", "Renamed.", "4h"],
+          ],
+        },
+        {
+          id: 6,
+          file: "src/api/routes.ts",
+          line: 19,
+          done: true,
+          comments: [
+            ["mara", "Missing auth check.", "2d"],
+            ["you", "Added.", "2d"],
+          ],
+        },
+        {
+          id: 7,
+          file: "src/refunds/handler.ts",
+          line: 120,
+          done: true,
+          comments: [["theo", "Typo in the log message.", "2d"]],
+        },
+      ]
+
+      const sampleThreads = () => {
+        const kind = document.getElementById("sample").value
+        return THREADS.map((t) => {
+          let comments = t.comments
+          if (!t.done && kind === "none" && comments.at(-1)[0] !== "you")
+            comments = [...comments, ["you", "Done, thanks.", "now"]]
+          if (!t.done && kind === "all" && comments.at(-1)[0] === "you")
+            comments = [...comments, ["theo", "One more thing on this.", "now"]]
+          const turn = t.done ? "done" : comments.at(-1)[0] === "you" ? "others" : "you"
+          return { ...t, comments, turn }
+        })
+      }
+
+      const esc = (s) =>
+        String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+      const av = (p) =>
+        `<span class="av" style="background:${PEOPLE[p].color}">${PEOPLE[p].name[0].toUpperCase()}</span>`
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+      function threadCard(t, st, opts = {}) {
+        const folded = st.folded.has(t.id)
+        const pill =
+          t.turn === "you"
+            ? `<span class="pill new" title="Someone else had the last word in this thread. Reply or resolve it to clear this.">Waiting for you</span>`
+            : t.turn === "done"
+              ? `<span class="pill done">Resolved</span>`
+              : opts.othersPill
+                ? `<span class="pill others">Waiting on others</span>`
+                : ""
+        const last = t.comments.at(-1)
+        const sum = folded
+          ? `<span class="sum">@${PEOPLE[last[0]].name}: ${esc(last[1])} · ${plural(t.comments.length, "comment", "comments")}</span>`
+          : ""
+        return `<div class="thread ${folded ? "folded" : ""} ${st.flash === t.id ? "flash" : ""}" data-thread="${t.id}">
+          <div class="thread-head" data-act="fold" data-id="${t.id}">
+            <span>${folded ? "▸" : "▾"}</span><span class="line">:${t.line}</span>${pill}${sum}
+          </div>
+          ${
+            folded
+              ? ""
+              : t.comments
+                  .map(
+                    ([p, body, time]) =>
+                      `<div class="comment">${av(p)}<div><div class="who">${PEOPLE[p].name}<span>${time}</span></div><div class="body">${esc(body)}</div></div></div>`,
+                  )
+                  .join("")
+          }
+        </div>`
+      }
+
+      // Threads grouped by file, as the panel shows them.
+      function byFile(threads, st, opts) {
+        const files = [...new Set(threads.map((t) => t.file))]
+        return files
+          .map(
+            (file) =>
+              `<div class="file">${file}</div>${threads
+                .filter((t) => t.file === file)
+                .map((t) => threadCard(t, st, opts))
+                .join("")}`,
+          )
+          .join("")
+      }
+
+      function counts(threads) {
+        return {
+          you: threads.filter((t) => t.turn === "you").length,
+          others: threads.filter((t) => t.turn === "others").length,
+          done: threads.filter((t) => t.turn === "done").length,
+          open: threads.filter((t) => t.turn !== "done").length,
+        }
+      }
+
+      const tabs = (c, threadsTab) =>
+        `<div class="tabs">${threadsTab ?? `<span class="tab on">${c.you ? `<span class="dot" title="${plural(c.you, "review thread", "review threads")} waiting for you"></span>` : ""}Threads <i>${c.open}</i></span>`}<span class="tab">Conversation <i>4</i></span><span class="tab">Checks <i>12/12</i></span></div>`
+
+      const fixAsk = (n, scoped) =>
+        n > 1
+          ? `<button class="gb" type="button"><span class="ic">✎</span>${scoped ? `Fix ${n}` : "Fix all"}</button><button class="gb" type="button"><span class="ic">💬</span>${scoped ? `Ask ${n}` : "Ask all"}</button>`
+          : ""
+      const resolvedToggle = (st, c) =>
+        c.done
+          ? `<button class="gb" type="button" data-act="resolved" aria-pressed="${st.resolved}"><span class="ic">✓</span>${st.resolved ? "Hide resolved" : `Show resolved (${c.done})`}</button>`
+          : ""
+
+      const emptyMine = (c) =>
+        `<div class="empty">Nothing is waiting for you.${c.others ? `<br />${plural(c.others, "thread is", "threads are")} waiting on others. <button class="link" type="button" data-act="showAll">Show them</button>` : ""}</div>`
+
+      // One chip row, configured per variant.
+      //   mode "multi":  pressed chips are what the list shows; none pressed shows every open thread.
+      //   mode "radio":  one chip at a time; clicking the pressed one goes back to every open thread.
+      //   mode "legend": pressed chips are what the list shows; both open groups start pressed.
+      //   resolved "chip": Resolved is a chip like the others.
+      //   resolved "additive": Resolved sits after a divider and adds resolved threads to whatever the chips show.
+      //   resolved "toggle": today's Show resolved button at the right end.
+      // `collapse` is how many chips, counting from the right, show only their mark and count.
+      function chipRow(cfg, st, threads, collapse) {
+        const c = counts(threads)
+        const groups = cfg.resolved === "chip" ? ["you", "others", "done"] : ["you", "others"]
+        const pressed = (key) =>
+          cfg.mode === "radio" ? st.one === key : cfg.mode === "legend" ? st.shown.has(key) : st.chips.has(key)
+        const anyOpenFilter =
+          cfg.mode === "radio" ? !!st.one : cfg.mode === "legend" ? true : groups.some((key) => st.chips.has(key))
+        const visible = (turn) => {
+          if (turn === "done" && cfg.resolved !== "chip") return st.resolved
+          if (!anyOpenFilter) return turn !== "done"
+          return pressed(turn)
+        }
+        const shown = threads.filter((t) => visible(t.turn))
+        const LABEL = {
+          you: ["Waiting for you", '<span class="dot"></span>', c.you, "someone else had the last word"],
+          others: ["Waiting on others", '<span class="ring"></span>', c.others, "you had the last word"],
+          done: ["Resolved", '<span class="ok">✓</span>', c.done, ""],
+        }
+        const present = (key, act) => LABEL[key][2] > 0 || (act === "resolved" ? st.resolved : pressed(key))
+        const order = [...groups, ...(cfg.resolved === "additive" && c.done ? ["done"] : [])].filter((key) =>
+          present(key, key === "done" && cfg.resolved === "additive" ? "resolved" : "chip"),
+        )
+        const folded = new Set(order.slice(Math.max(0, order.length - collapse)))
+        const chip = (key, act = "chip") => {
+          const [label, mark, n, hint] = LABEL[key]
+          if (!present(key, act)) return ""
+          const on = act === "resolved" ? st.resolved : pressed(key)
+          const tip = `${label} (${n})${hint ? `: ${hint}` : ""}`
+          const text = folded.has(key) ? "" : `${label} `
+          return `<button class="chip" type="button" data-act="${act}" data-v="${key}" data-kind="${key}" aria-pressed="${on}" aria-label="${label}, ${n}" title="${tip}">${mark}${text}<span class="n">${n}</span></button>`
+        }
+        const arrows =
+          cfg.arrows && c.you
+            ? `<span class="stepper" style="background:none;padding:0;margin-left:-2px"><button type="button" data-act="step" data-v="-1" title="Previous thread waiting for you (k)">‹</button><button type="button" data-act="step" data-v="1" title="Next thread waiting for you (j)">›</button></span>`
+            : ""
+        let row = groups.map((key) => chip(key) + (key === "you" ? arrows : "")).join("")
+        if (cfg.resolved === "additive" && c.done) row += `<span class="divider"></span>${chip("done", "resolved")}`
+        const open = shown.filter((t) => t.turn !== "done").length
+        const scoped = anyOpenFilter && open < c.open
+        const right = cfg.resolved === "toggle" ? resolvedToggle(st, c) : ""
+        const onlyMine = shown.length === 0 && anyOpenFilter && pressed("you") && !pressed("others")
+        const empty = onlyMine
+          ? emptyMine(c)
+          : c.open || c.done
+            ? `<div class="empty">No threads match. <button class="link" type="button" data-act="reset">Show all open</button></div>`
+            : `<div class="empty">No unresolved review threads.</div>`
+        return `${tabs(c)}<div class="tbar"><span class="chips">${row}</span><span class="sp"></span>${fixAsk(open, scoped)}${right}</div>
+          <div class="scroll">${shown.length ? byFile(shown, st, { othersPill: pressed("others") && anyOpenFilter }) : empty}</div>`
+      }
+
+      const OPTIONS = [
+        {
+          tag: "A2",
+          rec: true,
+          name: "Three chips, all filters",
+          cfg: { mode: "multi", resolved: "chip" },
+          desc: "Pressed chips are what the list shows; with none pressed it shows every open thread, as today. Waiting for you alone is your list; add Resolved to see what was settled. Show resolved becomes the Resolved chip.",
+          tradeoff:
+            "Resolved alone shows only resolved threads, where Show resolved used to add them to the open ones; pressing all three gets that back.",
+        },
+        {
+          tag: "A2·b",
+          name: "Two chips, Show resolved stays",
+          cfg: { mode: "multi", resolved: "toggle" },
+          desc: "Chips only for the two open groups. Show resolved stays the button it is today and adds resolved threads to whatever the chips show.",
+          tradeoff: "Keeps today's resolved behaviour exactly, but the bar mixes two styles of control.",
+        },
+        {
+          tag: "A2·c",
+          name: "Resolved as an add-on chip",
+          cfg: { mode: "multi", resolved: "additive" },
+          desc: "Same look for all three, but a divider sets Resolved apart: the two open chips narrow the list, and Resolved adds resolved threads on top, like Show resolved does today.",
+          tradeoff: "One row, today's behaviour, but the divider is the only cue that Resolved works differently.",
+        },
+        {
+          tag: "A2·d",
+          name: "One chip at a time",
+          cfg: { mode: "radio", resolved: "chip" },
+          desc: "Clicking a chip shows only that group and unpresses the others; clicking it again goes back to every open thread. Behaves like tabs drawn as chips.",
+          tradeoff: "Simplest to explain, but you can't see your threads and the resolved ones together.",
+        },
+        {
+          tag: "A2·e",
+          name: "Pressed means shown",
+          cfg: { mode: "legend", resolved: "chip" },
+          desc: "Like a chart legend: both open chips start pressed and Resolved starts unpressed, which is exactly today's list. Unpress Waiting on others to see only yours; press Resolved to add resolved threads.",
+          tradeoff:
+            "Consistent and keeps today's resolved behaviour, but getting to your threads means unpressing the other chip, which reads backwards.",
+        },
+        {
+          tag: "A2·f",
+          name: "A2 with arrows",
+          cfg: { mode: "multi", resolved: "chip", arrows: true },
+          desc: "A2, plus ‹ › beside Waiting for you to step through those threads without filtering, the same as j / k.",
+          tradeoff: "Two ways to reach your threads from one place; needs clear tooltips.",
+        },
+      ].map((o) => ({ ...o, render: (st, threads, collapse) => chipRow(o.cfg, st, threads, collapse) }))
+
+      const freshState = () => ({
+        resolved: false,
+        chips: new Set(),
+        one: undefined,
+        shown: new Set(["you", "others"]),
+        folded: new Set(),
+        flash: undefined,
+      })
+      const states = OPTIONS.map(freshState)
+      const $ = (id) => document.getElementById(id)
+
+      function renderOne(i) {
+        const width = Math.max(300, +$("width").value || 440)
+        const el = document.querySelector(`[data-panel="${i}"]`)
+        const scroll = el.querySelector(".scroll")?.scrollTop ?? 0
+        el.style.width = `${width}px`
+        // Fold chip labels from the right until the bar fits on one line.
+        let collapse = 0
+        do {
+          el.innerHTML = OPTIONS[i].render(states[i], sampleThreads(), collapse)
+          const bar = el.querySelector(".tbar")
+          const mids = [...bar.querySelectorAll(".chip, .gb, .stepper, .divider")].map((x) => {
+            const box = x.getBoundingClientRect()
+            return box.top + box.height / 2
+          })
+          if (Math.max(...mids) - Math.min(...mids) < 6) break
+        } while (++collapse <= 3)
+        const next = el.querySelector(".scroll")
+        if (next) next.scrollTop = scroll
+      }
+      function renderAll() {
+        document.body.classList.toggle("light", $("light").checked)
+        $("options").innerHTML = OPTIONS.map(
+          (o, i) => `<section class="option">
+            <div class="option-head" style="width:${Math.max(300, +$("width").value || 440)}px"><b><span class="tag ${o.rec ? "rec" : ""}">${o.tag}</span>${o.name}</b>
+              <p>${o.desc}</p><p class="tradeoff">${o.tradeoff}</p></div>
+            <div class="panel" data-panel="${i}"></div>
+          </section>`,
+        ).join("")
+        OPTIONS.forEach((_, i) => renderOne(i))
+      }
+
+      function step(i, dir) {
+        const st = states[i]
+        const mine = sampleThreads().filter((t) => t.turn === "you")
+        if (!mine.length) return
+        const at = mine.findIndex((t) => t.id === st.flash)
+        const next = mine[(at === -1 ? (dir > 0 ? 0 : mine.length - 1) : at + dir + mine.length) % mine.length]
+        st.flash = next.id
+        st.folded.delete(next.id)
+        renderOne(i)
+        const el = document.querySelector(`[data-panel="${i}"] [data-thread="${next.id}"]`)
+        const scroller = el?.closest(".scroll")
+        if (el && scroller)
+          scroller.scrollTo({
+            top: scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8,
+            behavior: "smooth",
+          })
+        clearTimeout(st.timer)
+        st.timer = setTimeout(() => {
+          document.querySelector(`[data-panel="${i}"] [data-thread="${next.id}"]`)?.classList.remove("flash")
+        }, 1400)
+      }
+
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("[data-act]")
+        const panel = event.target.closest("[data-panel]")
+        if (!target || !panel) return
+        const i = +panel.dataset.panel
+        const st = states[i]
+        const act = target.dataset.act
+        if (act === "showAll") {
+          st.chips = new Set(["others"])
+          st.one = "others"
+          st.shown = new Set(["others"])
+        } else if (act === "resolved") st.resolved = !st.resolved
+        else if (act === "chip") {
+          const key = target.dataset.v
+          const mode = OPTIONS[i].cfg.mode
+          if (mode === "radio") st.one = st.one === key ? undefined : key
+          else {
+            const set = mode === "legend" ? st.shown : st.chips
+            set.has(key) ? set.delete(key) : set.add(key)
+          }
+        } else if (act === "reset") {
+          st.chips.clear()
+          st.one = undefined
+          st.shown = new Set(["you", "others"])
+        } else if (act === "step") return step(i, +target.dataset.v)
+        else if (act === "fold") {
+          const id = +target.dataset.id
+          st.folded.has(id) ? st.folded.delete(id) : st.folded.add(id)
+        }
+        renderOne(i)
+      })
+      ;["width", "light"].forEach((id) => $(id).addEventListener("input", renderAll))
+      $("sample").addEventListener("input", () => OPTIONS.forEach((_, i) => renderOne(i)))
+      $("reset").addEventListener("click", () => {
+        OPTIONS.forEach((_, i) => (states[i] = freshState()))
+        renderAll()
+      })
+      renderAll()
+    </script>
+  </body>
+</html>

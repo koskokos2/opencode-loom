@@ -1,4 +1,15 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack, type JSX } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createRoot,
+  createSignal,
+  For,
+  getOwner,
+  onCleanup,
+  Show,
+  untrack,
+  type JSX,
+} from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import type { RpcClient } from "@opencode/client"
 import type { Context, IconName } from "@opencode/plugin/gui"
@@ -8,9 +19,12 @@ import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
 import type { FailureReport, FailureState } from "./git-recovery"
 import type { PromptKey, PromptVars } from "./prompts"
 import { reviewerMark, reviewerNotes, reviewerStatus, type CardLine } from "./reviewers"
+import { taskMarks } from "./task-list"
+import { decorateMarkdown, hunkLines, hunkRange, suggestionsOf, withTimeTags, type HunkLine } from "./github-markdown"
 import type {
   BranchPullRequest,
   ConversationCursors,
+  EarlierThreadComments,
   GitResult,
   Loom,
   OlderConversation,
@@ -18,11 +32,29 @@ import type {
   PrConversationComment,
   PrReviewer,
   PullRequestDetails,
+  ReviewComment,
   ReviewThread,
 } from "./rpc"
+import { waitingForViewer } from "./review-threads"
 
 type Rpc = RpcClient<typeof Loom>
 type Details = NonNullable<PullRequestDetails["pr"]>
+type ThreadGroup = "you" | "others" | "resolved"
+const THREAD_GROUPS: readonly ThreadGroup[] = ["you", "others", "resolved"]
+// GitHub's clock and this machine's can disagree by a little.
+const STARTED_SKEW_MS = 60_000
+const threadWaitsForViewer = (pr: Details, thread: ReviewThread) =>
+  !!pr.viewer &&
+  waitingForViewer(
+    {
+      resolved: thread.resolved,
+      comments: thread.comments.map((comment) => ({
+        byViewer: comment.author === pr.viewer,
+        pending: comment.pending,
+      })),
+    },
+    pr.viewerIsAuthor,
+  )
 type LoadError = { status: "missing" | "logged-out" | "error"; message?: string }
 export type MergeMethod = "merge" | "squash" | "rebase"
 export type UpdateMethod = "merge" | "rebase"
@@ -236,32 +268,33 @@ const splitPath = (path: string) => {
   return index === -1 ? { dir: "", name: path } : { dir: path.slice(0, index + 1), name: path.slice(index + 1) }
 }
 
-type HunkLine = { kind: "ctx" | "add" | "del"; num?: number; text: string }
-
 /** Extracts the trailing lines of a GitHub diffHunk with their line numbers for inline thread context. */
-const parseHunkTail = (hunk: string): HunkLine[] => {
-  if (!hunk) return []
-  const out: HunkLine[] = []
-  let oldLine = 0
-  let newLine = 0
-  let inHunk = false
-  for (const raw of hunk.split("\n")) {
-    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
-    if (header) {
-      oldLine = Number(header[1])
-      newLine = Number(header[2])
-      inHunk = true
-      continue
-    }
-    if (!inHunk || raw.startsWith("\\")) continue
-    if (raw.startsWith("+")) out.push({ kind: "add", num: newLine++, text: raw.slice(1) })
-    else if (raw.startsWith("-")) out.push({ kind: "del", num: oldLine++, text: raw.slice(1) })
-    else if (raw.startsWith(" ")) {
-      oldLine++
-      out.push({ kind: "ctx", num: newLine++, text: raw.slice(1) })
-    }
-  }
-  return out.slice(-HUNK_TAIL_LINES)
+const parseHunkTail = (hunk: string): HunkLine[] => (hunk ? hunkLines(hunk).slice(-HUNK_TAIL_LINES) : [])
+
+/**
+ * The lines a suggestion in `thread` replaces, read from the diff hunk it was made on. `start` numbers them as at the
+ * PR's head while the thread is current (`atHead`), otherwise as they were when the thread was made.
+ */
+const suggestionTarget = (thread: ReviewThread) => {
+  if (thread.leftSide || !thread.originalLine) return undefined
+  const lines = hunkRange(thread.diffHunk, thread.originalStartLine ?? thread.originalLine, thread.originalLine)
+  if (!lines) return undefined
+  const current = thread.outdated ? undefined : (thread.startLine ?? thread.line)
+  const atHead = current !== undefined && thread.line - current + 1 === lines.length
+  return { start: atHead ? current : (thread.originalStartLine ?? thread.originalLine), lines, atHead }
+}
+
+// Suggestion blocks spelled out for the model, which otherwise sees only the replacement text.
+const suggestionText = (thread: ReviewThread, body: string) => {
+  const target = suggestionTarget(thread)
+  return suggestionsOf(body)
+    .map((lines) => {
+      const range = target ? `lines ${target.start}-${target.start + target.lines.length - 1}` : "the commented lines"
+      const when = target && !target.atHead ? " as they were when the comment was made" : ""
+      const diff = [...(target?.lines ?? []).map((line) => `-${line}`), ...lines.map((line) => `+${line}`)]
+      return `This comment is a GitHub suggested change: it replaces ${range} of ${thread.path}${when} with the suggestion block's content. As a diff:\n\`\`\`diff\n${diff.join("\n")}\n\`\`\``
+    })
+    .join("\n\n")
 }
 
 // The commands an agent needs to reply to and resolve a thread through the `gh` CLI.
@@ -275,7 +308,14 @@ const handles = (pr: { repo: string; number: number }, thread: ReviewThread) =>
 const threadText = (thread: ReviewThread) =>
   [
     `File: ${thread.path}${thread.line ? `:${thread.line}` : ""}${thread.outdated ? " (outdated: the code has changed since)" : ""}`,
-    ...thread.comments.map((comment) => `@${comment.author} (${comment.url}):\n${comment.body.trim()}`),
+    ...thread.comments.flatMap((comment, index) => [
+      [`@${comment.author} (${comment.url}):\n${comment.body.trim()}`, suggestionText(thread, comment.body)]
+        .filter(Boolean)
+        .join("\n\n"),
+      ...(index === 0 && thread.earlier
+        ? [`(${thread.earlier.count} earlier replies left out here; read them on GitHub if they matter.)`]
+        : []),
+    ]),
   ].join("\n\n")
 
 const authorHue = (login: string) => {
@@ -369,8 +409,8 @@ export function createPrPanel(
     pull: (directory: string) => void
     /** Called whenever a load finds the PR merged, so other views can catch up before their own refresh. */
     onMerged?: (target: PrTarget) => void
-    /** Called after each load with the PR's unresolved review thread count, for the same reason. */
-    onThreads?: (target: PrTarget, unresolved: number) => void
+    /** Called after each load with how many review threads are waiting for the viewer, for the same reason. */
+    onThreads?: (target: PrTarget, waiting: number) => void
     /** Called after each load with the PR's review decision, checks and merge state, for the same reason. */
     onStatus?: (
       target: PrTarget,
@@ -400,10 +440,10 @@ export function createPrPanel(
     setConvoUnread: (key: string, count: number) => void
     /** Records when a PR's newest loaded conversation comment was posted (0 for none), for views outside the panel. */
     setConvoLatest: (key: string, at: number) => void
-    /** `preview` shows a PR in Changes without checking it out; null returns Changes to the folder's own commits. */
-    openChanges: (sessionID: string, path?: string, options?: { commits?: boolean; preview?: PrPreview | null }) => void
-    /** Updates the session's Changes preview of this PR, if it has one, to the PR as just loaded. */
-    refreshPreview?: (sessionID: string, pr: PrPreview) => void
+    /** Opens the session's Changes tab for the PR, revealing `path` in it. */
+    openChanges: (sessionID: string, pr: PrPreview, path?: string) => void
+    /** Records the PR's details as just loaded, for its Changes tab. */
+    refreshDetails?: (pr: PrPreview) => void
     /** Opens a file of the folder in the app chosen in settings; undefined when there is nothing to offer. */
     openIn?: (directory: string, file: string) => { label: string; icon: IconName; run: () => void } | undefined
     /** An agent prompt: the user's version from settings, else the default. */
@@ -415,6 +455,7 @@ export function createPrPanel(
     icons: {
       expand: IconName
       collapse: IconName
+      fold: IconName
       pr: IconName
       prMerged: IconName
       threads: IconName
@@ -448,7 +489,11 @@ export function createPrPanel(
     const [copiedBranch, setCopiedBranch] = createSignal(false)
     const [copiedPath, setCopiedPath] = createSignal<string>()
     const [showPassedChecks, setShowPassedChecks] = createSignal(false)
-    const [showResolved, setShowResolved] = createSignal(false)
+    // Which thread groups the Threads tab shows; unset until the user changes it, so each PR opens with its default.
+    const [shownGroups, setShownGroups] = createSignal<ReadonlySet<ThreadGroup>>()
+    // Counts filter changes, so threads that move to a hidden group stay on screen until the next one.
+    const [filterEpoch, setFilterEpoch] = createSignal(0)
+    const [foldedChips, setFoldedChips] = createSignal(0)
     const [collapsedThreads, setCollapsedThreads] = createStore<Record<string, boolean>>({})
     const [expandedBots, setExpandedBots] = createStore<Record<string, boolean>>({})
     const [openRead, setOpenRead] = createStore<Record<string, boolean>>({})
@@ -458,6 +503,11 @@ export function createPrPanel(
     const [olderMore, setOlderMore] = createSignal<ConversationCursors>()
     const [olderLoaded, setOlderLoaded] = createSignal(false)
     const [loadingOlder, setLoadingOlder] = createSignal(false)
+    // Earlier replies loaded into long threads, by thread. `base` is the thread's cursor when they loaded; once a new
+    // reply moves it, they no longer join up with the latest page and are dropped.
+    const [earlier, setEarlier] = createStore<
+      Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
+    >({})
     const [busyThreads, setBusyThreads] = createStore<Record<string, boolean>>({})
     const [replyingId, setReplyingId] = createSignal<string>()
     const [replyBody, setReplyBody] = createSignal("")
@@ -468,6 +518,8 @@ export function createPrPanel(
     const [postingConvo, setPostingConvo] = createSignal(false)
     const [markingReady, setMarkingReady] = createSignal(false)
     const [updatingBranch, setUpdatingBranch] = createSignal(false)
+    // What is being re-run: "failed", "all", or one job's ID.
+    const [rerunning, setRerunning] = createSignal<"failed" | "all" | number>()
     const [updateMenuOpen, setUpdateMenuOpen] = createSignal(false)
     let updateCaret: HTMLButtonElement | undefined
     const [quietUpdateOpen, setQuietUpdateOpen] = createSignal(false)
@@ -778,7 +830,10 @@ export function createPrPanel(
           setPrStore("data", reconcile(next.pr, { key: "id" }))
           setLoadError(undefined)
           if (next.pr.state === "MERGED") deps.onMerged?.(currentTarget)
-          deps.onThreads?.(currentTarget, next.pr.threads.filter((thread) => !thread.resolved).length)
+          deps.onThreads?.(
+            currentTarget,
+            next.pr.threads.filter((thread) => threadWaitsForViewer(next.pr!, thread)).length,
+          )
           deps.onStatus?.(currentTarget, {
             review: next.pr.review,
             checks: next.pr.checks,
@@ -820,8 +875,10 @@ export function createPrPanel(
       setQuietUpdateOpen(false)
       setBlockersOpen(false)
       setShowPassedChecks(false)
-      setShowResolved(false)
+      setShownGroups(undefined)
+      setFilterEpoch((epoch) => epoch + 1)
       setCollapsedThreads(reconcile({}))
+      setEarlier(reconcile({}))
       setExpandedBots(reconcile({}))
       setActiveFile(undefined)
       setReplyingId(undefined)
@@ -1349,6 +1406,90 @@ export function createPrPanel(
       }
     }
 
+    type ThreadComment = ReviewThread["comments"][number]
+    const commitSuggestion = async (
+      currentPr: Details,
+      thread: ReviewThread,
+      comment: ThreadComment,
+      target: { start: number; lines: string[] },
+      replacement: string[],
+    ) => {
+      const rpc = deps.rpc()
+      if (!rpc) return
+      // GitHub credits the reviewer the same way when you commit a suggestion there.
+      const coAuthor =
+        comment.authorId && !comment.isBot && comment.author !== currentPr.viewer
+          ? `\n\nCo-authored-by: ${comment.author} <${comment.authorId}+${comment.author}@users.noreply.github.com>`
+          : ""
+      const fail = (output: string) =>
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("pr.suggestionFailed"),
+          description: output,
+          actions: [{ label: ctx.t("pr.fixWithAgent"), run: () => ask(currentPr, [thread], "fix") }],
+        })
+      try {
+        const result = (await rpc.githubCommitSuggestion({
+          repo: currentPr.repo,
+          branch: currentPr.branch,
+          path: thread.path,
+          startLine: target.start,
+          endLine: target.start + target.lines.length - 1,
+          original: target.lines,
+          replacement,
+          message: `Apply suggestion from @${comment.author}${coAuthor}`,
+        })) as GitResult
+        if (!result.ok) {
+          fail(result.output)
+          return
+        }
+        markThreadsSeen([thread])
+        ctx.toast.show({ title: ctx.t("pr.suggestionCommitted") })
+        await load()
+      } catch (cause) {
+        fail(String(cause))
+      }
+    }
+    // Committing on GitHub needs the lines the suggestion replaces to still be where the thread is, push access, and
+    // a branch in this repository; anything else goes through Fix, whose prompt spells the suggestion out as a diff.
+    const suggestionContext = (currentPr: Details, thread: ReviewThread, comment: ThreadComment) => {
+      if (!suggestionsOf(comment.body).length) return undefined
+      const target = suggestionTarget(thread)
+      const committable =
+        target?.atHead && !currentPr.fork && currentPr.merge?.canMerge && !comment.pending && !closedOrMerged()
+      return {
+        path: thread.path,
+        ...(target ? { target: { start: target.start, lines: target.lines } } : {}),
+        ...(committable
+          ? { commit: (replacement: string[]) => commitSuggestion(currentPr, thread, comment, target, replacement) }
+          : {}),
+      }
+    }
+
+    const toggleTask = async (comment: { id: string; body: string }, index: number, checked: boolean) => {
+      const rpc = deps.rpc()
+      if (!rpc) return false
+      const fail = (output: string) =>
+        ctx.toast.show({ variant: "error", title: ctx.t("pr.taskFailed"), description: output })
+      try {
+        const result = (await rpc.githubSetCommentTask({
+          id: comment.id,
+          index,
+          checked,
+          expected: comment.body,
+        })) as GitResult
+        if (!result.ok) {
+          fail(result.output)
+          return false
+        }
+        await load()
+        return true
+      } catch (cause) {
+        fail(String(cause))
+        return false
+      }
+    }
+
     const submitPrComment = async (currentPr: Details) => {
       const rpc = deps.rpc()
       const body = convoBody().trim()
@@ -1791,13 +1932,96 @@ export function createPrPanel(
       }
     }
 
+    const rerun = async (currentPr: Details, what: "failed" | "all" | PrCheck) => {
+      const rpc = deps.rpc()
+      if (!rpc || rerunning() !== undefined) return
+      const job = typeof what === "string" ? undefined : what.jobId
+      const runs = what === "failed" ? rerunnableRuns(true) : what === "all" ? rerunnableRuns(false) : []
+      if (job === undefined && !runs.length) return
+      if (what === "all") {
+        const ok = await ctx.dialogs.confirm({
+          title: ctx.t("pr.rerunAllTitle"),
+          description: ctx.plural("pr.rerunAllDescription", runs.length),
+          confirm: ctx.t("pr.rerunAll"),
+        })
+        if (!ok) return
+      }
+      setRerunning(job ?? (what as "failed" | "all"))
+      const command =
+        job !== undefined
+          ? `gh run rerun --job ${job} --repo ${currentPr.repo}`
+          : runs
+              .map((id) => `gh run rerun ${id}${what === "failed" ? " --failed" : ""} --repo ${currentPr.repo}`)
+              .join("\n")
+      const fail = failure(ctx.t("pr.rerunFailed"), currentPr, {
+        action:
+          job !== undefined
+            ? `re-run the GitHub Actions job "${(what as PrCheck).name}" on ${prName(currentPr)}`
+            : `re-run ${what === "failed" ? "the failed jobs of" : "every job in"} ${runs.length} GitHub Actions workflow runs on ${prName(currentPr)}`,
+        source: `Loom's pull request panel: ${job !== undefined ? "Re-run job" : what === "failed" ? "Re-run failed" : "Re-run all"}`,
+        command,
+      })
+      try {
+        const result = (await rpc.githubRerunChecks(
+          job !== undefined ? { repo: currentPr.repo, job } : { repo: currentPr.repo, runs, failed: what === "failed" },
+        )) as GitResult
+        if (!result.ok) {
+          fail(result.output)
+          return
+        }
+        ctx.toast.show({ variant: "success", title: ctx.t("pr.rerunStarted") })
+        await load()
+      } catch (cause) {
+        fail(String(cause))
+      } finally {
+        setRerunning(undefined)
+      }
+    }
+
     const freshIn = (thread: ReviewThread) => thread.comments.filter((comment) => fresh().has(comment.url)).length
-    // An open thread waiting on you: someone else had the last word, and it's your PR or you've joined the thread.
+    const earlierOf = (thread: ReviewThread) => {
+      const entry = earlier[thread.id]
+      return thread.earlier && entry?.base === thread.earlier.cursor ? entry : undefined
+    }
+    const earlierLeft = (thread: ReviewThread) =>
+      thread.earlier ? thread.earlier.count - (earlierOf(thread)?.comments.length ?? 0) : 0
+    const canLoadEarlier = (thread: ReviewThread) => {
+      const entry = earlierOf(thread)
+      return earlierLeft(thread) > 0 && (!entry || !!entry.cursor || !!entry.loading)
+    }
+    const loadEarlier = async (thread: ReviewThread) => {
+      const rpc = deps.rpc()
+      const base = thread.earlier?.cursor
+      const current = earlierOf(thread)
+      const cursor = current ? current.cursor : base
+      if (!rpc || !base || !cursor || current?.loading) return
+      const key = seenKey()
+      const loaded = current?.comments ?? []
+      setEarlier(thread.id, { base, comments: loaded, cursor, loading: true })
+      const fail = (description: string) => {
+        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description })
+        if (seenKey() === key && earlier[thread.id]?.base === base) setEarlier(thread.id, "loading", false)
+      }
+      try {
+        const result = (await rpc.githubEarlierThreadComments({
+          threadId: thread.id,
+          cursor,
+        })) as EarlierThreadComments
+        if (result.status !== "ok") return fail(result.message ?? "")
+        if (seenKey() !== key || earlier[thread.id]?.base !== base) return
+        setEarlier(thread.id, {
+          base,
+          comments: [...result.comments, ...loaded],
+          cursor: result.cursor,
+          loading: false,
+        })
+      } catch (cause) {
+        fail(String(cause))
+      }
+    }
     const yourTurn = (thread: ReviewThread) => {
-      const viewer = pr()?.viewer
-      const last = thread.comments.at(-1)
-      if (!viewer || thread.resolved || !last || last.author === viewer) return false
-      return !!pr()?.viewerIsAuthor || thread.comments.some((comment) => comment.author === viewer)
+      const currentPr = pr()
+      return !!currentPr && threadWaitsForViewer(currentPr, thread)
     }
 
     const errorMessage = (err: LoadError) => {
@@ -1847,8 +2071,109 @@ export function createPrPanel(
     }
 
     const unresolvedThreads = createMemo(() => (pr()?.threads ?? []).filter((thread) => !thread.resolved))
-    const resolvedThreads = createMemo(() => (pr()?.threads ?? []).filter((thread) => thread.resolved))
-    const visibleThreads = createMemo(() => (showResolved() ? (pr()?.threads ?? []) : unresolvedThreads()))
+    const groupOf = (thread: ReviewThread): ThreadGroup =>
+      thread.resolved ? "resolved" : yourTurn(thread) ? "you" : "others"
+    // Your own PR opens on the threads waiting for you; someone else's on every open thread.
+    const groupsShown = (): ReadonlySet<ThreadGroup> =>
+      shownGroups() ?? new Set<ThreadGroup>(pr()?.viewerIsAuthor ? ["you"] : ["you", "others"])
+    const groupCount = createMemo(() => {
+      const count: Record<ThreadGroup, number> = { you: 0, others: 0, resolved: 0 }
+      for (const thread of pr()?.threads ?? []) count[groupOf(thread)]++
+      return count
+    })
+    const toggleGroup = (group: ThreadGroup) => {
+      const next = new Set(groupsShown())
+      if (next.has(group)) next.delete(group)
+      else next.add(group)
+      setShownGroups(next)
+      setFilterEpoch((epoch) => epoch + 1)
+    }
+    // Replying or resolving moves a thread to another group, and a thread you start while the panel is open lands in
+    // Waiting on others; either stays on screen until the filter changes, rather than vanishing as you act on it.
+    // Keyed by the loaded PR rather than the target, which changes before the new PR's data arrives.
+    type VisibleState = {
+      key: string
+      since: number
+      epoch: number
+      known: ReadonlySet<string>
+      threads: ReviewThread[]
+    }
+    const visibleState = createMemo<VisibleState>((previous) => {
+      const data = pr()
+      const key = data ? `${data.repo}#${data.number}` : ""
+      const epoch = filterEpoch()
+      const groups = groupsShown()
+      const all = data?.threads ?? []
+      const viewer = data?.viewer
+      const same = !!key && previous?.key === key
+      const since = same ? previous.since : Date.now()
+      const stay = new Set(same && previous.epoch === epoch ? previous.threads.map((thread) => thread.id) : [])
+      const started = (thread: ReviewThread) => {
+        const first = thread.comments[0]
+        return (
+          same &&
+          !previous.known.has(thread.id) &&
+          !!viewer &&
+          first?.author === viewer &&
+          first.created >= since - STARTED_SKEW_MS
+        )
+      }
+      const threads = all.filter((thread) => groups.has(groupOf(thread)) || stay.has(thread.id) || started(thread))
+      return { key, since, epoch, known: new Set(all.map((thread) => thread.id)), threads }
+    })
+    const visibleThreads = () => visibleState().threads
+    const visibleOpenThreads = createMemo(() => visibleThreads().filter((thread) => !thread.resolved))
+    const allOpenShown = () => visibleOpenThreads().length === unresolvedThreads().length
+    // Every chip stays in place even at 0, so an unpressed group is still there to press once a thread joins it.
+    const shownChips = () => THREAD_GROUPS
+    // Chips drop their labels from the right, one at a time, until the bar fits on one line. Changes made while
+    // measuring are dropped from the mutation queue so they don't trigger another pass.
+    const observeThreadBar = (bar: HTMLDivElement) => {
+      let frame = 0
+      const fits = () => {
+        const mids = Array.from(bar.querySelectorAll<HTMLElement>(":scope > *, .wpr-chip"))
+          .map((el) => el.getBoundingClientRect())
+          .filter((box) => box.width > 0 && box.height > 0)
+          .map((box) => box.top + box.height / 2)
+        return mids.length === 0 || Math.max(...mids) - Math.min(...mids) < 6
+      }
+      const measure = () => {
+        frame = 0
+        const total = untrack(shownChips).length
+        let folded = 0
+        setFoldedChips(0)
+        while (folded < total && !fits()) setFoldedChips(++folded)
+        mutation.takeRecords()
+      }
+      const schedule = () => {
+        if (!frame) frame = requestAnimationFrame(measure)
+      }
+      const resize = new ResizeObserver(schedule)
+      const mutation = new MutationObserver(schedule)
+      resize.observe(bar)
+      mutation.observe(bar, { childList: true, subtree: true, characterData: true })
+      void document.fonts?.ready.then(schedule)
+      onCleanup(() => {
+        resize.disconnect()
+        mutation.disconnect()
+        cancelAnimationFrame(frame)
+      })
+    }
+    const ThreadsEmpty = () => (
+      <p class="wpr-muted wpr-empty-tab">
+        <Show when={unresolvedThreads().length > 0 || groupsShown().has("resolved")} fallback={ctx.t("pr.allResolved")}>
+          <Show
+            when={groupsShown().has("you") && !groupsShown().has("others") && groupCount().others > 0}
+            fallback={ctx.t("pr.noMatchingThreads")}
+          >
+            {ctx.t("pr.nothingForYou")}{" "}
+            <button type="button" class="wpr-text-link" onClick={() => toggleGroup("others")}>
+              {ctx.plural("pr.showWaitingOnOthers", groupCount().others)}
+            </button>
+          </Show>
+        </Show>
+      </p>
+    )
     const yourTurnCount = createMemo(() => unresolvedThreads().filter(yourTurn).length)
 
     const freshThreadCount = createMemo(() => unresolvedThreads().reduce((sum, thread) => sum + freshIn(thread), 0))
@@ -1904,6 +2229,27 @@ export function createPrPanel(
       if (!hasNonPassingChecks() || showPassedChecks()) return items
       return items.filter((check) => check.status !== "pass")
     })
+    // GitHub Actions workflow runs behind the checks. GitHub only re-runs a workflow run once all its jobs finished.
+    const workflowRuns = createMemo(() => {
+      const runs = new Map<number, { running: boolean; unsuccessful: boolean }>()
+      for (const check of pr()?.checkItems ?? []) {
+        if (check.runId === undefined) continue
+        const run = runs.get(check.runId) ?? { running: false, unsuccessful: false }
+        if (check.status === "pending") run.running = true
+        if (check.status === "fail" || check.status === "cancelled") run.unsuccessful = true
+        runs.set(check.runId, run)
+      }
+      return runs
+    })
+    const rerunnableRuns = (failedOnly: boolean) =>
+      [...workflowRuns()].filter(([, run]) => !run.running && (!failedOnly || run.unsuccessful)).map(([id]) => id)
+    // Re-running needs write access to the repo, which merging needs too.
+    const canRerun = () => !!pr()?.merge?.canMerge && !closedOrMerged()
+    const canRerunJob = (check: PrCheck) =>
+      canRerun() &&
+      check.jobId !== undefined &&
+      (check.status === "fail" || check.status === "cancelled") &&
+      !workflowRuns().get(check.runId!)?.running
 
     // The folder's GitHub repo from its `origin`: null when it has none, absent until read.
     const [folderRepo, setFolderRepo] = createSignal<{ directory: string; repo: string | null }>()
@@ -1944,23 +2290,9 @@ export function createPrPanel(
       ...(value.headSha ? { headSha: value.headSha } : {}),
       ...(value.baseSha ? { baseSha: value.baseSha } : {}),
     })
-    // Unless the folder is on the PR's branch, Changes shows the PR as fetched from GitHub rather than the checkout.
-    const previewOf = (value: Details): PrPreview | null => {
-      const current = deps.branchOf(props.directory)
-      return current === value.branch || current === value.localBranch ? null : snapshotOf(value)
-    }
-    // A preview is fetched into the folder's clone, so it needs the folder's origin to be the PR's repo; until that's
-    // read, Changes isn't offered rather than failing.
-    const canOpenChanges = () => {
-      const value = pr()
-      if (!value) return false
-      if (!previewOf(value)) return true
-      const known = folderRepo()
-      return known?.directory === props.directory && known.repo?.toLowerCase() === value.repo.toLowerCase()
-    }
     createEffect(() => {
       const value = pr()
-      if (value) untrack(() => deps.refreshPreview?.(props.sessionID, snapshotOf(value)))
+      if (value) untrack(() => deps.refreshDetails?.(snapshotOf(value)))
     })
 
     // A branch whose remote is a URL (as `gh pr checkout` sets up for forks) has no upstream, so git status reports no
@@ -2031,13 +2363,13 @@ export function createPrPanel(
       if (currentPr.draft && !closedOrMerged()) items.push({ label: ctx.t("pr.blocker.draft"), severe: false })
       return items
     })
-    const showThreadBar = () => resolvedThreads().length > 0 || unresolvedThreads().length > 1
+    const showThreadBar = () => (pr()?.threads.length ?? 0) > 0
 
     createEffect(() => {
       void activeTab()
       void blockersOpen()
       void showPassedChecks()
-      void showResolved()
+      void shownGroups()
       void composingConvo()
       void expanded()
       void visibleThreads().length
@@ -2072,12 +2404,205 @@ export function createPrPanel(
       )
     }
 
+    type SuggestionContext = {
+      path: string
+      /** The lines the suggestion replaces; absent when the diff hunk doesn't show them. */
+      target?: { start: number; lines: string[] }
+      /** Commits the suggestion on GitHub; absent when that can't be done safely. */
+      commit?: (replacement: string[]) => Promise<void>
+    }
+
+    // A suggestion block drawn as the change it makes, like GitHub's "Suggested change": the lines it replaces, then
+    // its own.
+    const SuggestionDiff = (diffProps: { lines: string[]; context: SuggestionContext }) => {
+      const rows = createMemo<HunkLine[]>(() => {
+        const target = diffProps.context.target
+        return [
+          ...(target?.lines ?? []).map((text, index) => ({ kind: "del" as const, num: target!.start + index, text })),
+          ...diffProps.lines.map((text, index) => ({
+            kind: "add" as const,
+            ...(target ? { num: target.start + index } : {}),
+            text,
+          })),
+        ]
+      })
+      const html = createMemo(() =>
+        highlightLines(
+          rows().map((line) => line.text),
+          languageOf(diffProps.context.path),
+        ),
+      )
+      const [committing, setCommitting] = createSignal(false)
+      return (
+        <div class="wpr-suggestion" data-no-refs>
+          <div class="wpr-suggestion-head">
+            <span>{ctx.t("pr.suggestedChange")}</span>
+            <Show when={diffProps.context.commit}>
+              {(commit) => (
+                <ui.Button
+                  size="small"
+                  variant="ghost"
+                  icon="check"
+                  disabled={committing()}
+                  onClick={async () => {
+                    setCommitting(true)
+                    try {
+                      await commit()(diffProps.lines)
+                    } finally {
+                      setCommitting(false)
+                    }
+                  }}
+                >
+                  {committing() ? ctx.t("pr.committingSuggestion") : ctx.t("pr.commitSuggestion")}
+                </ui.Button>
+              )}
+            </Show>
+          </div>
+          <Show
+            when={rows().length > 0}
+            fallback={<p class="wpr-muted wpr-suggestion-empty">{ctx.t("pr.suggestionDeletes")}</p>}
+          >
+            <div class="wpr-hunk">
+              <For each={rows()}>
+                {(line, index) => (
+                  <div class="wpr-hunk-line" data-kind={line.kind}>
+                    <span class="wpr-hunk-num">{line.num ?? ""}</span>
+                    <span class="wpr-hunk-sign" aria-hidden="true">
+                      {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
+                    </span>
+                    <span class="wpr-hunk-code" innerHTML={html()[index()] || " "} />
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
+      )
+    }
+
+    // The host's Markdown with GitHub's touches: alerts, linked references, relative times, linked images that follow
+    // their link, suggestion blocks as diffs (given `suggestion`), and checklist boxes that save (given `onTask`).
+    const RichMarkdown = (mdProps: {
+      text: string
+      /** The full Markdown `text` was made from; checklist boxes are editable only when it's given. */
+      source?: string
+      /** Checks or clears a checklist item by its order in `source`. */
+      onTask?: (index: number, checked: boolean) => Promise<boolean>
+      suggestion?: SuggestionContext
+    }) => {
+      // The host renders checklist boxes disabled. They're enabled only when the boxes shown match the task items one
+      // to one, so a box's position picks the right line to edit.
+      let wrap: HTMLDivElement | undefined
+      const [taskBusy, setTaskBusy] = createSignal(false)
+      const taskCount = createMemo(() =>
+        mdProps.onTask && mdProps.source !== undefined ? taskMarks(mdProps.source).length : 0,
+      )
+      const boxes = () => [...(wrap?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [])]
+      const syncBoxes = () => {
+        const list = boxes()
+        const editable = list.length > 0 && list.length === taskCount()
+        for (const box of list) {
+          box.disabled = !editable || taskBusy()
+          box.toggleAttribute("data-task", editable)
+        }
+      }
+      createEffect(syncBoxes)
+      const onTaskChange = async (event: Event) => {
+        const box = event.target
+        if (!(box instanceof HTMLInputElement) || !box.hasAttribute("data-task") || !mdProps.onTask) return
+        const index = boxes().indexOf(box)
+        if (index < 0) return
+        setTaskBusy(true)
+        const ok = await mdProps.onTask(index, box.checked)
+        if (!ok) box.checked = !box.checked
+        setTaskBusy(false)
+      }
+
+      // Suggestion blocks render as the host's code blocks; each is swapped for a diff in the same place, so one inside
+      // a closed <details> stays hidden with it. A block the host re-renders is replaced, and its diff goes with it.
+      const owner = getOwner()
+      const diffs = new Map<HTMLElement, () => void>()
+      const syncSuggestions = () =>
+        untrack(() => {
+          for (const [block, dispose] of diffs) {
+            if (block.isConnected && mdProps.suggestion) continue
+            dispose()
+            diffs.delete(block)
+          }
+          const context = mdProps.suggestion
+          if (!context || !wrap) return
+          const codes = [...wrap.querySelectorAll<HTMLElement>("code.language-suggestion")]
+          const parsed = suggestionsOf(mdProps.source ?? mdProps.text)
+          codes.forEach((code, index) => {
+            const block = code.closest<HTMLElement>('[data-component="markdown-code"]') ?? code.closest("pre") ?? code
+            if (diffs.has(block)) return
+            const lines =
+              parsed.length === codes.length ? parsed[index] : (code.textContent ?? "").replace(/\n$/, "").split("\n")
+            const slot = document.createElement("div")
+            block.before(slot)
+            block.style.display = "none"
+            const dispose = createRoot((dispose) => {
+              slot.append((<SuggestionDiff lines={lines} context={mdProps.suggestion ?? context} />) as unknown as Node)
+              return dispose
+            }, owner)
+            diffs.set(block, () => {
+              dispose()
+              slot.remove()
+              block.style.display = ""
+            })
+          })
+        })
+      createEffect(() => {
+        void mdProps.suggestion
+        syncSuggestions()
+      })
+      onCleanup(() => {
+        for (const dispose of diffs.values()) dispose()
+        diffs.clear()
+      })
+
+      let decorated: ReturnType<typeof decorateMarkdown> | undefined
+      onCleanup(() => decorated?.dispose())
+      createEffect(() => {
+        void now()
+        decorated?.tick()
+      })
+
+      return (
+        <div
+          class="wpr-md-wrap"
+          ref={(el) => {
+            wrap = el
+            decorated = decorateMarkdown(el, {
+              repo: () => pr()?.repo,
+              open: (url) => ctx.system.openExternal(url),
+              afterRender: () => {
+                syncBoxes()
+                syncSuggestions()
+              },
+            })
+          }}
+          onChange={onTaskChange}
+        >
+          <ui.Markdown text={withTimeTags(mdProps.text)} class="wpr-markdown" />
+        </div>
+      )
+    }
+
     // Long bot comments fold to their first line plus any alert blocks, so a warning at the bottom of a report still
     // shows. Outside review threads, a warning found only by keywords is never folded, since its lines can't be picked
     // out; in a thread every comment is about a problem, so words like "fails" mark nothing special. Whether to fold
     // depends only on text outside closed <details>: a bot that already collapsed its report needs no second toggle.
-    // Expanding opens every <details>, so one click shows the whole comment.
-    const CommentBody = (bodyProps: { id: string; body: string; isBot: boolean; onExpand?: () => void }) => {
+    // Expanding opens every <details>, so one click shows the whole comment. The folded preview's checklist stays
+    // read-only.
+    const CommentBody = (bodyProps: {
+      id: string
+      body: string
+      isBot: boolean
+      onExpand?: () => void
+      onTask?: (index: number, checked: boolean) => Promise<boolean>
+      suggestion?: SuggestionContext
+    }) => {
       const preview = () => botPreview(bodyProps.body)
       const shown = () => collapseClosedDetails(stripHtmlComments(bodyProps.body))
       const expandedBody = () => openAllDetails(bodyProps.body)
@@ -2090,12 +2615,12 @@ export function createPrPanel(
       const moreLabel = () => (hiddenLines() > 0 ? ctx.plural("pr.showMoreLines", hiddenLines()) : ctx.t("pr.showMore"))
       return (
         <>
-          <div class="wpr-md-wrap">
-            <ui.Markdown
-              text={clamped() ? preview() : clampable() ? expandedBody() : bodyProps.body}
-              class="wpr-markdown"
-            />
-          </div>
+          <RichMarkdown
+            text={clamped() ? preview() : clampable() ? expandedBody() : bodyProps.body}
+            source={clamped() ? undefined : bodyProps.body}
+            onTask={bodyProps.onTask}
+            suggestion={clamped() ? undefined : bodyProps.suggestion}
+          />
           <Show when={clampable()}>
             <button
               type="button"
@@ -2285,30 +2810,17 @@ export function createPrPanel(
                         {currentPr().branch} → {currentPr().base}
                       </button>
                     </ui.Tooltip>
-                    <Show
-                      when={canOpenChanges()}
-                      fallback={
-                        <span class="wpr-meta-stats" data-static="">
-                          <span class="wpr-added">+{currentPr().additions}</span>{" "}
-                          <span class="wpr-deleted">−{currentPr().deletions}</span>
-                        </span>
-                      }
-                    >
-                      <ui.Tooltip value={ctx.t("pr.openDiff")}>
-                        <button
-                          type="button"
-                          class="wpr-meta-stats"
-                          aria-label={ctx.t("pr.openDiff")}
-                          onClick={() => {
-                            const preview = previewOf(currentPr())
-                            deps.openChanges(props.sessionID, undefined, { commits: true, preview })
-                          }}
-                        >
-                          <span class="wpr-added">+{currentPr().additions}</span>{" "}
-                          <span class="wpr-deleted">−{currentPr().deletions}</span>
-                        </button>
-                      </ui.Tooltip>
-                    </Show>
+                    <ui.Tooltip value={ctx.t("pr.openDiff")}>
+                      <button
+                        type="button"
+                        class="wpr-meta-stats"
+                        aria-label={ctx.t("pr.openDiff")}
+                        onClick={() => deps.openChanges(props.sessionID, snapshotOf(currentPr()))}
+                      >
+                        <span class="wpr-added">+{currentPr().additions}</span>{" "}
+                        <span class="wpr-deleted">−{currentPr().deletions}</span>
+                      </button>
+                    </ui.Tooltip>
                     <Show when={behindQuietly()}>
                       <div
                         class="wpr-behind"
@@ -2948,7 +3460,7 @@ export function createPrPanel(
                       data-state="new"
                       title={
                         yourTurnCount() > 0
-                          ? ctx.plural("pr.yourTurnDot", yourTurnCount())
+                          ? ctx.plural("prs.waitingForYou", yourTurnCount())
                           : ctx.t("pr.newThreadComments")
                       }
                     />
@@ -3035,49 +3547,73 @@ export function createPrPanel(
               </nav>
 
               <Show when={activeTab() === "threads" && (showThreadBar() || fresh().size > 0 || railAvailable())}>
-                <div class="wpr-thread-bar">
-                  <Show when={unresolvedThreads().length > 1}>
+                <div class="wpr-thread-bar" ref={observeThreadBar}>
+                  <Show when={shownChips().length > 0}>
+                    <span class="wpr-thread-chips" role="group" aria-label={ctx.t("pr.filter.label")}>
+                      <For each={shownChips()}>
+                        {(group, index) => (
+                          <ui.Tooltip
+                            value={
+                              index() < shownChips().length - foldedChips()
+                                ? ctx.t(`pr.filter.${group}Hint`)
+                                : `${ctx.t(`pr.filter.${group}`)}: ${ctx.t(`pr.filter.${group}Hint`)}`
+                            }
+                          >
+                            <button
+                              type="button"
+                              class="wpr-chip"
+                              data-group={group}
+                              data-empty={groupCount()[group] === 0 ? "" : undefined}
+                              aria-pressed={groupsShown().has(group)}
+                              aria-label={`${ctx.t(`pr.filter.${group}`)}, ${groupCount()[group]}`}
+                              onClick={() => toggleGroup(group)}
+                            >
+                              <span class="wpr-chip-mark" aria-hidden="true">
+                                {group === "resolved" ? "✓" : ""}
+                              </span>
+                              <Show when={index() < shownChips().length - foldedChips()}>
+                                <span class="wpr-chip-label">{ctx.t(`pr.filter.${group}`)}</span>
+                              </Show>
+                              <span class="wpr-chip-count">{groupCount()[group]}</span>
+                            </button>
+                          </ui.Tooltip>
+                        )}
+                      </For>
+                    </span>
+                  </Show>
+                  <Show when={visibleOpenThreads().length > 1}>
                     <Show when={!closedOrMerged()}>
-                      <ui.Tooltip value={ctx.t("pr.fixAllHint")}>
+                      <ui.Tooltip value={ctx.t(allOpenShown() ? "pr.fixAllHint" : "pr.fixShownHint")}>
                         <ui.Button
                           size="small"
                           variant="ghost"
                           icon="edit"
                           disabled={!canAsk()}
-                          onClick={() => ask(currentPr(), unresolvedThreads(), "fix")}
+                          onClick={() => ask(currentPr(), visibleOpenThreads(), "fix")}
                         >
-                          {ctx.t("pr.fixAll")}
+                          {allOpenShown()
+                            ? ctx.t("pr.fixAll")
+                            : ctx.t("pr.fixShown", { count: visibleOpenThreads().length })}
                         </ui.Button>
                       </ui.Tooltip>
                     </Show>
-                    <ui.Tooltip value={ctx.t("pr.askAllHint")}>
+                    <ui.Tooltip value={ctx.t(allOpenShown() ? "pr.askAllHint" : "pr.askShownHint")}>
                       <ui.Button
                         size="small"
                         variant="ghost"
                         icon="comment"
                         disabled={!canAsk()}
-                        onClick={() => ask(currentPr(), unresolvedThreads())}
+                        onClick={() => ask(currentPr(), visibleOpenThreads())}
                       >
-                        {ctx.t("pr.askAll")}
+                        {allOpenShown()
+                          ? ctx.t("pr.askAll")
+                          : ctx.t("pr.askShown", { count: visibleOpenThreads().length })}
                       </ui.Button>
                     </ui.Tooltip>
                   </Show>
                   <Show when={fresh().size > 0}>
                     <ui.Button size="small" variant="ghost" icon="check" onClick={markSeen}>
                       {ctx.t("pr.markSeen")}
-                    </ui.Button>
-                  </Show>
-                  <Show when={resolvedThreads().length > 0}>
-                    <ui.Button
-                      size="small"
-                      variant="ghost"
-                      icon="check"
-                      aria-pressed={showResolved()}
-                      onClick={() => setShowResolved((on) => !on)}
-                    >
-                      {showResolved()
-                        ? ctx.t("pr.hideResolved")
-                        : ctx.t("pr.showResolved", { count: resolvedThreads().length })}
                     </ui.Button>
                   </Show>
                   <Show when={railAvailable()}>
@@ -3286,7 +3822,7 @@ export function createPrPanel(
                                       <span class="wpr-convo-read">
                                         <ui.Tooltip value={ctx.t("pr.collapseComment")}>
                                           <ui.IconButton
-                                            icon={deps.icons.collapse}
+                                            icon={deps.icons.fold}
                                             size="small"
                                             variant="ghost-muted"
                                             label={ctx.t("pr.collapseComment")}
@@ -3296,7 +3832,23 @@ export function createPrPanel(
                                       </span>
                                     </Show>
                                   </div>
-                                  <CommentBody id={`c:${comment.id}`} body={comment.body} isBot={comment.isBot} />
+                                  <CommentBody
+                                    id={`c:${comment.id}`}
+                                    body={comment.body}
+                                    isBot={comment.isBot}
+                                    onTask={
+                                      comment.canEdit
+                                        ? async (index, checked) => {
+                                            // Ticking a box edits the comment; one already read stays read.
+                                            const wasRead = readState(comment) === "read"
+                                            const ok = await toggleTask(comment, index, checked)
+                                            const updated = conversation().find((item) => item.id === comment.id)
+                                            if (ok && wasRead && updated) setRead(updated, true)
+                                            return ok
+                                          }
+                                        : undefined
+                                    }
+                                  />
                                   <div class="wpr-convo-foot">
                                     <Show
                                       when={state() === "read"}
@@ -3362,10 +3914,7 @@ export function createPrPanel(
                     </section>
                   </Show>
                   <Show when={activeTab() === "threads"}>
-                    <Show
-                      when={groupedThreads().length > 0}
-                      fallback={<p class="wpr-muted wpr-empty-tab">{ctx.t("pr.allResolved")}</p>}
-                    >
+                    <Show when={groupedThreads().length > 0} fallback={<ThreadsEmpty />}>
                       <For each={orderedThreads()}>
                         {(thread) => {
                           const id = thread.id
@@ -3377,11 +3926,58 @@ export function createPrPanel(
                             if (!collapsed()) markThreadsSeen([thread])
                             setCollapsedThreads(id, !collapsed())
                           }
-                          const isNewThread = () => !thread.resolved && freshIn(thread) === thread.comments.length
+                          const isNewThread = () =>
+                            !thread.resolved && !thread.earlier && freshIn(thread) === thread.comments.length
                           // An outdated thread's line is where GitHub maps it in the latest code, not the line it was
                           // written on, so only current threads copy as path:line.
                           const copyTarget = () => (thread.line && !thread.outdated ? `${path}:${thread.line}` : path)
 
+                          const renderComment = (comment: ReviewComment, bodyId: string) => (
+                            <div
+                              class="wpr-comment"
+                              classList={{ "wpr-comment-new": !thread.resolved && fresh().has(comment.url) }}
+                            >
+                              <div class="wpr-comment-head">
+                                <Avatar login={comment.author} url={comment.avatarUrl} />
+                                <span class="wpr-author">{comment.author}</span>
+                                <Show when={comment.author === currentPr().author}>
+                                  <span class="wpr-role-tag">{ctx.t("pr.author")}</span>
+                                </Show>
+                                <Show when={comment.isBot}>
+                                  <span class="wpr-role-tag" data-kind="bot">
+                                    {ctx.t("pr.bot")}
+                                  </span>
+                                </Show>
+                                <a
+                                  href={comment.url}
+                                  class="wpr-link-muted"
+                                  title={ctx.t("pr.openCommentOnGitHub")}
+                                  onClick={(event) => {
+                                    event.preventDefault()
+                                    markCommentsSeen([comment.url])
+                                    ctx.system.openExternal(comment.url)
+                                  }}
+                                >
+                                  {relative(comment.created, now())} ↗
+                                </a>
+                                <Show when={!thread.resolved && fresh().has(comment.url)}>
+                                  <span class="wpr-tag" data-kind="new">
+                                    {ctx.t("pr.new")}
+                                  </span>
+                                </Show>
+                              </div>
+                              <CommentBody
+                                id={bodyId}
+                                body={comment.body}
+                                isBot={comment.isBot}
+                                onExpand={() => markCommentsSeen([comment.url])}
+                                onTask={
+                                  comment.canEdit ? (index, checked) => toggleTask(comment, index, checked) : undefined
+                                }
+                                suggestion={suggestionContext(currentPr(), thread, comment)}
+                              />
+                            </div>
+                          )
                           const renderThreadContent = () => {
                             const busy = () => !!busyThreads[thread.id]
                             return (
@@ -3393,46 +3989,27 @@ export function createPrPanel(
                                 <Hunk path={thread.path} diffHunk={thread.diffHunk} />
                                 <For each={thread.comments}>
                                   {(comment, index) => (
-                                    <div
-                                      class="wpr-comment"
-                                      classList={{ "wpr-comment-new": !thread.resolved && fresh().has(comment.url) }}
-                                    >
-                                      <div class="wpr-comment-head">
-                                        <Avatar login={comment.author} url={comment.avatarUrl} />
-                                        <span class="wpr-author">{comment.author}</span>
-                                        <Show when={comment.author === currentPr().author}>
-                                          <span class="wpr-role-tag">{ctx.t("pr.author")}</span>
+                                    <>
+                                      {renderComment(comment, `t:${thread.id}:${index()}`)}
+                                      <Show when={index() === 0 && thread.earlier}>
+                                        <Show when={canLoadEarlier(thread)}>
+                                          <button
+                                            type="button"
+                                            class="wpr-convo-older wpr-thread-earlier"
+                                            disabled={!!earlierOf(thread)?.loading}
+                                            aria-busy={!!earlierOf(thread)?.loading}
+                                            onClick={() => void loadEarlier(thread)}
+                                          >
+                                            {ctx.plural("pr.loadEarlierReplies", earlierLeft(thread))}
+                                          </button>
                                         </Show>
-                                        <Show when={comment.isBot}>
-                                          <span class="wpr-role-tag" data-kind="bot">
-                                            {ctx.t("pr.bot")}
-                                          </span>
-                                        </Show>
-                                        <a
-                                          href={comment.url}
-                                          class="wpr-link-muted"
-                                          title={ctx.t("pr.openCommentOnGitHub")}
-                                          onClick={(event) => {
-                                            event.preventDefault()
-                                            markCommentsSeen([comment.url])
-                                            ctx.system.openExternal(comment.url)
-                                          }}
-                                        >
-                                          {relative(comment.created, now())} ↗
-                                        </a>
-                                        <Show when={!thread.resolved && fresh().has(comment.url)}>
-                                          <span class="wpr-tag" data-kind="new">
-                                            {ctx.t("pr.new")}
-                                          </span>
-                                        </Show>
-                                      </div>
-                                      <CommentBody
-                                        id={`t:${thread.id}:${index()}`}
-                                        body={comment.body}
-                                        isBot={comment.isBot}
-                                        onExpand={() => markCommentsSeen([comment.url])}
-                                      />
-                                    </div>
+                                        <For each={earlierOf(thread)?.comments ?? []}>
+                                          {(earlierComment) =>
+                                            renderComment(earlierComment, `t:${thread.id}:e:${earlierComment.id}`)
+                                          }
+                                        </For>
+                                      </Show>
+                                    </>
                                   )}
                                 </For>
 
@@ -3619,32 +4196,20 @@ export function createPrPanel(
                                 <span class="wpr-file-badge" style={{ color: badge.color }}>
                                   {badge.label}
                                 </span>
-                                <Show
-                                  when={canOpenChanges()}
-                                  fallback={
-                                    <span class="wpr-path-link wpr-mono wpr-path-rtl" data-static="">
-                                      <bdi>
-                                        <span class="wpr-path-dir">{parts.dir}</span>
-                                        <span class="wpr-path-file">{parts.name}</span>
-                                      </bdi>
-                                    </span>
-                                  }
+                                <button
+                                  type="button"
+                                  class="wpr-path-link wpr-mono wpr-path-rtl"
+                                  title={ctx.t("pr.openInChanges", { path })}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    deps.openChanges(props.sessionID, snapshotOf(currentPr()), path)
+                                  }}
                                 >
-                                  <button
-                                    type="button"
-                                    class="wpr-path-link wpr-mono wpr-path-rtl"
-                                    title={ctx.t("pr.openInChanges", { path })}
-                                    onClick={(event) => {
-                                      event.stopPropagation()
-                                      deps.openChanges(props.sessionID, path, { preview: previewOf(currentPr()) })
-                                    }}
-                                  >
-                                    <bdi>
-                                      <span class="wpr-path-dir">{parts.dir}</span>
-                                      <span class="wpr-path-file">{parts.name}</span>
-                                    </bdi>
-                                  </button>
-                                </Show>
+                                  <bdi>
+                                    <span class="wpr-path-dir">{parts.dir}</span>
+                                    <span class="wpr-path-file">{parts.name}</span>
+                                  </bdi>
+                                </button>
                                 <span
                                   class="wpr-copy-btn wpr-thread-copy"
                                   data-copied={copiedPath() === id ? "" : undefined}
@@ -3700,7 +4265,10 @@ export function createPrPanel(
                                 <Show when={collapsed() && thread.comments[0]}>
                                   <span class="wpr-collapsed-meta">
                                     @{thread.comments[0]!.author} ·{" "}
-                                    {ctx.plural("pr.commentsCount", thread.comments.length)}
+                                    {ctx.plural(
+                                      "pr.commentsCount",
+                                      thread.comments.length + (thread.earlier?.count ?? 0),
+                                    )}
                                   </span>
                                 </Show>
                               </div>
@@ -3718,19 +4286,54 @@ export function createPrPanel(
                       when={currentPr().checkItems.length > 0}
                       fallback={<p class="wpr-muted wpr-empty-tab">{ctx.t("pr.noChecks")}</p>}
                     >
-                      <Show when={failingChecks().length > 0 && !closedOrMerged()}>
+                      <Show
+                        when={
+                          !closedOrMerged() &&
+                          (failingChecks().length > 0 || (canRerun() && rerunnableRuns(false).length > 0))
+                        }
+                      >
                         <div class="wpr-tab-head">
-                          <ui.Tooltip value={ctx.t("pr.fixCiHint")}>
-                            <ui.Button
-                              size="small"
-                              variant="ghost"
-                              icon="edit"
-                              disabled={!canAsk()}
-                              onClick={() => fixCi(currentPr(), failingChecks())}
-                            >
-                              {ctx.t("pr.fixCi")}
-                            </ui.Button>
-                          </ui.Tooltip>
+                          <Show when={failingChecks().length > 0}>
+                            <ui.Tooltip value={ctx.t("pr.fixCiHint")}>
+                              <ui.Button
+                                size="small"
+                                variant="ghost"
+                                icon="edit"
+                                disabled={!canAsk()}
+                                onClick={() => fixCi(currentPr(), failingChecks())}
+                              >
+                                {ctx.t("pr.fixCi")}
+                              </ui.Button>
+                            </ui.Tooltip>
+                          </Show>
+                          <Show when={canRerun() && rerunnableRuns(true).length > 0}>
+                            <ui.Tooltip value={ctx.t("pr.rerunFailedHint")}>
+                              <ui.Button
+                                size="small"
+                                variant="ghost"
+                                icon="refresh"
+                                busy={rerunning() === "failed"}
+                                disabled={rerunning() !== undefined}
+                                onClick={() => void rerun(currentPr(), "failed")}
+                              >
+                                {ctx.t("pr.rerunFailedChecks")}
+                              </ui.Button>
+                            </ui.Tooltip>
+                          </Show>
+                          <Show when={canRerun() && rerunnableRuns(false).length > 0}>
+                            <ui.Tooltip value={ctx.t("pr.rerunAllHint")}>
+                              <ui.Button
+                                size="small"
+                                variant="ghost"
+                                icon="refresh"
+                                busy={rerunning() === "all"}
+                                disabled={rerunning() !== undefined}
+                                onClick={() => void rerun(currentPr(), "all")}
+                              >
+                                {ctx.t("pr.rerunAll")}
+                              </ui.Button>
+                            </ui.Tooltip>
+                          </Show>
                         </div>
                       </Show>
                       <div class="wpr-checks-list">
@@ -3759,6 +4362,19 @@ export function createPrPanel(
                               </span>
                               <Show when={check.duration !== undefined}>
                                 <span class="wpr-check-dur">{formatDuration(check.duration)}</span>
+                              </Show>
+                              <Show when={canRerunJob(check)}>
+                                <ui.Tooltip value={ctx.t("pr.rerunJob")}>
+                                  <ui.IconButton
+                                    icon="refresh"
+                                    size="small"
+                                    variant="ghost-muted"
+                                    busy={rerunning() === check.jobId}
+                                    disabled={rerunning() !== undefined}
+                                    label={ctx.t("pr.rerunJob")}
+                                    onClick={() => void rerun(currentPr(), check)}
+                                  />
+                                </ui.Tooltip>
                               </Show>
                               <Show when={check.url}>
                                 {(url) => (
@@ -3803,7 +4419,16 @@ export function createPrPanel(
                     >
                       {(description) => (
                         <div class="wpr-desc-pane">
-                          <ui.Markdown text={description()} class="wpr-markdown" />
+                          <RichMarkdown
+                            text={description()}
+                            source={description()}
+                            onTask={
+                              currentPr().canEditDescription
+                                ? (index, checked) =>
+                                    toggleTask({ id: currentPr().id, body: description() }, index, checked)
+                                : undefined
+                            }
+                          />
                         </div>
                       )}
                     </Show>

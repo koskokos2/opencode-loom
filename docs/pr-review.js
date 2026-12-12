@@ -12,7 +12,10 @@ window.mountPrReview = function ({
   const fixture = reviewFixtures[sample]
   let pr, busy, received, timer, visible, tab, nextId
   let passedOpen = false
-  let showResolved = false
+  // Which thread groups the Threads tab shows; null until changed, so each PR opens on its default. Threads already
+  // on screen stay there until the filter changes, as in the plugin.
+  let shownGroups = null
+  let stay = new Set()
   let railShown = true
   const groups = new Map()
   const $ = (selector) => root.querySelector(selector)
@@ -25,8 +28,8 @@ window.mountPrReview = function ({
   root.classList.add("review-dock")
   root.innerHTML = `
     <div class="ptabs" role="tablist" aria-label="Review panels">
-      <button class="ptab2" data-panel="pr">${ic("pr")} #${fixture.number}</button>
-      <button class="ptab2" data-panel="changes" hidden>${ic("changes")} Git changes</button>
+      <button class="ptab2" data-panel="pr">${ic("pr")} #${fixture.number} PR</button>
+      <button class="ptab2" data-panel="changes" hidden>${ic("changes")} #${fixture.number} changes</button>
       ${authorPush ? '<button class="gbtn simulate-push" data-author-push title="Simulate the author pushing an expiry fix">Simulate push</button>' : ""}
     </div>
     <div class="wpr" data-view="pr">
@@ -36,7 +39,7 @@ window.mountPrReview = function ({
         ${iconButton("data-expand-review", "expand-h", "Expand panel")}
         </div></div>
         <div class="wpr-meta-stack"><div class="wpr-meta-row"><button class="wpr-branch-inline" data-copy-branch title="Copy branch name">${fixture.branch} → ${fixture.base}</button>
-          <button class="wpr-meta-stats" data-view-changes aria-label="Open the PR's commits in Changes" data-tip="Open the PR's commits in Changes"><span class="wpr-added"></span> <span class="wpr-deleted"></span></button></div>
+          <button class="wpr-meta-stats" data-view-changes aria-label="Open the PR's changes" data-tip="Open the PR's changes"><span class="wpr-added"></span> <span class="wpr-deleted"></span></button></div>
           <div class="wpr-meta-row wpr-meta-who-row"><span class="wpr-meta-who"><button type="button" class="wpr-meta-author wpr-rev-link" data-reviewer="${esc(fixture.author)}" data-author-link><span>@${fixture.author}</span></button><span class="wpr-meta-sep">·</span>2m<span class="wpr-meta-sep" data-status-sep>·</span><span class="wpr-inline-status" data-review-status></span>
             ${
               fixture.author !== fixture.viewer || fixture.mergeState
@@ -61,15 +64,15 @@ window.mountPrReview = function ({
           )
           .join("")}</nav>
       <div class="wpr-thread-bar" data-filters>
+        <span class="wpr-thread-chips" role="group" aria-label="Show threads" data-chips></span>
         ${action("Fix all", 'data-pr-fix="all"', "edit")}${action("Ask all", 'data-pr-ask="all"', "comment")}${action("Mark threads seen", "data-pr-seen hidden", "check")}
-        ${action("", 'data-toggle-resolved aria-pressed="false"')}
         <span class="wpr-rail-toggle" hidden>${iconButton('data-rail-toggle aria-pressed="true"', "tree", "Hide files with comments")}</span>
       </div>
       <div class="wpr-body"><div class="wpr-scroll">
         <div data-body="threads"><p class="wpr-muted wpr-empty-tab" data-no-threads hidden>No unresolved review threads.</p></div>
         <div class="wpr-desc-pane" data-body="description" hidden><div class="wpr-markdown"><p>${esc(fixture.description)}</p></div></div>
         <div data-body="checks" hidden>
-          <div class="wpr-tab-head" data-check-actions>${action("Fix CI", "data-fix-ci", "edit")}</div>
+          <div class="wpr-tab-head" data-check-actions>${action("Fix CI", "data-fix-ci", "edit")}${action("Re-run failed", "data-rerun-failed", "refresh")}${action("Re-run all", "data-rerun-all", "refresh")}</div>
           <div class="wpr-checks-list" data-check-list><button class="wpr-passed-toggle" data-passed hidden></button></div>
         </div>
         <div data-body="convo" hidden><div class="wpr-tab-head">${action("Mark all read", "data-mark-all", "check")}${action("Comment", "data-compose", "plus")}</div>
@@ -94,6 +97,13 @@ window.mountPrReview = function ({
     }
     joinMeta()
   }).observe($('[data-view="pr"]'))
+  let chipsFrame = 0
+  new ResizeObserver(() => {
+    chipsFrame ||= requestAnimationFrame(() => {
+      chipsFrame = 0
+      if (pr) paintChips()
+    })
+  }).observe($("[data-filters]"))
   // Mirrors the plugin: the branch and author lines share a line only when the whole author line fits beside the
   // branch line, with the branch name cut to 200px if it must.
   function joinMeta() {
@@ -135,13 +145,17 @@ window.mountPrReview = function ({
     postThread(file, line, hunk, body) {
       const id = nextId++
       pr.threads.push({ id, file: file.key, line, hunk, comments: [{ who: pr.viewer, body }] })
+      stay.add(id)
       paint()
       return id
     },
     openThread(id) {
       showPanel("pr")
       const thread = pr.threads.find((t) => t.id === id)
-      if (thread.done) showResolved = true
+      if (!matches(thread)) {
+        shownGroups = new Set([...groupsShown(), groupOf(thread)])
+        stay = new Set()
+      }
       setTab("threads")
       jumpToGroup(thread.file, id)
     },
@@ -190,8 +204,45 @@ window.mountPrReview = function ({
     }
     paint()
   }
+  const groupOf = (t) => (t.done ? "resolved" : yourTurn(t) ? "you" : "others")
+  // Your own PR opens on the threads waiting for you; someone else's on every open thread.
+  const groupsShown = () => shownGroups ?? new Set(pr.author === pr.viewer ? ["you"] : ["you", "others"])
   function matches(t) {
-    return !t.done || showResolved
+    return groupsShown().has(groupOf(t)) || stay.has(t.id)
+  }
+  const GROUPS = [
+    ["you", "Waiting for you", "Show or hide open threads where someone else had the last word"],
+    ["others", "Waiting on others", "Show or hide open threads that aren't waiting for you"],
+    ["resolved", "Resolved", "Show or hide resolved threads"],
+  ]
+  // Chips drop their labels from the right until the bar fits on one line.
+  function paintChips() {
+    const bar = $("[data-filters]")
+    const box = $("[data-chips]")
+    const chips = GROUPS.map(([key, label, tip]) => [
+      key,
+      label,
+      tip,
+      pr.threads.filter((t) => groupOf(t) === key).length,
+    ])
+    const render = (folded) =>
+      (box.innerHTML = chips
+        .map(
+          ([key, label, tip, n], i) =>
+            `<button type="button" class="wpr-chip" data-chip="${key}" data-group="${key}"${n ? "" : " data-empty"} aria-pressed="${groupsShown().has(key)}" aria-label="${label}, ${n}" data-tip="${tip}"><span class="wpr-chip-mark" aria-hidden="true">${key === "resolved" ? "✓" : ""}</span>${i < chips.length - folded ? `<span class="wpr-chip-label">${label}</span>` : ""}<span class="wpr-chip-count">${n}</span></button>`,
+        )
+        .join(""))
+    box.hidden = !chips.length
+    const fits = () => {
+      const mids = [...bar.querySelectorAll(":scope > *, .wpr-chip")]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => r.top + r.height / 2)
+      return !mids.length || Math.max(...mids) - Math.min(...mids) < 6
+    }
+    let folded = 0
+    render(0)
+    while (folded < chips.length && bar.offsetParent && !fits()) render(++folded)
   }
   function isWarning(comment) {
     return (
@@ -293,7 +344,7 @@ window.mountPrReview = function ({
     el.dataset.thread = t.id
     el.dataset.file = t.file
     el.innerHTML = `<div class="wpr-thread-head">${iconButton(`data-fold="${t.id}"`, "chev-down", "Collapse thread")}
-      <span class="wpr-file-badge" style="color:${t.path.endsWith(".test.ts") ? "#e37933" : "#519aba"}">TS</span><button class="wpr-path-link wpr-mono wpr-path-rtl" data-pr-file="${t.file}" title="Reveal ${esc(t.path)} in Changes"><bdi><span class="wpr-path-dir">${esc(t.path.slice(0, t.path.lastIndexOf("/") + 1))}</span><span class="wpr-path-file">${esc(t.path.split("/").at(-1))}</span></bdi></button>
+      <span class="wpr-file-badge" style="color:${t.path.endsWith(".test.ts") ? "#e37933" : "#519aba"}">TS</span><button class="wpr-path-link wpr-mono wpr-path-rtl" data-pr-file="${t.file}" title="Reveal ${esc(t.path)} in the PR's changes"><bdi><span class="wpr-path-dir">${esc(t.path.slice(0, t.path.lastIndexOf("/") + 1))}</span><span class="wpr-path-file">${esc(t.path.split("/").at(-1))}</span></bdi></button>
       ${iconButton(`data-copy-thread="${t.id}"`, "copy", "Copy file path")}<button type="button" class="ibtn" data-open-file="${esc(t.path)}"></button><span data-thread-status></span></div>
       <div class="wpr-subthread" data-thread-body>${desktopPreview.hunk(t.hunk)}
       <div data-comments></div>
@@ -320,7 +371,9 @@ window.mountPrReview = function ({
       (thread.comments.every((c) => c.fresh) && !thread.done
         ? '<span class="wpr-tag" data-kind="new">New thread</span>'
         : "") +
-      (yourTurn(thread) ? '<span class="wpr-tag" data-kind="new">Your turn</span>' : "") +
+      (yourTurn(thread)
+        ? '<span class="wpr-tag" data-kind="new" title="Someone else had the last word in this thread. Reply or resolve it to clear this.">Waiting for you</span>'
+        : "") +
       (thread.outdated ? '<span class="wpr-tag" data-kind="outdated">Outdated</span>' : "") +
       (thread.done ? '<span class="wpr-tag" data-kind="open">Resolved</span>' : "")
     )
@@ -414,18 +467,26 @@ window.mountPrReview = function ({
     railToggle.setAttribute("aria-pressed", String(railShown))
     railToggle.setAttribute("aria-label", railLabel)
     railToggle.dataset.tip = railLabel
-    $("[data-no-threads]").hidden = !!shown.length
+    stay = new Set(shown.map((t) => t.id))
     const open = pr.threads.filter((t) => !t.done).length
-    const resolved = pr.threads.length - open
-    if (!resolved) showResolved = false
-    const toggle = $("[data-toggle-resolved]")
-    toggle.hidden = !resolved
-    toggle.setAttribute("aria-pressed", String(showResolved))
-    toggle.innerHTML = `${ic("check")}${showResolved ? "Hide resolved" : `Show resolved (${resolved})`}`
+    const shownOpen = shown.filter((t) => !t.done).length
+    const empty = $("[data-no-threads]")
+    empty.hidden = !!shown.length
+    const others = pr.threads.filter((t) => groupOf(t) === "others").length
+    empty.innerHTML =
+      !open && !groupsShown().has("resolved")
+        ? "No unresolved review threads."
+        : groupsShown().has("you") && !groupsShown().has("others") && others
+          ? `Nothing is waiting for you. <button type="button" class="wpr-text-link" data-chip="others">Show the ${others === 1 ? "one" : others} waiting on others</button>`
+          : "No threads match the filters above."
     const fresh = pr.threads.some((t) => !t.done && t.comments.some((c) => c.fresh))
-    $("[data-filters]").hidden = tab !== "threads" || (open < 2 && !resolved && !fresh && !railAvailable)
-    $('[data-pr-ask="all"]').hidden = open < 2
-    $('[data-pr-fix="all"]').hidden = open < 2 || !!pr.merged
+    $("[data-filters]").hidden = tab !== "threads" || (!pr.threads.length && !fresh && !railAvailable)
+    const all = shownOpen === open
+    $('[data-pr-ask="all"]').hidden = shownOpen < 2
+    $('[data-pr-fix="all"]').hidden = shownOpen < 2 || !!pr.merged
+    $('[data-pr-ask="all"]').innerHTML = `${ic("comment")}${all ? "Ask all" : `Ask ${shownOpen}`}`
+    $('[data-pr-fix="all"]').innerHTML = `${ic("edit")}${all ? "Fix all" : `Fix ${shownOpen}`}`
+    paintChips()
     $$("[data-pr-ask], [data-pr-fix]").forEach((b) => (b.disabled = busy))
     if (pr.incoming) $$("[data-pr-fix]").forEach((b) => (b.disabled = true))
   }
@@ -519,8 +580,13 @@ window.mountPrReview = function ({
     }
     $("[data-go-checks]").textContent =
       `${failing.length} check${failing.length === 1 ? "" : "s"} failing (${checkCount} passed)`
-    $("[data-check-actions]").hidden = !failing.length
+    const running = pr.checks.some((c) => c.pending)
+    $("[data-check-actions]").hidden = !!pr.merged || (!failing.length && running)
+    $("[data-fix-ci]").hidden = !failing.length
+    $("[data-rerun-failed]").hidden = !failing.length || running
+    $("[data-rerun-all]").hidden = running
     $("[data-fix-ci]").disabled = $("[data-pr-ci]").disabled = busy || !failing.length
+    $("[data-rerun-failed]").disabled = $("[data-rerun-all]").disabled = busy
     const hidePassing = passed < pr.checks.length && !passedOpen
     pr.checks.forEach((c, i) => {
       let row = $(`[data-check-row="${i}"]`)
@@ -528,11 +594,14 @@ window.mountPrReview = function ({
         row = document.createElement("div")
         row.dataset.checkRow = i
         row.className = "wpr-check-row"
-        row.innerHTML = `<span class="wpr-check-status" data-job></span><span class="wpr-check-name">${esc(c.name)}</span><span class="wpr-check-dur"></span><button class="wpr-link-muted" data-logs="${i}" aria-label="View sample log for ${esc(c.name)}">Logs ↗</button>`
+        row.innerHTML = `<span class="wpr-check-status" data-job></span><span class="wpr-check-name">${esc(c.name)}</span><span class="wpr-check-dur"></span>${iconButton(`data-rerun-job="${i}"`, "refresh", "Re-run job")}<button class="wpr-link-muted" data-logs="${i}" aria-label="View sample log for ${esc(c.name)}">Logs ↗</button>`
         $("[data-passed]").before(row)
       }
       row.querySelector(".wpr-check-dur").textContent = c.pending ? "" : c.duration
       row.hidden = c.passed && hidePassing
+      const rerunJob = row.querySelector("[data-rerun-job]")
+      rerunJob.hidden = c.passed || c.pending || running || !!pr.merged
+      rerunJob.disabled = busy
       const badge = row.querySelector("[data-job]")
       badge.dataset.status = c.passed ? "pass" : c.pending ? "pending" : "fail"
       badge.ariaLabel = c.passed ? "Passed" : c.pending ? "Queued" : "Failed"
@@ -735,6 +804,20 @@ window.mountPrReview = function ({
     pr.checks[0].log = "PASS  expired hit reloads the flag\nExpected: false\nReceived: false"
     paint()
   }
+  // A re-run on the same commit ends where it started: the sample's failure is real, not flaky.
+  function rerunChecks(indices) {
+    if (busy || !indices.length) return
+    const target = pr
+    const before = indices.map((i) => target.checks[i].passed)
+    for (const i of indices) Object.assign(target.checks[i], { pending: true, passed: false })
+    paint()
+    feedback("Re-run requested")
+    setTimeout(() => {
+      if (pr !== target) return
+      indices.forEach((i, k) => Object.assign(target.checks[i], { pending: false, passed: before[k] }))
+      paint()
+    }, 2500)
+  }
   function fixCI() {
     if (busy || !pr.checks.some((c) => !c.passed && !c.pending)) return
     const t = pr.threads.find((t) => t.file === "cache" && t.fix)
@@ -798,7 +881,8 @@ window.mountPrReview = function ({
     $$("[data-jump]").forEach((el) => el.remove())
     $("[data-convo-list]").replaceChildren()
     $$("[data-check-row]").forEach((row) => row.remove())
-    showResolved = false
+    shownGroups = null
+    stay = new Set()
     flashed = null
     $("[data-convo-form]").reset()
     $("[data-convo-form]").hidden = true
@@ -972,12 +1056,23 @@ window.mountPrReview = function ({
       railShown = !railShown
       return paintThreads()
     }
-    if (d.toggleResolved !== undefined) {
-      showResolved = !showResolved
+    if (d.chip) {
+      const next = new Set(groupsShown())
+      next.has(d.chip) ? next.delete(d.chip) : next.add(d.chip)
+      shownGroups = next
+      stay = new Set()
       return paintThreads()
     }
     if (d.goChecks !== undefined) return setTab("checks")
     if (d.prCi !== undefined || d.fixCi !== undefined) return fixCI()
+    if (d.rerunFailed !== undefined || d.rerunAll !== undefined || d.rerunJob !== undefined)
+      return rerunChecks(
+        pr.checks.flatMap((c, i) =>
+          d.rerunAll !== undefined || (d.rerunJob === undefined ? !c.passed && !c.pending : i === Number(d.rerunJob))
+            ? [i]
+            : [],
+        ),
+      )
     if (d.passed !== undefined) {
       passedOpen = !passedOpen
       return paint()

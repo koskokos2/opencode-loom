@@ -224,7 +224,7 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
           panel.closest(".w-panel").hidden = false
           session.line(
             "used",
-            `The PR panel is open. Git changes has both commits against ${pr.base}; the three edits are still in web-app on main.`,
+            `The PR panel is open. #${pr.number} changes has both commits against ${pr.base}; the three edits are still in web-app on main.`,
           )
           review.open(
             result.checkVisibility() &&

@@ -24,11 +24,13 @@ Conditions the real app varies around a switch run against the working copy, all
 
 The spot is compared by the diff line at the top of the view (its line numbers and how far into it), so a long wrapped diff whose off-screen chunks are estimated still has to show the same lines.
 
-Other scenarios cover reveal and commits requests not being replayed, a scroll right before leaving, and each session's saved view on its first visit.
+Other scenarios cover reveal requests not being replayed, a scroll right before leaving, and each session's saved view on its first visit.
 
 The `in place:` scenarios check that the line at the top of the diff stays at the top, in every painted frame, while you stay in the session and something changes the layout: wrap, split, context lines, **Show all lines** and ignoring whitespace turned on or off, the panel narrowing or the file list hiding while wrapped, a gap above the top line expanding, a line above it being selected, and the agent adding lines above it in its file. Fewer context lines show the gap that hides the top line, and more bring the line back. Collapsing the file you're reading keeps its header at the top; marking it viewed, or staging it from the unstaged view, brings the next file to the top. Leaving a view for another and coming back shows each where it was left.
 
 Further scenarios cover what already scrolled on purpose: a reveal keeps the file at the top while diffs take 0.4 s or 4.5 s, a minimap click lands where clicked and holds still while diffs load, a moved-code pill brings its other end under the headers, and the narrow files menu keeps the highlighted file in view and opens it.
+
+The `pr tabs:` scenarios check that PR changes tabs and **Git changes** draw only their own files and lines in every painted frame. Each frame's paths, and each added, removed and modified line, are compared with the PR's own diff. They cover two PRs of one repo and both sessions' Git changes across two sessions, PRs of two repos sharing a number (one read from GitHub's diff), and one PR read from different folders in two sessions, each returning to its own place. A push to a PR while its tab is open must show the new commit and keep the place.
 
 A working copy request is what the sidebar's ✱ and the **Changes** menu items send. Its scenarios check that the panel leaves a commit view and clears the search, waits for git instead of showing the cached list, and opens on staged when everything is staged. They also check that it corrects a mode asked for from an out-of-date count, isn't replayed on a return, and waits for its own session. Two more move the clock to check that a cached list older than 15 minutes isn't shown on a return, while a newer one still shows at once.
 

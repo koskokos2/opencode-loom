@@ -1230,6 +1230,9 @@
         align-items: center;
         font-size: 11px;
       }
+      .prtip-r {
+        font-weight: 500;
+      }
       .prtip-n {
         opacity: 0.6;
       }
@@ -4601,7 +4604,7 @@
               <h3><span class="rflow-n">2</span>Paste it into PRs</h3>
               <p>
                 Press <kbd>Shift+Tab</kbd> in the message box to open Sessions, then <kbd>Tab</kbd> over to PRs and
-                paste.
+                paste. If you haven't cloned the repo, it opens in your current session, read from GitHub's diff.
                 <button type="button" class="rflow-link" data-try-pr-link>Try the sample link →</button>
               </p>
             </li>
@@ -4610,8 +4613,8 @@
               <h3><span class="rflow-n">3</span>Check it out, even mid-task</h3>
               <p>
                 Keep the edits on main. Choose your usual review worktree or create one. If a worktree already has the
-                PR branch, Loom offers it first. Opened without a checkout (<kbd>⇧↵</kbd>), Changes still opens beside
-                it with the PR’s diff, fetched from GitHub.
+                PR branch, Loom offers it first. Opened without a checkout (<kbd>⇧↵</kbd>), its changes tab still opens
+                beside it with the PR’s diff, fetched from GitHub.
               </p>
             </li>
             <li>
@@ -4619,7 +4622,8 @@
               <h3><span class="rflow-n">4</span>Read what it’s about</h3>
               <p>
                 The PR panel opens beside a new session with tabs for threads, conversation, checks and the description.
-                Changes shows all its commits.
+                Its <strong>#481 changes</strong> tab shows all its commits, next to <strong>Git changes</strong> for
+                the folder’s own edits.
               </p>
             </li>
             <li>
@@ -4668,7 +4672,9 @@
               <h3><span class="rflow-n">2</span>Open it beside its session</h3>
               <p>
                 ↵ opens the PR panel in the folder that has the branch, right in the current session if you’re already
-                there. What’s holding it up sits under the header, each with its fix.
+                there. What’s holding it up sits under the header, each with its fix. The Threads tab opens on the
+                threads <strong>Waiting for you</strong>; the chips beside it add <strong>Waiting on others</strong> and
+                <strong>Resolved</strong>.
               </p>
             </li>
             <li>
@@ -4684,7 +4690,8 @@
               <h3><span class="rflow-n">4</span>Agree? Fix it</h3>
               <p>
                 <strong>Fix</strong> (or <strong>Fix all</strong>) has the agent make the change, run the checks, push,
-                reply on the thread and resolve it.
+                reply on the thread and resolve it. A suggested change shows as a diff, and
+                <strong>Commit suggestion</strong> lands it on GitHub when its lines haven’t moved.
               </p>
             </li>
             <li>
@@ -4700,12 +4707,14 @@
               <div class="journey-scene" data-scene="checks"></div>
               <h3><span class="rflow-n">6</span>Clear the rest</h3>
               <p>
-                <strong>Fix CI</strong> and <strong>Fix conflicts</strong> hand failures to the agent. A branch that has
-                fallen behind its base offers <strong>Update with merge</strong> or
-                <strong>Update with rebase</strong> on GitHub, or <strong>Ask agent</strong> to merge it locally: as a
-                blocker when the repo requires an up-to-date branch, otherwise from a quiet <strong>Update</strong> next
-                to the diff stats. In the live #481 review, refresh and open <strong>Conversation</strong>: the coverage
-                bot edited its report to add a warning.
+                <strong>Fix CI</strong> and <strong>Fix conflicts</strong> hand failures to the agent. A flaky job?
+                <strong>Re-run failed</strong>, <strong>Re-run all</strong> or the button on one check restarts it on
+                GitHub Actions. A bot holding a check until you confirm its checklist? Tick the boxes in its comment;
+                they save to GitHub. A branch that has fallen behind its base offers
+                <strong>Update with merge</strong> or <strong>Update with rebase</strong> on GitHub, or
+                <strong>Ask agent</strong> to merge it locally: as a blocker when the repo requires an up-to-date
+                branch, otherwise from a quiet <strong>Update</strong> next to the diff stats. In the live #481 review,
+                refresh and open <strong>Conversation</strong>: the coverage bot edited its report to add a warning.
               </p>
             </li>
             <li>
@@ -4801,7 +4810,8 @@
               <h3><span class="rflow-n">9</span>Open the pull request</h3>
               <p>
                 Ask the agent to open it. When it runs <code>gh pr create</code>, the side panel opens on it in a
-                <strong>#486</strong> tab (or a pill above the message box offers it, if you prefer).
+                <strong>#486 PR</strong> tab (or a pill above the message box offers it, if you prefer). Clicking its
+                line counts opens <strong>#486 changes</strong> beside it, even when the PR is in another repo.
               </p>
             </li>
           </ol>
@@ -5448,6 +5458,7 @@
               branch: "fix/fx-rounding",
               baseBehind: 12,
               pr: "draft",
+              repo: "checkout-api",
               prn: 479,
               prt: "fix(fx): round sub-cent deltas half-even",
               down: 0,
@@ -5461,12 +5472,15 @@
               worktree: true,
               branch: reviewFixtures.refunds.branch,
               pr: "open",
+              repo: "checkout-api",
               prn: reviewFixtures.refunds.number,
               prt: reviewFixtures.refunds.title,
               review: reviewFixtures.refunds.review.toUpperCase().replaceAll(" ", "_"),
               checks: reviewFixtures.refunds.checks.every((c) => c.passed) ? "SUCCESS" : "FAILURE",
               merge: "BLOCKED",
-              unresolved: reviewFixtures.refunds.threads.filter((t) => !t.done).length,
+              waiting: reviewFixtures.refunds.threads.filter(
+                (t) => !t.done && t.comments.at(-1)?.who !== reviewFixtures.refunds.viewer,
+              ).length,
               down: 0,
               up: 2,
               changed: 5,
@@ -5493,6 +5507,7 @@
               name: "web-app",
               branch: "feat/surface-tokens",
               pr: "merged",
+              repo: "web-app",
               prn: 1124,
               prt: "feat(theme): semantic surface tokens",
               down: 1,
@@ -5551,18 +5566,17 @@
             f.review === "REVIEW_REQUIRED" ||
             f.review === "CHANGES_REQUESTED" ||
             (f.checks && f.checks !== "SUCCESS") ||
-            f.unresolved
+            f.waiting
           if (f.merge === "BLOCKED" && !blockExplained) facts.push(["neutral", "Blocked by a branch rule"])
-          if (f.unresolved)
-            facts.push(["new", `${f.unresolved} unresolved review thread${f.unresolved === 1 ? "" : "s"}`])
+          if (f.waiting) facts.push(["new", `${f.waiting} review thread${f.waiting === 1 ? "" : "s"} waiting for you`])
           if (f.unread) facts.push(["new", `${f.unread} unread conversation comment${f.unread === 1 ? "" : "s"}`])
           return facts
         }
-        // Most urgent first; blue only ever means open review threads or unread comments on your own PR.
+        // Most urgent first; blue only ever means review threads waiting for you or unread comments on your own PR.
         function prReadiness(f) {
           if (f.pr !== "open") return ""
           if (f.review === "CHANGES_REQUESTED" || f.checks === "FAILURE" || f.merge === "DIRTY") return "attention"
-          if (f.unresolved || f.unread) return "unresolved"
+          if (f.waiting || f.unread) return "unresolved"
           if (f.checks === "PENDING") return "running"
           // Reviews count as done when approved, or when the repo requires none (no review decision).
           const reviewed = f.review !== "REVIEW_REQUIRED"
@@ -5571,7 +5585,8 @@
           return ""
         }
         const PR_DOT_ORDER = ["attention", "unresolved", "running", "waiting", "ready"]
-        function prIcon(f) {
+        // `showRepo` names the repository in the activity strip, where no folder row sits next to the icon.
+        function prIcon(f, showRepo) {
           if (!f.pr) return ""
           const label = { draft: "Draft", open: "Open", merged: "Merged" }[f.pr]
           const glyph = {
@@ -5582,9 +5597,9 @@
             new: "•",
           }
           const facts = prFacts(f)
-          const tip = `<div class="prtip"><div class="prtip-h"><span class="prtip-n">#${f.prn}</span><span class="prtip-s ${f.pr}">${label}</span></div><div class="prtip-t">${esc(f.prt)}</div>${facts.length ? `<div class="prtip-f">${facts.map(([tone, text]) => `<span class="${tone}"><i>${glyph[tone]}</i>${text}</span>`).join("")}</div>` : ""}</div>`
+          const tip = `<div class="prtip"><div class="prtip-h">${showRepo && f.repo ? `<span class="prtip-r">${esc(f.repo)}</span>` : ""}<span class="prtip-n">#${f.prn}</span><span class="prtip-s ${f.pr}">${label}</span></div><div class="prtip-t">${esc(f.prt)}</div>${facts.length ? `<div class="prtip-f">${facts.map(([tone, text]) => `<span class="${tone}"><i>${glyph[tone]}</i>${text}</span>`).join("")}</div>` : ""}</div>`
           const ready = prReadiness(f)
-          return `<button type="button" class="prico ${f.pr}" data-act="pr" data-pr-number="${f.prn}" data-tip-raw="${esc(tip)}" aria-label="#${f.prn} · ${label} · ${esc(f.prt)}"><span class="prmark">${ic(f.pr === "merged" ? "pr-merged" : "pr")}${ready ? `<span class="prdot ${ready}"></span>` : ""}</span></button>`
+          return `<button type="button" class="prico ${f.pr}" data-act="pr" data-pr-number="${f.prn}" data-tip-raw="${esc(tip)}" aria-label="${showRepo && f.repo ? `${esc(f.repo)} ` : ""}#${f.prn} · ${label} · ${esc(f.prt)}"><span class="prmark">${ic(f.pr === "merged" ? "pr-merged" : "pr")}${ready ? `<span class="prdot ${ready}"></span>` : ""}</span></button>`
         }
         function chips(f) {
           let h = ""
@@ -5711,8 +5726,8 @@
           if (!groups && !prs.length) return ""
           const worst = PR_DOT_ORDER.find((tone) => prs.some((f) => prReadiness(f) === tone))
           const prMarks = folded.has("pr")
-            ? `<span class="sgroup" data-tip="${esc(prs.map((f) => `#${f.prn} ${f.prt}`).join(", "))}"><span class="prmark">${ic("pr")}${worst ? `<span class="prdot ${worst}"></span>` : ""}</span>${prs.length}</span>`
-            : prs.map(prIcon).join("")
+            ? `<span class="sgroup" data-tip="${esc(prs.map((f) => `${f.repo ? `${f.repo} ` : ""}#${f.prn} ${f.prt}`).join(", "))}"><span class="prmark">${ic("pr")}${worst ? `<span class="prdot ${worst}"></span>` : ""}</span>${prs.length}</span>`
+            : prs.map((f) => prIcon(f, true)).join("")
           return groups + prMarks
         }
         function renderTree(m, opt = {}) {
@@ -9835,7 +9850,7 @@
             review: "REVIEW_REQUIRED",
             checks: "SUCCESS",
             merge: "BLOCKED",
-            unresolved: 2,
+            waiting: 2,
           }),
           running: prCase("bump-sdk", "chore/bump-sdk", 490, "chore(deps): bump the payments SDK", {
             review: "APPROVED",
@@ -9884,7 +9899,7 @@
           [
             ["threads"],
             "Blue",
-            "Open review threads, or unread conversation comments on a PR you opened, and nothing red. Blue means only this.",
+            "Review threads waiting for you, or unread conversation comments on a PR you opened, and nothing red. A thread waits for you when someone else had the last word on your PR or in a thread you joined. Blue means only this.",
           ],
           [["running"], "Amber, pulsing", "Checks are running."],
           [

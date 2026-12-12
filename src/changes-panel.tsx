@@ -50,6 +50,7 @@ import type {
   ImageSide,
   Loom,
   PrFetch,
+  PrFilePatches,
 } from "./rpc"
 
 type Rpc = RpcClient<typeof Loom>
@@ -173,6 +174,9 @@ const changesCache = new Map<string, { changes: Changes; at: number }>()
 const CHANGES_CACHE_SHOWN_MS = 15 * 60_000
 const commitsCache = new Map<string, BranchCommits>()
 const rangeFilesCache = new Map<string, { files: ChangedFile[]; total: number }>()
+// GitHub's files and patches of PRs without a local clone, by `owner/repo#number` in lower case.
+const remoteCache = new Map<string, PrFilePatches>()
+const REMOTE_CACHE_MAX = 10
 const diffCache = new Map<string, FileDiff>()
 const sameDiff = (a: FileDiff, b: FileDiff) =>
   a.patch === b.patch &&
@@ -377,6 +381,8 @@ type RenderRow =
       height: number
     }
   | { kind: "selbar"; top: number; height: number }
+  /** Unchanged lines the patch itself leaves out, which can't be expanded. */
+  | { kind: "skip"; count: number; top: number; height: number }
 
 // A file's expanded gaps, valid while its patch and context settings (`key`) stay the same.
 type GapState = { key: string; patch: string; open: Record<number, { top: number; bottom: number } | "all"> }
@@ -384,10 +390,11 @@ type GapState = { key: string; patch: string; open: Record<number, { top: number
 type HighlightCacheEntry = { lines: Map<number, string>; blended: Map<number, string> }
 const highlightCache = new Map<string, HighlightCacheEntry>()
 
+// Every character counts: a patch edited in one place keeps its length, and a sampled hash would hand it the
+// highlighting of its earlier version.
 const patchKey = (path: string, patch: string) => {
   let hash = 2166136261
-  const step = Math.max(1, Math.floor(patch.length / 4096))
-  for (let i = 0; i < patch.length; i += step) {
+  for (let i = 0; i < patch.length; i++) {
     hash ^= patch.charCodeAt(i)
     hash = Math.imul(hash, 16777619)
   }
@@ -815,6 +822,16 @@ function Checkbox(props: {
 
 export type CommitPlace = "list" | "dock"
 
+export type PrRef = { repo: string; number: number }
+export const prRefKey = (pr: PrRef) => `${pr.repo}#${pr.number}`
+/** The side tab showing a PR's changes; the repo keeps its case, as PR tabs do. */
+export const prChangesTabId = (pr: PrRef) => `changes/${pr.repo}/${pr.number}`
+const PR_CHANGES_TAB = /^changes\/([\w.-]+)\/([\w.-]+)\/(\d+)$/
+export const prOfChangesTab = (id: string): PrRef | undefined => {
+  const match = PR_CHANGES_TAB.exec(id)
+  return match ? { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) } : undefined
+}
+
 export type ChangesPanelDeps = {
   PolishField: PolishField
   rpc: () => Rpc | undefined
@@ -890,10 +907,11 @@ export type ChangesPanelDeps = {
   }
   /** Opens the folder, or a file in it, in the app chosen in settings; undefined when there is nothing to offer. */
   openIn?: (directory: string, file?: string) => { label: string; icon: IconName; run: () => void } | undefined
-  /** External request (e.g. clicking a PR thread filename) to reveal a file in this session's Changes panel. */
-  revealTarget?: () => { sessionID: string; path: string; seq: number } | undefined
-  /** Asks the session's panel to show all branch commits, as after checking a PR out for review. */
-  commitsTarget?: () => { sessionID: string; seq: number } | undefined
+  /**
+   * External request (e.g. clicking a PR thread filename) to reveal a file in this session's Changes panel, or in its
+   * tab for the PR `pr` (`owner/repo#number`).
+   */
+  revealTarget?: () => { sessionID: string; path: string; seq: number; pr?: string } | undefined
   /**
    * Asks the session's panel to show the working copy as it is now, as the sidebar's change count promises, in `mode`
    * until the fresh listing says another mode lists every file.
@@ -903,13 +921,12 @@ export type ChangesPanelDeps = {
   commitBase?: (directory: string) => string | undefined
   /** The open or draft PR for the folder's checked-out branch, with its head and base commits on GitHub. */
   pullRequest?: (directory: string) => BranchPullRequest | undefined
-  /**
-   * A PR the session's panel shows from GitHub without checking it out: its commits stand in for the branch's, and
-   * the folder's own changes aren't shown until it's cleared.
-   */
-  prPreview?: {
-    get: (sessionID: string) => BranchPullRequest | undefined
-    clear: (sessionID: string) => void
+  /** The details of the PR a PR tab shows, as last read from GitHub; `refresh` reads them again. */
+  prDetails?: {
+    get: (pr: PrRef) => BranchPullRequest | undefined
+    refresh: (pr: PrRef) => void
+    /** Why the PR's details couldn't be read again, while older ones are shown. */
+    error?: (pr: PrRef) => string | undefined
   }
   /** Called after Commit & Push pushed. */
   pushed?: () => void
@@ -940,18 +957,32 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   const panelKey = `${ctx.id}:changes`
   // The side region API takes the panel's own id and adds the plugin id itself.
   const panelId = "changes"
-  // Reveal and commits requests stay set after they're handled, and the panel remounts when it's shown again for a
+  // Reveal and working requests stay set after they're handled, and the panel remounts when it's shown again for a
   // session, so what was handled is tracked here rather than per mount; otherwise a remount would replay the last one.
-  let lastCommitsSeq = 0
   let lastRevealSeq = 0
   let lastWorkingSeq = 0
 
-  function View(props: { sessionID: string; directory: string }): JSX.Element {
+  /**
+   * Without `pr`, the session folder's own changes. With it, that PR's commits as on GitHub, read from `directory`
+   * (a folder whose origin is the PR's repo), or with `remote`, GitHub's patches without any local folder.
+   */
+  function View(props: {
+    sessionID: string
+    directory: string
+    pr?: PrRef
+    remote?: boolean
+    /** A local clone this PR tab could read from instead of GitHub's diff. */
+    offer?: { folder: string; use: () => void }
+  }): JSX.Element {
     const [expanded, setExpanded] = createSignal(false)
     let restoreWidth: number | undefined
+    // In lower case, as GitHub ignores case in repo names, so the PR's saved view and place don't split by casing.
+    const prKey = untrack(() => (props.pr ? prRefKey(props.pr).toLowerCase() : undefined))
+    const tabKey = untrack(() => (props.pr ? `${ctx.id}:${prChangesTabId(props.pr)}` : panelKey))
+    const remote = () => !!props.pr && !!props.remote
     const visible = () => {
       const current = ctx.sessions.current()
-      return !!current && current.id === props.sessionID && ctx.layout.state(panelKey, current) === "visible"
+      return !!current && current.id === props.sessionID && ctx.layout.state(tabKey, current) === "visible"
     }
     const unexpand = () => {
       if (!expanded()) return
@@ -994,15 +1025,21 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     })
     onCleanup(unexpand)
 
-    const savedView = untrack(() => deps.view?.get(props.sessionID))
+    // A PR tab keeps its own view beside the session's, and only ever shows the PR's commits.
+    const viewKey = (sessionID: string) => (prKey ? `${sessionID}\n${prKey}` : sessionID)
+    const savedTurn = (saved: { commit?: CommitView; turn?: boolean } | undefined) =>
+      !prKey && !!deps.lastTurn && !saved?.commit && !!saved?.turn
+    const savedView = untrack(() => deps.view?.get(viewKey(props.sessionID)))
     const [workMode, setWorkMode] = createSignal<WorkMode>(savedView?.mode ?? "unstaged")
     // A saved commit view is checked against the branch's commits once they load (see loadCommits).
-    const [commitView, setCommitView] = createSignal<CommitView | undefined>(savedView?.commit)
-    const [turnView, setTurnView] = createSignal(!!deps.lastTurn && !savedView?.commit && !!savedView?.turn)
+    const [commitView, setCommitView] = createSignal<CommitView | undefined>(
+      savedView?.commit ?? (prKey ? "all" : undefined),
+    )
+    const [turnView, setTurnView] = createSignal(savedTurn(savedView))
     createEffect(
       on(
         [workMode, commitView, turnView],
-        ([mode, commit, turn]) => deps.view?.set(props.sessionID, { mode, commit, turn }),
+        ([mode, commit, turn]) => deps.view?.set(viewKey(props.sessionID), { mode, commit, turn }),
         { defer: true },
       ),
     )
@@ -1012,17 +1049,17 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       on(
         () => props.sessionID,
         (sessionID) => {
-          const saved = deps.view?.get(sessionID)
+          const saved = deps.view?.get(viewKey(sessionID))
           batch(() => {
             setWorkMode(saved?.mode ?? "unstaged")
-            setCommitView(saved?.commit)
-            setTurnView(!!deps.lastTurn && !saved?.commit && !!saved?.turn)
+            setCommitView(saved?.commit ?? (prKey ? "all" : undefined))
+            setTurnView(savedTurn(saved))
           })
         },
         { defer: true },
       ),
     )
-    const preview = createMemo(() => deps.prPreview?.get(props.sessionID), undefined, {
+    const preview = createMemo(() => (props.pr ? deps.prDetails?.get(props.pr) : undefined), undefined, {
       equals: (a, b) =>
         a?.repo === b?.repo &&
         a?.number === b?.number &&
@@ -1032,19 +1069,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         a?.baseSha === b?.baseSha &&
         a?.id === b?.id,
     })
-    const previewKey = () => {
-      const pr = preview()
-      return pr ? `${pr.repo}#${pr.number}` : undefined
-    }
-    // A preview only has commits to show; leaving it returns to the folder's own changes. Another session's preview
-    // isn't left, so on a session switch this only makes sure a preview shows commits.
-    createEffect(
-      on([previewKey, () => props.sessionID] as const, ([key, sessionID], previous) => {
-        const before = previous?.[1] === sessionID ? previous[0] : undefined
-        if (key && ((before !== undefined && key !== before) || !untrack(commitView))) setCommitView("all")
-        else if (!key && before) setCommitView(undefined)
-      }),
-    )
+    const previewKey = () => prKey
+    // A PR has only commits to show.
+    createEffect(() => {
+      if (prKey && !commitView()) setCommitView("all")
+    })
     const [previewStatus, setPreviewStatus] = createSignal<{ fetching: true } | { error: string }>()
     const previewFetching = () => {
       const status = previewStatus()
@@ -1054,7 +1083,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const status = previewStatus()
       return preview() && status && "error" in status ? status.error : undefined
     }
-    const exitPreview = () => deps.prPreview?.clear(props.sessionID)
     const mode = (): DiffMode => (turnView() ? "turn" : commitView() ? "range" : workMode())
     // Commit views and the agent turn show changes that can't be staged, discarded or committed from here.
     const readOnly = () => turnView() || !!commitView()
@@ -1356,7 +1384,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     let generation = 0
     const fetchChanges = async () => {
       const rpc = deps.rpc()
-      if (!rpc) return
+      if (!rpc || prKey) return
       const current = ++generation
       const directory = props.directory
       // The panel shows the cached result for this folder, so the server can answer "unchanged" against its version.
@@ -1411,20 +1439,22 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     }
 
     let commitsGeneration = 0
-    // Set by a request to show all commits; whichever load finishes next applies it, as an earlier one may be
-    // superseded by a base change.
-    let wantAllCommits = false
-    const commitBase = () => preview()?.base ?? (deps.commitBase?.(props.directory) || undefined)
+    // A memo, so new PR details that keep the base (such as a new head commit) don't re-run what reads it.
+    const commitBase = createMemo(() => preview()?.base ?? (deps.commitBase?.(props.directory) || undefined))
     const pullRequest = () => preview() ?? deps.pullRequest?.(props.directory)
     const prBaseSha = () => pullRequest()?.baseSha
-    const commitsKey = (directory: string, base: string | undefined, head?: string) =>
-      `${directory}\n${base ?? ""}\n${head ?? ""}`
+    // `head` is the PR's head commit, absent for the folder's own branch; `baseSha` is GitHub's base commit.
+    const commitsKey = (directory: string, base: string | undefined, head?: string, baseSha?: string) =>
+      `${directory}\n${base ?? ""}\n${head ?? ""}\n${baseSha ?? ""}`
     // A preview's commits change only with its PR details, so polls leave them alone instead of asking GitHub again.
     const loadCommits = async (options?: { poll?: boolean }) => {
       const rpc = deps.rpc()
       if (!rpc) return
-      const pr = preview()
-      if (pr && options?.poll) return
+      // Untracked, so the folder's load effect calling this doesn't re-run, and reset the view, on new PR details.
+      const pr = untrack(preview)
+      if (prKey && options?.poll) return
+      if (remote()) return loadRemote()
+      if (prKey && !pr) return
       const current = ++commitsGeneration
       const base = commitBase()
       const baseSha = untrack(prBaseSha)
@@ -1465,13 +1495,14 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           ...(head ? { head } : {}),
         })
         .catch(() => undefined)) as BranchCommits | undefined
-      if (current !== commitsGeneration || !result) return
-      putLru(commitsCache, commitsKey(directory, base, pr?.headSha), result, DIR_CACHE_MAX)
-      setCommits(result)
-      if (wantAllCommits) {
-        wantAllCommits = false
-        if (result.commits.length > 0) setCommitView("all")
+      if (current !== commitsGeneration) return
+      if (!result) {
+        if (pr) setPreviewStatus({ error: ctx.t("changes.previewFailed", { number: pr.number }) })
+        return
       }
+      // Under the head the commits were measured to, which is GitHub's latest even when the details known were older.
+      putLru(commitsCache, commitsKey(directory, base, head, baseSha), result, DIR_CACHE_MAX)
+      setCommits(result)
       // A commit that left the branch (amend, rebase) falls back to all commits, and no commits to the working copy.
       // A preview keeps "all" even when empty, as it has no working copy to fall back to.
       const view = commitView()
@@ -1551,6 +1582,59 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       void untrack(loadTurn)
       onCleanup(source.watch(sessionID, () => void loadTurn()))
     })
+    // A PR without a local clone: its files and patches as GitHub lists them, at `headSha`.
+    const [remoteFiles, setRemoteFiles] = createStore<{
+      loaded: boolean
+      files: ChangedFile[]
+      headSha?: string
+      truncated: boolean
+    }>({ loaded: false, files: [], truncated: false })
+    const [remotePatches, setRemotePatches] = createSignal<Record<string, string | undefined>>({})
+    let remoteGeneration = 0
+    const showRemote = (result: PrFilePatches) => {
+      const files: ChangedFile[] = result.files.map((file) => ({
+        path: file.path,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        staged: file.status,
+        stagedAdded: file.added,
+        stagedDeleted: file.deleted,
+        unstagedAdded: 0,
+        unstagedDeleted: 0,
+        binary: false,
+        ...(result.headSha ? { stamp: result.headSha } : {}),
+      }))
+      batch(() => {
+        setRemotePatches(Object.fromEntries(result.files.map((file) => [file.path, file.patch])))
+        setRemoteFiles("files", reconcile(files, { key: "path" }))
+        setRemoteFiles({ loaded: true, headSha: result.headSha, truncated: result.truncated })
+        bumpFiles()
+      })
+    }
+    // What this PR showed last stays up while GitHub is asked again.
+    async function loadRemote() {
+      const rpc = deps.rpc()
+      const pr = props.pr
+      if (!rpc || !pr) return
+      const key = prRefKey(pr).toLowerCase()
+      const current = ++remoteGeneration
+      const cached = untrack(() => remoteFiles.loaded) ? undefined : getLru(remoteCache, key)
+      if (cached) showRemote(cached)
+      else if (!untrack(() => remoteFiles.loaded)) setPreviewStatus({ fetching: true })
+      const result = (await rpc.githubPrFiles({ repo: pr.repo, number: pr.number }).catch((cause: unknown) => ({
+        ok: false,
+        output: String(cause),
+        files: [],
+        truncated: false,
+      }))) as PrFilePatches
+      if (current !== remoteGeneration) return
+      if (!result.ok) {
+        setPreviewStatus({ error: `${ctx.t("changes.previewFailed", { number: pr.number })}\n${result.output}` })
+        return
+      }
+      setPreviewStatus(undefined)
+      putLru(remoteCache, key, result, REMOTE_CACHE_MAX)
+      showRemote(result)
+    }
     const rangeLoaded = () => {
       const target = range()
       return !!target && rangeFiles.key === `${props.directory}\n${target.from}\n${target.to}`
@@ -1579,7 +1663,13 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         setChanges({ loaded: false, branch: undefined, files: [], total: 0 })
         bumpFiles()
       }
-      setCommits(getLru(commitsCache, commitsKey(directory, untrack(commitBase), untrack(preview)?.headSha)))
+      // A PR's commits are only known for its head; the folder's own commits are cached without one.
+      const head = untrack(preview)?.headSha
+      setCommits(
+        prKey && !head
+          ? undefined
+          : getLru(commitsCache, commitsKey(directory, untrack(commitBase), head, untrack(prBaseSha))),
+      )
       // This effect also re-runs when the RPC client or commit base changes (startLoad and loadCommits read them); only
       // the session moving to another folder drops the commit view, so the one restored for a session survives.
       const sessionID = untrack(() => props.sessionID)
@@ -1631,10 +1721,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const hasFilter = () => !filters.deleted || !filters.tests || !filters.generated
     const resetFilters = () => setFilters({ deleted: true, tests: true, generated: true })
 
-    const files = () => (turnView() ? turnFiles.files : commitView() ? rangeFiles.files : changes.files)
+    const files = () =>
+      remote() ? remoteFiles.files : turnView() ? turnFiles.files : commitView() ? rangeFiles.files : changes.files
     // Changed files past the server's listing limit, which the panel can't show.
     const unlisted = () => {
-      if (turnView()) return 0
+      if (turnView() || remote()) return 0
       const source = commitView() ? rangeFiles : changes
       return Math.max(0, source.total - source.files.length)
     }
@@ -1762,7 +1853,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const [scroller, setScroller] = createSignal<HTMLElement>()
     const [scrollViewport, setScrollViewport] = createSignal({ top: 0, height: 0 })
     const [scrollHeight, setScrollHeight] = createSignal(0)
-    const spotKey = () => `${props.sessionID}\n${props.directory}`
+    // A PR tab's diff is the same whichever folder it's read from, so its place, collapsed files and viewed seeding
+    // follow the PR rather than the folder and survive a move to a local clone.
+    const spotKey = () => (prKey ? `${props.sessionID}\n${prKey}` : `${props.sessionID}\n${props.directory}`)
     // Each view of a session keeps its own spot.
     const spotView = () => {
       const pr = previewKey()
@@ -1773,7 +1866,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       return workMode()
     }
     // Whether the listed files are the view's own rather than another view's, still shown while its own load.
-    const listReady = () => (turnView() ? turnFiles.loaded : commitView() ? rangeShown() : changes.loaded)
+    const listReady = () =>
+      remote() ? remoteFiles.loaded : turnView() ? turnFiles.loaded : commitView() ? rangeShown() : changes.loaded
     const pathIndex = createMemo(() => {
       const list = listed()
       return untrack(() => new Map(list.map((file, index) => [file.path, index])))
@@ -2507,7 +2601,34 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     }
 
     // A new base (a PR's target branch became known, or the folder switched branches) changes which commits count.
-    createEffect(on([commitBase, prBaseSha], () => void loadCommits(), { defer: true }))
+    // GitHub's own diff of a PR doesn't move with its base branch, so only a new head reloads it (below).
+    createEffect(on([commitBase, prBaseSha], () => !remote() && void loadCommits(), { defer: true }))
+    // A push to the PR shows its new commits in place; the files that didn't change keep their place and state.
+    createEffect(
+      on(
+        () => preview()?.headSha,
+        (head, before) => {
+          if (!prKey || !head || head === before) return
+          void loadCommits()
+          const pr = untrack(preview)
+          if (before && pr && untrack(visible))
+            ctx.toast.show({ title: ctx.t("changes.prMoved", { number: pr.number }) })
+        },
+        { defer: true },
+      ),
+    )
+    // A retargeted PR compares with another branch, so the tab starts over on it.
+    createEffect(
+      on(
+        commitBase,
+        (base, before) => {
+          const pr = untrack(preview)
+          if (!prKey || !pr || !base || !before || base === before || !untrack(visible)) return
+          ctx.toast.show({ title: ctx.t("changes.prRetargeted", { number: pr.number, base }) })
+        },
+        { defer: true },
+      ),
+    )
 
     // PR line comments are offered only when "all commits" is exactly the PR's diff on GitHub: the local branch is at
     // the PR's head and was measured from GitHub's base. Comments are posted against that head commit.
@@ -2515,6 +2636,14 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // it doesn't vanish without explanation (for example after the author pushes).
     const prCommentState = createMemo(() => {
       const pr = pullRequest()
+      // GitHub's own patches are its PR diff, at the commit they were read at.
+      if (remote()) {
+        const head = remoteFiles.headSha
+        if (!pr || !head) return undefined
+        const stale = !!pr.headSha && pr.headSha !== head
+        const reason = stale ? ctx.t("changes.prCommentPreviewStale", { number: pr.number }) : undefined
+        return { repo: pr.repo, number: pr.number, commitId: head, reason }
+      }
       const list = commits()
       if (commitView() !== "all" || !pr?.headSha || !pr.baseSha || !list?.head) return undefined
       const previewing = !!preview()
@@ -2642,20 +2771,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       return { viewed: known.filter((path) => map[path] === "VIEWED").length, total: known.length }
     })
 
-    createEffect(() => {
-      const req = deps.commitsTarget?.()
-      if (!req || req.sessionID !== props.sessionID || req.seq === lastCommitsSeq) return
-      lastCommitsSeq = req.seq
-      wantAllCommits = true
-      void untrack(loadCommits)
-    })
-
     // The list stays hidden until git answers, so it never shows files the clicked count doesn't. The requested mode
     // comes from the sidebar's last check, which may be behind, so the fresh listing has the last word unless the user
     // picked a view meanwhile. A refresh already running is new enough to answer it.
     createEffect(() => {
       const req = deps.workingTarget?.()
-      if (!req || req.sessionID !== props.sessionID || req.seq === lastWorkingSeq) return
+      if (prKey || !req || req.sessionID !== props.sessionID || req.seq === lastWorkingSeq) return
       lastWorkingSeq = req.seq
       untrack(() => {
         batch(() => {
@@ -2679,7 +2800,25 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     createEffect(() => {
       const req = deps.revealTarget?.()
       if (!req || req.sessionID !== props.sessionID || req.seq === lastRevealSeq || !visible()) return
-      const working = !preview() && changes.files.find((item) => item.path === req.path)
+      if (req.pr?.toLowerCase() !== prKey?.toLowerCase()) return
+      const show = () => {
+        lastRevealSeq = req.seq
+        setQuery("")
+        resetFilters()
+        reveal(req.path)
+      }
+      if (remote()) {
+        if (remoteFiles.loaded && remoteFiles.files.some((item) => item.path === req.path)) show()
+        return
+      }
+      if (prKey) {
+        // A single commit may not touch the file, so the PR's whole diff is shown instead.
+        if (!rangeLoaded()) return
+        if (rangeFiles.files.some((item) => item.path === req.path)) show()
+        else if (commitView() !== "all") setCommitView("all")
+        return
+      }
+      const working = changes.files.find((item) => item.path === req.path)
       if (working) {
         if (commitView()) setCommitView(undefined)
         setTurnView(false)
@@ -2879,7 +3018,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         barWidths.branchTail = start
           ? barWidths.branch - start.scrollWidth + Math.min(start.scrollWidth, BRANCH_ELLIPSIS_WIDTH)
           : barWidths.branch
-        // A PR preview's number and exit button never shrink, so the branch floor grows by their width.
+        // A PR's number never shrinks, so the branch floor grows by its width.
         const chip = branchEl.querySelector<HTMLElement>(".wcp-branch")
         const chipItem = Array.from(branchEl.children).find((child) => chip && child.contains(chip))
         const number = branchEl.querySelector<HTMLElement>(".wcp-preview-number")
@@ -3064,13 +3203,24 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         <CurrentGitLabel />
       </Show>
     )
+    const remoteTotals = createMemo(() => {
+      void filesVersion()
+      return untrack(() =>
+        remoteFiles.files.reduce(
+          (sum, file) => ({ added: sum.added + file.stagedAdded, deleted: sum.deleted + file.stagedDeleted }),
+          { added: 0, deleted: 0 },
+        ),
+      )
+    })
+    const allTotals = () =>
+      remote() ? remoteTotals() : { added: commits()?.added ?? 0, deleted: commits()?.deleted ?? 0 }
     const CurrentGitLabel = () => (
       <Show when={commitView()} fallback={<ModeLabel value={workMode()} />}>
         <Label
           icon={deps.icons.commit}
           name={viewedCommit()?.subject ?? ctx.t("changes.allCommits")}
-          added={viewedCommit()?.added ?? commits()?.added ?? 0}
-          deleted={viewedCommit()?.deleted ?? commits()?.deleted ?? 0}
+          added={viewedCommit()?.added ?? allTotals().added}
+          deleted={viewedCommit()?.deleted ?? allTotals().deleted}
         />
       </Show>
     )
@@ -3120,6 +3270,77 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setCommitView(view)
       setMenuOpen(false)
     }
+    const AllCommitsOption = () => (
+      <button
+        type="button"
+        role="menuitemradio"
+        aria-checked={commitView() === "all"}
+        class="wcp-mode-option"
+        onClick={() => pickCommit("all")}
+      >
+        <span class="wcp-mode-name wcp-mode-strong">{ctx.t("changes.allCommits")}</span>
+        <span class="wcp-added">+{allTotals().added}</span>
+        <span class="wcp-deleted">−{allTotals().deleted}</span>
+        <span class="wcp-spacer" />
+        <Show when={commitView() === "all"}>
+          <ui.Icon name="check-small" size="small" />
+        </Show>
+      </button>
+    )
+    const CommitOptions = () => (
+      <Show
+        when={!remote()}
+        fallback={
+          <>
+            <div class="wcp-menu-note">{ctx.t("changes.remoteCommits")}</div>
+            <AllCommitsOption />
+          </>
+        }
+      >
+        <Show
+          when={(commits()?.commits.length ?? 0) > 0}
+          fallback={
+            <div class="wcp-menu-note">
+              {commits()?.base ? ctx.t("changes.noCommits", { base: commits()?.base ?? "" }) : ctx.t("changes.noBase")}
+            </div>
+          }
+        >
+          <Show when={commits()?.base}>
+            {(base) => <div class="wcp-menu-note">{ctx.t("changes.comparedWith", { base: base() })}</div>}
+          </Show>
+          <AllCommitsOption />
+          <div class="wcp-more-sep" role="separator" />
+          <For each={commits()?.commits ?? []}>
+            {(entry) => (
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={commitView() === entry.sha}
+                class="wcp-mode-option"
+                title={`${entry.sha.slice(0, 10)} ${entry.subject}${
+                  entry.time ? `\n${new Date(entry.time).toLocaleString()}` : ""
+                }`}
+                onClick={() => pickCommit(entry.sha)}
+              >
+                <span class="wcp-commit-sha">{entry.sha.slice(0, 7)}</span>
+                <span class="wcp-mode-name wcp-subject">{entry.subject}</span>
+                <Show when={entry.added}>
+                  <span class="wcp-added">+{entry.added}</span>
+                </Show>
+                <Show when={entry.deleted}>
+                  <span class="wcp-deleted">−{entry.deleted}</span>
+                </Show>
+                <span class="wcp-spacer" />
+                <Show when={entry.time}>{(time) => <span class="wcp-commit-age">{commitAge(time())}</span>}</Show>
+                <Show when={commitView() === entry.sha}>
+                  <ui.Icon name="check-small" size="small" />
+                </Show>
+              </button>
+            )}
+          </For>
+        </Show>
+      </Show>
+    )
 
     const [copiedPath, setCopiedPath] = createSignal<string>()
     let copyTimer: ReturnType<typeof setTimeout> | undefined
@@ -3146,6 +3367,13 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       }
     }
     const refreshAll = () => {
+      if (props.pr) {
+        // New PR details re-read its commits or files on their own when the PR moved on.
+        deps.prDetails?.refresh(props.pr)
+        void loadCommits()
+        void loadViewed(true)
+        return
+      }
       void load()
       void loadCommits()
       void loadViewed(true)
@@ -3156,14 +3384,15 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const canExplain = () => !!composer()?.delivery() && !!composer()?.quotable()
     const explainScope = (file: ChangedFile) => {
       if (turnView()) return `Last agent turn's changes · ${file.path}`
+      const pr = preview()
+      if (remote() && pr) return `Pull request ${pr.repo}#${pr.number}, as GitHub's diff shows it · ${file.path}`
       const currentRange = range()
       if (currentRange) {
         const commit = viewedCommit()
-        const pr = preview()
         const label = commit
           ? `Commit ${commit.sha.slice(0, 8)} (${commit.subject})`
           : pr
-            ? `Pull request ${pr.repo}#${pr.number}, not checked out`
+            ? `Pull request ${pr.repo}#${pr.number} as on GitHub, in ${props.directory}`
             : "Branch commits"
         return `${label} · ${file.path} (git diff ${currentRange.from}..${currentRange.to} -- ${file.path})`
       }
@@ -3917,136 +4146,77 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
             </Show>
             <Show when={menuOpen()}>
               <div class="wcp-mode-menu" role="menu">
-                <For each={MODES}>
-                  {(value) => (
+                <Show when={!prKey} fallback={<CommitOptions />}>
+                  <For each={MODES}>
+                    {(value) => (
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={!readOnly() && workMode() === value}
+                        class="wcp-mode-option"
+                        onPointerEnter={() => setCommitsOpen(false)}
+                        onClick={() => {
+                          setWorkMode(value)
+                          setCommitView(undefined)
+                          setTurnView(false)
+                          setMenuOpen(false)
+                        }}
+                      >
+                        <ModeLabel value={value} />
+                        <span class="wcp-spacer" />
+                        <Show when={!readOnly() && workMode() === value}>
+                          <ui.Icon name="check-small" size="small" />
+                        </Show>
+                      </button>
+                    )}
+                  </For>
+                  <Show when={deps.lastTurn}>
                     <button
                       type="button"
                       role="menuitemradio"
-                      aria-checked={!readOnly() && workMode() === value}
+                      aria-checked={turnView()}
                       class="wcp-mode-option"
+                      title={ctx.t("changes.mode.turnHint")}
                       onPointerEnter={() => setCommitsOpen(false)}
                       onClick={() => {
-                        exitPreview()
-                        setWorkMode(value)
                         setCommitView(undefined)
-                        setTurnView(false)
+                        setTurnView(true)
                         setMenuOpen(false)
                       }}
                     >
-                      <ModeLabel value={value} />
+                      <TurnLabel />
                       <span class="wcp-spacer" />
-                      <Show when={!readOnly() && workMode() === value}>
+                      <Show when={turnView()}>
                         <ui.Icon name="check-small" size="small" />
                       </Show>
                     </button>
-                  )}
-                </For>
-                <Show when={deps.lastTurn}>
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={turnView()}
-                    class="wcp-mode-option"
-                    title={ctx.t("changes.mode.turnHint")}
-                    onPointerEnter={() => setCommitsOpen(false)}
-                    onClick={() => {
-                      exitPreview()
-                      setCommitView(undefined)
-                      setTurnView(true)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    <TurnLabel />
-                    <span class="wcp-spacer" />
-                    <Show when={turnView()}>
-                      <ui.Icon name="check-small" size="small" />
-                    </Show>
-                  </button>
-                </Show>
-                <div class="wcp-commits-item">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-haspopup="menu"
-                    aria-expanded={commitsOpen()}
-                    class="wcp-mode-option"
-                    classList={{ "wcp-open": commitsOpen() }}
-                    onPointerEnter={() => setCommitsOpen(true)}
-                    onClick={() => setCommitsOpen(!commitsOpen())}
-                  >
-                    <ui.Icon name={deps.icons.commit} size="small" class="wcp-mode-icon" />
-                    <span class="wcp-mode-name">{ctx.t("changes.commits")}</span>
-                    <span class="wcp-spacer" />
-                    <Show when={commitView()}>
-                      <ui.Icon name="check-small" size="small" />
-                    </Show>
-                    <ui.Icon name="chevron-right" size="small" class="wcp-chevron" />
-                  </button>
-                  <Show when={commitsOpen()}>
-                    <div class="wcp-mode-menu wcp-submenu" role="menu">
-                      <Show
-                        when={(commits()?.commits.length ?? 0) > 0}
-                        fallback={
-                          <div class="wcp-menu-note">
-                            {commits()?.base
-                              ? ctx.t("changes.noCommits", { base: commits()?.base ?? "" })
-                              : ctx.t("changes.noBase")}
-                          </div>
-                        }
-                      >
-                        <Show when={commits()?.base}>
-                          {(base) => <div class="wcp-menu-note">{ctx.t("changes.comparedWith", { base: base() })}</div>}
-                        </Show>
-                        <button
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={commitView() === "all"}
-                          class="wcp-mode-option"
-                          onClick={() => pickCommit("all")}
-                        >
-                          <span class="wcp-mode-name wcp-mode-strong">{ctx.t("changes.allCommits")}</span>
-                          <span class="wcp-added">+{commits()?.added ?? 0}</span>
-                          <span class="wcp-deleted">−{commits()?.deleted ?? 0}</span>
-                          <span class="wcp-spacer" />
-                          <Show when={commitView() === "all"}>
-                            <ui.Icon name="check-small" size="small" />
-                          </Show>
-                        </button>
-                        <div class="wcp-more-sep" role="separator" />
-                        <For each={commits()?.commits ?? []}>
-                          {(entry) => (
-                            <button
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={commitView() === entry.sha}
-                              class="wcp-mode-option"
-                              title={`${entry.sha.slice(0, 10)} ${entry.subject}${
-                                entry.time ? `\n${new Date(entry.time).toLocaleString()}` : ""
-                              }`}
-                              onClick={() => pickCommit(entry.sha)}
-                            >
-                              <span class="wcp-commit-sha">{entry.sha.slice(0, 7)}</span>
-                              <span class="wcp-mode-name wcp-subject">{entry.subject}</span>
-                              <Show when={entry.added}>
-                                <span class="wcp-added">+{entry.added}</span>
-                              </Show>
-                              <Show when={entry.deleted}>
-                                <span class="wcp-deleted">−{entry.deleted}</span>
-                              </Show>
-                              <span class="wcp-spacer" />
-                              <Show when={entry.time}>
-                                {(time) => <span class="wcp-commit-age">{commitAge(time())}</span>}
-                              </Show>
-                              <Show when={commitView() === entry.sha}>
-                                <ui.Icon name="check-small" size="small" />
-                              </Show>
-                            </button>
-                          )}
-                        </For>
-                      </Show>
-                    </div>
                   </Show>
-                </div>
+                  <div class="wcp-commits-item">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-haspopup="menu"
+                      aria-expanded={commitsOpen()}
+                      class="wcp-mode-option"
+                      classList={{ "wcp-open": commitsOpen() }}
+                      onPointerEnter={() => setCommitsOpen(true)}
+                      onClick={() => setCommitsOpen(!commitsOpen())}
+                    >
+                      <ui.Icon name={deps.icons.commit} size="small" class="wcp-mode-icon" />
+                      <span class="wcp-mode-name">{ctx.t("changes.commits")}</span>
+                      <span class="wcp-spacer" />
+                      <Show when={commitView()}>
+                        <ui.Icon name="check-small" size="small" />
+                      </Show>
+                      <ui.Icon name="chevron-right" size="small" class="wcp-chevron" />
+                    </button>
+                    <Show when={commitsOpen()}>
+                      <div class="wcp-mode-menu wcp-submenu" role="menu">
+                        <CommitOptions />
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
               </div>
             </Show>
           </div>
@@ -4089,23 +4259,24 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           >
             {(pr) => (
               <span class="wcp-branch-slot wcp-preview" ref={(element) => (branchEl = element)}>
-                <ui.Tooltip value={ctx.t("changes.previewHint", { number: pr().number, branch: pr().branch })}>
-                  <span class="wcp-branch wcp-preview-chip">
+                <ui.Tooltip
+                  value={
+                    remote()
+                      ? ctx.t("changes.prFromGitHub", { number: pr().number, branch: pr().branch })
+                      : ctx.t("changes.prFromFolder", {
+                          number: pr().number,
+                          branch: pr().branch,
+                          folder: basename(props.directory),
+                        })
+                  }
+                >
+                  <span class="wcp-branch wcp-preview-chip" classList={{ "wcp-preview-remote": remote() }}>
                     <ui.Icon name={deps.icons.pr} size="small" class="wcp-branch-icon" />
                     <span class="wcp-preview-number">#{pr().number}</span>
                     <Show when={fold() < 4}>
                       <BranchName name={pr().branch} />
                     </Show>
                   </span>
-                </ui.Tooltip>
-                <ui.Tooltip value={ctx.t("changes.previewExit")}>
-                  <ui.IconButton
-                    icon="close-small"
-                    size="small"
-                    variant="ghost-muted"
-                    label={ctx.t("changes.previewExit")}
-                    onClick={exitPreview}
-                  />
                 </ui.Tooltip>
               </span>
             )}
@@ -4207,7 +4378,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                   onClick={toggleExpanded}
                 />
               </ui.Tooltip>
-              <Show when={deps.openIn?.(props.directory)}>
+              <Show when={!prKey && deps.openIn?.(props.directory)}>
                 {(action) => (
                   <ui.Tooltip value={action().label}>
                     <ui.IconButton
@@ -4311,31 +4482,40 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                   <span class="wcp-more-label">{ctx.t("changes.wordWrap")}</span>
                   <span class="wcp-toggle" data-on={deps.prefs.wrap() ? "" : undefined} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={deps.prefs.ignoreWhitespace()}
-                  class="wcp-more-row"
-                  onClick={() => deps.prefs.setIgnoreWhitespace(!deps.prefs.ignoreWhitespace())}
-                >
-                  <svg class="wcp-more-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path
-                      d="M3 10.5v2h10v-2M5.5 6.5h5"
-                      stroke="currentColor"
-                      stroke-width="1.25"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
+                <Show when={!remote()}>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={deps.prefs.ignoreWhitespace()}
+                    class="wcp-more-row"
+                    onClick={() => deps.prefs.setIgnoreWhitespace(!deps.prefs.ignoreWhitespace())}
+                  >
+                    <svg
+                      class="wcp-more-icon"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M3 10.5v2h10v-2M5.5 6.5h5"
+                        stroke="currentColor"
+                        stroke-width="1.25"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                      <circle cx="4" cy="6.5" r=".9" fill="currentColor" />
+                      <circle cx="12" cy="6.5" r=".9" fill="currentColor" />
+                    </svg>
+                    <span class="wcp-more-label">{ctx.t("changes.ignoreWhitespace")}</span>
+                    <span
+                      class="wcp-toggle"
+                      data-on={deps.prefs.ignoreWhitespace() ? "" : undefined}
+                      aria-hidden="true"
                     />
-                    <circle cx="4" cy="6.5" r=".9" fill="currentColor" />
-                    <circle cx="12" cy="6.5" r=".9" fill="currentColor" />
-                  </svg>
-                  <span class="wcp-more-label">{ctx.t("changes.ignoreWhitespace")}</span>
-                  <span
-                    class="wcp-toggle"
-                    data-on={deps.prefs.ignoreWhitespace() ? "" : undefined}
-                    aria-hidden="true"
-                  />
-                </button>
+                  </button>
+                </Show>
                 <div class="wcp-more-sep" role="separator" />
                 <div class="wcp-menu-head">{ctx.t("changes.section.actions")}</div>
                 <Show when={fold() >= 2}>
@@ -4370,7 +4550,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                     />
                     <span class="wcp-more-label">{ctx.t(expanded() ? "changes.collapse" : "changes.expand")}</span>
                   </button>
-                  <Show when={deps.openIn?.(props.directory)}>
+                  <Show when={!prKey && deps.openIn?.(props.directory)}>
                     {(action) => (
                       <button
                         type="button"
@@ -4433,13 +4613,33 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           </div>
           <FilesControl />
         </div>
+        <Show when={remote() && props.offer}>
+          {(offer) => (
+            <div class="wcp-unlisted wcp-offer" role="status">
+              <ui.Icon name="branch" size="small" />
+              <span>{ctx.t("changes.cloneOffer", { folder: basename(offer().folder) })}</span>
+              <button type="button" class="wcp-empty-action" onClick={() => offer().use()}>
+                {ctx.t("changes.cloneUse")}
+              </button>
+            </div>
+          )}
+        </Show>
         <Show
           when={listReady()}
           fallback={
             <div class="wcp-empty wcp-empty-state">
               <Show
                 when={!(commitView() && previewError()) && !error()}
-                fallback={<span class="wcp-preview-error">{(commitView() && previewError()) || error()}</span>}
+                fallback={
+                  <>
+                    <span class="wcp-preview-error">{(commitView() && previewError()) || error()}</span>
+                    <Show when={prKey}>
+                      <button type="button" class="wcp-empty-action" onClick={refreshAll}>
+                        {ctx.t("changes.retry")}
+                      </button>
+                    </Show>
+                  </>
+                }
               >
                 <span class="wcp-loading">
                   <span class="wts-spinner" aria-hidden="true" />
@@ -4466,6 +4666,23 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                     total: (files().length + unlisted()).toLocaleString(),
                   })}
                 </span>
+              </div>
+            </Show>
+            <Show when={prKey && (previewError() || (props.pr && deps.prDetails?.error?.(props.pr)))}>
+              {(message) => (
+                <div class="wcp-unlisted" role="status" title={message()}>
+                  <ui.Icon name="warning" size="small" />
+                  <span>{ctx.t("changes.refreshFailed", { number: preview()?.number ?? "" })}</span>
+                  <button type="button" class="wcp-empty-action" onClick={refreshAll}>
+                    {ctx.t("changes.retry")}
+                  </button>
+                </div>
+              )}
+            </Show>
+            <Show when={remote() && remoteFiles.truncated}>
+              <div class="wcp-unlisted" role="status">
+                <ui.Icon name="warning" size="small" />
+                <span>{ctx.t("changes.remoteTruncated", { shown: files().length.toLocaleString() })}</span>
               </div>
             </Show>
             <div class="wcp-body">
@@ -4586,7 +4803,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                                   </span>
                                 )}
                               </Show>
-                              <Show when={mode() !== "turn" && isSvgPath(file.path)}>
+                              <Show when={mode() !== "turn" && !remote() && isSvgPath(file.path)}>
                                 <span
                                   class="wcp-svg-toggle"
                                   data-on={svgPreviews[file.path] ? "" : undefined}
@@ -4757,12 +4974,25 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                                 file={file}
                                 mode={mode()}
                                 range={range()}
-                                patch={turnView() ? (turnPatches()[file.path] ?? "") : undefined}
+                                patch={
+                                  remote()
+                                    ? (remotePatches()[file.path] ?? "")
+                                    : turnView()
+                                      ? (turnPatches()[file.path] ?? "")
+                                      : undefined
+                                }
+                                noPatch={
+                                  remote() &&
+                                  remotePatches()[file.path] === undefined &&
+                                  !(file.oldPath && file.stagedAdded + file.stagedDeleted === 0)
+                                    ? { text: ctx.t("changes.remoteNoPatch"), url: preview()?.url }
+                                    : undefined
+                                }
                                 root={scroller()}
                                 viewport={scrollViewport}
                                 layout={layout()}
                                 wrap={deps.prefs.wrap()}
-                                ignoreWhitespace={deps.prefs.ignoreWhitespace()}
+                                ignoreWhitespace={!remote() && deps.prefs.ignoreWhitespace()}
                                 contextLines={contextLines()}
                                 showAllLines={showAllLines()}
                                 selection={fileSelection}
@@ -5375,6 +5605,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     range: { from: string; to: string } | undefined
     /** The whole patch, when the panel already has it rather than asking git. */
     patch?: string
+    /** Why there's no patch to show, with a page that shows the file instead. */
+    noPatch?: { text: string; url?: string }
     root: HTMLElement | undefined
     viewport: () => { top: number; height: number }
     layout: "unified" | "split"
@@ -5478,7 +5710,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
 
     const minimized = () => minimizedOf(props.file, props.mode)
     // An SVG preview needs no text diff, so the summary a large or deleted SVG starts as doesn't stand in its way.
-    const gated = () => !forced() && !props.svgPreview && (!!minimized() || isLargeDiff(props.file, props.mode))
+    const gated = () =>
+      !forced() && !props.svgPreview && !props.noPatch && (!!minimized() || isLargeDiff(props.file, props.mode))
     const gateLabel = () => {
       const { added, deleted } = counts()
       const kind = minimized()
@@ -5549,6 +5782,11 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     // Reloads when the file, the mode, whitespace setting or its line counts change, so edits on disk show up without a click.
     createEffect(() => {
       const patch = props.patch
+      if (props.noPatch) {
+        setDiff((prev) => (prev?.tooLarge && !prev.patch ? prev : { patch: "", binary: false, tooLarge: true }))
+        setFailed(undefined)
+        return
+      }
       if (patch !== undefined) {
         // A given patch (the agent's own snapshots) has no hunks for an image or binary file; label it rather than
         // showing an empty body.
@@ -5728,10 +5966,20 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           y += SELBAR_HEIGHT
         }
       }
+      const skipsShown = new Set<number>()
+      const maybeSkip = (index: number | undefined) => {
+        const count = index === undefined ? undefined : all[index]?.skipped
+        if (!count || skipsShown.has(index!)) return
+        skipsShown.add(index!)
+        items.push({ kind: "skip", count, top: y, height: GAP_HEIGHT })
+        y += GAP_HEIGHT
+      }
       const pushRun = (from: number, to: number) => {
         if (from >= to) return
         if (props.layout === "split") {
           for (const pair of splitRowsOf(all, from, to)) {
+            maybeSkip(pair.left?.index)
+            maybeSkip(pair.right?.index)
             const hunk = (pair.left && hunkMap.get(pair.left.index)) ?? (pair.right && hunkMap.get(pair.right.index))
             let hunkFirst: HunkMeta | undefined
             if (hunk && !seenHunks.has(hunk.id)) {
@@ -5759,8 +6007,10 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           return
         }
         for (let index = from; index < to; index++) {
+          maybeSkip(index)
           const pair = blendMap?.get(index)
           if (pair && pair.addIndex < to) {
+            maybeSkip(pair.addIndex)
             const hunk = hunkMap.get(index)
             let hunkFirst: HunkMeta | undefined
             if (hunk && !seenHunks.has(hunk.id)) {
@@ -5809,6 +6059,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         const top = state?.top ?? 0
         const bottom = state?.bottom ?? 0
         const hidden = block.to - block.from - top - bottom
+        maybeSkip(block.from)
         pushRun(block.from, block.from + top)
         if (hidden > 0) {
           items.push({ kind: "gap", block, first: block.from + top, hidden, top: y, height: GAP_HEIGHT })
@@ -6774,6 +7025,13 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
 
     const renderRow = (row: RenderRow) => {
       if (row.kind === "selbar") return renderSelBar()
+      if (row.kind === "skip") {
+        return (
+          <div class="wcp-skip">
+            <span class="wcp-skip-text">{ctx.t("changes.skipped", { count: row.count })}</span>
+          </div>
+        )
+      }
       if (row.kind === "gap") {
         return (
           <div class="wcp-gap" data-gap={row.first} data-gap-end={row.first + row.hidden}>
@@ -6926,7 +7184,29 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
                         fallback={
                           <Show
                             when={value().binary}
-                            fallback={<div class="wcp-empty">{ctx.t("changes.tooLarge")}</div>}
+                            fallback={
+                              <Show
+                                when={props.noPatch}
+                                fallback={<div class="wcp-empty">{ctx.t("changes.tooLarge")}</div>}
+                              >
+                                {(missing) => (
+                                  <div class="wcp-empty wcp-empty-inline">
+                                    <span>{missing().text}</span>
+                                    <Show when={missing().url}>
+                                      {(url) => (
+                                        <button
+                                          type="button"
+                                          class="wcp-empty-action"
+                                          onClick={() => void ctx.system.openExternal(`${url()}/files`)}
+                                        >
+                                          {ctx.t("changes.viewOnGitHub")}
+                                        </button>
+                                      )}
+                                    </Show>
+                                  </div>
+                                )}
+                              </Show>
+                            }
                           >
                             <div class="wcp-empty wcp-binary">
                               <Show when={value().lfs}>

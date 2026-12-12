@@ -271,8 +271,13 @@
   align-items: center;
   gap: 4px;
   padding: 0 8px;
-  border-color: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 40%, transparent);
   cursor: default;
+}
+
+/* The diff comes from GitHub, not a local clone. */
+.wcp-branch.wcp-preview-remote,
+.wcp-branch.wcp-preview-remote:hover {
+  border-color: var(--v2-state-fg-success, #3fb950);
 }
 
 .wcp-preview-number {
@@ -526,6 +531,16 @@
 
 .wcp-unlisted > span {
   color: var(--v2-text-text-base, currentColor);
+}
+
+.wcp-offer {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  color: var(--v2-text-text-muted, inherit);
+}
+
+.wcp-unlisted > .wcp-empty-action {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .wcp-body {
@@ -2057,6 +2072,7 @@ button.wcp-files-button:hover,
 }
 
 .wcp-lines[data-split] .wcp-gap,
+.wcp-lines[data-split] .wcp-skip,
 .wcp-lines[data-split] .wcp-vspacer,
 .wcp-lines[data-split] .wcp-sel-bar-row {
   grid-column: 1 / -1;
@@ -2766,6 +2782,27 @@ button.wcp-files-button:hover,
   left: calc(var(--wcp-gw, 48px) + 10px);
   display: inline-block;
   white-space: nowrap;
+}
+
+/* Same box as .wcp-gap, so the row list's GAP_HEIGHT fits both. */
+.wcp-skip {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin: 2px 0;
+  border-top: 1px dashed color-mix(in srgb, currentColor 10%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, currentColor 10%, transparent);
+  font-family: var(--font-family-sans, inherit);
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 0.5;
+}
+
+/* Stays in view when long lines scroll the diff sideways, like .wcp-gap-text. */
+.wcp-skip-text {
+  position: sticky;
+  left: calc(var(--wcp-gw, 48px) + 10px);
+  margin-left: calc(var(--wcp-gw, 48px) + 10px);
 }
 
 .wcp-gap-scope {

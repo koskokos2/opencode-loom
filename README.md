@@ -44,7 +44,7 @@ A collapsed folder shows its most urgent mark. The strip under the search lists 
 The PR icon before the branch is grey for a draft, green when open and purple once merged. On an open PR, a dot shows what it needs:
 
 - **Red:** changes requested, failing checks or conflicts
-- **Blue:** open review threads, or unread comments on a PR you opened
+- **Blue:** review threads waiting for you, or unread comments on a PR you opened. A thread waits for you while someone else has the last word on your PR, or in a thread you joined on someone else's. Replying clears it, even if nobody resolves the thread
 - **Amber, pulsing:** checks running
 - **Amber:** merging blocked by an out-of-date branch or a rule
 - **Green:** approved, passing and ready to merge
@@ -73,11 +73,13 @@ History uses OpenCode's experimental full-text index, which is off by default. A
 
 ## Review their code. Keep your place.
 
-Copy a PR link, press <kbd>Shift+Tab</kbd> in the message box to open Sessions, press <kbd>Tab</kbd> until you reach **PRs** and paste it. Loom checks it out in a review worktree, so your own work stays on its branch, and opens the PR panel beside a new session. Select lines to ask the agent or comment on the PR, tick **Viewed** as you go, then approve or request changes.
+Copy a PR link, press <kbd>Shift+Tab</kbd> in the message box to open Sessions, press <kbd>Tab</kbd> until you reach **PRs** and paste it. Loom checks it out in a review worktree, so your own work stays on its branch, and opens the PR panel beside a new session. If none of your folders has the PR's repo, Enter opens it in the current session instead, with its changes read from GitHub's diff and nothing checked out. Select lines to ask the agent or comment on the PR, tick **Viewed** as you go, then approve or request changes.
 
 ## Resolve the threads. Land your PR.
 
-**Ask** sends a review thread to your session for a second opinion. **Fix** (or **Fix all**) has the agent make the change, push, reply and resolve the thread. **Fix CI** and **Fix conflicts** hand failures to the agent. Once the PR is approved, **Merge** lets you pick a method without opening GitHub.
+Chips above the review threads choose what they list: **Waiting for you**, **Waiting on others** and **Resolved**. On your own PR only **Waiting for you** starts on; on someone else's, both open groups do. A thread you reply to or resolve stays on screen until you change the chips.
+
+**Ask** sends a review thread to your session for a second opinion. **Fix** (or **Fix all**) has the agent make the change, push, reply and resolve the thread. **Fix CI** and **Fix conflicts** hand failures to the agent. On the **Checks** tab, **Re-run failed**, **Re-run all** and the button on a failed check restart GitHub Actions jobs. Once the PR is approved, **Merge** lets you pick a method without opening GitHub.
 
 ## Turn a ticket into a pull request
 
@@ -100,7 +102,7 @@ Open **Git changes** with ✱ to review the agent's edits before you commit. ✱
 
 Git changes shows:
 
-- Unstaged, staged, uncommitted, the agent's last turn, the branch's commits, or a PR's commits without checking it out
+- Unstaged, staged, uncommitted, the agent's last turn, or the branch's commits
 - Moved code, changed words and the enclosing function, all marked
 - Images compared side by side, by swipe or by onion skin
 - Stage or discard by file, hunk or line
@@ -112,9 +114,9 @@ The line you're reading stays at the top while diffs load and when you change wr
 
 <img src="docs/readme/pr-panel.png" alt="The PR panel with review threads, Fix and Ask buttons, and reviewer status">
 
-The PR panel splits the review into **Threads**, **Conversation**, **Checks** and **Description**. On a thin panel the tabs show icons with their counts, and the reviewers shrink to counts by status; click them for the list. Blockers such as conflicts, failing checks or a branch that's behind sit under the header, each with its fix. The reviewer list matches the base branch's `CODEOWNERS` against the changed files, so a lock marks the owners whose approval the PR still needs. That includes owners GitHub isn't requesting: on a draft, or after a comment-only review or a dismissed approval closed a team's request. Once one owner on a line approves, the other owners on it drop their locks. People who only commented show a speech bubble, and asking an approver to review again keeps their ✓ until they do. Reviews from people who can't push to the repository are greyed out, because GitHub doesn't count them. When the base branch doesn't require code owner review, no locks are shown. New comments are marked until you've read them, and the panel refreshes every 30 seconds. A PR tab that hasn't been given a PR shows the one for the folder's branch, including a PR from a fork checked out with **Review PR**. Pushing from that checkout sends your commits to the fork's PR branch when the author allows edits from maintainers. Its folder's ↑ and ↓ counts compare it with the PR's latest commit, and ↓ appears once that commit is in your clone.
+The PR panel splits the review into **Threads**, **Conversation**, **Checks** and **Description**. On a thin panel the tabs show icons with their counts, and the reviewers shrink to counts by status; click them for the list. Blockers such as conflicts, failing checks or a branch that's behind sit under the header, each with its fix. The reviewer list matches the base branch's `CODEOWNERS` against the changed files, so a lock marks the owners whose approval the PR still needs. That includes owners GitHub isn't requesting: on a draft, or after a comment-only review or a dismissed approval closed a team's request. Once one owner on a line approves, the other owners on it drop their locks. People who only commented show a speech bubble, and asking an approver to review again keeps their ✓ until they do. Reviews from people who can't push to the repository are greyed out, because GitHub doesn't count them. When the base branch doesn't require code owner review, no locks are shown. New comments are marked until you've read them, and the panel refreshes every 30 seconds. Comments and the description render the way GitHub shows them: alerts are coloured, `#123`, `@name` and commit hashes are links, and linked images such as a bot's buttons open their link. Checklist boxes you're allowed to edit, such as a bot's sign-off list, can be ticked in place and save to GitHub. A suggested change in a review thread shows as a diff; **Commit suggestion** commits it on GitHub when the lines it replaces are unchanged, and **Fix** hands it to the agent otherwise. A PR tab that hasn't been given a PR shows the one for the folder's branch, including a PR from a fork checked out with **Review PR**. Pushing from that checkout sends your commits to the fork's PR branch when the author allows edits from maintainers. Its folder's ↑ and ↓ counts compare it with the PR's latest commit, and ↓ appears once that commit is in your clone.
 
-A PR you opened without checking it out still shows its own diff. Changes opens beside the PR, fetches it from GitHub and shows its commits; clicking the PR's line counts or a thread's file name brings it back. Those stay plain text when the session's folder isn't a clone of the PR's repo, since Changes has nowhere to fetch it. The folder stays on its branch, and **Viewed** and **Comment on PR** still work. Click × next to the PR number, or open **Changes** from the sidebar, to go back to the folder's own changes.
+Each PR has its own changes tab beside its **#123 PR** tab, so a session with two PRs and local edits shows **#123 changes**, **#456 changes** and **Git changes** side by side. Click the PR's line counts or a thread's file name to open it. It shows the PR as it is on GitHub, whatever the session's folder has checked out. Loom reads it from a sidebar folder with a remote on the PR's repo, so a fork's clone with the PR's repo as `upstream` counts too: a folder already on the PR's branch first, then the session's own folder, then any other clone. Each session keeps the folder it first picked for a PR, and only switches, with a notice, if that folder can no longer read it. A tab showing GitHub's diff moves to a clone once one appears: on its own while you're elsewhere, or with **Use local clone** while you're reading it, and it keeps your place. Without a clone, the tab shows GitHub's own diff, with a green border around the PR's branch, and shows the last one it loaded while it asks GitHub again. Files, **Viewed** and **Comment on PR** still work there, but commits aren't listed, and only the unchanged lines GitHub sends can be expanded. When the PR gets new commits the tab shows them in place, and if a refresh fails it keeps what it had with a **Retry** button. Reviewing a PR opens its changes tab too, and **Git changes** keeps showing the folder's own changes.
 
 ## Make it your own
 
