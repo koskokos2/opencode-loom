@@ -4201,6 +4201,15 @@
               unread sessions past Show more mark the button the same way.</span
             >
           </div>
+          <div>
+            <span class="sym app" style="background: #161616"
+              ><span style="width: 1.5px; height: 18px; border-radius: 1px; background: #a28af0"></span></span
+            ><span
+              ><b>Folder group</b>A coloured line joins folders from different repos that belong to one piece of work.
+              Click its tag to fold the group into one row with the same marker; right-click it to edit or
+              ungroup.</span
+            >
+          </div>
         </div>
         <div class="app win sidebar-specimen" data-present="pr-sidebar" style="justify-self: center"></div>
         <div class="ps-legend" data-present="pr-legend" aria-label="PR icon markers"></div>
@@ -4312,7 +4321,8 @@
                       <b id="l-search-clear">Clear sidebar search</b
                       ><span
                         >When to clear the sidebar's search after you open a session from it. With a delay, typing in
-                        the search box again keeps it.</span
+                        the search box again keeps it. Shift+Enter or Shift-click opens a session and keeps the search,
+                        and ↑ in the empty search box brings back earlier searches.</span
                       >
                     </div>
                     <select class="asel" data-set="searchClear" aria-labelledby="l-search-clear">
@@ -4529,7 +4539,9 @@
           <p>
             <kbd data-keys="mod shift F">⌘⇧F</kbd> puts the cursor in the sidebar’s search box in place of OpenCode’s
             session search. With the sidebar closed, OpenCode’s search opens as usual. <kbd>↑</kbd> and
-            <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one.
+            <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one. <kbd>⇧↵</kbd> or
+            <kbd>⇧</kbd>-click opens it and keeps the search. <kbd>↑</kbd> in the empty box brings back your last
+            search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100.
           </p>
           <p>Loom asks for an alias by default once you’ve added one. With no aliases, the session opens directly.</p>
           <p>Use the eye beside the keyboard icon to choose which tabs to show. Sessions remembers your choices.</p>
@@ -5515,6 +5527,26 @@
               changed: 0,
               sessions: [{ title: "Semantic surface tokens", time: "2h" }],
             },
+            {
+              name: "web-app-refund-ui",
+              worktree: true,
+              branch: reviewFixtures.refunds.branch,
+              repo: "web-app",
+              down: 0,
+              up: 1,
+              changed: 3,
+              sessions: [{ title: "Refund dialog states", status: "unread" }],
+            },
+          ],
+          // The refund work spans two repos, grouped under one rail. Icons are Tabler drawings, as in the plugin.
+          groups: [
+            {
+              id: "refunds",
+              name: "partial-refunds",
+              color: "purple",
+              icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2m4 -14h6m-6 4h6m-2 4h2"/></svg>',
+              members: ["checkout-api-partial-refunds", "web-app-refund-ui"],
+            },
           ],
         }
         const clone = (o) => JSON.parse(JSON.stringify(o))
@@ -5813,7 +5845,34 @@
           }
           const order = m.folders.map((f, fi) => [f, fi])
           if (c.order === "recent") order.sort((a, b) => folderAgo(a[0]) - folderAgo(b[0]))
-          order.forEach(([f, fi]) => {
+          // Like the plugin: folder groups first, newest on top, each member in folder order under a rail and a tag.
+          const groupOf = (f) => (m.groups || []).find((g) => g.members.includes(f.name))
+          const folderBlock = ([f, fi]) => {
+            const before = rows
+            rows = ""
+            folderRows([f, fi])
+            const out = rows
+            rows = before
+            return out
+          }
+          for (const g of [...(m.groups || [])].reverse()) {
+            const members = order.filter(([f]) => groupOf(f) === g)
+            const named = !g.icon
+            const tag = `<button type="button" class="wts-group-tag" data-act="group" data-g="${esc(g.id)}" data-tip="${esc(g.name)}" aria-label="Collapse ${esc(g.name)}">${g.icon ? `<span class="wts-group-svg">${g.icon}</span>` : ""}<span class="wts-group-name">${esc(g.name)}</span></button>`
+            const body = members.map(folderBlock).join("")
+            if (!body) continue
+            const folded = g.collapsed && !q && !flt?.only
+            const repos = [...new Set(members.map(([f]) => f.repo || f.name))].join(" · ")
+            const folderedSessions = members.flatMap(([f]) => f.sessions)
+            rows += `<div class="wts-group wts-flat ${folded ? "wts-group-folded" : ""} ${named ? "wts-group-named" : ""}" data-color="${g.color}">${
+              folded
+                ? `<div class="row wts-row wts-worktree-row wts-group-row" data-act="group" data-g="${esc(g.id)}"${nav}><span class="ficon wts-folder-icon">${g.icon ? `<span class="wts-group-svg">${g.icon}</span>` : ic("folder")}</span><div class="fstack wts-stack"><span class="fname">${esc(g.name)}</span><div class="meta wts-meta"><span class="wts-branch-line"><span class="br wts-branch">${esc(repos)}</span></span></div></div><span class="fstat wts-folder-status">${rollup({ sessions: folderedSessions })}</span></div>`
+                : tag + body
+            }</div>`
+          }
+          order.filter(([f]) => !groupOf(f)).forEach((entry) => folderRows(entry))
+          return tree()
+          function folderRows([f, fi]) {
             if (f.hidden) return
             let list = sortedSessions(f, c.sessionOrder === "status")
             if (flt) {
@@ -5822,7 +5881,7 @@
               if (flt.only && !list.length) return
             }
             if (q) {
-              const fm = folderMatches(f, q, c.branch)
+              const fm = folderMatches(f, q, c.branch) || !!groupOf(f)?.name.toLowerCase().includes(q)
               list = list.filter(([s]) => fm || s.title.toLowerCase().includes(q))
               if (!fm && !list.length) return
             }
@@ -5857,7 +5916,7 @@
               })
               const more = list.length - shown.length
               if (!showAll && (more || lim > c.per)) {
-                rows += `<div class="more">`
+                rows += `<div class="more wts-more">`
                 if (more) {
                   rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more</button>`
                   const hiddenSessions = list.filter((entry) => !shown.includes(entry)).map(([s]) => s)
@@ -5872,8 +5931,7 @@
               }
             }
             rows += `</div>`
-          })
-          return tree()
+          }
         }
 
         function tickModel(m) {
@@ -6177,6 +6235,11 @@
                 const fi = +(a.dataset.f ?? row?.dataset.f)
                 const f = m.folders[fi]
                 const act = a.dataset.act
+                if (act === "group") {
+                  const g = (m.groups || []).find((item) => item.id === a.dataset.g)
+                  if (g) g.collapsed = !g.collapsed
+                  return rerender()
+                }
                 if (act === "pull" || act === "push" || act === "changes" || act === "merge")
                   return gitAction(f, act, a)
                 if (act === "pr") return openDemoPr(Number(a.dataset.prNumber))
@@ -6682,6 +6745,9 @@
           const input = $("input", root),
             clear = $("[data-sidebar-clear]", root)
           input.dataset.sidebarQuery = ""
+          let history = [],
+            historyAt = -1,
+            keepSearch = false
           const strip = $(".astrip", root),
             rows = $(".sidebar-rows", root)
           const trigger = $("[data-sfilter]", root),
@@ -6728,7 +6794,20 @@
               return openMessages()
             }
             const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-            if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp") && input.value.trim()) {
+            const arrow = event.key === "ArrowDown" || event.key === "ArrowUp"
+            const altOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey
+            // ↑ in the empty box, or ⌥↑/⌥↓ anytime, steps through searches a session was opened from.
+            if (arrow && (altOnly || (plain && event.key === "ArrowUp" && !input.value))) {
+              const at = history[historyAt] === input.value ? historyAt : -1
+              const next = event.key === "ArrowUp" ? Math.min(at + 1, history.length - 1) : at - 1
+              if (next === at || (next < 0 && at < 0)) return
+              event.preventDefault()
+              historyAt = next
+              input.value = next < 0 ? "" : history[next]
+              input.select()
+              return input.oninput()
+            }
+            if (plain && arrow && input.value.trim()) {
               const list = $$(".fold, .sess", rows).filter((row) => row.offsetParent !== null)
               if (!list.length) return
               event.preventDefault()
@@ -6747,7 +6826,9 @@
             }
             if (event.key === "Enter" && !event.isComposing) {
               event.preventDefault()
+              keepSearch = event.shiftKey
               rows.querySelector("[data-wts-highlight]")?.click()
+              keepSearch = false
             }
           }
           clear.onclick = () => {
@@ -6824,12 +6905,17 @@
             filter.only = null
             paint()
           })
-          // Opening a session from the search clears it, at once or after a delay, as Clear sidebar search says.
+          // Opening a session from the search clears it, at once or after a delay, as Clear sidebar search says;
+          // ⇧↵ or ⇧-click keeps it.
           const CLEAR_DELAYS = { "10s": 10_000, "30s": 30_000, "1m": 60_000 }
           let clearTimer = 0
           input.addEventListener("input", () => clearTimeout(clearTimer))
           rows.addEventListener("click", (event) => {
-            if (!input.value.trim() || !event.target.closest(".sess") || event.target.closest("[data-act]")) return
+            const text = input.value.trim()
+            if (!text || !event.target.closest(".sess") || event.target.closest("[data-act]")) return
+            if (history[0] !== text) history = [text, ...history.filter((item) => item !== text)].slice(0, 100)
+            clearTimeout(clearTimer)
+            if (keepSearch || event.shiftKey) return
             const after = cfg.searchClear || "open"
             const delay = CLEAR_DELAYS[after]
             const clearSearch = () => {

@@ -4,6 +4,9 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 
 ## 2026-12-12
 
+- Group folders from different repos that belong to one piece of work. Right-click a folder and choose **Add to group**, drag one folder onto another or onto a collapsed group, or accept the offer under the search when folders from different repos are on the same branch. Groups sit at the top of the sidebar and the pop-up's **All** tab, marked by a coloured line, with a name and an optional icon, starting from a random one; with an icon, the name shows when you point at the group unless you turn on **Always show the name**. Click the group's tag to collapse it into one row, and right-click the tag to **Edit** or **Ungroup** it. Grouped folders' icons also take the group's colour on the pop-up's **New** tab and when choosing where to **Move** a session. **Suggest folder groups** in settings turns the offer off.
+- Open a session from the sidebar search with <kbd>⇧↵</kbd> or <kbd>⇧</kbd>-click to keep the search, whatever **Clear sidebar search** says.
+- The sidebar search remembers your last 100 searches. Press <kbd>↑</kbd> in the empty search box to bring back the latest, and <kbd>⌥↑</kbd> or <kbd>⌥↓</kbd> to step through older and newer ones.
 - A pasted link to a PR from a repo you haven't cloned now offers **Open #N in this session**. It opens the PR and GitHub's diff in their own tabs in your current session, leaving the session's own PR tab as it is and checking nothing out, and shows before you press <kbd>Enter</kbd> if the PR can't be read.
 
 ## 2026-12-11

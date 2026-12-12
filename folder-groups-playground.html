@@ -507,7 +507,7 @@
         margin-top: 8px;
       }
       .grp.rl.has-tag {
-        margin-top: 20px;
+        margin-top: 24px;
       }
       .grp.rl > .f,
       .grp.rl > .s {
@@ -582,19 +582,24 @@
       .rtag {
         position: absolute;
         z-index: 2;
-        top: -16px;
-        left: 7px;
+        top: -20px;
+        left: 5.5px;
         display: flex;
         align-items: center;
-        gap: 4px;
-        height: 15px;
+        gap: 5px;
+        height: 18px;
         padding: 0 2px;
         border-radius: 4px;
         background: var(--bg);
         color: var(--g);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 650;
         white-space: nowrap;
+      }
+      /* The tag icon matches the folder icons below it, so it centres on their column. */
+      .rtag .gico svg {
+        width: 16px;
+        height: 16px;
       }
       .grp.rl[data-pos="inner"] .rtag {
         left: -2px;

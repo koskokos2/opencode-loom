@@ -911,6 +911,455 @@
   padding-left: 20px;
 }
 
+/* Folder groups. Amber, red and blue already mean waiting, failing and unread, so the palette avoids them.
+   Keep a new colour at least as far from its neighbours in OKLab as green is from lime. */
+[data-color="purple"] {
+  --wts-group: #a28af0;
+}
+[data-color="pink"] {
+  --wts-group: #e06aa6;
+}
+[data-color="green"] {
+  --wts-group: #4fb07a;
+}
+[data-color="cyan"] {
+  --wts-group: #2fb2c9;
+}
+[data-color="lime"] {
+  --wts-group: #8db53a;
+}
+[data-color="slate"] {
+  --wts-group: #8d96a5;
+}
+[data-color="coral"] {
+  --wts-group: #ec7f62;
+}
+[data-color="brown"] {
+  --wts-group: #b08a64;
+}
+[data-color="pear"] {
+  --wts-group: #c8d060;
+}
+
+/* The tag sits in the gap above the members, its icon centred on the folder icons' column (8px padding + 7px). */
+.wts-group {
+  position: relative;
+  margin-top: 26px;
+}
+
+.wts-group.wts-group-folded {
+  margin-top: 10px;
+}
+
+.wts-list .wts-group:first-child,
+.wts-pinned + .wts-group {
+  margin-top: 24px;
+}
+
+.wts-list .wts-group.wts-group-folded:first-child {
+  margin-top: 0;
+}
+
+.wts-pinned + .wts-group.wts-group-folded {
+  margin-top: 10px;
+}
+
+.wts-group + .wts-worktree.wts-flat {
+  margin-top: 10px;
+}
+
+/* The tag spans the row like a folder row does, so the whole line takes the pointer and the hover fill; its icon stays
+   centred on the folder icons' column (8px padding + 7px). */
+.wts-group-tag {
+  position: absolute;
+  z-index: 1;
+  top: -24px;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wts-group);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wts-group-tag:hover,
+.wts-group-tag:focus-visible {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+/* In the left sidebar rows run edge to edge; the tag does too. */
+.wts-left .wts-list .wts-group-tag {
+  right: calc(-1 * var(--wts-row-bleed-end));
+  left: calc(-1 * var(--wts-row-bleed-start));
+  padding-right: calc(8px + var(--wts-row-bleed-end));
+  padding-left: calc(7px + var(--wts-row-bleed-start));
+  border-radius: 0;
+}
+
+.wts-group-svg {
+  display: inline-flex;
+  flex: none;
+}
+
+.wts-group-svg svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+
+/* With an icon, the name shows while the pointer is over the group; without one, it always shows. */
+.wts-group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wts-group:not(.wts-group-named) .wts-group-name {
+  max-width: 0;
+  transition: max-width 0.2s;
+}
+
+.wts-group:not(.wts-group-named):is(:hover, :focus-within) .wts-group-name {
+  max-width: 220px;
+}
+
+.wts-group .wts-folder-icon,
+.wts-new-row[data-color] .wts-folder-icon {
+  color: var(--wts-group);
+  opacity: 1;
+}
+
+/* The rail: a hairline through the folder icon column, stopping 2px short of each folder icon and pin so it reads as
+   running behind them, and on past the last folder's sessions. Each row draws its own stretch so pinned rows can leave
+   a gap; the last row of a folder reaches on to the next folder's icon. */
+.wts-group > .wts-worktree > .wts-more {
+  position: relative;
+}
+
+.wts-group > .wts-worktree > :is(.wts-worktree-row, .wts-session-row, .wts-more)::before {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: 14.25px;
+  width: 1.5px;
+  background: var(--wts-group);
+  opacity: 0.45;
+  content: "";
+  pointer-events: none;
+}
+
+.wts-group > .wts-worktree > .wts-worktree-row::before {
+  top: 25px;
+}
+
+/* A pin sits centred on its row in the icon column; the line skips 8px either side of the row's middle. */
+.wts-group > .wts-worktree > .wts-session-row:has(.wts-pin)::before {
+  background: linear-gradient(
+    to bottom,
+    var(--wts-group) calc(50% - 8px),
+    transparent calc(50% - 8px),
+    transparent calc(50% + 8px),
+    var(--wts-group) calc(50% + 8px)
+  );
+}
+
+.wts-group > .wts-worktree:last-child > :last-child::before {
+  bottom: 9px;
+}
+
+.wts-group > .wts-worktree:has(+ .wts-worktree) > :last-child::before {
+  bottom: -15px;
+}
+
+.wts-group > .wts-worktree.wts-collapsed:has(+ .wts-worktree) > :last-child::before {
+  bottom: -8px;
+}
+
+.wts-group .wts-session-row .wts-pin {
+  color: var(--wts-group);
+  opacity: 0.8;
+}
+
+.wts-group .wts-session-row .wts-pin:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+.wts-group-row .wts-group-svg svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wts-group-row .wts-folder-icon {
+  margin-top: var(--wts-folder-icon-top, 1.8px);
+}
+
+/* A folder another one is dragged over. */
+.wts-worktree-row[data-drop] {
+  outline: 1px dashed color-mix(in srgb, currentColor 45%, transparent);
+  outline-offset: -2px;
+}
+
+.wts-worktree-row[data-drop]::after {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 11px;
+  content: attr(data-drop);
+  pointer-events: none;
+}
+
+.wts-group-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--wts-group) 35%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wts-group) 8%, transparent);
+  font-size: 12px;
+}
+
+.wts-group-suggest-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.wts-group-suggest-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* The group dialog: normal width, 30% taller than the app's normal height, with the icon grid filling whatever the
+   name, colour and category rows leave. This reaches into the app's dialog markup. */
+[data-component="dialog-v2"] [data-slot="dialog-container"]:has(.wts-group-form) {
+  --dialog-height: min(calc(100vh - 32px), 478px);
+}
+
+[data-slot="dialog-container"] [data-scrollable]:has(> .wts-group-form) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.wts-group-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.wts-group-top,
+.wts-group-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.wts-group-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--wts-group) 50%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wts-group) 12%, transparent);
+  color: var(--wts-group);
+}
+
+.wts-group-chip svg {
+  width: 18px;
+  height: 18px;
+}
+
+.wts-group-name-input,
+.wts-group-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.wts-group-search {
+  display: flex;
+}
+
+.wts-group-search > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.wts-group-show-name {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.wts-group-show-name:hover,
+.wts-group-show-name:focus-within {
+  opacity: 1;
+}
+
+.wts-group-show-name:has(:disabled) {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wts-group-show-name input {
+  margin: 0;
+  accent-color: var(--wts-group);
+  cursor: inherit;
+}
+
+.wts-group-hint {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.wts-group-colours {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.wts-group-colour {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--wts-group) content-box;
+  cursor: pointer;
+}
+
+.wts-group-colour[aria-checked="true"] {
+  border-color: var(--wts-group);
+  padding: 2px;
+}
+
+/* Both scrolling lists fade out at an edge while there's more to scroll that way. */
+.wts-group-cats,
+.wts-group-grid {
+  --wts-fade-start: 0px;
+  --wts-fade-end: 0px;
+}
+
+.wts-group-cats[data-fade-start],
+.wts-group-grid[data-fade-start] {
+  --wts-fade-start: 24px;
+}
+
+.wts-group-cats[data-fade-end],
+.wts-group-grid[data-fade-end] {
+  --wts-fade-end: 24px;
+}
+
+.wts-group-cats {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--wts-fade-start),
+    #000 calc(100% - var(--wts-fade-end)),
+    transparent
+  );
+}
+
+.wts-group-cats::-webkit-scrollbar {
+  display: none;
+}
+
+.wts-group-cat {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wts-group-cat[aria-pressed="true"] {
+  border-color: var(--wts-group);
+  background: color-mix(in srgb, var(--wts-group) 14%, transparent);
+}
+
+.wts-group-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+  align-content: start;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--wts-fade-start),
+    #000 calc(100% - var(--wts-fade-end)),
+    transparent
+  );
+}
+
+.wts-group-pick {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.wts-group-pick:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.wts-group-pick[aria-selected="true"] {
+  border-color: var(--wts-group);
+  background: color-mix(in srgb, var(--wts-group) 16%, transparent);
+  color: var(--wts-group);
+}
+
+.wts-group-pick-none:not([aria-selected="true"]) {
+  opacity: 0.6;
+}
+
+.wts-group-empty {
+  grid-column: 1 / -1;
+  padding: 12px 0;
+  text-align: center;
+}
+
 .wts-more {
   display: flex;
   align-items: center;

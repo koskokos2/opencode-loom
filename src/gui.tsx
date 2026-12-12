@@ -59,6 +59,24 @@ import { DEFAULT_COMMIT_INSTRUCTIONS, EDITABLE_PROMPTS, fillPrompt, type PromptK
 import { createPrPanel, type PrPreview, type PrTabView } from "./pr-panel"
 import { LeftSidebarTree } from "./left-sidebar"
 import {
+  addGroup,
+  addToGroup,
+  defaultGroupName,
+  type FolderGroup,
+  GROUP_COLORS,
+  type GroupColor,
+  groupOf,
+  groupSuggestions,
+  nextGroupColor,
+  withKnownColors,
+  pruneGroups,
+  removeGroup,
+  updateGroup,
+  withoutMembers,
+} from "./folder-groups"
+import { GROUP_ICON_CATEGORIES, groupIconSvg, searchGroupIcons } from "./group-icons"
+import { GROUP_ICONS } from "./icons/group/catalog"
+import {
   type AgentPr,
   type BranchPullRequest,
   type BranchPullRequests,
@@ -176,6 +194,8 @@ const SESSION_LIST_EVENTS = [
 ] as const
 // One collator for every sort; localeCompare with options builds a new one per comparison.
 const FOLDER_NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+// Folder-list entries and collapsed-tree keys for folder groups start with this, which no worktree key can.
+const GROUP_KEY_PREFIX = "group\n"
 const PROJECT_EVENTS = ["project.updated", "worktree.updated"] as const
 // Events that change one listed session in place.
 const SESSION_ROW_EVENTS = [
@@ -532,6 +552,7 @@ const IDLE_AFTER_DAYS = [0, 1, 3, 7, 14, 21] as const
 const PAGE_ROWS = 8
 // "Clear sidebar search" choices: at once, after a delay, or never.
 const SEARCH_CLEAR_CHOICES = ["open", "10s", "30s", "1m", "never"] as const
+const SEARCH_HISTORY_LIMIT = 100
 const SEARCH_CLEAR_DELAY_MS: Partial<Record<(typeof SEARCH_CLEAR_CHOICES)[number], number>> = {
   "10s": 10_000,
   "30s": 30_000,
@@ -814,10 +835,35 @@ export default Plugin.define({
     folderSize: Store.global(Schema.Struct({ px: Schema.Number }), { px: 14 }),
     openIn: Store.global(Schema.Struct({ app: Schema.String }), { app: "auto" }),
     folderOrder: Store.global(Schema.Struct({ by: Schema.Literals(["name", "recent"]) }), { by: "name" }),
+    // Folders the sidebar lists together under a coloured rail; see folder-groups.ts.
+    folderGroups: Store.global(
+      Schema.Struct({
+        list: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            icon: Schema.optional(Schema.String),
+            showName: Schema.optional(Schema.Boolean),
+            // A string, so a colour later removed from the palette doesn't fail the whole list's load.
+            color: Schema.String,
+            members: Schema.Array(Schema.String),
+            created: Schema.Number,
+          }),
+        ),
+      }),
+      { list: [] },
+    ),
+    // Offers to group folders on the same branch; branches whose offer got Not now aren't offered again.
+    groupSuggestions: Store.global(Schema.Struct({ enabled: Schema.Boolean, dismissed: Schema.Array(Schema.String) }), {
+      enabled: true,
+      dismissed: [],
+    }),
     sessionOrder: Store.global(Schema.Struct({ by: Schema.Literals(["recent", "status"]) }), { by: "recent" }),
     sidebarSearchClear: Store.global(Schema.Struct({ after: Schema.Literals(SEARCH_CLEAR_CHOICES) }), {
       after: "open",
     }),
+    // Searches a session was opened from, newest first; ↑ in the empty sidebar search box brings them back.
+    sidebarSearchHistory: Store.global(Schema.Struct({ queries: Schema.Array(Schema.String) }), { queries: [] }),
     afterArchive: Store.global(Schema.Struct({ go: Schema.Literals(["previous", "next", "stay"]) }), {
       go: "previous",
     }),
@@ -1582,7 +1628,7 @@ export default Plugin.define({
       "settings.afterArchive.stay": "Stay on the archived session",
       "settings.searchClear": "Clear sidebar search",
       "settings.searchClearDescription":
-        "When to clear the sidebar's search after you open a session from it. With a delay, typing in the search box again keeps it.",
+        "When to clear the sidebar's search after you open a session from it. With a delay, typing in the search box again keeps it. Shift+Enter or Shift-click opens a session and keeps the search, and ↑ in the empty search box brings back earlier searches.",
       "settings.searchClear.open": "After opening a session",
       "settings.searchClear.10s": "10 seconds after opening a session",
       "settings.searchClear.30s": "30 seconds after opening a session",
@@ -1739,6 +1785,51 @@ export default Plugin.define({
       markUnread: "Mark as unread",
       markRead: "Mark as read",
       hideFolder: "Hide folder",
+      "group.add": "Add to group",
+      "group.addTitle": "Add “{{folder}}” to",
+      "group.newWith": "New group with {{folders}}",
+      "group.newWithDescription": "Also on {{branch}}",
+      "group.new": "New group",
+      "group.folders.one": "{{count}} folder",
+      "group.folders.other": "{{count}} folders",
+      "group.remove": "Remove from group",
+      "group.edit": "Edit",
+      "group.ungroup": "Ungroup",
+      "group.createTitle": "New folder group",
+      "group.editTitle": "Edit group",
+      "group.name": "Name",
+      "group.colour": "Colour",
+      "group.colour.purple": "Purple",
+      "group.colour.pink": "Pink",
+      "group.colour.green": "Green",
+      "group.colour.cyan": "Cyan",
+      "group.colour.lime": "Lime",
+      "group.colour.slate": "Slate",
+      "group.colour.coral": "Coral",
+      "group.colour.brown": "Brown",
+      "group.colour.pear": "Pear",
+      "group.icon": "Icon",
+      "group.iconHint":
+        "Optional. With an icon, the name shows when you point at the group unless you choose to always show it.",
+      "group.showName": "Always show the name",
+      "group.showNameHint": "Show the name next to the icon all the time, not just when you point at the group.",
+      "group.noIcon": "No icon",
+      "group.searchIcons": "Search icons",
+      "group.allIcons": "All",
+      "group.noIcons": "No matching icons",
+      "group.create": "Create group",
+      "group.save": "Save",
+      "group.cancel": "Cancel",
+      "group.collapse": "Collapse {{name}}",
+      "group.expand": "Expand {{name}}",
+      "group.drop": "Group",
+      "group.dropAdd": "Add to group",
+      "group.suggest": "{{count}} folders are on {{branch}}. Group them?",
+      "group.suggestGroup": "Group",
+      "group.suggestLater": "Not now",
+      "settings.groupSuggestions": "Suggest folder groups",
+      "settings.groupSuggestionsDescription":
+        "Offers to group folders from different repositories that are on the same branch. Not now stops the offer for that branch.",
       "worktree.delete": "Delete worktree",
       "worktree.deleteTitle": "Delete the worktree “{{folder}}”?",
       "worktree.deleteDescription": "Removes {{path}} from disk.",
@@ -2285,9 +2376,14 @@ export default Plugin.define({
     // Only worktrees with a strategy can be removed; the others in the list are folders OpenCode searches for checkouts.
     const withWorktrees = async (client: OpenCodeClient, list: ProjectInfo[]) => {
       const removable: string[] = []
+      // False when a project's worktrees couldn't be listed, so its row may be missing folders that still exist.
+      let complete = true
       const rows = await Promise.all(
         list.map(async (project) => {
-          const worktrees = await client.worktree.list({ projectID: project.id }).catch(() => [])
+          const worktrees = await client.worktree.list({ projectID: project.id }).catch(() => {
+            complete = false
+            return []
+          })
           for (const worktree of worktrees) {
             if (worktree.strategy && worktree.directory !== project.canonical) removable.push(worktree.directory)
           }
@@ -2297,7 +2393,7 @@ export default Plugin.define({
           )
         }),
       )
-      return { rows, removable }
+      return { rows, removable, complete }
     }
     const [removableWorktrees, setRemovableWorktrees] = createSignal<ReadonlySet<string>>(new Set())
     // The worktree list only holds what OpenCode created or last discovered, so worktrees added with git elsewhere
@@ -2384,6 +2480,7 @@ export default Plugin.define({
         )
         setSessionsLive(true)
         setError(undefined)
+        if (loadedProjects?.complete) pruneFolderGroups()
         saveSnapshot()
         // A session in a project not listed yet means the projects changed without word of it.
         const known = knownProjectIds
@@ -3038,9 +3135,27 @@ export default Plugin.define({
       </div>
     )
 
-    // "#123" also matches the folder whose checked-out branch has pull request 123.
+    const folderGroups = () => withKnownColors(stores.folderGroups.value.list)
+    const setFolderGroups = (list: readonly FolderGroup[]) => stores.folderGroups.set({ list: [...list] })
+    const groupFor = (directory: string) => groupOf(folderGroups(), directory)
+    // After a full load: folders whose worktree or project was removed leave their group, and empty groups go.
+    const pruneFolderGroups = () => {
+      const list = folderGroups()
+      if (!stores.folderGroups.ready() || list.length === 0) return
+      const known = new Set([
+        ...projects().flatMap((project) => project.directories),
+        ...(sessions() ?? []).map((session) => session.directory),
+      ])
+      const next = pruneGroups(list, (directory) => known.has(directory))
+      if (next.length !== list.length || next.some((group, index) => group.members !== list[index].members))
+        setFolderGroups(next)
+    }
+
+    // "#123" also matches the folder whose checked-out branch has pull request 123, and a group's name matches all of
+    // its folders.
     const folderMatches = (directory: string, needle: string) =>
       basename(directory).toLowerCase().includes(needle) ||
+      !!groupFor(directory)?.name.toLowerCase().includes(needle) ||
       (stores.branchLine.value.shown && (branch(directory) ?? "").toLowerCase().includes(needle)) ||
       (/^#\d+$/.test(needle) && branchPr(directory)?.number === Number(needle.slice(1)))
     const sessionMatches = (session: SessionRow, needle: string) =>
@@ -5214,11 +5329,312 @@ export default Plugin.define({
           : []),
         { label: ctx.t("git.switch"), run: () => void switchBranch(directory) },
         "separator",
+        groupFor(directory)
+          ? {
+              label: ctx.t("group.remove"),
+              run: () => setFolderGroups(withoutMembers(folderGroups(), [directory])),
+            }
+          : { label: ctx.t("group.add"), run: () => void addFolderToGroup(directory) },
         { label: ctx.t("hideFolder"), run: () => setHidden(directory, true) },
         ...(linkedWorktree(directory)
           ? [{ label: ctx.t("worktree.delete"), run: () => void deleteWorktree(directory) }]
           : []),
       ]
+    }
+
+    // The repository a folder is a checkout of: its project, as OpenCode groups worktrees.
+    const repoOf = (directory: string) =>
+      projects().find((project) => project.directories.includes(directory))?.id ??
+      (sessions() ?? []).find((session) => session.directory === directory)?.projectID ??
+      directory
+    // Visible ungrouped folders from different repos on the same non-default branch, by branch, leaving out `dismissed`.
+    const sameBranchFolders = (dismissed: readonly string[]) =>
+      groupSuggestions(
+        gitDirectories().map((directory) => ({
+          directory,
+          repo: repoOf(directory),
+          branch: branch(directory),
+          base: gitStates()[directory]?.base,
+        })),
+        folderGroups(),
+        dismissed,
+      )
+    const suggestedGroups = createMemo(() => sameBranchFolders(stores.groupSuggestions.value.dismissed))
+    const dismissGroupSuggestion = (branchName: string) =>
+      stores.groupSuggestions.update((draft) => {
+        if (!draft.dismissed.includes(branchName)) draft.dismissed.push(branchName)
+        return undefined
+      })
+
+    // Right-click › Add to group: the folders on the same branch first, then existing groups, then a group of its own.
+    const addFolderToGroup = async (directory: string) => {
+      const current = branch(directory)
+      const sameBranch = current
+        ? (sameBranchFolders([]).find((item) => item.branch === current)?.directories ?? []).filter(
+            (other) => other !== directory,
+          )
+        : []
+      const choice = await ctx.dialogs.select<string>({
+        title: ctx.t("group.addTitle", { folder: basename(directory) }),
+        options: [
+          ...(sameBranch.length > 0
+            ? [
+                {
+                  title: ctx.t("group.newWith", { folders: sameBranch.map(basename).join(", ") }),
+                  description: ctx.t("group.newWithDescription", { branch: current! }),
+                  value: "same",
+                },
+              ]
+            : []),
+          ...[...folderGroups()]
+            .sort((a, b) => b.created - a.created)
+            .map((group) => ({
+              title: group.name,
+              description: ctx.plural("group.folders", group.members.length),
+              value: GROUP_KEY_PREFIX + group.id,
+            })),
+          { title: ctx.t("group.new"), value: "new" },
+        ],
+      })
+      if (!choice) return
+      if (choice.startsWith(GROUP_KEY_PREFIX))
+        return setFolderGroups(addToGroup(folderGroups(), choice.slice(GROUP_KEY_PREFIX.length), [directory]))
+      openGroupDialog({ directories: choice === "same" ? [directory, ...sameBranch] : [directory] })
+    }
+
+    const groupMenu = (group: FolderGroup): MenuEntry[] => [
+      { label: ctx.t("group.edit"), run: () => openGroupDialog({ group }) },
+      { label: ctx.t("group.ungroup"), run: () => setFolderGroups(removeGroup(folderGroups(), group.id)) },
+    ]
+    // A deleted group's collapsed state goes with it.
+    createEffect(() => {
+      // Before both stores load, the groups read as none and every saved key would look stale.
+      if (!stores.folderGroups.ready() || !stores.tree.ready()) return
+      const ids = new Set(folderGroups().map((group) => group.id))
+      const stale = stores.tree.value.collapsed.filter(
+        (key) => key.startsWith(GROUP_KEY_PREFIX) && !ids.has(key.slice(GROUP_KEY_PREFIX.length)),
+      )
+      if (stale.length === 0) return
+      stores.tree.update((draft) => {
+        for (let index = draft.collapsed.length - 1; index >= 0; index--)
+          if (stale.includes(draft.collapsed[index])) draft.collapsed.splice(index, 1)
+        return undefined
+      })
+    })
+
+    const GroupIconSvg = (props: { name?: string; class?: string }) => (
+      <span class={props.class ?? "wts-group-svg"} aria-hidden="true" innerHTML={groupIconSvg(props.name) ?? ""} />
+    )
+
+    // Creates a group of `directories`, or edits `group`: name, colour and an optional icon.
+    // Marks a scrolling list with data-fade-start / data-fade-end while there's more to scroll that way.
+    const fadeEdges = (axis: "x" | "y") => (el: HTMLElement) => {
+      const update = () => {
+        const [at, total, shown] =
+          axis === "x"
+            ? [el.scrollLeft, el.scrollWidth, el.clientWidth]
+            : [el.scrollTop, el.scrollHeight, el.clientHeight]
+        el.toggleAttribute("data-fade-start", at > 1)
+        el.toggleAttribute("data-fade-end", at + shown < total - 1)
+      }
+      el.addEventListener("scroll", update, { passive: true })
+      const resized = new ResizeObserver(update)
+      resized.observe(el)
+      const changed = new MutationObserver(update)
+      changed.observe(el, { childList: true, subtree: true })
+      onCleanup(() => {
+        resized.disconnect()
+        changed.disconnect()
+      })
+      requestAnimationFrame(update)
+    }
+    const openGroupDialog = (input: { directories?: readonly string[]; group?: FolderGroup }) => {
+      const editing = input.group
+      const directories = input.directories ?? []
+      const [name, setName] = createSignal(
+        editing?.name ??
+          defaultGroupName(
+            directories.map((directory) => branch(directory)),
+            basename(directories[0] ?? ""),
+          ),
+      )
+      const [color, setColor] = createSignal<GroupColor>(editing?.color ?? nextGroupColor(folderGroups()))
+      // A new group starts with a random icon, which is quicker to keep or swap than picking from nothing.
+      const [icon, setIcon] = createSignal<string | undefined>(
+        editing ? editing.icon : GROUP_ICONS[Math.floor(Math.random() * GROUP_ICONS.length)]?.name,
+      )
+      const [showName, setShowName] = createSignal(!!editing?.showName)
+      const [iconQuery, setIconQuery] = createSignal("")
+      const [category, setCategory] = createSignal<string>()
+      ctx.dialogs.open((handle) => {
+        const icons = createMemo(() => searchGroupIcons(iconQuery(), iconQuery().trim() ? undefined : category()))
+        const save = () => {
+          const title = name().trim()
+          if (!title) return
+          if (editing)
+            setFolderGroups(
+              updateGroup(folderGroups(), editing.id, {
+                name: title,
+                color: color(),
+                icon: icon(),
+                showName: showName(),
+              }),
+            )
+          else
+            setFolderGroups(
+              addGroup(folderGroups(), {
+                id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+                name: title,
+                color: color(),
+                icon: icon(),
+                showName: showName(),
+                members: directories,
+                created: Date.now(),
+              }),
+            )
+          handle.close()
+        }
+        return (
+          <ui.Dialog
+            title={ctx.t(editing ? "group.editTitle" : "group.createTitle")}
+            description={editing ? undefined : directories.map(basename).join(", ")}
+            size="normal"
+            footer={
+              <>
+                <ui.Button variant="ghost" onClick={handle.close}>
+                  {ctx.t("group.cancel")}
+                </ui.Button>
+                <ui.Button variant="submit" disabled={!name().trim()} onClick={save}>
+                  {ctx.t(editing ? "group.save" : "group.create")}
+                </ui.Button>
+              </>
+            }
+          >
+            <div class="wts-group-form" data-color={color()}>
+              <div class="wts-group-top">
+                <span class="wts-group-chip" aria-hidden="true">
+                  <Show when={icon()} fallback={<ui.Icon name="folder" size="small" />}>
+                    {(name) => <GroupIconSvg name={name()} />}
+                  </Show>
+                </span>
+                <ui.TextInput
+                  label={ctx.t("group.name")}
+                  value={name()}
+                  onInput={setName}
+                  onSubmit={save}
+                  autofocus
+                  class="wts-group-name-input"
+                />
+                {/* Without an icon the name always shows, so the box reads checked and can't be cleared. */}
+                <label class="wts-group-show-name" title={ctx.t("group.showNameHint")}>
+                  <input
+                    type="checkbox"
+                    checked={!icon() || showName()}
+                    disabled={!icon()}
+                    onChange={(event) => setShowName(event.currentTarget.checked)}
+                  />
+                  <span>{ctx.t("group.showName")}</span>
+                </label>
+              </div>
+              <div class="wts-group-tools">
+                <div class="wts-group-colours" role="radiogroup" aria-label={ctx.t("group.colour")}>
+                  <For each={GROUP_COLORS}>
+                    {(choice) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        class="wts-group-colour"
+                        data-color={choice}
+                        aria-checked={color() === choice}
+                        aria-label={ctx.t(`group.colour.${choice}`)}
+                        title={ctx.t(`group.colour.${choice}`)}
+                        onClick={() => setColor(choice)}
+                      />
+                    )}
+                  </For>
+                </div>
+                <span class="wts-group-search" title={ctx.t("group.iconHint")}>
+                  <ui.TextInput
+                    type="search"
+                    label={ctx.t("group.searchIcons")}
+                    placeholder={ctx.t("group.searchIcons")}
+                    value={iconQuery()}
+                    onInput={setIconQuery}
+                  />
+                </span>
+              </div>
+              <Show when={!iconQuery().trim()}>
+                <div
+                  class="wts-group-cats"
+                  ref={fadeEdges("x")}
+                  onWheel={(event) => {
+                    // A mouse wheel only scrolls vertically; turn that into scrolling along the row.
+                    if (event.deltaX || !event.deltaY) return
+                    event.currentTarget.scrollLeft += event.deltaY
+                    event.preventDefault()
+                  }}
+                >
+                  <For each={[undefined, ...GROUP_ICON_CATEGORIES]}>
+                    {(item) => (
+                      <button
+                        type="button"
+                        class="wts-group-cat"
+                        aria-pressed={category() === item}
+                        onClick={() => setCategory(item)}
+                      >
+                        {item ?? ctx.t("group.allIcons")}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <div
+                class="wts-group-grid"
+                role="listbox"
+                aria-label={ctx.t("group.icon")}
+                ref={(el) => {
+                  fadeEdges("y")(el)
+                  requestAnimationFrame(() => {
+                    const picked = el.querySelector<HTMLElement>('[aria-selected="true"]')
+                    if (picked)
+                      el.scrollTop = picked.offsetTop - el.offsetTop - (el.clientHeight - picked.offsetHeight) / 2
+                  })
+                }}
+              >
+                <button
+                  type="button"
+                  role="option"
+                  class="wts-group-pick wts-group-pick-none"
+                  aria-selected={!icon()}
+                  aria-label={ctx.t("group.noIcon")}
+                  title={ctx.t("group.noIcon")}
+                  onClick={() => setIcon(undefined)}
+                >
+                  <ui.Icon name="circle-ban-sign" size="small" />
+                </button>
+                <For each={icons()}>
+                  {(item) => (
+                    <button
+                      type="button"
+                      role="option"
+                      class="wts-group-pick"
+                      aria-selected={icon() === item.name}
+                      aria-label={item.name.replace(/-/g, " ")}
+                      title={item.name.replace(/-/g, " ")}
+                      onClick={() => setIcon(item.name)}
+                    >
+                      <GroupIconSvg name={item.name} />
+                    </button>
+                  )}
+                </For>
+                <Show when={icons().length === 0}>
+                  <span class="wts-group-hint wts-group-empty">{ctx.t("group.noIcons")}</span>
+                </Show>
+              </div>
+            </div>
+          </ui.Dialog>
+        )
+      })
     }
 
     const deletingWorktrees = new Set<string>()
@@ -6566,6 +6982,12 @@ export default Plugin.define({
                   }}
                   title={directory()}
                   onContextMenu={(event) => openMenu(event, folderMenu(directory()))}
+                  {...(props.flat ? folderDragHandlers(directory) : {})}
+                  data-drop={
+                    dropFolder() === directory()
+                      ? ctx.t(groupFor(directory()) ? "group.dropAdd" : "group.drop")
+                      : undefined
+                  }
                 >
                   <button
                     type="button"
@@ -6699,6 +7121,217 @@ export default Plugin.define({
       )
     }
 
+    // Dragging one folder onto another groups them; onto a grouped folder adds it to that group. Dropping a grouped
+    // folder anywhere else in the list takes it out of its group.
+    const [draggedFolder, setDraggedFolder] = createSignal<string>()
+    const [dropFolder, setDropFolder] = createSignal<string>()
+    const canDropOn = (target: string) => {
+      const dragged = draggedFolder()
+      if (!dragged || dragged === target) return false
+      const group = groupFor(target)
+      return !group || group !== groupFor(dragged)
+    }
+    const dropOnFolder = (target: string) => {
+      const dragged = draggedFolder()
+      endFolderDrag()
+      if (!dragged || dragged === target) return
+      const group = groupFor(target)
+      if (group) setFolderGroups(addToGroup(folderGroups(), group.id, [dragged]))
+      else openGroupDialog({ directories: [target, dragged] })
+    }
+    const endFolderDrag = () => {
+      setDraggedFolder(undefined)
+      setDropFolder(undefined)
+    }
+    const folderDragHandlers = (directory: () => string) => ({
+      draggable: true,
+      onDragStart: (event: DragEvent) => {
+        if (!event.dataTransfer) return
+        event.dataTransfer.effectAllowed = "move"
+        event.dataTransfer.setData("text/plain", directory())
+        setDraggedFolder(directory())
+      },
+      onDragEnd: endFolderDrag,
+      onDragOver: (event: DragEvent) => {
+        if (!canDropOn(directory())) return
+        event.preventDefault()
+        event.stopPropagation()
+        setDropFolder(directory())
+      },
+      onDragLeave: (event: DragEvent) => {
+        const next = event.relatedTarget
+        if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) return
+        if (dropFolder() === directory()) setDropFolder(undefined)
+      },
+      onDrop: (event: DragEvent) => {
+        if (!canDropOn(directory())) return
+        event.preventDefault()
+        event.stopPropagation()
+        dropOnFolder(directory())
+      },
+    })
+    // A collapsed group's row takes any folder not already in it.
+    const groupDragHandlers = (id: string) => {
+      const key = GROUP_KEY_PREFIX + id
+      const accepts = () => {
+        const dragged = draggedFolder()
+        return !!dragged && groupFor(dragged)?.id !== id
+      }
+      return {
+        onDragOver: (event: DragEvent) => {
+          if (!accepts()) return
+          event.preventDefault()
+          event.stopPropagation()
+          setDropFolder(key)
+        },
+        onDragLeave: (event: DragEvent) => {
+          const next = event.relatedTarget
+          if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) return
+          if (dropFolder() === key) setDropFolder(undefined)
+        },
+        onDrop: (event: DragEvent) => {
+          if (!accepts()) return
+          event.preventDefault()
+          event.stopPropagation()
+          const dragged = draggedFolder()!
+          endFolderDrag()
+          setFolderGroups(addToGroup(folderGroups(), id, [dragged]))
+        },
+      }
+    }
+    // The list takes a grouped folder dropped outside its own group: onto another group's tag or rail it moves there,
+    // anywhere else it leaves its group.
+    const listDragHandlers = {
+      onDragOver: (event: DragEvent) => {
+        const dragged = draggedFolder()
+        if (!dragged || !groupFor(dragged)) return
+        event.preventDefault()
+        setDropFolder(undefined)
+      },
+      onDrop: (event: DragEvent) => {
+        const dragged = draggedFolder()
+        endFolderDrag()
+        const group = dragged ? groupFor(dragged) : undefined
+        if (!dragged || !group) return
+        event.preventDefault()
+        const inside = event.target instanceof Element && event.target.closest<HTMLElement>(".wts-group")
+        const target = inside ? inside.dataset.group : undefined
+        if (target === group.id) return
+        setFolderGroups(
+          target ? addToGroup(folderGroups(), target, [dragged]) : withoutMembers(folderGroups(), [dragged]),
+        )
+      },
+    }
+
+    // A folder group: its members under a rail in the group's colour, with a tag above them that collapses the group
+    // into one row. Right-clicking the tag or the collapsed row opens the group's menu.
+    const GroupBlock = (props: { id: string; onPick?: () => void }) => {
+      const search = useContext(SearchContext)
+      const key = GROUP_KEY_PREFIX + props.id
+      const group = () => folderGroups().find((item) => item.id === props.id)
+      const memberKeys = createMemo(() => search.groupMemberKeys(props.id), [], {
+        equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]),
+      })
+      const members = () => memberKeys().flatMap((item) => search.flatWorktreeByKey().get(item) ?? [])
+      const folded = () => collapsed(key) && !search.narrowed()
+      const memberSessions = () =>
+        members().flatMap((item) => item.worktree.sessions.filter((session) => !pinnedGlobally(session.id)))
+      const repos = () => [...new Set(members().map((item) => item.project.name))].join(" · ")
+      const unreadCount = () => memberSessions().filter(unread).length
+      return (
+        <Show when={group()}>
+          {(current) => (
+            <div
+              // wts-flat gives the folded row the folder rows' layout.
+              class="wts-group wts-flat"
+              data-group={current().id}
+              data-color={current().color}
+              classList={{ "wts-group-folded": folded(), "wts-group-named": !current().icon || !!current().showName }}
+            >
+              <Show
+                when={!folded()}
+                fallback={
+                  <div
+                    class="wts-row wts-worktree-row wts-group-row"
+                    classList={{ "wts-active": memberSessions().some((session) => session.id === activeID()) }}
+                    title={current().name}
+                    onContextMenu={(event) => openMenu(event, groupMenu(current()))}
+                    {...groupDragHandlers(props.id)}
+                    data-drop={dropFolder() === key ? ctx.t("group.dropAdd") : undefined}
+                  >
+                    <button
+                      type="button"
+                      class="wts-worktree-toggle"
+                      aria-expanded="false"
+                      aria-label={ctx.t("group.expand", { name: current().name })}
+                      onClick={() => toggleCollapsed(key)}
+                    >
+                      <Show
+                        when={current().icon}
+                        fallback={<ui.Icon name="folder" size="small" class="wts-folder-icon" />}
+                      >
+                        <GroupIconSvg name={current().icon} class="wts-folder-icon wts-group-svg" />
+                      </Show>
+                      <span class="wts-stack">
+                        <ScrollingText text={current().name} />
+                        <span class="wts-meta">
+                          <span class="wts-branch-line">
+                            <ScrollingText text={repos()} class="wts-subtext wts-branch" fit />
+                          </span>
+                        </span>
+                      </span>
+                    </button>
+                    <span class="wts-folder-status">
+                      <Switch>
+                        <Match when={memberSessions().some((session) => needsAttention(session.id))}>
+                          <span class="wts-attention" title={ctx.t("waiting")}>
+                            <ui.Icon name="circle-exclamation" size="small" />
+                          </span>
+                        </Match>
+                        <Match when={memberSessions().some((session) => running(session.id))}>
+                          <span class="wts-spinner" title={ctx.t("running")} ref={syncSpin} />
+                        </Match>
+                        <Match when={unreadCount() > 0}>
+                          <span class="wts-unread-count" title={ctx.t("unreadCount", { count: unreadCount() })}>
+                            <span class="wts-dot wts-dot-unread" />
+                          </span>
+                        </Match>
+                      </Switch>
+                    </span>
+                  </div>
+                }
+              >
+                <button
+                  type="button"
+                  class="wts-group-tag"
+                  title={current().name}
+                  aria-expanded="true"
+                  aria-label={ctx.t("group.collapse", { name: current().name })}
+                  onClick={() => toggleCollapsed(key)}
+                  onContextMenu={(event) => openMenu(event, groupMenu(current()))}
+                >
+                  <Show when={current().icon}>
+                    <GroupIconSvg name={current().icon} />
+                  </Show>
+                  <span class="wts-group-name">{current().name}</span>
+                </button>
+                <For each={memberKeys()}>
+                  {(item) => (
+                    <WorktreeNode
+                      id={item}
+                      item={() => search.flatWorktreeByKey().get(item)}
+                      flat
+                      onPick={props.onPick}
+                    />
+                  )}
+                </For>
+              </Show>
+            </div>
+          )}
+        </Show>
+      )
+    }
+
     // Alphabetical by folder name, or most recent session activity first (folders without sessions last, alphabetical).
     const flatOf = (list: ProjectGroup[] | undefined) => {
       const recent = stores.folderOrder.value.by === "recent"
@@ -6728,6 +7361,23 @@ export default Plugin.define({
       const groups = createMemo(() => groupsFor(needle(), narrow?.()))
       const keep = () => narrow?.()?.session
       const flatWorktrees = createMemo(() => flatOf(groups()))
+      // Folder groups first, newest group on top, each with its listed members in folder order; then the other folders.
+      // Entries are worktree keys, or GROUP_KEY_PREFIX and a group id.
+      const folderEntries = createMemo(() => {
+        const items = flatWorktrees()
+        const byGroup = new Map<string, string[]>()
+        const loose: string[] = []
+        for (const item of items) {
+          const group = groupFor(item.worktree.directory)
+          if (!group) loose.push(item.key)
+          else byGroup.set(group.id, [...(byGroup.get(group.id) ?? []), item.key])
+        }
+        const shown = [...folderGroups()].filter((group) => byGroup.has(group.id)).sort((a, b) => b.created - a.created)
+        return {
+          keys: [...shown.map((group) => GROUP_KEY_PREFIX + group.id), ...loose],
+          members: byGroup,
+        }
+      })
       const recentSessions = createMemo(() =>
         (groups() ?? [])
           .flatMap((project) => project.worktrees.flatMap((worktree) => worktree.sessions))
@@ -6754,6 +7404,8 @@ export default Plugin.define({
         projectById: createMemo(() => new Map((groups() ?? []).map((project) => [project.id, project]))),
         flatWorktreeKeys: createMemo(() => flatWorktrees().map((item) => item.key)),
         flatWorktreeByKey: createMemo(() => new Map(flatWorktrees().map((item) => [item.key, item]))),
+        folderEntryKeys: createMemo(() => folderEntries().keys),
+        groupMemberKeys: (id: string) => folderEntries().members.get(id) ?? [],
         recentSessionIds: createMemo(() => recentSessions().map((session) => session.id)),
         globalPinIds: createMemo(() => globalPins().map((session) => session.id)),
       }
@@ -6775,8 +7427,19 @@ export default Plugin.define({
         sidebarSearch.set("")
       }, delay)
     }
-    const openedFromSidebarSearch = () => {
-      if (!query().trim()) return
+    const rememberSidebarSearch = (text: string) => {
+      const queries = stores.sidebarSearchHistory.value.queries
+      if (queries[0] === text) return
+      stores.sidebarSearchHistory.set({
+        queries: [text, ...queries.filter((item) => item !== text)].slice(0, SEARCH_HISTORY_LIMIT),
+      })
+    }
+    // `keep` (⇧ held) leaves the search in place whatever Clear sidebar search says, including a clear already pending.
+    const openedFromSidebarSearch = (keep: boolean) => {
+      const text = query().trim()
+      if (!text) return
+      rememberSidebarSearch(text)
+      if (keep) return cancelSearchClear()
       const after = stores.sidebarSearchClear.value.after
       const delay = SEARCH_CLEAR_DELAY_MS[after]
       if (after === "open") sidebarSearch.set("")
@@ -7542,15 +8205,19 @@ export default Plugin.define({
             <Show
               when={stores.layout.value.by === "sessions"}
               fallback={
-                <For each={search.flatWorktreeKeys()}>
-                  {(key) => (
-                    <WorktreeNode
-                      id={key}
-                      item={() => search.flatWorktreeByKey().get(key)}
-                      flat
-                      onPick={props.onPick}
-                    />
-                  )}
+                <For each={search.folderEntryKeys()}>
+                  {(key) =>
+                    key.startsWith(GROUP_KEY_PREFIX) ? (
+                      <GroupBlock id={key.slice(GROUP_KEY_PREFIX.length)} onPick={props.onPick} />
+                    ) : (
+                      <WorktreeNode
+                        id={key}
+                        item={() => search.flatWorktreeByKey().get(key)}
+                        flat
+                        onPick={props.onPick}
+                      />
+                    )
+                  }
                 </For>
               }
             >
@@ -7615,6 +8282,10 @@ export default Plugin.define({
       // Set once the arrow keys move the highlight, so live list updates keep it there; a new search clears it.
       let picked = false
       let matchFrame = 0
+      // Which saved search ↑ and ⌥↑/⌥↓ last put in the box; editing the text drops back to the newest.
+      let historyAt = -1
+      // ↵ opens a row by clicking it, which loses the modifier keys, so ⇧↵ passes "keep the search" along here.
+      let keepSearch = false
       const matchRows = () =>
         search.query().trim()
           ? [...(root?.querySelectorAll<HTMLElement>(".wts-list .wts-row") ?? [])].filter(
@@ -7665,7 +8336,21 @@ export default Plugin.define({
         }
         if (!search.sidebar || event.isComposing || !(event.target instanceof HTMLInputElement)) return
         const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-        if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        const arrow = event.key === "ArrowDown" || event.key === "ArrowUp"
+        const altOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey
+        if (arrow && (altOnly || (plain && event.key === "ArrowUp" && !search.query()))) {
+          const queries = stores.sidebarSearchHistory.value.queries
+          const at = queries[historyAt] === search.query() ? historyAt : -1
+          const next = event.key === "ArrowUp" ? Math.min(at + 1, queries.length - 1) : at - 1
+          if (next === at || (next < 0 && at < 0)) return
+          event.preventDefault()
+          historyAt = next
+          search.set(next < 0 ? "" : queries[next])
+          const input = event.target
+          requestAnimationFrame(() => input.select())
+          return
+        }
+        if (plain && arrow) {
           const rows = matchRows()
           if (!rows.length) return
           event.preventDefault()
@@ -7682,7 +8367,9 @@ export default Plugin.define({
         event.preventDefault()
         const target =
           match instanceof HTMLButtonElement ? match : match.querySelector<HTMLElement>(".wts-worktree-toggle")
+        keepSearch = event.shiftKey
         target?.click()
+        keepSearch = false
       }
       const bindList = (element: HTMLDivElement) => {
         list = element
@@ -7719,7 +8406,7 @@ export default Plugin.define({
           ref={root}
           onClick={(event) => {
             if (search.sidebar && event.target instanceof Element && event.target.closest(".wts-session-row"))
-              openedFromSidebarSearch()
+              openedFromSidebarSearch(keepSearch || event.shiftKey)
           }}
         >
           <div class="wts-search" data-wts-message-toggle onKeyDown={searchKeys}>
@@ -7765,6 +8452,34 @@ export default Plugin.define({
               <SidebarFilter />
             </Show>
           </div>
+          <Show
+            when={
+              search.sidebar &&
+              stores.layout.value.by === "folders" &&
+              stores.groupSuggestions.value.enabled &&
+              suggestedGroups()[0]
+            }
+          >
+            {(suggestion) => (
+              <div class="wts-group-suggest" data-color={nextGroupColor(folderGroups())} role="status">
+                <span class="wts-group-suggest-text">
+                  {ctx.t("group.suggest", { count: suggestion().directories.length, branch: suggestion().branch })}
+                </span>
+                <span class="wts-group-suggest-actions">
+                  <ui.Button
+                    size="small"
+                    variant="neutral"
+                    onClick={() => openGroupDialog({ directories: suggestion().directories })}
+                  >
+                    {ctx.t("group.suggestGroup")}
+                  </ui.Button>
+                  <ui.Button size="small" variant="ghost" onClick={() => dismissGroupSuggestion(suggestion().branch)}>
+                    {ctx.t("group.suggestLater")}
+                  </ui.Button>
+                </span>
+              </div>
+            )}
+          </Show>
           <Show when={search.sidebar && stores.activityStrip.value.shown}>
             <ActivityStrip />
           </Show>
@@ -7827,7 +8542,7 @@ export default Plugin.define({
                   }
                 >
                   <div class="wts-list-frame">
-                    <div class="wts-list" ref={bindList} onScroll={onScroll}>
+                    <div class="wts-list" ref={bindList} onScroll={onScroll} {...listDragHandlers}>
                       <Show
                         when={!(search.sidebar && sidebarFiltered())}
                         fallback={<StripFilteredList flat={props.flat} onPick={props.onPick} />}
@@ -9262,6 +9977,7 @@ export default Plugin.define({
                     type="button"
                     role="option"
                     class="wts-row wts-new-row"
+                    data-color={groupFor(directory)?.color}
                     title={directory}
                     onClick={() => {
                       pickFolder(directory, props.onPick)
@@ -9366,6 +10082,7 @@ export default Plugin.define({
                       type="button"
                       role="option"
                       class="wts-row wts-new-row wts-move-row"
+                      data-color={groupFor(directory)?.color}
                       disabled={current()}
                       title={directory}
                       onClick={() => void finishMove(props.session, directory)}
@@ -12017,6 +12734,12 @@ export default Plugin.define({
           keywords: "folder order sort alphabetical recent activity loom",
         },
         {
+          id: "group-suggestions",
+          title: ctx.t("settings.groupSuggestions"),
+          description: ctx.t("settings.groupSuggestionsDescription"),
+          keywords: "folder group suggest branch worktree repo loom",
+        },
+        {
           id: "session-order",
           title: ctx.t("settings.sessionOrder"),
           description: ctx.t("settings.sessionOrderDescription"),
@@ -12243,6 +12966,23 @@ export default Plugin.define({
                 }))}
                 value={stores.folderOrder.value.by}
                 onChange={(by) => stores.folderOrder.set({ by })}
+              />
+            </ui.SettingsRow>
+            <ui.SettingsRow
+              id="group-suggestions"
+              title={ctx.t("settings.groupSuggestions")}
+              description={ctx.t("settings.groupSuggestionsDescription")}
+            >
+              <ui.Switch
+                label={ctx.t("settings.groupSuggestions")}
+                hideLabel
+                checked={stores.groupSuggestions.value.enabled}
+                onChange={(enabled) =>
+                  stores.groupSuggestions.update((draft) => {
+                    draft.enabled = enabled
+                    return undefined
+                  })
+                }
               />
             </ui.SettingsRow>
             <ui.SettingsRow

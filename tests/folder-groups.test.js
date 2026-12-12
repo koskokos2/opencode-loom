@@ -1,0 +1,85 @@
+import { describe, expect, test } from "bun:test"
+import {
+  addGroup,
+  addToGroup,
+  defaultGroupName,
+  groupSuggestions,
+  nextGroupColor,
+  pruneGroups,
+  withKnownColors,
+  withoutMembers,
+  wordsMatch,
+} from "../src/folder-groups.ts"
+
+const group = (id, members, color = "purple") => ({ id, name: id, color, members, created: 0 })
+
+describe("folder groups", () => {
+  test("a folder belongs to one group at a time", () => {
+    const list = addGroup([group("a", ["/x", "/y"])], group("b", ["/y", "/z"]))
+    expect(list.map((item) => [item.id, item.members])).toEqual([
+      ["a", ["/x"]],
+      ["b", ["/y", "/z"]],
+    ])
+  })
+
+  test("adding to a group moves the folder and deletes a group left empty", () => {
+    const list = addToGroup([group("a", ["/x"]), group("b", ["/y"])], "b", ["/x"])
+    expect(list).toEqual([group("b", ["/y", "/x"])])
+  })
+
+  test("a group with one member stays and one with none is deleted", () => {
+    expect(withoutMembers([group("a", ["/x", "/y"])], ["/y"])).toEqual([group("a", ["/x"])])
+    expect(withoutMembers([group("a", ["/x"])], ["/x"])).toEqual([])
+  })
+
+  test("pruning drops folders that no longer exist", () => {
+    const list = pruneGroups([group("a", ["/x", "/gone"]), group("b", ["/gone-too"])], (dir) => !dir.includes("gone"))
+    expect(list).toEqual([group("a", ["/x"])])
+  })
+
+  test("names a group after the shared branch without its prefix", () => {
+    expect(defaultGroupName(["feat/partial-refunds", "feat/partial-refunds"], "web-app")).toBe("partial-refunds")
+    expect(defaultGroupName(["refunds", "refunds"], "web-app")).toBe("refunds")
+    expect(defaultGroupName(["feat/a", "feat/b"], "web-app")).toBe("web-app")
+    expect(defaultGroupName([undefined], "web-app")).toBe("web-app")
+  })
+
+  test("picks an unused colour first", () => {
+    expect(nextGroupColor([])).toBe("purple")
+    expect(nextGroupColor([group("a", [], "purple"), group("b", [], "pink")])).toBe("green")
+  })
+
+  test("suggests a branch shared across repos, skipping default, grouped and dismissed branches", () => {
+    const folders = [
+      { directory: "/web-refunds", repo: "web", branch: "feat/refunds", base: "main" },
+      { directory: "/api-refunds", repo: "api", branch: "feat/refunds", base: "main" },
+      { directory: "/web", repo: "web", branch: "main", base: "main" },
+      { directory: "/api", repo: "api", branch: "main", base: "main" },
+      { directory: "/web-dev", repo: "web", branch: "develop", base: "develop" },
+      { directory: "/api-dev", repo: "api", branch: "develop", base: "main" },
+      { directory: "/web-fx", repo: "web", branch: "fix/fx" },
+      { directory: "/web-fx-2", repo: "web", branch: "fix/fx" },
+    ]
+    expect(groupSuggestions(folders, [], [])).toEqual([
+      { branch: "feat/refunds", directories: ["/web-refunds", "/api-refunds"] },
+    ])
+    expect(groupSuggestions(folders, [], ["feat/refunds"])).toEqual([])
+    expect(groupSuggestions(folders, [group("g", ["/api-refunds"])], [])).toEqual([])
+  })
+
+  test("matches words from their start", () => {
+    expect(wordsMatch("team group people", "team")).toBe(true)
+    expect(wordsMatch("kettle steam", "team")).toBe(false)
+    expect(wordsMatch("tech debt explosive", "tech de")).toBe(true)
+  })
+
+  test("a group saved with a colour no longer offered takes a free one", () => {
+    const groups = [
+      { id: "a", name: "a", color: "purple", members: [], created: 1 },
+      { id: "b", name: "b", color: "retired", members: [], created: 2 },
+    ]
+    expect(withKnownColors(groups).map((group) => group.color)).toEqual(["purple", "pink"])
+    const valid = groups.slice(0, 1)
+    expect(withKnownColors(valid)).toBe(valid)
+  })
+})

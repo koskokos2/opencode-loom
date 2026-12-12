@@ -1,0 +1,1553 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Loom · Pull requests playground</title>
+    <link rel="stylesheet" href="docs/desktop-fonts.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        --page: #101011;
+        --bg: #171717;
+        --card: #212121;
+        --fg: #f1f1ef;
+        --mut: #a4a4a6;
+        --bd: #ffffff1c;
+        --hover: #ffffff0d;
+        --blue: #78afff;
+        --red: #ff9687;
+        --green: #90ce98;
+        --amber: #efc26d;
+        --accent: #528fff;
+        margin: 0;
+        background: var(--page);
+        color: var(--fg);
+        font:
+          13px/1.45 "Desktop Inter",
+          sans-serif;
+        color-scheme: dark;
+        accent-color: var(--accent);
+      }
+      body.light {
+        --page: #eeeef0;
+        --bg: #fafafa;
+        --card: white;
+        --fg: #232325;
+        --mut: #65656b;
+        --bd: #00000021;
+        --hover: #0000000c;
+        --blue: #205bb1;
+        --red: #b53526;
+        --green: #227339;
+        --amber: #926100;
+        color-scheme: light;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: none;
+        min-width: 0;
+      }
+      button,
+      select,
+      label,
+      input[type="range"] {
+        cursor: pointer;
+      }
+      button,
+      select,
+      .row,
+      label,
+      .line,
+      header,
+      footer,
+      .tools {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      button,
+      select {
+        border-radius: 6px;
+        padding: 5px 8px;
+        justify-content: center;
+        white-space: nowrap;
+      }
+      button:hover,
+      button[aria-pressed="true"],
+      .active {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      select,
+      .box,
+      textarea {
+        background: var(--bg);
+        border: 1px solid var(--bd);
+        border-radius: 7px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        vertical-align: middle;
+      }
+      button:has(> svg:only-child) {
+        padding: 5px;
+      }
+      .push {
+        margin-left: auto;
+      }
+      .mut,
+      footer,
+      .tools,
+      nav,
+      aside p,
+      .line,
+      .meta {
+        color: var(--mut);
+      }
+      .blue {
+        color: var(--blue);
+      }
+      .green {
+        color: var(--green);
+      }
+      .red {
+        color: var(--red);
+      }
+      .amber {
+        color: var(--amber);
+      }
+      code,
+      kbd,
+      .diff {
+        font:
+          12px "Desktop OpenMono",
+          monospace;
+      }
+      kbd,
+      .count {
+        background: var(--hover);
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 11px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      h3 {
+        font-size: 13px;
+        font-weight: 550;
+      }
+      header {
+        height: 56px;
+        padding: 0 3vw;
+        border-bottom: 1px solid var(--bd);
+        gap: 12px;
+      }
+      header strong {
+        font-size: 16px;
+        letter-spacing: -0.6px;
+      }
+      main {
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        gap: 24px;
+        padding: 24px 2vw;
+      }
+      aside {
+        width: 250px;
+        flex: none;
+        padding: 4px 2px;
+        max-height: calc(100dvh - 104px);
+        overflow: auto;
+      }
+      aside section {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--bd);
+      }
+      aside p {
+        font-size: 12px;
+        margin-top: 9px;
+      }
+      aside label {
+        justify-content: space-between;
+        margin-top: 10px;
+      }
+      aside input[type="checkbox"] {
+        appearance: none;
+        width: 28px;
+        height: 16px;
+        border-radius: 10px;
+        background: var(--mut);
+        margin: 0;
+        padding: 3px;
+        cursor: pointer;
+      }
+      aside input[type="checkbox"]:before {
+        content: "";
+        display: block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: white;
+      }
+      aside input:checked {
+        background: var(--accent);
+      }
+      aside input:checked:before {
+        margin-left: auto;
+      }
+      input[type="range"] {
+        width: 100%;
+        margin: 9px 0 0;
+      }
+      .segments {
+        display: flex;
+        padding: 3px;
+        border-radius: 9px;
+        background: var(--bg);
+        border: 1px solid var(--bd);
+        margin-top: 9px;
+      }
+      .segments button {
+        flex: 1;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      .segments button[aria-pressed="true"] {
+        background: var(--card);
+        box-shadow: 0 1px 4px #0002;
+        color: var(--fg);
+      }
+      #layouts button {
+        flex-direction: column;
+        padding: 10px 3px;
+      }
+      #layouts svg {
+        width: 26px;
+        height: 26px;
+      }
+      #panel {
+        container-type: inline-size;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        height: calc(100dvh - 104px);
+        min-height: 410px;
+        overflow: hidden;
+        box-shadow: 0 12px 42px #0002;
+        border-radius: 13px;
+      }
+      #panel > *,
+      .queue,
+      .detail {
+        flex-shrink: 0;
+      }
+      .top {
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--bd);
+      }
+      #strip {
+        display: flex;
+        gap: 1px;
+      }
+      .mark {
+        position: relative;
+        display: inline-flex;
+        color: var(--green);
+      }
+      .mark.draft {
+        color: var(--mut);
+      }
+      .mark i,
+      .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        flex: none;
+      }
+      .mark i {
+        position: absolute;
+        bottom: -2px;
+        right: -2px;
+        box-shadow: 0 0 0 2px var(--bg);
+      }
+      article .mark i {
+        box-shadow: 0 0 0 2px var(--card);
+      }
+      nav {
+        display: flex;
+        gap: 14px;
+        padding: 0 16px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      nav button {
+        flex: none;
+        padding: 11px 0 9px;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        gap: 5px;
+      }
+      nav button[aria-pressed="true"] {
+        background: none;
+        border-color: var(--accent);
+      }
+      .filters {
+        padding: 10px 14px;
+        border-block: 1px solid var(--bd);
+        flex-wrap: wrap;
+      }
+      .search {
+        flex: 1 1 145px;
+        padding: 5px 8px;
+        background: var(--card);
+      }
+      .search input {
+        width: 100%;
+        outline: none;
+        padding: 0;
+      }
+      .search:focus-within {
+        border-color: var(--accent);
+      }
+      .filters select {
+        font-size: 12px;
+      }
+      #content {
+        display: flex;
+        min-height: 0;
+        flex: 1;
+        overflow: auto;
+      }
+      .queue,
+      .detail {
+        width: 100%;
+        padding: 0 13px 14px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      .group,
+      .detail {
+        container-type: inline-size;
+      }
+      .group > button {
+        padding: 13px 2px 9px;
+        font-weight: 550;
+        font-size: 12px;
+      }
+      article {
+        border: 1px solid var(--bd);
+        background: var(--card);
+        border-radius: 10px;
+        padding: 13px 15px 10px;
+        margin-bottom: 9px;
+        cursor: pointer;
+      }
+      article:hover {
+        border-color: color-mix(in srgb, var(--mut) 55%, transparent);
+      }
+      article.selected {
+        border-color: var(--accent);
+      }
+      .line,
+      .meta,
+      .tools,
+      .preview {
+        font-size: 12px;
+        flex-wrap: wrap;
+      }
+      .line {
+        gap: 9px;
+      }
+      .line b {
+        font-weight: 550;
+        color: var(--fg);
+      }
+      .badge {
+        padding: 2px 7px;
+        background: color-mix(in srgb, currentColor 11%, transparent);
+        border-radius: 5px;
+        font-weight: 500;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 580;
+        letter-spacing: -0.22px;
+        margin: 7px 0 5px;
+        overflow-wrap: anywhere;
+      }
+      .meta code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      .diff {
+        white-space: nowrap;
+      }
+      .preview {
+        margin-top: 11px;
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        color: var(--mut);
+        overflow-wrap: anywhere;
+      }
+      .avatar {
+        display: inline-grid;
+        place-items: center;
+        height: 19px;
+        width: 19px;
+        border-radius: 50%;
+        color: white;
+        background: #43799b;
+        font-weight: 600;
+        font-size: 10px;
+      }
+      .preview b {
+        color: var(--fg);
+        font-weight: 500;
+      }
+      .tools {
+        margin-top: 12px;
+        border-top: 1px solid var(--bd);
+        padding-top: 9px;
+        gap: 3px;
+      }
+      .tools button {
+        padding: 4px 6px;
+      }
+      .primary {
+        background: color-mix(in srgb, currentColor 12%, transparent);
+        font-weight: 550;
+        padding: 6px 10px !important;
+      }
+      .primary:hover {
+        background: color-mix(in srgb, currentColor 20%, transparent);
+      }
+      .extra {
+        padding: 12px 0 3px;
+        display: grid;
+        gap: 10px;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .extra .row {
+        flex-wrap: wrap;
+      }
+      .extra button,
+      dialog button {
+        background: var(--hover);
+      }
+      .extra blockquote {
+        margin: 0;
+        border-left: 2px solid var(--bd);
+        padding-left: 10px;
+      }
+      .small {
+        padding: 9px 11px;
+      }
+      .small .title {
+        font-size: 13px;
+        margin-bottom: 0;
+      }
+      .small .tools {
+        margin-top: 6px;
+        border: 0;
+        padding: 0;
+      }
+      .board .queue {
+        display: flex;
+        gap: 10px;
+      }
+      .board .group {
+        flex: 1;
+        min-width: 288px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      .split .queue {
+        width: 38%;
+        border-right: 1px solid var(--bd);
+        padding: 0 9px;
+      }
+      .detail {
+        width: 62%;
+        padding: 13px;
+      }
+      .detail article {
+        cursor: default;
+      }
+      footer {
+        padding: 8px 14px;
+        font-size: 11px;
+        border-top: 1px solid var(--bd);
+        flex-wrap: wrap;
+      }
+      dialog {
+        width: min(420px, 94vw);
+        padding: 18px;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--bd);
+        border-radius: 12px;
+      }
+      dialog::backdrop {
+        background: #0008;
+      }
+      dialog p,
+      dialog textarea {
+        margin: 12px 0;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      dialog textarea {
+        width: 100%;
+        height: 90px;
+        padding: 8px;
+        resize: vertical;
+      }
+      dialog .row {
+        justify-content: flex-end;
+        flex-wrap: wrap;
+      }
+      #toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--fg);
+        color: var(--page);
+        border-radius: 8px;
+        padding: 10px 16px;
+        box-shadow: 0 4px 20px #0004;
+        pointer-events: none;
+      }
+      #toast:empty {
+        display: none;
+      }
+      .empty {
+        padding: 36px 12px;
+        text-align: center;
+        color: var(--mut);
+      }
+      @container (max-width:520px) {
+        .top {
+          padding: 7px;
+        }
+        .line {
+          gap: 6px;
+        }
+        .queue {
+          padding-inline: 8px;
+        }
+        nav {
+          gap: 10px;
+          padding-inline: 10px;
+        }
+        nav button {
+          font-size: 12px;
+        }
+        .filters {
+          padding: 8px;
+        }
+        .search {
+          flex-basis: 100%;
+        }
+        .filters select {
+          flex: 1;
+        }
+        .optional {
+          display: none;
+        }
+      }
+      @container (max-width:410px) {
+        article {
+          padding: 10px;
+        }
+        .badge {
+          order: 2;
+          margin-left: 0;
+        }
+        .line time {
+          margin-left: auto;
+        }
+        .title {
+          font-size: 14px;
+        }
+        .tools {
+          gap: 1px;
+        }
+        .tools .push {
+          flex-basis: 100%;
+        }
+        .tools .primary {
+          margin-left: auto;
+        }
+        .preview {
+          gap: 4px;
+        }
+      }
+      @media (min-width: 781px) {
+        aside:has(#settings[hidden]) {
+          position: absolute;
+          right: 2vw;
+          top: 10px;
+          width: auto;
+          padding: 0;
+        }
+        aside:has(#settings[hidden]) h2 {
+          display: none;
+        }
+        body:has(#settings[hidden]) header {
+          padding-right: 150px;
+        }
+      }
+      @media (max-width: 780px) {
+        main {
+          flex-direction: column;
+          padding: 10px;
+          align-items: center;
+          gap: 10px;
+        }
+        aside {
+          width: 100%;
+          max-height: none;
+          order: -1;
+          padding: 0;
+        }
+        aside section {
+          padding: 8px 0;
+        }
+        #panel {
+          max-width: 100%;
+          height: calc(100dvh - 128px);
+        }
+        header {
+          height: 46px;
+          gap: 6px;
+          font-size: 12px;
+        }
+        header .mut {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Loom</strong><span class="mut">/</span>
+      <h1>PRs playground</h1>
+      <span class="mut push">Sample data · Simulated actions</span><button class="push" id="theme">Light mode</button
+      ><button id="reset">Reset</button>
+    </header>
+    <main>
+      <div id="panel" class="box">
+        <div class="row top">
+          <span id="symbol"></span>
+          <h2>Pull requests</h2>
+          <span class="count" id="total"></span><span class="push mut optional">Activity</span>
+          <div id="strip"></div>
+        </div>
+        <nav></nav>
+        <div class="row filters">
+          <div class="row search box">
+            <span id="glass" class="mut"></span
+            ><input
+              type="search"
+              id="query"
+              placeholder="Search PRs or paste a link"
+              aria-label="Search pull requests"
+            /><kbd>/</kbd>
+          </div>
+          <select id="filter" aria-label="Filter">
+            <option>All states</option>
+            <option>Your turn</option>
+            <option>Unread</option>
+            <option>Blocked</option>
+            <option>Ready to merge</option>
+            <option>Watching</option>
+            <option>Later</option>
+            <option>Merged</option>
+          </select>
+          <select id="sort" aria-label="Sort">
+            <option>Priority</option>
+            <option>Latest</option>
+            <option>Oldest</option>
+            <option>Smallest diff</option>
+          </select>
+        </div>
+        <div id="content"></div>
+        <footer>
+          <kbd>J</kbd><kbd>K</kbd> move <kbd>↵</kbd> details <kbd>W</kbd> watch <kbd>S</kbd> later
+          <span class="push"></span><button id="event">Simulate update</button>
+        </footer>
+      </div>
+      <aside>
+        <div class="row">
+          <h2>Panel design</h2>
+          <button class="push mut" id="toggle" aria-expanded="true">Hide controls</button>
+        </div>
+        <div id="settings">
+          <section>
+            <h3>Layout</h3>
+            <div class="segments" id="layouts"></div>
+            <p id="hint"></p>
+          </section>
+          <section>
+            <div class="row">
+              <h3>Panel width</h3>
+              <code class="push mut" id="size"></code>
+            </div>
+            <input type="range" min="320" max="1380" step="10" value="650" aria-label="Panel width" id="width" />
+            <label
+              >Group by<select id="group">
+                <option>Next action</option>
+                <option>Repository</option>
+                <option>Author</option>
+                <option>None</option>
+              </select></label
+            >
+            <div class="segments" id="density"></div>
+          </section>
+          <section>
+            <h3>Card details</h3>
+            <label>Branch &amp; diff<input type="checkbox" id="branch" checked /></label>
+            <label>Latest activity<input type="checkbox" id="latest" checked /></label>
+            <label>Checks &amp; reviewers<input type="checkbox" id="checks" checked /></label>
+            <label>Quick actions<input type="checkbox" id="actions" checked /></label>
+            <label>Activity strip<input type="checkbox" id="activity" checked /></label>
+          </section>
+          <section>
+            <h3>Try a workflow</h3>
+            <p>
+              Pick a PR icon to jump to its card. Reply to a thread, review a change or defer it with the clock.
+              Simulate an update to bring a PR back.
+            </p>
+            <p>All changes stay in this preview. Reset restores the examples.</p>
+          </section>
+        </div>
+      </aside>
+    </main>
+    <dialog></dialog>
+    <div role="status" id="toast"></div>
+    <script>
+      const $ = (selector) => document.querySelector(selector)
+      const paths = {
+        pr: "M6 8v8M6 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M6 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 16V9q0-4-4-4h-2m3-3-3 3 3 3",
+        search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6",
+        watch: "M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+        clock: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
+        more: "M4 12h1m6 0h1m6 0h1",
+        check: "M3 12l6 6L21 5",
+        fail: "M5 5l14 14M5 19 19 5",
+        chat: "M3 4h18v13h-7l-4 4v-4H3Z",
+        folder: "M2 6V4h7l3 3h10v13H2Z",
+        down: "M6 9l6 6 6-6",
+        right: "M9 6l6 6-6 6",
+        Stack: "M3 3h18v7H3ZM3 14h18v7H3Z",
+        Split: "M2 3h20v18H2ZM10 3v18M2 9h8M2 15h8",
+        Board: "M2 3h5v18H2ZM10 3h5v12h-5ZM18 3h4v15h-4Z",
+      }
+      const icon = (name) =>
+        `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === "more" ? 3 : 1.7}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
+      $("#symbol").innerHTML = icon("pr")
+      $("#glass").innerHTML = icon("search")
+      const states = {
+        fail: ["Checks failed", "red", "Fix checks", "Needs you"],
+        reply: ["Your turn", "blue", "Reply", "Needs you"],
+        review: ["Review requested", "blue", "Review", "Needs you"],
+        ready: ["Ready to merge", "green", "Merge", "Ready to merge"],
+        behind: ["Behind main", "amber", "Update branch", "Needs you"],
+        running: ["Checks running", "amber", "View checks", "Waiting"],
+        waiting: ["Awaiting review", "mut", "Remind", "Waiting"],
+        draft: ["Draft", "mut", "Mark ready", "In progress"],
+        other: ["Approved", "green", "View diff", "Waiting"],
+        changes: ["Changes requested", "red", "View diff", "Waiting"],
+        merged: ["Merged", "mut", "View diff", "Merged"],
+      }
+      const examples = [
+        [
+          482,
+          "checkout-api",
+          "Retry timed-out checkouts without duplicate orders",
+          "you",
+          "fix/retry-keys",
+          "fail",
+          2,
+          86,
+          24,
+          6,
+          "CI",
+          "Integration tests failed · Expected one order, received two.",
+          "orders.ts",
+          "return createOrder(input)",
+          "return once(requestId, () => createOrder(input))",
+          true,
+          "API-82",
+        ],
+        [
+          319,
+          "web-app",
+          "Keep unsaved filters when switching workspaces",
+          "you",
+          "feat/filter-state",
+          "reply",
+          6,
+          132,
+          38,
+          8,
+          "reviewer",
+          "Could we scope the cache key to the workspace as well?",
+          "filters.ts",
+          "cache.set(key, filters)",
+          "cache.set(workspace + key, filters)",
+          true,
+          "WEB-41",
+        ],
+        [
+          167,
+          "design-system",
+          "Add keyboard navigation to the command menu",
+          "contributor",
+          "feat/menu-keys",
+          "review",
+          14,
+          64,
+          11,
+          3,
+          "contributor",
+          "Ready for another look. Escape now returns focus to the trigger.",
+          "menu.ts",
+          "closeMenu()",
+          "closeMenu(); trigger.focus()",
+          false,
+          "UI-23",
+        ],
+        [
+          476,
+          "checkout-api",
+          "Use the configured timeout for webhook delivery",
+          "you",
+          "fix/webhook-timeout",
+          "ready",
+          22,
+          12,
+          5,
+          2,
+          "owner",
+          "Approved · All conversations resolved.",
+          "delivery.ts",
+          "timeout: 3000",
+          "timeout: settings.timeout",
+          true,
+          "API-79",
+        ],
+        [
+          328,
+          "web-app",
+          "Restore the last active workspace on launch",
+          "maintainer",
+          "feat/restore",
+          "review",
+          38,
+          245,
+          92,
+          14,
+          "maintainer",
+          "Please check the fallback for deleted workspaces.",
+          "launch.ts",
+          "open(first)",
+          "open(saved ?? first)",
+          true,
+          "",
+        ],
+        [
+          480,
+          "checkout-api",
+          "Validate currency codes before quoting",
+          "you",
+          "fix/quotes",
+          "running",
+          43,
+          36,
+          4,
+          3,
+          "CI",
+          "Typecheck passed · Integration tests still running.",
+          "quote.ts",
+          "quote(code)",
+          "quote(validate(code))",
+          false,
+          "",
+        ],
+        [
+          153,
+          "design-system",
+          "Align tooltip spacing with menu items",
+          "you",
+          "style/tooltips",
+          "behind",
+          70,
+          9,
+          7,
+          2,
+          "CI",
+          "Branch protection requires the latest main. Two commits behind.",
+          "tooltip.css",
+          "padding: 6px",
+          "padding: 8px",
+          false,
+          "UI-18",
+        ],
+        [
+          289,
+          "web-app",
+          "Show the active project in the window title",
+          "contributor",
+          "feat/window-title",
+          "other",
+          100,
+          17,
+          8,
+          2,
+          "owner",
+          "Approved · Waiting for the author to merge.",
+          "title.ts",
+          "title = app",
+          "title = project ?? app",
+          true,
+          "",
+        ],
+        [
+          452,
+          "checkout-api",
+          "Split receipt rendering from delivery",
+          "you",
+          "refactor/receipts",
+          "waiting",
+          1500,
+          197,
+          143,
+          12,
+          "you",
+          "Requested a code owner review yesterday.",
+          "receipt.ts",
+          "send(order)",
+          "send(render(order))",
+          false,
+          "API-66",
+        ],
+        [
+          302,
+          "web-app",
+          "Preserve scroll position across routes",
+          "author",
+          "fix/scroll",
+          "changes",
+          1800,
+          43,
+          7,
+          4,
+          "owner",
+          "Back navigation still jumps to the top on mobile.",
+          "route.ts",
+          "scrollTo(0,0)",
+          "scrollTo(0, savedY)",
+          false,
+          "WEB-41",
+        ],
+        [
+          158,
+          "design-system",
+          "Document compact button variants",
+          "you",
+          "docs/buttons",
+          "draft",
+          3000,
+          87,
+          1,
+          1,
+          "you",
+          "Added examples for icon-only controls.",
+          "buttons.md",
+          "## Buttons",
+          "## Compact buttons",
+          true,
+          "",
+        ],
+      ]
+      const initial = () =>
+        examples.map(
+          ([
+            id,
+            repo,
+            title,
+            author,
+            branch,
+            state,
+            age,
+            add,
+            del,
+            files,
+            actor,
+            note,
+            file,
+            before,
+            after,
+            local,
+            ticket,
+          ]) => ({
+            id,
+            repo,
+            title,
+            author,
+            branch,
+            state,
+            age,
+            add,
+            del,
+            files,
+            actor,
+            note,
+            file,
+            before,
+            after,
+            local,
+            ticket,
+            requested: state === "review",
+            unread: age < 20,
+            watch: id === 319 || id === 289,
+            thread: state === "reply" ? note : "",
+            failure: state === "fail" ? note : "",
+            history: [],
+            passed: state === "fail" ? 7 : state === "running" ? 5 : 8,
+          }),
+        )
+      let prs = initial(),
+        layout = "Stack",
+        density = "Detailed",
+        scope = "All",
+        selected,
+        expanded,
+        visible = [],
+        collapsed = new Set()
+      const panel = $("#panel"),
+        content = $("#content"),
+        query = $("#query"),
+        filter = $("#filter"),
+        sort = $("#sort"),
+        group = $("#group"),
+        modal = $("dialog")
+      const scopes = {
+        All: (p) => true,
+        Mine: (p) => p.author === "you",
+        "Review requested": (p) => p.requested,
+        Sprint: (p) => p.ticket,
+        Activity: (p) => p.local,
+      }
+      const filters = {
+        "All states": (p) => !p.later && p.state !== "merged",
+        "Your turn": (p) => ["Needs you", "Ready to merge"].includes(states[p.state][3]),
+        Unread: (p) => p.unread,
+        Blocked: (p) => ["fail", "behind", "changes"].includes(p.state),
+        "Ready to merge": (p) => p.state === "ready",
+        Watching: (p) => p.watch,
+        Later: (p) => p.later,
+        Merged: (p) => p.state === "merged",
+      }
+      const lanes = ["Needs you", "Ready to merge", "Waiting", "In progress", "Merged"]
+      const lane = (p) => states[p.state][3]
+      const url = (p) => `https://github.com/example/${p.repo}/pull/${p.id}`
+      const escapeText = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+      const age = (n) =>
+        n === 0 ? "now" : n < 60 ? n + "m" : n < 1440 ? Math.floor(n / 60) + "h" : Math.floor(n / 1440) + "d"
+      const mark = (p) => {
+        const dot =
+          p.author === "you"
+            ? states[p.state][1]
+            : p.state === "other"
+              ? "green"
+              : p.state === "changes"
+                ? "red"
+                : "mut"
+        return `<span class="mark ${["draft", "merged"].includes(p.state) ? "draft" : ""}">${icon("pr")}${dot === "mut" ? "" : `<i class="${dot}"></i>`}</span>`
+      }
+      const button = (action, label, body, cls = "") =>
+        `<button data-action="${action}" class="${cls}" title="${label}" aria-label="${label}">${body}</button>`
+      const checkText = (p) =>
+        p.passed === 8 ? "All 8 checks passed" : p.passed === 7 ? "Integration tests failed" : "3 checks running"
+      const reviewer = (p) =>
+        p.requested
+          ? "@you requested"
+          : p.decision ||
+            {
+              ready: "✓ owner",
+              other: "✓ owner",
+              changes: "× owner",
+              reply: "reviewer commented",
+              draft: "Draft",
+              merged: "✓ owner",
+            }[p.state] ||
+            "owner pending"
+      function card(p, mini = false, detail = false) {
+        const [status, color, action] = states[p.state]
+        const open = detail || (!mini && expanded === p.id)
+        const full = open || (!mini && density === "Detailed")
+        const show = (id) => (open && !detail) || $("#" + id).checked
+        const checksColor = p.passed === 8 ? "green" : p.passed === 7 ? "red" : "amber"
+        return `<article data-id="${p.id}" class="${full ? "" : "small"} ${selected === p.id && !detail ? "selected" : ""}">
+ <div class="line">${mark(p)}<b>${p.repo} #${p.id}</b>${p.local ? `<span title="Activity strip · Local branch">${icon("folder")}</span>` : ""}${p.unread ? '<i class="dot blue" title="Unread"></i>' : ""}
+ <span class="badge push ${color}">${status}</span><time title="Last update">${age(p.age)}</time></div>
+ <div class="title">${p.title}</div>
+ <div class="meta row"><span>@${p.author}</span>${p.ticket ? `<span>· ${p.ticket}</span>` : ""}${p.later ? "· Later" : ""}${p.watch ? `<span class="blue" title="Watching">${icon("watch")}</span>` : ""}
+ ${full && show("branch") ? `<code> ${p.branch} → main</code><span class="push">${p.files} files</span><span class="diff"><span class="green">+${p.add}</span> <span class="red">−${p.del}</span></span>` : ""}</div>
+ ${full && show("latest") ? `<div class="preview"><span class="avatar" style="background:${p.actor === "CI" ? "#695697" : "#397891"}">${p.actor[0].toUpperCase()}</span><b>${p.actor}</b><span>${escapeText(p.note)}</span></div>` : ""}
+ ${
+   mini || (!show("checks") && !show("actions"))
+     ? ""
+     : `<div class="tools">
+ ${show("checks") ? button("checks", checkText(p), `${icon(p.passed === 8 ? "check" : p.passed === 7 ? "fail" : "clock")} ${p.passed}/8`, checksColor) + button("threads", "Reviewers and threads", `${icon("chat")} ${p.thread ? 1 : 0}`) + (full ? button("threads", "Reviewer status", reviewer(p)) : "") : ""}
+ <span class="push"></span>
+ ${show("actions") ? button("watch", p.watch ? "Stop watching" : "Watch", icon("watch"), p.watch ? "blue" : "") + button("later", p.later ? "Bring back" : "Defer until next update", icon("clock"), p.later ? "blue" : "") + button("more", "More actions", icon("more")) + button("primary", action, action, `primary ${color === "mut" ? "blue" : color}`) : ""}
+ </div>`
+ }
+ ${
+   open
+     ? `<div class="extra"><div class="row"><b>${p.file}</b><span class="mut">Diff excerpt</span></div>
+ <code><span class="red">− ${escapeText(p.before)}</span><br><span class="green">+ ${escapeText(p.after)}</span></code>
+  <div class="row">${button("ask", "Ask about this PR", "Ask agent")}${button("comment", "Comment", "Comment")}${button("read", p.unread ? "Mark read" : "Mark unread", p.unread ? "Mark read" : "Mark unread")}${button("link", "Copy PR link", "Copy link")}${detail ? "" : button("close", "Collapse", "Collapse", "push")}</div>
+  ${p.history.length ? `<b>Previous activity</b>${p.history.map((entry) => `<blockquote><b>${entry.actor}</b> · ${escapeText(entry.note)}</blockquote>`).join("")}` : ""}</div>`
+     : ""
+ }
+ </article>`
+      }
+      function segments(id, options, value, change) {
+        const node = $(id)
+        node.innerHTML = options
+          .map((x) => `<button aria-pressed="${value === x}">${paths[x] ? icon(x) : ""}${x}</button>`)
+          .join("")
+        node.onclick = (e) => {
+          const b = e.target.closest("button")
+          if (b) change(b.textContent)
+        }
+      }
+      function render(resetScroll = false) {
+        const top = resetScroll ? 0 : $(".queue")?.scrollTop || 0
+        const left = resetScroll ? 0 : $(".queue")?.scrollLeft || 0
+        const offsets = new Map()
+        if (!resetScroll)
+          document
+            .querySelectorAll(".board .group")
+            .forEach((el) => offsets.set(el.firstElementChild.dataset.group, el.scrollTop))
+        const split = layout === "Split" && panel.clientWidth >= 620
+        const board = layout === "Board"
+        panel.className = "box " + (split ? "split" : board ? "board" : "")
+        $("#hint").textContent = board
+          ? "Compare groups in parallel. Scroll sideways in a narrow panel."
+          : layout === "Split"
+            ? split
+              ? "Scan the queue while keeping one diff and its tools open."
+              : "Below 620 px, open details directly in the list. Hide controls for more space."
+            : "See the latest activity and take action without leaving the list."
+        segments("#layouts", ["Stack", "Split", "Board"], layout, (x) => {
+          layout = x
+          $("#width").value = { Stack: 650, Split: 950, Board: 1160 }[x]
+          expanded = null
+          resize()
+          render(true)
+        })
+        segments("#density", ["Compact", "Detailed"], density, (x) => {
+          density = x
+          render()
+        })
+        const base = prs.filter(
+          (p) =>
+            filters[filter.value](p) &&
+            (filter.value === "Merged" || p.state !== "merged") &&
+            (!p.later || ["Later", "Watching"].includes(filter.value)),
+        )
+        const q = query.value.trim().toLowerCase().split("?")[0]
+        const matches = base.filter((p) =>
+          [p.title, p.repo, "#" + p.id, "@" + p.author, p.ticket, p.branch, url(p), p.note]
+            .join(" ")
+            .toLowerCase()
+            .includes(q),
+        )
+        $("nav").innerHTML = Object.entries(scopes)
+          .map(
+            ([name, test]) =>
+              `<button data-scope="${name}" aria-pressed="${scope === name}">${name}<span class="count">${matches.filter(test).length}</span></button>`,
+          )
+          .join("")
+        $("#total").textContent = prs.filter((p) => p.state !== "merged").length
+        $("#strip").innerHTML = prs
+          .filter((p) => p.local && p.state !== "merged")
+          .map(
+            (p) => `<button data-jump="${p.id}" title="${p.repo} #${p.id} · ${states[p.state][0]}">${mark(p)}</button>`,
+          )
+          .join("")
+        $("#strip").style.display = $("#activity").checked ? "" : "none"
+        $(".optional").style.display = $("#activity").checked ? "" : "none"
+        const list = matches.filter(scopes[scope]).sort(
+          (a, b) =>
+            ({
+              Priority:
+                lanes.indexOf(lane(a)) - lanes.indexOf(lane(b)) || Number(b.unread) - Number(a.unread) || a.age - b.age,
+              Latest: a.age - b.age,
+              Oldest: b.age - a.age,
+              "Smallest diff": a.add + a.del - b.add - b.del,
+            })[sort.value],
+        )
+        const groups = new Map()
+        for (const p of list) {
+          const key = { "Next action": lane(p), Repository: p.repo, Author: "@" + p.author, None: "Pull requests" }[
+            group.value
+          ]
+          if (!groups.has(key)) groups.set(key, [])
+          groups.get(key).push(p)
+        }
+        visible = [...groups].flatMap(([key, items]) => (collapsed.has(key) ? [] : items))
+        if (!visible.some((p) => p.id === selected)) selected = split ? visible[0]?.id : null
+        const current = visible.find((p) => p.id === selected)
+        content.innerHTML = `<div class="queue">${[...groups].map(([key, items]) => `<div class="group"><button data-group="${key}" aria-expanded="${!collapsed.has(key)}">${icon(collapsed.has(key) ? "right" : "down")}${key}<span class="count">${items.length}</span></button>${collapsed.has(key) ? "" : items.map((p) => card(p, split)).join("")}</div>`).join("") || `<div class="empty">No matching pull requests.<br><button style="margin:10px auto" data-clear>Clear filters</button></div>`}</div>${split && current ? `<div class="detail">${card(current, false, true)}</div>` : ""}`
+        $(".queue").scrollTop = top
+        $(".queue").scrollLeft = left
+        if (board)
+          document
+            .querySelectorAll(".board .group")
+            .forEach((el) => (el.scrollTop = offsets.get(el.firstElementChild.dataset.group) || 0))
+      }
+      function resize() {
+        panel.style.width = $("#width").value + "px"
+        $("#size").textContent = Math.round(panel.getBoundingClientRect().width) + " px"
+      }
+      function clearFilters() {
+        scope = "All"
+        filter.selectedIndex = 0
+        query.value = ""
+        collapsed.clear()
+      }
+      function reveal(id) {
+        selected = id
+        render()
+        $(`.queue [data-id="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }
+      let timer
+      function toast(text) {
+        $("#toast").textContent = text
+        clearTimeout(timer)
+        timer = setTimeout(() => ($("#toast").textContent = ""), 2600)
+      }
+      function promptFor(p, title, body, choices, write = false) {
+        modal.innerHTML = `<h2>${title} · #${p.id}</h2><p class="mut">${escapeText(body)}</p>${write ? '<textarea autofocus aria-label="Message" placeholder="Write a message"></textarea>' : ""}<div class="row"><button data-cancel>Cancel</button>${Object.keys(
+          choices,
+        )
+          .map((label, i) => `<button class="blue" data-choice="${i}">${label}</button>`)
+          .join("")}</div>`
+        modal.onclick = (e) => {
+          const b = e.target.closest("button")
+          if (!b) return
+          const fn = Object.values(choices)[b.dataset.choice]
+          const message = modal.querySelector("textarea")?.value.trim()
+          if (fn && write && !message) {
+            modal.querySelector("textarea").focus()
+            return
+          }
+          modal.close()
+          fn?.(message)
+        }
+        modal.showModal()
+      }
+      function rememberActivity(p) {
+        p.history.unshift({ actor: p.actor, note: p.note })
+      }
+      function act(p, action) {
+        const update = (state, note, actor = "you") => {
+          rememberActivity(p)
+          Object.assign(p, { state, note, actor, age: 0, unread: false, later: false })
+          render()
+          toast(`#${p.id} · ${note}`)
+        }
+        const checks = () =>
+          promptFor(
+            p,
+            "Checks",
+            `${checkText(p)}\n${p.passed}/8 passed · Build, lint and typecheck passed.${p.passed === 7 ? "\nIntegration · " + p.failure : ""}`,
+            p.passed === 7
+              ? {
+                  "Re-run failed": () => {
+                    p.passed = 5
+                    update("running", "Re-running integration tests", "CI")
+                  },
+                  "Fix with agent": () => act(p, "ask"),
+                }
+              : { Done: () => {} },
+          )
+        const reply = () =>
+          promptFor(
+            p,
+            "Reply",
+            p.thread,
+            {
+              Reply: (msg) => {
+                p.thread = false
+                update("waiting", msg)
+              },
+            },
+            true,
+          )
+        const diff = () =>
+          promptFor(
+            p,
+            "Changes",
+            `${p.file} · Diff excerpt\n− ${p.before}\n+ ${p.after}`,
+            p.requested
+              ? {
+                  "Request changes": () =>
+                    promptFor(
+                      p,
+                      "Request changes",
+                      p.title,
+                      {
+                        Submit: (msg) => {
+                          p.requested = false
+                          p.decision = "× you"
+                          update("changes", msg)
+                        },
+                      },
+                      true,
+                    ),
+                  Approve: () => {
+                    p.requested = false
+                    p.decision = "✓ you"
+                    update("other", "Approved")
+                  },
+                }
+              : { Comment: () => act(p, "comment") },
+          )
+        switch (action) {
+          case "primary":
+            switch (p.state) {
+              case "fail":
+              case "running":
+                return checks()
+              case "reply":
+                return reply()
+              case "ready":
+                return promptFor(p, "Merge", `${p.title}\n${p.branch} → main · 8 checks passed · Approved`, {
+                  "Squash and merge": () => update("merged", "Merged into main"),
+                })
+              case "behind":
+                p.passed = 5
+                return update("running", "Updated from main · Checks restarted")
+              case "draft":
+                return update("waiting", "Requested review from @owner")
+              case "waiting":
+                return update("waiting", "Reminded @owner to review")
+              default:
+                return diff()
+            }
+          case "checks":
+            return checks()
+          case "threads":
+            return promptFor(
+              p,
+              "Reviewers and threads",
+              `${reviewer(p)} · ${p.thread ? "1 thread waiting for you\n" + p.thread : "No open threads"}`,
+              p.thread ? { Reply: reply } : { Comment: () => act(p, "comment") },
+            )
+          case "comment":
+            return promptFor(p, "Comment", p.title, { Send: (msg) => update(p.state, msg) }, true)
+          case "ask":
+            return promptFor(
+              p,
+              "Ask agent",
+              `Attach #${p.id} · ${p.file}\n${p.note}`,
+              { "Send to session": () => toast(`Simulated · #${p.id} sent to session`) },
+              true,
+            )
+          case "watch":
+            p.watch = !p.watch
+            toast(p.watch ? "Added to Watching" : "Removed from Watching")
+            break
+          case "read":
+            p.unread = !p.unread
+            break
+          case "later":
+            p.later = !p.later
+            toast(p.later ? "Moved to Later until the next update" : "Returned to the queue")
+            break
+          case "link":
+            return (
+              navigator.clipboard
+                ?.writeText(url(p))
+                .then(() => toast("Sample link copied"))
+                .catch(() => promptFor(p, "Sample link", url(p), {})) ?? promptFor(p, "Sample link", url(p), {})
+            )
+          case "more":
+            return promptFor(p, "Actions", `${p.repo} · ${p.title}`, {
+              "View diff": diff,
+              "Ask agent": () => act(p, "ask"),
+              "Copy link": () => act(p, "link"),
+              [p.unread ? "Mark read" : "Mark unread"]: () => act(p, "read"),
+              Comment: () => act(p, "comment"),
+            })
+          case "close":
+            expanded = null
+            break
+          default:
+            selected = p.id
+            expanded = expanded === p.id ? null : p.id
+        }
+        render()
+      }
+      panel.addEventListener("click", (e) => {
+        const b = e.target.closest("button")
+        if (b?.hasAttribute("data-clear")) {
+          clearFilters()
+          return render(true)
+        }
+        if (b?.dataset.scope) {
+          scope = b.dataset.scope
+          collapsed.clear()
+          return render(true)
+        }
+        if (b?.dataset.group) {
+          const key = b.dataset.group
+          collapsed.has(key) ? collapsed.delete(key) : collapsed.add(key)
+          return render()
+        }
+        if (b?.dataset.jump) {
+          const id = Number(b.dataset.jump)
+          clearFilters()
+          if (prs.find((p) => p.id === id).later) filter.value = "Later"
+          expanded = id
+          return reveal(id)
+        }
+        const article = e.target.closest("article")
+        if (article && (b || !article.closest(".detail")))
+          act(
+            prs.find((p) => p.id === Number(article.dataset.id)),
+            b?.dataset.action,
+          )
+      })
+      $("#event").onclick = () => {
+        const p =
+          prs.find((p) => p.later) ||
+          prs.find((p) => p.state === "running") ||
+          prs.find((p) => p.watch && p.state !== "merged") ||
+          prs.find((p) => p.state !== "merged")
+        if (!p) return
+        rememberActivity(p)
+        p.later = false
+        p.age = 0
+        p.unread = true
+        if (p.state === "running") {
+          p.state = "waiting"
+          p.passed = 8
+          p.note = "All checks passed · Waiting for review"
+          p.actor = "CI"
+        } else if (p.author === "you" && ["ready", "waiting", "reply"].includes(p.state)) {
+          p.state = "reply"
+          p.actor = "owner"
+          p.note = "Can you confirm the new behavior is covered by a test?"
+          p.thread = p.note
+        } else {
+          p.actor = "reviewer"
+          p.note = "Added a test case to the discussion."
+        }
+        clearFilters()
+        reveal(p.id)
+        toast(`New activity on #${p.id}`)
+      }
+      document.addEventListener("keydown", (e) => {
+        if (modal.open || e.metaKey || e.ctrlKey || e.altKey || e.target.matches("input,select,textarea")) return
+        const key = e.key.toLowerCase()
+        if (key === "/") {
+          e.preventDefault()
+          return query.focus()
+        }
+        if (key === "escape") {
+          expanded = null
+          selected = null
+          return render()
+        }
+        const index = visible.findIndex((p) => p.id === selected)
+        if (["j", "k"].includes(key) && visible.length) {
+          e.preventDefault()
+          return reveal(visible[Math.max(0, Math.min(visible.length - 1, index + (key === "j" ? 1 : -1)))].id)
+        }
+        if (index < 0 || (key === "enter" && e.target.matches("button"))) return
+        if (["enter", "w", "s"].includes(key)) {
+          e.preventDefault()
+          act(visible[index], { w: "watch", s: "later" }[key])
+        }
+      })
+      query.oninput = () => render(true)
+      for (const control of [filter, sort, group])
+        control.onchange = () => {
+          collapsed.clear()
+          render(true)
+        }
+      $("#settings").onchange = () => render()
+      $("#width").oninput = () => {
+        resize()
+        render()
+      }
+      new ResizeObserver(() => {
+        resize()
+        render()
+      }).observe(panel)
+      $("#theme").onclick = () => {
+        $("#theme").textContent = document.body.classList.toggle("light") ? "Dark mode" : "Light mode"
+      }
+      $("#toggle").onclick = () => {
+        const hidden = ($("#settings").hidden = !$("#settings").hidden)
+        $("#toggle").textContent = hidden ? "Show controls" : "Hide controls"
+        $("#toggle").setAttribute("aria-expanded", !hidden)
+      }
+      $("#reset").onclick = () => {
+        prs = initial()
+        clearFilters()
+        layout = "Stack"
+        density = "Detailed"
+        selected = expanded = null
+        group.selectedIndex = sort.selectedIndex = 0
+        $("#width").value = 650
+        document.querySelectorAll("input[type=checkbox]").forEach((x) => (x.checked = true))
+        resize()
+        render(true)
+        toast("Examples restored")
+      }
+      if (innerWidth <= 780) $("#toggle").click()
+      resize()
+      render()
+    </script>
+  </body>
+</html>
