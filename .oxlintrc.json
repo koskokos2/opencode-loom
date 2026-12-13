@@ -55,7 +55,10 @@
         "src/gui/dialog/pr-step.tsx",
         "src/gui/dialog/review-step.tsx",
         "src/gui/git/remove-worktree.tsx",
-        "src/gui/changes/git-changes.tsx"
+        "src/gui/changes/git-changes.tsx",
+        "src/gui/settings/linear-settings.tsx",
+        "src/gui/settings/settings-entries.ts",
+        "src/gui/settings/settings-page.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
