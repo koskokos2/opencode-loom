@@ -100,7 +100,8 @@
         "src/gui/prs/pr-links.tsx",
         "src/gui/prs/pr-queue-panel.tsx",
         "src/gui/window-slots.tsx",
-        "src/gui/commands.tsx"
+        "src/gui/commands.tsx",
+        "src/gui/prs/pr-actions.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
