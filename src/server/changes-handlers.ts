@@ -1,23 +1,11 @@
 import { randomUUID } from "node:crypto"
 import { basename, isAbsolute } from "node:path"
-import {
-  applyPatch,
-  branchCommits,
-  commitChanges,
-  commitPromptContext,
-  discardAll,
-  fetchPullRequest,
-  fileDiff,
-  fileImage,
-  listChanges,
-  rangeFiles,
-  revert,
-  stage,
-  unstage,
-} from "../changes"
+import { branchCommits, commitChanges, commitPromptContext, fetchPullRequest, rangeFiles } from "../git/commits"
 import { resumeFetching } from "../git/fetch"
+import { fileDiff, fileImage } from "../git/file-diff"
 import { noteWarnings } from "../git/health"
 import { capture } from "../git/run"
+import { applyPatch, discardAll, listChanges, revert, stage, unstage } from "../git/working-copy"
 import { remotesOf, repoOf } from "../github/repos"
 import { DEFAULT_COMMIT_INSTRUCTIONS } from "../prompts"
 import { type DiffMode } from "../rpc"

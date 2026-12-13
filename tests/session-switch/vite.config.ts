@@ -5,7 +5,9 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
-import { branchCommits, fileDiff, listChanges, rangeFiles, stage, unstage } from "../../src/changes"
+import { fileDiff } from "../../src/git/file-diff"
+import { branchCommits, rangeFiles } from "../../src/git/commits"
+import { listChanges, stage, unstage } from "../../src/git/working-copy"
 
 const fixture = process.env.SWITCH_FIXTURE
 if (!fixture) throw new Error("Set SWITCH_FIXTURE to the directory make-fixture.ts built")

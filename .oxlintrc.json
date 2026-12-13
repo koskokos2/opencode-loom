@@ -29,7 +29,6 @@
         "src/changes-panel.tsx",
         "src/pr-panel.tsx",
         "src/rpc.ts",
-        "src/changes.ts",
         "src/diff.ts",
         "tests/session-switch/main.tsx"
       ],

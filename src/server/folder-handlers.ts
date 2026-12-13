@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute } from "node:path"
-import { pushArgs } from "../changes"
+import { pushArgs } from "../git/commits"
 import {
   AUTH_FAILURE,
   commonDir,
