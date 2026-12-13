@@ -483,7 +483,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                     </Show>
                     <Show when={collapsed() && thread.comments[0]}>
                       <span class="wpr-collapsed-meta">
-                        @{thread.comments[0]!.author} ·{" "}
+                        @{thread.comments[0].author} ·{" "}
                         {ctx.plural("pr.commentsCount", thread.comments.length + (thread.earlier?.count ?? 0))}
                       </span>
                     </Show>

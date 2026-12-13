@@ -39,7 +39,7 @@ let inFlight = 0
 const methodLatency = new Map<string, number>()
 const failNext = new Map<string, number>()
 
-const rpc = new Proxy(
+const rpc = new Proxy<Record<string, unknown>>(
   {
     events: {
       on: (_name: string, listener: Listener) => {
@@ -47,7 +47,7 @@ const rpc = new Proxy(
         return () => listeners.delete(listener)
       },
     },
-  } as Record<string, unknown>,
+  },
   {
     get(target, method: string) {
       if (method in target) return target[method]
@@ -371,8 +371,8 @@ const displayDiff = (before: Shown[], now: Shown[]) => {
   if (a !== b) return `showed [${b}] instead of [${a}]`
   // A section that starts above the view only shows its lower part; where its top lies off screen isn't visible, and
   // in a long wrapped diff it's partly estimated. The line at the top of the view is compared through `spot`.
-  const moved = now.find((item, i) => (item.top >= 0 || before[i]!.top >= 0) && Math.abs(item.top - before[i]!.top) > 3)
-  return moved ? `${moved.path} moved to ${moved.top}px from ${before[now.indexOf(moved)]!.top}px` : undefined
+  const moved = now.find((item, i) => (item.top >= 0 || before[i].top >= 0) && Math.abs(item.top - before[i].top) > 3)
+  return moved ? `${moved.path} moved to ${moved.top}px from ${before[now.indexOf(moved)].top}px` : undefined
 }
 
 /**
@@ -529,7 +529,7 @@ const checkReturn = (
     const bad = off.filter((item) => item.diff)
     if (bad.length)
       issues.push(
-        `display differed in ${bad.length} of ${samples.length} frames, first at ${bad[0]!.t}ms: ${bad[0]!.diff}` +
+        `display differed in ${bad.length} of ${samples.length} frames, first at ${bad[0].t}ms: ${bad[0].diff}` +
           (bad.at(-1) !== bad[0] ? `; last at ${bad.at(-1)!.t}ms: ${bad.at(-1)!.diff}` : ""),
       )
   }
@@ -643,7 +643,7 @@ scenarios["pr: your own viewed and collapse toggles survive a return"] = async (
   if (!unviewed) return ["could not set up: every file on screen is viewed"]
   unviewed.querySelector<HTMLElement>(".wcp-viewed .wcp-check")!.click()
   await settle()
-  heads()[0]!.click()
+  heads()[0].click()
   await settle()
   const shown = display()
   if (shown[0]?.collapsed || !shown[0]?.viewed) return [`could not set up: ${JSON.stringify(shown[0])}`]
@@ -794,7 +794,7 @@ for (const [condition, options] of Object.entries(CONDITIONS))
               get: () => native.get!.call(root),
               set: (value: number) => {
                 const at = new Error()
-                  .stack!.split("\n")[2]!
+                  .stack!.split("\n")[2]
                   .trim()
                   .replace(/.*\/src\//, "")
                 writes.push(
@@ -927,9 +927,7 @@ const checkFresh = (samples: Awaited<ReturnType<typeof watch>>, expected: { labe
   const listing = samples.filter((sample) => !sample.loading && sample.count !== undefined)
   const wrong = listing.filter((sample) => sample.count !== expected.count)
   if (wrong.length)
-    issues.push(
-      `listed ${wrong[0]!.count} files at ${wrong[0]!.t}ms; git has ${expected.count} (${wrong.length} frames)`,
-    )
+    issues.push(`listed ${wrong[0].count} files at ${wrong[0].t}ms; git has ${expected.count} (${wrong.length} frames)`)
   const last = samples.at(-1)
   if (last?.label !== expected.label) issues.push(`ended on "${last?.label}", expected "${expected.label}"`)
   if (last?.count !== expected.count) issues.push(`ended listing ${last?.count} files, expected ${expected.count}`)
@@ -1121,8 +1119,8 @@ const checkSteady = (
   const issues: string[] = []
   if (off.length)
     issues.push(
-      `${off.length} of ${samples.length} frames showed another spot, first at ${off[0]!.t}ms: ` +
-        `${JSON.stringify(off[0]!.spot)}; expected ${JSON.stringify(expected)}`,
+      `${off.length} of ${samples.length} frames showed another spot, first at ${off[0].t}ms: ` +
+        `${JSON.stringify(off[0].spot)}; expected ${JSON.stringify(expected)}`,
     )
   const final = samples.at(-1)?.spot
   if (!sameSpot(final, expected)) issues.push(`ended at ${JSON.stringify(final)}`)
@@ -1178,7 +1176,7 @@ scenarios["in place: fewer context lines show the gap that hides the top line, a
   const issues: string[] = []
   const hidden = await watch(1000)
   const wrong = hidden.filter((sample) => sample.spot?.path !== before?.path || sample.spot?.line !== "gap")
-  if (wrong.length) issues.push(`with less context, ${wrong.length} frames showed ${JSON.stringify(wrong[0]!.spot)}`)
+  if (wrong.length) issues.push(`with less context, ${wrong.length} frames showed ${JSON.stringify(wrong[0].spot)}`)
   setContextLines(12)
   issues.push(...checkSteady(await watch(1000), before).map((issue) => `back: ${issue}`))
   return issues
@@ -1244,7 +1242,7 @@ const checkMovedOn = (samples: Awaited<ReturnType<typeof watch>>, before: Spot |
   const atNext = (s: Spot | undefined) => s?.path === next && s.offset <= 3
   const wrong = samples.filter((sample) => !sameSpot(sample.spot, before) && !atNext(sample.spot))
   const issues = wrong.length
-    ? [`${wrong.length} frames showed ${JSON.stringify(wrong[0]!.spot)}, between ${before?.path} and ${next}`]
+    ? [`${wrong.length} frames showed ${JSON.stringify(wrong[0].spot)}, between ${before?.path} and ${next}`]
     : []
   if (!atNext(samples.at(-1)?.spot)) issues.push(`ended at ${JSON.stringify(samples.at(-1)?.spot)}, expected ${next}`)
   const back = samples.findIndex((sample) => atNext(sample.spot))
@@ -1292,7 +1290,7 @@ scenarios["in place: the agent editing above the top line in its file keeps that
   const issues: string[] = []
   const shown = samples.filter((sample) => sample.spot?.line !== undefined)
   const moved = shown.filter((sample) => sample.spot!.path !== before!.path)
-  if (moved.length) issues.push(`${moved.length} frames showed ${JSON.stringify(moved[0]!.spot)}`)
+  if (moved.length) issues.push(`${moved.length} frames showed ${JSON.stringify(moved[0].spot)}`)
   if (topText() !== text) issues.push(`ended on "${topText()}", expected "${text}"`)
   if (Math.abs((spot()?.lineOffset ?? -99) - (before!.lineOffset ?? 0)) > 3)
     issues.push(`ended ${spot()?.lineOffset}px into the line, expected ${before!.lineOffset}`)
@@ -1332,7 +1330,7 @@ for (const latency of [400, 4500])
     const first = samples.findIndex((sample) => sample.spot?.path === path)
     if (first === -1) return [`never showed ${path}: ended at ${JSON.stringify(samples.at(-1)?.spot)}`]
     const off = samples.slice(first).filter((sample) => sample.spot?.path !== path || sample.spot.offset > 3)
-    return off.length ? [`${off.length} frames after reaching it showed ${JSON.stringify(off[0]!.spot)}`] : []
+    return off.length ? [`${off.length} frames after reaching it showed ${JSON.stringify(off[0].spot)}`] : []
   }
 
 scenarios["a minimap click scrolls there and holds still while diffs load"] = async () => {
@@ -1355,7 +1353,7 @@ scenarios["a minimap click scrolls there and holds still while diffs load"] = as
   if (Math.abs(ratio - 0.6) > 0.08) issues.push(`ended at ${Math.round(ratio * 100)}% of the list, clicked at 60%`)
   const first = samples.findIndex((sample) => sample.spot?.line !== undefined)
   if (first === -1) return [...issues, "never showed a line"]
-  issues.push(...checkSteady(samples.slice(first), samples[first]!.spot, { loads: true }))
+  issues.push(...checkSteady(samples.slice(first), samples[first].spot, { loads: true }))
   return issues
 }
 
@@ -1441,7 +1439,7 @@ const loadPrDetails = async () => {
             ...pullRequest,
             repo,
             number: Number(number),
-            branch: BRANCHES[key]!,
+            branch: BRANCHES[key],
             url: `https://github.com/${repo}/pull/${number}`,
             id: `PR_${repo}_${number}`,
             headSha: head,
@@ -1652,7 +1650,7 @@ scenarios["pr tabs: a push while the tab is open"] = async () => {
   const after = await prAllowed(SERVICE)
   // The tab may show the commits it had until the new ones load, but nothing that's in neither.
   const either = mergeAllowed(after, before)
-  setPrDetails((all) => ({ ...all, [KEY(SERVICE)]: { ...all[KEY(SERVICE)]!, headSha: head } }))
+  setPrDetails((all) => ({ ...all, [KEY(SERVICE)]: { ...all[KEY(SERVICE)], headSha: head } }))
   issues.push(...(await watchContent(either, 4000)).map((issue) => `after the push: ${issue}`))
   if (!sameSpot(spot(), place))
     issues.push(`after the push: moved to ${JSON.stringify(spot())} from ${JSON.stringify(place)}`)
@@ -1806,7 +1804,7 @@ scenarios["data: a push while the PR tab is away shows on return"] = async () =>
   showTab("A")
   await settle()
   const { head } = await post<{ head: string }>("testPush", { key: KEY(SERVICE) })
-  setPrDetails((all) => ({ ...all, [KEY(SERVICE)]: { ...all[KEY(SERVICE)]!, headSha: head } }))
+  setPrDetails((all) => ({ ...all, [KEY(SERVICE)]: { ...all[KEY(SERVICE)], headSha: head } }))
   const after = await prAllowed(SERVICE)
   route("P")
   issues.push(...(await watchContent(mergeAllowed(after, before), 4000)).map((issue) => `after the push: ${issue}`))

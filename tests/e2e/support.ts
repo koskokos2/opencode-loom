@@ -44,7 +44,7 @@ export const test = base.extend<{ loom: Loom }>({
       fixture,
       open: async (session) => {
         await page.goto(session ? `/?session=${session}` : "/")
-        await expect(sidebar.getByRole("button", { name: fixture.sessions[0]!.title, exact: true })).toBeVisible()
+        await expect(sidebar.getByRole("button", { name: fixture.sessions[0].title, exact: true })).toBeVisible()
         if (session) await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleOf(fixture, session))
       },
       t: (key, params) =>

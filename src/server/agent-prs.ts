@@ -222,7 +222,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
         // PR's URL, so a failed call is read too; a failure without a URL created nothing to watch for.
         const text = event.status === "completed" ? resultText(event.result) : event.error.message
         const urls = text.match(new RegExp(PR_URL.source, "gi"))
-        const pr = urls ? parsePrReference(urls[urls.length - 1]!) : undefined
+        const pr = urls ? parsePrReference(urls[urls.length - 1]) : undefined
         if (pr) return void showPr(event.sessionID, pr, true)
         if (event.status !== "completed") return
         return void watchForPr(event.sessionID, typeof input.workdir === "string" ? input.workdir : undefined, since)

@@ -149,7 +149,7 @@ export async function branchPullRequests(
       fields.push(
         `${bAlias}: pullRequests(headRefName: ${JSON.stringify(branch)}, states: [OPEN, MERGED], orderBy: { field: UPDATED_AT, direction: DESC }, first: 5) { nodes { ${BRANCH_PR_FIELDS} } }`,
       )
-      const source = await branchUpstream(directories[0]!, branch, owner)
+      const source = await branchUpstream(directories[0], branch, owner)
       const upstream = source ? { alias: `u${index}`, source } : undefined
       if (upstream) {
         fields.push(

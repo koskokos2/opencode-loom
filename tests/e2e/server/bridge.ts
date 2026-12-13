@@ -97,7 +97,7 @@ export function loomBridge(): VitePlugin {
         req.on("close", () => clients.delete(res))
       })
       server.middlewares.use("/__loom/rpc", async (req, res) => {
-        const method = (req.url ?? "").replace(/^\//, "").split("?")[0]!
+        const method = (req.url ?? "").replace(/^\//, "").split("?")[0]
         const handler = (await handlers)[method]
         if (!handler) return json(res, { error: `No RPC method ${method}` }, 404)
         const controller = new AbortController()

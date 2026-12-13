@@ -94,13 +94,13 @@ export function createScheduler(options?: {
       const at = now()
       let best = -1
       for (let i = 0; i < queue.length; i++) {
-        const job = queue[i]!
+        const job = queue[i]
         if (running[job.lane] >= caps[job.lane]) continue
-        if (best === -1 || rank(job, at) > rank(queue[best]!, at)) best = i
+        if (best === -1 || rank(job, at) > rank(queue[best], at)) best = i
       }
       if (best === -1) return
       const [job] = queue.splice(best, 1)
-      job!.begin()
+      job.begin()
     }
   }
 

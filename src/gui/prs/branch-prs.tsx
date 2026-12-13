@@ -192,7 +192,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
     list.filter((entry) => entry.key.toLowerCase() === key.toLowerCase())
   const dropPrEntries = (list: { key: string }[], key: string) => {
     for (let index = list.length - 1; index >= 0; index--)
-      if (list[index]!.key.toLowerCase() === key.toLowerCase()) list.splice(index, 1)
+      if (list[index].key.toLowerCase() === key.toLowerCase()) list.splice(index, 1)
   }
   const prEntry = <T extends { key: string }>(list: readonly T[], repo: string, number: number) =>
     prEntries(list, `${repo}#${number}`).at(-1)

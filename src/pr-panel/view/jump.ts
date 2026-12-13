@@ -57,7 +57,7 @@ export function createJump(deps: JumpDeps) {
       const below = ids.findIndex((id) => (anchorOf(id)?.getBoundingClientRect().top ?? 0) > top + 8)
       index = direction === 1 ? (below === -1 ? 0 : below) : below <= 0 ? ids.length - 1 : below - 1
     }
-    const id = ids[index]!
+    const id = ids[index]
     setFlashId(id)
     if (flashTimer) clearTimeout(flashTimer)
     flashTimer = setTimeout(() => setFlashId(undefined), 1600)

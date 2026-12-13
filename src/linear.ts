@@ -366,7 +366,7 @@ const caller = (tools: Tools, sessionID: string) => {
   let calls = 0
   return <T>(name: ToolName, input: Record<string, unknown>) =>
     limit(async () => {
-      const result = await tools.run[name](input as never, {
+      const result = await tools.run[name](input, {
         sessionID: sessionID as never,
         // Left unset so the permission check uses the helper session's own agent.
         agent: undefined as never,
@@ -623,7 +623,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
             statusType: issue.statusType,
             ...(issue.assignee ? { assignee: issue.assignee } : {}),
             team: team.key,
-            prs: links[issue.id]!.prs,
+            prs: links[issue.id].prs,
           })),
         at: now,
         ...(pending > 0 ? { refreshing: true } : {}),

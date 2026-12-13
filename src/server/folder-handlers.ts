@@ -231,7 +231,7 @@ export const folderHandlers = (
           lastHealth.set(repo, now)
           try {
             const home = basename(repo) === ".git" ? dirname(repo) : undefined
-            const directory = folders.find((folder) => folder === home) ?? folders[0]!
+            const directory = folders.find((folder) => folder === home) ?? folders[0]
             const health = await readRepoHealth(repo, directory, { branches, stashes })
             if (health) healthRetryAt.delete(repo)
             else {

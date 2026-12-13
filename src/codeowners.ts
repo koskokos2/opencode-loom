@@ -76,9 +76,7 @@ export function parseCodeOwners(text: string, errors: readonly CodeOwnersError[]
     if (owners.some((owner) => !owner)) return
     rules.push({
       test,
-      owners: (owners as CodeOwner[]).filter(
-        (_, i) => !unknownOwners.has(`${lineNumber}:${ownerTokens[i].index! + 1}`),
-      ),
+      owners: (owners as CodeOwner[]).filter((_, i) => !unknownOwners.has(`${lineNumber}:${ownerTokens[i].index + 1}`)),
     })
   })
   return rules

@@ -16,7 +16,7 @@ test("answers with the first rule whose patterns all match, and records the call
   expect(JSON.parse(out)).toEqual({ data: { viewer: { login: "octo" } } })
   expect(execFileSync("gh", ["api", "repos/x"], { encoding: "utf8" })).toBe("fallback")
   expect(ghCalls().map((call) => call.args[0])).toEqual(["api", "api"])
-  expect(graphqlQuery(ghCalls()[0]!)).toBe("query { viewer { login } }")
+  expect(graphqlQuery(ghCalls()[0])).toBe("query { viewer { login } }")
 })
 
 test("fails a call no rule matches, with the exit code and stderr a rule gives", () => {

@@ -75,7 +75,7 @@ const isTestFile = (name: string) =>
   /\.(test|spec)\.[cm]?[jt]sx?$/.test(name) ||
   /_test\.(go|py|rs)$/.test(name) ||
   /^test_.*\.py$/.test(name) ||
-  /_spec\.rb$/.test(name) ||
+  name.endsWith("_spec.rb") ||
   /(?:test|spec)\.(java|kt|swift)$/.test(name)
 
 // Path checks run for every listed file on each refresh and filter change, so results are kept per path.
@@ -120,11 +120,11 @@ export const isGeneratedPath = cachedCheck((path) => {
   return (
     LOCKFILES.has(name) ||
     /\.(generated|gen)\.[^/]+$/.test(name) ||
-    /\.g\.dart$/.test(name) ||
+    name.endsWith(".g.dart") ||
     /\.pb\.[^/]+$/.test(name) ||
-    /\.snap$/.test(name) ||
+    name.endsWith(".snap") ||
     /\.min\.(js|css)$/.test(name) ||
-    /\.map$/.test(name) ||
+    name.endsWith(".map") ||
     /(^|\/)(dist|generated|__generated__)\//.test(lower)
   )
 })

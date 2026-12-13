@@ -12,6 +12,7 @@
     "unicorn/no-useless-spread": "off",
     "typescript/unbound-method": "off",
     "promise/no-callback-in-promise": "off",
+    "typescript/no-meaningless-void-operator": "off",
     "import/no-cycle": "error",
     "eqeqeq": "error",
     "no-eval": "error",

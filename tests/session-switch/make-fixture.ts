@@ -46,7 +46,7 @@ const scoped = (moveBlock: boolean) => {
     "}",
     "",
   ])
-  if (moveBlock) functions.push(functions.splice(2, 1)[0]!)
+  if (moveBlock) functions.push(functions.splice(2, 1)[0])
   return functions.flat().join("\n") + "\n"
 }
 writeFileSync(join(main, SCOPED), scoped(false))

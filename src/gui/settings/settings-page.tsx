@@ -636,7 +636,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
                   <ui.SettingsRow
                     title={repoName(repo)}
                     description={[
-                      repoHealth[repo] ? healthSummary(repoHealth[repo]!) : undefined,
+                      repoHealth[repo] ? healthSummary(repoHealth[repo]) : undefined,
                       muted() ? ctx.t("maintenance.muted") : undefined,
                     ]
                       .filter(Boolean)

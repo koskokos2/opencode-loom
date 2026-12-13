@@ -7,7 +7,7 @@ type Listener = (event: { data: { directory: string } }) => void
 const listeners = new Set<Listener>()
 const rpcTimes: { method: string; ms: number; server: number; bytes: number }[] = []
 
-const rpc = new Proxy(
+const rpc = new Proxy<Record<string, unknown>>(
   {
     events: {
       on: (_name: string, listener: Listener) => {
@@ -15,7 +15,7 @@ const rpc = new Proxy(
         return () => listeners.delete(listener)
       },
     },
-  } as Record<string, unknown>,
+  },
   {
     get(target, method: string) {
       if (method in target) return target[method]

@@ -142,7 +142,7 @@ describe("pullRequestDetails", () => {
         body: null,
         headRefOid: null,
         baseRefOid: "",
-      } as Record<string, unknown>),
+      }),
     )
     expect(pr).toMatchObject({ author: "ghost", authorProfile: {}, review: "", mergeable: "", mergeState: "" })
     expect(pr).toMatchObject({ description: "", headSha: "", checks: "" })

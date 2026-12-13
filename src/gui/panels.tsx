@@ -254,7 +254,7 @@ export function createPanels(deps: PanelsDeps) {
     convoReady: () => stores.convoRead.ready() && stores.convoUnread.ready() && stores.convoLatest.ready(),
     setConvoLatest: (key, at) => {
       const known = prEntries(stores.convoLatest.value.list, key)
-      if (known.length === 1 && known[0]!.key === key && known[0]!.at === at) return
+      if (known.length === 1 && known[0].key === key && known[0].at === at) return
       stores.convoLatest.update((draft) => {
         dropPrEntries(draft.list, key)
         draft.list.push({ key, at })
@@ -264,7 +264,7 @@ export function createPanels(deps: PanelsDeps) {
     },
     setConvoUnread: (key, count) => {
       const known = prEntries(stores.convoUnread.value.list, key)
-      if (known.length === 0 ? count === 0 : known.length === 1 && known[0]!.key === key && known[0]!.count === count)
+      if (known.length === 0 ? count === 0 : known.length === 1 && known[0].key === key && known[0].count === count)
         return
       stores.convoUnread.update((draft) => {
         dropPrEntries(draft.list, key)
@@ -277,7 +277,7 @@ export function createPanels(deps: PanelsDeps) {
     changeConvoRead: (key, change) =>
       stores.convoRead.update((draft) => {
         const index = draft.list.findIndex((entry) => entry.key === key)
-        const before = index === -1 ? [] : draft.list.splice(index, 1)[0]!.read
+        const before = index === -1 ? [] : draft.list.splice(index, 1)[0].read
         const added = change.read ?? []
         const dropped = new Set([...(change.unread ?? []), ...added.map((entry) => entry.id)])
         const read = [...before.filter((entry) => !dropped.has(entry.id)), ...added]

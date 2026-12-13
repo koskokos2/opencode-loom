@@ -133,7 +133,7 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
         name: reviewWorktreeName(source, pr),
       })
       scheduleLoad(true)
-      return created.directory as string
+      return created.directory
     } catch (cause) {
       const message = serverError(cause).message
       const name = reviewWorktreeName(source, pr)

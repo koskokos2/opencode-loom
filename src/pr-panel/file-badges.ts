@@ -51,7 +51,7 @@ const isTestPath = (path: string) => {
     /\.(test|spec)\.[cm]?[jt]sx?$/.test(name) ||
     /_test\.(go|py|rs)$/.test(name) ||
     /^test_.*\.py$/.test(name) ||
-    /_spec\.rb$/.test(name) ||
+    name.endsWith("_spec.rb") ||
     /(?:test|spec)\.(java|kt|swift)$/.test(name) ||
     /(^|\/)__tests__\//.test(lower)
   )

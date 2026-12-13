@@ -14,7 +14,7 @@ import "./host.css"
 const fixture = (await (await fetch("/__loom/fixture")).json()) as Fixture
 // The window and the plugin live as long as the page.
 const host = createRoot(() => {
-  const created = createHost(definition as Plugin.Definition, createServer(fixture), fixture)
+  const created = createHost(definition, createServer(fixture), fixture)
   const session = new URLSearchParams(location.search).get("session")
   if (session) created.openSession(session)
   definition.setup?.(created.ctx as never)

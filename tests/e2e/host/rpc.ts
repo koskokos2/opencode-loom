@@ -37,7 +37,7 @@ export function createRpc(definition: { id: string }) {
       throw new Error("The stand-in host only supports events.on")
     },
   }
-  return new Proxy({ events } as Record<string, unknown>, {
+  return new Proxy<Record<string, unknown>>({ events }, {
     get(target, method) {
       if (typeof method !== "string") return undefined
       if (method in target) return target[method]

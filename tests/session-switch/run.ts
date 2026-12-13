@@ -12,7 +12,7 @@ import { join } from "node:path"
 const args = process.argv.slice(2)
 const option = (name: string, fallback: string) => {
   const index = args.indexOf(`--${name}`)
-  return index === -1 ? fallback : args.splice(index, 2)[1]!
+  return index === -1 ? fallback : args.splice(index, 2)[1]
 }
 const url = option("url", "http://localhost:5198/")
 const chromePath = option("chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -191,14 +191,14 @@ async function startWorkers() {
     return openPage(at)
   }
   // The first page to load fills vite's shared dependency cache; servers that start meanwhile could rebuild it under it.
-  const first = await worker(ports[0]!)
+  const first = await worker(ports[0])
   return [first, ...(await Promise.all(ports.slice(1).map(worker)))]
 }
 
 const pages = await startWorkers()
 
 if (script) {
-  console.log(JSON.stringify(await pages[0]!(`(async () => { ${script} })()`), null, 1))
+  console.log(JSON.stringify(await pages[0](`(async () => { ${script} })()`), null, 1))
   cleanup()
   process.exit(0)
 }
@@ -229,7 +229,7 @@ const probe = (evaluate: (expression: string) => Promise<unknown>) =>
     Bun.sleep(5_000).then(() => "the page doesn't answer: its main thread is busy"),
   ])
 
-const names = ((await pages[0]!("suite.names()")) as string[]).filter((item) => item.includes(filter))
+const names = ((await pages[0]("suite.names()")) as string[]).filter((item) => item.includes(filter))
 // With several workers, the longest scenarios (slow diff reloads and PR tabs) start first, so none of them is left
 // running alone at the end.
 const SLOW = /evicted|pr tabs:/

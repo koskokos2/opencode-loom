@@ -60,7 +60,7 @@ async function pluginFor(linear: FakeLinear) {
 }
 
 async function ask(host: PluginHost, input: Record<string, unknown> = {}) {
-  return (await host.rpc.linearSprintPrs({ directories: [], ...input } as never, host.signal())) as SprintPullRequests
+  return (await host.rpc.linearSprintPrs({ directories: [], ...input }, host.signal())) as SprintPullRequests
 }
 
 /** Asks with `poll` until the Linear side has finished loading. */

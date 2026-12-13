@@ -41,7 +41,7 @@ const findTool = async (ctx: Context, id = TOOL) => (await ctx.tool.list()).find
 
 const call = async (tool: NonNullable<Awaited<ReturnType<typeof findTool>>>, input: Record<string, unknown>) =>
   outputOf(
-    (await tool.execute(input as never, {
+    (await tool.execute(input, {
       sessionID: "ses_loomsearch" as never,
       agent: undefined as never,
       messageID: "msg_loomsearch" as never,
@@ -150,7 +150,7 @@ export const searchSessionText = async (
   const info = (sessionID: string) => {
     let pending = sessions.get(sessionID)
     if (!pending) {
-      pending = ctx.session.get({ sessionID: sessionID as never }).catch(() => undefined)
+      pending = ctx.session.get({ sessionID }).catch(() => undefined)
       sessions.set(sessionID, pending)
     }
     return pending

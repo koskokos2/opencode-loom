@@ -54,7 +54,7 @@ const diffFiles = (from: string, to: string): DiffFile[] => {
     .slice(1)
     .map((chunk) => {
       const lines = chunk.split("\n")
-      const path = lines[0]!.split(" b/").at(-1)!
+      const path = lines[0].split(" b/").at(-1)!
       const hunk = lines.findIndex((line) => line.startsWith("@@"))
       const body = hunk === -1 ? [] : lines.slice(hunk)
       return {
@@ -69,7 +69,7 @@ const diffFiles = (from: string, to: string): DiffFile[] => {
 // A push to a pull request: a commit on its head adding a file, made without touching any checkout.
 const PUSHED_FILE = "apps/service-api/src/pushed.ts"
 const pushTo = (key: string) => {
-  const target = prs[key]!
+  const target = prs[key]
   const before = target.head
   const blob = gitOut(
     folders.main,
@@ -77,7 +77,7 @@ const pushTo = (key: string) => {
     undefined,
     "export const pushed = 'pushed line'\n",
   )
-  const index = join(fixture!, `push-index-${process.pid}`)
+  const index = join(fixture, `push-index-${process.pid}`)
   const env = { GIT_INDEX_FILE: index }
   gitOut(folders.main, ["read-tree", before], env)
   gitOut(folders.main, ["update-index", "--add", "--cacheinfo", `100644,${blob},${PUSHED_FILE}`], env)

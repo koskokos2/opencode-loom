@@ -187,8 +187,8 @@ export function createScroll(input: ScrollDeps) {
     }
     const section = sections.get(path)
     const mounted = !!section?.isConnected
-    const start = mounted ? contentTopOf(root, section!) : model.offsets[index]
-    const height = mounted ? section!.offsetHeight : model.offsets[index + 1] - model.offsets[index]
+    const start = mounted ? contentTopOf(root, section) : model.offsets[index]
+    const height = mounted ? section.offsetHeight : model.offsets[index + 1] - model.offsets[index]
     // A file collapsed while you were inside it keeps its header at the top.
     const offset = collapsed && anchor.offset >= FILE_HEAD_HEIGHT ? 0 : anchor.offset
     // Staying inside an estimated section keeps it at the top, so it mounts and is placed again by its real height.
@@ -371,7 +371,7 @@ export function createScroll(input: ScrollDeps) {
     on(spotKey, (key) => {
       keepCollapsed()
       collapsedKey = key
-      setCollapsedFiles(reconcile({ ...(collapsedMemory.get(key) ?? {}) }))
+      setCollapsedFiles(reconcile({ ...collapsedMemory.get(key) }))
     }),
   )
   onCleanup(keepCollapsed)

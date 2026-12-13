@@ -99,9 +99,9 @@ export const readRepoHealth = async (
   if (branchCount > limits.branches) issues.push({ kind: "branches", count: branchCount })
   if (stashCount > limits.stashes) issues.push({ kind: "stashes", count: stashCount })
   if ((counts.count ?? 0) > positiveInt(gcAuto, DEFAULT_GC_AUTO))
-    issues.push({ kind: "looseObjects", count: counts.count! })
+    issues.push({ kind: "looseObjects", count: counts.count })
   if ((counts.packs ?? 0) > positiveInt(packLimit, DEFAULT_GC_AUTO_PACK_LIMIT))
-    issues.push({ kind: "packs", count: counts.packs! })
+    issues.push({ kind: "packs", count: counts.packs })
   if (gcLog) issues.push({ kind: "gcFailed" })
   if (warnings.length > 0) issues.push({ kind: "warnings", count: warnings.length })
 

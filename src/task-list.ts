@@ -31,7 +31,7 @@ export function taskMarks(markdown: string): number[] {
     const commentAt = line.indexOf("<!--")
     if (commentAt >= 0 && !line.includes("-->", commentAt + 4)) inComment = true
     const task = TASK_LINE.exec(line)
-    if (task) marks.push(start + task[1]!.length)
+    if (task) marks.push(start + task[1].length)
   }
   return marks
 }

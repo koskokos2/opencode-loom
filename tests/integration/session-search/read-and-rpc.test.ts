@@ -88,7 +88,7 @@ describe("RPC methods", () => {
     const all = (await plugin.rpc.sessionTextSearch({ query: "deploy" }, plugin.signal())) as SessionTextSearch
     expect(all.results.map((result) => result.sessionID)).toEqual(["ses_a"])
     await plugin.rpc.sessionTextSearch({ query: "deploy", scope: "project" }, plugin.signal())
-    await plugin.rpc.sessionTextSearch({ query: "deploy", scope: "everywhere" } as never, plugin.signal())
+    await plugin.rpc.sessionTextSearch({ query: "deploy", scope: "everywhere" }, plugin.signal())
     const query = searchTerms("deploy").join(" AND ")
     expect(host.calls.search).toEqual([
       { query, scope: "all", limit: 20 },
