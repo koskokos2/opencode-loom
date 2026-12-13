@@ -28,7 +28,6 @@
         "src/gui.tsx",
         "src/changes-panel.tsx",
         "src/pr-panel.tsx",
-        "src/github.ts",
         "src/rpc.ts",
         "src/index.ts",
         "src/changes.ts",

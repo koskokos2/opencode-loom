@@ -8,7 +8,7 @@
 // dropped, so fixtures carry no real identities. CODEOWNERS keeps only the lines that match a changed file.
 import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
-import { codeOwnersOf } from "../src/github.ts"
+import { codeOwnersOf } from "../src/github/pr-details.ts"
 import { ownersOf, parseCodeOwners, type CodeOwner, type CodeOwnersError } from "../src/codeowners.ts"
 import { REVIEWER_FIELDS } from "../src/reviewers.ts"
 

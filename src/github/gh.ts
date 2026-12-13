@@ -1,0 +1,36 @@
+import { execFile } from "node:child_process"
+import type { GitResult } from "../rpc"
+
+const TIMEOUT_MS = 30_000
+const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" }
+
+export type Output = { code: number | string; stdout: string; stderr: string }
+
+export const run = (command: string, args: string[], maxBuffer = 8 * 1024 * 1024) =>
+  new Promise<Output>((resolve) => {
+    execFile(command, args, { timeout: TIMEOUT_MS, maxBuffer, env: ENV }, (error, stdout, stderr) => {
+      const code = error ? ((error as NodeJS.ErrnoException).code ?? 1) : 0
+      resolve({ code, stdout: String(stdout), stderr: String(stderr) })
+    })
+  })
+
+export const UNEXPECTED_OUTPUT = "Unexpected response from GitHub CLI"
+// What `gh` prints when it has no valid sign-in.
+export const LOGGED_OUT = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i
+/** `gh`'s JSON output, or undefined when it isn't JSON, such as an HTML error page from a proxy. */
+export const parseOutput = <T>(stdout: string): T | undefined => {
+  try {
+    return JSON.parse(stdout) as T
+  } catch {
+    return undefined
+  }
+}
+
+export const REPO_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
+
+export const ghResult = (output: Output, fallback: string): GitResult =>
+  output.code === 0
+    ? { ok: true, output: "" }
+    : { ok: false, output: `${output.stderr}\n${output.stdout}`.trim() || fallback }
+
+export const COMMIT_SHA = /^[0-9a-f]{40}$/

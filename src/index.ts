@@ -4,41 +4,32 @@ import { accessSync, constants, statSync } from "node:fs"
 import { readFile, realpath } from "node:fs/promises"
 import { basename, delimiter, dirname, isAbsolute, join, resolve as resolvePath } from "node:path"
 import { Plugin } from "@opencode/plugin"
+import { branchPullRequests } from "./github/branch-prs"
 import {
-  approvePullRequest,
-  branchPullRequests,
   commentPullRequest,
   commentPullRequestLines,
   deleteComment,
   editComment,
-  folderRepos,
+  setCommentTask,
+  replyReviewThread,
+  resolveReviewThread,
+} from "./github/comments"
+import { olderConversation, earlierThreadComments } from "./github/conversation"
+import {
+  approvePullRequest,
   markPullRequestReady,
   updatePullRequestBranch,
   mergePullRequest,
-  olderConversation,
-  earlierThreadComments,
-  pullRequestDetails,
-  pullRequestList,
-  pullRequests,
-  pullRequestsByRef,
-  pullRequestStatuses,
-  pullRequestFilePatches,
-  pullRequestViewedFiles,
   commitSuggestion,
-  setCommentTask,
-  setFileViewed,
   setPullRequestState,
-  githubRepo,
-  replyReviewThread,
-  remotesOf,
-  repoOf,
   requestChanges,
   rerunChecks,
-  resolveReviewThread,
-  reviewBranchName,
-  reviewPullRequest,
-  searchReviewPullRequests,
-} from "./github"
+} from "./github/pr-actions"
+import { pullRequestDetails } from "./github/pr-details"
+import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from "./github/pr-files"
+import { pullRequestList, pullRequests, pullRequestsByRef, pullRequestStatuses } from "./github/pr-lists"
+import { folderRepos, githubRepo, remotesOf, repoOf, reviewBranchName } from "./github/repos"
+import { reviewPullRequest, searchReviewPullRequests } from "./github/review-search"
 import {
   applyPatch,
   branchCommits,

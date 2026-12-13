@@ -1,0 +1,349 @@
+import type { PullRequest, PullRequests, PullRequestStatuses, SprintPullRequest } from "../rpc"
+import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
+import { folderRepos } from "./repos"
+import { addOwnWaiting } from "./thread-turns"
+
+const MAX_PRS = 50
+// Asking for comments here, beyond their count, would multiply the list's cost; addWaiting looks them up instead.
+const LIST_THREAD_FIELDS = "reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }"
+
+const PR_LIST_FIELDS = `nodes {
+      ... on PullRequest {
+        number
+        title
+        url
+        isDraft
+        updatedAt
+        headRefName
+        baseRefName
+        isCrossRepository
+        reviewDecision
+        author { login }
+        repository { nameWithOwner }
+        comments { totalCount }
+        ${LIST_THREAD_FIELDS}
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      }
+    }`
+
+const QUERY = `query($q: String!, $r: String!, $n: Int!) {
+  viewer { login }
+  mine: search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
+  requested: search(query: $r, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
+}`
+
+type Node = {
+  id?: string
+  number: number
+  title: string
+  url: string
+  isDraft: boolean
+  updatedAt: string
+  headRefName: string
+  baseRefName: string
+  isCrossRepository: boolean
+  reviewDecision: string | null
+  author: { login: string } | null
+  repository: { nameWithOwner: string }
+  comments: { totalCount: number }
+  reviewThreads: { nodes: { isResolved: boolean; comments: { totalCount: number } }[] }
+  commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }
+}
+
+const toPullRequests = (nodes: Partial<Node>[] | undefined): PullRequest[] =>
+  (nodes ?? [])
+    .filter((node): node is Node => typeof node.number === "number")
+    .map((node) => {
+      const threads = node.reviewThreads.nodes
+      return {
+        repo: node.repository.nameWithOwner,
+        number: node.number,
+        title: node.title,
+        url: node.url,
+        draft: node.isDraft,
+        branch: node.headRefName,
+        base: node.baseRefName,
+        fork: node.isCrossRepository,
+        updated: Date.parse(node.updatedAt),
+        review: node.reviewDecision ?? "",
+        checks: node.commits.nodes[0]?.commit.statusCheckRollup?.state ?? "",
+        comments: node.comments.totalCount + threads.reduce((sum, thread) => sum + thread.comments.totalCount, 0),
+        unresolved: threads.filter((thread) => !thread.isResolved).length,
+        ...(node.author?.login ? { author: node.author.login } : {}),
+        ...(node.id ? { id: node.id } : {}),
+      }
+    })
+    .sort((a, b) => b.updated - a.updated)
+
+const searchScopes = (list: readonly string[]) => {
+  const scope = list.map((repo) => `repo:${repo}`)
+  return {
+    mine: ["is:pr", "is:open", "author:@me", ...scope].join(" "),
+    requested: ["is:pr", "is:open", "draft:false", "review-requested:@me", ...scope].join(" "),
+  }
+}
+
+const ghFailed = (output: Output, list: string[], folders: Record<string, string[]>): PullRequests | undefined => {
+  if (output.code === "ENOENT") return { status: "missing", repos: list, folders, prs: [] }
+  if (output.code === 0) return undefined
+  const message = `${output.stderr}\n${output.stdout}`.trim()
+  const loggedOut = LOGGED_OUT.test(message)
+  return { status: loggedOut ? "logged-out" : "error", message, repos: list, folders, prs: [] }
+}
+
+/**
+ * In the GitHub repos behind these folders: the `gh` user's open and draft pull requests, and other open pull requests
+ * waiting on their review.
+ */
+export async function pullRequests(directories: readonly string[]): Promise<PullRequests> {
+  const { folders, list } = await folderRepos(directories)
+  if (list.length === 0) return { status: "ok", repos: [], folders, prs: [], requested: [] }
+
+  const { mine, requested } = searchScopes(list)
+  const output = await run("gh", [
+    "api",
+    "graphql",
+    "-f",
+    `query=${QUERY}`,
+    "-f",
+    `q=${mine}`,
+    "-f",
+    `r=${requested}`,
+    "-F",
+    `n=${MAX_PRS}`,
+  ])
+  const failure = ghFailed(output, list, folders)
+  if (failure) return failure
+
+  type Search = { nodes: Partial<Node>[] } | null
+  const data = parseOutput<{ data?: { viewer?: { login?: string }; mine: Search; requested: Search } }>(
+    output.stdout,
+  )?.data
+  if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
+  const prs = toPullRequests(data.mine?.nodes)
+  await addOwnWaiting(prs, data.viewer?.login ?? "")
+  return {
+    status: "ok",
+    repos: list,
+    folders,
+    prs,
+    requested: toPullRequests(data.requested?.nodes),
+  }
+}
+
+// GitHub works out a review decision per PR at query time, which makes it the slowest field by far; the list leaves it
+// and the check rollup to pullRequestStatuses so rows can show first.
+const PR_LIST_LIGHT_FIELDS = `nodes {
+      ... on PullRequest {
+        id
+        number
+        title
+        url
+        isDraft
+        updatedAt
+        headRefName
+        baseRefName
+        isCrossRepository
+        author { login }
+        repository { nameWithOwner }
+        comments { totalCount }
+        ${LIST_THREAD_FIELDS}
+      }
+    }`
+
+const LIGHT_QUERY = `query($q: String!, $n: Int!) { viewer { login } search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_LIGHT_FIELDS} } }`
+
+/**
+ * One half of pullRequests, `only` the user's own PRs (in `prs`) or those waiting on their review (in `requested`),
+ * without review decisions and checks (left empty, with `partial` set) so it returns sooner. Each PR carries its `id`
+ * for pullRequestStatuses.
+ */
+export async function pullRequestList(
+  directories: readonly string[],
+  only: "mine" | "requested",
+): Promise<PullRequests> {
+  const { folders, list } = await folderRepos(directories)
+  if (list.length === 0) return { status: "ok", repos: [], folders, prs: [], requested: [], partial: false }
+
+  const query = searchScopes(list)[only]
+  const output = await run("gh", [
+    "api",
+    "graphql",
+    "-f",
+    `query=${LIGHT_QUERY}`,
+    "-f",
+    `q=${query}`,
+    "-F",
+    `n=${MAX_PRS}`,
+  ])
+  const failure = ghFailed(output, list, folders)
+  if (failure) return failure
+  const data = parseOutput<{ data?: { viewer?: { login?: string }; search: { nodes: Partial<Node>[] } | null } }>(
+    output.stdout,
+  )?.data
+  if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
+  const found = toPullRequests(
+    data.search?.nodes.map((node) => ({ ...node, reviewDecision: null, commits: { nodes: [] } })),
+  )
+  if (only === "mine") await addOwnWaiting(found, data.viewer?.login ?? "")
+  return only === "mine"
+    ? { status: "ok", repos: list, folders, prs: found, partial: true }
+    : { status: "ok", repos: list, folders, prs: [], requested: found, partial: true }
+}
+
+// GitHub works out the merge state when asked, which makes a batch roughly 0.7s slower, so it's only asked for when
+// wanted.
+const statusQuery = (merge: boolean) => `query($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest { id reviewDecision ${merge ? "mergeStateStatus " : ""}commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+  }
+}`
+// Small batches queried side by side finish well before one large one.
+const STATUS_BATCH = 5
+
+/**
+ * Review decision and check rollup for each pull request id, plus the merge state with `merge`; ids GitHub couldn't
+ * resolve are left out.
+ */
+export async function pullRequestStatuses(ids: readonly string[], merge = false): Promise<PullRequestStatuses> {
+  const unique = [...new Set(ids)].slice(0, MAX_PRS * 2)
+  const batches: string[][] = []
+  for (let i = 0; i < unique.length; i += STATUS_BATCH) batches.push(unique.slice(i, i + STATUS_BATCH))
+  const outputs = await Promise.all(
+    batches.map((batch) =>
+      run("gh", [
+        "api",
+        "graphql",
+        "-f",
+        `query=${statusQuery(merge)}`,
+        ...batch.flatMap((id) => ["-f", `ids[]=${id}`]),
+      ]),
+    ),
+  )
+  const statuses: PullRequestStatuses["statuses"] = {}
+  let failed: Output | undefined
+  for (const output of outputs) {
+    if (output.code !== 0) {
+      failed ??= output
+      continue
+    }
+    type StatusNode = Partial<Pick<Node, "reviewDecision" | "commits">> & { id?: string; mergeStateStatus?: string }
+    const nodes = parseOutput<{ data?: { nodes?: (StatusNode | null)[] } }>(output.stdout)?.data?.nodes
+    if (!nodes) {
+      failed ??= { code: 1, stdout: "", stderr: UNEXPECTED_OUTPUT }
+      continue
+    }
+    for (const node of nodes) {
+      if (!node?.id) continue
+      statuses[node.id] = {
+        review: node.reviewDecision ?? "",
+        checks: node.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? "",
+        ...(merge ? { mergeState: node.mergeStateStatus ?? "" } : {}),
+      }
+    }
+  }
+  if (failed && Object.keys(statuses).length === 0)
+    return { status: "error", message: `${failed.stderr}\n${failed.stdout}`.trim(), statuses }
+  return { status: "ok", statuses }
+}
+
+// Pull requests by repo and number, light fields only, as one aliased query per batch.
+const REF_BATCH = 25
+const REF_FIELDS = `id number title url isDraft updatedAt headRefName baseRefName isCrossRepository
+  author { login } repository { nameWithOwner } comments { totalCount }
+  ${LIST_THREAD_FIELDS}`
+// Merged and closed PRs no longer change, so they're looked up once per process.
+const settledPrs = new Map<string, SprintPullRequest>()
+const SETTLED_KEPT = 500
+// Open PRs from the last lookups, which `reuse` takes while they're this recent.
+const openPrs = new Map<string, { at: number; pr: SprintPullRequest }>()
+const OPEN_REUSE_MS = 60_000
+
+const refQuery = (count: number) => {
+  const vars = Array.from({ length: count }, (_, i) => `$o${i}: String!, $r${i}: String!, $n${i}: Int!`).join(", ")
+  const fields = Array.from(
+    { length: count },
+    (_, i) => `p${i}: repository(owner: $o${i}, name: $r${i}) { pullRequest(number: $n${i}) { state ${REF_FIELDS} } }`,
+  ).join("\n")
+  return `query(${vars}) {\n${fields}\n}`
+}
+
+/**
+ * Open, merged and closed pull requests by repo and number, without review decisions and checks (left empty for
+ * pullRequestStatuses). PRs GitHub can't find are left out; `status` reports a failure only when nothing could load.
+ * `reuse` takes open PRs looked up in the last minute as they were, for repeat requests while a list fills in.
+ */
+export async function pullRequestsByRef(
+  refs: readonly { repo: string; number: number }[],
+  reuse = false,
+): Promise<{ status: "ok" | "missing" | "logged-out" | "error"; message?: string; prs: SprintPullRequest[] }> {
+  const keyOf = (repo: string, number: number) => `${repo.toLowerCase()}#${number}`
+  const unique = [...new Map(refs.map((ref) => [keyOf(ref.repo, ref.number), ref])).values()]
+  const found: SprintPullRequest[] = []
+  const now = Date.now()
+  const wanted = unique.filter((ref) => {
+    const key = keyOf(ref.repo, ref.number)
+    const known = settledPrs.get(key) ?? (reuse ? openPrs.get(key) : undefined)
+    const pr = known && "pr" in known ? (now - known.at < OPEN_REUSE_MS ? known.pr : undefined) : known
+    if (pr) found.push(pr)
+    return !pr
+  })
+  const batches: (typeof wanted)[] = []
+  for (let i = 0; i < wanted.length; i += REF_BATCH) batches.push(wanted.slice(i, i + REF_BATCH))
+  const outputs = await Promise.all(
+    batches.map((batch) =>
+      run("gh", [
+        "api",
+        "graphql",
+        "-f",
+        `query=${refQuery(batch.length)}`,
+        ...batch.flatMap((ref, i) => {
+          const [owner, name] = ref.repo.split("/")
+          return ["-f", `o${i}=${owner}`, "-f", `r${i}=${name}`, "-F", `n${i}=${ref.number}`]
+        }),
+      ]),
+    ),
+  )
+  let failed: Output | undefined
+  for (const output of outputs) {
+    // Missing repos or PRs come back as errors beside the data that did resolve.
+    const parsed = (() => {
+      try {
+        return JSON.parse(output.stdout) as {
+          data?: Record<string, { pullRequest: (Partial<Node> & { state?: string }) | null } | null>
+        }
+      } catch {
+        return undefined
+      }
+    })()
+    if (!parsed?.data) {
+      failed ??= output
+      continue
+    }
+    for (const entry of Object.values(parsed.data)) {
+      const node = entry?.pullRequest
+      if (!node || typeof node.number !== "number") continue
+      const [pr] = toPullRequests([{ ...node, reviewDecision: null, commits: { nodes: [] } }])
+      if (!pr) continue
+      const state = node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open"
+      const item = { ...pr, state } as SprintPullRequest
+      if (state !== "open") {
+        if (settledPrs.size >= SETTLED_KEPT) settledPrs.delete(settledPrs.keys().next().value!)
+        settledPrs.set(keyOf(item.repo, item.number), item)
+      } else {
+        if (openPrs.size >= SETTLED_KEPT) openPrs.delete(openPrs.keys().next().value!)
+        openPrs.set(keyOf(item.repo, item.number), { at: now, pr: item })
+      }
+      found.push(item)
+    }
+  }
+  if (failed && found.length === 0 && wanted.length > 0) {
+    const failure = ghFailed(failed, [], {})
+    return {
+      status: failure?.status ?? "error",
+      message: failure?.message ?? `${failed.stderr}\n${failed.stdout}`.trim(),
+      prs: [],
+    }
+  }
+  return { status: "ok", prs: found }
+}

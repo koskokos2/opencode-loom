@@ -1,0 +1,288 @@
+import type { GitResult } from "../rpc"
+import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+
+const READY_MUTATION = `mutation($id: ID!) {
+  markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
+}`
+
+const UPDATE_BRANCH_MUTATION = `mutation($id: ID!, $sha: GitObjectID!, $method: PullRequestBranchUpdateMethod!) {
+  updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $sha, updateMethod: $method }) { pullRequest { id } }
+}`
+
+export async function markPullRequestReady(prId: string): Promise<GitResult> {
+  if (!prId) return { ok: false, output: "Missing pull request id" }
+  const output = await run("gh", ["api", "graphql", "-f", `query=${READY_MUTATION}`, "-f", `id=${prId}`])
+  return ghResult(output, "Couldn't mark pull request ready for review")
+}
+
+const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/
+
+/**
+ * Commits a review suggestion on GitHub, as **Commit suggestion** does: lines `startLine`–`endLine` of the file on the
+ * PR's branch become `replacement`. Nothing is written unless those lines still read `original`, the code the
+ * suggestion was made on, so a suggestion never lands on code that has moved or changed.
+ */
+export async function commitSuggestion(input: {
+  repo: string
+  branch: string
+  path: string
+  startLine: number
+  endLine: number
+  original: string[]
+  replacement: string[]
+  message: string
+}): Promise<GitResult> {
+  const { repo, branch, path, startLine, endLine, original, replacement, message } = input
+  if (
+    !REPO_NAME.test(repo) ||
+    !BRANCH_NAME.test(branch) ||
+    !path ||
+    path.split("/").some((part) => !part || part === "." || part === "..") ||
+    !Number.isInteger(startLine) ||
+    !Number.isInteger(endLine) ||
+    startLine < 1 ||
+    endLine < startLine ||
+    original.length !== endLine - startLine + 1 ||
+    !message.trim()
+  )
+    return { ok: false, output: "Invalid suggestion" }
+  const encoded = path.split("/").map(encodeURIComponent).join("/")
+  const fetched = await run("gh", ["api", `repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(branch)}`])
+  if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the file on GitHub")
+  let file: { type?: string; encoding?: string; content?: string; sha?: string } | undefined
+  try {
+    file = JSON.parse(fetched.stdout)
+  } catch {}
+  if (file?.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string" || !file.sha)
+    return { ok: false, output: "GitHub didn't return the file's text, so the suggestion can't be committed there" }
+  const text = Buffer.from(file.content, "base64").toString("utf8")
+  const eol = text.includes("\r\n") ? "\r\n" : "\n"
+  const lines = text.split(eol)
+  const current = lines.slice(startLine - 1, endLine)
+  if (current.length !== original.length || current.some((line, index) => line !== original[index]))
+    return { ok: false, output: "The code changed since the suggestion was made, so it can't be committed as is" }
+  const next = [...lines.slice(0, startLine - 1), ...replacement, ...lines.slice(endLine)].join(eol)
+  const directory = await mkdtemp(join(tmpdir(), "loom-suggestion-"))
+  const request = join(directory, "request.json")
+  try {
+    await writeFile(
+      request,
+      JSON.stringify({ message, content: Buffer.from(next, "utf8").toString("base64"), sha: file.sha, branch }),
+    )
+    const output = await run("gh", ["api", "-X", "PUT", `repos/${repo}/contents/${encoded}`, "--input", request])
+    return ghResult(output, "Couldn't commit the suggestion")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
+/** Brings the head branch up to date with its base on GitHub. GitHub refuses if the PR head moved past `sha`. */
+export async function updatePullRequestBranch(input: {
+  prId: string
+  sha: string
+  method: "merge" | "rebase"
+}): Promise<GitResult> {
+  const { prId, sha, method } = input
+  if (!prId || !COMMIT_SHA.test(sha) || !["merge", "rebase"].includes(method))
+    return { ok: false, output: "Invalid update request" }
+  const output = await run("gh", [
+    "api",
+    "graphql",
+    "-f",
+    `query=${UPDATE_BRANCH_MUTATION}`,
+    "-f",
+    `id=${prId}`,
+    "-f",
+    `sha=${sha}`,
+    "-f",
+    `method=${method.toUpperCase()}`,
+  ])
+  return ghResult(output, "Couldn't update branch")
+}
+
+const ACTIONS_ID = (id: unknown): id is number => Number.isSafeInteger(id) && (id as number) > 0
+
+/**
+ * Re-runs GitHub Actions work: one `job`, or each of `runs` (only their failed and cancelled jobs when `failed`).
+ * GitHub refuses runs that are still in progress.
+ */
+export async function rerunChecks(input: {
+  repo: string
+  runs?: number[]
+  job?: number
+  failed?: boolean
+}): Promise<GitResult> {
+  const { repo, runs = [], job, failed } = input
+  const valid =
+    REPO_NAME.test(repo) &&
+    (job === undefined ? runs.length > 0 && runs.every(ACTIONS_ID) : ACTIONS_ID(job) && runs.length === 0)
+  if (!valid) return { ok: false, output: "Invalid re-run request" }
+  if (job !== undefined)
+    return ghResult(await run("gh", ["run", "rerun", "--job", String(job), "--repo", repo]), "Couldn't re-run job")
+  const outputs = await Promise.all(
+    [...new Set(runs)].map((id) =>
+      run("gh", ["run", "rerun", String(id), ...(failed ? ["--failed"] : []), "--repo", repo]),
+    ),
+  )
+  const errors = outputs
+    .map((output) => ghResult(output, "Couldn't re-run workflow"))
+    .flatMap((result) => (result.ok ? [] : [result.output]))
+  return errors.length ? { ok: false, output: errors.join("\n") } : { ok: true, output: "" }
+}
+
+/** Closes or reopens the pull request; `comment` is posted first. Closing leaves the head branch in place. */
+export async function setPullRequestState(
+  repo: string,
+  number: number,
+  state: "closed" | "open",
+  comment?: string,
+): Promise<GitResult> {
+  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
+    return { ok: false, output: "Invalid pull request" }
+  const trimmed = comment?.trim()
+  const output = await run("gh", [
+    "pr",
+    state === "closed" ? "close" : "reopen",
+    String(number),
+    "--repo",
+    repo,
+    ...(trimmed ? [`--comment=${trimmed}`] : []),
+  ])
+  return ghResult(output, state === "closed" ? "Couldn't close pull request" : "Couldn't reopen pull request")
+}
+
+/** Approves the pull request as the `gh` user, with no review comment. */
+export async function approvePullRequest(repo: string, number: number): Promise<GitResult> {
+  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
+    return { ok: false, output: "Invalid pull request" }
+  const output = await run("gh", ["pr", "review", String(number), "--approve", "--repo", repo])
+  return ghResult(output, "Couldn't approve pull request")
+}
+
+/**
+ * Merges the pull request through the REST API. `sha` is the head commit the user saw: GitHub refuses the merge if
+ * the PR moved since, so nothing unreviewed gets merged. `deleteBranch` then deletes the head branch on GitHub
+ * (callers only offer it for branches in the same repo); local branches are never touched.
+ */
+export async function mergePullRequest(input: {
+  repo: string
+  number: number
+  sha: string
+  method: "merge" | "squash" | "rebase"
+  title?: string
+  branch?: string
+  deleteBranch?: boolean
+}): Promise<GitResult> {
+  const { repo, number, sha, method } = input
+  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
+    return { ok: false, output: "Invalid pull request" }
+  if (!COMMIT_SHA.test(sha) || !["merge", "squash", "rebase"].includes(method))
+    return { ok: false, output: "Invalid merge request" }
+  const args = [
+    "api",
+    "-X",
+    "PUT",
+    `repos/${repo}/pulls/${number}/merge`,
+    "-f",
+    `merge_method=${method}`,
+    "-f",
+    `sha=${sha}`,
+  ]
+  const commit: string[] = []
+  if (method !== "rebase" && input.title?.trim()) commit.push("-f", `commit_title=${input.title.trim()}`)
+  const merged = await run("gh", [...args, ...commit])
+  if (merged.code !== 0) {
+    if (!/asynchronous merge endpoint/i.test(`${merged.stderr}\n${merged.stdout}`))
+      return ghResult(merged, "Couldn't merge pull request")
+    const result = await mergeAsync(repo, number, sha, method, commit)
+    if (result) return result
+  }
+  if (input.deleteBranch && input.branch && /^(?!-)(?!.*\.\.)[\w./-]+$/.test(input.branch)) {
+    const deleted = await run("gh", ["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${input.branch}`])
+    // Something else (such as the repo's own auto-delete) already removed it, which is the outcome asked for.
+    if (deleted.code !== 0 && !/Reference does not exist/i.test(`${deleted.stderr}\n${deleted.stdout}`))
+      return {
+        ok: true,
+        output: `Merged, but the branch wasn't deleted: ${deleted.stderr.trim() || deleted.stdout.trim()}`,
+      }
+  }
+  return { ok: true, output: "" }
+}
+
+const ASYNC_MERGE_POLL_MS = 1_000
+const ASYNC_MERGE_WAIT_MS = 45_000
+
+type AsyncMerge = { status?: string; details?: { message?: string; uuid?: string } }
+
+const parseAsyncMerge = (stdout: string): AsyncMerge | undefined => {
+  try {
+    return JSON.parse(stdout) as AsyncMerge
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Merges through the asynchronous endpoint, which GitHub requires for stacked PRs, and waits for the background merge
+ * to finish. Returns undefined once the PR is merged; any other outcome is returned as the final result, so callers
+ * must not delete the head branch then: deleting it before the merge lands would close the PR instead.
+ */
+async function mergeAsync(
+  repo: string,
+  number: number,
+  sha: string,
+  method: string,
+  commit: string[],
+): Promise<GitResult | undefined> {
+  const started = await run("gh", [
+    "api",
+    "-X",
+    "PUT",
+    `repos/${repo}/pulls/${number}/merge-async`,
+    "-f",
+    `merge_method=${method}`,
+    "-f",
+    `sha=${sha}`,
+    "-f",
+    "merge_action=direct_merge",
+    ...commit,
+  ])
+  let state = parseAsyncMerge(started.stdout)
+  // A 409 means a merge for this PR is already pending; follow that one instead.
+  if (started.code !== 0 && !state?.details?.uuid) return ghResult(started, "Couldn't merge pull request")
+  const uuid = state?.details?.uuid
+  const deadline = Date.now() + ASYNC_MERGE_WAIT_MS
+  while (state?.status === "pending") {
+    if (!uuid || Date.now() > deadline)
+      return { ok: true, output: "GitHub is still merging in the background. Refresh in a moment to see the result." }
+    await new Promise((resolve) => setTimeout(resolve, ASYNC_MERGE_POLL_MS))
+    const polled = await run("gh", ["api", `repos/${repo}/pulls/${number}/merge-async/${uuid}`])
+    if (polled.code !== 0) return ghResult(polled, "Couldn't check the merge result")
+    state = parseAsyncMerge(polled.stdout)
+  }
+  if (state?.status === "merged") return undefined
+  if (state?.status === "enqueued") return { ok: true, output: "Added to the merge queue." }
+  return { ok: false, output: state?.details?.message || "Couldn't merge pull request" }
+}
+
+/** Submits a "changes requested" review as the `gh` user; GitHub requires the summary `body`. */
+export async function requestChanges(repo: string, number: number, body: string): Promise<GitResult> {
+  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
+    return { ok: false, output: "Invalid pull request" }
+  const trimmed = body.trim()
+  if (!trimmed) return { ok: false, output: "Say what needs to change" }
+  const output = await run("gh", [
+    "pr",
+    "review",
+    String(number),
+    "--request-changes",
+    "--body",
+    trimmed,
+    "--repo",
+    repo,
+  ])
+  return ghResult(output, "Couldn't request changes")
+}
