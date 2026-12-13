@@ -1,3 +1,6 @@
+import { Schema } from "effect"
+import { decode, decodeJson } from "./decode"
+
 /**
  * One owner on a CODEOWNERS line: a person by login, or a team by `org/slug`, both lowercased for matching since GitHub
  * names are case-insensitive. `name` keeps the login as written. Emails can't be matched to accounts.
@@ -72,12 +75,13 @@ export function parseCodeOwners(text: string, errors: readonly CodeOwnersError[]
     const [pattern, ...ownerTokens] = tokens
     const test = compilePattern(pattern[0].replace(/\\#/g, "#"))
     if (!test) return
-    const owners = ownerTokens.map((token) => parseOwner(token[0]))
-    if (owners.some((owner) => !owner)) return
-    rules.push({
-      test,
-      owners: (owners as CodeOwner[]).filter((_, i) => !unknownOwners.has(`${lineNumber}:${ownerTokens[i].index + 1}`)),
-    })
+    const owners: CodeOwner[] = []
+    for (const token of ownerTokens) {
+      const owner = parseOwner(token[0])
+      if (!owner) return
+      if (!unknownOwners.has(`${lineNumber}:${token.index + 1}`)) owners.push(owner)
+    }
+    rules.push({ test, owners })
   })
   return rules
 }
@@ -88,22 +92,65 @@ export function ownersOf(rules: Rule[], path: string): CodeOwner[] {
   return []
 }
 
-type RuleNode = {
-  type?: string
-  parameters?: { requireCodeOwnerReview?: boolean } | null
-  repositoryRuleset?: { enforcement?: string } | null
-} | null
+const nullable = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema))
+const RuleNode = Schema.Struct({
+  type: Schema.optional(Schema.String),
+  parameters: nullable(Schema.Struct({ requireCodeOwnerReview: Schema.optional(Schema.Boolean) })),
+  repositoryRuleset: nullable(Schema.Struct({ enforcement: Schema.optional(Schema.String) })),
+})
+const Location = nullable(
+  Schema.Struct({
+    object: nullable(
+      Schema.Struct({ text: Schema.optional(Schema.String), isTruncated: Schema.optional(Schema.Boolean) }),
+    ),
+  }),
+)
+// Rules and errors are read one by one, so one GitHub can't describe doesn't hide the rest.
+const BaseRef = Schema.Struct({
+  rules: nullable(Schema.Struct({ nodes: nullable(Schema.Array(Schema.Unknown)) })),
+  refUpdateRule: nullable(Schema.Struct({ requiresCodeOwnerReviews: Schema.optional(Schema.Boolean) })),
+  target: nullable(Schema.Struct({ github: Location, root: Location, docs: Location })),
+})
+type BaseRef = typeof BaseRef.Type
+const CodeOwnersErrorNode = Schema.Struct({ kind: Schema.String, line: Schema.Number, column: Schema.Number })
+const FileNode = Schema.Struct({ path: Schema.String })
+const PageReply = Schema.Struct({
+  data: nullable(
+    Schema.Struct({
+      repository: nullable(
+        Schema.Struct({
+          defaultBranchRef: nullable(Schema.Struct({ name: Schema.optional(Schema.String) })),
+          codeowners: nullable(Schema.Struct({ errors: nullable(Schema.Array(Schema.Unknown)) })),
+          pullRequest: nullable(
+            Schema.Struct({
+              baseRefName: nullable(Schema.String),
+              files: nullable(
+                Schema.Struct({
+                  pageInfo: nullable(
+                    Schema.Struct({ hasNextPage: Schema.optional(Schema.Boolean), endCursor: nullable(Schema.String) }),
+                  ),
+                  nodes: nullable(Schema.Array(Schema.Unknown)),
+                }),
+              ),
+              baseRef: nullable(BaseRef),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+})
 
 /**
  * Whether the base branch requires a code owner's approval: true when an enforced ruleset does, otherwise what the
  * branch rule GitHub shows non-admins says. Undefined when neither is visible, as with classic branch protection
  * read without admin rights. Rulesets in evaluate mode don't enforce anything, so they're ignored.
  */
-export function codeOwnerReviewRequired(baseRef: Record<string, any> | null | undefined): boolean | undefined {
-  const rules = (baseRef?.rules?.nodes ?? []) as RuleNode[]
+export function codeOwnerReviewRequired(baseRef: BaseRef | null | undefined): boolean | undefined {
+  const rules = (baseRef?.rules?.nodes ?? []).flatMap((node) => decode(RuleNode, node) ?? [])
   const enforced = rules.some(
     (rule) =>
-      rule?.type === "PULL_REQUEST" &&
+      rule.type === "PULL_REQUEST" &&
       !!rule.parameters?.requireCodeOwnerReview &&
       (rule.repositoryRuleset?.enforcement ?? "ACTIVE") === "ACTIVE",
   )
@@ -122,34 +169,24 @@ export function codeOwnerReviewRequired(baseRef: Record<string, any> | null | un
 export function readCodeOwnersPage(
   stdout: string,
 ): { text: string | null; files: string[]; next?: string; required?: boolean; errors?: CodeOwnersError[] } | undefined {
-  let repository: Record<string, any> | undefined
-  try {
-    repository = JSON.parse(stdout)?.data?.repository ?? undefined
-  } catch {
-    return undefined
-  }
-  const pr = repository?.pullRequest
+  const repository = decodeJson(PageReply, stdout)?.data?.repository
+  if (!repository) return undefined
+  const pr = repository.pullRequest
   if (!pr?.files) return undefined
   const target = pr.baseRef?.target
   const blob = [target?.github, target?.root, target?.docs].find((entry) => entry?.object)?.object
   const text = blob && !blob.isTruncated && typeof blob.text === "string" ? blob.text : null
-  const files = ((pr.files.nodes ?? []) as { path?: unknown }[]).flatMap((node) =>
-    typeof node?.path === "string" ? [node.path] : [],
-  )
+  const files = (pr.files.nodes ?? []).flatMap((node) => decode(FileNode, node)?.path ?? [])
   const next = pr.files.pageInfo?.hasNextPage ? pr.files.pageInfo.endCursor : undefined
   const required = codeOwnerReviewRequired(pr.baseRef)
-  const onDefault = !!pr.baseRefName && pr.baseRefName === repository?.defaultBranchRef?.name
+  const onDefault = !!pr.baseRefName && pr.baseRefName === repository.defaultBranchRef?.name
   const errors = onDefault
-    ? ((repository?.codeowners?.errors ?? []) as Partial<CodeOwnersError>[]).flatMap((e) =>
-        typeof e?.kind === "string" && typeof e.line === "number" && typeof e.column === "number"
-          ? [{ kind: e.kind, line: e.line, column: e.column }]
-          : [],
-      )
+    ? (repository.codeowners?.errors ?? []).flatMap((error) => decode(CodeOwnersErrorNode, error) ?? [])
     : undefined
   return {
     text,
     files,
-    ...(typeof next === "string" ? { next } : {}),
+    ...(next ? { next } : {}),
     ...(required !== undefined ? { required } : {}),
     ...(errors?.length ? { errors } : {}),
   }
@@ -175,9 +212,7 @@ export function outstandingOwners(
     const owners = ownersOf(rules, path).filter((owner) => owner.kind !== "email")
     if (!owners.length) continue
     const satisfied = owners.some((owner) =>
-      owner.kind === "user"
-        ? approved.logins.has(owner.login)
-        : owner.kind === "team" && approved.teams.has(owner.slug),
+      owner.kind === "user" ? approved.logins.has(owner.login) : approved.teams.has(owner.slug),
     )
     if (satisfied) continue
     for (const owner of owners) {

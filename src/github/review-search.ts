@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+import { decode } from "../decode"
 import type { ReviewPrItem, ReviewPrSearch } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
 import { repoOf } from "./repos"
@@ -13,21 +15,44 @@ const REVIEW_NUMBER_QUERY = `query($owner: String!, $name: String!, $number: Int
 const MAX_REVIEW_RESULTS = 30
 const PR_URL = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/i
 
-type ReviewPrNode = {
-  id: string
-  number: number
-  title: string
-  url: string
-  isDraft: boolean
-  state: "OPEN" | "MERGED" | "CLOSED"
-  updatedAt: string
-  headRefName: string
-  baseRefName: string
-  isCrossRepository: boolean
-  author: { login: string } | null
-  repository: { nameWithOwner: string }
-  headRepositoryOwner: { login: string } | null
-}
+const Login = Schema.Struct({ login: Schema.String })
+const ReviewPrNode = Schema.Struct({
+  id: Schema.String,
+  number: Schema.Number,
+  title: Schema.String,
+  url: Schema.String,
+  isDraft: Schema.Boolean,
+  state: Schema.String,
+  updatedAt: Schema.String,
+  headRefName: Schema.String,
+  baseRefName: Schema.String,
+  isCrossRepository: Schema.Boolean,
+  author: Schema.optional(Schema.NullOr(Login)),
+  repository: Schema.Struct({ nameWithOwner: Schema.String }),
+  headRepositoryOwner: Schema.optional(Schema.NullOr(Login)),
+})
+type ReviewPrNode = typeof ReviewPrNode.Type
+const NumberLookup = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        repository: Schema.optional(
+          Schema.NullOr(Schema.Struct({ pullRequest: Schema.optional(Schema.NullOr(ReviewPrNode)) })),
+        ),
+      }),
+    ),
+  ),
+})
+// Search results that aren't pull requests come back as empty objects, so nodes are read one by one.
+const SearchResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        search: Schema.optional(Schema.Struct({ nodes: Schema.optional(Schema.Array(Schema.Unknown)) })),
+      }),
+    ),
+  ),
+})
 
 const toReviewItem = (node: ReviewPrNode): ReviewPrItem => ({
   repo: node.repository.nameWithOwner,
@@ -83,7 +108,7 @@ export async function searchReviewPullRequests(directory: string, query: string)
     if (output.code !== 0 && !/Could not resolve to a PullRequest/i.test(`${output.stderr}${output.stdout}`)) {
       return { ...ghFailure(output), repo }
     }
-    const parsed = parseOutput<{ data?: { repository?: { pullRequest?: ReviewPrNode | null } } }>(output.stdout || "{}")
+    const parsed = parseOutput(NumberLookup, output.stdout || "{}")
     if (!parsed) return { status: "error", message: UNEXPECTED_OUTPUT, repo, items: [] }
     const node = parsed.data?.repository?.pullRequest
     return { status: "ok", repo, items: node ? [toReviewItem(node)] : [] }
@@ -102,15 +127,14 @@ export async function searchReviewPullRequests(directory: string, query: string)
     `n=${MAX_REVIEW_RESULTS}`,
   ])
   if (output.code !== 0) return { ...ghFailure(output), repo }
-  const nodes = parseOutput<{ data?: { search?: { nodes?: Partial<ReviewPrNode>[] } } }>(output.stdout)?.data?.search
-    ?.nodes
+  const nodes = parseOutput(SearchResult, output.stdout)?.data?.search?.nodes
   if (!nodes) return { status: "error", message: UNEXPECTED_OUTPUT, repo, items: [] }
   return {
     status: "ok",
     repo,
     // Search qualifiers in the text (`repo:`, `org:`) could widen the search past this repo.
     items: nodes
-      .filter((node): node is ReviewPrNode => typeof node.number === "number")
+      .flatMap((node) => decode(ReviewPrNode, node) ?? [])
       .map(toReviewItem)
       .filter((item) => item.repo.toLowerCase() === repo.toLowerCase()),
   }
@@ -139,7 +163,7 @@ export async function reviewPullRequest(repo: string, number: number) {
         : `Couldn't look up pull request #${number} in ${repo}.`
     return { ok: false as const, message: failure.message || fallback }
   }
-  const parsed = parseOutput<{ data?: { repository?: { pullRequest?: ReviewPrNode | null } } }>(output.stdout)
+  const parsed = parseOutput(NumberLookup, output.stdout)
   if (!parsed) return { ok: false as const, message: UNEXPECTED_OUTPUT }
   const node = parsed.data?.repository?.pullRequest
   return node

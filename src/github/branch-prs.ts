@@ -1,31 +1,66 @@
+import { Schema } from "effect"
+import { decode, decodeJson } from "../decode"
 import type { BranchPullRequest, BranchPullRequests } from "../rpc/github-types"
 import { LOGGED_OUT, parseOutput, run } from "./gh"
 import { githubRepo, repoOf } from "./repos"
 import { addWaiting, turnStamp } from "./thread-turns"
 
-type BranchPrNode = {
-  number: number
-  title: string
-  url: string
-  state: "OPEN" | "MERGED" | "CLOSED"
-  isDraft: boolean
-  updatedAt: string
-  baseRefName: string
-  id?: string
-  headRefOid?: string
-  baseRefOid?: string
-  reviewDecision?: string | null
-  mergeStateStatus?: string | null
-  commits?: { nodes?: { commit?: { statusCheckRollup?: { state?: string } | null } }[] }
-  reviewThreads?: { nodes?: { isResolved?: boolean }[] }
-  latestOpinionatedReviews?: { nodes?: { state?: string }[] }
-  comments?: { nodes?: { author?: { login?: string } | null; createdAt?: string }[] }
-  reviews?: {
-    nodes?: { author?: { login?: string } | null; state?: string; submittedAt?: string | null; body?: string }[]
-  }
-  headRepositoryOwner?: { login?: string } | null
-  viewerDidAuthor?: boolean
-}
+const nodesOf = <S extends Schema.Top>(item: S) =>
+  Schema.optional(Schema.Struct({ nodes: Schema.optional(Schema.Array(item)) }))
+const Author = Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.optional(Schema.String) })))
+const BranchPrNode = Schema.Struct({
+  number: Schema.Number,
+  title: Schema.String,
+  url: Schema.String,
+  state: Schema.String,
+  isDraft: Schema.Boolean,
+  updatedAt: Schema.String,
+  baseRefName: Schema.String,
+  id: Schema.optional(Schema.String),
+  headRefOid: Schema.optional(Schema.String),
+  baseRefOid: Schema.optional(Schema.String),
+  reviewDecision: Schema.optional(Schema.NullOr(Schema.String)),
+  mergeStateStatus: Schema.optional(Schema.NullOr(Schema.String)),
+  commits: nodesOf(
+    Schema.Struct({
+      commit: Schema.optional(
+        Schema.Struct({
+          statusCheckRollup: Schema.optional(Schema.NullOr(Schema.Struct({ state: Schema.optional(Schema.String) }))),
+        }),
+      ),
+    }),
+  ),
+  reviewThreads: nodesOf(Schema.Struct({ isResolved: Schema.optional(Schema.Boolean) })),
+  latestOpinionatedReviews: nodesOf(Schema.Struct({ state: Schema.optional(Schema.String) })),
+  comments: nodesOf(Schema.Struct({ author: Author, createdAt: Schema.optional(Schema.String) })),
+  reviews: nodesOf(
+    Schema.Struct({
+      author: Author,
+      state: Schema.optional(Schema.String),
+      submittedAt: Schema.optional(Schema.NullOr(Schema.String)),
+      body: Schema.optional(Schema.String),
+    }),
+  ),
+  headRepositoryOwner: Author,
+  viewerDidAuthor: Schema.optional(Schema.Boolean),
+})
+type BranchPrNode = typeof BranchPrNode.Type
+// Each repository and branch is under its own alias, so blocks are read by alias and decoded one by one.
+const Blocks = Schema.Record(Schema.String, Schema.Unknown)
+const Response = Schema.Struct({ data: Schema.optional(Schema.NullOr(Blocks)) })
+const Viewer = Schema.Struct({ login: Schema.String })
+const DefaultBranch = Schema.Struct({
+  defaultBranchRef: Schema.optional(Schema.NullOr(Schema.Struct({ name: Schema.String }))),
+})
+const Connection = Schema.Struct({ nodes: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))) })
+const Failure = Schema.Struct({
+  data: Schema.optional(Schema.Unknown),
+  errors: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ type: Schema.optional(Schema.String), path: Schema.optional(Schema.Array(Schema.Unknown)) }),
+    ),
+  ),
+})
 
 // Enough to tell whether someone else commented since the PR panel last loaded; the panel counts exactly. Issue
 // comments can't be empty, so only reviews need their body to skip the ones the panel doesn't show.
@@ -68,22 +103,15 @@ const branchUpstream = async (
 
 // A tracked PR ref whose PR no longer resolves fails the whole query, though every other field still answered.
 const onlyMissingTrackedPrs = (stdout: string) => {
-  try {
-    const body = JSON.parse(stdout) as { data?: unknown; errors?: { type?: string; path?: unknown[] }[] }
-    return (
-      !!body.data &&
-      !!body.errors?.length &&
-      body.errors.every(
-        (error) =>
-          error.type === "NOT_FOUND" &&
-          error.path?.length === 2 &&
-          typeof error.path[1] === "string" &&
-          /^u\d+$/.test(error.path[1]),
-      )
-    )
-  } catch {
-    return false
-  }
+  const body = decodeJson(Failure, stdout)
+  return (
+    !!body?.data &&
+    !!body.errors?.length &&
+    body.errors.every((error) => {
+      const field = error.path?.length === 2 ? error.path[1] : undefined
+      return error.type === "NOT_FOUND" && typeof field === "string" && /^u\d+$/.test(field)
+    })
+  )
 }
 
 const othersCommentedAt = (node: BranchPrNode, viewer: string) => {
@@ -176,33 +204,31 @@ export async function branchPullRequests(
     return { status: loggedOut ? "logged-out" : "error", prs: {} }
   }
 
-  const parsed = parseOutput<{ data?: Record<string, Record<string, any> | null> }>(output.stdout)
+  const parsed = parseOutput(Response, output.stdout)
   if (!parsed) return { status: "error", prs: {} }
   const data = parsed.data ?? {}
-  const viewer = (data.viewer?.login as string | undefined) ?? ""
+  const viewer = decode(Viewer, data.viewer)?.login ?? ""
   const prs: Record<string, BranchPullRequest> = {}
   const turns: { pr: BranchPullRequest; stamp: string; byOthers: boolean }[] = []
   for (const entry of meta) {
-    const repoData = data[entry.alias]
+    const repoData = decode(Blocks, data[entry.alias])
     if (!repoData) continue
-    const defaultBranch = repoData.defaultBranchRef?.name as string | undefined
-    const usable = (list: readonly (Partial<BranchPrNode> | null | undefined)[]) =>
-      list.filter(
-        (node): node is BranchPrNode =>
-          typeof node?.number === "number" && (node.state === "OPEN" || node.state === "MERGED"),
-      )
+    const defaultBranch = decode(DefaultBranch, repoData)?.defaultBranchRef?.name
+    const usable = (list: readonly unknown[]) =>
+      list
+        .flatMap((node) => decode(BranchPrNode, node) ?? [])
+        .filter((node) => node.state === "OPEN" || node.state === "MERGED")
+    const nodesAt = (alias: string) => decode(Connection, repoData[alias])?.nodes ?? []
     for (const item of entry.branches) {
       if (defaultBranch && item.branch === defaultBranch) continue
-      const named = usable((repoData[item.alias]?.nodes ?? []) as Partial<BranchPrNode>[])
+      const named = usable(nodesAt(item.alias))
       const source = item.upstream?.source
-      const upstreamData = item.upstream ? repoData[item.upstream.alias] : undefined
+      const upstreamAlias = item.upstream?.alias ?? ""
       const tracked = !source
         ? []
         : "pull" in source
-          ? usable([upstreamData as Partial<BranchPrNode> | null])
-          : usable((upstreamData?.nodes ?? []) as Partial<BranchPrNode>[]).filter((node) =>
-              sameOwner(node.headRepositoryOwner?.login, source.owner),
-            )
+          ? usable([repoData[upstreamAlias]])
+          : usable(nodesAt(upstreamAlias)).filter((node) => sameOwner(node.headRepositoryOwner?.login, source.owner))
       // A fork's branch or a PR ref only comes from checking out someone else's PR, so it's the better answer.
       const nodes = tracked.length > 0 ? tracked : named
       if (nodes.length === 0) continue
@@ -214,10 +240,11 @@ export async function branchPullRequests(
       const commented = othersCommentedAt(best, viewer)
       const byOthers = best.viewerDidAuthor === false
       const unresolved = best.reviewThreads?.nodes?.filter((thread) => thread.isResolved === false).length
+      const checks = best.commits?.nodes?.at(0)?.commit?.statusCheckRollup?.state
       const pr: BranchPullRequest = {
         repo: entry.repo,
         branch: item.branch,
-        base: best.baseRefName ?? "",
+        base: best.baseRefName,
         number: best.number,
         title: best.title,
         url: best.url,
@@ -227,9 +254,7 @@ export async function branchPullRequests(
         ...(best.baseRefOid ? { baseSha: best.baseRefOid } : {}),
         ...(best.reviewDecision ? { review: best.reviewDecision } : {}),
         ...(best.mergeStateStatus ? { mergeState: best.mergeStateStatus } : {}),
-        ...(best.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state
-          ? { checks: best.commits.nodes[0].commit.statusCheckRollup.state }
-          : {}),
+        ...(checks ? { checks } : {}),
         ...(unresolved === 0 ? { waiting: 0 } : {}),
         ...(best.latestOpinionatedReviews?.nodes
           ? {

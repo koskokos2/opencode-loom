@@ -1,4 +1,6 @@
+import { Schema } from "effect"
 import { outstandingOwners, type CodeOwnersError } from "./codeowners"
+import { decode } from "./decode"
 import type { PrReviewer } from "./rpc/github-types"
 
 /** The pull request fields `parseReviewers` reads, besides `author`, `isDraft` and `reviewDecision`. */
@@ -53,18 +55,77 @@ export type CodeOwnersInput = {
   errors?: readonly CodeOwnersError[]
 }
 
-type Author = { login: string; __typename?: string; avatarUrl?: string; url?: string; name?: string | null } | null
-type OwnerTeam = { name?: string | null; combinedSlug?: string; avatarUrl?: string; url?: string } | null
-type BehalfOf = { onBehalfOf?: { nodes?: OwnerTeam[] } | null }
-type Team = NonNullable<OwnerTeam> & { name: string }
+const NullableString = Schema.optional(Schema.NullOr(Schema.String))
+const Author = Schema.optional(
+  Schema.NullOr(
+    Schema.Struct({
+      login: Schema.String,
+      __typename: Schema.optional(Schema.String),
+      avatarUrl: Schema.optional(Schema.String),
+      url: Schema.optional(Schema.String),
+      name: NullableString,
+    }),
+  ),
+)
+const OwnerTeam = Schema.Struct({
+  name: NullableString,
+  combinedSlug: Schema.optional(Schema.String),
+  avatarUrl: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+})
+const nodesOf = <S extends Schema.Top>(item: S) =>
+  Schema.optional(Schema.NullOr(Schema.Struct({ nodes: Schema.optional(Schema.Array(item)) })))
+const behalfOf = { onBehalfOf: nodesOf(Schema.NullOr(OwnerTeam)) }
+const ReviewerFields = Schema.Struct({
+  author: Author,
+  reviewDecision: NullableString,
+  isDraft: Schema.optional(Schema.Boolean),
+  latestOpinionatedReviews: nodesOf(
+    Schema.Struct({
+      author: Author,
+      state: Schema.String,
+      submittedAt: NullableString,
+      authorCanPushToRepository: Schema.optional(Schema.Boolean),
+      ...behalfOf,
+    }),
+  ),
+  latestReviews: nodesOf(
+    Schema.Struct({ author: Author, state: Schema.String, submittedAt: NullableString, ...behalfOf }),
+  ),
+  dismissals: nodesOf(
+    Schema.Struct({
+      createdAt: Schema.optional(Schema.String),
+      previousReviewState: Schema.optional(Schema.String),
+      review: Schema.optional(Schema.NullOr(Schema.Struct({ author: Author, ...behalfOf }))),
+    }),
+  ),
+  reviewRequests: nodesOf(
+    Schema.Struct({
+      asCodeOwner: Schema.optional(Schema.Boolean),
+      requestedReviewer: Schema.optional(
+        Schema.NullOr(
+          Schema.Struct({
+            login: Schema.optional(Schema.String),
+            name: NullableString,
+            combinedSlug: Schema.optional(Schema.String),
+            avatarUrl: Schema.optional(Schema.String),
+            url: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
+    }),
+  ),
+})
+type BehalfOf = { readonly onBehalfOf?: { readonly nodes?: readonly (typeof OwnerTeam.Type | null)[] } | null }
+type Team = typeof OwnerTeam.Type & { name: string }
 
-const profile = (author: NonNullable<Author>) => ({
+const profile = (author: { avatarUrl?: string; url?: string; name?: string | null }) => ({
   ...(author.name ? { name: author.name } : {}),
   ...(author.avatarUrl ? { avatarUrl: author.avatarUrl } : {}),
   ...(author.url ? { url: author.url } : {}),
 })
 const ownerTeams = (review: BehalfOf | null | undefined) =>
-  (review?.onBehalfOf?.nodes ?? []).flatMap((team) => (team?.name ? [team as Team] : []))
+  (review?.onBehalfOf?.nodes ?? []).flatMap((team) => (team?.name ? [{ ...team, name: team.name }] : []))
 const codeOwnerFor = (review: BehalfOf | null | undefined) => {
   const names = ownerTeams(review).map((team) => team.name)
   return names.length ? { codeOwnerFor: names } : {}
@@ -85,8 +146,10 @@ const REVIEWER_ORDER: Record<PrReviewer["state"], number> = {
  * `codeOwners`, outstanding code owners come from matching CODEOWNERS against the changed files; without it, from what
  * GitHub's review requests and dismissals say. People come before teams.
  */
-export function parseReviewers(pr: Record<string, any>, codeOwners?: CodeOwnersInput | null): PrReviewer[] {
-  const prAuthor: string = pr.author?.login ?? "ghost"
+export function parseReviewers(node: unknown, codeOwners?: CodeOwnersInput | null): PrReviewer[] {
+  const pr = decode(ReviewerFields, node)
+  if (!pr) return []
+  const prAuthor = pr.author?.login ?? "ghost"
   // Code owner locks only matter while the PR needs review and the branch may require a code owner's approval.
   const needsReview =
     (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") &&
@@ -100,12 +163,7 @@ export function parseReviewers(pr: Record<string, any>, codeOwners?: CodeOwnersI
     if (team.combinedSlug) teamNames.set(team.combinedSlug.toLowerCase(), team.name)
   }
 
-  const opinionated = (pr.latestOpinionatedReviews?.nodes ?? []) as ({
-    author: Author
-    state: string
-    submittedAt?: string | null
-    authorCanPushToRepository?: boolean
-  } & BehalfOf)[]
+  const opinionated = pr.latestOpinionatedReviews?.nodes ?? []
   // GitHub only counts reviews from people who can push to the repository.
   const counts = (review: { authorCanPushToRepository?: boolean }) => review.authorCanPushToRepository !== false
   const opinionatedLogins = new Set(opinionated.map((review) => review.author?.login))
@@ -130,11 +188,7 @@ export function parseReviewers(pr: Record<string, any>, codeOwners?: CodeOwnersI
 
   const dismissedTeams = new Set<string>()
   // A dismissed review drops out of latestOpinionatedReviews, so a dismissal only fills in reviewers missing from it.
-  for (const event of (pr.dismissals?.nodes ?? []) as {
-    createdAt?: string
-    previousReviewState?: string
-    review?: ({ author: Author } & BehalfOf) | null
-  }[]) {
+  for (const event of pr.dismissals?.nodes ?? []) {
     const author = event.review?.author
     if (!author?.login || author.login === prAuthor || opinionatedLogins.has(author.login)) continue
     if (event.previousReviewState === "APPROVED") {
@@ -176,11 +230,7 @@ export function parseReviewers(pr: Record<string, any>, codeOwners?: CodeOwnersI
   // A comment-only review closes the requests of the teams it counted for without satisfying them. Bots comment on
   // most PRs, so only people are listed. latestReviews leaves out reviewers who are requested again.
   const commentedTeams = new Map<string, string>()
-  for (const review of (pr.latestReviews?.nodes ?? []) as ({
-    author: Author
-    state: string
-    submittedAt?: string | null
-  } & BehalfOf)[]) {
+  for (const review of pr.latestReviews?.nodes ?? []) {
     const author = review.author
     if (review.state !== "COMMENTED" || !author?.login || author.login === prAuthor) continue
     if (author.__typename && author.__typename !== "User") continue
@@ -199,22 +249,13 @@ export function parseReviewers(pr: Record<string, any>, codeOwners?: CodeOwnersI
   }
 
   const requestedAsCodeOwner = new Set<string>()
-  for (const request of (pr.reviewRequests?.nodes ?? []) as {
-    asCodeOwner?: boolean
-    requestedReviewer: {
-      login?: string
-      name?: string | null
-      combinedSlug?: string
-      avatarUrl?: string
-      url?: string
-    } | null
-  }[]) {
+  for (const request of pr.reviewRequests?.nodes ?? []) {
     const reviewer = request.requestedReviewer
     const team = !reviewer?.login && !!reviewer?.combinedSlug
     // A team is listed by its display name; its org/slug goes in the hover card.
     const login = reviewer?.login ?? reviewer?.name ?? undefined
     if (!reviewer || !login || login === prAuthor) continue
-    if (team) noteTeam(reviewer as Team)
+    if (team) noteTeam({ ...reviewer, name: login })
     if (request.asCodeOwner) requestedAsCodeOwner.add(login)
     const previous = reviewerMap.get(login)
     // Asking for a review again doesn't undo an approval or change request: it still counts until they review again.
@@ -332,46 +373,3 @@ export const renameTeams = (reviewers: PrReviewer[], names: ReadonlyMap<string, 
       return name === undefined ? reviewer : { ...reviewer, login: name }
     }),
   )
-
-/** A line of text on a reviewer's hover card, as a translation key with its values. */
-export type CardLine = { key: string; vars?: Record<string, string | number>; count?: number; at?: number }
-
-/** The status line of a reviewer's hover card. A dismissed review gets its own line instead. */
-export function reviewerStatus(reviewer: PrReviewer): CardLine {
-  if (reviewer.codeOwner && reviewer.state === "pending") {
-    const reason = reviewer.codeOwnerReason
-    if (reason?.kind === "commented") return { key: "pr.reviewer.codeOwnerCommented", vars: { login: reason.by } }
-    if (reason?.kind === "dismissed") return { key: "pr.reviewer.codeOwnerAgain" }
-    if (reason?.kind === "draft") return { key: "pr.reviewer.codeOwnerDraft" }
-    if (reason?.kind === "needed") return { key: "pr.reviewer.codeOwnerNeeded" }
-    return { key: reviewer.team ? "pr.reviewer.teamCodeOwner" : "pr.reviewer.codeOwner" }
-  }
-  if (reviewer.team && reviewer.state === "pending") return { key: "pr.reviewer.teamPending" }
-  return { key: `pr.reviewer.${reviewer.state}`, ...(reviewer.at ? { at: reviewer.at } : {}) }
-}
-
-/**
- * Lines under the status: a new request while their review still counts, a code owner review still needed from
- * someone whose status line doesn't say so, and how many changed files an outstanding owner owns.
- */
-export function reviewerNotes(reviewer: PrReviewer): CardLine[] {
-  return [
-    ...(reviewer.uncounted
-      ? [{ key: reviewer.state === "changes" ? "pr.reviewer.uncountedChanges" : "pr.reviewer.uncountedApproval" }]
-      : []),
-    ...(reviewer.rerequested ? [{ key: "pr.reviewer.rerequested" }] : []),
-    ...(reviewer.codeOwner && (reviewer.state === "commented" || reviewer.state === "dismissed")
-      ? [{ key: "pr.reviewer.codeOwnerNeeded" }]
-      : []),
-    ...(reviewer.ownedFiles ? [{ key: "pr.reviewer.ownedFiles", count: reviewer.ownedFiles }] : []),
-  ]
-}
-
-/**
- * The mark in front of a reviewer in the list. An outstanding code owner review shows a lock unless their own review
- * still approves or blocks; a re-requested reviewer otherwise keeps the dismissed mark until they review again.
- */
-export function reviewerMark(reviewer: PrReviewer): PrReviewer["state"] | "code-owner" {
-  if (reviewer.codeOwner && reviewer.state !== "approved" && reviewer.state !== "changes") return "code-owner"
-  return reviewer.state === "pending" && reviewer.dismissed ? "dismissed" : reviewer.state
-}

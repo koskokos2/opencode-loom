@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@opencode/plugin": "2.5.1",
-    "@pierre/highlights": "0.6.0"
+    "@pierre/highlights": "0.6.0",
+    "effect": "4.1.0"
   }
 }

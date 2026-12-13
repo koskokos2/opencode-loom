@@ -1,6 +1,19 @@
+import { Schema } from "effect"
+import { decode, decodeJson } from "../decode"
 import type { GitResult } from "../rpc/git-types"
 import { setTask } from "../task-list"
 import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
+
+const CommentBody = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        node: Schema.optional(Schema.NullOr(Schema.Struct({ __typename: Schema.NonEmptyString, body: Schema.String }))),
+      }),
+    ),
+  ),
+})
+const Posted = Schema.Struct({ html_url: Schema.optional(Schema.String) })
 
 const RESOLVE_MUTATION = `mutation($id: ID!) {
   resolveReviewThread(input: { threadId: $id }) { thread { isResolved } }
@@ -86,13 +99,8 @@ const sameBody = (a: string, b: string) => a.replace(/\r\n/g, "\n") === b.replac
 async function readComment(id: string): Promise<{ type: string; body: string } | GitResult> {
   const fetched = await run("gh", ["api", "graphql", "-f", `query=${COMMENT_BODY_QUERY}`, "-f", `id=${id}`])
   if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the comment")
-  let node: { __typename?: string; body?: string } | undefined
-  try {
-    node = (JSON.parse(fetched.stdout) as { data?: { node?: { __typename?: string; body?: string } } }).data?.node
-  } catch {
-    // Output that isn't JSON leaves `node` unset, which is reported below.
-  }
-  if (!node?.__typename || typeof node.body !== "string") return { ok: false, output: "Couldn't read the comment" }
+  const node = decodeJson(CommentBody, fetched.stdout)?.data?.node
+  if (!node) return { ok: false, output: "Couldn't read the comment" }
   return { type: node.__typename, body: node.body }
 }
 
@@ -199,7 +207,7 @@ export async function commentPullRequestLines(input: {
   const output = await run("gh", args)
   if (output.code !== 0) return ghResult(output, "Couldn't post comment")
   try {
-    const url = (JSON.parse(output.stdout) as { html_url?: string }).html_url
+    const url = decode(Posted, JSON.parse(output.stdout))?.html_url
     return { ok: true, output: "", ...(url ? { url } : {}) }
   } catch {
     return { ok: true, output: "" }

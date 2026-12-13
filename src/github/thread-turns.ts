@@ -1,10 +1,39 @@
+import { Schema } from "effect"
+import { decodeJson } from "../decode"
 import { dropOldest } from "../lru"
 import { waitingForViewer } from "../review-threads"
 import type { PullRequest } from "../rpc/github-types"
 import { THREAD_LATEST } from "./conversation"
 import { run } from "./gh"
 
-type TurnComment = { viewerDidAuthor?: boolean; state?: string }
+const TurnComment = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  viewerDidAuthor: Schema.optional(Schema.Boolean),
+  state: Schema.optional(Schema.String),
+})
+type TurnComment = typeof TurnComment.Type
+const Comments = Schema.optional(Schema.NullOr(Schema.Struct({ nodes: Schema.optional(Schema.Array(TurnComment)) })))
+const Thread = Schema.Struct({ isResolved: Schema.optional(Schema.Boolean), head: Comments, comments: Comments })
+const TurnsResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Record(
+        Schema.String,
+        Schema.NullOr(
+          Schema.Struct({
+            pullRequest: Schema.optional(
+              Schema.NullOr(
+                Schema.Struct({
+                  reviewThreads: Schema.optional(Schema.Struct({ nodes: Schema.optional(Schema.Array(Thread)) })),
+                }),
+              ),
+            ),
+          }),
+        ),
+      ),
+    ),
+  ),
+})
 const turnsOf = (nodes: readonly TurnComment[] | undefined) =>
   (nodes ?? []).map((comment) => ({ byViewer: !!comment.viewerDidAuthor, pending: comment.state === "PENDING" }))
 
@@ -72,22 +101,17 @@ async function threadsWaiting(items: readonly { pr: { repo: string; number: numb
         return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${pr.number}) { reviewThreads(first: 100) { nodes { isResolved head: comments(first: 1) { nodes { id viewerDidAuthor state } } comments(last: ${THREAD_LATEST}) { nodes { id viewerDidAuthor state } } } } } }`
       })
       const output = await run("gh", ["api", "graphql", "-f", `query=query { ${fields.join(" ")} }`])
-      type Node = TurnComment & { id?: string }
-      type Threads = { nodes?: { isResolved?: boolean; head?: { nodes?: Node[] }; comments?: { nodes?: Node[] } }[] }
-      let data: Record<string, { pullRequest?: { reviewThreads?: Threads } | null } | null> | undefined
-      try {
-        data = (JSON.parse(output.stdout) as { data?: typeof data }).data
-      } catch {
-        return
-      }
+      const parsed = decodeJson(TurnsResult, output.stdout)
+      if (!parsed) return
+      const data = parsed.data
       batch.forEach(({ pr, byOthers }, i) => {
         const threads = data?.[`p${i}`]?.pullRequest?.reviewThreads?.nodes
         if (!threads) return
         // The same comments the PR panel reads: the first one, then the latest page.
         const waiting = threads.filter((thread) => {
-          const head = thread.head?.nodes?.[0]
+          const head = thread.head?.nodes?.at(0)
           const latest = thread.comments?.nodes ?? []
-          const nodes = head && latest[0]?.id !== head.id ? [head, ...latest] : latest
+          const nodes = head && latest.at(0)?.id !== head.id ? [head, ...latest] : latest
           return waitingForViewer({ resolved: thread.isResolved !== false, comments: turnsOf(nodes) }, !byOthers)
         }).length
         counts.set(`${pr.repo}#${pr.number}`, waiting)

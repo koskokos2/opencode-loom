@@ -1,6 +1,6 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
-import { type CardLine, reviewerMark } from "../../reviewers"
+import { type CardLine, reviewerMark } from "../reviewer-card"
 import type { PrReviewer } from "../../rpc/github-types"
 import { relative } from "../format"
 

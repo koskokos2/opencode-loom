@@ -1,8 +1,17 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Schema } from "effect"
+import { decodeJson } from "../decode"
 import type { GitResult } from "../rpc/git-types"
 import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
+
+const ContentsFile = Schema.Struct({
+  type: Schema.optional(Schema.String),
+  encoding: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+  sha: Schema.optional(Schema.String),
+})
 
 const READY_MUTATION = `mutation($id: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
@@ -52,12 +61,7 @@ export async function commitSuggestion(input: {
   const encoded = path.split("/").map(encodeURIComponent).join("/")
   const fetched = await run("gh", ["api", `repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(branch)}`])
   if (fetched.code !== 0) return ghResult(fetched, "Couldn't read the file on GitHub")
-  let file: { type?: string; encoding?: string; content?: string; sha?: string } | undefined
-  try {
-    file = JSON.parse(fetched.stdout)
-  } catch {
-    // Output that isn't JSON leaves `file` unset, which is reported below.
-  }
+  const file = decodeJson(ContentsFile, fetched.stdout)
   if (file?.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string" || !file.sha)
     return { ok: false, output: "GitHub didn't return the file's text, so the suggestion can't be committed there" }
   const text = Buffer.from(file.content, "base64").toString("utf8")
@@ -105,7 +109,7 @@ export async function updatePullRequestBranch(input: {
   return ghResult(output, "Couldn't update branch")
 }
 
-const ACTIONS_ID = (id: unknown): id is number => Number.isSafeInteger(id) && (id as number) > 0
+const ACTIONS_ID = (id: unknown): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0
 
 /**
  * Re-runs GitHub Actions work: one `job`, or each of `runs` (only their failed and cancelled jobs when `failed`).
@@ -217,15 +221,15 @@ export async function mergePullRequest(input: {
 const ASYNC_MERGE_POLL_MS = 1_000
 const ASYNC_MERGE_WAIT_MS = 45_000
 
-type AsyncMerge = { status?: string; details?: { message?: string; uuid?: string } }
+const AsyncMerge = Schema.Struct({
+  status: Schema.optional(Schema.String),
+  details: Schema.optional(
+    Schema.Struct({ message: Schema.optional(Schema.String), uuid: Schema.optional(Schema.String) }),
+  ),
+})
+type AsyncMerge = typeof AsyncMerge.Type
 
-const parseAsyncMerge = (stdout: string): AsyncMerge | undefined => {
-  try {
-    return JSON.parse(stdout) as AsyncMerge
-  } catch {
-    return undefined
-  }
-}
+const parseAsyncMerge = (stdout: string): AsyncMerge | undefined => decodeJson(AsyncMerge, stdout)
 
 /**
  * Merges through the asynchronous endpoint, which GitHub requires for stacked PRs, and waits for the background merge

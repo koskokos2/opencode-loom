@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+import { decodeJson } from "../decode"
 import type {
   ConversationCursors,
   EarlierThreadComments,
@@ -22,32 +24,49 @@ export const CONVERSATION_FIELDS = `comments(last: 50) {
         nodes { ${REVIEW_NODE_FIELDS} }
       }`
 
-type ConversationPage<T> = { pageInfo?: { hasPreviousPage: boolean; startCursor: string | null }; nodes?: T[] }
-type CommentNode = {
-  id: string
-  author: ActorNode
-  body: string
-  createdAt: string
-  lastEditedAt: string | null
-  url: string
-  viewerCanUpdate?: boolean
-  viewerCanDelete?: boolean
+const Actor = Schema.Struct({
+  login: Schema.String,
+  __typename: Schema.optional(Schema.String),
+  avatarUrl: Schema.optional(Schema.String),
+})
+/** A comment's author; null once their account is deleted. */
+export type ActorNode = typeof Actor.Type | null
+const pageOf = <S extends Schema.Top>(node: S) =>
+  Schema.Struct({
+    pageInfo: Schema.optional(
+      Schema.Struct({ hasPreviousPage: Schema.Boolean, startCursor: Schema.NullOr(Schema.String) }),
+    ),
+    nodes: Schema.optional(Schema.Array(node)),
+  })
+const CommentNode = Schema.Struct({
+  id: Schema.String,
+  author: Schema.optional(Schema.NullOr(Actor)),
+  body: Schema.String,
+  createdAt: Schema.String,
+  lastEditedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.String,
+  viewerCanUpdate: Schema.optional(Schema.Boolean),
+  viewerCanDelete: Schema.optional(Schema.Boolean),
+})
+const ReviewNode = Schema.Struct({
+  id: Schema.String,
+  author: Schema.optional(Schema.NullOr(Actor)),
+  state: Schema.String,
+  body: Schema.String,
+  submittedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  lastEditedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.String,
+  viewerCanUpdate: Schema.optional(Schema.Boolean),
+})
+/** The fields CONVERSATION_FIELDS asks for, for the schema of the node it's in. */
+export const conversationFields = {
+  comments: Schema.optional(pageOf(CommentNode)),
+  reviews: Schema.optional(pageOf(ReviewNode)),
 }
-type ReviewNode = {
-  id: string
-  author: ActorNode
-  state: string
-  body: string
-  submittedAt: string | null
-  lastEditedAt: string | null
-  url: string
-  viewerCanUpdate?: boolean
-}
+const Conversation = Schema.Struct(conversationFields)
+type Conversation = typeof Conversation.Type
 
-export const parseConversation = (node: {
-  comments?: ConversationPage<CommentNode>
-  reviews?: ConversationPage<ReviewNode>
-}): PrConversationComment[] =>
+export const parseConversation = (node: Conversation): PrConversationComment[] =>
   [
     ...(node.comments?.nodes ?? [])
       .filter((comment) => comment.body.trim().length > 0)
@@ -83,10 +102,7 @@ export const parseConversation = (node: {
   ].sort((a, b) => a.created - b.created)
 
 /** Where older comments and reviews start, for whichever of the two has more; undefined when nothing is older. */
-export const conversationCursors = (node: {
-  comments?: ConversationPage<CommentNode>
-  reviews?: ConversationPage<ReviewNode>
-}): ConversationCursors | undefined => {
+export const conversationCursors = (node: Conversation): ConversationCursors | undefined => {
   const comments = node.comments?.pageInfo?.hasPreviousPage
     ? (node.comments.pageInfo.startCursor ?? undefined)
     : undefined
@@ -95,6 +111,17 @@ export const conversationCursors = (node: {
 }
 
 const OLDER_PAGES = 5
+const OlderConversationResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        repository: Schema.optional(
+          Schema.NullOr(Schema.Struct({ pullRequest: Schema.optional(Schema.NullOr(Conversation)) })),
+        ),
+      }),
+    ),
+  ),
+})
 
 const OLDER_CONVERSATION_QUERY = `query($owner: String!, $name: String!, $number: Int!, $comments: String, $reviews: String, $withComments: Boolean!, $withReviews: Boolean!) {
   repository(owner: $owner, name: $name) {
@@ -148,20 +175,9 @@ export async function olderConversation(
       const message = `${output.stderr}\n${output.stdout}`.trim()
       return { status: LOGGED_OUT.test(message) ? "logged-out" : "error", message }
     }
-    let pr: { comments?: ConversationPage<CommentNode>; reviews?: ConversationPage<ReviewNode> } | null | undefined
-    try {
-      pr = (
-        JSON.parse(output.stdout) as {
-          data?: {
-            repository?: {
-              pullRequest?: { comments?: ConversationPage<CommentNode>; reviews?: ConversationPage<ReviewNode> } | null
-            } | null
-          }
-        }
-      ).data?.repository?.pullRequest
-    } catch {
-      return { status: "error", message: "Unexpected response from GitHub CLI" }
-    }
+    const parsed = decodeJson(OlderConversationResult, output.stdout)
+    if (!parsed) return { status: "error", message: "Unexpected response from GitHub CLI" }
+    const pr = parsed.data?.repository?.pullRequest
     if (!pr) return { status: "error", message: "Pull request not found" }
     conversation.push(...parseConversation(pr))
     next = conversationCursors(pr)
@@ -189,18 +205,30 @@ export const THREAD_LATEST = 50
 export const THREAD_COMMENTS = `head: comments(first: 1) { nodes { ${THREAD_COMMENT_FIELDS} } }
           comments(last: ${THREAD_LATEST}) { totalCount pageInfo { startCursor } nodes { ${THREAD_COMMENT_FIELDS} } }`
 
-export type ThreadCommentNode = {
-  id: string
-  databaseId: number
-  author: (ActorNode & { databaseId?: number }) | null
-  body: string
-  diffHunk?: string
-  createdAt: string
-  url: string
-  viewerCanUpdate?: boolean
-  viewerCanDelete?: boolean
-  state?: string
-}
+export const ThreadCommentNode = Schema.Struct({
+  id: Schema.String,
+  databaseId: Schema.Number,
+  author: Schema.optional(
+    Schema.NullOr(Schema.Struct({ ...Actor.fields, databaseId: Schema.optional(Schema.Number) })),
+  ),
+  body: Schema.String,
+  diffHunk: Schema.optional(Schema.String),
+  createdAt: Schema.String,
+  url: Schema.String,
+  viewerCanUpdate: Schema.optional(Schema.Boolean),
+  viewerCanDelete: Schema.optional(Schema.Boolean),
+  state: Schema.optional(Schema.String),
+})
+export type ThreadCommentNode = typeof ThreadCommentNode.Type
+const EarlierThreadResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        node: Schema.optional(Schema.NullOr(Schema.Struct({ comments: Schema.optional(pageOf(ThreadCommentNode)) }))),
+      }),
+    ),
+  ),
+})
 
 export const toReviewComment = (comment: ThreadCommentNode): ReviewComment => ({
   id: comment.id,
@@ -247,13 +275,9 @@ export async function earlierThreadComments(threadId: string, cursor: string): P
     const message = `${output.stderr}\n${output.stdout}`.trim()
     return { status: LOGGED_OUT.test(message) ? "logged-out" : "error", message, comments: [] }
   }
-  type Page = { pageInfo?: { hasPreviousPage: boolean; startCursor: string | null }; nodes?: ThreadCommentNode[] }
-  let page: Page | undefined
-  try {
-    page = (JSON.parse(output.stdout) as { data?: { node?: { comments?: Page } | null } }).data?.node?.comments
-  } catch {
-    return { status: "error", message: "Unexpected response from GitHub CLI", comments: [] }
-  }
+  const parsed = decodeJson(EarlierThreadResult, output.stdout)
+  if (!parsed) return { status: "error", message: "Unexpected response from GitHub CLI", comments: [] }
+  const page = parsed.data?.node?.comments
   if (!page?.nodes) return { status: "error", message: "Review thread not found", comments: [] }
   const before = page.pageInfo?.hasPreviousPage ? page.pageInfo.startCursor : undefined
   return {
@@ -262,8 +286,6 @@ export async function earlierThreadComments(threadId: string, cursor: string): P
     ...(before ? { cursor: before } : {}),
   }
 }
-
-export type ActorNode = { login: string; __typename?: string; avatarUrl?: string } | null
 
 const REVIEW_ROLE: Record<string, string> = {
   APPROVED: "Approved",

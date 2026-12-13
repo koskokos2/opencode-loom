@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+import { decode } from "../decode"
 import { dropOldest } from "../lru"
 import type { SprintPullRequest } from "../rpc/linear-types"
 import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/github-types"
@@ -34,48 +36,87 @@ const QUERY = `query($q: String!, $r: String!, $n: Int!) {
   requested: search(query: $r, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
 }`
 
-type Node = {
-  id?: string
-  number: number
-  title: string
-  url: string
-  isDraft: boolean
-  updatedAt: string
-  headRefName: string
-  baseRefName: string
-  isCrossRepository: boolean
-  reviewDecision: string | null
-  author: { login: string } | null
-  repository: { nameWithOwner: string }
-  comments: { totalCount: number }
-  reviewThreads: { nodes: { isResolved: boolean; comments: { totalCount: number } }[] }
-  commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }
-}
+const Count = Schema.Struct({ totalCount: Schema.Number })
+const Commits = Schema.Struct({
+  nodes: Schema.Array(
+    Schema.Struct({
+      commit: Schema.Struct({ statusCheckRollup: Schema.NullOr(Schema.Struct({ state: Schema.String })) }),
+    }),
+  ),
+})
+// The light and by-number queries leave out the review decision and checks, which their lists leave empty.
+const Node = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  number: Schema.Number,
+  title: Schema.String,
+  url: Schema.String,
+  isDraft: Schema.Boolean,
+  updatedAt: Schema.String,
+  headRefName: Schema.String,
+  baseRefName: Schema.String,
+  isCrossRepository: Schema.Boolean,
+  state: Schema.optional(Schema.String),
+  reviewDecision: Schema.optional(Schema.NullOr(Schema.String)),
+  author: Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
+  repository: Schema.Struct({ nameWithOwner: Schema.String }),
+  comments: Count,
+  reviewThreads: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ isResolved: Schema.Boolean, comments: Count })) }),
+  commits: Schema.optional(Commits),
+})
+type Node = typeof Node.Type
+// Search results that aren't pull requests come back as empty objects, so nodes are read one by one.
+const Search = Schema.optional(Schema.NullOr(Schema.Struct({ nodes: Schema.Array(Schema.Unknown) })))
+const Viewer = Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.optional(Schema.String) })))
+const ListResult = Schema.Struct({
+  data: Schema.optional(Schema.NullOr(Schema.Struct({ viewer: Viewer, mine: Search, requested: Search }))),
+})
+const LightResult = Schema.Struct({
+  data: Schema.optional(Schema.NullOr(Schema.Struct({ viewer: Viewer, search: Search }))),
+})
+const StatusResult = Schema.Struct({
+  data: Schema.optional(Schema.NullOr(Schema.Struct({ nodes: Schema.optional(Schema.Array(Schema.Unknown)) }))),
+})
+const StatusNode = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  reviewDecision: Schema.optional(Schema.NullOr(Schema.String)),
+  mergeStateStatus: Schema.optional(Schema.String),
+  commits: Schema.optional(Commits),
+})
+// Missing repos or PRs come back as errors beside the data that did resolve.
+const RefResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Record(Schema.String, Schema.NullOr(Schema.Struct({ pullRequest: Schema.optional(Schema.Unknown) }))),
+    ),
+  ),
+})
 
-const toPullRequests = (nodes: Partial<Node>[] | undefined): PullRequest[] =>
+const toPullRequests = (nodes: readonly unknown[] | undefined): PullRequest[] =>
   (nodes ?? [])
-    .filter((node): node is Node => typeof node.number === "number")
-    .map((node) => {
-      const threads = node.reviewThreads.nodes
-      return {
-        repo: node.repository.nameWithOwner,
-        number: node.number,
-        title: node.title,
-        url: node.url,
-        draft: node.isDraft,
-        branch: node.headRefName,
-        base: node.baseRefName,
-        fork: node.isCrossRepository,
-        updated: Date.parse(node.updatedAt),
-        review: node.reviewDecision ?? "",
-        checks: node.commits.nodes[0]?.commit.statusCheckRollup?.state ?? "",
-        comments: node.comments.totalCount + threads.reduce((sum, thread) => sum + thread.comments.totalCount, 0),
-        unresolved: threads.filter((thread) => !thread.isResolved).length,
-        ...(node.author?.login ? { author: node.author.login } : {}),
-        ...(node.id ? { id: node.id } : {}),
-      }
-    })
+    .flatMap((node) => decode(Node, node) ?? [])
+    .map(toPullRequest)
     .sort((a, b) => b.updated - a.updated)
+
+const toPullRequest = (node: Node): PullRequest => {
+  const threads = node.reviewThreads.nodes
+  return {
+    repo: node.repository.nameWithOwner,
+    number: node.number,
+    title: node.title,
+    url: node.url,
+    draft: node.isDraft,
+    branch: node.headRefName,
+    base: node.baseRefName,
+    fork: node.isCrossRepository,
+    updated: Date.parse(node.updatedAt),
+    review: node.reviewDecision ?? "",
+    checks: node.commits?.nodes.at(0)?.commit.statusCheckRollup?.state ?? "",
+    comments: node.comments.totalCount + threads.reduce((sum, thread) => sum + thread.comments.totalCount, 0),
+    unresolved: threads.filter((thread) => !thread.isResolved).length,
+    ...(node.author?.login ? { author: node.author.login } : {}),
+    ...(node.id ? { id: node.id } : {}),
+  }
+}
 
 const searchScopes = (list: readonly string[]) => {
   const scope = list.map((repo) => `repo:${repo}`)
@@ -117,10 +158,7 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
   const failure = ghFailed(output, list, folders)
   if (failure) return failure
 
-  type Search = { nodes: Partial<Node>[] } | null
-  const data = parseOutput<{ data?: { viewer?: { login?: string }; mine: Search; requested: Search } }>(
-    output.stdout,
-  )?.data
+  const data = parseOutput(ListResult, output.stdout)?.data
   if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const prs = toPullRequests(data.mine?.nodes)
   await addOwnWaiting(prs, data.viewer?.login ?? "")
@@ -180,13 +218,9 @@ export async function pullRequestList(
   ])
   const failure = ghFailed(output, list, folders)
   if (failure) return failure
-  const data = parseOutput<{ data?: { viewer?: { login?: string }; search: { nodes: Partial<Node>[] } | null } }>(
-    output.stdout,
-  )?.data
+  const data = parseOutput(LightResult, output.stdout)?.data
   if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
-  const found = toPullRequests(
-    data.search?.nodes.map((node) => ({ ...node, reviewDecision: null, commits: { nodes: [] } })),
-  )
+  const found = toPullRequests(data.search?.nodes).map((pr) => ({ ...pr, review: "", checks: "" }))
   if (only === "mine") await addOwnWaiting(found, data.viewer?.login ?? "")
   return only === "mine"
     ? { status: "ok", repos: list, folders, prs: found, partial: true }
@@ -229,17 +263,16 @@ export async function pullRequestStatuses(ids: readonly string[], merge = false)
       failed ??= output
       continue
     }
-    type StatusNode = Partial<Pick<Node, "reviewDecision" | "commits">> & { id?: string; mergeStateStatus?: string }
-    const nodes = parseOutput<{ data?: { nodes?: (StatusNode | null)[] } }>(output.stdout)?.data?.nodes
+    const nodes = parseOutput(StatusResult, output.stdout)?.data?.nodes
     if (!nodes) {
       failed ??= { code: 1, stdout: "", stderr: UNEXPECTED_OUTPUT }
       continue
     }
-    for (const node of nodes) {
+    for (const node of nodes.map((item) => decode(StatusNode, item))) {
       if (!node?.id) continue
       statuses[node.id] = {
         review: node.reviewDecision ?? "",
-        checks: node.commits?.nodes[0]?.commit.statusCheckRollup?.state ?? "",
+        checks: node.commits?.nodes.at(0)?.commit.statusCheckRollup?.state ?? "",
         ...(merge ? { mergeState: node.mergeStateStatus ?? "" } : {}),
       }
     }
@@ -308,27 +341,16 @@ export async function pullRequestsByRef(
   )
   let failed: Output | undefined
   for (const output of outputs) {
-    // Missing repos or PRs come back as errors beside the data that did resolve.
-    const parsed = (() => {
-      try {
-        return JSON.parse(output.stdout) as {
-          data?: Record<string, { pullRequest: (Partial<Node> & { state?: string }) | null } | null>
-        }
-      } catch {
-        return undefined
-      }
-    })()
+    const parsed = parseOutput(RefResult, output.stdout)
     if (!parsed?.data) {
       failed ??= output
       continue
     }
     for (const entry of Object.values(parsed.data)) {
-      const node = entry?.pullRequest
-      if (!node || typeof node.number !== "number") continue
-      const pr = toPullRequests([{ ...node, reviewDecision: null, commits: { nodes: [] } }]).at(0)
-      if (!pr) continue
+      const node = decode(Node, entry?.pullRequest)
+      if (!node) continue
       const state = node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open"
-      const item = { ...pr, state } as SprintPullRequest
+      const item: SprintPullRequest = { ...toPullRequest(node), review: "", checks: "", state }
       if (state !== "open") {
         if (settledPrs.size >= SETTLED_KEPT) dropOldest(settledPrs)
         settledPrs.set(keyOf(item.repo, item.number), item)

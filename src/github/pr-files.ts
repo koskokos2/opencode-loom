@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import type { PrFilePatch, PrFilePatches } from "../rpc/github-types"
 import type { GitResult } from "../rpc/git-types"
 import { COMMIT_SHA, ghResult, type Output, parseOutput, REPO_NAME, run, UNEXPECTED_OUTPUT } from "./gh"
@@ -14,7 +15,39 @@ const VIEWED_QUERY = `query($owner: String!, $name: String!, $number: Int!, $aft
 }`
 // GitHub lists at most 3,000 files for a pull request.
 const MAX_VIEWED_PAGES = 30
-type ViewedState = "VIEWED" | "UNVIEWED" | "DISMISSED"
+const ViewedState = Schema.Literals(["VIEWED", "UNVIEWED", "DISMISSED"])
+type ViewedState = typeof ViewedState.Type
+const ViewedPage = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        repository: Schema.optional(
+          Schema.NullOr(
+            Schema.Struct({
+              pullRequest: Schema.optional(
+                Schema.NullOr(
+                  Schema.Struct({
+                    files: Schema.optional(
+                      Schema.NullOr(
+                        Schema.Struct({
+                          nodes: Schema.Array(Schema.Struct({ path: Schema.String, viewerViewedState: ViewedState })),
+                          pageInfo: Schema.Struct({
+                            hasNextPage: Schema.Boolean,
+                            endCursor: Schema.NullOr(Schema.String),
+                          }),
+                        }),
+                      ),
+                    ),
+                  }),
+                ),
+              ),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+})
 
 /**
  * The `gh` user's viewed state of every file in a pull request, by path: VIEWED, UNVIEWED, or DISMISSED (viewed, then
@@ -35,11 +68,7 @@ export async function pullRequestViewedFiles(
     if (after) args.push("-f", `after=${after}`)
     const output = await run("gh", args)
     if (output.code !== 0) return { ...ghResult(output, "Couldn't load viewed files"), files }
-    type Page = {
-      nodes: { path: string; viewerViewedState: ViewedState }[]
-      pageInfo: { hasNextPage: boolean; endCursor: string | null }
-    }
-    const parsed = parseOutput<{ data?: { repository?: { pullRequest?: { files?: Page } } } }>(output.stdout)
+    const parsed = parseOutput(ViewedPage, output.stdout)
     if (!parsed) return { ok: false, output: UNEXPECTED_OUTPUT, files }
     const result = parsed.data?.repository?.pullRequest?.files
     if (!result) break
@@ -50,14 +79,16 @@ export async function pullRequestViewedFiles(
   return { ok: true, output: "", files }
 }
 
-type RestPrFile = {
-  filename: string
-  previous_filename?: string
-  status: string
-  additions: number
-  deletions: number
-  patch?: string
-}
+const RestPrFiles = Schema.Array(
+  Schema.Struct({
+    filename: Schema.String,
+    previous_filename: Schema.optional(Schema.String),
+    status: Schema.String,
+    additions: Schema.Number,
+    deletions: Schema.Number,
+    patch: Schema.optional(Schema.String),
+  }),
+)
 const PR_FILE_STATUS: Record<string, PrFilePatch["status"]> = {
   added: "A",
   removed: "D",
@@ -106,8 +137,8 @@ export async function pullRequestFilePatches(repo: string, number: number): Prom
         failed = output
         break
       }
-      const items = parseOutput<RestPrFile[]>(output.stdout)
-      if (!Array.isArray(items)) {
+      const items = parseOutput(RestPrFiles, output.stdout)
+      if (!items) {
         failed = { code: 1, stdout: "", stderr: UNEXPECTED_OUTPUT }
         break
       }

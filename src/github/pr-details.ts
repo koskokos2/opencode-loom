@@ -1,13 +1,15 @@
+import { Schema } from "effect"
 import { readCodeOwnersPage } from "../codeowners"
+import { decode, decodeJson } from "../decode"
 import { type CodeOwnersInput, namedBySlug, parseReviewers, renameTeams, REVIEWER_FIELDS } from "../reviewers"
 import type { PrCheck, PrReviewer, PullRequestDetails } from "../rpc/github-types"
 import {
-  type ActorNode,
   CONVERSATION_FIELDS,
   conversationCursors,
+  conversationFields,
   parseConversation,
   THREAD_COMMENTS,
-  type ThreadCommentNode,
+  ThreadCommentNode,
   toReviewComment,
 } from "./conversation"
 import { LOGGED_OUT, run } from "./gh"
@@ -101,47 +103,187 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   }
 }`
 
-type ThreadNode = {
-  id: string
-  isResolved: boolean
-  isOutdated: boolean
-  path: string
-  line: number | null
-  originalLine: number | null
-  startLine: number | null
-  originalStartLine: number | null
-  diffSide: "LEFT" | "RIGHT" | null
-  head: { nodes: ThreadCommentNode[] }
-  comments: {
-    totalCount: number
-    pageInfo: { startCursor: string | null }
-    nodes: ThreadCommentNode[]
-  }
-}
+const NullableString = Schema.optional(Schema.NullOr(Schema.String))
+const NullableNumber = Schema.NullOr(Schema.Number)
+const Flag = Schema.optional(Schema.Boolean)
+const ThreadNode = Schema.Struct({
+  id: Schema.String,
+  isResolved: Schema.Boolean,
+  isOutdated: Schema.Boolean,
+  path: Schema.String,
+  line: NullableNumber,
+  originalLine: NullableNumber,
+  startLine: NullableNumber,
+  originalStartLine: NullableNumber,
+  diffSide: NullableString,
+  head: Schema.Struct({ nodes: Schema.Array(ThreadCommentNode) }),
+  comments: Schema.Struct({
+    totalCount: Schema.Number,
+    pageInfo: Schema.Struct({ startCursor: Schema.NullOr(Schema.String) }),
+    nodes: Schema.Array(ThreadCommentNode),
+  }),
+})
 
-type CheckContextNode =
-  | {
-      __typename: "CheckRun"
-      databaseId: number | null
-      checkSuite: { workflowRun: { databaseId: number | null } | null } | null
-      name: string
-      status: string
-      conclusion: string | null
-      detailsUrl: string | null
-      startedAt: string | null
-      completedAt: string | null
-    }
-  | {
-      __typename: "StatusContext"
-      context: string
-      state: string
-      targetUrl: string | null
-    }
+const CheckContextNode = Schema.Union([
+  Schema.Struct({
+    __typename: Schema.Literal("CheckRun"),
+    databaseId: NullableNumber,
+    checkSuite: Schema.NullOr(
+      Schema.Struct({ workflowRun: Schema.NullOr(Schema.Struct({ databaseId: NullableNumber })) }),
+    ),
+    name: Schema.String,
+    status: Schema.String,
+    conclusion: Schema.NullOr(Schema.String),
+    detailsUrl: Schema.NullOr(Schema.String),
+    startedAt: Schema.NullOr(Schema.String),
+    completedAt: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    __typename: Schema.Literal("StatusContext"),
+    context: Schema.String,
+    state: Schema.String,
+    targetUrl: Schema.NullOr(Schema.String),
+  }),
+])
+type CheckContextNode = typeof CheckContextNode.Type
+
+const PrNode = Schema.Struct({
+  id: Schema.String,
+  number: Schema.Number,
+  title: Schema.String,
+  url: Schema.String,
+  isDraft: Schema.Boolean,
+  state: Schema.String,
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+  headRefName: Schema.String,
+  baseRefName: Schema.String,
+  isCrossRepository: Flag,
+  headRepositoryOwner: Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
+  author: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        login: Schema.String,
+        avatarUrl: Schema.optional(Schema.String),
+        url: Schema.optional(Schema.String),
+        name: NullableString,
+      }),
+    ),
+  ),
+  additions: Schema.Number,
+  deletions: Schema.Number,
+  changedFiles: Schema.Number,
+  reviewDecision: NullableString,
+  mergeable: NullableString,
+  mergeStateStatus: NullableString,
+  isMergeQueueEnabled: Flag,
+  viewerDidAuthor: Flag,
+  viewerCanUpdateBranch: Flag,
+  viewerCanUpdate: Flag,
+  viewerCanClose: Flag,
+  viewerCanReopen: Flag,
+  viewerLatestReview: Schema.optional(Schema.NullOr(Schema.Struct({ state: Schema.String }))),
+  latestOpinionatedReviews: Schema.optional(
+    Schema.Struct({
+      nodes: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            author: Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.optional(Schema.String) }))),
+            state: Schema.String,
+          }),
+        ),
+      ),
+    }),
+  ),
+  body: NullableString,
+  headRefOid: NullableString,
+  baseRefOid: NullableString,
+  commits: Schema.optional(
+    Schema.Struct({
+      nodes: Schema.Array(
+        Schema.Struct({
+          commit: Schema.Struct({
+            statusCheckRollup: Schema.NullOr(
+              Schema.Struct({
+                state: Schema.String,
+                // Read one by one, so a kind of check this doesn't know is left out rather than failing the PR.
+                contexts: Schema.optional(Schema.Struct({ nodes: Schema.optional(Schema.Array(Schema.Unknown)) })),
+              }),
+            ),
+          }),
+        }),
+      ),
+    }),
+  ),
+  ...conversationFields,
+  reviewThreads: Schema.Struct({ nodes: Schema.Array(ThreadNode) }),
+})
+
+// The pull request stays undecoded here: its reviewer fields are read by parseReviewers.
+const DetailsResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        viewer: Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.optional(Schema.String) }))),
+        repository: Schema.optional(
+          Schema.NullOr(
+            Schema.Struct({
+              viewerPermission: NullableString,
+              mergeCommitAllowed: Flag,
+              squashMergeAllowed: Flag,
+              rebaseMergeAllowed: Flag,
+              viewerDefaultMergeMethod: NullableString,
+              deleteBranchOnMerge: Flag,
+              pullRequest: Schema.optional(Schema.Unknown),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+})
+const BehindResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        repository: Schema.optional(
+          Schema.NullOr(
+            Schema.Struct({
+              pullRequest: Schema.optional(
+                Schema.NullOr(
+                  Schema.Struct({
+                    baseRef: Schema.optional(
+                      Schema.NullOr(
+                        Schema.Struct({
+                          compare: Schema.optional(Schema.NullOr(Schema.Struct({ behindBy: Schema.Number }))),
+                        }),
+                      ),
+                    ),
+                  }),
+                ),
+              ),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+})
+const TeamsResult = Schema.Struct({
+  data: Schema.optional(
+    Schema.NullOr(
+      Schema.Record(
+        Schema.String,
+        Schema.NullOr(Schema.Record(Schema.String, Schema.NullOr(Schema.Struct({ name: Schema.String })))),
+      ),
+    ),
+  ),
+})
 
 const PASS_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 const CHECK_ORDER: Record<PrCheck["status"], number> = { fail: 0, cancelled: 1, pending: 2, pass: 3 }
 
-const parseCheck = (node: CheckContextNode): PrCheck | undefined => {
+const parseCheck = (node: CheckContextNode): PrCheck => {
   if (node.__typename === "CheckRun") {
     const status: PrCheck["status"] =
       node.status !== "COMPLETED"
@@ -165,16 +307,13 @@ const parseCheck = (node: CheckContextNode): PrCheck | undefined => {
       ...(runId && node.databaseId ? { runId, jobId: node.databaseId } : {}),
     }
   }
-  if (node.__typename === "StatusContext") {
-    const status: PrCheck["status"] =
-      node.state === "SUCCESS" ? "pass" : node.state === "PENDING" || node.state === "EXPECTED" ? "pending" : "fail"
-    return {
-      name: node.context,
-      status,
-      ...(node.targetUrl ? { url: node.targetUrl } : {}),
-    }
+  const status: PrCheck["status"] =
+    node.state === "SUCCESS" ? "pass" : node.state === "PENDING" || node.state === "EXPECTED" ? "pending" : "fail"
+  return {
+    name: node.context,
+    status,
+    ...(node.targetUrl ? { url: node.targetUrl } : {}),
   }
-  return undefined
 }
 
 const BEHIND_QUERY = `query($owner: String!, $name: String!, $number: Int!, $head: String!) {
@@ -203,12 +342,7 @@ async function commitsBehindBase(owner: string, name: string, number: number): P
     `head=refs/pull/${number}/head`,
   ])
   if (output.code !== 0) return undefined
-  try {
-    const value = JSON.parse(output.stdout)?.data?.repository?.pullRequest?.baseRef?.compare?.behindBy
-    return typeof value === "number" ? value : undefined
-  } catch {
-    return undefined
-  }
+  return decodeJson(BehindResult, output.stdout)?.data?.repository?.pullRequest?.baseRef?.compare?.behindBy
 }
 
 const CODE_OWNERS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String, $first: Boolean!) {
@@ -305,12 +439,8 @@ async function withTeamNames(reviewers: PrReviewer[]): Promise<PrReviewer[]> {
         `o${o}: organization(login: "${org}") { ${teams.map((team, t) => `t${t}: team(slug: "${team}") { name }`).join(" ")} }`,
     )
     const output = await run("gh", ["api", "graphql", "-f", `query=query { ${parts.join(" ")} }`])
-    let data: Record<string, any> = {}
-    try {
-      data = JSON.parse(output.stdout)?.data ?? {}
-    } catch {
-      // Unreadable output leaves every team unresolved, as if GitHub returned none.
-    }
+    // Unreadable output leaves every team unresolved, as if GitHub returned none.
+    const data = decodeJson(TeamsResult, output.stdout)?.data ?? {}
     ;[...byOrg].forEach(([org, teams], o) =>
       teams.forEach((team, t) => {
         const slug = `${org}/${team}`
@@ -349,57 +479,46 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
     const loggedOut = LOGGED_OUT.test(message)
     return { status: loggedOut ? "logged-out" : "error", message }
   }
-  let pr: Record<string, any> | null
-  let repoNode: Record<string, any> = {}
-  let viewer = ""
-  try {
-    const data = (
-      JSON.parse(output.stdout) as {
-        data?: {
-          viewer?: { login?: string } | null
-          repository?: (Record<string, any> & { pullRequest?: Record<string, any> | null }) | null
-        }
-      }
-    ).data
-    viewer = data?.viewer?.login ?? ""
-    const repository = data?.repository
-    repoNode = repository ?? {}
-    pr = repository?.pullRequest ?? null
-  } catch {
-    return { status: "error", message: "Unexpected response from GitHub CLI" }
-  }
-  if (!pr) return { status: "error", message: "Pull request not found" }
+  const parsed = decodeJson(DetailsResult, output.stdout)
+  if (!parsed) return { status: "error", message: "Unexpected response from GitHub CLI" }
+  const viewer = parsed.data?.viewer?.login ?? ""
+  const repoNode = parsed.data?.repository
+  const rawPr = repoNode?.pullRequest
+  if (!rawPr) return { status: "error", message: "Pull request not found" }
+  const pr = decode(PrNode, rawPr)
+  if (!pr) return { status: "error", message: "Unexpected response from GitHub CLI" }
 
-  const prAuthor: string = pr.author?.login ?? "ghost"
-  const authorNode = pr.author as (ActorNode & { url?: string; name?: string | null }) | null
+  const prAuthor = pr.author?.login ?? "ghost"
+  const authorNode = pr.author
   const authorProfile = {
     ...(authorNode?.name ? { name: authorNode.name } : {}),
     ...(authorNode?.avatarUrl ? { avatarUrl: authorNode.avatarUrl } : {}),
     ...(authorNode?.url ? { url: authorNode.url } : {}),
   }
 
-  const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup
+  const rollup = pr.commits?.nodes.at(0)?.commit.statusCheckRollup
   // Every check GitHub counts toward the commit's status, so the list and its counts agree with GitHub's. That includes
   // runs a newer run superseded, which can share names with the newer run's checks.
-  const checkItems: PrCheck[] = ((rollup?.contexts?.nodes ?? []) as (CheckContextNode | null)[])
-    .flatMap((node) => (node ? (parseCheck(node) ?? []) : []))
+  const checkItems: PrCheck[] = (rollup?.contexts?.nodes ?? [])
+    .flatMap((node) => decode(CheckContextNode, node) ?? [])
+    .map(parseCheck)
     .sort((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status] || a.name.localeCompare(b.name))
 
-  const reviewers = await withTeamNames(parseReviewers(pr, await codeOwnersPromise))
+  const reviewers = await withTeamNames(parseReviewers(rawPr, await codeOwnersPromise))
 
   const conversation = parseConversation(pr)
   const conversationMore = conversationCursors(pr)
   const behindBy = await behindPromise
 
-  const threads = (pr.reviewThreads.nodes as ThreadNode[]).map((thread) => {
+  const threads = pr.reviewThreads.nodes.map((thread) => {
     const head = thread.head.nodes.at(0)
     const latest = thread.comments.nodes
-    const nodes = head && latest[0]?.id !== head.id ? [head, ...latest] : latest
+    const nodes = head && latest.at(0)?.id !== head.id ? [head, ...latest] : latest
     const hidden = thread.comments.totalCount - nodes.length
     const cursor = thread.comments.pageInfo.startCursor
     return {
       id: thread.id,
-      replyTo: nodes[0]?.databaseId ?? 0,
+      replyTo: nodes.at(0)?.databaseId ?? 0,
       path: thread.path,
       line: thread.line ?? thread.originalLine ?? 0,
       ...(thread.line && thread.startLine && thread.startLine < thread.line ? { startLine: thread.startLine } : {}),
@@ -410,7 +529,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
       ...(thread.diffSide === "LEFT" ? { leftSide: true } : {}),
       outdated: thread.isOutdated,
       resolved: thread.isResolved,
-      diffHunk: nodes[0]?.diffHunk ?? "",
+      diffHunk: nodes.at(0)?.diffHunk ?? "",
       comments: nodes.map(toReviewComment),
       ...(hidden > 0 && cursor ? { earlier: { count: hidden, cursor } } : {}),
     }
@@ -448,26 +567,23 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
       viewer,
       // viewerLatestReview counts a later comment-only review, which would hide an earlier approval.
       viewerReview:
-        (viewer &&
-          (
-            pr.latestOpinionatedReviews?.nodes as { author?: { login?: string } | null; state: string }[] | undefined
-          )?.find((review) => review.author?.login === viewer)?.state) ||
+        (viewer && pr.latestOpinionatedReviews?.nodes?.find((review) => review.author?.login === viewer)?.state) ||
         (pr.viewerLatestReview?.state ?? ""),
-      description: typeof pr.body === "string" ? pr.body : "",
+      description: pr.body ?? "",
       ...(pr.viewerCanUpdate ? { canEditDescription: true } : {}),
       ...(pr.viewerCanClose ? { canClose: true } : {}),
       ...(pr.viewerCanReopen ? { canReopen: true } : {}),
-      headSha: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
-      ...(typeof pr.baseRefOid === "string" && pr.baseRefOid ? { baseSha: pr.baseRefOid } : {}),
+      headSha: pr.headRefOid ?? "",
+      ...(pr.baseRefOid ? { baseSha: pr.baseRefOid } : {}),
       fork: !!pr.isCrossRepository,
       merge: {
-        canMerge: ["ADMIN", "MAINTAIN", "WRITE"].includes(repoNode.viewerPermission),
+        canMerge: ["ADMIN", "MAINTAIN", "WRITE"].includes(repoNode.viewerPermission ?? ""),
         methods: [
           ...(repoNode.mergeCommitAllowed ? (["merge"] as const) : []),
           ...(repoNode.squashMergeAllowed ? (["squash"] as const) : []),
           ...(repoNode.rebaseMergeAllowed ? (["rebase"] as const) : []),
         ],
-        defaultMethod: String(repoNode.viewerDefaultMergeMethod ?? "MERGE").toLowerCase(),
+        defaultMethod: (repoNode.viewerDefaultMergeMethod ?? "MERGE").toLowerCase(),
         deleteBranch: !!repoNode.deleteBranchOnMerge,
         queue: !!pr.isMergeQueueEnabled,
       },
