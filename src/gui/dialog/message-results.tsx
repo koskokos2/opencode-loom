@@ -101,7 +101,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
         // Projects can nest (a repo inside a folder that is itself a project), so the deepest folder holding the
         // session names it.
         let best: { row: ProjectRow; depth: number } | undefined
-        for (const row of projects() ?? [])
+        for (const row of projects())
           for (const folder of row.directories)
             if ((directory === folder || directory.startsWith(`${folder}/`)) && folder.length > (best?.depth ?? -1))
               best = { row, depth: folder.length }
@@ -314,7 +314,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
         .join(" · ")
 
     // One result at a time shows the messages around its first match, read from the session's history.
-    const [previews, setPreviews] = createSignal<Record<string, SessionTextPreview | "loading">>({})
+    const [previews, setPreviews] = createSignal<Partial<Record<string, SessionTextPreview | "loading">>>({})
     const togglePreview = (sessionID: string) => {
       if (expanded() === sessionID) return setExpanded(undefined)
       setExpanded(sessionID)

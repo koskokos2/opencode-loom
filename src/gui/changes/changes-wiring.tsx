@@ -30,7 +30,7 @@ export type ChangesWiringDeps = {
   failurePr: (directory: string) => FailurePr | undefined
   fixFailure: (report: FailureReport, options?: { comment?: string; in?: string }) => Promise<void>
   gitRpc: () => LoomClient | undefined
-  gitStates: Accessor<Record<string, GitState>>
+  gitStates: Accessor<Partial<Record<string, GitState>>>
   isPr: (a: PrRef, b: PrRef) => boolean
   newSession: (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => Promise<string | undefined>
   openInAction: (

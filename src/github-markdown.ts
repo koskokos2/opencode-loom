@@ -191,7 +191,7 @@ export function decorateMarkdown(
       if (!marker) continue
       lead.data = lead.data.slice(marker.length)
       if (lead.nextSibling instanceof HTMLBRElement && !lead.data.trim()) lead.nextSibling.remove()
-      if (!first.textContent?.trim() && !first.querySelector("img")) first.remove()
+      if (!first.textContent.trim() && !first.querySelector("img")) first.remove()
       quote.dataset.alert = marker.kind
       const title = document.createElement("p")
       title.className = "wpr-alert-title"
@@ -238,7 +238,7 @@ export function decorateMarkdown(
     for (const time of root.querySelectorAll<HTMLTimeElement>("time[datetime]")) {
       const at = Date.parse(time.dateTime)
       if (!Number.isFinite(at)) continue
-      if (!time.title) time.title = time.textContent?.trim() || new Date(at).toLocaleString()
+      if (!time.title) time.title = time.textContent.trim() || new Date(at).toLocaleString()
       const text = relativeTime(at, now)
       if (time.textContent !== text) time.textContent = text
     }

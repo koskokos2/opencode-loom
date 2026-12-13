@@ -97,7 +97,7 @@ const ctx = {
 }
 
 const params = new URLSearchParams(location.search)
-const [layout, setLayout] = createSignal<"unified" | "split">((params.get("layout") as "split") ?? "unified")
+const [layout, setLayout] = createSignal<"unified" | "split">(params.get("layout") === "split" ? "split" : "unified")
 const [wrap, setWrap] = createSignal(params.get("wrap") === "1")
 const [ignoreWhitespace, setIgnoreWhitespace] = createSignal(false)
 const [contextLines, setContextLines] = createSignal(3)

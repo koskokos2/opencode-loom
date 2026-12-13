@@ -84,7 +84,8 @@ export function addCommands(deps: addCommandsDeps) {
         const text =
           typeof server === "string" && PR_LINK.test(server)
             ? server
-            : await navigator.clipboard?.readText().catch(() => "")
+            : // oxlint-disable-next-line typescript/no-unnecessary-condition -- there is no clipboard API outside secure contexts
+              await navigator.clipboard?.readText().catch(() => "")
         if (text && PR_LINK.test(text)) setPrQuery(text.trim())
       })()
     },

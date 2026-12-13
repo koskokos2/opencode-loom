@@ -68,13 +68,14 @@ export function ScrollingText(props: { text: string; class?: string; ellipsis?: 
       setDisplay(props.text)
       return
     }
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- an effect can run this before the spans mount
     if (!outer) return
     if (props.fit) outer.style.maxWidth = ""
     const style = getComputedStyle(outer)
     const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
     const room = outer.getBoundingClientRect().width - padding
     // A shrink-wrapped branch can fit exactly. Compare the rendered full name before computing an ellipsis.
-    const natural = inner?.getBoundingClientRect().width
+    const natural = inner.getBoundingClientRect().width
     if (room <= 0 || (natural && natural <= room)) {
       setDisplay(props.text)
       return
@@ -159,6 +160,7 @@ export function ScrollingText(props: { text: string; class?: string; ellipsis?: 
       // Re-measure if unread/active toggles change font-weight without changing box width.
       classes = new MutationObserver(update)
       classes.observe(row, { attributes: true, attributeFilter: ["class"] })
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- some test DOMs have no font loading API
       void document.fonts?.ready.then(update)
       update()
     }

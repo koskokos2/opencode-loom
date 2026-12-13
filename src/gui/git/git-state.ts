@@ -1,3 +1,4 @@
+import { loadedSession } from "../session-info"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
@@ -56,7 +57,7 @@ export function createGitState(deps: GitStateDeps) {
     stores,
   } = deps
 
-  const [gitStates, setGitStates] = createSignal<Record<string, GitState>>(
+  const [gitStates, setGitStates] = createSignal<Partial<Record<string, GitState>>>(
     Object.fromEntries(snapshot.git.map((state) => [state.directory, { ...state }])),
   )
   const [gitChecks, setGitChecks] = createStore<Record<string, GitCheck | undefined>>({})
@@ -85,7 +86,7 @@ export function createGitState(deps: GitStateDeps) {
     const since = Date.now() - GIT_RECENT_ACTIVITY_MS
     const data = server()?.data
     for (const id of busyRoots()) {
-      const directory = sessionsById().get(id)?.directory ?? data?.session.get(id)?.location.directory
+      const directory = sessionsById().get(id)?.directory ?? loadedSession(data, id)?.location.directory
       if (directory && directory !== current && visible.has(directory)) {
         activity.set(directory, "running")
       }
@@ -384,7 +385,7 @@ export function createGitState(deps: GitStateDeps) {
       scheduleGit()
       // Session activity rechecks just the session's folder; a folder not listed yet waits for the full check.
       const sessionChanged = (sessionID: string) => {
-        const directory = sessionsById().get(sessionID)?.directory ?? data.session.get(sessionID)?.location.directory
+        const directory = sessionsById().get(sessionID)?.directory ?? loadedSession(data, sessionID)?.location.directory
         if (directory) void refreshGitFor([directory])
         else scheduleGit()
       }

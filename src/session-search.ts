@@ -266,7 +266,7 @@ export const searchSessionText = async (
 type ReadMessage = { messageID?: unknown; type?: unknown; time?: unknown; text?: unknown }
 // What a preview shows of each message type: a shell command you ran reads as yours; text a plugin or the system
 // injected, and loaded skills, are left out.
-const PREVIEW_KINDS: Record<string, SessionTextPreview["messages"][number]["kind"]> = {
+const PREVIEW_KINDS: Partial<Record<string, SessionTextPreview["messages"][number]["kind"]>> = {
   user: "user",
   shell: "user",
   assistant: "assistant",

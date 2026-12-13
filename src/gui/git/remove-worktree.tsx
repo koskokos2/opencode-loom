@@ -12,7 +12,7 @@ export type RemoveWorktreeDeps = {
   archivingHere: Set<string>
   ctx: GuiContext
   fixFailure: (report: FailureReport, options?: { comment?: string; in?: string }) => Promise<void>
-  gitStates: Accessor<Record<string, GitState>>
+  gitStates: Accessor<Partial<Record<string, GitState>>>
   newSession: (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => Promise<string | undefined>
   openSession: (id: string) => void
   running: (id: string) => boolean

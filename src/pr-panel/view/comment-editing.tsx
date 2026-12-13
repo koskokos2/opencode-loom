@@ -1,9 +1,10 @@
+import type { EarlierComments } from "./earlier-comments"
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { Show } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import type { GitResult } from "../../rpc/git-types"
-import type { PrConversationComment, ReviewComment } from "../../rpc/github-types"
+import type { PrConversationComment } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import type { createFailure } from "./failure"
@@ -13,7 +14,7 @@ export type CommentEditingDeps = {
   ctx: Context
   deletingId: Accessor<string | undefined>
   deps: PrPanelDeps
-  earlier: Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
+  earlier: EarlierComments
   editBody: Accessor<string>
   editing: Accessor<{ id: string; original: string } | undefined>
   failure: ReturnType<typeof createFailure>
@@ -25,9 +26,7 @@ export type CommentEditingDeps = {
   savingEdit: Accessor<boolean>
   seenKey: () => string
   setDeletingId: Setter<string | undefined>
-  setEarlier: SetStoreFunction<
-    Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
-  >
+  setEarlier: SetStoreFunction<EarlierComments>
   setEditBody: Setter<string>
   setEditing: Setter<{ id: string; original: string } | undefined>
   setOlder: Setter<PrConversationComment[]>

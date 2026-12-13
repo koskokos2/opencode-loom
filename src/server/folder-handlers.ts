@@ -104,6 +104,7 @@ export const folderHandlers = (
                 if (signal.aborted) return
                 if (output === undefined) return { check }
                 check.watcher = await readWatcher(directory, signal, refreshWatcher)
+                // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the watcher is read
                 if (signal.aborted) return
                 const status = parseStatus(directory, output, check.watcher.config === "configured")
                 const state = await compareBase(await compareFork(status, hint, signal), hint, signal)

@@ -8,11 +8,11 @@ export type BaseStateDeps = {
   applyGit: (seq: number, directories: string[], states: GitState[], checks?: GitCheck[]) => void
   branch: (directory: string) => string | undefined
   branchPr: (directory: string) => BranchPullRequest | undefined
-  branchPrs: Accessor<Record<string, BranchPullRequest>>
+  branchPrs: Accessor<Partial<Record<string, BranchPullRequest>>>
   ctx: GuiContext
   gitDirectories: Accessor<string[]>
   gitRpc: () => LoomClient | undefined
-  gitStates: Accessor<Record<string, GitState>>
+  gitStates: Accessor<Partial<Record<string, GitState>>>
   nextGitSeq: () => number
   refreshGitFor: (directories: string[]) => Promise<void>
   stores: GuiStores

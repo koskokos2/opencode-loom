@@ -10,7 +10,7 @@ import type { PromptKey, PromptVars } from "../../prompts"
 import type { Lane, SchedulerStats } from "../../requests"
 import type { BranchPullRequest, PullRequestDetails } from "../../rpc/github-types"
 import type { GuiContext, GuiStores, LoomClient } from "../plugin-context"
-import { CHANGES_VIEWS_KEPT, DEFAULT_DIFF_CONTEXT_LINES } from "../stores"
+import { CHANGES_VIEWS_KEPT } from "../stores"
 
 // Context lines around the agent turn's hunks. The server sends every file's patch at once, so whole-file context
 // (as the git views load per file) could make one response very large.
@@ -139,7 +139,7 @@ export function createGitChanges(deps: GitChangesDeps) {
           draft.ignoreWhitespace = ignoreWhitespace
           return undefined
         }),
-      contextLines: () => stores.changesContext.value?.lines ?? DEFAULT_DIFF_CONTEXT_LINES,
+      contextLines: () => stores.changesContext.value.lines,
       setContextLines: (lines) => stores.changesContext.set({ lines }),
       imageMode: () => stores.changesImage.value.mode,
       setImageMode: (mode) => stores.changesImage.set({ mode }),
@@ -158,7 +158,7 @@ export function createGitChanges(deps: GitChangesDeps) {
       },
       set: (session, view) => {
         const list = stores.changesModes.value.list
-        const last = list[list.length - 1]
+        const last = list.at(-1)
         const commit = view.commit ?? ""
         const turn = view.turn || undefined
         if (last?.session === session && last.mode === view.mode && last.commit === commit && last.turn === turn) return

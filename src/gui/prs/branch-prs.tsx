@@ -68,7 +68,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
     return data.location.vcs.info({ directory })?.branch.current
   }
 
-  const [branchPrs, setBranchPrs] = createSignal<Record<string, BranchPullRequest>>(
+  const [branchPrs, setBranchPrs] = createSignal<Partial<Record<string, BranchPullRequest>>>(
     Object.fromEntries(snapshot.prs.map(({ directory, ...pr }) => [directory, pr])),
   )
   let branchPrsDisabled = false
@@ -157,7 +157,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
     const current = branchPrs()
     let next: typeof current | undefined
     for (const [dir, pr] of Object.entries(current)) {
-      if (!isPr(pr, target)) continue
+      if (!pr || !isPr(pr, target)) continue
       if (target.state === "CLOSED") {
         next ??= { ...current }
         delete next[dir]

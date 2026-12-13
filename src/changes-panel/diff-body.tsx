@@ -274,7 +274,7 @@ export function createDiffBody(input: DiffBodyDeps) {
           if (!untrack(wrapChunked)) return undefined
           const chunk = Math.floor(found.ordinal / WRAP_CHUNK_SIZE)
           const offsets = untrack(chunkOffsets)
-          const first = untrack(wrapChunks)[chunk]
+          const first = untrack(wrapChunks).at(chunk)
           if (!first || chunk >= offsets.length - 1) return undefined
           const scale = first.natural > 0 ? (offsets[chunk + 1] - offsets[chunk]) / first.natural : 1
           return top + offsets[chunk] + (found.row.top - first.rows[0].top) * scale
@@ -343,7 +343,7 @@ export function createDiffBody(input: DiffBodyDeps) {
     // would force layout of the whole panel.
     const rowIndexAt = (clientY: number, container: HTMLElement) => {
       const { items } = rows()
-      const row = items[findRowStart(items, clientY - container.getBoundingClientRect().top)]
+      const row = items.at(findRowStart(items, clientY - container.getBoundingClientRect().top))
       if (!row) return undefined
       if (row.kind === "line") return row.index
       if (row.kind === "blended") return row.addIndex

@@ -29,6 +29,7 @@ export function createPolishField(options: {
       if (!pending) return
       pending.abort()
       pending = undefined
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- cancel can run before the field mounts
       if (field) field.readOnly = false
       setBusy(false)
       props.onBusyChange(false)

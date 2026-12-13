@@ -10,7 +10,7 @@ export type FilterStateDeps = {
   activeID: () => string | undefined
   branchPr: (directory: string) => BranchPullRequest | undefined
   ctx: GuiContext
-  gitStates: Accessor<Record<string, GitState>>
+  gitStates: Accessor<Partial<Record<string, GitState>>>
   pinnedGlobally: (id: string) => boolean
   pinnedLocally: (id: string) => boolean
   sessions: Accessor<SessionRow[] | undefined>

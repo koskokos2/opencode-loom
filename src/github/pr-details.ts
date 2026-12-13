@@ -392,7 +392,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   const behindBy = await behindPromise
 
   const threads = (pr.reviewThreads.nodes as ThreadNode[]).map((thread) => {
-    const head = thread.head.nodes[0]
+    const head = thread.head.nodes.at(0)
     const latest = thread.comments.nodes
     const nodes = head && latest[0]?.id !== head.id ? [head, ...latest] : latest
     const hidden = thread.comments.totalCount - nodes.length

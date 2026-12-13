@@ -325,7 +325,7 @@ export async function pullRequestsByRef(
     for (const entry of Object.values(parsed.data)) {
       const node = entry?.pullRequest
       if (!node || typeof node.number !== "number") continue
-      const [pr] = toPullRequests([{ ...node, reviewDecision: null, commits: { nodes: [] } }])
+      const pr = toPullRequests([{ ...node, reviewDecision: null, commits: { nodes: [] } }]).at(0)
       if (!pr) continue
       const state = node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open"
       const item = { ...pr, state } as SprintPullRequest

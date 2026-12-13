@@ -50,7 +50,11 @@ export type RenderRow =
   | { kind: "skip"; count: number; top: number; height: number }
 
 // A file's expanded gaps, valid while its patch and context settings (`key`) stay the same.
-export type GapState = { key: string; patch: string; open: Record<number, { top: number; bottom: number } | "all"> }
+export type GapState = {
+  key: string
+  patch: string
+  open: Partial<Record<number, { top: number; bottom: number } | "all">>
+}
 
 export const findRowStart = (items: readonly RenderRow[], y: number) => {
   let lo = 0

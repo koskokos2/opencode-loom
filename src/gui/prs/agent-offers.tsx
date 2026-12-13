@@ -180,7 +180,7 @@ export function createAgentOffers(deps: AgentOffersDeps) {
       if (stores.agentPrs.value.mode !== "suggest") return undefined
       const sessionID = input.session.id
       const offers = pendingOffers(sessionID).filter((offer) => offer.auto)
-      const last = offers[offers.length - 1]
+      const last = offers.at(-1)
       if (!last) return undefined
       const show = (offer: AgentPr) => {
         const session = ctx.sessions

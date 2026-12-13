@@ -38,7 +38,7 @@ export function taskMarks(markdown: string): number[] {
 
 /** `markdown` with its `index`th task item checked or cleared; undefined when there's no such item. */
 export function setTask(markdown: string, index: number, checked: boolean): string | undefined {
-  const at = taskMarks(markdown)[index]
+  const at = Number.isInteger(index) && index >= 0 ? taskMarks(markdown).at(index) : undefined
   if (at === undefined) return undefined
   return markdown.slice(0, at) + (checked ? "x" : " ") + markdown.slice(at + 1)
 }

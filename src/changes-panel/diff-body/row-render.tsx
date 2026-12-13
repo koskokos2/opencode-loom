@@ -1,3 +1,4 @@
+import type { GapState } from "../rows"
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createSignal, Show } from "solid-js"
@@ -24,10 +25,10 @@ export type RowRenderDeps = {
   jumpToLine: (targetIndex: number) => void
   lines: Accessor<DiffLine[]>
   moved: Accessor<Map<number, MovedInfo>>
-  open: Record<number, { top: number; bottom: number } | "all">
+  open: GapState["open"]
   partialCaps: Accessor<{ stage?: "stage" | "unstage"; discard: boolean; newFile?: boolean }>
   props: DiffBodyProps
-  setOpen: SetStoreFunction<Record<number, { top: number; bottom: number } | "all">>
+  setOpen: SetStoreFunction<GapState["open"]>
   srLabelOf: (kind: DiffLine["kind"] | "blended" | undefined, moved: boolean) => string | undefined
   srLabels: { add: string; del: string; blended: string; moved: string }
   ui: Ui

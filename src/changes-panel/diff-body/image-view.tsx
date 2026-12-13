@@ -55,6 +55,8 @@ export function createImageView(input: ImageViewDeps) {
     const mode = props.mode
     if (cached || !rpc || !near() || mode === "turn" || (mode === "range" && !range)) return
     let cancelled = false
+    // Read through a call: cleanup sets the flag while a fetch is awaited.
+    const isCancelled = () => cancelled
     const controller = new AbortController()
     const unqueue = scheduleImageFetch(async () => {
       if (cancelled) return
@@ -73,11 +75,11 @@ export function createImageView(input: ImageViewDeps) {
           () => rpc.gitFileImage(request),
           controller.signal,
         )) as FileImage
-        if (cancelled) return
+        if (isCancelled()) return
         putImage(key, result)
         setImage({ key, value: result })
       } catch (cause: unknown) {
-        if (!cancelled) setImageFailed(cause instanceof Error ? cause.message : String(cause))
+        if (!isCancelled()) setImageFailed(cause instanceof Error ? cause.message : String(cause))
       }
     })
     onCleanup(() => {
@@ -118,6 +120,8 @@ export function createImageView(input: ImageViewDeps) {
     const rpc = deps.rpc()
     if (!rpc || !near() || gated() || props.svgPreview || mode === "turn" || (mode === "range" && !range)) return
     let cancelled = false
+    // Read through a call: cleanup sets the flag while a fetch is awaited.
+    const isCancelled = () => cancelled
     const controller = new AbortController()
     const unqueue = scheduleDiffFetch(async () => {
       if (cancelled) return
@@ -132,13 +136,13 @@ export function createImageView(input: ImageViewDeps) {
           ...(mode === "range" && range ? range : {}),
         }
         const result = await read("interactive", "gitFileDiff", () => rpc.gitFileDiff(request), controller.signal)
-        if (cancelled) return
+        if (isCancelled()) return
         const next = result as FileDiff
         putLru(diffCache, key, next, DIFF_CACHE_MAX)
         setDiff((prev) => (prev && sameDiff(prev, next) ? prev : next))
         setFailed(undefined)
       } catch (cause: unknown) {
-        if (!cancelled) setFailed(cause instanceof Error ? cause.message : String(cause))
+        if (!isCancelled()) setFailed(cause instanceof Error ? cause.message : String(cause))
       }
     })
     onCleanup(() => {

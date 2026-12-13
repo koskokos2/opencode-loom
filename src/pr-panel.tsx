@@ -1,3 +1,4 @@
+import type { EarlierComments } from "./pr-panel/view/earlier-comments"
 import type { Context } from "@opencode/plugin/gui"
 import { createTitleRow } from "./pr-panel/view/title-row"
 import { createMetaRow } from "./pr-panel/view/meta-row"
@@ -43,7 +44,7 @@ import {
   type ThreadGroup,
   type UpdateMethod,
 } from "./pr-panel/types"
-import type { ConversationCursors, PrConversationComment, ReviewComment } from "./rpc/github-types"
+import type { ConversationCursors, PrConversationComment } from "./rpc/github-types"
 
 export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
   const ui = ctx.ui
@@ -86,9 +87,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     const [loadingOlder, setLoadingOlder] = createSignal(false)
     // Earlier replies loaded into long threads, by thread. `base` is the thread's cursor when they loaded; once a new
     // reply moves it, they no longer join up with the latest page and are dropped.
-    const [earlier, setEarlier] = createStore<
-      Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
-    >({})
+    const [earlier, setEarlier] = createStore<EarlierComments>({})
     const [busyThreads, setBusyThreads] = createStore<Record<string, boolean>>({})
     const [replyingId, setReplyingId] = createSignal<string>()
     const [replyBody, setReplyBody] = createSignal("")
@@ -792,7 +791,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
 
                   <Show when={activeTab() === "description"}>
                     <Show
-                      when={currentPr().description?.trim()}
+                      when={currentPr().description.trim()}
                       fallback={<p class="wpr-muted wpr-desc-pane">{ctx.t("pr.noDescription")}</p>}
                     >
                       {(description) => (

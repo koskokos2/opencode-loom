@@ -132,7 +132,7 @@ export function createTabs(input: TabsDeps) {
             </span>
           </Show>
         </button>
-        <Show when={currentPr().description?.trim()}>
+        <Show when={currentPr().description.trim()}>
           <button
             type="button"
             role="tab"

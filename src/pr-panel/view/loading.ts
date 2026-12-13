@@ -1,3 +1,4 @@
+import type { EarlierComments } from "./earlier-comments"
 import { putLru } from "../../lru"
 import type { Accessor, Setter } from "solid-js"
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
@@ -7,7 +8,6 @@ import type {
   ConversationCursors,
   PrConversationComment,
   PullRequestDetails,
-  ReviewComment,
   ReviewThread,
 } from "../../rpc/github-types"
 import { PR_CACHE_MAX, prCache } from "../cache"
@@ -46,9 +46,7 @@ export type LoadingDeps = {
   setCollapsedThreads: SetStoreFunction<Record<string, boolean>>
   setComposingConvo: Setter<boolean>
   setConvoBody: Setter<string>
-  setEarlier: SetStoreFunction<
-    Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
-  >
+  setEarlier: SetStoreFunction<EarlierComments>
   setEditing: Setter<{ id: string; original: string } | undefined>
   setExpandedBots: SetStoreFunction<Record<string, boolean>>
   setFadeBottom: Setter<boolean>

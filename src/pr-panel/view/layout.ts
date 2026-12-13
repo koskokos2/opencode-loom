@@ -43,7 +43,9 @@ export function createLayout(deps: LayoutDeps) {
     let frame = 0
     const measure = () => {
       frame = 0
-      const [branchRow, whoRow] = Array.from(stack.children) as HTMLElement[]
+      const rows = Array.from(stack.children)
+      const branchRow = rows.at(0)
+      const whoRow = rows.at(1)
       if (!branchRow || !whoRow || stackedActions()) return setMetaJoined(false)
       stack.setAttribute("data-measure", "")
       const branchWidth = branchRow.scrollWidth
@@ -63,6 +65,7 @@ export function createLayout(deps: LayoutDeps) {
     resize.observe(stack)
     mutation.observe(stack, { childList: true, subtree: true, characterData: true })
     // A late font changes text widths without resizing a joined line, which doesn't wrap.
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- some test DOMs have no font loading API
     void document.fonts?.ready.then(schedule)
     onCleanup(() => {
       resize.disconnect()

@@ -85,7 +85,7 @@ export function createViewed(input: ViewedDeps) {
   // Files marked viewed on the PR, in the same view Comment on PR uses. GitHub un-marks a file itself when a later
   // push changes it (DISMISSED), so this only reads and writes the state. It's re-read when the PR's head commit
   // changes, when the panel comes on screen (at most every VIEWED_STALE_MS) and on Refresh; there's no polling.
-  const [viewed, setViewed] = createSignal<Record<string, ViewedState>>({})
+  const [viewed, setViewed] = createSignal<Partial<Record<string, ViewedState>>>({})
   const viewedTarget = () => {
     const state = prCommentState()
     const id = pullRequest()?.id
@@ -97,7 +97,7 @@ export function createViewed(input: ViewedDeps) {
   const wanted = new Map<string, boolean>()
   let viewedFor: string | undefined
   let viewedLoadedAt = 0
-  const showViewed = (files: Record<string, ViewedState>) => {
+  const showViewed = (files: Partial<Record<string, ViewedState>>) => {
     setViewed(files)
     const key = untrack(viewedTarget)?.key
     if (key && key === viewedFor) putLru(viewedMemory, key, { files, at: viewedLoadedAt }, DIR_CACHE_MAX)

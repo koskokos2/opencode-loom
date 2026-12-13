@@ -50,7 +50,8 @@ const prs: Record<string, { head: string }> = {
   "example/service#77": { head: gitOut(folders.main, ["rev-parse", "feature-b"]) },
   "example/other#4521": { head: gitOut(folders.main, ["rev-parse", "feature"]) },
 }
-const prOf = (input: { repo?: string; number?: number }) => prs[`${input.repo ?? ""}#${input.number}`.toLowerCase()]
+const prOf = (input: { repo?: string; number?: number }): { head: string } | undefined =>
+  prs[`${input.repo ?? ""}#${input.number}`.toLowerCase()]
 
 type DiffFile = { path: string; status: "A" | "M" | "D"; patch: string; adds: string[]; dels: string[] }
 const diffFiles = (from: string, to: string): DiffFile[] => {

@@ -138,7 +138,7 @@ export function createBranchState(input: BranchStateDeps) {
     !behindBase() && (pr()?.behindBy ?? 0) > 0 && !closedOrMerged() && pr()?.mergeable !== "CONFLICTING"
   const behindLabel = (currentPr: Details) =>
     ctx.plural(
-      MERGE_ALLOWED_STATES.has(currentPr.mergeState ?? "") ? "pr.behindNotRequired" : "pr.behindCount",
+      MERGE_ALLOWED_STATES.has(currentPr.mergeState) ? "pr.behindNotRequired" : "pr.behindCount",
       currentPr.behindBy ?? 0,
       { base: currentPr.base },
     )

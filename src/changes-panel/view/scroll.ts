@@ -266,6 +266,7 @@ export function createScroll(input: ScrollDeps) {
         again = false
         y = anchorTarget(root)
         if (y !== undefined) write(root, y)
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- placing the anchor can re-enter this and set it
         if (!again) break
       }
       const path = anchor.path

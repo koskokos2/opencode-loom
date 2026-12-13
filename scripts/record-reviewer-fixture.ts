@@ -187,7 +187,7 @@ const anonymiseCodeOwners = ({ text: rawText, files, required, errors }: CodeOwn
     const line = raw.replace(/(^|[^\\])#.*$/, "$1").trim()
     if (!line) continue
     const [pattern, ...owners] = line.split(/\s+/)
-    const [rule] = parseCodeOwners(line)
+    const rule = parseCodeOwners(line).at(0)
     if (!rule || !files.some((path) => rule.test(path))) continue
     lines.push([anonymisePath(pattern), ...owners.map(anonymiseOwner)].join(" "))
   }

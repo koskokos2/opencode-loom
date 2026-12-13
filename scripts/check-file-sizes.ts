@@ -25,7 +25,7 @@ const files = (dir: string): string[] =>
 // Counted as `wc -l` does, which is close to how oxlint counts.
 const lines = (path: string) => readFileSync(path, "utf8").split("\n").length - 1
 
-const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Record<string, number>
+const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Partial<Record<string, number>>
 const sizes = new Map(ROOTS.flatMap(files).map((path) => [path, lines(path)]))
 const problems: string[] = []
 

@@ -62,7 +62,7 @@ export const badgeOf = (path: string) => {
   const test = isTestPath(path)
   if (name === "dockerfile" || name.startsWith("dockerfile.")) return EXTENSION_BADGES.dockerfile
   if (name === "makefile") return { label: "MK", color: "#e37933" }
-  if (name.startsWith(".env")) return EXTENSION_BADGES.env ?? { label: "EN", color: "#cbcb41" }
+  if (name.startsWith(".env")) return { label: "EN", color: "#cbcb41" }
   const ext = name.includes(".") ? (name.split(".").pop() ?? "") : ""
   const base = EXTENSION_BADGES[ext] ?? { label: ext.slice(0, 2).toUpperCase() || "·", color: "#8b949e" }
   return test ? { label: base.label, color: TEST_COLOR } : base

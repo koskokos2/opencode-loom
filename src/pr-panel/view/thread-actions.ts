@@ -44,7 +44,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
   const prName = (currentPr: Details) => `pull request ${currentPr.repo}#${currentPr.number}`
   const threadPlace = (thread: ReviewThread) => `${thread.path}:${thread.line}${thread.outdated ? " (outdated)" : ""}`
   const threadStart = (thread: ReviewThread) => {
-    const first = thread.comments[0]
+    const first = thread.comments.at(0)
     return first ? `@${first.author} (${first.url}):\n${first.body.trim()}` : ""
   }
 

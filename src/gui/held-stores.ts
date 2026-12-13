@@ -8,6 +8,7 @@ export function heldStores<S extends Record<string, Persisted<object, object>>>(
     const wrapped: Persisted<object, object> = {
       get value() {
         const current = handle.value
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the host clears it once the plugin is disposed
         if (current !== undefined) last = current
         return last
       },

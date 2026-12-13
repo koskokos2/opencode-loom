@@ -189,7 +189,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       .sort((a, b) => rank(b) - rank(a) || recent(b) - recent(a))
       .slice(Math.max(0, OPEN_SESSION_LIMIT - kept))
       .map(({ tab }) => tab)
-    const next = [...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id)), ...overflow][0]
+    const next = [...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id)), ...overflow].at(0)
     closingKey = next?.key
     untrack(() => {
       if (next) ctx.tabs.close(next.key)

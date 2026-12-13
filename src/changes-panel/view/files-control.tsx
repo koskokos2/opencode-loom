@@ -148,7 +148,7 @@ export function createFilesControl(input: FilesControlDeps) {
       if (event.isComposing) return
       const count = shown().length
       if (event.key === "Enter") {
-        const file = shown()[Math.min(highlight(), count - 1)]
+        const file = shown().at(Math.min(highlight(), count - 1))
         if (!file) return
         event.preventDefault()
         jump(file.path)

@@ -332,7 +332,7 @@ export function createPopup(deps: () => PopupDeps) {
         [...(root?.querySelectorAll<HTMLElement>(ROW_SELECTOR) ?? [])].filter(
           (element) => element.offsetParent !== null && !element.matches(":disabled"),
         )
-      const MOVES: Record<string, number> = {
+      const MOVES: Partial<Record<string, number>> = {
         ArrowDown: 1,
         ArrowUp: -1,
         PageDown: PAGE_ROWS,

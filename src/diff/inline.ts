@@ -153,7 +153,7 @@ const pairOps = (oldText: string, newText: string): BlendOp[] | undefined => {
   const ops: BlendOp[] = []
   const push = (kind: BlendOp["kind"], start: number, end: number) => {
     if (start >= end) return
-    const prev = ops[ops.length - 1]
+    const prev = ops.at(-1)
     if (prev && prev.kind === kind && prev.end === start) prev.end = end
     else ops.push({ kind, start, end })
   }
@@ -237,7 +237,7 @@ const mergeBlendGaps = (ops: readonly BlendOp[], newText: string): BlendOp[] => 
       return
     }
     const length = op.end - op.start
-    const next = ops[k + 1]
+    const next = ops.at(k + 1)
     if ((del || add) && next && next.kind !== "eq" && isSmallGap(newText.slice(op.start, op.end))) {
       del = [del ? del[0] : oldPos, oldPos + length]
       add = [add ? add[0] : op.start, op.end]

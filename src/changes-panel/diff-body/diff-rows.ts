@@ -13,7 +13,7 @@ export type DiffRowsDeps = {
   blocks: Accessor<Block[]>
   lines: Accessor<DiffLine[]>
   moved: Accessor<Map<number, MovedInfo>>
-  open: Record<number, "all" | { top: number; bottom: number }>
+  open: Partial<Record<number, "all" | { top: number; bottom: number }>>
   props: DiffBodyProps
 }
 

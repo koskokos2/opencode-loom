@@ -14,7 +14,7 @@ export type GitWatcherSetupDeps = {
   ctx: GuiContext
   gitActivity: () => Map<string, "idle" | "recent" | "running" | "current">
   gitCheckAge: (time: number) => string
-  gitCheckFailed: (directory: string) => false
+  gitCheckFailed: (directory: string) => boolean
   gitChecks: Record<string, GitCheck | undefined>
   gitDirectories: Accessor<string[]>
   gitRefreshInterval: (directory: string, activity: GitFolderActivity) => 60000 | 10000 | 20000

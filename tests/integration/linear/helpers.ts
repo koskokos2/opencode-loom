@@ -186,7 +186,7 @@ export function fakeIntegrations(integrations: Record<string, Integration> = {})
     api: {
       get: async (input: { integrationID: string }) => {
         record("get", input)
-        const found = state.integrations[input.integrationID]
+        const found = state.integrations[input.integrationID] as Integration | undefined
         if (!found) throw new Error("No such integration")
         return { data: found }
       },

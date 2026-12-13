@@ -25,8 +25,8 @@ export function createHighlighting(deps: HighlightingDeps) {
   const { blended, diff, inline, lines, linesEl, mountedRows, props, skipHl } = deps
 
   // Highlight asynchronously off the initial paint frame; big files only highlight the visible line window on demand.
-  const [highlighted, setHighlighted] = createStore<Record<number, string>>({})
-  const [highlightedBlended, setHighlightedBlended] = createStore<Record<number, string>>({})
+  const [highlighted, setHighlighted] = createStore<Partial<Record<number, string>>>({})
+  const [highlightedBlended, setHighlightedBlended] = createStore<Partial<Record<number, string>>>({})
   createEffect(() => {
     const patch = diff()?.patch ?? ""
     const path = props.file.path
@@ -119,7 +119,7 @@ export function createHighlighting(deps: HighlightingDeps) {
   const htmlOf = (index: number) => {
     const ready = highlighted[index]
     if (ready !== undefined) return ready
-    const line = lines()[index]
+    const line = lines().at(index)
     return line ? plainDiffLine(line, inline().get(index)) : " "
   }
 
@@ -127,8 +127,8 @@ export function createHighlighting(deps: HighlightingDeps) {
     const ready = highlightedBlended[delIndex]
     if (ready !== undefined) return ready
     const pair = blended().get(delIndex)
-    const oldLine = lines()[delIndex]
-    const newLine = lines()[addIndex]
+    const oldLine = lines().at(delIndex)
+    const newLine = lines().at(addIndex)
     if (!pair || !oldLine || !newLine) return htmlOf(addIndex)
     return plainBlendedLine(oldLine.text, newLine.text, pair.ops)
   }

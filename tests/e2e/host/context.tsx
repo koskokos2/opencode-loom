@@ -86,7 +86,7 @@ const fill = (template: string, params: Record<string, unknown> = {}) =>
 
 export function createHost(definition: Plugin.Definition, server: StandInServer, fixture: Fixture) {
   const pluginId = "opencode-worktree-sidebar"
-  const catalog = definition.i18n?.en ?? {}
+  const catalog: Partial<Record<string, string>> = definition.i18n?.en ?? {}
   const controller = new AbortController()
 
   // ---------- Registries ----------

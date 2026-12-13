@@ -1,3 +1,4 @@
+import { loadedSession } from "../session-info"
 import type { ServerRef } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
@@ -34,7 +35,7 @@ export function createActivity(deps: ActivityDeps) {
   const graceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   onCleanup(() => graceTimers.forEach(clearTimeout))
   const runStart = (id: string) => {
-    const live = server()?.data.session.get(id)?.time
+    const live = loadedSession(server()?.data, id)?.time
     const row = (sessions() ?? []).find((session) => session.id === id)
     const busy = live?.busy ?? row?.busy
     const idle = live?.idle ?? row?.idle

@@ -106,6 +106,7 @@ export function createSections(input: SectionsDeps) {
       if (!path || !element.isConnected || unwrap(collapsedFiles)[path]) continue
       // A placeholder echoes the height the section was given, which says nothing new once it has been measured.
       if (sectionHeights.has(path) && element.querySelector(".wcp-placeholder")) continue
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- older WebKit leaves out borderBoxSize
       const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight
       // A section always has its header, so no height means the panel is hidden, not that the section shrank.
       if (height === 0 || sectionHeights.get(path) === height) continue

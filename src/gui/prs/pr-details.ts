@@ -15,7 +15,7 @@ const PR_SOURCES_KEPT = 200
 export type PrDetailsDeps = {
   gitDirectories: Accessor<string[]>
   gitRpc: () => LoomClient | undefined
-  gitStates: Accessor<Record<string, GitState>>
+  gitStates: Accessor<Partial<Record<string, GitState>>>
   requests: {
     schedule: <T>(lane: Lane, task: () => Promise<T>, options?: { signal?: AbortSignal; label?: string }) => Promise<T>
     wrap<T extends object>(target: T, lane: Lane): T

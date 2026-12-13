@@ -84,7 +84,7 @@ export function createThreadGroups(deps: ThreadGroupsDeps) {
     const since = same ? previous.since : Date.now()
     const stay = new Set(same && previous.epoch === epoch ? previous.threads.map((thread) => thread.id) : [])
     const started = (thread: ReviewThread) => {
-      const first = thread.comments[0]
+      const first = thread.comments.at(0)
       return (
         same &&
         !previous.known.has(thread.id) &&
@@ -127,6 +127,7 @@ export function createThreadGroups(deps: ThreadGroupsDeps) {
     const mutation = new MutationObserver(schedule)
     resize.observe(bar)
     mutation.observe(bar, { childList: true, subtree: true, characterData: true })
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- some test DOMs have no font loading API
     void document.fonts?.ready.then(schedule)
     onCleanup(() => {
       resize.disconnect()

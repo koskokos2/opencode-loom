@@ -4,15 +4,18 @@ import type { SetStoreFunction } from "solid-js/store"
 import type { EarlierThreadComments, ReviewComment, ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 
+/** Earlier comments loaded for review threads, by thread id. */
+export type EarlierComments = Partial<
+  Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
+>
+
 export type EarlierCommentsDeps = {
   ctx: Context
   deps: PrPanelDeps
-  earlier: Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
+  earlier: EarlierComments
   fresh: Accessor<ReadonlySet<string>>
   seenKey: () => string
-  setEarlier: SetStoreFunction<
-    Record<string, { base: string; comments: ReviewComment[]; cursor?: string; loading?: boolean }>
-  >
+  setEarlier: SetStoreFunction<EarlierComments>
 }
 
 export function createEarlierComments(input: EarlierCommentsDeps) {

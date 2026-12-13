@@ -49,7 +49,7 @@ export function createContextMenu(deps: ContextMenuDeps) {
     const stepIn = (items: MenuEntry[], from: number, by: number) => {
       for (let i = 1; i <= items.length; i++) {
         const next = (from + by * i + items.length * 2) % items.length
-        const entry = items[next]
+        const entry = items.at(next)
         if (entry && entry !== "separator" && !shownEntry(entry).disabled) return next
       }
       return -1
@@ -96,7 +96,8 @@ export function createContextMenu(deps: ContextMenuDeps) {
         setMenuIndex(event.key === "Home" ? step(-1, 1) : step(0, -1))
       } else if (event.key === "Enter" || event.key === " ") {
         consume()
-        const entry = items[menuIndex()]
+        const index = menuIndex()
+        const entry = index === -1 ? undefined : items.at(index)
         const shown = entry && entry !== "separator" ? shownEntry(entry) : undefined
         if (shown && !shown.disabled) {
           close()

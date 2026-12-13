@@ -50,7 +50,8 @@ export function createSessionStart(deps: SessionStartDeps) {
     // A saved row may have been used or archived since, so only the server's list offers one to reuse.
     const unused = (sessionsLive() ? (sessions() ?? []) : [])
       .filter((session) => session.directory === directory && session.empty && session.id !== options?.skip)
-      .sort((a, b) => b.updated - a.updated)[0]
+      .sort((a, b) => b.updated - a.updated)
+      .at(0)
     if (unused) {
       if (!options?.keepCollapsed) expandDirectory(directory)
       ctx.tabs.open({ server: SERVER, id: unused.id }, { focus: true })

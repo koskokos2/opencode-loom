@@ -114,8 +114,8 @@ export function createSessionList(deps: SessionListDeps) {
           ...(row.model ? { providerID: row.model.providerID, modelID: row.model.modelID } : {}),
         })),
         projects: projects(),
-        git: Object.values(gitStates()),
-        prs: Object.entries(branchPrs()).map(([directory, pr]) => ({ directory, ...pr })),
+        git: Object.values(gitStates()).filter((state) => state !== undefined),
+        prs: Object.entries(branchPrs()).flatMap(([directory, pr]) => (pr ? [{ directory, ...pr }] : [])),
       }
       const text = JSON.stringify(next)
       if (text === savedSnapshot) return

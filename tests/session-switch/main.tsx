@@ -143,7 +143,7 @@ const listed = () => !!tabOpen()[routed().id]
 const panelKey = "opencode-worktree-sidebar:changes"
 // The tab each session shows in place of Git changes: a PR's changes, read from `source`, or from GitHub when "".
 type PrTab = { session: string; pr: PrRef; source: string }
-const [prTabs, setPrTabs] = createSignal<Record<string, PrTab>>({})
+const [prTabs, setPrTabs] = createSignal<Partial<Record<string, PrTab>>>({})
 const prTab = () => prTabs()[routed().id]
 const shownKey = () => {
   const tab = prTab()
@@ -286,7 +286,7 @@ const frames = async (count: number) => {
 }
 const scroller = () => document.querySelector<HTMLElement>(".wcp-diff")
 const loading = () => !!document.querySelector(".wcp-loading")
-const modeLabel = () => document.querySelector(".wcp-mode-button .wcp-mode-name")?.textContent?.trim() ?? ""
+const modeLabel = () => document.querySelector(".wcp-mode-button .wcp-mode-name")?.textContent.trim() ?? ""
 /** How many files the file list counts in the current mode, or undefined while it isn't showing. */
 const fileCount = () => {
   const text = document.querySelector(".wcp-all .wcp-name")?.textContent
@@ -326,7 +326,7 @@ const spot = (): Spot | undefined => {
  */
 const lineKey = (row: HTMLElement) => {
   if (row.classList.contains("wcp-gap")) return "gap"
-  const numberOf = (cell: Element | null | undefined) => cell?.querySelector(".wcp-num")?.textContent?.match(/\d+/)?.[0]
+  const numberOf = (cell: Element | null | undefined) => cell?.querySelector(".wcp-num")?.textContent.match(/\d+/)?.[0]
   if (row.classList.contains("wcp-split-cell")) {
     const left = row.dataset.side === "left" ? row : row.previousElementSibling
     const right = row.dataset.side === "right" ? row : row.nextElementSibling

@@ -39,7 +39,7 @@ export function parsePatch(patch: string): DiffLine[] {
     }
     if (!inHunk) continue
     if (text.startsWith("\\")) {
-      const last = lines[lines.length - 1]
+      const last = lines.at(-1)
       if (last) last.noEol = true
       continue
     }

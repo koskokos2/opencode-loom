@@ -187,8 +187,7 @@ export function createMarkdown(deps: MarkdownDeps) {
         codes.forEach((code, index) => {
           const block = code.closest<HTMLElement>('[data-component="markdown-code"]') ?? code.closest("pre") ?? code
           if (diffs.has(block)) return
-          const lines =
-            parsed.length === codes.length ? parsed[index] : (code.textContent ?? "").replace(/\n$/, "").split("\n")
+          const lines = parsed.length === codes.length ? parsed[index] : code.textContent.replace(/\n$/, "").split("\n")
           const slot = document.createElement("div")
           block.before(slot)
           block.style.display = "none"

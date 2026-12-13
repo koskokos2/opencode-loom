@@ -156,7 +156,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
     const check = async (attempt: number) => {
       const found = await currentBranchPr(directory)
       if (found && found.created >= since - CREATED_SLACK_MS) return void showPr(sessionID, found, true)
-      const delay = PR_WATCH_DELAYS_MS[attempt + 1]
+      const delay = PR_WATCH_DELAYS_MS.at(attempt + 1)
       if (delay === undefined) return
       const timer = setTimeout(() => {
         watchTimers.delete(timer)

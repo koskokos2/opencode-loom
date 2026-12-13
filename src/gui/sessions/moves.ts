@@ -187,7 +187,8 @@ export function createMoves(deps: MovesDeps) {
     const listed = new Set((sessions() ?? []).map((row) => row.id))
     const previous =
       after === "previous" ? [...history].reverse().find((id) => id !== session.id && listed.has(id)) : undefined
-    const neighbour = index === -1 ? order[0] : (order[index + 1] ?? order[index - 1])
+    const neighbour =
+      index === -1 ? order.at(0) : (order.at(index + 1) ?? (index > 0 ? order.at(index - 1) : undefined))
     return { stay: after === "stay", target: previous ?? neighbour?.id }
   }
   const leave = (session: SessionRow, plan: ReturnType<typeof leaveTarget>, wasOpen = activeID() === session.id) => {

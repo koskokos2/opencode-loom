@@ -17,7 +17,7 @@ export function buildPartialPatch(
 ): string | undefined {
   const pickedIndices: number[] = []
   for (const idx of selected) {
-    const line = lines[idx]
+    const line = lines.at(idx)
     if (line && line.kind !== "context") pickedIndices.push(idx)
   }
   if (pickedIndices.length === 0) return undefined
@@ -44,7 +44,7 @@ export function buildPartialPatch(
   }
   for (const idx of pickedIndices) {
     const [from, to] = expandWindow(idx, idx)
-    const prev = windows[windows.length - 1]
+    const prev = windows.at(-1)
     if (prev && from <= prev[1]) {
       let continuous = true
       for (let k = prev[1]; k <= from && k < lines.length; k++) {
@@ -89,7 +89,7 @@ export function buildPartialPatch(
       const added: number[] = []
       for (; i < to && lines[i].kind !== "context"; i++) (lines[i].kind === "del" ? removed : added).push(i)
       for (let k = 0; k < Math.max(removed.length, added.length); k++) {
-        for (const index of [removed[k], added[k]]) {
+        for (const index of [removed.at(k), added.at(k)]) {
           const entry = index === undefined ? undefined : entryOf(index)
           if (entry) entries.push(entry)
         }

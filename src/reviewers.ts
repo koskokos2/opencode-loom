@@ -274,7 +274,7 @@ export function parseReviewers(pr: Record<string, any>, codeOwners?: CodeOwnersI
     for (const reviewer of reviewerMap.values()) byLogin.set(reviewer.login.toLowerCase(), reviewer)
     for (const { owner, files } of outstanding.values()) {
       if (owner.kind === "team") {
-        const teamName = teamNames.get(owner.slug) ?? owner.slug.split("/")[1] ?? owner.slug
+        const teamName = teamNames.get(owner.slug) ?? owner.slug.split("/").at(1) ?? owner.slug
         if (changesTeams.has(teamName)) continue
         const listed = reviewerMap.get(teamName)
         if (listed) reviewerMap.set(teamName, { ...listed, codeOwner: true, ownedFiles: files.length })
