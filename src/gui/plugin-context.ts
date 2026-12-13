@@ -8,3 +8,5 @@ import type { pluginStores } from "./stores"
 export type GuiContext = SetupContext<Plugin.Declarations<typeof pluginStores, typeof pluginIcons>>
 export type GuiStores = GuiContext["stores"]
 export type LoomClient = RpcClient<typeof Loom>
+
+export const SERVER = "sidecar"

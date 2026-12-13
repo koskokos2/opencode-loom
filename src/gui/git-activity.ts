@@ -7,3 +7,5 @@ export const GIT_FOLDER_PRIORITY = {
   idle: GIT_STATUS_PRIORITY.idle,
 } as const
 export type GitFolderActivity = keyof typeof GIT_FOLDER_PRIORITY
+
+export const GIT_FETCH_TICK_MS = 30_000

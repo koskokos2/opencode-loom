@@ -58,7 +58,16 @@
         "src/gui/changes/git-changes.tsx",
         "src/gui/settings/linear-settings.tsx",
         "src/gui/settings/settings-entries.ts",
-        "src/gui/settings/settings-page.tsx"
+        "src/gui/settings/settings-page.tsx",
+        "src/gui/sidebar/activity.ts",
+        "src/gui/open-in-app.tsx",
+        "src/gui/git/maintenance.tsx",
+        "src/gui/prs/pr-details.ts",
+        "src/gui/sidebar/folder-drag.ts",
+        "src/gui/sidebar/filter-state.ts",
+        "src/gui/prs/agent-offers.tsx",
+        "src/gui/linear/linear-account.tsx",
+        "src/gui/dialog/hints.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"

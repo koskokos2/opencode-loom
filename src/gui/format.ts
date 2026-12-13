@@ -25,3 +25,5 @@ export const relativeTime = (time: number, now: number) => {
   if (days < 30) return `${days}d`
   return `${Math.round(days / 30)}mo`
 }
+
+export const DAY_MS = 24 * 60 * 60 * 1000

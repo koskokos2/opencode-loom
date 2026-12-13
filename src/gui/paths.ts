@@ -14,3 +14,6 @@ export const isInside = (root: string, path: string) => {
 
 // One collator for every sort; localeCompare with options builds a new one per comparison.
 export const FOLDER_NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+
+// Folder-list entries and collapsed-tree keys for folder groups start with this, which no worktree key can.
+export const GROUP_KEY_PREFIX = "group\n"
