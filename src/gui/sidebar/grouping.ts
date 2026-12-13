@@ -1,0 +1,181 @@
+import type { Accessor } from "solid-js"
+import { type FolderGroup, groupOf, pruneGroups, withKnownColors } from "../../folder-groups"
+import { basename } from "../paths"
+import type { GuiStores } from "../plugin-context"
+import type { createBranchPrs } from "../prs/branch-prs"
+import type { Narrow, ProjectGroup, ProjectRow, SessionRow, WorktreeGroup } from "../session-types"
+
+export type GroupingDeps = {
+  branch: ReturnType<typeof createBranchPrs>["branch"]
+  branchPr: ReturnType<typeof createBranchPrs>["branchPr"]
+  heldRank: Accessor<{ id: string; rank: 0 | 1 | 2 | 3 } | undefined>
+  projects: Accessor<ProjectRow[]>
+  sessions: Accessor<SessionRow[] | undefined>
+  stores: GuiStores
+  stripKindOf: (session: SessionRow) => "waiting" | "running" | "unread" | undefined
+}
+
+export function createGrouping(deps: GroupingDeps) {
+  const { branch, branchPr, heldRank, projects, sessions, stores, stripKindOf } = deps
+
+  const folderGroups = () => withKnownColors(stores.folderGroups.value.list)
+  const setFolderGroups = (list: readonly FolderGroup[]) => stores.folderGroups.set({ list: [...list] })
+  const groupFor = (directory: string) => groupOf(folderGroups(), directory)
+  // After a full load: folders whose worktree or project was removed leave their group, and empty groups go.
+  const pruneFolderGroups = () => {
+    const list = folderGroups()
+    if (!stores.folderGroups.ready() || list.length === 0) return
+    const known = new Set([
+      ...projects().flatMap((project) => project.directories),
+      ...(sessions() ?? []).map((session) => session.directory),
+    ])
+    const next = pruneGroups(list, (directory) => known.has(directory))
+    if (next.length !== list.length || next.some((group, index) => group.members !== list[index].members))
+      setFolderGroups(next)
+  }
+
+  // "#123" also matches the folder whose checked-out branch has pull request 123, and a group's name matches all of
+  // its folders.
+  const folderMatches = (directory: string, needle: string) =>
+    basename(directory).toLowerCase().includes(needle) ||
+    !!groupFor(directory)?.name.toLowerCase().includes(needle) ||
+    (stores.branchLine.value.shown && (branch(directory) ?? "").toLowerCase().includes(needle)) ||
+    (/^#\d+$/.test(needle) && branchPr(directory)?.number === Number(needle.slice(1)))
+  const sessionMatches = (session: SessionRow, needle: string) =>
+    !needle || session.title.toLowerCase().includes(needle) || folderMatches(session.directory, needle)
+
+  // The sidebar filter: `session` keeps matching sessions, `folder` keeps matching folders. `focus` (a strip group)
+  // also drops folders left without sessions and opens collapsed ones. `all` lifts the per-folder session limit so
+  // every match lists; hiding idle sessions alone keeps the limit.
+  // Sessions in a folder, newest first. Sorting by status puts waiting ones first, then unread, then running, then the
+  // rest, each group newest first; the open session keeps the rank it had when it was opened (see heldRank).
+  const SESSION_STATUS_RANK = { waiting: 0, unread: 1, running: 2, other: 3 } as const
+  const statusRank = (session: SessionRow) => {
+    const held = heldRank()
+    return held?.id === session.id ? held.rank : SESSION_STATUS_RANK[stripKindOf(session) ?? "other"]
+  }
+  const sessionOrder = (a: SessionRow, b: SessionRow) => {
+    if (stores.sessionOrder.value.by === "status") {
+      const gap = statusRank(a) - statusRank(b)
+      if (gap) return gap
+    }
+    return b.updated - a.updated
+  }
+  const groupsFor = (needle: string, narrow?: Narrow): ProjectGroup[] | undefined => {
+    const keep = narrow?.session
+    const rows = sessions()
+    if (!rows) return undefined
+    const groups = new Map<string, ProjectGroup>()
+    const worktrees = new Map<string, WorktreeGroup>()
+    const worktreeOf = (project: ProjectGroup, directory: string) => {
+      const key = `${project.id}\n${directory}`
+      let worktree = worktrees.get(key)
+      if (!worktree) {
+        worktree = { directory, updated: 0, sessions: [] }
+        project.worktrees.push(worktree)
+        worktrees.set(key, worktree)
+      }
+      return worktree
+    }
+
+    for (const info of projects()) {
+      const project: ProjectGroup = {
+        id: info.id,
+        name: info.name,
+        canonical: info.canonical,
+        updated: info.active,
+        worktrees: [],
+      }
+      for (const directory of info.directories) worktreeOf(project, directory)
+      groups.set(info.id, project)
+    }
+
+    for (const row of rows) {
+      if (!sessionMatches(row, needle) || (keep && !keep(row))) continue
+      let project = groups.get(row.projectID)
+      if (!project) {
+        project = {
+          id: row.projectID,
+          name: basename(row.directory),
+          canonical: undefined,
+          updated: 0,
+          worktrees: [],
+        }
+        groups.set(row.projectID, project)
+      }
+      const worktree = worktreeOf(project, row.directory)
+      worktree.sessions.push(row)
+      worktree.updated = Math.max(worktree.updated, row.updated)
+      project.updated = Math.max(project.updated, row.updated)
+    }
+
+    let list = [...groups.values()]
+    const hidden = new Set(stores.folders.value.hidden)
+    if (hidden.size > 0) {
+      for (const project of list) {
+        project.worktrees = project.worktrees.filter((worktree) => !hidden.has(worktree.directory))
+      }
+      list = list.filter((project) => project.worktrees.length > 0)
+    }
+    if (needle) {
+      for (const project of list) {
+        project.worktrees = project.worktrees.filter(
+          (worktree) => worktree.sessions.length > 0 || folderMatches(worktree.directory, needle),
+        )
+      }
+      list = list.filter((project) => project.worktrees.length > 0 || project.name.toLowerCase().includes(needle))
+    }
+    if (narrow) {
+      const folder = narrow.folder
+      for (const project of list) {
+        project.worktrees = project.worktrees.filter(
+          (worktree) => (!folder || folder(worktree.directory)) && (!narrow.focus || worktree.sessions.length > 0),
+        )
+      }
+      list = list.filter((project) => project.worktrees.length > 0)
+    }
+    list.sort((a, b) => b.updated - a.updated)
+    for (const project of list) {
+      project.worktrees.sort((a, b) => {
+        if (a.directory === project.canonical) return -1
+        if (b.directory === project.canonical) return 1
+        return b.updated - a.updated
+      })
+      for (const worktree of project.worktrees) worktree.sessions.sort(sessionOrder)
+    }
+    return list
+  }
+
+  const collapsed = (key: string) => stores.tree.value.collapsed.includes(key)
+  const toggleCollapsed = (key: string) =>
+    stores.tree.update((draft) => {
+      const index = draft.collapsed.indexOf(key)
+      if (index === -1) draft.collapsed.push(key)
+      else draft.collapsed.splice(index, 1)
+      return undefined
+    })
+  const expandDirectory = (directory: string) => {
+    const suffix = `\n${directory}`
+    if (!stores.tree.value.collapsed.some((key) => key.endsWith(suffix))) return
+    stores.tree.update((draft) => {
+      for (let index = draft.collapsed.length - 1; index >= 0; index--) {
+        if (draft.collapsed[index].endsWith(suffix)) draft.collapsed.splice(index, 1)
+      }
+      return undefined
+    })
+  }
+  return {
+    collapsed,
+    expandDirectory,
+    folderGroups,
+    folderMatches,
+    groupFor,
+    groupsFor,
+    pruneFolderGroups,
+    SESSION_STATUS_RANK,
+    sessionMatches,
+    sessionOrder,
+    setFolderGroups,
+    toggleCollapsed,
+  }
+}

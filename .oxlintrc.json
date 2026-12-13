@@ -71,7 +71,12 @@
         "src/gui/context-menu.tsx",
         "src/gui/git/base-state.ts",
         "src/gui/dialog/new-session.tsx",
-        "src/gui/changes/changes-wiring.tsx"
+        "src/gui/changes/changes-wiring.tsx",
+        "src/gui/git/git-state.ts",
+        "src/gui/prs/branch-prs.tsx",
+        "src/gui/sidebar/grouping.ts",
+        "src/gui/sidebar/session-marks.ts",
+        "src/gui/sidebar/session-menu.ts"
       ],
       "rules": {
         "max-lines-per-function": "off"

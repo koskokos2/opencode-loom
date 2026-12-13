@@ -9,3 +9,5 @@ export const GIT_FOLDER_PRIORITY = {
 export type GitFolderActivity = keyof typeof GIT_FOLDER_PRIORITY
 
 export const GIT_FETCH_TICK_MS = 30_000
+
+export const GIT_DEBOUNCE_MS = 1_000

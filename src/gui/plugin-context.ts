@@ -10,3 +10,6 @@ export type GuiStores = GuiContext["stores"]
 export type LoomClient = RpcClient<typeof Loom>
 
 export const SERVER = "sidecar"
+
+// Startup retries while the plugin's server part may still be loading: 1s, 2s, 4s, then every 8s.
+export const retryDelay = (attempt: number) => Math.min(1_000 * 2 ** attempt, 8_000)

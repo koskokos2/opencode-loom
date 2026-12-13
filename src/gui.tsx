@@ -1,8 +1,8 @@
 import type { OpenCodeClient } from "@opencode/client"
-import { createChangesWiring } from "./gui/changes/changes-wiring"
-import { createNewSessionFlow } from "./gui/dialog/new-session"
-import { createBaseState } from "./gui/git/base-state"
-import { createContextMenu } from "./gui/context-menu"
+import { createSessionMenu } from "./gui/sidebar/session-menu"
+import { createSessionMarks } from "./gui/sidebar/session-marks"
+import { createGrouping } from "./gui/sidebar/grouping"
+import { createBranchPrs } from "./gui/prs/branch-prs"
 import {
   Command,
   createKeyed,
@@ -39,11 +39,8 @@ import expandCss from "./expand.css?inline"
 import {
   addToGroup,
   type FolderGroup,
-  groupOf,
   groupSuggestions,
   nextGroupColor,
-  withKnownColors,
-  pruneGroups,
   removeGroup,
   withoutMembers,
 } from "./folder-groups"
@@ -56,13 +53,17 @@ import {
   type FailureState,
 } from "./git-recovery"
 import { groupIconSvg } from "./group-icons"
+import { createChangesWiring } from "./gui/changes/changes-wiring"
+import { createContextMenu } from "./gui/context-menu"
 import type { AliasSource, DialogTab } from "./gui/dialog/dialog-types"
 import { createHints, POPUP_HINT_USES } from "./gui/dialog/hints"
 import { createMessageResults } from "./gui/dialog/message-results"
+import { createNewSessionFlow } from "./gui/dialog/new-session"
 import { createPrStep } from "./gui/dialog/pr-step"
 import { createReviewStep } from "./gui/dialog/review-step"
 import { DAY_MS, formatElapsed, relativeTime, serverError } from "./gui/format"
-import { GIT_FETCH_TICK_MS, GIT_FOLDER_PRIORITY, type GitFolderActivity } from "./gui/git-activity"
+import { createBaseState } from "./gui/git/base-state"
+import { createGitState } from "./gui/git/git-state"
 import { createMaintenance } from "./gui/git/maintenance"
 import { createRemoveWorktree } from "./gui/git/remove-worktree"
 import { createRunGit } from "./gui/git/run-git"
@@ -79,7 +80,6 @@ import { SERVER } from "./gui/plugin-context"
 import type {
   GitAction,
   LoadedPr,
-  PrFact,
   PrPick,
   PrReadiness,
   PrStepState,
@@ -123,19 +123,9 @@ import { asBranchPr, prKey } from "./pr-queue"
 import { DEFAULT_COMMIT_INSTRUCTIONS, EDITABLE_PROMPTS, fillPrompt, type PromptKey, type PromptVars } from "./prompts"
 import { createScheduler, type Lane } from "./requests"
 import { Loom } from "./rpc"
-import {
-  type GitBranch,
-  type GitCheck,
-  type GitResult,
-  GIT_STATE_BATCH_SIZE,
-  GIT_STATUS_PRIORITY,
-  type GitState,
-  type GitWatcher,
-  type RepoHealth,
-} from "./rpc/git-types"
+import { type GitBranch, type GitResult, type GitState, type GitWatcher, type RepoHealth } from "./rpc/git-types"
 import {
   type BranchPullRequest,
-  type BranchPullRequests,
   type PullRequest,
   type PullRequestDetails,
   type PullRequests,
@@ -160,13 +150,6 @@ const SNAPSHOT_SESSIONS = 200
 const SNAPSHOT_DELAY_MS = 5_000
 const REFRESH_DEBOUNCE_MS = 300
 const WHOLE_CONVERSATION = "whole-conversation"
-const GIT_DEBOUNCE_MS = 1_000
-const GIT_TICK_MS = 1_000
-const GIT_REFRESH_MS = 10_000
-const GIT_ACTIVE_REFRESH_MS = 20_000
-const GIT_FULL_REFRESH_MS = 60_000
-const GIT_RECENT_ACTIVITY_MS = 24 * 60 * 60_000
-const GIT_RECENT_FOLDER_LIMIT = 10
 
 // Events that add, remove or move sessions in the list.
 const SESSION_LIST_EVENTS = [
@@ -193,11 +176,6 @@ const REVIEW_FOLDERS_KEPT = 50
 const REVIEW_BASES_KEPT = 100
 const PRS_STALE_MS = 60_000
 const PRS_REFRESH_MS = 180_000
-// The folders' branch PRs: one batched GraphQL call costing a single rate-limit point, so it can refresh often.
-const BRANCH_PRS_REFRESH_MS = 30_000
-// Each branch PR load holds one of the window's few connections to the server for a GitHub round trip, so the first
-// waits until OpenCode's own startup requests are done.
-const BRANCH_PRS_STARTUP_MS = 3_000
 // How long the PRs tab must stay selected before it loads, so Tab cycling past it doesn't run gh.
 const PRS_TAB_DELAY_MS = 300
 // Rows PageUp and PageDown move the pop-up's highlight.
@@ -210,8 +188,6 @@ const SEARCH_CLEAR_DELAY_MS: Partial<Record<(typeof SEARCH_CLEAR_CHOICES)[number
 }
 // How recently the view may have left a session for its archive event to still count as archiving the open session.
 const CLOSED_TAB_WINDOW_MS = 3_000
-// Startup retries while the plugin's server part may still be loading: 1s, 2s, 4s, then every 8s.
-const retryDelay = (attempt: number) => Math.min(1_000 * 2 ** attempt, 8_000)
 
 export default Plugin.define({
   icons: pluginIcons,
@@ -501,839 +477,173 @@ export default Plugin.define({
           onCleanup(data.on(type, (event: { data: { sessionID: string } }) => scheduleRow(event.data.sessionID)))
       },
     )
-
-    const [gitStates, setGitStates] = createSignal<Record<string, GitState>>(
-      Object.fromEntries(snapshot.git.map((state) => [state.directory, { ...state }])),
-    )
-    const [gitChecks, setGitChecks] = createStore<Record<string, GitCheck | undefined>>({})
-    const gitDirectories = createMemo(() => {
-      const hidden = new Set(stores.folders.value.hidden)
-      return [
-        ...new Set([
-          ...projects().flatMap((project) => project.directories),
-          ...(sessions() ?? []).map((session) => session.directory),
-        ]),
-      ]
-        .filter((directory) => !hidden.has(directory))
-        .sort()
+    const {
+      applyGit,
+      gitActivity,
+      gitCheckFailed,
+      gitChecks,
+      gitDirectories,
+      gitRefreshInterval,
+      gitStates,
+      nextGitSeq,
+      readGitBatches,
+      refreshGitFor,
+      withSiblingWorktrees,
+    } = createGitState({
+      baseHints: (...args: Parameters<typeof baseHints>) => baseHints(...args),
+      busyRoots: () => busyRoots(),
+      ctx,
+      isDisposed,
+      projects,
+      requests,
+      saveSnapshot,
+      server,
+      sessions,
+      sessionsById,
+      snapshot,
+      stores,
     })
-    const visibleGitDirectories = createMemo(() => new Set(gitDirectories()))
-    const currentGitDirectory = () => {
-      const current = ctx.sessions.current()
-      if (current?.server.id === SERVER && visibleGitDirectories().has(current.directory)) return current.directory
-    }
-    const gitActivity = () => {
-      const visible = visibleGitDirectories()
-      const current = currentGitDirectory()
-      const activity = new Map<string, GitFolderActivity>()
-      if (current) activity.set(current, "current")
-      const recent = new Map<string, number>()
-      const since = Date.now() - GIT_RECENT_ACTIVITY_MS
-      const data = server()?.data
-      for (const id of busyRoots()) {
-        const directory = sessionsById().get(id)?.directory ?? data?.session.get(id)?.location.directory
-        if (directory && directory !== current && visible.has(directory)) {
-          activity.set(directory, "running")
-        }
-      }
-      for (const row of sessions() ?? []) {
-        if (activity.has(row.directory) || !visible.has(row.directory)) continue
-        const at = Math.max(row.busy ?? 0, row.idle ?? 0)
-        if (at >= since) recent.set(row.directory, Math.max(at, recent.get(row.directory) ?? 0))
-      }
-      const lastWorked = [...recent].sort((a, b) => b[1] - a[1]).slice(0, GIT_RECENT_FOLDER_LIMIT)
-      for (const [directory] of lastWorked) activity.set(directory, "recent")
-      return activity
-    }
-    const gitCheckFailed = (directory: string) => !!gitChecks[directory] && !gitStates()[directory]
-    const gitRefreshInterval = (directory: string, activity: GitFolderActivity) => {
-      if (activity === "idle" || gitCheckFailed(directory)) return GIT_FULL_REFRESH_MS
-      return activity === "current" ? GIT_REFRESH_MS : GIT_ACTIVE_REFRESH_MS
-    }
-    const gitChecked = new Map<string, number>()
-    const gitPollAfter = new Map<string, number>()
-    // Without saved states the first full check runs at once; with them it waits like any other, leaving the window's
-    // few connections to the server to OpenCode's own startup requests. Until one succeeds, a failed check retries
-    // with backoff.
-    const gitCached = snapshot.git.length > 0
-    let gitLoaded = false
-    let gitFullRunning = false
-    let gitSweepAgain = false
-    let lastFullGit = 0
-    let gitRetry = 0
-    let gitTimer: ReturnType<typeof setTimeout> | undefined
-    // Checks overlap (a single folder's after a git action, a slow full one), so each folder keeps the result of the
-    // check that started last; one that started earlier would bring back the state from before the action.
-    let gitSeq = 0
-    const nextGitSeq = () => ++gitSeq
-    const gitShownSeq = new Map<string, number>()
-    const applyGit = (seq: number, directories: string[], states: GitState[], checks: GitCheck[] = []) => {
-      const visible = visibleGitDirectories()
-      const pending = directories.filter(
-        (directory) => visible.has(directory) && (gitShownSeq.get(directory) ?? 0) < seq,
-      )
-      if (pending.length === 0) return
-      const next = { ...gitStates() }
-      const fresh = new Map(states.map((state) => [state.directory, state]))
-      const reports = new Map(checks.map((check) => [check.directory, check]))
-      const checked = Date.now()
-      for (const directory of pending) {
-        gitChecked.set(directory, checked)
-        gitPollAfter.delete(directory)
-        gitShownSeq.set(directory, seq)
-        const state = fresh.get(directory)
-        if (state) next[directory] = state
-        else delete next[directory]
-      }
-      setGitStates(next)
-      setGitChecks((previous) => {
-        const updated: Record<string, GitCheck> = {}
-        for (const directory of pending) {
-          const report = reports.get(directory)
-          if (report && (previous[directory]?.checkedAt ?? 0) <= report.checkedAt) updated[directory] = report
-        }
-        return updated
-      })
-      saveSnapshot()
-    }
-    const readGitBatches = async (
-      ref: NonNullable<ReturnType<typeof server>>,
-      directories: string[],
-      options: {
-        fresh?: boolean
-        urgent?: boolean
-        refreshWatcher?: boolean
-        onChecked?: (directory: string) => void
-      } = {},
-    ) => {
-      const active = () => !isDisposed() && server()?.client === ref.client
-      const activity = gitActivity()
-      const priority = (directory: string) => GIT_FOLDER_PRIORITY[activity.get(directory) ?? "idle"]
-      const ordered = [...new Set(directories)].sort((a, b) => priority(b) - priority(a))
-      let succeeded = false
-      for (let offset = 0; offset < ordered.length && active(); offset += GIT_STATE_BATCH_SIZE) {
-        const batch = ordered
-          .slice(offset, offset + GIT_STATE_BATCH_SIZE)
-          .filter((directory) => visibleGitDirectories().has(directory))
-        if (batch.length === 0) continue
-        const seq = nextGitSeq()
-        const requestID = crypto.randomUUID()
-        const rpc = ref.client.rpc(Loom)
-        const unsubscribe = rpc.events.on("gitStateChecked", (event) => {
-          const result = event.data as { requestID: string; directory: string; state?: GitState; check?: GitCheck }
-          if (result.requestID === requestID && active()) {
-            applyGit(seq, [result.directory], result.state ? [result.state] : [], result.check ? [result.check] : [])
-            options.onChecked?.(result.directory)
-          }
-        })
-        try {
-          const lane: Lane = options.urgent || options.fresh ? "interactive" : "background"
-          const { states, checks } = (await requests.schedule(
-            lane,
-            () =>
-              rpc.gitState(
-                {
-                  directories: batch,
-                  bases: baseHints(batch),
-                  priorities: Object.fromEntries(
-                    batch.map((directory) => [
-                      directory,
-                      Math.max(
-                        priority(directory),
-                        options.urgent ? GIT_STATUS_PRIORITY.refresh : GIT_STATUS_PRIORITY.idle,
-                      ),
-                    ]),
-                  ),
-                  requestID,
-                  ...(options.fresh ? { fresh: true } : {}),
-                  ...(options.refreshWatcher ? { refreshWatcher: true } : {}),
-                },
-                { signal: ctx.signal },
-              ),
-            { label: "gitState", signal: ctx.signal },
-          )) as { states: GitState[]; checks?: GitCheck[] }
-          if (active()) applyGit(seq, batch, states, checks)
-          succeeded = true
-        } catch {
-          // A failed batch must not prevent checking the rest of the folders.
-        } finally {
-          unsubscribe()
-          for (const directory of batch) options.onChecked?.(directory)
-        }
-      }
-      return succeeded
-    }
-    const loadGit = async (sweep = false) => {
-      const ref = server()
-      if (!ref || isDisposed() || document.hidden) return
-      if (gitFullRunning) {
-        gitSweepAgain = true
-        return
-      }
-      const activity = gitActivity()
-      const directories = gitDirectories().filter(
-        (directory) => !gitChecked.has(directory) || (sweep && !activity.has(directory)),
-      )
-      if (sweep || lastFullGit === 0) lastFullGit = Date.now()
-      if (directories.length === 0) return
-      gitFullRunning = true
-      try {
-        const succeeded = await readGitBatches(ref, directories)
-        if (isDisposed() || server()?.client !== ref.client) return
-        if (succeeded) {
-          gitLoaded = true
-        } else if (!gitLoaded && !gitSweepAgain) {
-          clearTimeout(gitTimer)
-          gitTimer = setTimeout(() => void loadGit(), retryDelay(gitRetry++))
-        }
-      } finally {
-        gitFullRunning = false
-        if (gitSweepAgain && !isDisposed()) {
-          gitSweepAgain = false
-          scheduleGit()
-        }
-      }
-    }
-    const scheduleGit = () => {
-      clearTimeout(gitTimer)
-      gitTimer = setTimeout(() => void loadGit(), gitLoaded || gitFullRunning || gitCached ? GIT_DEBOUNCE_MS : 0)
-    }
-    // A folder's status can take seconds in a large repo, so a burst of actions on it runs one check at a time plus a
-    // single follow-up that starts after the last of them.
-    const gitRefreshing = new Set<string>()
-    const gitRefreshAgain = new Set<string>()
-    /** Rechecks just these folders, right away, after a git action changed them. */
-    const refreshGitFor = async (directories: string[]) => {
-      const ref = server()
-      if (!ref || isDisposed()) return
-      const visible = visibleGitDirectories()
-      const wanted: string[] = []
-      for (const directory of new Set(directories)) {
-        if (!visible.has(directory)) continue
-        if (gitRefreshing.has(directory)) gitRefreshAgain.add(directory)
-        else wanted.push(directory)
-      }
-      if (wanted.length === 0) return
-      for (const directory of wanted) gitRefreshing.add(directory)
-      try {
-        await readGitBatches(ref, wanted, { fresh: true })
-      } finally {
-        for (const directory of wanted) gitRefreshing.delete(directory)
-        const again = wanted.filter((directory) => gitRefreshAgain.delete(directory))
-        if (again.length > 0) void refreshGitFor(again)
-      }
-    }
-    // Remote refs are shared by a repository's worktrees, so a pull or fetch can move all of their counts.
-    const withSiblingWorktrees = (directories: string[]) =>
-      directories.flatMap(
-        (directory) =>
-          projects().find((project) => project.directories.includes(directory))?.directories ?? [directory],
-      )
-    const gitPolling = new Set<string>()
-    const pollActiveGit = (ref: NonNullable<ReturnType<typeof server>>, now: number) => {
-      const due = new Set<string>()
-      for (const [directory, activity] of gitActivity()) {
-        const checked = gitChecked.get(directory)
-        const interval = gitRefreshInterval(directory, activity)
-        const nextCheck = Math.max((checked ?? 0) + interval, gitPollAfter.get(directory) ?? 0)
-        if (gitPolling.has(directory) || now < nextCheck) continue
-        gitPolling.add(directory)
-        gitPollAfter.set(directory, now + interval)
-        due.add(directory)
-      }
-      if (due.size === 0) return
-      const release = (directory: string) => {
-        if (due.delete(directory)) gitPolling.delete(directory)
-      }
-      void readGitBatches(ref, [...due], { onChecked: release }).finally(() => due.forEach(release))
-    }
-    const gitInterval = setInterval(() => {
-      const ref = server()
-      if (document.hidden || !ref) return
-      const now = Date.now()
-      pollActiveGit(ref, now)
-      if (!gitFullRunning && now - lastFullGit >= GIT_FULL_REFRESH_MS) {
-        clearTimeout(gitTimer)
-        void loadGit(true)
-      }
-    }, GIT_TICK_MS)
-    const refreshCurrentGit = () => {
-      const ref = server()
-      const directory = currentGitDirectory()
-      if (ref && directory && !document.hidden) void readGitBatches(ref, [directory], { urgent: true })
-    }
-
-    // Asks the server to fetch, while this window is focused; the server decides which repos are due, so frequent
-    // asks from several windows still fetch each repo at most once per period. It answers at once and reports each
-    // repository that fetched with a `fetched` event (see below).
-    const fetchRemotes = async () => {
-      const ref = server()
-      const directories = gitDirectories()
-      const minutes = stores.fetch.value.minutes
-      if (!ref || minutes <= 0 || directories.length === 0 || document.hidden || !document.hasFocus()) return
-      try {
-        const rpc = ref.client.rpc(Loom)
-        const { fetched } = (await requests.schedule(
-          "maintenance",
-          () => rpc.gitFetch({ directories, periodMs: minutes * 60_000 }),
-          { label: "gitFetch" },
-        )) as { fetched: string[] }
-        if (fetched.length > 0) void refreshGitFor(withSiblingWorktrees(fetched))
-      } catch {
-        // The server part may still be loading; the next tick retries.
-      }
-    }
-    const fetchInterval = setInterval(() => void fetchRemotes(), GIT_FETCH_TICK_MS)
-    const onFocus = () => {
-      refreshCurrentGit()
-      void fetchRemotes()
-    }
-    window.addEventListener("focus", onFocus)
-    onCleanup(() => {
-      clearInterval(fetchInterval)
-      window.removeEventListener("focus", onFocus)
-    })
-    const onVisible = () => {
-      if (document.hidden) return
-      refreshCurrentGit()
-      if (!gitLoaded) scheduleGit()
-    }
-    document.addEventListener("visibilitychange", onVisible)
-    onCleanup(() => {
-      clearTimeout(gitTimer)
-      clearInterval(gitInterval)
-      document.removeEventListener("visibilitychange", onVisible)
-    })
-    createEffect(on(currentGitDirectory, refreshCurrentGit))
-    createKeyed(
-      () => gitDirectories().join("\n"),
-      () => {
-        const visible = visibleGitDirectories()
-        const states = gitStates()
-        const retained = Object.entries(states).filter(([directory]) => visible.has(directory))
-        if (retained.length < Object.keys(states).length) {
-          setGitStates(Object.fromEntries(retained))
-          saveSnapshot()
-        }
-        for (const directory of gitChecked.keys()) {
-          if (visible.has(directory)) continue
-          gitChecked.delete(directory)
-          gitShownSeq.delete(directory)
-          setGitChecks(directory, undefined)
-        }
-        for (const directory of gitPollAfter.keys()) {
-          if (!visible.has(directory)) gitPollAfter.delete(directory)
-        }
-        scheduleGit()
-      },
-    )
-    createKeyed(
-      () => server()?.data,
-      (data) => {
-        scheduleGit()
-        // Session activity rechecks just the session's folder; a folder not listed yet waits for the full check.
-        const sessionChanged = (sessionID: string) => {
-          const directory = sessionsById().get(sessionID)?.directory ?? data.session.get(sessionID)?.location.directory
-          if (directory) void refreshGitFor([directory])
-          else scheduleGit()
-        }
-        onCleanup(
-          data.on("session.step.ended", (event) => {
-            // A step that reports its touched files and touched none (a plain reply) can't have moved the counts.
-            if (event.data.files?.length === 0) return
-            sessionChanged(event.data.sessionID)
-          }),
-        )
-        onCleanup(data.on("session.shell.ended", (event) => sessionChanged(event.data.sessionID)))
-        // The end of a run catches anything a step didn't report.
-        onCleanup(data.on("session.idle", (event) => sessionChanged(event.data.sessionID)))
-        onCleanup(
-          data.on("vcs.branch.updated", (event) => {
-            const directory = event.location?.directory
-            if (directory) void refreshGitFor([directory])
-            else scheduleGit()
-          }),
-        )
-      },
-    )
-    // Git actions from any window report their folder.
-    createEffect(() => {
-      const ref = server()
-      if (!ref) return
-      const rpc = ref.client.rpc(Loom)
-      onCleanup(rpc.events.on("changed", (event) => void refreshGitFor([event.data.directory as string])))
-      // A fetch moves remote refs, which every worktree of the repository shares.
-      onCleanup(
-        rpc.events.on(
-          "fetched",
-          (event) => void refreshGitFor(withSiblingWorktrees(event.data.directories as string[])),
-        ),
-      )
-    })
-
-    // The plugin's own git check reports the branch together with the counts, so prefer it and fall back to
-    // OpenCode's tracking until the first check returns or for folders it cannot read.
-    const synced = new Set<string>()
-    const branch = (directory: string) => {
-      const state = gitStates()[directory]
-      if (state) return state.branch
-      const data = server()?.data
-      if (!data) return undefined
-      if (!synced.has(directory)) {
-        synced.add(directory)
-        void data.location.vcs.sync({ directory }).catch(() => synced.delete(directory))
-      }
-      return data.location.vcs.info({ directory })?.branch.current
-    }
-
-    const [branchPrs, setBranchPrs] = createSignal<Record<string, BranchPullRequest>>(
-      Object.fromEntries(snapshot.prs.map(({ directory, ...pr }) => [directory, pr])),
-    )
-    let branchPrsDisabled = false
-    const branchPrsOff = () => branchPrsDisabled
-    let branchPrsGen = 0
-    // Until a load succeeds, a failed one retries with backoff rather than waiting for the next refresh.
-    let branchPrsLoaded = false
-    let branchPrsRetry = 0
-    const branchPrsHoldUntil = Date.now() + BRANCH_PRS_STARTUP_MS
-    let branchPrTimer: ReturnType<typeof setTimeout> | undefined
-    // One load runs at a time; asks meanwhile share a single follow-up, forced if any of them was.
-    let branchPrsRunning = false
-    let branchPrsAgain: boolean | undefined
-    const branchPairs = createMemo(() =>
-      gitDirectories().flatMap((directory) => {
-        const current = branch(directory)
-        return current ? [{ directory, branch: current }] : []
-      }),
-    )
-    const loadBranchPrs = async (force = false) => {
-      const ref = server()
-      const folders = branchPairs()
-      if (!ref || folders.length === 0) return
-      if (branchPrsDisabled && !force) return
-      if (branchPrsRunning) {
-        branchPrsAgain = !!branchPrsAgain || force
-        return
-      }
-      branchPrsRunning = true
-      const current = ++branchPrsGen
-      try {
-        const rpc = ref.client.rpc(Loom)
-        const result = (await requests.schedule("background", () => rpc.githubBranchPullRequests({ folders }), {
-          label: "githubBranchPullRequests",
-        })) as BranchPullRequests
-        if (current !== branchPrsGen) return
-        branchPrsLoaded = true
-        if (result.status === "missing" || result.status === "logged-out") {
-          branchPrsDisabled = true
-          setBranchPrs({})
-          saveSnapshot()
+    // Loads you asked for, such as opening the PRs tab, go ahead of the sidebar's own background reads.
+    const loadPrs = async (lane: Lane = "interactive") => {
+      const direct = gitRpc()
+      if (!direct || prsLoading()) return
+      const rpc = requests.wrap(direct, lane)
+      setPrsLoading(true)
+      const failed = (result: PullRequests) => {
+        if (prs()?.status === "ok" && result.status === "error") {
+          setPrsRefreshError(result.message?.split("\n")[0] ?? "")
           return
         }
-        if (result.status === "ok") {
-          branchPrsDisabled = false
-          setBranchPrs(result.prs)
-          saveSnapshot()
-          // gh works, so the PRs tab's list is fetched now rather than when the tab first opens.
-          if (prs() === undefined) void loadPrs("background")
-        }
-      } catch {
-        if (isDisposed() || branchPrsLoaded || current !== branchPrsGen) return
-        clearTimeout(branchPrTimer)
-        branchPrTimer = setTimeout(() => void loadBranchPrs(force), retryDelay(branchPrsRetry++))
-      } finally {
-        branchPrsRunning = false
-        const again = branchPrsAgain
-        branchPrsAgain = undefined
-        if (again !== undefined && !isDisposed()) void loadBranchPrs(again)
+        setPrsRefreshError(undefined)
+        setPrs(result)
       }
-    }
-    const scheduleBranchPrs = (force = false) => {
-      clearTimeout(branchPrTimer)
-      const wait = Math.max(GIT_DEBOUNCE_MS, branchPrsHoldUntil - Date.now())
-      branchPrTimer = setTimeout(() => void loadBranchPrs(force), wait)
-    }
-    createKeyed(
-      () =>
-        branchPairs()
-          .map((item) => `${item.directory}\0${item.branch}`)
-          .join("\n"),
-      () => scheduleBranchPrs(),
-    )
-    const branchPrInterval = setInterval(() => {
-      if (!document.hidden && document.hasFocus()) void loadBranchPrs()
-    }, BRANCH_PRS_REFRESH_MS)
-    onCleanup(() => {
-      clearTimeout(branchPrTimer)
-      clearInterval(branchPrInterval)
-    })
-    // Applies what the PR panel just loaded to the folders showing that PR, ahead of the sidebar's next refresh.
-    const setBranchPrStatus = (target: LoadedPr, waiting: number) => {
-      const { review, checks, mergeState, title } = target
-      const state = target.state === "MERGED" ? "merged" : target.draft ? "draft" : "open"
-      const approvals = target.reviewers.filter((reviewer) => reviewer.state === "approved").length
-      const current = branchPrs()
-      let next: typeof current | undefined
-      for (const [dir, pr] of Object.entries(current)) {
-        if (!isPr(pr, target)) continue
-        if (target.state === "CLOSED") {
-          next ??= { ...current }
-          delete next[dir]
-          continue
-        }
-        if (
-          pr.title === title &&
-          pr.state === state &&
-          pr.waiting === waiting &&
-          pr.review === review &&
-          pr.checks === checks &&
-          pr.mergeState === mergeState &&
-          (pr.approvals ?? 0) === approvals
+      try {
+        const directories = gitDirectories()
+        // Mine and Review requested load side by side, each list first and its review decisions and checks (GitHub's
+        // slowest fields) after, so Mine's rows show as soon as their own search returns.
+        const listOf = (only: "mine" | "requested") =>
+          rpc.githubPullRequestList({ directories, only }) as Promise<PullRequests>
+        const mineList = listOf("mine")
+        const requestedList = listOf("requested").catch(() => undefined)
+        // Until the statuses arrive, a PR that was already listed keeps the ones it had, so a refresh doesn't flicker.
+        const known = new Map(
+          [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])].map((pr) => [`${pr.repo}#${pr.number}`, pr]),
         )
-          continue
-        next ??= { ...current }
-        next[dir] = { ...pr, state, waiting, review, checks, mergeState, approvals, title }
-      }
-      if (!next) return
-      // Drops any sidebar load already in flight, which may have been answered before the panel's load.
-      branchPrsGen++
-      setBranchPrs(next)
-      saveSnapshot()
-    }
-    const branchPr = (directory: string) => {
-      const current = branchPrs()[directory]
-      return current && current.branch === branch(directory) ? current : undefined
-    }
-    // The panel keys PRs by the repo name of whatever opened it, and a folder's remote URL may differ in case. Lists are
-    // in write order, so the last match is the latest.
-    const prEntries = <T extends { key: string }>(list: readonly T[], key: string) =>
-      list.filter((entry) => entry.key.toLowerCase() === key.toLowerCase())
-    const dropPrEntries = (list: { key: string }[], key: string) => {
-      for (let index = list.length - 1; index >= 0; index--)
-        if (list[index]!.key.toLowerCase() === key.toLowerCase()) list.splice(index, 1)
-    }
-    const prEntry = <T extends { key: string }>(list: readonly T[], repo: string, number: number) =>
-      prEntries(list, `${repo}#${number}`).at(-1)
-    const unreadOf = (repo: string, number: number) => prEntry(stores.convoUnread.value.list, repo, number)?.count ?? 0
-    // Someone else commented after the PR panel last loaded this PR, or on a PR never loaded there.
-    const commentedSince = (pr: BranchPullRequest) => {
-      if (!pr.othersCommentedAt || !stores.convoLatest.ready()) return false
-      const loaded = prEntry(stores.convoLatest.value.list, pr.repo, pr.number)?.at
-      return loaded === undefined || pr.othersCommentedAt > loaded
-    }
-    // The one mark beside an open PR's icon, most urgent first: attention (changes requested, failing checks or
-    // conflicts), unresolved (review threads waiting for you, or unread conversation comments on your own PR, since
-    // reading them is only tracked here and nothing you do on GitHub clears them), running (checks in progress),
-    // waiting (blocked though reviews are satisfied; GitHub reports BEHIND only when an up-to-date branch is required
-    // and nothing else blocks), ready (mergeable with reviews satisfied), or none worth showing. Reviews are satisfied
-    // when approved, or when the repo requires none and GitHub reports no review decision.
-    const prReadiness = (pr: BranchPullRequest): PrReadiness | undefined => {
-      if (pr.state !== "open") return undefined
-      if (pr.review === "CHANGES_REQUESTED" || pr.checks === "FAILURE" || pr.checks === "ERROR") return "attention"
-      if (pr.mergeState === "DIRTY") return "attention"
-      if ((pr.waiting ?? 0) > 0) return "unresolved"
-      if (!pr.byOthers && (unreadOf(pr.repo, pr.number) > 0 || commentedSince(pr))) return "unresolved"
-      if (pr.checks === "PENDING" || pr.checks === "EXPECTED") return "running"
-      const reviewed = pr.review !== "REVIEW_REQUIRED"
-      if (pr.mergeState === "BEHIND" || (pr.mergeState === "BLOCKED" && reviewed)) return "waiting"
-      if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && reviewed) return "ready"
-      return undefined
-    }
-    const prStateLabel = (pr: BranchPullRequest) =>
-      ctx.t(pr.state === "draft" ? "prs.draft" : pr.state === "merged" ? "pr.merged" : "pr.open")
-    // What GitHub reported about an open PR's review, checks and merging, one fact each, plus how far an unmerged PR's
-    // folder is behind its base as of the last fetch.
-    const prFacts = (pr: BranchPullRequest, directory?: string): PrFact[] => {
-      const unread = pr.state === "merged" ? 0 : unreadOf(pr.repo, pr.number)
-      const unreadFact: PrFact[] =
-        unread > 0
-          ? [{ label: ctx.plural("prs.unreadComments", unread), tone: "new" }]
-          : pr.state !== "merged" && commentedSince(pr)
-            ? [{ label: ctx.t("prs.newComments"), tone: "new" }]
-            : []
-      const base = pr.state !== "merged" && directory ? baseState(directory) : undefined
-      const baseFact: PrFact[] = base?.count
-        ? [{ label: ctx.t("git.baseBehind", { base: base.label, count: base.count }), tone: "neutral" }]
-        : []
-      if (pr.state !== "open") return [...baseFact, ...unreadFact]
-      const facts: PrFact[] = []
-      if (pr.review === "APPROVED") {
-        const approvals = pr.approvals ?? 0
-        facts.push({
-          label: approvals > 1 ? ctx.t("prs.approvedCount", { count: approvals }) : ctx.t("prs.approved"),
-          tone: "good",
-        })
-      }
-      if (pr.review === "CHANGES_REQUESTED") facts.push({ label: ctx.t("prs.changes"), tone: "bad" })
-      if (pr.review === "REVIEW_REQUIRED") facts.push({ label: ctx.t("prs.reviewRequired"), tone: "neutral" })
-      if (pr.checks === "SUCCESS") facts.push({ label: ctx.t("prs.checksPassed"), tone: "good" })
-      if (pr.checks === "FAILURE" || pr.checks === "ERROR")
-        facts.push({ label: ctx.t("prs.checksFailed"), tone: "bad" })
-      if (pr.checks === "PENDING" || pr.checks === "EXPECTED")
-        facts.push({ label: ctx.t("prs.checksRunning"), tone: "wait" })
-      if (pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS")
-        facts.push({ label: ctx.t("pr.readyToMerge"), tone: "good" })
-      if (pr.mergeState === "DIRTY") facts.push({ label: ctx.t("pr.conflicts"), tone: "bad" })
-      if (pr.mergeState === "BEHIND") facts.push({ label: ctx.t("prs.behindBlocks"), tone: "neutral" })
-      facts.push(...baseFact)
-      // GitHub doesn't say which rule blocks, so the line shows only when no other fact accounts for it.
-      const blockExplained =
-        pr.review === "REVIEW_REQUIRED" ||
-        pr.review === "CHANGES_REQUESTED" ||
-        (!!pr.checks && pr.checks !== "SUCCESS") ||
-        !!pr.waiting
-      if (pr.mergeState === "BLOCKED" && !blockExplained) facts.push({ label: ctx.t("pr.blocked"), tone: "neutral" })
-      if (pr.waiting) facts.push({ label: ctx.plural("prs.waitingForYou", pr.waiting), tone: "new" })
-      return [...facts, ...unreadFact]
-    }
-    // One line for screen readers; the tooltip shows the same as a card.
-    const prSummary = (pr: BranchPullRequest, directory?: string, showRepo?: boolean) =>
-      [
-        `${showRepo ? `${pr.repo.split("/").pop()} ` : ""}#${pr.number}`,
-        prStateLabel(pr),
-        ...prFacts(pr, directory).map((fact) => fact.label),
-      ].join(" · ") + ` — ${pr.title}`
-    // `showRepo` names the repository where no folder row next to the icon does.
-    const PrTooltip = (props: { pr: BranchPullRequest; directory?: string; showRepo?: boolean }) => (
-      <div class="wts-pr-tip">
-        <div class="wts-pr-tip-head">
-          <Show when={props.showRepo}>
-            <span class="wts-pr-tip-repo">{props.pr.repo.split("/").pop()}</span>
-          </Show>
-          <span class="wts-pr-tip-num">#{props.pr.number}</span>
-          <span class="wts-pr-tip-state" data-state={props.pr.state}>
-            {prStateLabel(props.pr)}
-          </span>
-        </div>
-        <div class="wts-pr-tip-title">{props.pr.title}</div>
-        <Show when={prFacts(props.pr, props.directory).length > 0}>
-          <div class="wts-pr-tip-facts">
-            <For each={prFacts(props.pr, props.directory)}>
-              {(fact) => (
-                <span class="wts-pr-tip-fact" data-tone={fact.tone}>
-                  <span class="wts-pr-tip-glyph" aria-hidden="true">
-                    <Show when={fact.tone !== "wait"} fallback={<span class="wts-spinner" />}>
-                      {fact.tone === "good" ? "✓" : fact.tone === "bad" ? "✕" : "•"}
-                    </Show>
-                  </span>
-                  {fact.label}
-                </span>
-              )}
-            </For>
-          </div>
-        </Show>
-      </div>
-    )
-
-    const folderGroups = () => withKnownColors(stores.folderGroups.value.list)
-    const setFolderGroups = (list: readonly FolderGroup[]) => stores.folderGroups.set({ list: [...list] })
-    const groupFor = (directory: string) => groupOf(folderGroups(), directory)
-    // After a full load: folders whose worktree or project was removed leave their group, and empty groups go.
-    const pruneFolderGroups = () => {
-      const list = folderGroups()
-      if (!stores.folderGroups.ready() || list.length === 0) return
-      const known = new Set([
-        ...projects().flatMap((project) => project.directories),
-        ...(sessions() ?? []).map((session) => session.directory),
-      ])
-      const next = pruneGroups(list, (directory) => known.has(directory))
-      if (next.length !== list.length || next.some((group, index) => group.members !== list[index].members))
-        setFolderGroups(next)
-    }
-
-    // "#123" also matches the folder whose checked-out branch has pull request 123, and a group's name matches all of
-    // its folders.
-    const folderMatches = (directory: string, needle: string) =>
-      basename(directory).toLowerCase().includes(needle) ||
-      !!groupFor(directory)?.name.toLowerCase().includes(needle) ||
-      (stores.branchLine.value.shown && (branch(directory) ?? "").toLowerCase().includes(needle)) ||
-      (/^#\d+$/.test(needle) && branchPr(directory)?.number === Number(needle.slice(1)))
-    const sessionMatches = (session: SessionRow, needle: string) =>
-      !needle || session.title.toLowerCase().includes(needle) || folderMatches(session.directory, needle)
-
-    // The sidebar filter: `session` keeps matching sessions, `folder` keeps matching folders. `focus` (a strip group)
-    // also drops folders left without sessions and opens collapsed ones. `all` lifts the per-folder session limit so
-    // every match lists; hiding idle sessions alone keeps the limit.
-    // Sessions in a folder, newest first. Sorting by status puts waiting ones first, then unread, then running, then the
-    // rest, each group newest first; the open session keeps the rank it had when it was opened (see heldRank).
-    const SESSION_STATUS_RANK = { waiting: 0, unread: 1, running: 2, other: 3 } as const
-    const statusRank = (session: SessionRow) => {
-      const held = heldRank()
-      return held?.id === session.id ? held.rank : SESSION_STATUS_RANK[stripKindOf(session) ?? "other"]
-    }
-    const sessionOrder = (a: SessionRow, b: SessionRow) => {
-      if (stores.sessionOrder.value.by === "status") {
-        const gap = statusRank(a) - statusRank(b)
-        if (gap) return gap
-      }
-      return b.updated - a.updated
-    }
-    const groupsFor = (needle: string, narrow?: Narrow): ProjectGroup[] | undefined => {
-      const keep = narrow?.session
-      const rows = sessions()
-      if (!rows) return undefined
-      const groups = new Map<string, ProjectGroup>()
-      const worktrees = new Map<string, WorktreeGroup>()
-      const worktreeOf = (project: ProjectGroup, directory: string) => {
-        const key = `${project.id}\n${directory}`
-        let worktree = worktrees.get(key)
-        if (!worktree) {
-          worktree = { directory, updated: 0, sessions: [] }
-          project.worktrees.push(worktree)
-          worktrees.set(key, worktree)
-        }
-        return worktree
-      }
-
-      for (const info of projects()) {
-        const project: ProjectGroup = {
-          id: info.id,
-          name: info.name,
-          canonical: info.canonical,
-          updated: info.active,
-          worktrees: [],
-        }
-        for (const directory of info.directories) worktreeOf(project, directory)
-        groups.set(info.id, project)
-      }
-
-      for (const row of rows) {
-        if (!sessionMatches(row, needle) || (keep && !keep(row))) continue
-        let project = groups.get(row.projectID)
-        if (!project) {
-          project = {
-            id: row.projectID,
-            name: basename(row.directory),
-            canonical: undefined,
-            updated: 0,
-            worktrees: [],
-          }
-          groups.set(row.projectID, project)
-        }
-        const worktree = worktreeOf(project, row.directory)
-        worktree.sessions.push(row)
-        worktree.updated = Math.max(worktree.updated, row.updated)
-        project.updated = Math.max(project.updated, row.updated)
-      }
-
-      let list = [...groups.values()]
-      const hidden = new Set(stores.folders.value.hidden)
-      if (hidden.size > 0) {
-        for (const project of list) {
-          project.worktrees = project.worktrees.filter((worktree) => !hidden.has(worktree.directory))
-        }
-        list = list.filter((project) => project.worktrees.length > 0)
-      }
-      if (needle) {
-        for (const project of list) {
-          project.worktrees = project.worktrees.filter(
-            (worktree) => worktree.sessions.length > 0 || folderMatches(worktree.directory, needle),
+        const keep = (list: PullRequest[]) =>
+          list.map((pr) => {
+            const old = known.get(`${pr.repo}#${pr.number}`)
+            return old ? { ...pr, review: old.review, checks: old.checks, mergeState: old.mergeState } : pr
+          })
+        // Only your own PRs need the merge state, for the sidebar's mark; it slows GitHub's answer down.
+        const fillStatuses = async (list: PullRequest[], merge = false) => {
+          const ids = list.flatMap((pr) => (pr.id ? [pr.id] : []))
+          if (ids.length === 0) return
+          // A server from before `merge` refuses it; review decisions and checks still come without it.
+          const statuses = (await rpc
+            .githubPullRequestStatuses(merge ? { ids, merge } : { ids })
+            .catch(() => (merge ? rpc.githubPullRequestStatuses({ ids }) : undefined))
+            .catch(() => undefined)) as PullRequestStatuses | undefined
+          if (!statuses) return
+          const fill = (items: PullRequest[]) =>
+            items.map((pr) => {
+              const status = pr.id ? statuses.statuses[pr.id] : undefined
+              return status ? { ...pr, ...status } : pr
+            })
+          setPrs((current) =>
+            current?.status === "ok"
+              ? { ...current, prs: fill(current.prs), requested: current.requested && fill(current.requested) }
+              : current,
           )
         }
-        list = list.filter((project) => project.worktrees.length > 0 || project.name.toLowerCase().includes(needle))
-      }
-      if (narrow) {
-        const folder = narrow.folder
-        for (const project of list) {
-          project.worktrees = project.worktrees.filter(
-            (worktree) => (!folder || folder(worktree.directory)) && (!narrow.focus || worktree.sessions.length > 0),
-          )
-        }
-        list = list.filter((project) => project.worktrees.length > 0)
-      }
-      list.sort((a, b) => b.updated - a.updated)
-      for (const project of list) {
-        project.worktrees.sort((a, b) => {
-          if (a.directory === project.canonical) return -1
-          if (b.directory === project.canonical) return 1
-          return b.updated - a.updated
-        })
-        for (const worktree of project.worktrees) worktree.sessions.sort(sessionOrder)
-      }
-      return list
-    }
 
-    const collapsed = (key: string) => stores.tree.value.collapsed.includes(key)
-    const toggleCollapsed = (key: string) =>
-      stores.tree.update((draft) => {
-        const index = draft.collapsed.indexOf(key)
-        if (index === -1) draft.collapsed.push(key)
-        else draft.collapsed.splice(index, 1)
-        return undefined
-      })
-    const expandDirectory = (directory: string) => {
-      const suffix = `\n${directory}`
-      if (!stores.tree.value.collapsed.some((key) => key.endsWith(suffix))) return
-      stores.tree.update((draft) => {
-        for (let index = draft.collapsed.length - 1; index >= 0; index--) {
-          if (draft.collapsed[index].endsWith(suffix)) draft.collapsed.splice(index, 1)
+        const mine = await mineList.catch(() => undefined)
+        if (!mine) {
+          // A server from before the split only offers the full list.
+          const full = (await rpc.githubPullRequests({ directories })) as PullRequests
+          if (full.status !== "ok") return failed(full)
+          setPrsRefreshError(undefined)
+          setPrs(full)
+          setPrsLoadedAt(Date.now())
+          scheduleBranchPrs(true)
+          return
         }
-        return undefined
-      })
-    }
-    const { busyRoots, elapsed, labelNow, needsAttention, now, running } = createActivity({ server, sessions })
-    const activeID = () => ctx.sessions.current()?.id
+        if (mine.status !== "ok") return failed(mine)
+        setPrsRefreshError(undefined)
+        const previous = prs()
+        // Review requested keeps its last list, if any, until its own search returns.
+        setPrs({ ...mine, prs: keep(mine.prs), requested: previous?.status === "ok" ? previous.requested : undefined })
+        setPrsLoadedAt(Date.now())
+        scheduleBranchPrs(true)
+        const mineStatuses = fillStatuses(mine.prs, true)
 
-    const markedUnread = (id: string) => stores.marks.value.unread.includes(id)
-    const serverUnread = (session: SessionRow) =>
-      session.idle !== undefined && (session.viewed === undefined || session.idle > session.viewed)
-    // A manual mark shows even on the open session; it clears the next time the session is opened.
-    const unread = (session: SessionRow) =>
-      markedUnread(session.id) || (session.id !== activeID() && serverUnread(session))
+        const requested = await requestedList
+        if (requested?.status === "ok" && requested.requested) {
+          const waiting = keep(requested.requested)
+          setPrs((current) => (current?.status === "ok" ? { ...current, requested: waiting } : current))
+          await Promise.all([mineStatuses, fillStatuses(waiting)])
+        } else await mineStatuses
+      } catch (cause) {
+        failed({ status: "error", message: String(cause), repos: [], folders: {}, prs: [] })
+      } finally {
+        setPrsLoading(false)
+      }
+    }
+    const {
+      branch,
+      branchPr,
+      branchPrs,
+      branchPrsOff,
+      dropPrEntries,
+      loadBranchPrs,
+      prEntries,
+      prFacts,
+      prReadiness,
+      prSummary,
+      PrTooltip,
+      scheduleBranchPrs,
+      setBranchPrStatus,
+    } = createBranchPrs({
+      baseState: (...args: Parameters<typeof baseState>) => baseState(...args),
+      ctx,
+      gitDirectories,
+      gitStates,
+      isDisposed,
+      isPr: (...args: Parameters<typeof isPr>) => isPr(...args),
+      loadPrs,
+      prs: () => prs(),
+      requests,
+      saveSnapshot,
+      server,
+      snapshot,
+      stores,
+    })
     const stripKindOf = (session: SessionRow): "waiting" | "running" | "unread" | undefined =>
       needsAttention(session.id) ? "waiting" : running(session.id) ? "running" : unread(session) ? "unread" : undefined
-    // Opening a session clears its unread state, and later its status can change while it is open. Sorting by status
-    // keeps its rank from just before it was opened, so the row doesn't move under the pointer; it moves once another
-    // session is opened. Defined before the effect that clears the opened session's manual mark, so it sees the mark.
-    const heldRank = createMemo(() => {
-      const id = activeID()
-      if (!id) return undefined
-      return untrack(() => {
-        const session = (sessions() ?? []).find((row) => row.id === id)
-        if (!session) return undefined
-        const kind = needsAttention(id)
-          ? "waiting"
-          : running(id)
-            ? "running"
-            : markedUnread(id) || serverUnread(session)
-              ? "unread"
-              : "other"
-        return { id, rank: SESSION_STATUS_RANK[kind] }
-      })
+    const {
+      collapsed,
+      expandDirectory,
+      folderGroups,
+      folderMatches,
+      groupFor,
+      groupsFor,
+      pruneFolderGroups,
+      SESSION_STATUS_RANK,
+      sessionMatches,
+      sessionOrder,
+      setFolderGroups,
+      toggleCollapsed,
+    } = createGrouping({ branch, branchPr, heldRank: () => heldRank(), projects, sessions, stores, stripKindOf })
+    const { busyRoots, elapsed, labelNow, needsAttention, now, running } = createActivity({ server, sessions })
+    const { activeID, heldRank, markRead, rename, setMarked, unread } = createSessionMarks({
+      ctx,
+      needsAttention,
+      running,
+      scheduleRow,
+      server,
+      SESSION_STATUS_RANK,
+      sessions,
+      stores,
     })
-    const setMarked = (id: string, value: boolean) =>
-      stores.marks.update((draft) => {
-        const index = draft.unread.indexOf(id)
-        if (value && index === -1) draft.unread.push(id)
-        if (!value && index !== -1) draft.unread.splice(index, 1)
-        return undefined
-      })
-    createKeyed(activeID, (id) => {
-      if (markedUnread(id)) setMarked(id, false)
-    })
-
-    const markRead = (session: SessionRow) => {
-      setMarked(session.id, false)
-      const ref = server()
-      if (ref && serverUnread(session) && session.idle !== undefined) {
-        void ref.client.session.view({ sessionID: session.id, idle: session.idle }).then(() => scheduleRow(session.id))
-      }
-    }
-
-    const rename = async (session: SessionRow) => {
-      const title = await ctx.dialogs.prompt({
-        title: ctx.t("rename.title"),
-        value: session.title,
-      })
-      const ref = server()
-      if (!title || title === session.title || !ref) return
-      try {
-        await ref.client.session.update({ sessionID: session.id, title })
-        scheduleRow(session.id)
-      } catch {
-        ctx.toast.show({ variant: "error", title: ctx.t("rename.failed") })
-      }
-    }
 
     // Asks where to move a session, as a step in the pop-up (opening it when needed).
     const [moveStep, setMoveStep] = createSignal<SessionRow>()
@@ -1539,63 +849,22 @@ export default Plugin.define({
       }, 50)
     }
     const { ContextMenu, menu, openMenu, setMenuFromKeyboard } = createContextMenu({ ctx })
-    const pinnedLocally = (id: string) => stores.pins.value.local.includes(id)
-    const pinnedGlobally = (id: string) => stores.pins.value.global.includes(id)
-    const setPin = (id: string, scope: "local" | "global" | undefined) =>
-      stores.pins.update((draft) => {
-        for (const list of [draft.local, draft.global]) {
-          const index = list.indexOf(id)
-          if (index !== -1) list.splice(index, 1)
-        }
-        if (scope) draft[scope].push(id)
-        return undefined
-      })
-    const pinsFor = (needle: string) =>
-      (sessions() ?? [])
-        .filter((session) => pinnedGlobally(session.id))
-        .filter((session) => sessionMatches(session, needle))
-        .sort((a, b) => b.updated - a.updated)
-
-    const sessionMenu = (session: SessionRow): MenuEntry[] => [
-      unread(session)
-        ? { label: ctx.t("markRead"), run: () => markRead(session) }
-        : {
-            label: ctx.t("markUnread"),
-            run: () => setMarked(session.id, true),
-          },
-      "separator",
-      { label: ctx.t("rename"), run: () => void rename(session) },
-      { label: ctx.t("move"), run: () => move(session) },
-      { label: ctx.t("fork"), run: () => void fork(session) },
+    const { hiddenFolders, pinnedGlobally, pinnedLocally, pinsFor, sessionMenu, setHidden, setPin } = createSessionMenu(
       {
-        label: ctx.t("changes"),
-        run: () => void showChanges({ sessionID: session.id, working: true }),
+        archive,
+        ctx,
+        fork,
+        markRead,
+        move,
+        rename,
+        sessionMatches,
+        sessions,
+        setMarked,
+        showChanges: (...args: Parameters<typeof showChanges>) => showChanges(...args),
+        stores,
+        unread,
       },
-      "separator",
-      pinnedLocally(session.id)
-        ? { label: ctx.t("unpin"), run: () => setPin(session.id, undefined) }
-        : { label: ctx.t("pin"), run: () => setPin(session.id, "local") },
-      pinnedGlobally(session.id)
-        ? {
-            label: ctx.t("unpinGlobal"),
-            run: () => setPin(session.id, undefined),
-          }
-        : {
-            label: ctx.t("pinGlobal"),
-            run: () => setPin(session.id, "global"),
-          },
-      "separator",
-      { label: ctx.t("archive"), run: () => void archive(session) },
-    ]
-
-    const hiddenFolders = () => stores.folders.value.hidden
-    const setHidden = (directory: string, value: boolean) =>
-      stores.folders.update((draft) => {
-        const index = draft.hidden.indexOf(directory)
-        if (value && index === -1) draft.hidden.push(directory)
-        if (!value && index !== -1) draft.hidden.splice(index, 1)
-        return undefined
-      })
+    )
     const terminalText = (raw: string) =>
       plainGitOutput(raw)
         .replace(/\r\n/g, "\n")
@@ -5883,91 +5152,6 @@ export default Plugin.define({
         setSprintLoading(false)
         // Teams changed while this load ran: it's out of date already.
         if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
-      }
-    }
-    // Loads you asked for, such as opening the PRs tab, go ahead of the sidebar's own background reads.
-    const loadPrs = async (lane: Lane = "interactive") => {
-      const direct = gitRpc()
-      if (!direct || prsLoading()) return
-      const rpc = requests.wrap(direct, lane)
-      setPrsLoading(true)
-      const failed = (result: PullRequests) => {
-        if (prs()?.status === "ok" && result.status === "error") {
-          setPrsRefreshError(result.message?.split("\n")[0] ?? "")
-          return
-        }
-        setPrsRefreshError(undefined)
-        setPrs(result)
-      }
-      try {
-        const directories = gitDirectories()
-        // Mine and Review requested load side by side, each list first and its review decisions and checks (GitHub's
-        // slowest fields) after, so Mine's rows show as soon as their own search returns.
-        const listOf = (only: "mine" | "requested") =>
-          rpc.githubPullRequestList({ directories, only }) as Promise<PullRequests>
-        const mineList = listOf("mine")
-        const requestedList = listOf("requested").catch(() => undefined)
-        // Until the statuses arrive, a PR that was already listed keeps the ones it had, so a refresh doesn't flicker.
-        const known = new Map(
-          [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])].map((pr) => [`${pr.repo}#${pr.number}`, pr]),
-        )
-        const keep = (list: PullRequest[]) =>
-          list.map((pr) => {
-            const old = known.get(`${pr.repo}#${pr.number}`)
-            return old ? { ...pr, review: old.review, checks: old.checks, mergeState: old.mergeState } : pr
-          })
-        // Only your own PRs need the merge state, for the sidebar's mark; it slows GitHub's answer down.
-        const fillStatuses = async (list: PullRequest[], merge = false) => {
-          const ids = list.flatMap((pr) => (pr.id ? [pr.id] : []))
-          if (ids.length === 0) return
-          // A server from before `merge` refuses it; review decisions and checks still come without it.
-          const statuses = (await rpc
-            .githubPullRequestStatuses(merge ? { ids, merge } : { ids })
-            .catch(() => (merge ? rpc.githubPullRequestStatuses({ ids }) : undefined))
-            .catch(() => undefined)) as PullRequestStatuses | undefined
-          if (!statuses) return
-          const fill = (items: PullRequest[]) =>
-            items.map((pr) => {
-              const status = pr.id ? statuses.statuses[pr.id] : undefined
-              return status ? { ...pr, ...status } : pr
-            })
-          setPrs((current) =>
-            current?.status === "ok"
-              ? { ...current, prs: fill(current.prs), requested: current.requested && fill(current.requested) }
-              : current,
-          )
-        }
-
-        const mine = await mineList.catch(() => undefined)
-        if (!mine) {
-          // A server from before the split only offers the full list.
-          const full = (await rpc.githubPullRequests({ directories })) as PullRequests
-          if (full.status !== "ok") return failed(full)
-          setPrsRefreshError(undefined)
-          setPrs(full)
-          setPrsLoadedAt(Date.now())
-          scheduleBranchPrs(true)
-          return
-        }
-        if (mine.status !== "ok") return failed(mine)
-        setPrsRefreshError(undefined)
-        const previous = prs()
-        // Review requested keeps its last list, if any, until its own search returns.
-        setPrs({ ...mine, prs: keep(mine.prs), requested: previous?.status === "ok" ? previous.requested : undefined })
-        setPrsLoadedAt(Date.now())
-        scheduleBranchPrs(true)
-        const mineStatuses = fillStatuses(mine.prs, true)
-
-        const requested = await requestedList
-        if (requested?.status === "ok" && requested.requested) {
-          const waiting = keep(requested.requested)
-          setPrs((current) => (current?.status === "ok" ? { ...current, requested: waiting } : current))
-          await Promise.all([mineStatuses, fillStatuses(waiting)])
-        } else await mineStatuses
-      } catch (cause) {
-        failed({ status: "error", message: String(cause), repos: [], folders: {}, prs: [] })
-      } finally {
-        setPrsLoading(false)
       }
     }
     // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
