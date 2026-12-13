@@ -1,21 +1,15 @@
-import type { OpenCodeClient } from "@opencode/client"
-import {
-  Command,
-  createKeyed,
-  MenuItem,
-  Panel,
-  Plugin,
-  Slot,
-  Style,
-  TitlebarItem,
-  type PanelTab,
-} from "@opencode/plugin/gui"
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js"
+import { createSessionList } from "./gui/sessions/session-list"
+import { addCommands } from "./gui/commands"
+import { addWindowSlots } from "./gui/window-slots"
+import { createPrQueuePanel } from "./gui/prs/pr-queue-panel"
+import { createPrLinks } from "./gui/prs/pr-links"
+import { createRepoHealth } from "./gui/git/repo-health"
+import { Plugin, Slot, Style } from "@opencode/plugin/gui"
+import { createEffect, createSignal, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import { prRefKey, type PrRef } from "./changes-panel"
 import changesCss from "./changes.css?inline"
 import expandCss from "./expand.css?inline"
-import { failureReportText, type FailurePr, type FailureReport } from "./git-recovery"
+import { type FailurePr } from "./git-recovery"
 import { createChangesWiring } from "./gui/changes/changes-wiring"
 import { createContextMenu } from "./gui/context-menu"
 import { createHints } from "./gui/dialog/hints"
@@ -37,19 +31,15 @@ import { late } from "./gui/late"
 import { createLinearAccount } from "./gui/linear/linear-account"
 import { createOpenInApp } from "./gui/open-in-app"
 import { createPanels } from "./gui/panels"
-import { basename } from "./gui/paths"
 import { SERVER } from "./gui/plugin-context"
 import type { LoadedPr, PrReadiness, PrView, ReviewTarget } from "./gui/pr-types"
 import { createBranchPrs } from "./gui/prs/branch-prs"
 import { createPrDetails } from "./gui/prs/pr-details"
-import { createPrList } from "./gui/prs/pr-list"
-import { createPrQueue } from "./gui/prs/pr-queue"
 import { createSprintPolling } from "./gui/prs/sprint-polling"
 import { createReviewFlow } from "./gui/review/review-flow"
 import { setFolderFontSize, setMarqueeEnabled } from "./gui/scrolling-text"
 import { createSessionStart } from "./gui/session-start"
-import type { ProjectInfo, ProjectRow, SessionInfo, SessionRow } from "./gui/session-types"
-import { MAX_SESSIONS, PAGE_SIZE } from "./gui/session-types"
+import type { SessionRow } from "./gui/session-types"
 import { createMoves } from "./gui/sessions/moves"
 import { createPromptSettings } from "./gui/settings/prompt-settings"
 import { createSettingsEntries } from "./gui/settings/settings-entries"
@@ -66,48 +56,19 @@ import { createSidebarItems } from "./gui/sidebar/sidebar-items"
 import { createTree } from "./gui/sidebar/tree"
 import { pluginStores } from "./gui/stores"
 import { englishText } from "./gui/text/en"
-import { LeftSidebarTree } from "./left-sidebar"
 import { type PrPreview } from "./pr-panel"
-import { asBranchPr } from "./pr-queue"
 import { fillPrompt, type PromptKey, type PromptVars } from "./prompts"
-import { createScheduler, type Lane } from "./requests"
+import { type Lane } from "./requests"
 import { Loom } from "./rpc"
-import { type RepoHealth } from "./rpc/git-types"
 import {
   type BranchPullRequest,
   type PullRequest,
-  type PullRequestDetails,
   type PullRequests,
   type PullRequestStatuses,
-  type ReviewPrItem,
-  type ReviewPrSearch,
 } from "./rpc/github-types"
 import { type SprintPullRequests } from "./rpc/linear-types"
 import { type SessionTextSearch } from "./rpc/session-types"
 import css from "./tree.css?inline"
-
-const SNAPSHOT_SESSIONS = 200
-const SNAPSHOT_DELAY_MS = 5_000
-const REFRESH_DEBOUNCE_MS = 300
-
-// Events that add, remove or move sessions in the list.
-const SESSION_LIST_EVENTS = [
-  "session.created",
-  "session.deleted",
-  "session.archived",
-  "session.unarchived",
-  "session.moved",
-  "session.forked",
-] as const
-const PROJECT_EVENTS = ["project.updated", "worktree.updated"] as const
-// Events that change one listed session in place.
-const SESSION_ROW_EVENTS = [
-  "session.renamed",
-  "session.execution.started",
-  "session.idle",
-  "session.viewed",
-  "session.execution.succeeded",
-] as const
 
 export default Plugin.define({
   icons: pluginIcons,
@@ -122,72 +83,6 @@ export default Plugin.define({
     ctx.add(Style, expandCss)
 
     const server = () => ctx.servers.get(SERVER)
-    // Until the server's list arrives, the sidebar draws the one saved at the end of the last load.
-    const snapshot = stores.snapshot.value
-    const [sessions, setSessions] = createSignal<SessionRow[] | undefined>(
-      snapshot.sessions.length > 0
-        ? snapshot.sessions.map((row) => ({
-            id: row.id,
-            title: row.title,
-            projectID: row.projectID,
-            directory: row.directory,
-            updated: row.updated,
-            idle: row.idle,
-            viewed: row.viewed,
-            busy: row.busy,
-            empty: row.empty,
-            model: row.providerID && row.modelID ? { providerID: row.providerID, modelID: row.modelID } : undefined,
-          }))
-        : undefined,
-    )
-    // False while the rows are the saved ones, which may be out of date.
-    const [sessionsLive, setSessionsLive] = createSignal(false)
-    const sessionsById = createMemo(() => new Map((sessions() ?? []).map((row) => [row.id, row])))
-    const [projects, setProjects] = createSignal<ProjectRow[]>(
-      snapshot.projects.map((project) => ({ ...project, directories: [...project.directories] })),
-    )
-    let savedSnapshot = JSON.stringify(snapshot)
-    let snapshotTimer: ReturnType<typeof setTimeout> | undefined
-    // Requests still in flight at cleanup must not start timers that nothing clears any more.
-    let disposed = false
-    const isDisposed = () => disposed
-    onCleanup(() => {
-      disposed = true
-      clearTimeout(snapshotTimer)
-    })
-    // Loom's automatic reads share these slots, so the window's connections to the server always have room for the
-    // app's own requests and your actions, which bypass it.
-    const requests = createScheduler()
-    onCleanup(() => requests.dispose())
-    // Saved rows stay as they are until the live list has replaced them. Saves at most once per SNAPSHOT_DELAY_MS
-    // with whatever is current then, so steady refreshes during a long run can't keep postponing it.
-    const saveSnapshot = () => {
-      if (isDisposed() || !sessionsLive() || snapshotTimer) return
-      snapshotTimer = setTimeout(() => {
-        snapshotTimer = undefined
-        const next = {
-          sessions: (sessions() ?? []).slice(0, SNAPSHOT_SESSIONS).map((row) => ({
-            id: row.id,
-            title: row.title,
-            projectID: row.projectID,
-            directory: row.directory,
-            updated: row.updated,
-            empty: row.empty,
-            ...(row.idle !== undefined ? { idle: row.idle } : {}),
-            ...(row.viewed !== undefined ? { viewed: row.viewed } : {}),
-            ...(row.busy !== undefined ? { busy: row.busy } : {}),
-            ...(row.model ? { providerID: row.model.providerID, modelID: row.model.modelID } : {}),
-          })),
-          projects: projects(),
-          git: Object.values(gitStates()),
-          prs: Object.entries(branchPrs()).map(([directory, pr]) => ({ directory, ...pr })),
-        }
-        const text = JSON.stringify(next)
-        if (text === savedSnapshot) return
-        savedSnapshot = text
-        stores.snapshot.set(next)
-      }, SNAPSHOT_DELAY_MS)
-    }
     const [error, setError] = createSignal<unknown>()
     const [query, setQuery] = createSignal("")
     // Each pop-up tab searches something different, so each keeps its own text; all of them clear when the pop-up opens.
@@ -201,202 +96,30 @@ export default Plugin.define({
     const [messageSort, setMessageSort] = createSignal<"best" | "newest">("best")
     // History search answers by project choice and text, most recent last.
     const messageCache = new Map<string, SessionTextSearch>()
-
-    // Every project the server knows, including the ones the sidebar leaves out, so their sessions don't look new.
-    let knownProjectIds: Set<string> | undefined
-    const listProjects = async (client: OpenCodeClient) => {
-      const list = await client.project.list()
-      knownProjectIds = new Set(list.map((project) => project.id))
-      return list.filter((project) => project.id !== "global" && !project.time.archived)
-    }
-    const projectRow = (project: ProjectInfo, directories: string[] = []): ProjectRow => ({
-      id: project.id,
-      name: project.name || basename(project.canonical),
-      canonical: project.canonical,
-      active: project.time.active,
-      // The worktree list can include the main checkout, which is the project's own folder.
-      directories: [...new Set([project.canonical, ...directories])],
+    const {
+      isDisposed,
+      load,
+      projects,
+      refreshWorktrees,
+      removableWorktrees,
+      requests,
+      saveSnapshot,
+      scheduleLoad,
+      scheduleRow,
+      sessionRow,
+      sessions,
+      sessionsById,
+      sessionsLive,
+      snapshot,
+    } = createSessionList({
+      branchPrs: () => branchPrs(),
+      ctx,
+      gitStates: () => gitStates(),
+      pruneFolderGroups: () => pruneFolderGroups(),
+      server,
+      setError,
+      stores,
     })
-    // Only worktrees with a strategy can be removed; the others in the list are folders OpenCode searches for checkouts.
-    const withWorktrees = async (client: OpenCodeClient, list: ProjectInfo[]) => {
-      const removable: string[] = []
-      // False when a project's worktrees couldn't be listed, so its row may be missing folders that still exist.
-      let complete = true
-      const rows = await Promise.all(
-        list.map(async (project) => {
-          const worktrees = await client.worktree.list({ projectID: project.id }).catch(() => {
-            complete = false
-            return []
-          })
-          for (const worktree of worktrees) {
-            if (worktree.strategy && worktree.directory !== project.canonical) removable.push(worktree.directory)
-          }
-          return projectRow(
-            project,
-            worktrees.map((worktree) => worktree.directory),
-          )
-        }),
-      )
-      return { rows, removable, complete }
-    }
-    const [removableWorktrees, setRemovableWorktrees] = createSignal<ReadonlySet<string>>(new Set())
-    // The worktree list only holds what OpenCode created or last discovered, so worktrees added with git elsewhere
-    // stay hidden until a refresh; one that finds changes sends `worktree.updated`, which reloads the projects.
-    let worktreesRefreshing = false
-    const refreshWorktrees = () => {
-      const ref = server()
-      if (!ref || worktreesRefreshing) return
-      worktreesRefreshing = true
-      void Promise.all(
-        projects().map((project) =>
-          requests
-            .schedule("maintenance", () => ref.client.worktree.refresh({ projectID: project.id }), {
-              label: "worktree.refresh",
-            })
-            .catch(() => {}),
-        ),
-      ).finally(() => (worktreesRefreshing = false))
-    }
-
-    const sessionRow = (info: SessionInfo): SessionRow => ({
-      id: info.id,
-      title: info.title || ctx.t("untitled"),
-      projectID: info.projectID,
-      directory: info.location.directory,
-      // time.updated also moves on renames, reads and moves, so it doesn't say when the session last worked.
-      updated: Math.max(info.time.busy ?? 0, info.time.idle ?? 0) || info.time.created,
-      idle: info.time.idle,
-      viewed: info.time.viewed,
-      busy: info.time.busy,
-      empty: !info.title && info.time.idle === undefined && info.time.busy === undefined,
-      model: info.model ? { providerID: info.model.providerID, modelID: info.model.id } : undefined,
-    })
-
-    // Full loads and single-row reloads overlap, so each row keeps whichever read started last; a full load that
-    // started before a row's reload would otherwise bring back the row from before the change.
-    let rowSeq = 0
-    const rowShownSeq = new Map<string, number>()
-    let generation = 0
-    /** Reloads the session list; `withProjects` also reloads projects and each one's worktree list. */
-    const load = async (withProjects: boolean) => {
-      const ref = server()
-      if (!ref) return
-      const current = ++generation
-      const seq = ++rowSeq
-      try {
-        const projectList = withProjects ? listProjects(ref.client) : undefined
-        const projectRows = projectList?.then((list) => withWorktrees(ref.client, list))
-        projectRows?.catch(() => undefined)
-        // With nothing drawn yet, the first page shows at once, with folders from the project list; worktrees and
-        // older pages follow.
-        let drawFirstPage = sessions() === undefined
-        const rows: SessionRow[] = []
-        let cursor: string | undefined
-        do {
-          const page = await ref.client.session.list(
-            cursor
-              ? { cursor, limit: PAGE_SIZE }
-              : {
-                  limit: PAGE_SIZE,
-                  order: "desc",
-                  parentID: null,
-                  archived: false,
-                },
-          )
-          for (const info of page.data) {
-            if (info.parentID || info.time.archived) continue
-            rows.push(sessionRow(info))
-          }
-          cursor = page.cursor.next ?? undefined
-          if (drawFirstPage) {
-            drawFirstPage = false
-            const list = await projectList
-            if (current !== generation) return
-            if (list) setProjects(list.map((project) => projectRow(project)))
-            setSessions([...rows])
-            setError(undefined)
-          }
-        } while (cursor && rows.length < MAX_SESSIONS)
-        const loadedProjects = await projectRows
-        if (current !== generation) return
-        if (loadedProjects) {
-          setProjects(loadedProjects.rows)
-          setRemovableWorktrees(new Set(loadedProjects.removable))
-        }
-        const shown = sessionsById()
-        setSessions(
-          rows.map((row) => {
-            if ((rowShownSeq.get(row.id) ?? 0) > seq) return shown.get(row.id) ?? row
-            rowShownSeq.set(row.id, seq)
-            return row
-          }),
-        )
-        setSessionsLive(true)
-        setError(undefined)
-        if (loadedProjects?.complete) pruneFolderGroups()
-        saveSnapshot()
-        // A session in a project not listed yet means the projects changed without word of it.
-        const known = knownProjectIds
-        if (!withProjects && known && rows.some((row) => !known.has(row.projectID))) scheduleLoad(true)
-      } catch (cause) {
-        if (current === generation) setError(cause)
-      }
-    }
-
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let pendingProjects = false
-    const scheduleLoad = (withProjects: boolean) => {
-      pendingProjects ||= withProjects
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        const projects = pendingProjects
-        pendingProjects = false
-        void load(projects)
-      }, REFRESH_DEBOUNCE_MS)
-    }
-    onCleanup(() => clearTimeout(timer))
-
-    // Runs starting and ending, reads and renames change one listed row, so only that row is read again.
-    const pendingRows = new Set<string>()
-    let rowTimer: ReturnType<typeof setTimeout> | undefined
-    const reloadRows = async () => {
-      const ref = server()
-      const ids = [...pendingRows]
-      pendingRows.clear()
-      if (!ref) return
-      await Promise.all(
-        ids.map(async (id) => {
-          const seq = ++rowSeq
-          const info = await ref.client.session.get({ sessionID: id }).catch(() => undefined)
-          if (!info || isDisposed() || (rowShownSeq.get(id) ?? 0) > seq) return
-          if (info.parentID || info.time.archived) return scheduleLoad(false)
-          rowShownSeq.set(id, seq)
-          const row = sessionRow(info)
-          setSessions((rows) => rows?.map((item) => (item.id === id ? row : item)))
-        }),
-      )
-      saveSnapshot()
-    }
-    const scheduleRow = (id: string) => {
-      // Sessions not listed are subagents, archived or not loaded yet; the events that list them reload the list.
-      if (!sessionsById().has(id)) return
-      pendingRows.add(id)
-      clearTimeout(rowTimer)
-      rowTimer = setTimeout(() => void reloadRows(), REFRESH_DEBOUNCE_MS)
-    }
-    onCleanup(() => clearTimeout(rowTimer))
-
-    createKeyed(
-      () => server()?.data,
-      (data) => {
-        void load(true)
-        void data.project.sync()
-        for (const type of SESSION_LIST_EVENTS) onCleanup(data.on(type, () => scheduleLoad(false)))
-        for (const type of PROJECT_EVENTS) onCleanup(data.on(type, () => scheduleLoad(true)))
-        for (const type of SESSION_ROW_EVENTS)
-          onCleanup(data.on(type, (event: { data: { sessionID: string } }) => scheduleRow(event.data.sessionID)))
-      },
-    )
     const {
       applyGit,
       gitActivity,
@@ -705,72 +428,22 @@ export default Plugin.define({
     )
     const { gitRuns, gitSummary, lastLine, prepareGit, terminalText } = createGitSummary({ ctx })
     const gitRpc = () => server()?.client.rpc(Loom)
-    // What the sidebar last read of the folder, kept with a failure so the agent can tell what changed since.
-    const stateSnapshot = (directory: string) => {
-      const state = gitStates()[directory]
-      return state ? toFailureState(state) : undefined
-    }
-    // Sends a failed action to the agent in a fresh session: the report quoted, with the generic recovery prompt
-    // unless `comment` replaces it. The session starts in the folder the action ran in, or `in`.
-    const fixFailure = (report: FailureReport, options: { comment?: string; in?: string } = {}) =>
-      sendToNewSession(options.in ?? report.directory, {
-        text: failureReportText(report),
-        comment: options.comment ?? prompt("fix.actionPrompt", { action: report.action }),
-        label: report.source.replace(/^Loom's /, ""),
-        subject: `Failed: ${report.action}, in ${report.directory}`,
-      })
-    let healthChecking = false
-    let healthAgain: boolean | undefined
-    // Background checks run only in the focused window, like fetches; the server decides which repos are due.
-    const checkRepoHealth = async (fresh = false) => {
-      const ref = server()
-      const settings = stores.maintenance.value
-      const directories = gitDirectories()
-      if (!ref || isDisposed() || !settings.enabled || directories.length === 0 || document.hidden) return
-      if (!fresh && !document.hasFocus()) return
-      if (healthChecking) {
-        healthAgain = healthAgain || fresh
-        return
-      }
-      healthChecking = true
-      try {
-        const rpc = ref.client.rpc(Loom)
-        const { repos } = (await requests.schedule(
-          fresh ? "interactive" : "maintenance",
-          () =>
-            rpc.gitHealth(
-              {
-                directories,
-                branches: settings.branches,
-                stashes: settings.stashes,
-                ...(fresh ? { fresh: true } : {}),
-              },
-              { signal: ctx.signal },
-            ),
-          { label: "gitHealth", signal: ctx.signal },
-        )) as { repos: RepoHealth[] }
-        if (isDisposed() || !stores.maintenance.value.enabled) return
-        for (const health of repos) {
-          if (health.issues.length === 0) {
-            setRepoHealth(health.repo, undefined)
-            closeMaintenanceToast(health.repo)
-            continue
-          }
-          setRepoHealth(health.repo, health)
-          remindMaintenance(health)
-        }
-      } catch {
-        // The server part may still be loading; the next tick retries.
-      } finally {
-        healthChecking = false
-        if (healthAgain !== undefined && !isDisposed()) {
-          const again = healthAgain
-          healthAgain = undefined
-          void checkRepoHealth(again)
-        }
-      }
-    }
     const prompt = (key: PromptKey, vars?: PromptVars) => fillPrompt(customPrompt(key) ?? defaultPrompt(key), vars)
+    const { checkRepoHealth, fixFailure, stateSnapshot } = createRepoHealth({
+      closeMaintenanceToast: (...args: Parameters<typeof closeMaintenanceToast>) => closeMaintenanceToast(...args),
+      ctx,
+      gitDirectories,
+      gitStates,
+      isDisposed,
+      prompt,
+      remindMaintenance: (...args: Parameters<typeof remindMaintenance>) => remindMaintenance(...args),
+      requests,
+      sendToNewSession: (...args: Parameters<typeof sendToNewSession>) => sendToNewSession(...args),
+      server,
+      setRepoHealth: late(() => setRepoHealth),
+      stores,
+      toFailureState: (...args: Parameters<typeof toFailureState>) => toFailureState(...args),
+    })
 
     const ui = ctx.ui
     const isMac = ctx.desktop?.os === "macos" || (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
@@ -1382,114 +1055,20 @@ export default Plugin.define({
       stateSnapshot,
       stores,
     })
-
-    ctx.add(MenuItem, (): MenuItem => {
-      const session = ctx.sessions.current()
-      return {
-        menu: "session.panel",
-        id: "changes",
-        title: ctx.t("changes.title"),
-        icon: "review",
-        opened: !!session && ctx.layout.state(gitChanges.panelKey, session) !== "closed",
-        run: () => {
-          if (session) ctx.layout.open(gitChanges.panelKey, session)
-        },
-      }
+    addCommands({
+      ctx,
+      currentDialog,
+      gitChanges,
+      gitRpc,
+      menu,
+      openDialog,
+      setDialogTab: (...args: Parameters<typeof setDialogTab>) => setDialogTab(...args),
+      setDialogTabSignal: late(() => setDialogTabSignal),
+      setPrQuery,
+      showMessageSearch,
+      stores,
+      visibleTabs: () => visibleTabs(),
     })
-
-    ctx.add(Command, (): Command => ({
-      id: "toggle",
-      title: ctx.t("command.toggle"),
-      group: ctx.t("title"),
-      section: "navigation",
-      bind: "mod+shift+e",
-      run: () => openDialog(),
-    }))
-
-    // Opens the PRs tab for a pasted link; a PR link already on the clipboard (say, copied from chat) replaces the
-    // search. The macOS Quick Action presses this shortcut after copying the link, so keep the two in step.
-    ctx.add(Command, (): Command => ({
-      id: "review-pr",
-      title: ctx.t("command.reviewPr"),
-      group: ctx.t("title"),
-      section: "navigation",
-      bind: "mod+alt+shift+e",
-      run: () => {
-        if (!currentDialog()) openDialog("prs")
-        else if (visibleTabs().includes("prs")) setDialogTab("prs")
-        else setDialogTabSignal({ tab: "prs", direct: true })
-        // The app can refuse a clipboard read just after the window comes forward, as it does when the Quick
-        // Action presses this shortcut, so the server reads it first. It only can on macOS.
-        void (async () => {
-          const server = await gitRpc()
-            ?.readClipboard({})
-            .catch(() => "")
-          const text =
-            typeof server === "string" && PR_LINK.test(server)
-              ? server
-              : await navigator.clipboard?.readText().catch(() => "")
-          if (text && PR_LINK.test(text)) setPrQuery(text.trim())
-        })()
-      },
-    }))
-    ctx.add(Command, (): Command => ({
-      id: "search-messages",
-      title: ctx.t("command.searchMessages"),
-      group: ctx.t("title"),
-      section: "navigation",
-      run: () => showMessageSearch(),
-    }))
-
-    // Shares OpenCode's Search sessions shortcut by default. The shortcut belongs to the sidebar only while its search
-    // box is on screen; otherwise the command declines it and OpenCode's own search runs.
-    const sidebarSearchInput = () => {
-      const input = document.querySelector<HTMLInputElement>(".wts-left[data-ready] .wts-search input")
-      return input && input.offsetParent !== null ? input : undefined
-    }
-    const focusSidebarSearch = () => {
-      const input = sidebarSearchInput()
-      if (!input) return false
-      input.focus()
-      input.select()
-    }
-    ctx.add(Command, (): Command => ({
-      id: "search-sidebar",
-      title: ctx.t("command.searchSidebar"),
-      group: ctx.t("title"),
-      section: "navigation",
-      bind: "mod+shift+f",
-      enabled: stores.left.value.mode !== "off",
-      run: focusSidebarSearch,
-    }))
-    // Both commands sit on the same keys and OpenCode runs whichever it registered first, so the sidebar's takes the
-    // key on the window, before OpenCode's keymap sees it.
-    const sidebarSearchKey = (event: KeyboardEvent) => {
-      if (event.isComposing || currentDialog() || stores.left.value.mode === "off") return
-      if (!ctx.keybinds.matches(`${ctx.id}.search-sidebar`, event)) return
-      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
-      if (focusSidebarSearch() === false) return
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    window.addEventListener("keydown", sidebarSearchKey, true)
-    onCleanup(() => window.removeEventListener("keydown", sidebarSearchKey, true))
-
-    // Shift+Tab also opens the pop-up, except where it still has a job: moving back through form fields, and inside
-    // dialogs, menus and lists. The message box and plain page focus are taken over; the open pop-up cycles its tabs.
-    const shiftTab = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.isComposing || currentDialog() || menu() || !stores.shiftTab.value.enabled) return
-      const target = event.target instanceof Element ? event.target : undefined
-      if (
-        target?.closest('input, select, textarea, [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"]')
-      )
-        return
-      event.preventDefault()
-      event.stopPropagation()
-      openDialog()
-    }
-    document.addEventListener("keydown", shiftTab, true)
-    onCleanup(() => document.removeEventListener("keydown", shiftTab, true))
     const {
       ActiveList,
       allActiveSessions,
@@ -1620,369 +1199,48 @@ export default Plugin.define({
       setLinearTeamList,
     } = createLinearAccount({ ctx, gitRpc, prFilter, prs, prsHaveRequested, setSprintTriedAt, stores, ui })
     onCleanup(() => clearTimeout(sprintPollTimer()))
-    // Your listed PR as the sidebar knows it: the sidebar's own entry where a folder has its branch checked out, so the
-    // two always agree, else one built from the list, which has no approvals count or other people's comment times.
-    const listedBranchPr = (pr: PullRequest): { pr: BranchPullRequest; directory?: string } => {
-      const directory = prCheckedOut(pr)
-      const known = directory ? branchPr(directory) : undefined
-      if (known && known.repo.toLowerCase() === pr.repo.toLowerCase() && known.number === pr.number)
-        return { pr: known, directory }
-      return { directory, pr: asBranchPr(pr) }
-    }
-
-    // The folder checked out on the PR's branch; Review PR names a fork's branch after its owner.
-    const foldersOf = (repo: string) => prs()?.folders[repo] ?? sprint()?.folders[repo] ?? []
-    const prCheckedOut = (pr: PullRequest) =>
-      foldersOf(pr.repo).find((item) => {
-        const current = gitStates()[item]?.branch
-        return current === pr.branch || (pr.fork && pr.author && current === `${pr.author}/${pr.branch}`)
-      })
-    const prFolder = (pr: PullRequest) => {
-      const folders = foldersOf(pr.repo)
-      const root = projects().find((project) => folders.includes(project.canonical))?.canonical
-      return prCheckedOut(pr) ?? root ?? folders[0]
-    }
-    // When the current session's folder is already checked out on the PR's branch, the PR opens in that session
-    // instead of a new one; if the panel already shows that PR, nothing changes. Returns false for any other session.
-    const openPrInCurrent = (pr: PullRequest) => {
-      const current = ctx.sessions.current()
-      const checkedOut = prCheckedOut(pr)
-      if (!current || !checkedOut || current.directory !== checkedOut) return false
-      currentDialog()?.close()
-      const target = prTargetOf(current.id)
-      const shown = target?.repo === pr.repo && target.number === pr.number
-      if (shown && ctx.layout.state(prPanel.panelKey, current) === "visible") return true
-      if (!shown) setPrTarget(current.id, { repo: pr.repo, number: pr.number })
-      ctx.layout.open(prPanel.panelKey, current)
-      return true
-    }
-    const reviewItemOf = (pr: PullRequest): ReviewPrItem => ({
-      repo: pr.repo,
-      number: pr.number,
-      title: pr.title,
-      url: pr.url,
-      branch: pr.branch,
-      base: pr.base ?? "",
-      author: pr.author ?? "",
-      draft: pr.draft,
-      state: "open",
-      fork: !!pr.fork,
-      updated: pr.updated,
-    })
-    // Someone else's PR opens like a review: where it's already checked out, as it is, else through Review PR, which
-    // checks it out. Either way the session gets the PR panel and Changes with the PR's commits.
-    const openRequestedPr = (pr: PullRequest) => {
-      if (openPrInCurrent(pr)) return
-      const folder = prFolder(pr)
-      if (!folder) return openPr(pr)
-      const item = reviewItemOf(pr)
-      const checkedOut = prCheckedOut(pr)
-      if (!checkedOut) return reviewPr(folder, item)
-      currentDialog()?.close()
-      void openReview(checkedOut, item, { ok: true, output: "", branch: gitStates()[checkedOut]?.branch })
-    }
-    // A pull request link pasted into the PRs search: the folders whose origin is that repo can review it.
-    const PR_LINK = /github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/i
-    // Folders by repo: from the PR list once it has loaded, else from the folders' origins, read when a link is pasted
-    // so the link doesn't wait for the list.
-    const [folderRepos, setFolderRepos] = createSignal<Record<string, string>>()
-    let folderReposKey = ""
-    const loadFolderRepos = () => {
-      const rpc = gitRpc()
-      const directories = gitDirectories()
-      const key = directories.join("\n")
-      if (!rpc || key === folderReposKey) return
-      folderReposKey = key
-      void (rpc.githubFolderRepos({ directories }) as Promise<{ repos: Record<string, string> }>)
-        .then((result) => setFolderRepos(result.repos))
-        .catch(() => undefined)
-    }
-    const repoFolders = (): Record<string, string[]> | undefined => {
-      const listed = prs()
-      if (listed?.status === "ok") return listed.folders
-      const repos = folderRepos()
-      if (!repos) return undefined
-      const folders: Record<string, string[]> = {}
-      for (const [directory, repo] of Object.entries(repos)) (folders[repo] ??= []).push(directory)
-      return folders
-    }
-    // `known` is undefined while it isn't known yet which folders have the link's repo.
-    const prLink = (text: string) => {
-      const match = PR_LINK.exec(text.trim())
-      if (!match) return undefined
-      const typed = `${match[1]}/${match[2]}`.toLowerCase()
-      const folders = repoFolders()
-      const repo = folders ? Object.keys(folders).find((key) => key.toLowerCase() === typed) : undefined
-      return {
-        repo: repo ?? `${match[1]}/${match[2]}`,
-        known: folders ? !!repo : undefined,
-        number: Number(match[3]),
-        url: match[0],
-      }
-    }
-    // A link shows in place of the PR list, even while that list loads; when gh can't be used, its status shows instead.
-    const pastedLink = () => (!prs() || prs()?.status === "ok" ? prLink(prQuery()) : undefined)
-    const [linkBusy, setLinkBusy] = createSignal(false)
-    const linkRoot = (repo: string) => {
-      const folders = repoFolders()?.[repo] ?? []
-      return projects().find((project) => folders.includes(project.canonical))?.canonical ?? folders[0]
-    }
-    const lookupLink = async (link: { repo: string; number: number; url: string }) => {
-      const rpc = gitRpc()
-      const root = linkRoot(link.repo)
-      if (!rpc || !root) return undefined
-      return (await rpc.githubSearchReviewPrs({ directory: root, query: `https://${link.url}` })) as ReviewPrSearch
-    }
-    // A pasted link is looked up right away, so a merged or closed PR is marked before it's picked.
-    const [linkInfo, setLinkInfo] = createSignal<{ url: string; loading: boolean; item?: ReviewPrItem }>()
-    createEffect(() => {
-      const link = pastedLink()
-      if (!link) return
-      if (link.known === undefined) return loadFolderRepos()
-      if (!link.known) return
-      const url = link.url
-      if (linkInfo()?.url === url) return
-      setLinkInfo({ url, loading: true })
-      lookupLink(link)
-        .then((result) => {
-          if (linkInfo()?.url !== url) return
-          setLinkInfo({ url, loading: false, item: result?.items.find((entry) => entry.number === link.number) })
-        })
-        .catch(() => {
-          if (linkInfo()?.url === url) setLinkInfo({ url, loading: false })
-        })
-    })
-    const linkLoading = (link: { url: string; known?: boolean }) => {
-      const info = linkInfo()
-      return link.known === undefined || (info?.url === link.url && info.loading)
-    }
-    // A link to a repo no folder has is read from GitHub straight away, so access and the PR's state show before Enter.
-    // A read that failed is tried again, and one over a minute old is redone, whenever the link shows again.
-    const [remoteLink, setRemoteLink] = createSignal<{
-      url: string
-      loading: boolean
-      at: number
-      pr?: NonNullable<PullRequestDetails["pr"]>
-    }>()
-    const REMOTE_LINK_FRESH_MS = 60_000
-    createEffect(() => {
-      const link = pastedLink()
-      if (!link || link.known !== false || !gitRpc()) return
-      const url = link.url
-      const known = untrack(remoteLink)
-      if (known?.url === url && (known.loading || (known.pr && Date.now() - known.at < REMOTE_LINK_FRESH_MS))) return
-      setRemoteLink({ url, loading: true, at: Date.now() })
-      void refreshPrDetails(link).then((pr) => {
-        if (remoteLink()?.url === url) setRemoteLink({ url, loading: false, at: Date.now(), ...(pr ? { pr } : {}) })
-      })
-    })
-    const remoteLinkOf = (url: string) => {
-      const info = remoteLink()
-      return info?.url === url ? info : undefined
-    }
-    const remoteLinkError = (link: PrRef) => prDetailsErrors()[prRefKey(link).toLowerCase()]
-    // Without a folder for the repo nothing can be checked out, so the PR and GitHub's diff open in the open session,
-    // beside the PR the session already shows rather than in its place.
-    const openRemoteLink = (link: { repo: string; number: number; url: string }) => {
-      const pr = remoteLinkOf(link.url)?.pr
-      const session = ctx.sessions.current()
-      if (!pr || !session) return
-      currentDialog()?.close()
-      showPrTab(session, pr, "link")
-      ctx.layout.open(prChangesKey(session, pr), session, { tab: "append" })
-    }
-    const linkItem = (url: string) => {
-      const info = linkInfo()
-      return info?.url === url ? info.item : undefined
-    }
-    // Uses the PR's details (branch and base), then opens it where it's checked out or runs Review PR.
-    const reviewLink = async (link: { repo: string; number: number; url: string }) => {
-      if (!gitRpc() || !linkRoot(link.repo) || linkBusy()) return
-      const known = linkItem(link.url)
-      if (known && known.state !== "open") return
-      setLinkBusy(true)
-      try {
-        const result = known ? { items: [known] } : await lookupLink(link)
-        const item = result?.items.find((entry) => entry.number === link.number)
-        if (!item) {
-          ctx.toast.show({
-            variant: "error",
-            title: ctx.t("prs.linkNotFound", { number: link.number }),
-            ...(result && "message" in result && result.message ? { description: result.message } : {}),
-          })
-          return
-        }
-        if (item.state !== "open") return
-        await openRequestedPr({
-          repo: item.repo,
-          number: item.number,
-          title: item.title,
-          url: item.url,
-          draft: item.draft,
-          branch: item.branch,
-          base: item.base,
-          author: item.author,
-          fork: item.fork,
-          updated: item.updated,
-          review: "",
-          checks: "",
-          comments: 0,
-          unresolved: 0,
-        })
-      } catch (cause) {
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("prs.linkNotFound", { number: link.number }),
-          description: String(cause),
-        })
-      } finally {
-        setLinkBusy(false)
-      }
-    }
-    // Your own PR opens where its branch is checked out. When no folder has it, Review PR checks it out, asking which
-    // worktree to use when there's a choice. Without a local folder, it opens in the current session.
-    const openPr = async (pr: PullRequest) => {
-      if (openPrInCurrent(pr)) return
-      const folder = prFolder(pr)
-      if (folder && !prCheckedOut(pr)) return reviewPr(folder, reviewItemOf(pr))
-      return openPrPanel(folder, pr)
-    }
-    // Opens the PR panel in a new (or unused) session in `directory`, as the folder is; without one, in the open session.
-    const openPrPanel = async (directory: string | undefined, pr: { repo: string; number: number }) => {
-      currentDialog()?.close()
-      const sessionID = directory ? await newSession(directory) : ctx.sessions.current()?.id
-      if (!sessionID) return
-      setPrTarget(sessionID, { repo: pr.repo, number: pr.number })
-      if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
-      whenRouted(sessionID, () => {
-        const session = ctx.sessions.current()
-        if (session) ctx.layout.open(prPanel.panelKey, session)
-      })
-    }
-
-    const RemoteLinkRow = (props: { link: { repo: string; number: number; url: string } }) => {
-      const info = () => remoteLinkOf(props.link.url)
-      const pr = () => info()?.pr
-      const error = () => (info()?.loading || pr() ? undefined : remoteLinkError(props.link))
-      const session = () => ctx.sessions.current()
-      const state = () => {
-        const value = pr()?.state.toLowerCase()
-        return value === "merged" || value === "closed" ? value : undefined
-      }
-      return (
-        <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.prs")}>
-          <button
-            type="button"
-            role="option"
-            class="wts-row wts-pr-row"
-            disabled={!pr() || !session()}
-            onClick={() => openRemoteLink(props.link)}
-          >
-            <span class="wts-stack">
-              <span class="wts-label">
-                {ctx.t("prs.linkOpenHere", { number: props.link.number })}
-                <Show when={pr()}>{(item) => <span class="wts-pr-link-title">{item().title}</span>}</Show>
-                <Show when={info()?.loading ?? true}>
-                  <span class="wts-spinner wts-pr-link-spinner" aria-label={ctx.t("prs.linkChecking")} />
-                </Show>
-              </span>
-              <span class="wts-subtext wts-pr-line">
-                <span>{props.link.repo}</span>
-                <Show when={state()}>
-                  {(value) => (
-                    <span class="wts-pr-state" data-state={value()}>
-                      {ctx.t(value() === "merged" ? "review.merged" : "review.closed")}
-                    </span>
-                  )}
-                </Show>
-                <span>
-                  {error() !== undefined
-                    ? error()
-                      ? ctx.t("prs.linkUnreadable", { number: props.link.number, message: error() ?? "" })
-                      : ctx.t("prs.linkNotFound", { number: props.link.number })
-                    : session()
-                      ? ctx.t("prs.linkOpenHereHint", { repo: props.link.repo })
-                      : ctx.t("prs.linkNoSession", { repo: props.link.repo })}
-                </span>
-              </span>
-            </span>
-          </button>
-        </div>
-      )
-    }
-    const sprintTickets = createMemo(() =>
-      (sprint()?.status === "ok" ? sprint()!.tickets : []).filter((ticket) => !hiddenTeamKeys().has(ticket.team)),
-    )
-    const queueKey = `${ctx.id}:prs`
-    const queueTab: PanelTab = {
-      id: "prs",
-      group: "prs",
-      closable: "compact",
-      get title() {
-        return ctx.t("prs.panel")
-      },
-    }
-    const openQueue = () => {
-      const session = ctx.sessions.current()
-      if (!session) return
-      currentDialog()?.close()
-      ctx.layout.open(queueKey, session, { tab: "select" })
-    }
-    ctx.add(MenuItem, (): MenuItem => {
-      const session = ctx.sessions.current()
-      return {
-        menu: "session.panel",
-        id: "prs",
-        title: ctx.t("prs.panel"),
-        icon: ctx.icons.pr,
-        opened: !!session && ctx.layout.state(queueKey, session) !== "closed",
-        run: openQueue,
-      }
-    })
-    const PrQueue = createPrQueue({
-      ctx,
-      gitRpc,
-      isPr,
-      LinearSignInControl,
-      loadPrs,
-      loadSprint,
-      openMenu,
-      prFacts,
+    const {
+      linkBusy,
+      linkItem,
+      linkLoading,
+      listedBranchPr,
+      openPr,
+      openRequestedPr,
+      pastedLink,
       prLink,
-      PrMark,
+      RemoteLinkRow,
+      reviewLink,
+    } = createPrLinks({
+      branchPr,
+      ctx,
+      currentDialog,
+      gitDirectories,
+      gitRpc,
+      gitStates,
+      newSession,
+      openReview,
+      prChangesKey,
+      prDetailsErrors,
+      projects,
       prPanel,
-      prReadiness,
+      prQuery,
       prs,
-      prSegments,
-      prsLoading,
-      prsRefreshError,
-      PrUpdated,
-      queueKey,
-      queueViews,
+      prTargetOf,
+      refreshPrDetails,
+      reviewPr,
+      setPrTarget,
       showPrTab,
       sprint,
-      sprintLoading,
-      sprintRefreshError,
-      sprintTickets,
-      stripPrs,
-      ui,
-      watchPrLists,
+      whenRouted,
     })
-    ctx.add(Panel, {
-      id: "prs",
-      region: "side",
-      list: (input) => (input.open.includes("prs") ? [queueTab] : []),
-      render: (props) => (
-        <Show when={stores.prQueueViews.ready() && stores.prTabViews.ready() && props.session.id} keyed>
-          {(id) => <PrQueue sessionID={id} directory={props.session.directory} />}
-        </Show>
-      ),
-    })
-    const PrList = createPrList({
+    const PrList = createPrQueuePanel({
       ClearSearch,
       ctx,
+      currentDialog,
       EmptyState,
+      gitRpc,
       hiddenTeamKeys,
+      isPr,
       labelNow,
       linearSignIn,
       LinearSignInControl,
@@ -1994,11 +1252,14 @@ export default Plugin.define({
       loadSprint,
       openMenu,
       openPr,
-      openQueue,
       openRequestedPr,
       pastedLink,
+      prFacts,
+      prLink,
       PrMark,
+      prPanel,
       prQuery,
+      prReadiness,
       prs,
       prSegments,
       prsLoadedAt,
@@ -2008,16 +1269,19 @@ export default Plugin.define({
       PrTooltip,
       PrUpdated,
       prView,
+      queueViews,
       RemoteLinkRow,
       reviewLink,
       ReviewPrMark,
       setPrFilter,
       setPrQuery,
+      showPrTab,
       sprint,
       sprintLoadedAt,
       sprintLoading,
       sprintRefreshError,
-      sprintTickets,
+      stores,
+      stripPrs,
       ui,
       watchPrLists,
     })
@@ -2121,92 +1385,6 @@ export default Plugin.define({
       stores,
       ui,
     })
-
-    // Reported once per window; the built-in sidebar is already back by the time this runs.
-    let sidebarErrorReported = false
-    const reportSidebarError = (error: unknown) => {
-      console.error("[opencode-loom] left sidebar failed", error)
-      if (sidebarErrorReported) return
-      sidebarErrorReported = true
-      ctx.toast.show({
-        variant: "error",
-        title: ctx.t("left.failed"),
-        description: ctx.t("left.failedDescription"),
-      })
-    }
-
-    // Full width applies to whatever tab the side region shows, and follows the session rather than the tab.
-    ctx.add(Slot, {
-      at: "session.panel.end",
-      render: (input) => {
-        const expanded = () => expandedPanels.get(input.session.id) && ctx.layout.side.opened(input.session)
-        const label = () => ctx.t(expanded() ? "panel.exitFullWidth" : "panel.fullWidth")
-        return (
-          <span class="wts-panel-expand" data-expanded={expanded() ? "" : undefined}>
-            <ui.Tooltip placement="bottom" value={label()}>
-              <ui.IconButton
-                icon={expanded() ? ctx.icons.collapseH : ctx.icons.expandH}
-                size="large"
-                variant="ghost-muted"
-                label={label()}
-                onClick={() => expandedPanels.set(input.session.id, !expanded())}
-              />
-            </ui.Tooltip>
-          </span>
-        )
-      },
-    })
-
-    ctx.add(Slot, {
-      at: "window.bottom",
-      render: () => (
-        <LeftSidebarTree mode={stores.left.value.mode} hideNav={stores.nav.value.hidden} onError={reportSidebarError}>
-          <Tree flat />
-        </LeftSidebarTree>
-      ),
-    })
-
-    ctx.add(Command, () => ({
-      id: "toggle-nav",
-      title: ctx.t(stores.nav.value.hidden ? "command.nav.show" : "command.nav.hide"),
-      group: ctx.t("title"),
-      run: () => stores.nav.set({ hidden: !stores.nav.value.hidden }),
-    }))
-
-    ctx.add(Command, () => ({
-      id: "hidden-folders",
-      title: ctx.t("command.hidden"),
-      group: ctx.t("title"),
-      run: () => ctx.layout.settings("settings"),
-    }))
-
-    ctx.add(Command, () => ({
-      id: "left-sidebar",
-      title: ctx.t(stores.left.value.mode === "off" ? "command.leftShow" : "command.leftHide"),
-      group: ctx.t("title"),
-      run: () => stores.left.set({ mode: stores.left.value.mode === "off" ? "replace" : "off" }),
-    }))
-
-    // Drafts and Home get a Sessions button; sessions and the Settings screen don't need one.
-    ctx.add(TitlebarItem, (): TitlebarItem | undefined =>
-      ctx.sessions.current() || ctx.router.path().startsWith("/settings")
-        ? undefined
-        : {
-            id: "tree",
-            label: ctx.t("title"),
-            icon: "sessions-stack",
-            run: openDialog,
-          },
-    )
-
-    ctx.add(Command, () => ({
-      id: "refresh",
-      title: ctx.t("command.refresh"),
-      group: ctx.t("title"),
-      run: () => {
-        refreshWorktrees()
-        void load(true)
-      },
-    }))
+    addWindowSlots({ ctx, expandedPanels, load, openDialog, refreshWorktrees, stores, Tree, ui })
   },
 })

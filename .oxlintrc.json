@@ -94,7 +94,13 @@
         "src/gui/git/branch-actions.ts",
         "src/gui/dialog/message-search.tsx",
         "src/gui/git/worktree-removal.ts",
-        "src/gui/settings/settings-helpers.tsx"
+        "src/gui/settings/settings-helpers.tsx",
+        "src/gui/sessions/session-list.ts",
+        "src/gui/git/repo-health.ts",
+        "src/gui/prs/pr-links.tsx",
+        "src/gui/prs/pr-queue-panel.tsx",
+        "src/gui/window-slots.tsx",
+        "src/gui/commands.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
