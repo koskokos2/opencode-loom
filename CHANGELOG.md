@@ -2,6 +2,13 @@
 
 Loom installs from `main`, so there are no version numbers. Changes are listed by the day they landed, newest first.
 
+## 2026-12-13
+
+- Fixed **Stash, pull and reapply**, **Stash, switch and reapply** and **Merge** leaving edits in the stash when git couldn't stash everything. Your changes now stay in place.
+- Fixed **Changes** for a folder inside a repository. It lists the whole repository, as the sidebar count does, while **Discard all changes** still affects only that folder.
+- Fixed staging part of a multi-line replacement writing the new lines in the wrong order.
+- Fixed PR lists breaking on unreadable GitHub replies, older comments not asking you to sign in to `gh`, and the **Sprint** list stopping early when GitHub failed.
+
 ## 2026-12-12
 
 - Group folders across repos in the sidebar. Loom suggests groups when branches share a name.

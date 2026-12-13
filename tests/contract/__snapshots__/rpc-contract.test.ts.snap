@@ -1,0 +1,4156 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`RPC contract keeps every method's input and output schema and every event's payload 1`] = `
+{
+  "events": {
+    "changed": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+    },
+    "fetched": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "directories",
+        ],
+        "type": "object",
+      },
+    },
+    "gitStateChecked": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "additionalProperties": false,
+            "properties": {
+              "checkedAt": {
+                "type": "number",
+              },
+              "directory": {
+                "type": "string",
+              },
+              "durationMs": {
+                "type": "number",
+              },
+              "watcher": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "enum": [
+                      "configured",
+                      "off",
+                      "hook",
+                      "unavailable",
+                    ],
+                    "type": "string",
+                  },
+                  "daemon": {
+                    "enum": [
+                      "running",
+                      "stopped",
+                      "unsupported",
+                      "incompatible",
+                      "unavailable",
+                    ],
+                    "type": "string",
+                  },
+                  "scope": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "config",
+                  "daemon",
+                ],
+                "type": "object",
+              },
+            },
+            "required": [
+              "directory",
+              "durationMs",
+              "checkedAt",
+            ],
+            "type": "object",
+          },
+          "directory": {
+            "type": "string",
+          },
+          "requestID": {
+            "type": "string",
+          },
+          "state": {
+            "additionalProperties": false,
+            "properties": {
+              "ahead": {
+                "type": "number",
+              },
+              "base": {
+                "type": "string",
+              },
+              "baseBehind": {
+                "type": "number",
+              },
+              "behind": {
+                "type": "number",
+              },
+              "branch": {
+                "type": "string",
+              },
+              "changes": {
+                "type": "number",
+              },
+              "directory": {
+                "type": "string",
+              },
+              "head": {
+                "type": "string",
+              },
+              "tracking": {
+                "type": "string",
+              },
+              "unstaged": {
+                "type": "number",
+              },
+              "upstream": {
+                "type": "string",
+              },
+              "watched": {
+                "type": "boolean",
+              },
+            },
+            "required": [
+              "directory",
+              "changes",
+              "watched",
+            ],
+            "type": "object",
+          },
+        },
+        "required": [
+          "requestID",
+          "directory",
+        ],
+        "type": "object",
+      },
+    },
+    "openPr": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "number",
+          },
+          "auto": {
+            "type": "boolean",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "sessionID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "sessionID",
+          "repo",
+          "number",
+          "auto",
+          "at",
+        ],
+        "type": "object",
+      },
+    },
+    "output": {
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "runID": {
+            "type": "string",
+          },
+          "text": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "runID",
+          "text",
+        ],
+        "type": "object",
+      },
+    },
+  },
+  "id": "opencode-worktree-sidebar",
+  "methods": {
+    "agentPrs": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "sessionIDs": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "sessionIDs",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "prs": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "number",
+                  },
+                  "auto": {
+                    "type": "boolean",
+                  },
+                  "number": {
+                    "type": "number",
+                  },
+                  "repo": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "repo",
+                  "number",
+                  "auto",
+                  "at",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "type": "object",
+          },
+        },
+        "required": [
+          "prs",
+        ],
+        "type": "object",
+      },
+    },
+    "gitApplyPatch": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "patch": {
+            "type": "string",
+          },
+          "target": {
+            "enum": [
+              "stage",
+              "unstage",
+              "discard",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "patch",
+          "target",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitBranches": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                },
+                "remote": {
+                  "type": "boolean",
+                },
+                "worktree": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "name",
+                "remote",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "current": {
+            "type": "string",
+          },
+          "defaultBranch": {
+            "type": "string",
+          },
+          "home": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "branches",
+        ],
+        "type": "object",
+      },
+    },
+    "gitChanges": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "since": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string",
+          },
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "binary": {
+                  "type": "boolean",
+                },
+                "oldPath": {
+                  "type": "string",
+                },
+                "path": {
+                  "type": "string",
+                },
+                "staged": {
+                  "type": "string",
+                },
+                "stagedAdded": {
+                  "type": "number",
+                },
+                "stagedDeleted": {
+                  "type": "number",
+                },
+                "stamp": {
+                  "type": "string",
+                },
+                "unstaged": {
+                  "type": "string",
+                },
+                "unstagedAdded": {
+                  "type": "number",
+                },
+                "unstagedDeleted": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "path",
+                "stagedAdded",
+                "stagedDeleted",
+                "unstagedAdded",
+                "unstagedDeleted",
+                "binary",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "total": {
+            "type": "number",
+          },
+          "truncated": {
+            "type": "boolean",
+          },
+          "unchanged": {
+            "type": "boolean",
+          },
+          "version": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "files",
+          "total",
+          "truncated",
+        ],
+        "type": "object",
+      },
+    },
+    "gitCommit": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "message": {
+            "type": "string",
+          },
+          "push": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directory",
+          "message",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "committed": {
+            "type": "boolean",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "pushed": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "ok",
+          "committed",
+          "pushed",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitCommits": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string",
+          },
+          "baseSha": {
+            "type": "string",
+          },
+          "directory": {
+            "type": "string",
+          },
+          "head": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "type": "number",
+          },
+          "base": {
+            "type": "string",
+          },
+          "baseSha": {
+            "type": "string",
+          },
+          "commits": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "added": {
+                  "type": "number",
+                },
+                "deleted": {
+                  "type": "number",
+                },
+                "sha": {
+                  "type": "string",
+                },
+                "subject": {
+                  "type": "string",
+                },
+                "time": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "sha",
+                "subject",
+                "added",
+                "deleted",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "deleted": {
+            "type": "number",
+          },
+          "from": {
+            "type": "string",
+          },
+          "head": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "commits",
+          "added",
+          "deleted",
+        ],
+        "type": "object",
+      },
+    },
+    "gitCompare": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "sha": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "sha",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ahead": {
+            "type": "number",
+          },
+          "behind": {
+            "type": "number",
+          },
+        },
+        "type": "object",
+      },
+    },
+    "gitDiscardAll": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "remaining": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "stashBackup": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitDraftCommit": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "instructions": {
+            "maxLength": 8000,
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "message",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitFetch": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "periodMs": {
+            "type": "number",
+          },
+        },
+        "required": [
+          "directories",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "fetched": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "fetched",
+        ],
+        "type": "object",
+      },
+    },
+    "gitFetchPr": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string",
+          },
+          "baseSha": {
+            "type": "string",
+          },
+          "directory": {
+            "type": "string",
+          },
+          "headSha": {
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "reason": {
+            "enum": [
+              "mismatch",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+        ],
+        "type": "object",
+      },
+    },
+    "gitFileDiff": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "from": {
+            "type": "string",
+          },
+          "ignoreWhitespace": {
+            "type": "boolean",
+          },
+          "mode": {
+            "enum": [
+              "unstaged",
+              "staged",
+              "all",
+              "range",
+            ],
+            "type": "string",
+          },
+          "oldPath": {
+            "type": "string",
+          },
+          "path": {
+            "type": "string",
+          },
+          "to": {
+            "type": "string",
+          },
+          "untracked": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directory",
+          "path",
+          "mode",
+          "untracked",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "binary": {
+            "type": "boolean",
+          },
+          "lfs": {
+            "type": "boolean",
+          },
+          "lfsMove": {
+            "enum": [
+              "in",
+              "out",
+            ],
+            "type": "string",
+          },
+          "newSize": {
+            "type": "number",
+          },
+          "oldSize": {
+            "type": "number",
+          },
+          "patch": {
+            "type": "string",
+          },
+          "tooLarge": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "patch",
+          "binary",
+          "tooLarge",
+        ],
+        "type": "object",
+      },
+    },
+    "gitFileImage": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "from": {
+            "type": "string",
+          },
+          "mode": {
+            "enum": [
+              "unstaged",
+              "staged",
+              "all",
+              "range",
+            ],
+            "type": "string",
+          },
+          "oldPath": {
+            "type": "string",
+          },
+          "path": {
+            "type": "string",
+          },
+          "to": {
+            "type": "string",
+          },
+          "untracked": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directory",
+          "path",
+          "mode",
+          "untracked",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "new": {
+            "additionalProperties": false,
+            "properties": {
+              "data": {
+                "type": "string",
+              },
+              "lfs": {
+                "type": "boolean",
+              },
+              "reason": {
+                "enum": [
+                  "tooLarge",
+                  "lfsMissing",
+                ],
+                "type": "string",
+              },
+              "size": {
+                "type": "number",
+              },
+            },
+            "required": [
+              "size",
+            ],
+            "type": "object",
+          },
+          "old": {
+            "additionalProperties": false,
+            "properties": {
+              "data": {
+                "type": "string",
+              },
+              "lfs": {
+                "type": "boolean",
+              },
+              "reason": {
+                "enum": [
+                  "tooLarge",
+                  "lfsMissing",
+                ],
+                "type": "string",
+              },
+              "size": {
+                "type": "number",
+              },
+            },
+            "required": [
+              "size",
+            ],
+            "type": "object",
+          },
+        },
+        "type": "object",
+      },
+    },
+    "gitHealth": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "type": "number",
+          },
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "fresh": {
+            "type": "boolean",
+          },
+          "stashes": {
+            "type": "number",
+          },
+        },
+        "required": [
+          "directories",
+          "branches",
+          "stashes",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "repos": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "details": {
+                  "type": "string",
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "issues": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {
+                        "type": "number",
+                      },
+                      "kind": {
+                        "enum": [
+                          "branches",
+                          "stashes",
+                          "looseObjects",
+                          "packs",
+                          "gcFailed",
+                          "warnings",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "kind",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+                "name": {
+                  "type": "string",
+                },
+                "repo": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "repo",
+                "directory",
+                "name",
+                "issues",
+                "details",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "repos",
+        ],
+        "type": "object",
+      },
+    },
+    "gitInfo": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "executable": {
+            "type": "string",
+          },
+          "version": {
+            "type": "string",
+          },
+          "watcherSupported": {
+            "type": "boolean",
+          },
+        },
+        "type": "object",
+      },
+    },
+    "gitMergeBase": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string",
+          },
+          "branch": {
+            "type": "string",
+          },
+          "directory": {
+            "type": "string",
+          },
+          "rebase": {
+            "type": "boolean",
+          },
+          "runID": {
+            "type": "string",
+          },
+          "stash": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directory",
+          "runID",
+          "branch",
+          "base",
+          "stash",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "mergeStep": {
+            "enum": [
+              "merge",
+              "reapply",
+            ],
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "stashBackup": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitPull": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "runID": {
+            "type": "string",
+          },
+          "stash": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directory",
+          "runID",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "mergeStep": {
+            "enum": [
+              "merge",
+              "reapply",
+            ],
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "stashBackup": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitPush": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "runID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "runID",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitRangeFiles": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "from": {
+            "type": "string",
+          },
+          "to": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "from",
+          "to",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "binary": {
+                  "type": "boolean",
+                },
+                "oldPath": {
+                  "type": "string",
+                },
+                "path": {
+                  "type": "string",
+                },
+                "staged": {
+                  "type": "string",
+                },
+                "stagedAdded": {
+                  "type": "number",
+                },
+                "stagedDeleted": {
+                  "type": "number",
+                },
+                "stamp": {
+                  "type": "string",
+                },
+                "unstaged": {
+                  "type": "string",
+                },
+                "unstagedAdded": {
+                  "type": "number",
+                },
+                "unstagedDeleted": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "path",
+                "stagedAdded",
+                "stagedDeleted",
+                "unstagedAdded",
+                "unstagedDeleted",
+                "binary",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "total": {
+            "type": "number",
+          },
+        },
+        "required": [
+          "files",
+          "total",
+        ],
+        "type": "object",
+      },
+    },
+    "gitRevert": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "tracked": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "untracked": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "directory",
+          "tracked",
+          "untracked",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitStage": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "paths": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "directory",
+          "paths",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitState": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "bases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "head": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "directory",
+                "branch",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "fresh": {
+            "type": "boolean",
+          },
+          "priorities": {
+            "additionalProperties": {
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+              ],
+              "type": "integer",
+            },
+            "type": "object",
+          },
+          "refreshWatcher": {
+            "type": "boolean",
+          },
+          "requestID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directories",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "checkedAt": {
+                  "type": "number",
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "durationMs": {
+                  "type": "number",
+                },
+                "watcher": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "config": {
+                      "enum": [
+                        "configured",
+                        "off",
+                        "hook",
+                        "unavailable",
+                      ],
+                      "type": "string",
+                    },
+                    "daemon": {
+                      "enum": [
+                        "running",
+                        "stopped",
+                        "unsupported",
+                        "incompatible",
+                        "unavailable",
+                      ],
+                      "type": "string",
+                    },
+                    "scope": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "config",
+                    "daemon",
+                  ],
+                  "type": "object",
+                },
+              },
+              "required": [
+                "directory",
+                "durationMs",
+                "checkedAt",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "states": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "ahead": {
+                  "type": "number",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "baseBehind": {
+                  "type": "number",
+                },
+                "behind": {
+                  "type": "number",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "changes": {
+                  "type": "number",
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "head": {
+                  "type": "string",
+                },
+                "tracking": {
+                  "type": "string",
+                },
+                "unstaged": {
+                  "type": "number",
+                },
+                "upstream": {
+                  "type": "string",
+                },
+                "watched": {
+                  "type": "boolean",
+                },
+              },
+              "required": [
+                "directory",
+                "changes",
+                "watched",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "states",
+        ],
+        "type": "object",
+      },
+    },
+    "gitSwitch": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string",
+          },
+          "directory": {
+            "type": "string",
+          },
+          "remote": {
+            "type": "boolean",
+          },
+          "runID": {
+            "type": "string",
+          },
+          "stash": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directory",
+          "runID",
+          "branch",
+          "remote",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "mergeStep": {
+            "enum": [
+              "reapply",
+            ],
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "stashBackup": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "gitUnstage": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "paths": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "directory",
+          "paths",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubApprovePullRequest": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubBranchPullRequests": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "branch": {
+                  "type": "string",
+                },
+                "directory": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "directory",
+                "branch",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "folders",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "prs": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "approvals": {
+                  "type": "number",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "baseSha": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "byOthers": {
+                  "type": "boolean",
+                },
+                "checks": {
+                  "type": "string",
+                },
+                "headSha": {
+                  "type": "string",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "mergeState": {
+                  "type": "string",
+                },
+                "number": {
+                  "type": "number",
+                },
+                "othersCommentedAt": {
+                  "type": "number",
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+                "state": {
+                  "enum": [
+                    "draft",
+                    "open",
+                    "merged",
+                  ],
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "url": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "repo",
+                "branch",
+                "base",
+                "number",
+                "title",
+                "url",
+                "state",
+              ],
+              "type": "object",
+            },
+            "type": "object",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "prs",
+        ],
+        "type": "object",
+      },
+    },
+    "githubCommentLines": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+          },
+          "commitId": {
+            "type": "string",
+          },
+          "line": {
+            "type": "number",
+          },
+          "number": {
+            "type": "number",
+          },
+          "path": {
+            "type": "string",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "side": {
+            "enum": [
+              "LEFT",
+              "RIGHT",
+            ],
+            "type": "string",
+          },
+          "startLine": {
+            "type": "number",
+          },
+          "startSide": {
+            "enum": [
+              "LEFT",
+              "RIGHT",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "commitId",
+          "path",
+          "line",
+          "side",
+          "body",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "url": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubCommentPullRequest": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "body",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubCommitSuggestion": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string",
+          },
+          "endLine": {
+            "type": "number",
+          },
+          "message": {
+            "type": "string",
+          },
+          "original": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "path": {
+            "type": "string",
+          },
+          "replacement": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "startLine": {
+            "type": "number",
+          },
+        },
+        "required": [
+          "repo",
+          "branch",
+          "path",
+          "startLine",
+          "endLine",
+          "original",
+          "replacement",
+          "message",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubDeleteComment": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "id",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubEarlierThreadComments": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+          },
+          "threadId": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "threadId",
+          "cursor",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "type": "array",
+          },
+          "cursor": {
+            "type": "string",
+          },
+          "message": {
+            "type": "string",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "comments",
+        ],
+        "type": "object",
+      },
+    },
+    "githubEditComment": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+          },
+          "expected": {
+            "type": "string",
+          },
+          "id": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "id",
+          "body",
+          "expected",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubFolderRepos": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "directories",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "remotes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "type": "object",
+          },
+          "repos": {
+            "additionalProperties": {
+              "type": "string",
+            },
+            "type": "object",
+          },
+        },
+        "required": [
+          "repos",
+        ],
+        "type": "object",
+      },
+    },
+    "githubMarkReady": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "prId": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "prId",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubMergePullRequest": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string",
+          },
+          "deleteBranch": {
+            "type": "boolean",
+          },
+          "method": {
+            "enum": [
+              "merge",
+              "squash",
+              "rebase",
+            ],
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "sha": {
+            "type": "string",
+          },
+          "title": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "sha",
+          "method",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubOlderConversation": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "cursors": {
+            "additionalProperties": false,
+            "properties": {
+              "comments": {
+                "type": "string",
+              },
+              "reviews": {
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "cursors",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation": {
+            "type": "array",
+          },
+          "message": {
+            "type": "string",
+          },
+          "more": {
+            "type": "object",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+    "githubPrFiles": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "added": {
+                  "type": "number",
+                },
+                "deleted": {
+                  "type": "number",
+                },
+                "oldPath": {
+                  "type": "string",
+                },
+                "patch": {
+                  "type": "string",
+                },
+                "path": {
+                  "type": "string",
+                },
+                "status": {
+                  "enum": [
+                    "A",
+                    "M",
+                    "D",
+                    "R",
+                    "C",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "path",
+                "status",
+                "added",
+                "deleted",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "headSha": {
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "truncated": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+          "files",
+          "truncated",
+        ],
+        "type": "object",
+      },
+    },
+    "githubPullRequest": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+          },
+          "pr": {
+            "type": "object",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+    "githubPullRequestList": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "only": {
+            "enum": [
+              "mine",
+              "requested",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "directories",
+          "only",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "type": "object",
+          },
+          "message": {
+            "type": "string",
+          },
+          "partial": {
+            "type": "boolean",
+          },
+          "prs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "type": "string",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "checks": {
+                  "type": "string",
+                },
+                "comments": {
+                  "type": "number",
+                },
+                "draft": {
+                  "type": "boolean",
+                },
+                "fork": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "number": {
+                  "type": "number",
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "unresolved": {
+                  "type": "number",
+                },
+                "updated": {
+                  "type": "number",
+                },
+                "url": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "draft",
+                "branch",
+                "updated",
+                "review",
+                "checks",
+                "comments",
+                "unresolved",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "repos": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "requested": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "type": "string",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "checks": {
+                  "type": "string",
+                },
+                "comments": {
+                  "type": "number",
+                },
+                "draft": {
+                  "type": "boolean",
+                },
+                "fork": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "number": {
+                  "type": "number",
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "unresolved": {
+                  "type": "number",
+                },
+                "updated": {
+                  "type": "number",
+                },
+                "url": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "draft",
+                "branch",
+                "updated",
+                "review",
+                "checks",
+                "comments",
+                "unresolved",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "repos",
+          "folders",
+          "prs",
+        ],
+        "type": "object",
+      },
+    },
+    "githubPullRequestStatuses": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "merge": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "ids",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+            ],
+            "type": "string",
+          },
+          "statuses": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "checks": {
+                  "type": "string",
+                },
+                "mergeState": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "review",
+                "checks",
+              ],
+              "type": "object",
+            },
+            "type": "object",
+          },
+        },
+        "required": [
+          "status",
+          "statuses",
+        ],
+        "type": "object",
+      },
+    },
+    "githubPullRequests": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "directories",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "type": "object",
+          },
+          "message": {
+            "type": "string",
+          },
+          "partial": {
+            "type": "boolean",
+          },
+          "prs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "type": "string",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "checks": {
+                  "type": "string",
+                },
+                "comments": {
+                  "type": "number",
+                },
+                "draft": {
+                  "type": "boolean",
+                },
+                "fork": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "number": {
+                  "type": "number",
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "unresolved": {
+                  "type": "number",
+                },
+                "updated": {
+                  "type": "number",
+                },
+                "url": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "draft",
+                "branch",
+                "updated",
+                "review",
+                "checks",
+                "comments",
+                "unresolved",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "repos": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "requested": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "type": "string",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "checks": {
+                  "type": "string",
+                },
+                "comments": {
+                  "type": "number",
+                },
+                "draft": {
+                  "type": "boolean",
+                },
+                "fork": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "number": {
+                  "type": "number",
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "unresolved": {
+                  "type": "number",
+                },
+                "updated": {
+                  "type": "number",
+                },
+                "url": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "draft",
+                "branch",
+                "updated",
+                "review",
+                "checks",
+                "comments",
+                "unresolved",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "repos",
+          "folders",
+          "prs",
+        ],
+        "type": "object",
+      },
+    },
+    "githubReplyThread": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "replyTo": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "replyTo",
+          "body",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubRequestChanges": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "body",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubRerunChecks": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "type": "boolean",
+          },
+          "job": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "runs": {
+            "items": {
+              "type": "number",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "repo",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubResolveThread": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "resolved": {
+            "type": "boolean",
+          },
+          "threadId": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "threadId",
+          "resolved",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubReviewCheckout": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "runID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "runID",
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string",
+          },
+          "branch": {
+            "type": "string",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+          "reason": {
+            "enum": [
+              "dirty",
+              "worktree",
+              "mismatch",
+              "error",
+            ],
+            "type": "string",
+          },
+          "worktree": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubSearchReviewPrs": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "query": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "query",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "type": "string",
+                },
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "draft": {
+                  "type": "boolean",
+                },
+                "fork": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "number": {
+                  "type": "number",
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "state": {
+                  "enum": [
+                    "open",
+                    "merged",
+                    "closed",
+                  ],
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "updated": {
+                  "type": "number",
+                },
+                "url": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "branch",
+                "base",
+                "author",
+                "draft",
+                "state",
+                "fork",
+                "updated",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "message": {
+            "type": "string",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing",
+              "logged-out",
+              "error",
+              "mismatch",
+              "no-repo",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "items",
+        ],
+        "type": "object",
+      },
+    },
+    "githubSetCommentTask": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "type": "boolean",
+          },
+          "expected": {
+            "type": "string",
+          },
+          "id": {
+            "type": "string",
+          },
+          "index": {
+            "type": "number",
+          },
+        },
+        "required": [
+          "id",
+          "index",
+          "checked",
+          "expected",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubSetPullRequestState": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "comment": {
+            "type": "string",
+          },
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+          "state": {
+            "enum": [
+              "closed",
+              "open",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+          "state",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubSetViewed": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+          },
+          "prId": {
+            "type": "string",
+          },
+          "viewed": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "prId",
+          "path",
+          "viewed",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubUpdateBranch": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "enum": [
+              "merge",
+              "rebase",
+            ],
+            "type": "string",
+          },
+          "prId": {
+            "type": "string",
+          },
+          "sha": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "prId",
+          "sha",
+          "method",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "githubViewedFiles": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "enum": [
+                "VIEWED",
+                "UNVIEWED",
+                "DISMISSED",
+              ],
+              "type": "string",
+            },
+            "type": "object",
+          },
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+          "files",
+        ],
+        "type": "object",
+      },
+    },
+    "installQuickAction": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "linearAuth": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string",
+          },
+          "canSignIn": {
+            "type": "boolean",
+          },
+          "message": {
+            "type": "string",
+          },
+          "method": {
+            "enum": [
+              "oauth",
+              "key",
+              "external",
+              "env",
+            ],
+            "type": "string",
+          },
+          "server": {
+            "type": "string",
+          },
+          "status": {
+            "enum": [
+              "none",
+              "connected",
+              "pending",
+              "disabled",
+              "needs_auth",
+              "failed",
+            ],
+            "type": "string",
+          },
+          "viewer": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "type": "string",
+              },
+              "name": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+            ],
+            "type": "object",
+          },
+        },
+        "required": [
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+    "linearAvailable": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "available",
+        ],
+        "type": "object",
+      },
+    },
+    "linearSignIn": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "attemptID": {
+            "type": "string",
+          },
+          "expires": {
+            "type": "number",
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "code",
+            ],
+            "type": "string",
+          },
+          "paste": {
+            "type": "boolean",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+            ],
+            "type": "string",
+          },
+          "url": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+    "linearSignInCancel": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "attemptID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "attemptID",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+    },
+    "linearSignInComplete": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "attemptID": {
+            "type": "string",
+          },
+          "code": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "attemptID",
+          "code",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
+        ],
+        "type": "object",
+      },
+    },
+    "linearSignInStatus": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "attemptID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "attemptID",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "complete",
+              "failed",
+              "expired",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+    "linearSprintPrs": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "force": {
+            "type": "boolean",
+          },
+          "hiddenTeams": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "poll": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "directories",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "number",
+          },
+          "cycles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "endsAt": {
+                  "type": "number",
+                },
+                "name": {
+                  "type": "string",
+                },
+                "team": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "team",
+                "name",
+                "endsAt",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "folders": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "type": "object",
+          },
+          "message": {
+            "type": "string",
+          },
+          "refreshError": {
+            "type": "string",
+          },
+          "refreshing": {
+            "type": "boolean",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "needs-auth",
+              "missing",
+              "logged-out",
+              "error",
+            ],
+            "type": "string",
+          },
+          "tickets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "assignee": {
+                  "type": "string",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "prs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "author": {
+                        "type": "string",
+                      },
+                      "base": {
+                        "type": "string",
+                      },
+                      "branch": {
+                        "type": "string",
+                      },
+                      "checks": {
+                        "type": "string",
+                      },
+                      "comments": {
+                        "type": "number",
+                      },
+                      "draft": {
+                        "type": "boolean",
+                      },
+                      "fork": {
+                        "type": "boolean",
+                      },
+                      "id": {
+                        "type": "string",
+                      },
+                      "number": {
+                        "type": "number",
+                      },
+                      "repo": {
+                        "type": "string",
+                      },
+                      "review": {
+                        "type": "string",
+                      },
+                      "state": {
+                        "enum": [
+                          "open",
+                          "merged",
+                          "closed",
+                        ],
+                        "type": "string",
+                      },
+                      "title": {
+                        "type": "string",
+                      },
+                      "unresolved": {
+                        "type": "number",
+                      },
+                      "updated": {
+                        "type": "number",
+                      },
+                      "url": {
+                        "type": "string",
+                      },
+                      "waiting": {
+                        "type": "number",
+                      },
+                    },
+                    "required": [
+                      "repo",
+                      "number",
+                      "title",
+                      "url",
+                      "draft",
+                      "branch",
+                      "updated",
+                      "review",
+                      "checks",
+                      "comments",
+                      "unresolved",
+                      "state",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+                "status": {
+                  "type": "string",
+                },
+                "statusType": {
+                  "type": "string",
+                },
+                "team": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "url": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "title",
+                "url",
+                "status",
+                "statusType",
+                "team",
+                "prs",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "status",
+          "cycles",
+          "tickets",
+          "folders",
+        ],
+        "type": "object",
+      },
+    },
+    "linearTeams": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "fresh": {
+            "type": "boolean",
+          },
+        },
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "needs-auth",
+              "error",
+            ],
+            "type": "string",
+          },
+          "teams": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cycle": {
+                  "type": "string",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "key": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "key",
+                "name",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "status",
+        ],
+        "type": "object",
+      },
+    },
+    "polishText": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "instructions": {
+            "type": "string",
+          },
+          "kind": {
+            "enum": [
+              "commit",
+              "comment",
+            ],
+            "type": "string",
+          },
+          "text": {
+            "minLength": 1,
+            "type": "string",
+          },
+        },
+        "required": [
+          "text",
+          "kind",
+          "instructions",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "type": "string",
+      },
+    },
+    "quickActionStatus": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "type": "boolean",
+          },
+          "supported": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "supported",
+          "installed",
+        ],
+        "type": "object",
+      },
+    },
+    "readClipboard": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "type": "string",
+      },
+    },
+    "sessionTextRead": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "messageID": {
+            "type": "string",
+          },
+          "sessionID": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "sessionID",
+          "messageID",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string",
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "user",
+                    "assistant",
+                    "compaction",
+                  ],
+                  "type": "string",
+                },
+                "messageID": {
+                  "type": "string",
+                },
+                "text": {
+                  "type": "string",
+                },
+                "time": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "messageID",
+                "kind",
+                "text",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "messages",
+        ],
+        "type": "object",
+      },
+    },
+    "sessionTextSearch": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+          },
+          "scope": {
+            "enum": [
+              "all",
+              "project",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "query",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "limited": {
+            "type": "boolean",
+          },
+          "message": {
+            "type": "string",
+          },
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "archived": {
+                  "type": "boolean",
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "fork": {
+                  "type": "boolean",
+                },
+                "matches": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "user",
+                          "assistant",
+                          "compaction",
+                          "title",
+                        ],
+                        "type": "string",
+                      },
+                      "messageID": {
+                        "type": "string",
+                      },
+                      "session": {
+                        "type": "string",
+                      },
+                      "subagent": {
+                        "type": "boolean",
+                      },
+                      "text": {
+                        "type": "string",
+                      },
+                      "time": {
+                        "type": "number",
+                      },
+                    },
+                    "required": [
+                      "text",
+                      "kind",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+                "partial": {
+                  "type": "boolean",
+                },
+                "sessionID": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "updated": {
+                  "type": "number",
+                },
+              },
+              "required": [
+                "sessionID",
+                "title",
+                "directory",
+                "updated",
+                "archived",
+                "fork",
+                "matches",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "unsupported",
+              "error",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "status",
+          "results",
+        ],
+        "type": "object",
+      },
+    },
+  },
+}
+`;

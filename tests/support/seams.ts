@@ -1,0 +1,27 @@
+// The only place tests import plugin source from. Splitting a module moves where its exports live; update the paths
+// here and leave every test file unchanged, so the same tests check the code before and after the split.
+// `group-icons` and the `.tsx` modules need Vite (`import.meta.glob`, `?raw`, Solid JSX), so the GUI is checked through
+// `tests/contract/gui-definition.ts` and the end-to-end suite instead.
+export { default as plugin } from "../../src/index"
+export * from "../../src/changelog"
+export * from "../../src/changes"
+export * from "../../src/codeowners"
+export * from "../../src/diff"
+export * from "../../src/folder-groups"
+export * from "../../src/git-recovery"
+export * from "../../src/git-status-queue"
+export * from "../../src/github"
+export * from "../../src/github-markdown"
+export * from "../../src/highlight"
+export * from "../../src/image-types"
+export * from "../../src/linear"
+export * from "../../src/porter"
+export * from "../../src/pr-queue"
+export * from "../../src/prompts"
+export * from "../../src/quick-action"
+export * from "../../src/requests"
+export * from "../../src/review-threads"
+export * from "../../src/reviewers"
+export * from "../../src/rpc"
+export * from "../../src/session-search"
+export * from "../../src/task-list"

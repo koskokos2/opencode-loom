@@ -676,16 +676,35 @@ export function buildPartialPatch(
   // The base is the content the patch applies to (old side forward, new side reverse); the result is what it becomes.
   type Entry = { text: string; base: boolean; result: boolean; noEol: boolean; baseNum?: number }
   const baseKind = direction === "forward" ? "del" : "add"
+  const entryOf = (i: number): Entry | undefined => {
+    const line = lines[i]
+    const picked = selected.has(i)
+    const noEol = !!line.noEol
+    const baseNum = direction === "forward" ? line.old : line.new
+    if (line.kind === "context") return { text: line.text, base: true, result: true, noEol, baseNum }
+    if (line.kind === baseKind) return { text: line.text, base: true, result: !picked, noEol, baseNum }
+    if (picked) return { text: line.text, base: false, result: true, noEol }
+  }
+  // git lists a change's removed lines before its added ones (`-two -three +TWO +THREE`). Emitting them in that order
+  // would put a picked `+TWO` after an unpicked `three` kept as context, so the nth removed and nth added lines go out
+  // as a pair, old line first: removals keep their order and each picked line lands where the line it replaces was.
   const entriesOf = ([from, to]: [number, number]) => {
     const entries: Entry[] = []
-    for (let i = from; i < to; i++) {
-      const line = lines[i]
-      const picked = selected.has(i)
-      const noEol = !!line.noEol
-      const baseNum = direction === "forward" ? line.old : line.new
-      if (line.kind === "context") entries.push({ text: line.text, base: true, result: true, noEol, baseNum })
-      else if (line.kind === baseKind) entries.push({ text: line.text, base: true, result: !picked, noEol, baseNum })
-      else if (picked) entries.push({ text: line.text, base: false, result: true, noEol })
+    for (let i = from; i < to;) {
+      if (lines[i].kind === "context") {
+        entries.push(entryOf(i)!)
+        i++
+        continue
+      }
+      const removed: number[] = []
+      const added: number[] = []
+      for (; i < to && lines[i].kind !== "context"; i++) (lines[i].kind === "del" ? removed : added).push(i)
+      for (let k = 0; k < Math.max(removed.length, added.length); k++) {
+        for (const index of [removed[k], added[k]]) {
+          const entry = index === undefined ? undefined : entryOf(index)
+          if (entry) entries.push(entry)
+        }
+      }
     }
     return entries
   }

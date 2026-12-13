@@ -1,0 +1,56 @@
+import { expect, test, type Loom } from "./support"
+
+/** Opens the login session's Git changes from the session's panel menu; returns the panel's file list. */
+async function openChanges(loom: Loom) {
+  await loom.open("ses_login_form")
+  const title = await loom.t("changes.title")
+  await loom.session.getByRole("toolbar").getByRole("button", { name: title }).click()
+  await expect(loom.sidePanel.getByRole("tab", { name: title })).toHaveAttribute("aria-selected", "true")
+  // The file list is the panel's own sidebar.
+  return loom.sidePanel.getByRole("tabpanel").getByRole("complementary")
+}
+
+test.describe("Changes panel", () => {
+  test("lists the working copy's changed files and shows their diff", async ({ loom }) => {
+    const files = await openChanges(loom)
+    await expect(files.getByRole("checkbox", { name: "src/app.ts" })).toBeVisible()
+    await expect(files.getByRole("checkbox", { name: "src/session.ts" })).toBeVisible()
+    await expect(loom.sidePanel.getByRole("button", { name: await loom.t("changes.modeLabel") })).toContainText(
+      await loom.t("changes.mode.unstaged"),
+    )
+    // Both files' diffs: the edited line and the new file's only line.
+    await expect(loom.sidePanel.getByText("'three'")).toBeVisible()
+    await expect(loom.sidePanel.getByText("export const session = { user: 'alice' }")).toBeVisible()
+  })
+
+  test("staging a file moves it from unstaged to staged", async ({ page, loom }) => {
+    const files = await openChanges(loom)
+    await files.getByRole("checkbox", { name: "src/app.ts" }).click()
+
+    await expect(files.getByRole("checkbox", { name: "src/app.ts" })).toBeHidden()
+    await expect(files.getByRole("checkbox", { name: "src/session.ts" })).toBeVisible()
+    await expect(files.getByText(await loom.plural("changes.commit.staged", 1), { exact: true })).toBeVisible()
+    expect(await loom.git("login", "diff", "--cached", "--name-only")).toBe("src/app.ts")
+
+    await loom.sidePanel.getByRole("button", { name: await loom.t("changes.modeLabel") }).click()
+    await page.getByRole("menuitemradio", { name: new RegExp(`^${await loom.t("changes.mode.staged")}\\b`) }).click()
+    await expect(files.getByRole("checkbox", { name: "src/app.ts" })).toBeVisible()
+    await expect(files.getByRole("checkbox", { name: "src/session.ts" })).toBeHidden()
+  })
+
+  test("committing the staged file creates a commit", async ({ loom }) => {
+    const files = await openChanges(loom)
+    await files.getByRole("checkbox", { name: "src/app.ts" }).click()
+    await expect(files.getByText(await loom.plural("changes.commit.staged", 1), { exact: true })).toBeVisible()
+
+    await files.getByRole("textbox", { name: await loom.t("changes.commit.placeholder") }).fill("Spell out app3")
+    await files.getByRole("button", { name: new RegExp(`^${await loom.t("changes.commit.commit")}\\b(?! &)`) }).click()
+
+    await expect(
+      loom.notifications.getByRole("status").filter({ hasText: await loom.t("changes.commit.committed") }),
+    ).toBeVisible()
+    expect(await loom.git("login", "log", "-1", "--format=%s")).toBe("Spell out app3")
+    expect(await loom.git("login", "status", "--porcelain")).toBe("?? src/session.ts")
+    await expect(files.getByText(await loom.t("changes.commit.nothingStaged"), { exact: true })).toBeVisible()
+  })
+})

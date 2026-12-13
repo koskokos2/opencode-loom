@@ -32,9 +32,12 @@ Before finishing code changes:
 
 ```sh
 bunx prettier@3 --print-width 120 --no-semi --write <changed-files>
-bunx tsc --noEmit
+bun run typecheck
 bun run lint
+bun run test:parallel
 bun run build
 ```
 
 Fix lint warnings in the code you changed. Disable a rule in `.oxlintrc.json` only when it misreads a pattern the codebase uses on purpose.
+
+When a change touches the GUI (`src/*.tsx`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.

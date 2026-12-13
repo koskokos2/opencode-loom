@@ -293,8 +293,16 @@ export const linearSignInCancel = async (ctx: Context, attemptID: string) => {
   if (integrationID) await ctx.integration.oauth.cancel({ integrationID, attemptID }).catch(() => undefined)
 }
 
+// Calls that arrive together share one lookup: each would otherwise create its own helper session before any of
+// them is stored.
+let helperSessionRun: Promise<string> | undefined
+const helperSession = (ctx: Context, tools: Tools, state: Cache) => {
+  helperSessionRun ??= findHelperSession(ctx, tools, state).finally(() => (helperSessionRun = undefined))
+  return helperSessionRun
+}
+
 // Reuses the stored helper session while it still exists, refreshing its rules when the tools' names change.
-const helperSession = async (ctx: Context, tools: Tools, state: Cache) => {
+const findHelperSession = async (ctx: Context, tools: Tools, state: Cache) => {
   const signature = TOOLS.map((name) => tools.ids[name]).join(",")
   const permissions = TOOLS.map((name) => ({ action: tools.ids[name], resource: "*", effect: "allow" as const }))
   const stored = state.session

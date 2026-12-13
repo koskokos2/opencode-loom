@@ -1,0 +1,42 @@
+#!/usr/bin/env bun
+// A stand-in for the GitHub CLI. Tests describe replies in `$LOOM_FAKE_GH_DIR/rules.json` through `fake-gh.ts`; each
+// call is appended to `calls.jsonl` and answered by the first rule whose patterns all match an argument.
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
+type Rule = { args: string[]; stdout?: string; stderr?: string; code?: number; delayMs?: number }
+
+const dir = process.env.LOOM_FAKE_GH_DIR
+if (!dir) {
+  console.error("fake gh: LOOM_FAKE_GH_DIR is not set")
+  process.exit(2)
+}
+const args = process.argv.slice(2)
+// The plugin starts `gh` with stdin left open as a pipe, so reading it unasked would wait until the plugin's timeout.
+// Like the real `gh`, read it only for `--input -`, and record what any other `--input <file>` held, since the plugin
+// deletes such files once `gh` exits.
+const inputAt = args.indexOf("--input")
+const inputPath = inputAt === -1 ? undefined : args[inputAt + 1]
+const stdin = inputPath === "-" ? await new Response(Bun.stdin.stream()).text().catch(() => "") : ""
+const input = inputPath && inputPath !== "-" && existsSync(inputPath) ? readFileSync(inputPath, "utf8") : undefined
+appendFileSync(join(dir, "calls.jsonl"), JSON.stringify({ args, cwd: process.cwd(), stdin, input }) + "\n")
+
+const rulesFile = join(dir, "rules.json")
+const rules: Rule[] = existsSync(rulesFile) ? JSON.parse(readFileSync(rulesFile, "utf8")) : []
+const matches = (pattern: string) => {
+  if (pattern.startsWith("/") && pattern.lastIndexOf("/") > 0) {
+    const end = pattern.lastIndexOf("/")
+    const regex = new RegExp(pattern.slice(1, end), pattern.slice(end + 1))
+    return args.some((arg) => regex.test(arg))
+  }
+  return args.includes(pattern)
+}
+const rule = rules.find((candidate) => candidate.args.every(matches))
+if (!rule) {
+  console.error(`fake gh: no rule for: gh ${args.join(" ")}`)
+  process.exit(1)
+}
+if (rule.delayMs) await Bun.sleep(rule.delayMs)
+if (rule.stdout) process.stdout.write(rule.stdout)
+if (rule.stderr) process.stderr.write(rule.stderr)
+process.exit(rule.code ?? 0)

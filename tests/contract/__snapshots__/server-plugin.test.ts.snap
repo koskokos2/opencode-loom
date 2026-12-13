@@ -1,0 +1,23 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`adds the same tools for agents, with the same descriptions and inputs 1`] = `
+[
+  {
+    "description": "Opens a GitHub pull request in the PR panel beside this session in OpenCode Desktop, so the user can follow its checks, reviews and comments. Call it after creating or pushing to a pull request, or when the user asks to see one.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "pullRequest": {
+          "description": "The pull request's URL, or owner/repo#number.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "pullRequest",
+      ],
+      "type": "object",
+    },
+    "name": "show_pull_request",
+  },
+]
+`;

@@ -1145,7 +1145,15 @@ export default Plugin.define({
           !!poll,
         )
         if (found.status !== "ok")
-          return { status: found.status, message: found.message, cycles: sprint.cycles, tickets: [], folders }
+          return {
+            status: found.status,
+            message: found.message,
+            cycles: sprint.cycles,
+            tickets: [],
+            folders,
+            at: sprint.at,
+            ...(sprint.refreshing ? { refreshing: true } : {}),
+          }
         const byKey = new Map(found.prs.map((pr) => [`${pr.repo.toLowerCase()}#${pr.number}`, pr]))
         const tickets: SprintTicket[] = sprint.tickets.flatMap((ticket) => {
           // Only open PRs are listed; a ticket whose PRs are all merged or closed drops out.
@@ -1513,11 +1521,13 @@ export default Plugin.define({
 
     // Stashes all local changes, untracked included, under `message` and returns the stash commit. Stash positions are
     // shared with other worktrees, so the stash is found by its unique message rather than as stash@{0}.
+    // git can't stash some changes, such as a nested repository or a submodule's edits. Then nothing goes ahead: what was
+    // stashed is put back so the folder is as it was, and the stash is only handed on as a backup if that fails.
     const stashAll = async (
       directory: string,
       message: string,
       step: (...args: string[]) => Promise<boolean>,
-    ): Promise<string | { error: string }> => {
+    ): Promise<string | { error: string; stashBackup?: string }> => {
       const read = (...args: string[]) => capture(directory, args)
       const operation = await operationInProgress(directory)
       if (operation) return { error: `error: Finish or abort the ${operation} first.` }
@@ -1527,9 +1537,20 @@ export default Plugin.define({
         ?.split("\n")
         .find((line) => line.endsWith(`: ${message}`))
         ?.split("\t")[0]
-      if (!saved || (await read("status", "--porcelain", "--untracked-files=normal")) !== "")
-        return { error: "error: Couldn't stash all changes. Check the worktree and stash list before continuing." }
-      return saved
+      const left = await read("status", "--porcelain", "--untracked-files=normal")
+      if (saved && left === "") return saved
+      const paths = (left ?? "")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => line.slice(3))
+      const unstashable = `error: git can't stash ${paths.length > 0 ? paths.join(", ") : "every change"}, so nothing else was done.`
+      if (!saved) return { error: unstashable }
+      if (await step("stash", "apply", "--index", saved))
+        return { error: `${unstashable} Local changes are back in place.` }
+      return {
+        error: `${unstashable} Couldn't put the other local changes back; stash ${saved} (${message}) holds them.`,
+        stashBackup: saved,
+      }
     }
 
     const switchArgs = async (directory: string, branch: string, remote: boolean) => {
@@ -1553,7 +1574,8 @@ export default Plugin.define({
         return result.ok
       }
       const saved = await stashAll(directory, message, step)
-      if (typeof saved !== "string") return { ok: false, output: output + saved.error }
+      if (typeof saved !== "string")
+        return { ok: false, output: output + saved.error, ...(saved.stashBackup && { stashBackup: saved.stashBackup }) }
       if (!(await step(...args))) {
         // Still on the original branch, so the changes go back where they came from.
         if (await step("stash", "apply", "--index", saved)) return { ok: false, output }
@@ -1591,7 +1613,8 @@ export default Plugin.define({
         return result.ok
       }
       const saved = await stashAll(directory, message, step)
-      if (typeof saved !== "string") return { ok: false, output: output + saved.error }
+      if (typeof saved !== "string")
+        return { ok: false, output: output + saved.error, ...(saved.stashBackup && { stashBackup: saved.stashBackup }) }
       if (!(await step("pull", "--progress"))) {
         // A pull that stopped before touching the branch, like a failed fetch, puts the changes back where they were.
         const head = (await capture(directory, ["rev-parse", "--verify", "HEAD"]))?.trim()
@@ -1659,7 +1682,12 @@ export default Plugin.define({
       }
       if (status) {
         const stashed = await stashAll(directory, message, step)
-        if (typeof stashed !== "string") return { ok: false, output: output + stashed.error }
+        if (typeof stashed !== "string")
+          return {
+            ok: false,
+            output: output + stashed.error,
+            ...(stashed.stashBackup && { stashBackup: stashed.stashBackup }),
+          }
         saved = stashed
       }
       const check = await checkMergeCheckout(directory, target)

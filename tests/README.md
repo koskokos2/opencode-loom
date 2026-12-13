@@ -1,0 +1,41 @@
+# Tests
+
+The suite checks the plugin through interfaces that don't change when source files are split or reorganised: the functions modules export, the RPC handlers the server registers, the contracts the app and users depend on, and what the desktop GUI shows. A refactor should pass the same tests, unchanged.
+
+## Layout
+
+- `unit/<module>/`: pure functions, such as diff parsing, highlighting, reviewer and CODEOWNERS rules.
+- `integration/`: the server side against real git repositories, through exported functions and the RPC handlers the plugin registers. GitHub calls go to a fake `gh`.
+- `contract/`: snapshots of what must not change by accident: the RPC definition, the plugin id and agent tools, and the GUI's stores (saved user data), English strings, icons and CSS.
+- `e2e/`: Playwright smoke tests of the main GUI journeys, against a stand-in OpenCode host backed by the real server plugin. See `e2e/README.md`. These tests and the GUI contract load the GUI through its entry, `src/gui.tsx`, which is also the build entry.
+- `session-switch/`: the Changes panel's frame-by-frame scroll and switching suite, with its own runner. See its README.
+- `support/`: shared helpers. `fixtures/`: recorded GitHub replies.
+
+## Run
+
+```sh
+bun test                      # unit, integration and contract tests, one file at a time
+bun run test:parallel         # the same, one process per folder: several times faster
+bun test tests/unit/diff      # one folder (run from the repository root, where bunfig.toml is)
+bun test --coverage           # with line coverage per source file
+bun run test:e2e              # Playwright smoke tests
+bun test -u                   # rewrite snapshots after an intended contract change
+```
+
+Bun type-checks nothing on its own: `bun run typecheck` also checks the tests.
+
+## Writing tests
+
+- Import plugin source only through `support/seams.ts`. The GUI's `.tsx` modules need Vite, so they're covered by the contract and end-to-end suites instead.
+- Build git fixtures with `support/git-fixture.ts`. They're removed when the test process exits. `support/preload.ts` runs before every test file and keeps the machine's git configuration out of them.
+- Start the server plugin with `startPlugin()` from `support/plugin-host.ts`. It returns the registered RPC handlers, the events they emit, and the tools and tool hooks the plugin added. Its options replace parts of the host, such as storage, sessions, the model or MCP servers.
+- Describe GitHub's replies with `fakeGh()` from `support/fake-gh.ts`, and check what was asked with `ghCalls()`. Any `gh` call without a matching rule fails.
+- Bun runs every test file in one process, and some modules cache per directory or repository, so give each test its own fixtures.
+- A contract snapshot changes only when the contract is meant to change. Never update one as part of a refactor.
+
+## Refactoring against the suite
+
+1. Before the refactor, tag the commit the suite passes on, for example `git tag pre-split`.
+2. Refactor in small steps. When code moves to another module, update its path in `support/seams.ts` and nowhere else in `tests/`.
+3. After each step, run `bun run typecheck`, `bun run test:parallel`, `bun run test:e2e`, and `bun scripts/check-tests-unchanged.ts pre-split`. The last one fails if any test or snapshot other than `seams.ts` was changed or removed since the tag. New test files are allowed.
+4. Compare `bun test --coverage` totals with the tag's. Line numbers move, so compare totals rather than files.

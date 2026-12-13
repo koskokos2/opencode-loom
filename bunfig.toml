@@ -1,3 +1,11 @@
 [install]
 minimumReleaseAge = 604800
 minimumReleaseAgeExcludes = ["@opencode/plugin", "@opencode/client", "@opencode/schema", "@opencode/protocol", "@opencode/util", "@opencode/ai"]
+
+[test]
+root = "tests"
+preload = ["./tests/support/preload.ts"]
+# Playwright runs the end-to-end suite; the session-switch suite has its own runner.
+pathIgnorePatterns = ["tests/e2e/**", "tests/session-switch/**", "tests/.cache/**"]
+coverageSkipTestFiles = true
+coveragePathIgnorePatterns = ["tests/**", "node_modules/**"]

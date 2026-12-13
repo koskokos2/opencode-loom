@@ -54,9 +54,25 @@ const fail = (output: Output, fallback: string): GitResult => ({
   output: output.stderr.trim() || output.stdout.trim() || fallback,
 })
 
+const topLevels = new Map<string, string>()
+/**
+ * The checkout's top level. git reports changed paths relative to it, so a folder inside a larger checkout reads
+ * and acts on files from there. Falls back to `directory` when git can't tell, such as outside a repository.
+ */
+const topLevel = async (directory: string, signal?: AbortSignal) => {
+  const known = topLevels.get(directory)
+  if (known) return known
+  const output = await git(directory, ["rev-parse", "--show-toplevel"], signal)
+  if (output.code !== 0) return directory
+  const top = output.stdout.trim()
+  topLevels.set(directory, top)
+  return top
+}
+
 // Non-fast-forward merges can clobber ignored files even with --no-overwrite-ignore. Check the
 // merged tree rather than just the base tip so directory renames are included.
-export async function checkMergeCheckout(directory: string, target: string): Promise<GitResult> {
+export async function checkMergeCheckout(folder: string, target: string): Promise<GitResult> {
+  const directory = await topLevel(folder)
   const preview = await git(directory, ["merge-tree", "--write-tree", "--no-messages", "HEAD", target])
   const tree = preview.stdout.split("\n", 1)[0]
   // Exit 1 still yields a tree: Git can write conflict files before stopping.
@@ -220,6 +236,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
     git(directory, ["diff", "--cached", "--numstat", "-z", "--no-ext-diff"], signal),
   ])
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git status failed")
+  const top = await topLevel(directory, signal)
   const unstagedCounts = parseNumstat(unstagedStat.stdout)
   const stagedCounts = parseNumstat(stagedStat.stdout)
 
@@ -278,7 +295,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
   }
   // An LFS file's line counts measure its pointer, not its content, so it reads as the binary change it stands for.
   // Untracked files aren't pointers yet and git diffs their real content, so they keep their own line counts.
-  const lfs = await lfsTracked(directory, files)
+  const lfs = await lfsTracked(top, files)
   for (const file of files) {
     if (!lfs.has(file.path) || file.unstaged === "?") continue
     file.binary = true
@@ -286,7 +303,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
   }
   if (untrackedIndices.length > 0) {
     const counted = await mapLimited(untrackedIndices, COUNT_CONCURRENCY, (fileIndex) =>
-      countLines(join(directory, files[fileIndex].path)),
+      countLines(join(top, files[fileIndex].path)),
     )
     for (let i = 0; i < untrackedIndices.length; i++) {
       const file = files[untrackedIndices[i]]
@@ -302,7 +319,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
   if (stamped.length > 0) {
     const stamps = await mapLimited(stamped, COUNT_CONCURRENCY, async (fileIndex) => {
       const file = files[fileIndex]
-      const info = file.unstaged ? await stat(join(directory, file.path)).catch(() => undefined) : undefined
+      const info = file.unstaged ? await stat(join(top, file.path)).catch(() => undefined) : undefined
       return `${indexHashes.get(fileIndex) ?? ""}:${info ? `${info.mtimeMs}:${info.size}` : ""}`
     })
     for (let i = 0; i < stamped.length; i++) files[stamped[i]].stamp = stamps[i]
@@ -526,7 +543,7 @@ export async function rangeFiles(
       binary: !!count?.binary,
     })
   }
-  const lfs = await lfsTracked(directory, files)
+  const lfs = await lfsTracked(await topLevel(directory, signal), files)
   for (const file of files) {
     if (!lfs.has(file.path)) continue
     file.binary = true
@@ -536,7 +553,7 @@ export async function rangeFiles(
 }
 
 export async function fileDiff(
-  input: {
+  request: {
     directory: string
     path: string
     oldPath?: string
@@ -548,6 +565,7 @@ export async function fileDiff(
   },
   signal?: AbortSignal,
 ): Promise<FileDiff> {
+  const input = { ...request, directory: await topLevel(request.directory, signal) }
   if (!checkPaths([input.path, ...(input.oldPath ? [input.oldPath] : [])])) throw new Error("Invalid path")
   if (input.mode === "range" && !(input.from && input.to && REVISION.test(input.from) && REVISION.test(input.to)))
     throw new Error("Invalid revision")
@@ -641,7 +659,7 @@ type DiffSides = {
 /** A blob spec, with the "ours" stage to fall back on while the index entry is conflicted; or a working-tree path. */
 type Source = { blob: string; conflict?: string } | { file: string }
 
-// `<rev>:./<path>` and `:./<path>` resolve the path against the working directory rather than the repository root.
+// Callers pass the top level as the directory, where `<rev>:./<path>` and `:./<path>` name the repository-root path.
 const sourcesOf = (input: DiffSides): { old?: Source; new: Source } => {
   const { path } = input
   const oldPath = input.oldPath ?? path
@@ -779,7 +797,8 @@ const imageSide = async (directory: string, source: Source, signal?: AbortSignal
 }
 
 /** Both sides of an image file for a preview; sides over the size limit or not downloaded from LFS come without data. */
-export async function fileImage(input: DiffSides, signal?: AbortSignal): Promise<FileImage> {
+export async function fileImage(request: DiffSides, signal?: AbortSignal): Promise<FileImage> {
+  const input = { ...request, directory: await topLevel(request.directory, signal) }
   if (!checkPaths([input.path, ...(input.oldPath ? [input.oldPath] : [])])) throw new Error("Invalid path")
   if (!imageMime(input.path)) throw new Error("Not an image")
   if (input.mode === "range" && !(input.from && input.to && REVISION.test(input.from) && REVISION.test(input.to)))
@@ -803,12 +822,13 @@ const batched = async (directory: string, paths: string[], build: (batch: string
 export async function stage(directory: string, paths: string[]): Promise<GitResult> {
   if (paths.length === 0) return { ok: true, output: "" }
   if (!checkPaths(paths)) return { ok: false, output: "Invalid path" }
-  return batched(directory, paths, (batch) => ["add", "-A", "--", ...batch])
+  return batched(await topLevel(directory), paths, (batch) => ["add", "-A", "--", ...batch])
 }
 
-export async function unstage(directory: string, paths: string[]): Promise<GitResult> {
+export async function unstage(folder: string, paths: string[]): Promise<GitResult> {
   if (paths.length === 0) return { ok: true, output: "" }
   if (!checkPaths(paths)) return { ok: false, output: "Invalid path" }
+  const directory = await topLevel(folder)
   const head = await git(directory, ["rev-parse", "--verify", "--quiet", "HEAD"])
   return batched(directory, paths, (batch) =>
     head.code === 0 ? ["restore", "--staged", "--", ...batch] : ["rm", "--cached", "-r", "-q", "--", ...batch],
@@ -816,8 +836,9 @@ export async function unstage(directory: string, paths: string[]): Promise<GitRe
 }
 
 // Discards working-copy changes: tracked files go back to the index version, untracked files are deleted.
-export async function revert(directory: string, tracked: string[], untracked: string[]): Promise<GitResult> {
+export async function revert(folder: string, tracked: string[], untracked: string[]): Promise<GitResult> {
   if (!checkPaths([...tracked, ...untracked])) return { ok: false, output: "Invalid path" }
+  const directory = await topLevel(folder)
   if (tracked.length > 0) {
     const result = await batched(directory, tracked, (batch) => ["restore", "--worktree", "--", ...batch])
     if (!result.ok) return result
@@ -970,7 +991,7 @@ export async function applyPatch(
       : target === "unstage"
         ? ["apply", "--cached", "-R", "--recount", "--whitespace=nowarn", "-"]
         : ["apply", "-R", "--recount", "--whitespace=nowarn", "-"]
-  const output = await gitStdin(directory, args, patch)
+  const output = await gitStdin(await topLevel(directory), args, patch)
   return output.code === 0 ? { ok: true, output: "" } : fail(output, "git apply failed")
 }
 

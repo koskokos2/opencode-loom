@@ -1,0 +1,262 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { fakeGh, ghCalls, type GhRule } from "../../support/fake-gh"
+import { mergePullRequest } from "../../support/seams"
+import { call, fields, SHA, usePlugin } from "./helpers"
+
+const host = usePlugin()
+
+const MERGE = "repos/acme/web/pulls/7/merge"
+const ASYNC = "repos/acme/web/pulls/7/merge-async"
+const POLL = `${ASYNC}/merge-1`
+const DELETE = "repos/acme/web/git/refs/heads/feature/login"
+const request = { repo: "acme/web", number: 7, sha: SHA, method: "squash" as const }
+const asyncRequired: GhRule = {
+  args: [MERGE],
+  code: 1,
+  stderr: "gh: This pull request must be merged using the asynchronous merge endpoint (HTTP 405)",
+}
+const urls = () => ghCalls().map((c) => c.args.find((arg) => arg.startsWith("repos/")))
+
+describe("merging a pull request", () => {
+  test("merges at the commit the user saw, with the chosen method and title", async () => {
+    fakeGh([{ args: [MERGE], json: { merged: true } }])
+    const result = await call(host, "githubMergePullRequest", { ...request, title: "  Add login (#7) " })
+    expect(result).toEqual({ ok: true, output: "" })
+    const [sent] = ghCalls()
+    expect(sent.args.slice(0, 4)).toEqual(["api", "-X", "PUT", MERGE])
+    expect(fields(sent)).toEqual({ merge_method: "squash", sha: SHA, commit_title: "Add login (#7)" })
+  })
+
+  test("leaves the title out for a rebase merge and when it's blank", async () => {
+    fakeGh([{ args: [MERGE], json: {} }])
+    await mergePullRequest({ ...request, method: "rebase", title: "Ignored" })
+    await mergePullRequest({ ...request, method: "merge", title: "  " })
+    expect(ghCalls().map(fields)).toEqual([
+      { merge_method: "rebase", sha: SHA },
+      { merge_method: "merge", sha: SHA },
+    ])
+  })
+
+  test("deletes the head branch on GitHub after merging", async () => {
+    fakeGh([
+      { args: [MERGE], json: {} },
+      { args: ["DELETE", DELETE], stdout: "" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "",
+    })
+    expect(ghCalls().map((c) => c.args)).toEqual([
+      ["api", "-X", "PUT", MERGE, "-f", "merge_method=squash", "-f", `sha=${SHA}`],
+      ["api", "-X", "DELETE", DELETE],
+    ])
+  })
+
+  test("keeps the branch unless asked, or when its name isn't safe", async () => {
+    fakeGh([{ args: [MERGE], json: {} }])
+    await mergePullRequest({ ...request, branch: "feature/login" })
+    await mergePullRequest({ ...request, branch: "-rf", deleteBranch: true })
+    await mergePullRequest({ ...request, branch: "a..b", deleteBranch: true })
+    await mergePullRequest({ ...request, deleteBranch: true })
+    expect(urls()).toEqual([MERGE, MERGE, MERGE, MERGE])
+  })
+
+  test("counts a branch that's already gone as deleted", async () => {
+    fakeGh([
+      { args: [MERGE], json: {} },
+      { args: ["DELETE"], code: 1, stderr: "gh: Reference does not exist (HTTP 422)" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "",
+    })
+  })
+
+  test("reports a merged PR whose branch couldn't be deleted", async () => {
+    fakeGh([
+      { args: [MERGE], json: {} },
+      { args: ["DELETE"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)\n" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "Merged, but the branch wasn't deleted: gh: Resource not accessible by integration (HTTP 403)",
+    })
+  })
+
+  test("uses stdout to explain a failed delete when stderr is empty", async () => {
+    fakeGh([
+      { args: [MERGE], json: {} },
+      { args: ["DELETE"], code: 1, stdout: '{"message":"Branch is protected"}' },
+    ])
+    expect((await mergePullRequest({ ...request, branch: "main", deleteBranch: true })).output).toBe(
+      'Merged, but the branch wasn\'t deleted: {"message":"Branch is protected"}',
+    )
+  })
+
+  test("reports GitHub's refusal and doesn't delete the branch", async () => {
+    fakeGh([
+      { args: [MERGE], code: 1, stderr: "gh: Head branch was modified. Review and try the merge again. (HTTP 409)" },
+      { args: ["DELETE"], stdout: "" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: false,
+      output: "gh: Head branch was modified. Review and try the merge again. (HTTP 409)",
+    })
+    expect(urls()).toEqual([MERGE])
+  })
+
+  test("falls back to a generic message when the merge fails silently", async () => {
+    fakeGh([{ args: [MERGE], code: 1 }])
+    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Couldn't merge pull request" })
+  })
+
+  test.each([
+    ["a repo without an owner", { repo: "web" }, "Invalid pull request"],
+    ["a zero PR number", { number: 0 }, "Invalid pull request"],
+    ["a short commit", { sha: "abc1234" }, "Invalid merge request"],
+    ["an unknown method", { method: "fast-forward" }, "Invalid merge request"],
+  ])("refuses %s without calling gh", async (_name, change, output) => {
+    fakeGh([])
+    expect(await mergePullRequest({ ...request, ...change } as Parameters<typeof mergePullRequest>[0])).toEqual({
+      ok: false,
+      output,
+    })
+    expect(ghCalls()).toEqual([])
+  })
+})
+
+describe("merging through the asynchronous endpoint", () => {
+  const realSetTimeout = globalThis.setTimeout
+  const realNow = Date.now
+  afterEach(() => {
+    globalThis.setTimeout = realSetTimeout
+    Date.now = realNow
+  })
+  // The plugin waits a second between polls of a background merge; tests don't need to.
+  const pollImmediately = () => {
+    globalThis.setTimeout = ((handler: () => void, ms?: number) =>
+      realSetTimeout(handler, ms === 1_000 ? 0 : ms)) as unknown as typeof setTimeout
+  }
+
+  test("retries through the asynchronous endpoint when GitHub requires it, then deletes the branch", async () => {
+    fakeGh([asyncRequired, { args: [ASYNC], json: { status: "merged" } }, { args: ["DELETE"], stdout: "" }])
+    expect(
+      await mergePullRequest({ ...request, title: "Add login", branch: "feature/login", deleteBranch: true }),
+    ).toEqual({ ok: true, output: "" })
+    const calls = ghCalls()
+    expect(urls()).toEqual([MERGE, ASYNC, DELETE])
+    expect(calls[1].args.slice(0, 4)).toEqual(["api", "-X", "PUT", ASYNC])
+    expect(fields(calls[1])).toEqual({
+      merge_method: "squash",
+      sha: SHA,
+      merge_action: "direct_merge",
+      commit_title: "Add login",
+    })
+  })
+
+  test("polls a pending merge until it lands", async () => {
+    pollImmediately()
+    fakeGh([
+      asyncRequired,
+      { args: [POLL], json: { status: "merged" } },
+      { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
+    ])
+    expect(await mergePullRequest(request)).toEqual({ ok: true, output: "" })
+    expect(ghCalls()[2].args).toEqual(["api", POLL])
+  })
+
+  test("follows a merge that's already pending when GitHub answers with a conflict", async () => {
+    pollImmediately()
+    fakeGh([
+      asyncRequired,
+      { args: [POLL], json: { status: "merged" } },
+      { args: [ASYNC], code: 1, stdout: JSON.stringify({ status: "pending", details: { uuid: "merge-1" } }) },
+    ])
+    expect(await mergePullRequest(request)).toEqual({ ok: true, output: "" })
+    expect(urls()).toEqual([MERGE, ASYNC, POLL])
+  })
+
+  test("reports a merge queue and keeps the branch", async () => {
+    fakeGh([asyncRequired, { args: [ASYNC], json: { status: "enqueued" } }, { args: ["DELETE"], stdout: "" }])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "Added to the merge queue.",
+    })
+    expect(urls()).toEqual([MERGE, ASYNC])
+  })
+
+  test("stops waiting for a pending merge it can't follow", async () => {
+    fakeGh([asyncRequired, { args: [ASYNC], json: { status: "pending" } }])
+    expect(await mergePullRequest(request)).toEqual({
+      ok: true,
+      output: "GitHub is still merging in the background. Refresh in a moment to see the result.",
+    })
+  })
+
+  test("stops waiting once the merge takes too long, and keeps the branch", async () => {
+    let calls = 0
+    // The first reading sets the deadline; every later one is past it.
+    Date.now = () => realNow() + (calls++ === 0 ? 0 : 60_000)
+    fakeGh([
+      asyncRequired,
+      { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
+      { args: ["DELETE"], stdout: "" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "GitHub is still merging in the background. Refresh in a moment to see the result.",
+    })
+    expect(urls()).toEqual([MERGE, ASYNC])
+  })
+
+  test("reports a failed background merge with GitHub's message", async () => {
+    pollImmediately()
+    fakeGh([
+      asyncRequired,
+      { args: [POLL], json: { status: "failed", details: { message: "Merge conflict" } } },
+      { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
+    ])
+    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Merge conflict" })
+  })
+
+  test("reports a failed poll", async () => {
+    pollImmediately()
+    fakeGh([
+      asyncRequired,
+      { args: [POLL], code: 1, stderr: "HTTP 502: Bad gateway" },
+      { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
+    ])
+    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "HTTP 502: Bad gateway" })
+  })
+
+  test("falls back to a generic message when a poll fails silently", async () => {
+    pollImmediately()
+    fakeGh([
+      asyncRequired,
+      { args: [POLL], code: 1 },
+      { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
+    ])
+    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Couldn't check the merge result" })
+  })
+
+  test("reports the asynchronous endpoint's refusal", async () => {
+    fakeGh([asyncRequired, { args: [ASYNC], code: 1, stderr: "gh: Pull Request is not mergeable (HTTP 405)" }])
+    expect(await mergePullRequest(request)).toEqual({
+      ok: false,
+      output: "gh: Pull Request is not mergeable (HTTP 405)",
+    })
+  })
+
+  test("falls back to a generic message when the asynchronous merge fails silently", async () => {
+    fakeGh([asyncRequired, { args: [ASYNC], code: 1 }])
+    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Couldn't merge pull request" })
+  })
+
+  test.each([
+    ["isn't JSON", { stdout: "ok" }],
+    ["has no status", { json: {} }],
+  ])("reports a generic failure when the reply %s", async (_name, reply) => {
+    fakeGh([asyncRequired, { args: [ASYNC], ...reply }])
+    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Couldn't merge pull request" })
+  })
+})

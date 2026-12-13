@@ -1,0 +1,10 @@
+[init]
+	defaultBranch = main
+[commit]
+	gpgsign = false
+[tag]
+	gpgsign = false
+[protocol "file"]
+	allow = always
+[advice]
+	detachedHead = false

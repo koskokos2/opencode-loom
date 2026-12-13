@@ -10723,6 +10723,9 @@ export default Plugin.define({
       const teamsKey = hiddenTeamsKey()
       const failed = (result: SprintPullRequests) => {
         if (result.status === "unavailable") setLinearReady(false)
+        // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
+        if (result.refreshing && sprintWatchers > 0)
+          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
         if (sprint()?.status === "ok" && result.status === "error") {
           setSprintRefreshError(result.message?.split("\n")[0] ?? "")
           return

@@ -42,9 +42,22 @@ const run = (command: string, args: string[], maxBuffer = 8 * 1024 * 1024) =>
     })
   })
 
+const UNEXPECTED_OUTPUT = "Unexpected response from GitHub CLI"
+// What `gh` prints when it has no valid sign-in.
+const LOGGED_OUT = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i
+/** `gh`'s JSON output, or undefined when it isn't JSON, such as an HTML error page from a proxy. */
+const parseOutput = <T>(stdout: string): T | undefined => {
+  try {
+    return JSON.parse(stdout) as T
+  } catch {
+    return undefined
+  }
+}
+
 // "git@github.com:owner/repo.git", "https://github.com/owner/repo(.git)" and "ssh://git@github.com/owner/repo".
 export const githubRepo = (url: string) => {
-  const match = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(url.trim())
+  // `github.com` must start the host, so look-alikes such as notgithub.com don't count.
+  const match = /(?:^|[@/])github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(url.trim())
   return match ? `${match[1]}/${match[2]}` : undefined
 }
 
@@ -172,7 +185,7 @@ const ghFailed = (output: Output, list: string[], folders: Record<string, string
   if (output.code === "ENOENT") return { status: "missing", repos: list, folders, prs: [] }
   if (output.code === 0) return undefined
   const message = `${output.stderr}\n${output.stdout}`.trim()
-  const loggedOut = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i.test(message)
+  const loggedOut = LOGGED_OUT.test(message)
   return { status: loggedOut ? "logged-out" : "error", message, repos: list, folders, prs: [] }
 }
 
@@ -201,8 +214,10 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
   if (failure) return failure
 
   type Search = { nodes: Partial<Node>[] } | null
-  const data = (JSON.parse(output.stdout) as { data: { viewer?: { login?: string }; mine: Search; requested: Search } })
-    .data
+  const data = parseOutput<{ data?: { viewer?: { login?: string }; mine: Search; requested: Search } }>(
+    output.stdout,
+  )?.data
+  if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const prs = toPullRequests(data.mine?.nodes)
   await addOwnWaiting(prs, data.viewer?.login ?? "")
   return {
@@ -261,11 +276,10 @@ export async function pullRequestList(
   ])
   const failure = ghFailed(output, list, folders)
   if (failure) return failure
-  const data = (
-    JSON.parse(output.stdout) as {
-      data: { viewer?: { login?: string }; search: { nodes: Partial<Node>[] } | null }
-    }
-  ).data
+  const data = parseOutput<{ data?: { viewer?: { login?: string }; search: { nodes: Partial<Node>[] } | null } }>(
+    output.stdout,
+  )?.data
+  if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const found = toPullRequests(
     data.search?.nodes.map((node) => ({ ...node, reviewDecision: null, commits: { nodes: [] } })),
   )
@@ -312,7 +326,11 @@ export async function pullRequestStatuses(ids: readonly string[], merge = false)
       continue
     }
     type StatusNode = Partial<Pick<Node, "reviewDecision" | "commits">> & { id?: string; mergeStateStatus?: string }
-    const nodes = (JSON.parse(output.stdout) as { data: { nodes: (StatusNode | null)[] } }).data.nodes
+    const nodes = parseOutput<{ data?: { nodes?: (StatusNode | null)[] } }>(output.stdout)?.data?.nodes
+    if (!nodes) {
+      failed ??= { code: 1, stdout: "", stderr: UNEXPECTED_OUTPUT }
+      continue
+    }
     for (const node of nodes) {
       if (!node?.id) continue
       statuses[node.id] = {
@@ -562,7 +580,10 @@ export async function olderConversation(
       ...(next.reviews ? ["-f", `reviews=${next.reviews}`] : []),
     ])
     if (output.code === "ENOENT") return { status: "missing" }
-    if (output.code !== 0) return { status: "error", message: `${output.stderr}\n${output.stdout}`.trim() }
+    if (output.code !== 0) {
+      const message = `${output.stderr}\n${output.stdout}`.trim()
+      return { status: LOGGED_OUT.test(message) ? "logged-out" : "error", message }
+    }
     let pr: { comments?: ConversationPage<CommentNode>; reviews?: ConversationPage<ReviewNode> } | null | undefined
     try {
       pr = (
@@ -658,7 +679,10 @@ export async function earlierThreadComments(threadId: string, cursor: string): P
     `before=${cursor}`,
   ])
   if (output.code === "ENOENT") return { status: "missing", comments: [] }
-  if (output.code !== 0) return { status: "error", message: `${output.stderr}\n${output.stdout}`.trim(), comments: [] }
+  if (output.code !== 0) {
+    const message = `${output.stderr}\n${output.stdout}`.trim()
+    return { status: LOGGED_OUT.test(message) ? "logged-out" : "error", message, comments: [] }
+  }
   type Page = { pageInfo?: { hasPreviousPage: boolean; startCursor: string | null }; nodes?: ThreadCommentNode[] }
   let page: Page | undefined
   try {
@@ -1014,7 +1038,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
     if (/Could not resolve to a PullRequest/i.test(message)) {
       return { status: "error", message: `No pull request #${number} in ${repo}` }
     }
-    const loggedOut = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i.test(message)
+    const loggedOut = LOGGED_OUT.test(message)
     return { status: loggedOut ? "logged-out" : "error", message }
   }
   let pr: Record<string, any> | null
@@ -1680,8 +1704,9 @@ export async function pullRequestViewedFiles(
       nodes: { path: string; viewerViewedState: ViewedState }[]
       pageInfo: { hasNextPage: boolean; endCursor: string | null }
     }
-    const result = (JSON.parse(output.stdout) as { data?: { repository?: { pullRequest?: { files?: Page } } } }).data
-      ?.repository?.pullRequest?.files
+    const parsed = parseOutput<{ data?: { repository?: { pullRequest?: { files?: Page } } } }>(output.stdout)
+    if (!parsed) return { ok: false, output: UNEXPECTED_OUTPUT, files }
+    const result = parsed.data?.repository?.pullRequest?.files
     if (!result) break
     for (const node of result.nodes) files[node.path] = node.viewerViewedState
     if (!result.pageInfo.hasNextPage || !result.pageInfo.endCursor) break
@@ -1726,8 +1751,12 @@ export async function pullRequestFilePatches(repo: string, number: number): Prom
   let failure = ""
   for (let attempt = 0; attempt < 2; attempt++) {
     const read = await prHeadSha(repo, number)
-    if ("error" in read)
-      return { ...ghResult(read.error, "Couldn't read the pull request"), files: [], truncated: false }
+    if ("error" in read) {
+      // `gh` can exit 0 without a commit id, such as when GitHub answers with something other than the PR.
+      const output =
+        read.error.code === 0 ? UNEXPECTED_OUTPUT : ghResult(read.error, "Couldn't read the pull request").output
+      return { ok: false, output, files: [], truncated: false }
+    }
     const before = read.sha
     const files: PrFilePatch[] = []
     let truncated = true
@@ -1742,7 +1771,11 @@ export async function pullRequestFilePatches(repo: string, number: number): Prom
         failed = output
         break
       }
-      const items = JSON.parse(output.stdout) as RestPrFile[]
+      const items = parseOutput<RestPrFile[]>(output.stdout)
+      if (!Array.isArray(items)) {
+        failed = { code: 1, stdout: "", stderr: UNEXPECTED_OUTPUT }
+        break
+      }
       for (const item of items) {
         files.push({
           path: item.filename,
@@ -1960,11 +1993,13 @@ export async function branchPullRequests(
   if (output.code === "ENOENT") return { status: "missing", prs: {} }
   if (output.code !== 0 && !onlyMissingTrackedPrs(output.stdout)) {
     const message = `${output.stderr}\n${output.stdout}`.trim()
-    const loggedOut = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i.test(message)
+    const loggedOut = LOGGED_OUT.test(message)
     return { status: loggedOut ? "logged-out" : "error", prs: {} }
   }
 
-  const data = (JSON.parse(output.stdout) as { data?: Record<string, Record<string, any> | null> }).data ?? {}
+  const parsed = parseOutput<{ data?: Record<string, Record<string, any> | null> }>(output.stdout)
+  if (!parsed) return { status: "error", prs: {} }
+  const data = parsed.data ?? {}
   const viewer = (data.viewer?.login as string | undefined) ?? ""
   const prs: Record<string, BranchPullRequest> = {}
   const turns: { pr: BranchPullRequest; stamp: string; byOthers: boolean }[] = []
@@ -2168,7 +2203,7 @@ const toReviewItem = (node: ReviewPrNode): ReviewPrItem => ({
 const ghFailure = (output: Output): ReviewPrSearch => {
   if (output.code === "ENOENT") return { status: "missing", items: [] }
   const message = `${output.stderr}\n${output.stdout}`.trim()
-  const loggedOut = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i.test(message)
+  const loggedOut = LOGGED_OUT.test(message)
   return { status: loggedOut ? "logged-out" : "error", message, items: [] }
 }
 
@@ -2204,9 +2239,9 @@ export async function searchReviewPullRequests(directory: string, query: string)
     if (output.code !== 0 && !/Could not resolve to a PullRequest/i.test(`${output.stderr}${output.stdout}`)) {
       return { ...ghFailure(output), repo }
     }
-    const node = (
-      JSON.parse(output.stdout || "{}") as { data?: { repository?: { pullRequest?: ReviewPrNode | null } } }
-    ).data?.repository?.pullRequest
+    const parsed = parseOutput<{ data?: { repository?: { pullRequest?: ReviewPrNode | null } } }>(output.stdout || "{}")
+    if (!parsed) return { status: "error", message: UNEXPECTED_OUTPUT, repo, items: [] }
+    const node = parsed.data?.repository?.pullRequest
     return { status: "ok", repo, items: node ? [toReviewItem(node)] : [] }
   }
   // Drafts aren't ready for review, so they're left out unless the text asks for them with its own `draft:`.
@@ -2223,8 +2258,9 @@ export async function searchReviewPullRequests(directory: string, query: string)
     `n=${MAX_REVIEW_RESULTS}`,
   ])
   if (output.code !== 0) return { ...ghFailure(output), repo }
-  const nodes = (JSON.parse(output.stdout) as { data: { search: { nodes: Partial<ReviewPrNode>[] } } }).data.search
-    .nodes
+  const nodes = parseOutput<{ data?: { search?: { nodes?: Partial<ReviewPrNode>[] } } }>(output.stdout)?.data?.search
+    ?.nodes
+  if (!nodes) return { status: "error", message: UNEXPECTED_OUTPUT, repo, items: [] }
   return {
     status: "ok",
     repo,
@@ -2253,10 +2289,15 @@ export async function reviewPullRequest(repo: string, number: number) {
   ])
   if (output.code !== 0) {
     const failure = ghFailure(output)
-    return { ok: false as const, message: failure.message || failure.status }
+    const fallback =
+      failure.status === "missing"
+        ? "GitHub CLI (gh) isn't installed."
+        : `Couldn't look up pull request #${number} in ${repo}.`
+    return { ok: false as const, message: failure.message || fallback }
   }
-  const node = (JSON.parse(output.stdout) as { data?: { repository?: { pullRequest?: ReviewPrNode | null } } }).data
-    ?.repository?.pullRequest
+  const parsed = parseOutput<{ data?: { repository?: { pullRequest?: ReviewPrNode | null } } }>(output.stdout)
+  if (!parsed) return { ok: false as const, message: UNEXPECTED_OUTPUT }
+  const node = parsed.data?.repository?.pullRequest
   return node
     ? {
         ok: true as const,

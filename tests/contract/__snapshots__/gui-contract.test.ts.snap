@@ -1,0 +1,4759 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`GUI plugin definition keeps every store's name, scope, schema and initial value 1`] = `
+{
+  "activityStrip": {
+    "initial": {
+      "shown": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "shown": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "shown",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "activityTime": {
+    "initial": {
+      "shown": false,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "shown": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "shown",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "afterArchive": {
+    "initial": {
+      "go": "previous",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "go": {
+            "enum": [
+              "previous",
+              "next",
+              "stay",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "go",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "afterCreate": {
+    "initial": {
+      "do": "alias",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "do": {
+            "enum": [
+              "nothing",
+              "picker",
+              "alias",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "do",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "agentPrs": {
+    "initial": {
+      "mode": "open",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "mode": {
+            "enum": [
+              "open",
+              "suggest",
+              "off",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "mode",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "agentPrsHandled": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "session": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "session",
+                "at",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "aliases": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "id": {
+                  "type": "string",
+                },
+                "modelID": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+                "providerID": {
+                  "type": "string",
+                },
+                "variant": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "name",
+                "providerID",
+                "modelID",
+                "variant",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "branchLine": {
+    "initial": {
+      "shown": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "shown": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "shown",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesCommit": {
+    "initial": {
+      "open": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "docked": {
+            "anyOf": [
+              {
+                "type": "boolean",
+              },
+              {
+                "type": "null",
+              },
+            ],
+          },
+          "open": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "open",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesContext": {
+    "initial": {
+      "lines": 3,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "lines",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesImage": {
+    "initial": {
+      "mode": "side",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "mode": {
+            "enum": [
+              "side",
+              "swipe",
+              "onion",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "mode",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesModes": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "commit": {
+                  "type": "string",
+                },
+                "mode": {
+                  "enum": [
+                    "unstaged",
+                    "staged",
+                    "all",
+                  ],
+                  "type": "string",
+                },
+                "session": {
+                  "type": "string",
+                },
+                "turn": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "session",
+                "mode",
+                "commit",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesPrefs": {
+    "initial": {
+      "ignoreWhitespace": false,
+      "layout": "unified",
+      "wrap": false,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "ignoreWhitespace": {
+            "type": "boolean",
+          },
+          "layout": {
+            "enum": [
+              "unified",
+              "split",
+            ],
+            "type": "string",
+          },
+          "wrap": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "layout",
+          "wrap",
+          "ignoreWhitespace",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesScroll": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "key": {
+                  "type": "string",
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "properties": {
+                        "hash": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                            },
+                            {
+                              "enum": [
+                                "Infinity",
+                                "-Infinity",
+                                "NaN",
+                              ],
+                              "type": "string",
+                            },
+                          ],
+                        },
+                        "kind": {
+                          "enum": [
+                            "context",
+                            "add",
+                            "del",
+                          ],
+                          "type": "string",
+                        },
+                        "new": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                            },
+                            {
+                              "enum": [
+                                "Infinity",
+                                "-Infinity",
+                                "NaN",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                        },
+                        "old": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                            },
+                            {
+                              "enum": [
+                                "Infinity",
+                                "-Infinity",
+                                "NaN",
+                              ],
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                        },
+                      },
+                      "required": [
+                        "kind",
+                        "hash",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "lineOffset": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "offset": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "top": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "views": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "line": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": true,
+                                "properties": {
+                                  "hash": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                      },
+                                      {
+                                        "enum": [
+                                          "Infinity",
+                                          "-Infinity",
+                                          "NaN",
+                                        ],
+                                        "type": "string",
+                                      },
+                                    ],
+                                  },
+                                  "kind": {
+                                    "enum": [
+                                      "context",
+                                      "add",
+                                      "del",
+                                    ],
+                                    "type": "string",
+                                  },
+                                  "new": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                      },
+                                      {
+                                        "enum": [
+                                          "Infinity",
+                                          "-Infinity",
+                                          "NaN",
+                                        ],
+                                        "type": "string",
+                                      },
+                                      {
+                                        "type": "null",
+                                      },
+                                    ],
+                                  },
+                                  "old": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                      },
+                                      {
+                                        "enum": [
+                                          "Infinity",
+                                          "-Infinity",
+                                          "NaN",
+                                        ],
+                                        "type": "string",
+                                      },
+                                      {
+                                        "type": "null",
+                                      },
+                                    ],
+                                  },
+                                },
+                                "required": [
+                                  "kind",
+                                  "hash",
+                                ],
+                                "type": "object",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "lineOffset": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "enum": [
+                                  "Infinity",
+                                  "-Infinity",
+                                  "NaN",
+                                ],
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "offset": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "enum": [
+                                  "Infinity",
+                                  "-Infinity",
+                                  "NaN",
+                                ],
+                                "type": "string",
+                              },
+                            ],
+                          },
+                          "path": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "top": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "enum": [
+                                  "Infinity",
+                                  "-Infinity",
+                                  "NaN",
+                                ],
+                                "type": "string",
+                              },
+                            ],
+                          },
+                          "view": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "view",
+                          "offset",
+                          "top",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "key",
+                "offset",
+                "top",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesTree": {
+    "initial": {
+      "width": 0,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "width": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "width",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "changesView": {
+    "initial": {
+      "files": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "files": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "files",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "closedPanels": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "ids": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "selected": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "session": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "session",
+                "ids",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "convoLatest": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "key": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "at",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "convoRead": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "key": {
+                  "type": "string",
+                },
+                "read": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "at": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                          },
+                          {
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN",
+                            ],
+                            "type": "string",
+                          },
+                        ],
+                      },
+                      "id": {
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "id",
+                      "at",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+              },
+              "required": [
+                "key",
+                "read",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "convoUnread": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "count": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "key": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "count",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "expandedSessions": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "fetch": {
+    "initial": {
+      "minutes": 3,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "minutes",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "folderGroups": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "color": {
+                  "type": "string",
+                },
+                "created": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "icon": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "id": {
+                  "type": "string",
+                },
+                "members": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "name": {
+                  "type": "string",
+                },
+                "showName": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "id",
+                "name",
+                "color",
+                "members",
+                "created",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "folderOrder": {
+    "initial": {
+      "by": "name",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "by": {
+            "enum": [
+              "name",
+              "recent",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "by",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "folderSize": {
+    "initial": {
+      "px": 14,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "px": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "px",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "folders": {
+    "initial": {
+      "hidden": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "hidden": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "hidden",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "gitLine": {
+    "initial": {
+      "shown": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "shown": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "shown",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "groupSuggestions": {
+    "initial": {
+      "dismissed": [],
+      "enabled": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "dismissed": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "enabled": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "enabled",
+          "dismissed",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "idleAfter": {
+    "initial": {
+      "days": 0,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "days",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "idleFolderIgnore": {
+    "initial": {
+      "ahead": false,
+      "changes": false,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "ahead": {
+            "type": "boolean",
+          },
+          "changes": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "changes",
+          "ahead",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "idleFolders": {
+    "initial": {
+      "hide": false,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "hide": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "hide",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "idleSessions": {
+    "initial": {
+      "hide": false,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "hide": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "hide",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "layout": {
+    "initial": {
+      "by": "folders",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "by": {
+            "enum": [
+              "folders",
+              "sessions",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "by",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "left": {
+    "initial": {
+      "mode": "replace",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "mode": {
+            "enum": [
+              "replace",
+              "above",
+              "off",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "mode",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "maintenance": {
+    "initial": {
+      "branches": 300,
+      "enabled": true,
+      "stashes": 50,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "branches": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+          "enabled": {
+            "type": "boolean",
+          },
+          "stashes": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "enabled",
+          "branches",
+          "stashes",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "maintenanceMuted": {
+    "initial": {
+      "repos": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "repos": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "repos",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "maintenanceShown": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "repo": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "repo",
+                "at",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "marks": {
+    "initial": {
+      "unread": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "unread": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "unread",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "marquee": {
+    "initial": {
+      "enabled": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "enabled",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "mergeMethods": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "method": {
+                  "enum": [
+                    "merge",
+                    "squash",
+                    "rebase",
+                  ],
+                  "type": "string",
+                },
+                "repo": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "repo",
+                "method",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "nav": {
+    "initial": {
+      "hidden": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "hidden": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "hidden",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "openIn": {
+    "initial": {
+      "app": "auto",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "app": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "app",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "perFolder": {
+    "initial": {
+      "count": 5,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "count",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "pins": {
+    "initial": {
+      "global": [],
+      "local": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "global": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "local": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "local",
+          "global",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "polishButton": {
+    "initial": {
+      "enabled": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "enabled",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "popupHints": {
+    "initial": {
+      "uses": 0,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "uses": {
+            "anyOf": [
+              {
+                "type": "number",
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN",
+                ],
+                "type": "string",
+              },
+            ],
+          },
+        },
+        "required": [
+          "uses",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "popupLast": {
+    "initial": {
+      "tab": "all",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "tab": {
+            "enum": [
+              "all",
+              "active",
+              "new",
+              "prs",
+              "messages",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "tab",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "popupTab": {
+    "initial": {
+      "open": "last",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "open": {
+            "enum": [
+              "last",
+              "all",
+              "active",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "open",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "popupTabVisibility": {
+    "initial": {
+      "hidden": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "hidden": {
+            "items": {
+              "enum": [
+                "all",
+                "active",
+                "new",
+                "prs",
+                "messages",
+              ],
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "hidden",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prChangesSources": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "directory": {
+                  "type": "string",
+                },
+                "key": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "directory",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prDetails": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "base": {
+                  "type": "string",
+                },
+                "baseSha": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "headSha": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "url": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "repo",
+                "number",
+                "branch",
+                "base",
+                "title",
+                "url",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prFilesRail": {
+    "initial": {
+      "shown": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "shown": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "shown",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prQueueViews": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "collapsed": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "key": {
+                  "type": "string",
+                },
+                "query": {
+                  "type": "string",
+                },
+                "selected": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "properties": {
+                        "number": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                            },
+                            {
+                              "enum": [
+                                "Infinity",
+                                "-Infinity",
+                                "NaN",
+                              ],
+                              "type": "string",
+                            },
+                          ],
+                        },
+                        "repo": {
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "repo",
+                        "number",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sort": {
+                  "enum": [
+                    "priority",
+                    "latest",
+                    "oldest",
+                  ],
+                  "type": "string",
+                },
+                "sources": {
+                  "items": {
+                    "enum": [
+                      "mine",
+                      "requested",
+                      "activity",
+                      "sprint",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "top": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "width": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "key",
+                "query",
+                "sources",
+                "sort",
+                "collapsed",
+                "top",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prSeen": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "key": {
+                  "type": "string",
+                },
+                "own": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+              },
+              "required": [
+                "key",
+                "at",
+                "own",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prTabViews": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "key": {
+                  "type": "string",
+                },
+                "pr": {
+                  "type": "string",
+                },
+                "spots": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "anchor": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "offset": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                          },
+                          {
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN",
+                            ],
+                            "type": "string",
+                          },
+                        ],
+                      },
+                      "tab": {
+                        "type": "string",
+                      },
+                      "top": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                          },
+                          {
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN",
+                            ],
+                            "type": "string",
+                          },
+                        ],
+                      },
+                    },
+                    "required": [
+                      "tab",
+                      "offset",
+                      "top",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+                "tab": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "pr",
+                "tab",
+                "spots",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prTabs": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "session": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "session",
+                "repo",
+                "number",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "prompts": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "base": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "key": {
+                  "type": "string",
+                },
+                "text": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "text",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "rememberAlias": {
+    "initial": {
+      "popup": "",
+      "sidebar": "",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "popup": {
+            "type": "string",
+          },
+          "sidebar": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "sidebar",
+          "popup",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "reviewBases": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "base": {
+                  "type": "string",
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "directory": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "directory",
+                "branch",
+                "base",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "reviewFolders": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "directory": {
+                  "type": "string",
+                },
+                "project": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "project",
+                "directory",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "sessionOrder": {
+    "initial": {
+      "by": "recent",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "by": {
+            "enum": [
+              "recent",
+              "status",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "by",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "settings": {
+    "initial": {
+      "modelPicker": false,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "modelPicker": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "modelPicker",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "shiftTab": {
+    "initial": {
+      "enabled": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "enabled",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "sidebarSearchClear": {
+    "initial": {
+      "after": "open",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "after": {
+            "enum": [
+              "open",
+              "10s",
+              "30s",
+              "1m",
+              "never",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "after",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "sidebarSearchHistory": {
+    "initial": {
+      "queries": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "queries": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "queries",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "snapshot": {
+    "initial": {
+      "git": [],
+      "projects": [],
+      "prs": [],
+      "sessions": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "git": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "ahead": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "base": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "baseBehind": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "behind": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "branch": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "changes": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "head": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "tracking": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "unstaged": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "upstream": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "watched": {
+                  "type": "boolean",
+                },
+              },
+              "required": [
+                "directory",
+                "changes",
+                "watched",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "projects": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "active": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "canonical": {
+                  "type": "string",
+                },
+                "directories": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "name",
+                "canonical",
+                "active",
+                "directories",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "prs": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "approvals": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "base": {
+                  "type": "string",
+                },
+                "baseSha": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "byOthers": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "checks": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "headSha": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "mergeState": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "othersCommentedAt": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "repo": {
+                  "type": "string",
+                },
+                "review": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "state": {
+                  "enum": [
+                    "draft",
+                    "open",
+                    "merged",
+                  ],
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+                "url": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "directory",
+                "repo",
+                "branch",
+                "base",
+                "number",
+                "title",
+                "url",
+                "state",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "sessions": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "busy": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "empty": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "idle": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "modelID": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "projectID": {
+                  "type": "string",
+                },
+                "providerID": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "title": {
+                  "type": "string",
+                },
+                "updated": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "viewed": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "id",
+                "title",
+                "projectID",
+                "directory",
+                "updated",
+                "empty",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "sessions",
+          "projects",
+          "git",
+          "prs",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "sprintPrs": {
+    "initial": {
+      "shown": true,
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "shown": {
+            "type": "boolean",
+          },
+        },
+        "required": [
+          "shown",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "sprintTeams": {
+    "initial": {
+      "hidden": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "hidden": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "hidden",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "stripStyle": {
+    "initial": {
+      "by": "marks",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "by": {
+            "enum": [
+              "marks",
+              "counts",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "by",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "tree": {
+    "initial": {
+      "collapsed": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "collapsed": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "collapsed",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "updateMethods": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "method": {
+                  "enum": [
+                    "merge",
+                    "rebase",
+                  ],
+                  "type": "string",
+                },
+                "repo": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "repo",
+                "method",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+  "viewedAt": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "key": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "at",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
+}
+`;
+
+exports[`GUI plugin definition registers the same icons 1`] = `
+[
+  "changes",
+  "collapseH",
+  "collapseV",
+  "commit",
+  "contextAll",
+  "contextLess",
+  "contextMore",
+  "expandH",
+  "filter",
+  "folderOpen",
+  "keyboard",
+  "openIn",
+  "pr",
+  "prClosed",
+  "prMerged",
+  "sortNewest",
+  "sortOldest",
+  "sortPriority",
+  "split",
+  "textSearch",
+  "threads",
+]
+`;
+
+exports[`GUI plugin definition keeps every English string, by key 1`] = `
+{
+  "en": {
+    "agentPr.dismiss": "Dismiss",
+    "agentPr.github": "Open on GitHub",
+    "agentPr.label": "PR #{{number}}",
+    "agentPr.labelMany": "{{count}} PRs",
+    "agentPr.show": "Show in PR panel",
+    "agentPr.showAll": "Show all in PR panel",
+    "agentPr.showOne": "Show #{{number}}",
+    "agentPr.title": "The agent opened {{repo}}#{{number}}",
+    "agentPr.titleMany": "The agent opened {{count}} pull requests",
+    "aliases.add": "Add alias…",
+    "aliases.back": "Back to folders",
+    "aliases.cancel": "Cancel",
+    "aliases.defaultModel": "Default model",
+    "aliases.delete": "Delete",
+    "aliases.deleteTitle": "Delete the alias “{{name}}”?",
+    "aliases.description": "Named models, such as Review or Coding. By default, Loom asks which alias to use when you start a session.",
+    "aliases.edit": "Edit alias",
+    "aliases.empty": "No model aliases yet",
+    "aliases.failed": "Couldn't set the model for “{{name}}”; the session uses its default model.",
+    "aliases.loading": "Loading models…",
+    "aliases.model": "Model",
+    "aliases.moveDown": "Move down",
+    "aliases.moveUp": "Move up",
+    "aliases.name": "Name",
+    "aliases.namePlaceholder": "Review, Coding…",
+    "aliases.new": "New model alias",
+    "aliases.noModels": "No matching models",
+    "aliases.otherModel": "Other model…",
+    "aliases.reasoning": "Reasoning",
+    "aliases.recent": "Recent",
+    "aliases.remember": "Don't ask again",
+    "aliases.rememberHint.popup": "The pop-up uses what you pick from now on. Ask again in Loom's settings undoes it.",
+    "aliases.rememberHint.sidebar": "+ in the sidebar uses what you pick from now on. Ask again in Loom's settings undoes it.",
+    "aliases.save": "Save",
+    "aliases.searchAliases": "Search aliases",
+    "aliases.searchModels": "Search models",
+    "aliases.stepTitle": "New session in {{folder}}",
+    "aliases.title": "Model aliases",
+    "aliases.unavailable": "Not available: {{model}}",
+    "archive": "Archive",
+    "archive.done": "Archived “{{title}}”",
+    "archive.failed": "Couldn't archive session",
+    "archive.undo": "Undo",
+    "changes": "Changes",
+    "changes.allCommits": "All commits",
+    "changes.allViewed": "Every file is viewed",
+    "changes.askFileHint": "The file's changes are attached, and the agent in this session gets your question.",
+    "changes.askFilePlaceholder": "Ask about this file",
+    "changes.askFileTitle": "Ask agent about {{file}}",
+    "changes.attach": "Attach",
+    "changes.attachHint": "Quote in the message box without sending",
+    "changes.attached": "Attached {{target}} to chat",
+    "changes.binary": "Binary file",
+    "changes.binaryAdded": "Binary file added · {{size}}",
+    "changes.binaryChanged": "Binary file · {{from}} → {{to}}",
+    "changes.binaryDeleted": "Binary file deleted · {{size}}",
+    "changes.cancel": "Cancel",
+    "changes.cloneOffer": "{{folder}} has this repo. Read the PR from it for commits, full context and images.",
+    "changes.cloneUse": "Use local clone",
+    "changes.collapse": "Collapse",
+    "changes.collapseAll": "Collapse all files",
+    "changes.comment": "Ask agent",
+    "changes.commentHint": "Send a question or instruction about these lines to the agent in this session",
+    "changes.commentPlaceholder": "Ask about these lines",
+    "changes.commit.collapse": "Collapse commit box",
+    "changes.commit.commit": "Commit",
+    "changes.commit.commitAndPush": "Commit & Push",
+    "changes.commit.committed": "Committed",
+    "changes.commit.committedAndPushed": "Committed and pushed",
+    "changes.commit.committing": "Committing…",
+    "changes.commit.draft": "Draft",
+    "changes.commit.draftFailed": "Couldn't draft commit message",
+    "changes.commit.draftHint": "Generate a commit message from your changes",
+    "changes.commit.drafting": "Drafting…",
+    "changes.commit.expand": "Expand commit box",
+    "changes.commit.failed": "Commit failed",
+    "changes.commit.needMessage": "Enter a commit message",
+    "changes.commit.needStage": "Stage at least one file to commit",
+    "changes.commit.nothingStaged": "Nothing staged",
+    "changes.commit.placeholder": "Commit message",
+    "changes.commit.pushFailed": "Committed, but push failed",
+    "changes.commit.pushing": "Pushing…",
+    "changes.commit.stageAll": "Stage all",
+    "changes.commit.staged.one": "1 staged",
+    "changes.commit.staged.other": "{{count}} staged",
+    "changes.commitNow": "now",
+    "changes.commits": "Commits",
+    "changes.comparedWith": "Compared with {{base}}",
+    "changes.copied": "Copied",
+    "changes.copiedFiles.one": "Copied 1 file path",
+    "changes.copiedFiles.other": "Copied {{count}} file paths",
+    "changes.copiedRange": "Copied {{range}}",
+    "changes.copy": "Copy",
+    "changes.copyFiles": "Copy file list",
+    "changes.copyPath": "Copy path",
+    "changes.deletedFile": "Deleted file · {{deleted}} lines removed",
+    "changes.discardHunk": "Discard hunk",
+    "changes.discardHunkTitle": "Discard this hunk in {{file}}?",
+    "changes.discardLines": "Discard selected lines",
+    "changes.discardLinesTitle": "Discard {{range}} in {{file}}?",
+    "changes.expand": "Expand",
+    "changes.expandAll": "Expand all files",
+    "changes.expandDown": "Show more lines below",
+    "changes.expandUp": "Show more lines above",
+    "changes.explain": "Explain",
+    "changes.explainMore": "More ways to ask the agent",
+    "changes.explainPrompt": "In a short paragraph, explain the attached change and why it matters, the way a teammate would walk me through a diff. It's either selected lines, quoted in full, or a whole file, named with the git command that shows its diff (read the file itself if it's new). For selected lines, focus on those and bring in the rest of the file only where it's needed to make sense of them. I'll ask if I want more detail. Don't edit any files.",
+    "changes.failed": "git failed",
+    "changes.filesChanged.one": "1 file changed",
+    "changes.filesChanged.other": "{{count}} files changed",
+    "changes.filesFiltered": "{{shown}} of {{total}} files",
+    "changes.filter": "Filter files",
+    "changes.filter.deleted": "Deleted files",
+    "changes.filter.generated": "Lock & generated",
+    "changes.filter.tests": "Test files",
+    "changes.filterReset": "Reset",
+    "changes.filterShow": "Show",
+    "changes.hideFiles": "Hide file list",
+    "changes.hideViewed": "Hide viewed",
+    "changes.ignoreWhitespace": "Ignore whitespace",
+    "changes.imageAdded": "Added",
+    "changes.imageAfter": "After",
+    "changes.imageBefore": "Before",
+    "changes.imageDeleted": "Deleted",
+    "changes.imageModes": "Image comparison",
+    "changes.imageOnion": "Onion skin",
+    "changes.imageOpacity": "After image opacity",
+    "changes.imageSide": "Side by side",
+    "changes.imageSwipe": "Swipe",
+    "changes.imageSwipeLabel": "Swipe between before and after",
+    "changes.imageTooLarge": "Too large to preview",
+    "changes.imageUnreadable": "Can't display this image",
+    "changes.imageZoomIn": "Click to view at actual size",
+    "changes.imageZoomOut": "Click to fit",
+    "changes.largeDiff": "Large diff (+{{added}} −{{deleted}} lines)",
+    "changes.lessContext": "Less context ({{count}} lines)",
+    "changes.lfsHint": "Stored with Git LFS",
+    "changes.lfsMissing": "LFS object not downloaded",
+    "changes.lfsMovedIn": "Moved into Git LFS · {{from}} → {{to}}",
+    "changes.lfsMovedOut": "Moved out of Git LFS · {{from}} → {{to}}",
+    "changes.loading": "Loading…",
+    "changes.lockfile": "Lockfile · +{{added}} −{{deleted}}",
+    "changes.markViewed": "Mark as viewed",
+    "changes.minimap": "Change overview",
+    "changes.mode.all": "Uncommitted",
+    "changes.mode.staged": "Staged",
+    "changes.mode.turn": "Last agent turn",
+    "changes.mode.turnHint": "Files the agent changed in its most recent turn in this session",
+    "changes.mode.unstaged": "Unstaged",
+    "changes.modeLabel": "Which changes",
+    "changes.more": "More options",
+    "changes.moreContext": "More context ({{count}} lines)",
+    "changes.movedFrom": "↙ Moved from L{{line}}",
+    "changes.movedTo": "↗ Moved to L{{line}}",
+    "changes.noBase": "No base branch found",
+    "changes.noCommits": "No commits ahead of {{base}}",
+    "changes.none": "No changes",
+    "changes.noneInMode": "No changes in this view.",
+    "changes.prComment": "Comment on PR #{{number}}",
+    "changes.prCommentBase": "The PR's base commit isn't in this repo yet. Pull or fetch, then try again.",
+    "changes.prCommentBehind": "Your checkout isn't at the PR's latest commit on GitHub. Pull the new commits (or push yours) to comment.",
+    "changes.prCommentHint": "Post a review comment on these lines to PR #{{number}} on GitHub",
+    "changes.prCommentOutside": "GitHub only takes comments on changed lines and up to 3 unchanged lines around them, within one section",
+    "changes.prCommentPlaceholder": "Leave a comment",
+    "changes.prCommentPreviewBase": "GitHub's base commit for this PR couldn't be fetched. Refresh to try again.",
+    "changes.prCommentPreviewStale": "#{{number}} has newer commits on GitHub. Refresh the PR panel, then comment.",
+    "changes.prCommentTitle": "Review comment on PR #{{number}}",
+    "changes.prCommentWhitespace": "Turn off Ignore whitespace to comment on the PR",
+    "changes.prFromFolder": "#{{number}} ({{branch}}) at its latest commit on GitHub · diff from local clone {{folder}}",
+    "changes.prFromGitHub": "#{{number}} ({{branch}}) at its latest commit on GitHub · diff from GitHub, no local clone of this repo",
+    "changes.prMoved": "#{{number}} has new commits. Its changes now show them.",
+    "changes.prPost": "Post to GitHub",
+    "changes.prPostFailed": "Couldn't post the comment",
+    "changes.prPosted": "Commented on PR #{{number}}",
+    "changes.prPosting": "Posting…",
+    "changes.prRetargeted": "#{{number}} now merges into {{base}}. Its changes were reloaded.",
+    "changes.prSourceGitHub": "Its changes now show GitHub's diff.",
+    "changes.prSourceGone": "#{{number}} can't be read from {{folder}} anymore",
+    "changes.prSourceNow": "Its changes are now read from {{folder}}.",
+    "changes.prTitle": "#{{number}} changes",
+    "changes.prVisible": "Visible on GitHub",
+    "changes.previewFailed": "Couldn't fetch #{{number}} from GitHub.",
+    "changes.previewFetching": "Fetching #{{number}} from GitHub…",
+    "changes.previewMismatch": "#{{number}} is in {{other}}, but this folder is {{repo}}.",
+    "changes.refresh": "Refresh",
+    "changes.refreshFailed": "Couldn't refresh #{{number}} from GitHub. Showing what was loaded before.",
+    "changes.remoteCommits": "Without a local clone of this repo, commits aren't listed",
+    "changes.remoteNoPatch": "GitHub doesn't show a diff for this file.",
+    "changes.remoteTruncated": "GitHub lists only the first {{shown}} files of this pull request.",
+    "changes.resetFilters": "Reset filters",
+    "changes.resize": "Drag to resize, double-click to reset",
+    "changes.restoreContext": "Show {{count}} lines of context",
+    "changes.retry": "Retry",
+    "changes.revert": "Discard changes",
+    "changes.revertAll": "Discard all changes",
+    "changes.revertDescription": "The file goes back to its last staged or committed version. This can't be undone.",
+    "changes.revertFolder": "Discard changes in this folder",
+    "changes.revertMany": "Discard changes in {{count}} files?",
+    "changes.revertOne": "Discard changes in {{file}}?",
+    "changes.revertUntracked": "New files are deleted, and changed files go back to their last staged or committed version. This can't be undone.",
+    "changes.search": "Search files",
+    "changes.section.actions": "Actions",
+    "changes.section.diff": "Diff options",
+    "changes.send": "Send to agent",
+    "changes.showAllLines": "Show all unmodified lines",
+    "changes.showDiff": "Show diff",
+    "changes.showFiles": "Show file list",
+    "changes.showSvgDiff": "Show diff",
+    "changes.showSvgPreview": "Show preview",
+    "changes.showWhitespace": "Show whitespace",
+    "changes.skipped": "{{count}} unmodified lines not in this diff",
+    "changes.split": "Split view",
+    "changes.splitPaused": "Split view (shown as unified until the panel is wider)",
+    "changes.sr.added": "Added",
+    "changes.sr.modified": "Modified",
+    "changes.sr.moved": "Moved",
+    "changes.sr.removed": "Removed",
+    "changes.stageAll": "Stage all",
+    "changes.stageHunk": "Stage hunk",
+    "changes.stageLines": "Stage selected lines",
+    "changes.stagedHunk": "Staged hunk",
+    "changes.stagedLines": "Staged {{range}}",
+    "changes.title": "Git changes",
+    "changes.toReview": "To review · {{count}}",
+    "changes.tooLarge": "This diff is too large to show",
+    "changes.turnNone": "The agent's last turn changed no files",
+    "changes.turnUnavailable": "Not connected to the OpenCode server",
+    "changes.undo": "Undo",
+    "changes.unified": "Unified view",
+    "changes.unlisted": "Showing {{shown}} of {{total}} changed files. File counts and line totals cover only these.",
+    "changes.unmarkViewed": "Mark as not viewed",
+    "changes.unmodified": "{{count}} unmodified lines",
+    "changes.unstageHunk": "Unstage hunk",
+    "changes.unstageLines": "Unstage selected lines",
+    "changes.unstagedHunk": "Unstaged hunk",
+    "changes.unstagedLines": "Unstaged {{range}}",
+    "changes.unviewedFailed": "Couldn't unmark the file",
+    "changes.viewOnGitHub": "View on GitHub",
+    "changes.viewed": "Viewed",
+    "changes.viewedChanged": "Changed since viewed",
+    "changes.viewedChangedHint": "You marked this file viewed, then a later push changed it",
+    "changes.viewedCountHint": "{{viewed}} of {{total}} viewed on the PR",
+    "changes.viewedFailed": "Couldn't mark the file as viewed",
+    "changes.viewedGroup": "Viewed · {{count}}",
+    "changes.viewedHint": "Mark this file as viewed on the PR, as on GitHub",
+    "changes.whitespaceOnly": "Only whitespace changes",
+    "changes.wordWrap": "Word wrap",
+    "command.hidden": "Manage hidden folders…",
+    "command.leftHide": "Hide Loom from left sidebar",
+    "command.leftShow": "Show Loom in left sidebar",
+    "command.nav.hide": "Hide Home, Search and New session in left sidebar",
+    "command.nav.show": "Show Home, Search and New session in left sidebar",
+    "command.refresh": "Refresh sessions sidebar",
+    "command.reviewPr": "Review pull request",
+    "command.searchMessages": "Search session history",
+    "command.searchSidebar": "Search sidebar",
+    "command.toggle": "Show sessions",
+    "dialog.active": "Active",
+    "dialog.all": "All",
+    "dialog.askAlias": "Choose model alias",
+    "dialog.clearSearch": "Clear search",
+    "dialog.folderSessions.one": "1 session, last active {{time}}",
+    "dialog.folderSessions.other": "{{count}} sessions, last active {{time}}",
+    "dialog.messages": "History",
+    "dialog.new": "New",
+    "dialog.newSession": "New session",
+    "dialog.noActive": "Nothing running, waiting for you or unread",
+    "dialog.noFolders": "No matching folders",
+    "dialog.noSessionsYet": "No sessions yet",
+    "dialog.prs": "PRs",
+    "dialog.searchFolders": "Search folders",
+    "dialog.showAll": "Show all sessions",
+    "dialog.tabCount.active.one": "1 session needs a look",
+    "dialog.tabCount.active.other": "{{count}} sessions need a look",
+    "dialog.tabVisibility": "Visible tabs",
+    "dialog.tabVisibilityDescription": "Choose which tabs to show in Sessions. At least one tab stays visible.",
+    "empty": "No sessions",
+    "empty.search": "No sessions found",
+    "empty.searchHistory": "Search history",
+    "failed": "Couldn't load sessions",
+    "filter.head": "Filter",
+    "filter.hideIdle": "Hide idle sessions",
+    "filter.hideIdleFolders": "Hide idle folders",
+    "filter.hiding": "Hiding {{states}}",
+    "filter.idleAfter": "Idle after",
+    "filter.idleAfter.0": "Now",
+    "filter.idleAfter.1": "1d",
+    "filter.idleAfter.14": "2w",
+    "filter.idleAfter.21": "3w",
+    "filter.idleAfter.3": "3d",
+    "filter.idleAfter.7": "1w",
+    "filter.idleAfterHint.0": "Idle as soon as it's read",
+    "filter.idleAfterHint.1": "Idle after a day without activity",
+    "filter.idleAfterHint.14": "Idle after 2 weeks without activity",
+    "filter.idleAfterHint.21": "Idle after 3 weeks without activity",
+    "filter.idleAfterHint.3": "Idle after 3 days without activity",
+    "filter.idleAfterHint.7": "Idle after a week without activity",
+    "filter.idleFoldersHint": "No shown sessions, changes, commits to push or open PR",
+    "filter.idleFoldersHint.ignoreAhead": "No shown sessions, changes or open PR",
+    "filter.idleFoldersHint.ignoreBoth": "No shown sessions or open PR",
+    "filter.idleFoldersHint.ignoreChanges": "No shown sessions, commits to push or open PR",
+    "filter.idleSessionsHint": "Not open, pinned, waiting, running or unread",
+    "filter.ignoreAhead": "Ignore commits to push",
+    "filter.ignoreChanges": "Ignore uncommitted changes",
+    "filter.none": "Nothing matches the filter",
+    "filter.other": "Other",
+    "filter.reset": "Reset",
+    "filter.running": "Running",
+    "filter.showing": "Showing {{states}}",
+    "filter.title": "Filter sessions and folders",
+    "filter.unread": "Unread",
+    "filter.waiting": "Waiting for you",
+    "fix.actionPrompt": 
+"I asked Loom to {{action}}, and it failed. The attached report says where and when it ran, what Git looked like just before, and the output.
+1. Compare the report with how things are now. The action may have partly happened, been done another way since, or no longer apply.
+2. Work out from the output why it failed.
+3. If it's still needed, finish it, as close to what I asked for as you can. If it's already done or no longer makes sense, tell me instead of redoing it.
+4. If it stopped on conflicts, resolve them so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort without asking.
+5. Keep local work and existing commits. Don't force-push, reset, bypass hooks or discard anything beyond what I asked for without asking me first.
+6. Tell me what you did and where things stand now."
+,
+    "fix.reapplyPrompt": 
+"I asked Loom to {{action}}. Loom set the local changes aside first, and putting them back failed. The attached report says where and when it ran, what Git looked like just before, and the output. Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}, then ran \`git stash apply --index {{stash}}\` once, and that run stopped partway: the worktree may hold some of the changes, conflict markers, or none of them.
+1. Check from the report and the current state whether the action itself happened. Don't redo it here; if it didn't happen, tell me.
+2. Don't run \`git stash apply\` or \`git stash pop\` again; changes already restored would be applied twice.
+3. Compare the worktree with the stash: \`git stash show -p --include-untracked {{stash}}\` lists every stashed change, and \`git diff {{stash}}^1 {{stash}}^2\` shows which of them were staged.
+4. Resolve conflict markers and restore the missing changes by hand, so the current code and the local changes both survive. Stop and ask when you can't tell what the right result is.
+5. Stage exactly what the stash had staged.
+6. Keep stash {{stash}}; don't drop it.
+7. Don't push, reset, rebase or discard changes.
+8. Tell me what you did and list any changes you couldn't restore."
+,
+    "fix.stashedPrompt": 
+"I asked Loom to {{action}}, and it stopped partway. The attached report says where and when it ran, what Git looked like just before, and the output. Before starting, Loom stashed all local changes, staged and untracked included, as stash commit {{stash}}. That stash has not been applied yet.
+1. Compare the report with how things are now, and work out from the output what stopped it.
+2. If a merge or rebase is in progress, finish it, resolving each conflict so both sides' changes keep working. Stop and ask when you can't tell what the right result is, and don't abort without asking.
+3. If the action never got going and is still needed, do it now. If it no longer makes sense, tell me and go straight to restoring the changes.
+4. Restore the local changes exactly once with \`git stash apply --index {{stash}}\`. Resolve the conflicts it reports so the new code and the local changes both survive, and leave staged what the stash had staged.
+5. Keep stash {{stash}}; don't drop or pop it.
+6. Don't push, force-push, reset or discard changes.
+7. Tell me what you did and where the branch ended up."
+,
+    "folder.copiedPath": "Copied path",
+    "folder.copiedPrLink": "Copied PR link",
+    "folder.copyFailed": "Couldn't copy to the clipboard",
+    "folder.copyPath": "Copy path",
+    "folder.copyPrLink": "Copy PR link",
+    "folder.discard": "Discard changes",
+    "folder.discardDescription": "Staged and unstaged edits and untracked files move to a named stash, and the folder goes back to its last commit. Ignored files stay.",
+    "folder.discardFailed": "Couldn't discard changes in {{folder}}",
+    "folder.discardNone": "No changes to discard in {{folder}}",
+    "folder.discardRemaining": "Left in place: {{paths}}. Git can't stash nested repositories or submodule edits.",
+    "folder.discardTitle.one": "Discard 1 change in {{folder}}?",
+    "folder.discardTitle.other": "Discard {{count}} changes in {{folder}}?",
+    "folder.discarded": "Discarded changes in {{folder}}",
+    "folder.discardedBackup": "Kept in stash {{stash}}. Get them back with git stash apply --index {{stash}}.",
+    "fork": "Fork",
+    "fork.all": "Whole conversation",
+    "fork.failed": "Couldn't fork session",
+    "fork.placeholder": "Choose where the fork starts",
+    "fork.running": "Forking session…",
+    "fork.title": "Fork from message",
+    "git.ahead": "{{count}} to push",
+    "git.baseBehind": "{{count}} behind {{base}} as of the last fetch",
+    "git.baseBranch": "Base branch",
+    "git.baseTip": "{{count}} behind {{base}} as of the last fetch · Merge {{base}}",
+    "git.behind": "{{count}} to pull (as of the last fetch)",
+    "git.branchInUse": "{{branch}} is already checked out in {{folder}}. Git allows a branch in only one worktree at a time.",
+    "git.branchesFailed": "Couldn't list branches",
+    "git.changes": "{{count}} changed files",
+    "git.continue": "Continue",
+    "git.details": "Show details",
+    "git.failedGeneric": "git exited with an error",
+    "git.fixInSession": "Fix in new session",
+    "git.hideOutput": "Hide output",
+    "git.localBranches": "Local branches",
+    "git.maintenancePrompt": 
+"Loom's health check suggests maintenance for the {{repo}} repository; its findings are attached. Clean it up without losing work.
+1. Look before changing anything: list local branches with their last commit date, upstream, whether a worktree has them checked out, whether they're merged into the default branch, and whether they have commits that exist on no other branch or remote. List stashes with their dates and messages. If \`gh\` is available, check which branches have open pull requests.
+2. Propose what to remove as two lists, branches and stashes, each item with a one-line reason, and wait for my go-ahead before deleting anything. Never propose the default branch, a branch checked out in any worktree, a branch with an open pull request, or a branch whose commits exist nowhere else. Stashes named "Loom merge…" or "Loom rebase…" are backups Loom kept; suggest dropping old ones, but keep those from the last 7 days.
+3. Stash positions are shared by every worktree of the repo, so re-read \`git stash list\` right before dropping and drop from the highest position down.
+4. Without asking you may run housekeeping that loses no work: \`git worktree prune\`, \`git fetch --prune\`, \`git pack-refs --all\` and \`git gc\` (without \`--prune=now\`). If \`.git/gc.log\` exists, read it, fix the cause if you can, then delete it. Ask before \`git maintenance start\`, since it changes global git config and installs a scheduled job.
+5. Finish with the branch, stash and object counts before and after, and what you left alone and why."
+,
+    "git.mergeBase": "Merge {{base}}",
+    "git.mergedBase": "Merged {{base}}",
+    "git.mergedWithBackup": "Merged {{base}} · local changes reapplied, stash backup kept",
+    "git.openIn": "Checked out in {{folder}}",
+    "git.pull": "Pull",
+    "git.pulled": "Pulled",
+    "git.pulledFiles.one": "Updated: 1 file changed",
+    "git.pulledFiles.other": "Updated: {{count}} files changed",
+    "git.pulledWithBackup": "Pulled · local changes reapplied, stash backup kept",
+    "git.push": "Push",
+    "git.pushed": "Pushed",
+    "git.pushedTo": "Pushed to {{ref}}",
+    "git.rebaseBase": "Rebase {{base}}",
+    "git.rebaseConfirm": "Rebase",
+    "git.rebasePushedWarning": "Rebasing rewrites {{branch}}'s commits, and it's already pushed to {{upstream}}, so the next push has to be a force push.",
+    "git.rebasedBase": "Rebased onto {{base}}",
+    "git.rebasedWithBackup": "Rebased onto {{base}} · local changes reapplied, stash backup kept",
+    "git.remoteBranches": "Remote branches",
+    "git.running.merge": "Merging {{branch}}…",
+    "git.running.pull": "Pulling…",
+    "git.running.push": "Pushing…",
+    "git.running.rebase": "Rebasing onto {{branch}}…",
+    "git.running.review": "Checking out {{branch}}…",
+    "git.running.switch": "Switching to {{branch}}…",
+    "git.runningWarning": "A session in this folder is running. Changing files under it can confuse the agent.",
+    "git.showOutput": "Show output",
+    "git.stashMerge": "Stash, merge and reapply",
+    "git.stashPull": "Stash, pull and reapply",
+    "git.stashRebase": "Stash, rebase and reapply",
+    "git.stashRebaseWarning": "Stash local changes (including untracked files), rebase {{branch}} onto {{base}}, then reapply your changes? A named stash backup is kept.",
+    "git.stashSwitch": "Stash, switch and reapply",
+    "git.stashWarning": "Stash local changes (including untracked files), merge {{base}} into {{branch}}, then reapply your changes? A named stash backup is kept.",
+    "git.statusFailed": "Couldn't read git status",
+    "git.switch": "Switch branch",
+    "git.switchPlaceholder": "Search branches",
+    "git.switchTitle": "Switch branch in {{folder}}",
+    "git.switchedTo": "Switched to {{branch}}",
+    "git.switchedWithBackup": "Switched to {{branch}} · local changes reapplied, stash backup kept",
+    "git.title.merge": "Merge base branch",
+    "git.title.pull": "Pull",
+    "git.title.push": "Push",
+    "git.title.rebase": "Rebase onto base branch",
+    "git.title.review": "Review PR",
+    "git.title.switch": "Switch branch",
+    "git.upToDate": "Already up to date",
+    "group.add": "Add to group",
+    "group.addTitle": "Add “{{folder}}” to",
+    "group.allIcons": "All",
+    "group.cancel": "Cancel",
+    "group.collapse": "Collapse {{name}}",
+    "group.colour": "Colour",
+    "group.colour.brown": "Brown",
+    "group.colour.coral": "Coral",
+    "group.colour.cyan": "Cyan",
+    "group.colour.green": "Green",
+    "group.colour.lime": "Lime",
+    "group.colour.pear": "Pear",
+    "group.colour.pink": "Pink",
+    "group.colour.purple": "Purple",
+    "group.colour.slate": "Slate",
+    "group.create": "Create group",
+    "group.createTitle": "New folder group",
+    "group.drop": "Group",
+    "group.dropAdd": "Add to group",
+    "group.edit": "Edit",
+    "group.editTitle": "Edit group",
+    "group.expand": "Expand {{name}}",
+    "group.folders.one": "{{count}} folder",
+    "group.folders.other": "{{count}} folders",
+    "group.icon": "Icon",
+    "group.iconHint": "Optional. With an icon, the name shows when you point at the group unless you choose to always show it.",
+    "group.name": "Name",
+    "group.new": "New group",
+    "group.newWith": "New group with {{folders}}",
+    "group.newWithDescription": "Also on {{branch}}",
+    "group.noIcon": "No icon",
+    "group.noIcons": "No matching icons",
+    "group.remove": "Remove from group",
+    "group.save": "Save",
+    "group.searchIcons": "Search icons",
+    "group.showName": "Always show the name",
+    "group.showNameHint": "Show the name next to the icon all the time, not just when you point at the group.",
+    "group.suggest": "{{count}} folders are on {{branch}}. Group them?",
+    "group.suggestGroup": "Group",
+    "group.suggestLater": "Not now",
+    "group.ungroup": "Ungroup",
+    "hidden.description": "Folders hidden with Hide folder in the sidebar. Their sessions and git status stay out of Loom.",
+    "hidden.empty": "No hidden folders",
+    "hidden.show": "Show",
+    "hidden.title": "Hidden folders",
+    "hideFolder": "Hide folder",
+    "hints.askAlias": "choose model alias",
+    "hints.back": "back",
+    "hints.choosePr": "choose PR",
+    "hints.close": "close",
+    "hints.create": "create",
+    "hints.hide": "Hide",
+    "hints.jump": "jump to tab",
+    "hints.menu": "actions",
+    "hints.messages": "search history",
+    "hints.move": "move",
+    "hints.moveHere": "move here",
+    "hints.noCheckout": "open without checkout",
+    "hints.open": "open",
+    "hints.prFilter": "Switch PR list",
+    "hints.preview": "preview",
+    "hints.review": "review here",
+    "hints.scope": "this project or all",
+    "hints.search": "search",
+    "hints.tabVisibility": "choose visible tabs",
+    "hints.tabs": "switch tab",
+    "hints.title": "Keyboard shortcuts",
+    "left.failed": "Sessions sidebar couldn't load",
+    "left.failedDescription": "The built-in sidebar is shown instead. The ⌘⇧E pop-up still works.",
+    "linear.reconnect": "Reconnect",
+    "linear.signIn": "Sign in",
+    "linear.signInCancel": "Cancel",
+    "linear.signInCode": "Code or redirect URL",
+    "linear.signInCodeHint": "If the browser shows a code, or can't get back to OpenCode, paste the code or the page's address here.",
+    "linear.signInExpired": "The Linear sign-in expired. Start it again.",
+    "linear.signInFailed": "Linear sign-in failed",
+    "linear.signInOpen": "Open browser again",
+    "linear.signInSubmit": "Submit",
+    "linear.signInUnavailable": "This Linear MCP server doesn't offer a sign-in in OpenCode.",
+    "linear.signInWaiting": "Approve access in the browser, then come back here.",
+    "linear.signedIn": "Signed in to Linear",
+    "loading": "Loading sessions…",
+    "maintenance.branches": "Branch limit",
+    "maintenance.branchesDescription": "Suggest cleanup when a repo has more local branches than this.",
+    "maintenance.cleanUp": "Clean up in new session",
+    "maintenance.cleanUpShort": "Clean up",
+    "maintenance.issue.branches.one": "1 local branch",
+    "maintenance.issue.branches.other": "{{count}} local branches",
+    "maintenance.issue.gcFailed": "last background gc failed",
+    "maintenance.issue.looseObjects.one": "1 loose object",
+    "maintenance.issue.looseObjects.other": "{{count}} loose objects",
+    "maintenance.issue.packs.one": "1 pack file",
+    "maintenance.issue.packs.other": "{{count}} pack files",
+    "maintenance.issue.stashes.one": "1 stash",
+    "maintenance.issue.stashes.other": "{{count}} stashes",
+    "maintenance.issue.warnings.one": "1 git performance warning",
+    "maintenance.issue.warnings.other": "{{count}} git performance warnings",
+    "maintenance.mute": "Mute",
+    "maintenance.muted": "Muted",
+    "maintenance.quoteLabel": "Git maintenance check",
+    "maintenance.section": "Repository maintenance",
+    "maintenance.setting": "Suggest repository maintenance",
+    "maintenance.settingDescription": "Reminds you, at most once a day per repo, when it has piled up branches or stashes, needs git housekeeping, or git warned about performance. Clean up hands the findings to an agent, which asks before deleting anything.",
+    "maintenance.stashes": "Stash limit",
+    "maintenance.stashesDescription": "Suggest cleanup when a repo has more stashes than this.",
+    "maintenance.title": "Git maintenance suggested for {{name}}",
+    "maintenance.unmute": "Unmute",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "messages.archived": "Archived",
+    "messages.copied": "Setting copied",
+    "messages.copySetting": "Copy setting",
+    "messages.count.one": "1 session",
+    "messages.count.other": "{{count}} sessions",
+    "messages.failed": "Search failed",
+    "messages.fork": "Fork",
+    "messages.hidePreview": "Hide preview",
+    "messages.intro": "Finds sessions by what was said in them: your prompts, the agent's replies and compaction summaries.",
+    "messages.kind.assistant": "Agent",
+    "messages.kind.compaction": "Summary",
+    "messages.kind.subagent": "Subagent",
+    "messages.kind.title": "Title",
+    "messages.kind.user": "You",
+    "messages.limited": "Top matches only",
+    "messages.limitedHint": "Only the best matches are shown. Add words to narrow it down.",
+    "messages.none": "No session mentions that",
+    "messages.open": "Open",
+    "messages.partial": "Other matches",
+    "messages.partialHint": "No single message in these sessions has every word",
+    "messages.preview": "Preview",
+    "messages.previewEmpty": "No text around this match",
+    "messages.previewFailed": "Couldn't read this part of the session",
+    "messages.previewLoading": "Reading the conversation…",
+    "messages.reference": "Reference in current session",
+    "messages.referenceMessage": "See message {{message}} in earlier session “{{title}}” ({{id}}). ",
+    "messages.referenceText": "See earlier session “{{title}}” ({{id}}). ",
+    "messages.scope": "Switch where to search",
+    "messages.scope.all": "All projects",
+    "messages.search": "Search session history",
+    "messages.searchShort": "Search history",
+    "messages.searching": "Searching…",
+    "messages.sort": "Sort by",
+    "messages.sort.best": "Best match",
+    "messages.sort.newest": "Newest",
+    "messages.syntax": "Sessions with every word in one message come first. The last word matches as you type it.",
+    "messages.titleMatch": "Matched the title",
+    "messages.toggleOff": "Search session titles",
+    "messages.toggleOn": "Search history instead of titles",
+    "messages.toggleOpen": "Search history in Sessions",
+    "messages.unarchive": "Unarchive",
+    "messages.unavailable": "History search uses OpenCode's experimental full-text index, which is off. Add this to your opencode.json(c) to turn it on:",
+    "messages.unavailableNote": "Or set OPENCODE_FLAGS=sqlite_fts. OpenCode builds the index in the background, so older sessions show up as it finishes.",
+    "messages.unsupported": "History search isn't available: the SQLite in this OpenCode can't build the full-text index it needs.",
+    "messages.wider.one": "1 session in all projects",
+    "messages.wider.other": "{{count}} sessions in all projects",
+    "messages.widerMany": "{{count}}+ sessions in all projects",
+    "move": "Move",
+    "move.current": "Current folder",
+    "move.failed": "Couldn't move session",
+    "move.title": "Move “{{title}}” to",
+    "newSession": "New session in this worktree",
+    "newSession.askHint": "Hold or {{key}}-click to choose a model alias",
+    "newSession.failed": "Couldn't create session",
+    "openIn.failed": "Couldn't open in {{app}}",
+    "openIn.menu": "Open in {{app}}",
+    "panel.exitFullWidth": "Exit full width",
+    "panel.fullWidth": "Full width",
+    "pin": "Pin",
+    "pinGlobal": "Pin globally",
+    "pinned": "Pinned",
+    "polish.action": "Polish writing (⌘/Ctrl+Shift+E)",
+    "polish.cancel": "Cancel polishing",
+    "polish.context": "Only the selected text or field contents are sent.",
+    "polish.failed": "Couldn’t polish text",
+    "polish.pending": "Polishing text…",
+    "polish.unchanged": "Already looks good",
+    "polish.undo": "Undo",
+    "pr.actionFailed": "GitHub action failed",
+    "pr.addComment": "Comment",
+    "pr.allResolved": "No unresolved review threads.",
+    "pr.approve": "Approve",
+    "pr.approveDescription": "This submits an approving review on GitHub as you and notifies the author. If you have a pending review with comments on GitHub, they're submitted with it.",
+    "pr.approveTitle": "Approve #{{number}}?",
+    "pr.approvedToast": "Approved #{{number}}",
+    "pr.approving": "Approving…",
+    "pr.askAll": "Ask all",
+    "pr.askAllHint": "Send every unresolved thread to the agent and ask it to assess each and suggest options",
+    "pr.askConvoHint": "Send this comment to the agent to assess and suggest options",
+    "pr.askMergeBase": "Ask agent",
+    "pr.askMergeBaseHint": "Ask the agent to merge the latest base into this branch, run checks and push",
+    "pr.askMergeBaseMenu": "Ask agent to merge {{base}} locally",
+    "pr.askOne": "Ask",
+    "pr.askOneHint": "Send this thread to the agent and ask it to assess the comment and suggest options",
+    "pr.askPrompt": "Help me decide how to handle the attached review feedback on this pull request: review threads or conversation comments. Check the current code first, since some of it may already be addressed. For each item, explain what the reviewer is asking for and whether you think they're right, and give me a few ways to respond, as code changes or a reply, with the trade-offs of each. If there's more than one, finish with the order you'd tackle them in. Don't change anything yet.",
+    "pr.askShown": "Ask {{count}}",
+    "pr.askShownHint": "Send the open threads shown to the agent and ask it to assess each and suggest options",
+    "pr.attach": "Attach",
+    "pr.attachConvoHint": "Attach this comment to the message box without sending, then ask your own question",
+    "pr.attachHint": "Attach this thread to the message box without sending, then ask your own question",
+    "pr.attached": "Attached {{target}} to chat",
+    "pr.author": "Author",
+    "pr.author.opened": "Opened this pull request {{age}} ago",
+    "pr.author.openedJustNow": "Opened this pull request just now",
+    "pr.behindBase": "Behind base",
+    "pr.behindCount.one": "{{base}} has 1 new commit",
+    "pr.behindCount.other": "{{base}} has {{count}} new commits",
+    "pr.behindNotRequired.one": "{{base}} has 1 new commit. Not required to merge.",
+    "pr.behindNotRequired.other": "{{base}} has {{count}} new commits. Not required to merge.",
+    "pr.behindNotice": "{{base}} has new commits",
+    "pr.behindUpdate": "Update",
+    "pr.blocked": "Blocked by a branch rule",
+    "pr.blocker.behind": "Behind base",
+    "pr.blocker.branch": "Wrong branch",
+    "pr.blocker.checks.one": "1 check",
+    "pr.blocker.checks.other": "{{count}} checks",
+    "pr.blocker.conflicts": "Conflicts",
+    "pr.blocker.draft": "Draft",
+    "pr.blocker.error": "Refresh failed",
+    "pr.blocker.unpulled": "New commits",
+    "pr.blockersSummary": "{{count}} items need attention",
+    "pr.bot": "Bot",
+    "pr.cancel": "Cancel",
+    "pr.checkout": "Checkout",
+    "pr.checks": "Checks",
+    "pr.checksCancelled.one": "1 check cancelled ({{passed}}/{{total}} passed)",
+    "pr.checksCancelled.other": "{{count}} checks cancelled ({{passed}}/{{total}} passed)",
+    "pr.checksFailing.one": "1 check failing ({{passed}}/{{total}} passed)",
+    "pr.checksFailing.other": "{{count}} checks failing ({{passed}}/{{total}} passed)",
+    "pr.close": "Close pull request",
+    "pr.closeCommentPlaceholder": "Leave a comment explaining why (optional)",
+    "pr.closeDescription": "This closes the pull request on GitHub without merging it. The branch stays, so it can be reopened later.",
+    "pr.closeTitle": "Close #{{number}}?",
+    "pr.closed": "Closed",
+    "pr.closedToast": "Closed #{{number}}",
+    "pr.closing": "Closing…",
+    "pr.collapseComment": "Fold to one line",
+    "pr.commentPlaceholder": "Comment on pull request…",
+    "pr.commentsCount.one": "1 comment",
+    "pr.commentsCount.other": "{{count}} comments",
+    "pr.commitSuggestion": "Commit suggestion",
+    "pr.committingSuggestion": "Committing…",
+    "pr.conflictNotice": "Merge conflicts with {{base}}",
+    "pr.conflicts": "Conflicts",
+    "pr.conversation": "Conversation",
+    "pr.copiedBranch": "Copied branch",
+    "pr.copiedLink": "Copied link",
+    "pr.copyBranch": "Copy branch name",
+    "pr.copyLink": "Copy link",
+    "pr.deleteComment": "Delete comment",
+    "pr.deleteCommentDescription": "This deletes the comment on GitHub for everyone. It can't be undone.",
+    "pr.deleteCommentTitle": "Delete comment?",
+    "pr.description": "Description",
+    "pr.discardEdit": "Discard",
+    "pr.discardEditDescription": "You're editing another comment. Your changes to it haven't been saved.",
+    "pr.discardEditTitle": "Discard your edit?",
+    "pr.draftNotice": "Draft pull request",
+    "pr.editComment": "Edit comment",
+    "pr.edited": "Edited",
+    "pr.editedHint": "Edited {{age}} ago, after you read it",
+    "pr.editedJustNow": "Edited just now, after you read it",
+    "pr.expandComment": "Show the whole comment",
+    "pr.failed": "Couldn't load this pull request: {{message}}",
+    "pr.files.one": "1 file",
+    "pr.files.other": "{{count}} files",
+    "pr.filesRail": "Files with comments",
+    "pr.filter.label": "Show threads",
+    "pr.filter.others": "Waiting on others",
+    "pr.filter.othersHint": "Show or hide open threads that aren't waiting for you",
+    "pr.filter.resolved": "Resolved",
+    "pr.filter.resolvedHint": "Show or hide resolved threads",
+    "pr.filter.you": "Waiting for you",
+    "pr.filter.youHint": "Show or hide open threads where someone else had the last word",
+    "pr.fixAll": "Fix all",
+    "pr.fixAllHint": "Ask the agent to fix every unresolved thread, push, reply on each and resolve them",
+    "pr.fixCi": "Fix CI",
+    "pr.fixCiHint": "Send failing CI checks to the agent to investigate and fix",
+    "pr.fixCiPrompt": 
+"Fix the {{count}} failing CI checks on my pull request.
+1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.
+2. Read the failure logs (for GitHub Actions: \`gh run view <run-id> --log-failed\`) and find the root cause.
+3. Fix it with the smallest change. Change a test only if the test itself is wrong, and never skip or disable a check to get it passing.
+4. Run the failing checks locally where you can, commit with a one-line message, and push.
+If a failure looks flaky or unrelated to this PR, tell me instead of changing code."
+,
+    "pr.fixConflicts": "Fix conflicts",
+    "pr.fixConvoHint": "Ask the agent to address this comment on the PR's branch",
+    "pr.fixOne": "Fix",
+    "pr.fixOneHint": "Ask the agent to fix this, push, reply on the thread and resolve it",
+    "pr.fixPrompt": 
+"Address the attached review feedback on this pull request, one item at a time.
+1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.
+2. For each item, make the smallest change that resolves it and run the relevant checks. Commit each fix with a one-line message, and push once at the end.
+3. For each item you fixed, reply as the PR author in a sentence or two saying what changed. Where reply and resolve commands are provided, use them to reply on the thread and resolve it; otherwise give me the reply to post.
+Leave anything you don't think needs a code change as it is, and tell me why."
+,
+    "pr.fixShown": "Fix {{count}}",
+    "pr.fixShownHint": "Ask the agent to fix the open threads shown, push, reply on each and resolve them",
+    "pr.fixWithAgent": "Fix with agent",
+    "pr.forkPushNote": "This branch tracks {{head}} on the fork {{repo}} under a different name, so a plain \`git push\` fails. Push with \`git push "$(git config branch.{{branch}}.remote)" HEAD:{{head}}\`.",
+    "pr.hideFilesRail": "Hide files with comments",
+    "pr.hidePassedChecks.one": "Hide 1 passed check",
+    "pr.hidePassedChecks.other": "Hide {{count}} passed checks",
+    "pr.loadEarlierReplies.one": "Load {{count}} earlier reply",
+    "pr.loadEarlierReplies.other": "Load {{count}} earlier replies",
+    "pr.loadOlder": "Load older comments",
+    "pr.loading": "Loading pull request…",
+    "pr.logs": "Logs",
+    "pr.markAllRead": "Mark all read",
+    "pr.markRead": "Mark read",
+    "pr.markReady": "Mark ready",
+    "pr.markReadyDescription": "This removes draft status on GitHub and notifies requested reviewers.",
+    "pr.markReadyTitle": "Mark #{{number}} ready for review?",
+    "pr.markSeen": "Mark threads seen",
+    "pr.markUnread": "Mark unread",
+    "pr.markedRead.one": "Marked {{count}} comment read",
+    "pr.markedRead.other": "Marked {{count}} comments read",
+    "pr.merge": "Merge",
+    "pr.mergeAutoDeleteBranch": "GitHub deletes {{branch}} after merging (repository setting)",
+    "pr.mergeBehind": "The branch is behind its base and the repo requires it to be up to date",
+    "pr.mergeBlocked": "Blocked by required reviews or checks",
+    "pr.mergeChecking": "GitHub is still checking whether this can merge",
+    "pr.mergeCommit": "Create a merge commit",
+    "pr.mergeCommitHint": "All commits from this branch are added to the base branch with a merge commit.",
+    "pr.mergeCommitTitle": "Commit title",
+    "pr.mergeConflicts": "Resolve the merge conflicts first",
+    "pr.mergeDeleteBranch": "Delete {{branch}} on GitHub after merging",
+    "pr.mergeDescription": "This merges the pull request into {{base}} on GitHub. If anyone pushed since this panel last refreshed, GitHub refuses the merge.",
+    "pr.mergeFailed": "Couldn't merge",
+    "pr.mergeHint": "Merge into {{base}} on GitHub",
+    "pr.mergeMethod": "Merge method",
+    "pr.mergeQueue": "This repo merges through a merge queue. Add it to the queue on GitHub.",
+    "pr.mergeTitle": "Merge #{{number}}?",
+    "pr.merged": "Merged",
+    "pr.mergedToast": "Merged #{{number}}",
+    "pr.merging": "Merging…",
+    "pr.new": "New",
+    "pr.newCount": "{{count}} new",
+    "pr.newThread": "New thread",
+    "pr.newThreadComments": "New comments since you marked threads seen",
+    "pr.noChecks": "No checks reported.",
+    "pr.noConversation": "No conversation comments yet.",
+    "pr.noDescription": "This pull request has no description.",
+    "pr.noMatchingThreads": "No threads match the filters above.",
+    "pr.none": "Pick a pull request in the Sessions pop-up's PRs tab.",
+    "pr.nothingForYou": "Nothing is waiting for you.",
+    "pr.open": "Open",
+    "pr.openCommentOnGitHub": "Open comment on GitHub",
+    "pr.openDiff": "Open the PR's changes",
+    "pr.openInChanges": "Reveal {{path}} in the PR's changes",
+    "pr.openOnGitHub": "Open on GitHub",
+    "pr.otherBranchShort": "Folder on {{current}}, PR is {{branch}}",
+    "pr.outdated": "Outdated",
+    "pr.postComment": "Post comment",
+    "pr.postReply": "Post reply",
+    "pr.readProgress": "{{read}} of {{total}} read",
+    "pr.readyToMerge": "Ready to merge",
+    "pr.rebaseMerge": "Rebase and merge",
+    "pr.rebaseMergeHint": "The commits from this branch are rebased and added to the base branch.",
+    "pr.reopen": "Reopen pull request",
+    "pr.reopenedToast": "Reopened #{{number}}",
+    "pr.reply": "Reply on GitHub",
+    "pr.replyAndResolve": "Reply & resolve",
+    "pr.replyPlaceholder": "Write a reply on GitHub…",
+    "pr.replyShort": "Reply",
+    "pr.requestChanges": "Request changes",
+    "pr.requestChangesDescription": "This submits a review on GitHub as you that blocks the PR until you approve it. If you have a pending review with comments on GitHub, they're submitted with it.",
+    "pr.requestChangesPlaceholder": "What needs to change before this can be approved?",
+    "pr.requestChangesTitle": "Request changes on #{{number}}",
+    "pr.requestedChangesToast": "Requested changes on #{{number}}",
+    "pr.requestingChanges": "Requesting…",
+    "pr.rerunAll": "Re-run all",
+    "pr.rerunAllDescription.one": "Every job in 1 GitHub Actions workflow run starts again, including jobs that passed.",
+    "pr.rerunAllDescription.other": "Every job in {{count}} GitHub Actions workflow runs starts again, including jobs that passed.",
+    "pr.rerunAllHint": "Re-run every job in the PR's finished GitHub Actions workflow runs",
+    "pr.rerunAllTitle": "Re-run all checks?",
+    "pr.rerunFailed": "Couldn't re-run checks",
+    "pr.rerunFailedChecks": "Re-run failed",
+    "pr.rerunFailedHint": "Re-run the failed and cancelled GitHub Actions jobs",
+    "pr.rerunJob": "Re-run job",
+    "pr.rerunStarted": "Re-run requested",
+    "pr.resolveShort": "Resolve",
+    "pr.resolved": "Resolved",
+    "pr.retry": "Retry",
+    "pr.reviewer.approved": "Approved",
+    "pr.reviewer.changes": "Changes requested",
+    "pr.reviewer.codeOwner": "Code owner review requested",
+    "pr.reviewer.codeOwnerAgain": "Code owner approval dismissed; a new review is needed",
+    "pr.reviewer.codeOwnerCommented": "Commented by {{login}}; approval still needed",
+    "pr.reviewer.codeOwnerDraft": "Code owner review once the PR is ready",
+    "pr.reviewer.codeOwnerFor": "Code owner for {{teams}}",
+    "pr.reviewer.codeOwnerNeeded": "Code owner review needed",
+    "pr.reviewer.commented": "Commented",
+    "pr.reviewer.dismissed": "Review dismissed",
+    "pr.reviewer.dismissedApproval": "Approval dismissed",
+    "pr.reviewer.dismissedChanges": "Change request dismissed",
+    "pr.reviewer.justNow": "{{state}} just now",
+    "pr.reviewer.open": "Click to open on GitHub",
+    "pr.reviewer.ownedFiles.one": "Owns 1 changed file still needing approval",
+    "pr.reviewer.ownedFiles.other": "Owns {{count}} changed files still needing approval",
+    "pr.reviewer.pending": "Review requested",
+    "pr.reviewer.rerequested": "New review requested",
+    "pr.reviewer.teamCodeOwner": "Code owner review requested from the team",
+    "pr.reviewer.teamPending": "Review requested from the team",
+    "pr.reviewer.uncountedApproval": "Doesn't count: no write access",
+    "pr.reviewer.uncountedChanges": "Doesn't block: no write access",
+    "pr.reviewer.when": "{{state}} {{age}} ago",
+    "pr.reviewers": "Reviewers",
+    "pr.saveComment": "Save",
+    "pr.showFilesRail": "Show files with comments",
+    "pr.showLess": "Show less",
+    "pr.showMore": "Show more",
+    "pr.showMoreLines.one": "Show 1 more line",
+    "pr.showMoreLines.other": "Show {{count}} more lines",
+    "pr.showPassedChecks.one": "Show 1 passed check",
+    "pr.showPassedChecks.other": "Show {{count}} passed checks",
+    "pr.showWaitingOnOthers.one": "Show the one waiting on others",
+    "pr.showWaitingOnOthers.other": "Show the {{count}} waiting on others",
+    "pr.squashMerge": "Squash and merge",
+    "pr.squashMergeHint": "The commits from this branch are combined into one commit on the base branch.",
+    "pr.suggestedChange": "Suggested change",
+    "pr.suggestionCommitted": "Suggestion committed",
+    "pr.suggestionDeletes": "Deletes the commented lines",
+    "pr.suggestionFailed": "Couldn't commit the suggestion",
+    "pr.tab.checks": "Checks",
+    "pr.tab.conversation": "Conversation",
+    "pr.tab.threads": "Threads",
+    "pr.tabTitle": "#{{number}} PR",
+    "pr.taskFailed": "Couldn't update the checklist",
+    "pr.title": "Pull request",
+    "pr.undo": "Undo",
+    "pr.unpulled.one": "1 new commit on the PR to pull",
+    "pr.unpulled.other": "{{count}} new commits on the PR to pull",
+    "pr.unpulledUnknown": "The PR has new commits to pull",
+    "pr.unreadWarning": "An unread comment looks like a warning",
+    "pr.unresolveShort": "Unresolve",
+    "pr.unresolved": "Unresolved comments",
+    "pr.updateBasePrompt": 
+"Bring this pull request up to date with {{base}}, resolving any merge conflicts.
+1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.
+2. Fetch and merge the latest {{base}} into it. Merge rather than rebase unless the repo clearly expects rebasing, and ask me before any force-push.
+3. Resolve each conflict so both sides' changes keep working. If you can't tell what the right result is, stop and ask.
+4. Run the relevant checks, commit the merge, and push."
+,
+    "pr.updateFailed": "Couldn't update branch",
+    "pr.updateMethod": "Update method",
+    "pr.updateWithMerge": "Update with merge",
+    "pr.updateWithMergeHint": "Merge the latest {{base}} into this branch on GitHub. Keeps the branch's history as is.",
+    "pr.updateWithRebase": "Update with rebase",
+    "pr.updateWithRebaseHint": "Replay this branch's commits on top of the latest {{base}} on GitHub. Rewrites history, so local copies need a reset.",
+    "pr.updatedAgo": "updated {{time}}",
+    "pr.updatedToast": "Updated with the latest {{base}}",
+    "pr.warning": "Warning",
+    "pr.yourTurn": "Waiting for you",
+    "pr.yourTurnHint": "Someone else had the last word in this thread. Reply or resolve it to clear this.",
+    "prompts.cancel": "Cancel",
+    "prompts.commitContext": "Recent commit subjects, the changed files and the diff are always added after it; an empty prompt uses the default.",
+    "prompts.context": "The code, threads or checks the action is about are always attached; an empty prompt uses the default.",
+    "prompts.customized": "Customized",
+    "prompts.defaultChanged": "Default updated",
+    "prompts.defaultChangedNote": "The built-in prompt changed since you edited this one. Reset to default to see it; nothing changes until you save.",
+    "prompts.description": "The instructions Loom's agent actions send, such as Explain, Fix and Draft. Edit one to change what the agent is asked to do.",
+    "prompts.edit": "Edit",
+    "prompts.editTitle": "Edit prompt: {{name}}",
+    "prompts.fixContext": "A report is always attached: the action, where and when it ran, the Git state just before, the pull request and inputs involved, and the output. An empty prompt uses the default.",
+    "prompts.name.askReview": "Ask about review feedback",
+    "prompts.name.commitDraft": "Draft commit message",
+    "prompts.name.explain": "Explain changes",
+    "prompts.name.fixAction": "Fix a failed action",
+    "prompts.name.fixCi": "Fix CI",
+    "prompts.name.fixReapply": "Restore stashed changes",
+    "prompts.name.fixReview": "Fix review feedback",
+    "prompts.name.fixStashed": "Fix an action stopped with stashed changes",
+    "prompts.name.maintenance": "Clean up a repository",
+    "prompts.name.polish": "Polish writing",
+    "prompts.name.updateBase": "Update with base",
+    "prompts.noVars": "",
+    "prompts.reset": "Reset to default",
+    "prompts.resetDescription": "Your edited version is discarded and the built-in prompt is used from now on.",
+    "prompts.resetShort": "Reset",
+    "prompts.resetTitle": "Reset “{{name}}” to the default?",
+    "prompts.save": "Save",
+    "prompts.title": "Agent prompts",
+    "prompts.vars": "Filled in when sent: {{vars}}.",
+    "prompts.where.askReview": "Pull request › Ask on a review thread, Ask all, or Conversation › Ask.",
+    "prompts.where.commitDraft": "Git changes › Draft in the commit box. Generates the message without using the chat.",
+    "prompts.where.explain": "Git changes › Explain on a file header or on selected lines.",
+    "prompts.where.fixAction": "Fix in new session, after a Git, worktree or pull request action fails: pull, push, switch, merge or rebase, commit, stage, discard, review checkout, worktree changes, and pull request merges, reviews and comments. The action is filled in as what you asked for, such as “push feature-x”.",
+    "prompts.where.fixCi": "Pull request › Checks › Fix CI.",
+    "prompts.where.fixReapply": "Fix in new session, after Loom stashed local changes for a pull, merge, rebase or switch and couldn't put them back.",
+    "prompts.where.fixReview": "Pull request › Fix on a review thread, Fix all, or Conversation › Fix.",
+    "prompts.where.fixStashed": "Fix in new session, after Stash, pull, merge or rebase and reapply stops before Loom puts the stashed changes back.",
+    "prompts.where.maintenance": "Git maintenance reminder or Settings › Repository maintenance › Clean up in new session.",
+    "prompts.where.polish": "Wand in commit messages and PR review fields.",
+    "prompts.where.updateBase": "Pull request › Fix conflicts, or Ask agent when the branch is behind its base.",
+    "prs.activity": "Activity",
+    "prs.approved": "Approved",
+    "prs.approvedCount": "Approved by {{count}}",
+    "prs.back": "Back to list",
+    "prs.behindBlocks": "Behind base, blocks merging",
+    "prs.by": "by {{author}}",
+    "prs.changes": "Changes requested",
+    "prs.checksFailed": "Checks failed",
+    "prs.checksPassed": "Checks passed",
+    "prs.checksRunning": "Checks running",
+    "prs.comments.one": "{{count}} comment",
+    "prs.comments.other": "{{count}} comments",
+    "prs.copied": "Copied",
+    "prs.copyLogin": "Copy “gh auth login”",
+    "prs.draft": "Draft",
+    "prs.failed": "Couldn't load pull requests: {{message}}",
+    "prs.lastUpdated": "Last updated {{time}} ago",
+    "prs.lastUpdatedNow": "Last updated just now",
+    "prs.linkChecking": "Checking the pull request…",
+    "prs.linkNoSession": "No local clone of {{repo}}. Open a session first to read this PR in it.",
+    "prs.linkNotFound": "Couldn't find pull request #{{number}}",
+    "prs.linkOpenHere": "Open #{{number}} in this session",
+    "prs.linkOpenHereHint": "No local clone of {{repo}}. Opens the PR and GitHub's diff here, without checking anything out.",
+    "prs.linkOpening": "Opening #{{number}}…",
+    "prs.linkReview": "Review #{{number}}",
+    "prs.linkUnreadable": "Couldn't read #{{number}}: {{message}}",
+    "prs.loading": "Loading pull requests…",
+    "prs.loggedOut": "The GitHub CLI isn't signed in. Run gh auth login in a terminal, then refresh.",
+    "prs.mine": "Mine",
+    "prs.missing": "Install the GitHub CLI (gh) to see your pull requests here.",
+    "prs.needs": "Needs you",
+    "prs.newComments": "New conversation comments",
+    "prs.noMatch": "No matching pull requests",
+    "prs.noRepos": "None of your folders has a GitHub origin remote.",
+    "prs.none": "You have no open or draft pull requests in these repos.",
+    "prs.noneRequested": "No pull requests are waiting on your review.",
+    "prs.oldest": "Oldest",
+    "prs.openPanel": "Open pull requests panel",
+    "prs.openTab": "Open in tab",
+    "prs.openTicket": "Open {{id}} in Linear",
+    "prs.panel": "Pull requests",
+    "prs.priority": "Priority",
+    "prs.refresh": "Refresh",
+    "prs.refreshFailed": "Refresh failed: {{message}}",
+    "prs.repos.one": "{{count}} GitHub repo",
+    "prs.repos.other": "{{count}} GitHub repos",
+    "prs.requested": "Review requested",
+    "prs.retry": "Retry",
+    "prs.reviewRequired": "Review required",
+    "prs.search": "Search pull requests or paste a PR link",
+    "prs.select": "Select a pull request to preview it here.",
+    "prs.sprint": "Sprint",
+    "prs.sprintCycles": "{{cycles}}, ends {{date}}",
+    "prs.sprintFailed": "Couldn't load sprint tickets: {{message}}",
+    "prs.sprintLoading": "Loading sprint tickets from Linear…",
+    "prs.sprintNeedsAuth": "Sign in to Linear to see your sprint's pull requests.",
+    "prs.sprintNoCycles": "None of your Linear teams has a current cycle.",
+    "prs.sprintNone": "No tickets in your teams' current cycles have an open pull request linked.",
+    "prs.sprintUnavailable": "Connect a Linear MCP server in OpenCode to see your sprint's pull requests here.",
+    "prs.unreadComments.one": "{{count}} unread conversation comment",
+    "prs.unreadComments.other": "{{count}} unread conversation comments",
+    "prs.updated": "updated {{time}} ago",
+    "prs.updatedNow": "updated just now",
+    "prs.waiting": "Waiting",
+    "prs.waitingForYou.one": "{{count}} review thread waiting for you",
+    "prs.waitingForYou.other": "{{count}} review threads waiting for you",
+    "rename": "Rename",
+    "rename.failed": "Couldn't rename session",
+    "rename.title": "Rename session",
+    "retry": "Retry",
+    "revealIn.menu": "Reveal in {{app}}",
+    "review.back": "Back",
+    "review.clean": "No uncommitted changes",
+    "review.cleanRunning": "No uncommitted changes · a session here is running",
+    "review.closed": "Closed",
+    "review.closedHint": "Closed without merging · nothing left to review",
+    "review.dirtyAskCancel": "Cancel",
+    "review.dirtyAskDescription": "Checking out #{{number}} needs a clean folder. Discarding moves your changes to a named stash, so you can get them back. Opening without checkout keeps them and shows the PR beside your current branch.",
+    "review.dirtyAskDiscard": "Discard and check out",
+    "review.dirtyAskNoCheckout": "Open without checkout",
+    "review.dirtyAskTitle.one": "{{folder}} has 1 uncommitted change",
+    "review.dirtyAskTitle.other": "{{folder}} has {{count}} uncommitted changes",
+    "review.dirtyTitle": "{{folder}} has uncommitted changes",
+    "review.done": "Checked out #{{number}} for review",
+    "review.fork": "Fork",
+    "review.heldDescription": "Its branch is already checked out there, and git can't check it out in {{source}} too.",
+    "review.heldTitle": "Opening #{{number}} in {{folder}}",
+    "review.lastUsed": "Last used",
+    "review.menu": "Review PR",
+    "review.merged": "Merged",
+    "review.mergedHint": "Already merged · nothing left to review",
+    "review.mismatch": "That pull request is in {{other}}, but this folder is {{repo}}.",
+    "review.newWorktree": "New worktree",
+    "review.newWorktreeHint": "Creates {{name}} next to your other worktrees",
+    "review.newWorktreeNeedsCheckout": "Needs a checkout",
+    "review.noCheckoutToggle": "No checkout",
+    "review.noCheckoutToggleTitle": "Open the PR in a folder as it is, without checking out its branch",
+    "review.noRepo": "This folder's origin isn't on github.com.",
+    "review.none": "No open pull requests ready for review in this repo",
+    "review.onBranch": "Already on this PR's branch · updates it",
+    "review.onBranchDirty": "Already on this PR's branch · opens with your local changes",
+    "review.reasonDirty.one": "1 uncommitted change",
+    "review.reasonDirty.other": "{{count}} uncommitted changes",
+    "review.reasonHeld": "The PR's branch is checked out in {{folder}}",
+    "review.search": "Search pull requests or paste a PR URL",
+    "review.searchFolders": "Search worktrees",
+    "review.title": "Review PR in {{folder}}",
+    "review.whereNoCheckout": "Where should #{{number}} open, without checking out?",
+    "review.whereTitle": "Where should #{{number}} be checked out?",
+    "review.worktree": "{{branch}} is already checked out in {{folder}}. Review it there, or remove that worktree first.",
+    "review.worktreeFailed": "Couldn't create a worktree for the review",
+    "root": "root",
+    "root.description": "OpenCode's root folder for this project",
+    "running": "Running",
+    "search": "Search sessions",
+    "search.titles": "Search titles",
+    "settings.about": "About",
+    "settings.activityTime": "Show last activity time",
+    "settings.activityTimeDescription": "How long ago each session last ran, in the left sidebar. Always shown in the pop-up.",
+    "settings.afterArchive": "After archiving the open session",
+    "settings.afterArchive.next": "Open the session below it",
+    "settings.afterArchive.previous": "Open the previous session",
+    "settings.afterArchive.stay": "Stay on the archived session",
+    "settings.afterArchiveDescription": "Where to go when the session you're in is archived. Without one to go back to, the session below it in the folder opens (or above, if it was last); when the folder has none left, a new session opens there.",
+    "settings.afterCreate.alias": "Pick a model alias",
+    "settings.afterCreate.nothing": "Nothing",
+    "settings.afterCreate.picker": "Open OpenCode's model picker",
+    "settings.agentPrs": "When the agent opens a PR",
+    "settings.agentPrs.off": "Do nothing",
+    "settings.agentPrs.open": "Open in a PR tab",
+    "settings.agentPrs.suggest": "Offer above the message box",
+    "settings.agentPrsDescription": "When the agent creates a pull request with gh or a GitHub tool, open it in a tab beside the session, or offer it above the message box. A PR you ask the agent to show always gets a tab.",
+    "settings.askAgain": "Ask again",
+    "settings.branchLine": "Show branch under folders",
+    "settings.branchLineDescription": "The folder's current git branch, under its name.",
+    "settings.changelog": "Changelog",
+    "settings.changelogDescription": "What changed in Loom, newest first.",
+    "settings.changelogOpen": "View changelog",
+    "settings.changelogUpdated": "Last updated {{date}}",
+    "settings.fetch": "Fetch in the background",
+    "settings.fetch.0": "Off",
+    "settings.fetch.1": "Every minute",
+    "settings.fetch.10": "Every 10 minutes",
+    "settings.fetch.3": "Every 3 minutes",
+    "settings.fetchDescription": "Runs git fetch for each repo while OpenCode is focused, so the incoming-commit count stays current. Turn it off if each fetch asks your SSH agent for approval.",
+    "settings.folderOrder": "Folder order",
+    "settings.folderOrder.name": "Alphabetical",
+    "settings.folderOrder.recent": "Most recent activity first",
+    "settings.folderOrderDescription": "How folders are sorted in the left sidebar and the pop-up's All tab. Most recent puts the folder whose session last worked first.",
+    "settings.folderSize": "Folder name size",
+    "settings.folderSizeDescription": "Text size for folder names in the left sidebar and the pop-up's All tab.",
+    "settings.git": "Git",
+    "settings.gitLine": "Show git counts under folders",
+    "settings.gitLineDescription": "Shows commits to pull (↓), commits to push (↑), changed files (✱) and a dot when the branch is behind its base. Click the dot to merge the base.",
+    "settings.gitWatcher": "Git status",
+    "settings.gitWatcher.activity.current": "Current session",
+    "settings.gitWatcher.activity.idle": "Idle",
+    "settings.gitWatcher.activity.recent": "Recent session",
+    "settings.gitWatcher.activity.running": "Agent running",
+    "settings.gitWatcher.config.configured": "Configured",
+    "settings.gitWatcher.config.hook": "External hook configured",
+    "settings.gitWatcher.config.off": "Off",
+    "settings.gitWatcher.config.unavailable": "Configuration unavailable",
+    "settings.gitWatcher.daemon.incompatible": "Unsupported in this folder",
+    "settings.gitWatcher.daemon.running": "Running",
+    "settings.gitWatcher.daemon.stopped": "Not running",
+    "settings.gitWatcher.daemon.unavailable": "Running state unavailable",
+    "settings.gitWatcher.daemon.unsupported": "Unsupported",
+    "settings.gitWatcher.scope.command": "Command-line config",
+    "settings.gitWatcher.scope.global": "Global config",
+    "settings.gitWatcher.scope.local": "Repository config",
+    "settings.gitWatcher.scope.system": "System config",
+    "settings.gitWatcher.scope.worktree": "Worktree config",
+    "settings.gitWatcherCache": "Helps Git skip unchanged directories when looking for untracked files. Run this in the repository, then run git status to initialize it.",
+    "settings.gitWatcherCacheTitle": "Untracked-file cache",
+    "settings.gitWatcherCheckFailed": "Check failed",
+    "settings.gitWatcherChecking": "Checking…",
+    "settings.gitWatcherColumn": "Watcher",
+    "settings.gitWatcherCommands": "May speed up Git in a large local repository. If supported, time git status first, then run this in the repository’s main checkout.",
+    "settings.gitWatcherCopy": "Copy watcher command",
+    "settings.gitWatcherCopyCache": "Copy untracked-cache command",
+    "settings.gitWatcherCopyFailed": "Couldn’t copy the command",
+    "settings.gitWatcherDescription": "Refresh timing and watcher diagnostics for your folders.",
+    "settings.gitWatcherDuration": "{{duration}} ms",
+    "settings.gitWatcherEmpty": "No folders to check yet.",
+    "settings.gitWatcherFilter": "Filter folders",
+    "settings.gitWatcherFolder": "Folder",
+    "settings.gitWatcherFolders": "Folders",
+    "settings.gitWatcherGit": "Git used by Loom",
+    "settings.gitWatcherInterval": "Loom refresh",
+    "settings.gitWatcherLastCheck": "Last Git check",
+    "settings.gitWatcherLastChecked": "{{time}} ago",
+    "settings.gitWatcherNoMatch": "No folders match your search.",
+    "settings.gitWatcherNotChecked": "Not checked yet",
+    "settings.gitWatcherOptional": "Optional Git optimizations",
+    "settings.gitWatcherPolicy": "How refresh intervals are chosen",
+    "settings.gitWatcherPolling": "While OpenCode is visible, the selected session’s folder refreshes about every 10s. Folders with a running agent and up to 10 other folders where a session ran in the past 24 hours get 20s. Idle folders and failed checks get 60s.",
+    "settings.gitWatcherRefresh": "Refresh now",
+    "settings.gitWatcherRefreshFailed": "Couldn't refresh Git status",
+    "settings.gitWatcherRefreshing": "Refreshing…",
+    "settings.gitWatcherRetry": "{{activity}} · retry",
+    "settings.gitWatcherScope": "Config scope: {{scope}}",
+    "settings.gitWatcherSeconds": "{{seconds}}s",
+    "settings.gitWatcherSetup": "Status and setup",
+    "settings.gitWatcherSetupTitle": "Built-in file watcher",
+    "settings.gitWatcherStart": "Run {{command}} in the worktree to start the watcher, then compare a few runs with your earlier timings.",
+    "settings.gitWatcherSummary": "{{active}} active · {{idle}} idle",
+    "settings.gitWatcherSummaryChecked": "{{folders}} · last checked {{time}}",
+    "settings.gitWatcherSupport": "Built-in watcher",
+    "settings.gitWatcherSupported": "Supported",
+    "settings.gitWatcherUnavailable": "Unavailable",
+    "settings.gitWatcherUnsupported": "Unsupported by this build",
+    "settings.gitWatcherVersion": "Git {{version}}",
+    "settings.groupSuggestions": "Suggest folder groups",
+    "settings.groupSuggestionsDescription": "Offers to group folders from different repositories that are on the same branch. Not now stops the offer for that branch.",
+    "settings.layout": "Session list",
+    "settings.layout.folders": "Grouped by folder",
+    "settings.layout.sessions": "All sessions, most recent first",
+    "settings.layoutDescription": "Group sessions under their folders, or list every session in one list, most recent first, with its folder name at the end of the row. Applies to the left sidebar and the pop-up's All tab.",
+    "settings.leftMode": "Show in left sidebar",
+    "settings.leftModeDescription": "Loom's session list replaces the app's own in the left sidebar. When off, the app's list comes back and Loom stays in the ⌘⇧E pop-up.",
+    "settings.linear": "Linear",
+    "settings.linearAccount": "Linear account",
+    "settings.linearAccountDescription": "Which Linear MCP server and sign-in Loom uses, who you're signed in as, and a way to reconnect.",
+    "settings.linearAuth.connected": "Connected through the “{{server}}” MCP server with {{method}}.",
+    "settings.linearAuth.credential": "OpenCode credential: {{account}}.",
+    "settings.linearAuth.disabled": "The “{{server}}” MCP server is turned off in OpenCode.",
+    "settings.linearAuth.failed": "The “{{server}}” MCP server couldn't connect: {{message}}",
+    "settings.linearAuth.needsAuth": "The “{{server}}” MCP server needs you to sign in to Linear.",
+    "settings.linearAuth.pending": "Connecting to the “{{server}}” MCP server…",
+    "settings.linearAuth.viewer": "Signed in as {{viewer}}.",
+    "settings.linearAuthLoading": "Checking how Loom reaches Linear…",
+    "settings.linearMethod.env": "the {{name}} environment variable",
+    "settings.linearMethod.external": "an external sign-in",
+    "settings.linearMethod.key": "an API key",
+    "settings.linearMethod.none": "its own configuration, without an OpenCode sign-in",
+    "settings.linearMethod.oauth": "OAuth (OpenCode's sign-in)",
+    "settings.linearTeamCycle": "{{key}} · {{cycle}}",
+    "settings.linearTeamNoCycle": "{{key}} · No current cycle",
+    "settings.linearTeams": "Teams in the Sprint list",
+    "settings.linearTeamsChoose": "Choose",
+    "settings.linearTeamsDescription": "Turn off the teams whose tickets you don't want in the PRs tab's Sprint list. Teams you join later are shown.",
+    "settings.linearTeamsFailed": "Couldn't load your Linear teams: {{message}}",
+    "settings.linearTeamsLoading": "Loading your Linear teams…",
+    "settings.linearTeamsNone": "You aren't a member of any Linear team.",
+    "settings.linearTeamsRefresh": "Refresh",
+    "settings.linearTeamsSummary": "{{shown}} of {{total}} teams shown in the Sprint list.",
+    "settings.linearUnavailable": "Connect a Linear MCP server in OpenCode to choose teams.",
+    "settings.marquee": "Scroll long names on hover",
+    "settings.marqueeDescription": "A cut-off folder, branch or session name scrolls to show the rest. When off, hovering shows the full name as a tooltip.",
+    "settings.modelPicker": "After creating a session",
+    "settings.modelPickerDescription": "Applies to + in the sidebar and the pop-up's New tab. If there are no model aliases, Pick a model alias opens the session without a picker.",
+    "settings.notRememberedDescription": "Off. Tick “Don't ask again” when picking a model alias.",
+    "settings.openIn": "Open folder in",
+    "settings.openIn.auto": "Automatic",
+    "settings.openIn.autoResolved": "Automatic ({{app}})",
+    "settings.openIn.none": "Off",
+    "settings.openInDescription": "Automatic uses Cursor if installed, otherwise VS Code, or Off if neither is installed. Adds an item to the folder menu and buttons to Git changes and PR threads.",
+    "settings.perFolder": "Sessions per folder",
+    "settings.perFolderDescription": "How many sessions each folder lists before Show more, which then adds the same number again. Also applies to the pop-up's All tab.",
+    "settings.polish": "Show polish wand",
+    "settings.polishDescription": "Show the writing shortcut in commit messages and PR review fields.",
+    "settings.popup": "Sessions pop-up",
+    "settings.popupTab": "Opens on",
+    "settings.popupTab.active": "Active, when anything is active",
+    "settings.popupTab.all": "All",
+    "settings.popupTab.last": "The last tab used",
+    "settings.popupTabDescription": "Which tab the Sessions pop-up shows when it opens.",
+    "settings.quickAction": "Review PRs from other apps",
+    "settings.quickActionDescription": "Adds Review PR in Loom to the macOS Services menu. Right-click a GitHub PR link in Slack, a browser or any other app to open it in PRs. macOS asks for Accessibility access the first time.",
+    "settings.quickActionDone": "Quick Action installed",
+    "settings.quickActionDoneDescription": "Right-click a GitHub PR link and choose Services › Review PR in Loom.",
+    "settings.quickActionFailed": "Couldn’t install the Quick Action",
+    "settings.quickActionInstall": "Install",
+    "settings.quickActionReinstall": "Reinstall",
+    "settings.remembered.popup": "Skip model alias step: in pop-up",
+    "settings.remembered.sidebar": "Skip model alias step: + in the sidebar",
+    "settings.rememberedDescription": "Always uses {{choice}}.",
+    "settings.searchClear": "Clear sidebar search",
+    "settings.searchClear.10s": "10 seconds after opening a session",
+    "settings.searchClear.1m": "1 minute after opening a session",
+    "settings.searchClear.30s": "30 seconds after opening a session",
+    "settings.searchClear.never": "Never",
+    "settings.searchClear.open": "After opening a session",
+    "settings.searchClearDescription": "When to clear the sidebar's search after you open a session from it. With a delay, typing in the search box again keeps it. Shift+Enter or Shift-click opens a session and keeps the search, and ↑ in the empty search box brings back earlier searches.",
+    "settings.sessionOrder": "Session order",
+    "settings.sessionOrder.recent": "Most recent activity first",
+    "settings.sessionOrder.status": "By status, then most recent",
+    "settings.sessionOrderDescription": "How sessions are sorted within each folder in the left sidebar and the pop-up's All tab. By status lists the ones waiting for you first, then unread, then running, then the rest, each group newest first. Pinned sessions stay on top either way.",
+    "settings.sessions": "Sessions",
+    "settings.shiftTab": "Shift+Tab opens the pop-up",
+    "settings.shiftTabDescription": "Works in the message box and on the page, not in text fields, dialogs or menus. Shift+Tab then no longer moves focus backwards there.",
+    "settings.shortcut": "Keyboard shortcut",
+    "settings.shortcutDescription": "Opens and closes the Sessions pop-up from anywhere. Change it in Settings › Shortcuts.",
+    "settings.sidebar": "Left sidebar",
+    "settings.sprintPrs": "Sprint pull requests",
+    "settings.sprintPrsDescription": "In the PRs tab, list in-progress tickets in your Linear teams' current cycles that have an open pull request linked. Needs a Linear MCP server connected in OpenCode.",
+    "settings.stripStyle": "Activity strip",
+    "settings.stripStyle.counts": "Counts",
+    "settings.stripStyle.marks": "Marks",
+    "settings.stripStyle.off": "Off",
+    "settings.stripStyleDescription": "A line under the left sidebar's search with sessions waiting for you, running and unread, and the folders' open PRs. Marks gives up to three sessions in a state a mark each that opens it. Larger groups show one icon and a number, and list just those sessions when clicked. When the line runs out of room, running, unread and PR groups also shrink to one icon and a number. Counts always shows one icon and a number per state. Off hides the strip.",
+    "settings.title": "Loom",
+    "showLess": "Show less",
+    "showMore": "Show more",
+    "strip.running.one": "1 running",
+    "strip.running.other": "{{count}} running",
+    "strip.showAll": "Show all",
+    "strip.unread.one": "1 unread",
+    "strip.unread.other": "{{count}} unread",
+    "strip.waiting.one": "1 waiting for you",
+    "strip.waiting.other": "{{count}} waiting for you",
+    "text.polishPrompt": "Fix grammar, spelling, punctuation and clarity. Keep the author's voice, language and meaning. Do not add content. Preserve Markdown, line breaks, code, suggestion blocks, links, issue references and mentions.",
+    "title": "Sessions",
+    "unpin": "Unpin",
+    "unpinGlobal": "Unpin globally",
+    "unreadCount": "{{count}} unread",
+    "untitled": "Untitled session",
+    "waiting": "Waiting for you",
+    "worktree.delete": "Delete worktree",
+    "worktree.deleteAnyway": "Delete anyway",
+    "worktree.deleteChanges.one": "1 uncommitted change will be lost.",
+    "worktree.deleteChanges.other": "{{count}} uncommitted changes will be lost.",
+    "worktree.deleteConfirm": "Delete",
+    "worktree.deleteDescription": "Removes {{path}} from disk.",
+    "worktree.deleteDetached": "It isn't on a branch, so commits made here that no branch contains will be lost.",
+    "worktree.deleteFailed": "Couldn't delete {{folder}}",
+    "worktree.deleteKeepsBranch": "The branch {{branch}} stays.",
+    "worktree.deleteRunning": "A session in it is still running.",
+    "worktree.deleteSessions.one": "Its session is archived.",
+    "worktree.deleteSessions.other": "Its {{count}} sessions are archived.",
+    "worktree.deleteTitle": "Delete the worktree “{{folder}}”?",
+    "worktree.deleted": "Deleted worktree {{folder}}",
+    "worktree.deleting": "Deleting {{folder}}…",
+    "worktree.dirtyDescription": "It has uncommitted changes or untracked files. Deleting it loses them.",
+    "worktree.dirtyTitle": "Delete {{folder}} with its changes?",
+  },
+}
+`;
+
+exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
+{
+  "length": 297039,
+  "sha256": "c1962df83e319e93652d8a0ccbc5bac9da72bbb56fbdc6632b80177537cfc2a1",
+}
+`;

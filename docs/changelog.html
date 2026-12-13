@@ -202,6 +202,13 @@
         <!-- changelog:start -->
         <h1>Changelog</h1>
         <p>Loom installs from <code>main</code>, so there are no version numbers. Changes are listed by the day they landed, newest first.</p>
+        <h2 id="2026-12-13"><time datetime="2026-12-13">December 13, 2026</time></h2>
+        <ul>
+          <li>Fixed <strong>Stash, pull and reapply</strong>, <strong>Stash, switch and reapply</strong> and <strong>Merge</strong> leaving edits in the stash when git couldn't stash everything. Your changes now stay in place.</li>
+          <li>Fixed <strong>Changes</strong> for a folder inside a repository. It lists the whole repository, as the sidebar count does, while <strong>Discard all changes</strong> still affects only that folder.</li>
+          <li>Fixed staging part of a multi-line replacement writing the new lines in the wrong order.</li>
+          <li>Fixed PR lists breaking on unreadable GitHub replies, older comments not asking you to sign in to <code>gh</code>, and the <strong>Sprint</strong> list stopping early when GitHub failed.</li>
+        </ul>
         <h2 id="2026-12-12"><time datetime="2026-12-12">December 12, 2026</time></h2>
         <ul>
           <li>Group folders across repos in the sidebar. Loom suggests groups when branches share a name.</li>

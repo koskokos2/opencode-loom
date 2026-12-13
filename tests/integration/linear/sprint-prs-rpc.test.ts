@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { fakeGh, ghCalls, resetGh, type GhRule } from "../../support/fake-gh"
+import { createRepo } from "../../support/git-fixture"
+import { startPlugin, type PluginHost } from "../../support/plugin-host"
+import type { SprintPullRequest, SprintPullRequests } from "../../support/seams"
+import { fakeLinear, fakeSessions, issue, prUrl, resetLinear, server, sprintLinear, type FakeLinear } from "./helpers"
+
+beforeEach(resetLinear)
+afterEach(resetGh)
+
+// GitHub remembers merged PRs and recently seen open ones for the whole process, so every test uses its own repos.
+let repos = 0
+const newRepo = () => `acme/sprint-${repos++}`
+
+const prNode = (repo: string, number: number, state: "OPEN" | "MERGED" | "CLOSED" = "OPEN") => ({
+  id: `PR_${repo}_${number}`,
+  number,
+  title: `Change ${number}`,
+  url: prUrl(repo, number),
+  isDraft: false,
+  updatedAt: "2026-01-02T00:00:00Z",
+  headRefName: `feature-${number}`,
+  baseRefName: "main",
+  isCrossRepository: false,
+  author: { login: "alice" },
+  repository: { nameWithOwner: repo },
+  comments: { totalCount: 1 },
+  reviewThreads: { nodes: [{ isResolved: false, comments: { totalCount: 2 } }] },
+  state,
+})
+
+const expectedPr = (repo: string, number: number): SprintPullRequest => ({
+  repo,
+  number,
+  title: `Change ${number}`,
+  url: prUrl(repo, number),
+  draft: false,
+  branch: `feature-${number}`,
+  base: "main",
+  fork: false,
+  updated: Date.parse("2026-01-02T00:00:00Z"),
+  review: "",
+  checks: "",
+  comments: 3,
+  unresolved: 1,
+  author: "alice",
+  id: `PR_${repo}_${number}`,
+  state: "open",
+})
+
+const byRefRule = (nodes: ReturnType<typeof prNode>[]): GhRule => ({
+  args: ["api", "graphql", "/pullRequest\\(number/"],
+  json: { data: Object.fromEntries(nodes.map((node, i) => [`p${i}`, { pullRequest: node }])) },
+})
+
+const prLookups = () => ghCalls().filter((call) => call.args.some((arg) => /pullRequest\(number/.test(arg)))
+
+async function pluginFor(linear: FakeLinear) {
+  return startPlugin({ toolList: async () => linear.tools(), extra: { session: fakeSessions() } })
+}
+
+async function ask(host: PluginHost, input: Record<string, unknown> = {}) {
+  return (await host.rpc.linearSprintPrs({ directories: [], ...input } as never, host.signal())) as SprintPullRequests
+}
+
+/** Asks with `poll` until the Linear side has finished loading. */
+async function settledPrs(host: PluginHost, input: Record<string, unknown> = {}) {
+  for (let i = 0; i < 500; i++) {
+    const result = await ask(host, { ...input, poll: true })
+    if (!result.refreshing) return result
+    await Bun.sleep(2)
+  }
+  throw new Error("The sprint list did not finish loading")
+}
+
+describe("linearSprintPrs", () => {
+  test("lists each ticket with its open PRs and the folders checked out from each repo", async () => {
+    const web = newRepo()
+    const api = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(web, 1), prUrl(web, 2)]
+    linear.attachments["WEB-4"] = [prUrl(web, 3)]
+    linear.attachments["API-1"] = [prUrl(api, 4)]
+    fakeGh([byRefRule([prNode(web, 1), prNode(web, 2, "MERGED"), prNode(web, 3, "CLOSED"), prNode(api, 4)])])
+    const checkout = createRepo({ name: "web" })
+    checkout.git("remote", "add", "origin", `https://github.com/${web}.git`)
+    const plain = createRepo({ name: "plain" })
+    const host = await pluginFor(linear)
+    const directories = [checkout.dir, plain.dir, "relative/web"]
+
+    const first = await ask(host, { directories })
+    expect(first).toMatchObject({ status: "ok", tickets: [], refreshing: true, folders: { [web]: [checkout.dir] } })
+    const result = await settledPrs(host, { directories })
+    expect(result.cycles.map((cycle) => cycle.team)).toEqual(["WEB", "API"])
+    expect(result.folders).toEqual({ [web]: [checkout.dir] })
+    // WEB-4's only PR is closed, so it drops out; WEB-1 keeps only its open PR.
+    expect(result.tickets.map((ticket) => [ticket.id, ticket.prs.map((pr) => pr.number)])).toEqual([
+      ["WEB-1", [1]],
+      ["API-1", [4]],
+    ])
+    expect(result.tickets[0]).toEqual({
+      id: "WEB-1",
+      title: "Ticket WEB-1",
+      url: "https://linear.app/acme/issue/WEB-1",
+      status: "In Progress",
+      statusType: "started",
+      assignee: "alice",
+      team: "WEB",
+      prs: [expectedPr(web, 1)],
+    })
+    expect(result.at).toEqual(expect.any(Number))
+    expect(result).not.toHaveProperty("refreshError")
+  })
+
+  test("asks GitHub for every linked PR in one batch, by owner, name and number", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(repo, 11)]
+    linear.attachments["WEB-4"] = [prUrl(repo, 12)]
+    linear.attachments["API-1"] = [prUrl(repo, 11)]
+    fakeGh([byRefRule([prNode(repo, 11), prNode(repo, 12)])])
+    const host = await pluginFor(linear)
+    const result = await settledPrs(host)
+    expect(result.tickets.map((ticket) => ticket.id)).toEqual(["WEB-1", "WEB-4", "API-1"])
+    const calls = prLookups()
+    const last = calls.at(-1)!.args
+    const [owner, name] = repo.split("/")
+    expect(last).toEqual(
+      expect.arrayContaining(["-f", `o0=${owner}`, `r0=${name}`, "-F", "n0=11", `o1=${owner}`, "n1=12"]),
+    )
+    expect(last.some((arg) => arg.startsWith("n2="))).toBe(false)
+  })
+
+  test("polls reuse the open PRs just looked up, and merged ones are never looked up again", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(repo, 21), prUrl(repo, 22)]
+    linear.attachments["WEB-4"] = []
+    linear.attachments["API-1"] = []
+    fakeGh([byRefRule([prNode(repo, 21), prNode(repo, 22, "MERGED")])])
+    const host = await pluginFor(linear)
+    await settledPrs(host)
+    const before = prLookups().length
+    expect((await ask(host, { poll: true })).tickets.map((ticket) => ticket.id)).toEqual(["WEB-1"])
+    expect(prLookups()).toHaveLength(before)
+    await ask(host)
+    const again = prLookups().slice(before)
+    expect(again).toHaveLength(1)
+    expect(again[0].args).toContain("n0=21")
+    expect(again[0].args.some((arg) => arg.startsWith("n1="))).toBe(false)
+  })
+
+  test("passes Linear's status on when the sprint can't be read", async () => {
+    const host = await startPlugin()
+    expect(await ask(host, { directories: ["relative"] })).toEqual({
+      status: "unavailable",
+      cycles: [],
+      tickets: [],
+      folders: {},
+    })
+    const waiting = await startPlugin({ mcp: { list: async () => [server({ status: { status: "needs_auth" } })] } })
+    expect(await ask(waiting)).toMatchObject({ status: "needs-auth", tickets: [] })
+    const linear = sprintLinear()
+    linear.user = new Error("Linear is down")
+    expect(await ask(await pluginFor(linear))).toEqual({
+      status: "error",
+      message: "Linear is down",
+      cycles: [],
+      tickets: [],
+      folders: {},
+    })
+  })
+
+  test("keeps the cycles but lists no tickets when GitHub can't be asked", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(repo, 31)]
+    fakeGh([{ args: ["api", "graphql"], code: 1, stderr: "To get started with GitHub CLI, please run: gh auth login" }])
+    const result = await settledPrs(await pluginFor(linear))
+    expect(result).toMatchObject({ status: "logged-out", tickets: [], at: expect.any(Number) })
+    expect(result).not.toHaveProperty("refreshing")
+    expect(result.cycles.map((cycle) => cycle.team)).toEqual(["WEB", "API"])
+    expect(result.message).toContain("gh auth login")
+  })
+
+  test("says Linear is still loading when GitHub can't be asked", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(repo, 32)]
+    fakeGh([{ args: ["api", "graphql"], code: 1, stderr: "HTTP 502" }])
+    const host = await pluginFor(linear)
+    await settledPrs(host)
+    const refreshing = await ask(host, { force: true })
+    expect(refreshing).toMatchObject({ status: "error", refreshing: true, at: expect.any(Number) })
+    expect((await settledPrs(host)).refreshing).toBeUndefined()
+  })
+
+  test("hidden teams and a refresh error are passed through", async () => {
+    const repo = newRepo()
+    const linear = fakeLinear()
+    linear.user = sprintLinear().user
+    Object.assign(linear.cycles, sprintLinear().cycles)
+    linear.issues["team-web"] = [{ issues: [issue("WEB-1", { teamId: "team-web" })] }]
+    linear.attachments["WEB-1"] = [prUrl(repo, 41)]
+    fakeGh([byRefRule([prNode(repo, 41)])])
+    const host = await pluginFor(linear)
+    const hidden = await settledPrs(host, { hiddenTeams: ["team-api"] })
+    expect(hidden.cycles.map((cycle) => cycle.team)).toEqual(["WEB"])
+    expect(hidden.tickets.map((ticket) => ticket.id)).toEqual(["WEB-1"])
+
+    linear.issues["team-web"] = new Error("Rate limited")
+    expect(await ask(host, { hiddenTeams: ["team-api"], force: true })).toMatchObject({ refreshing: true })
+    const failed = await settledPrs(host, { hiddenTeams: ["team-api"] })
+    expect(failed).toMatchObject({ status: "ok", refreshError: "Rate limited" })
+    expect(failed.tickets.map((ticket) => ticket.id)).toEqual(["WEB-1"])
+  })
+})
