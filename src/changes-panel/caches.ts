@@ -49,7 +49,7 @@ export const commitDrafts = new Map<string, string>()
 // panel remounts when it's shown again, so both outlive it; otherwise a return would show every viewed file expanded
 // and unmarked until GitHub answers again.
 export const viewedMemory = new Map<string, { files: Record<string, ViewedState>; at: number }>()
-export const collapsedMemory = new Map<string, Record<string, boolean>>()
+export const collapsedMemory = new Map<string, Partial<Record<string, boolean>>>()
 // Viewed files start collapsed once per session and PR head, as on GitHub; after that only your own toggles count.
 export const viewedSeeded = new Set<string>()
 // Panels showing the same PR head share one read of its viewed marks.

@@ -29,7 +29,7 @@ export type CommentEditingDeps = {
   setEditBody: Setter<string>
   setEditing: Setter<{ id: string; original: string } | undefined>
   setOlder: Setter<PrConversationComment[]>
-  setOpenRead: SetStoreFunction<Record<string, boolean>>
+  setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingEdit: Setter<boolean>
   setSavingEdit: Setter<boolean>
   SubmitKeys: () => JSX.Element

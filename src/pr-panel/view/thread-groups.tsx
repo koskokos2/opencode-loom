@@ -15,7 +15,7 @@ export type ThreadGroupsDeps = {
   pr: () => Details | undefined
   scrollElement: () => HTMLDivElement | undefined
   setActiveFile: Setter<string | undefined>
-  setCollapsedThreads: SetStoreFunction<Record<string, boolean>>
+  setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setFilterEpoch: Setter<number>
   setFoldedChips: Setter<number>
   setShownGroups: Setter<ReadonlySet<ThreadGroup> | undefined>

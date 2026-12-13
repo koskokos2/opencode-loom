@@ -7,7 +7,7 @@ import type { Details } from "../types"
 import type { createFailure } from "./failure"
 
 export type ThreadActionsDeps = {
-  busyThreads: Record<string, boolean>
+  busyThreads: Partial<Record<string, boolean>>
   ctx: Context
   deps: PrPanelDeps
   failure: ReturnType<typeof createFailure>
@@ -17,7 +17,7 @@ export type ThreadActionsDeps = {
   pr: () => Details | undefined
   replyBody: Accessor<string>
   replyingId: Accessor<string | undefined>
-  setBusyThreads: SetStoreFunction<Record<string, boolean>>
+  setBusyThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setReplyBody: Setter<string>
   setReplyingId: Setter<string | undefined>
   setReplySending: Setter<"post" | "resolve" | undefined>

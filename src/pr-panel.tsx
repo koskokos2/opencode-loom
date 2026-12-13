@@ -36,14 +36,7 @@ import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
 import type { PrPanelDeps } from "./pr-panel/deps"
 import { badgeOf, splitPath } from "./pr-panel/file-badges"
 import { QUIET_MENU_WIDTH, REVIEWERS_MENU_WIDTH } from "./pr-panel/layout"
-import {
-  type Details,
-  type LoadError,
-  type PrTab,
-  type PrTarget,
-  type ThreadGroup,
-  type UpdateMethod,
-} from "./pr-panel/types"
+import type { Details, LoadError, PrTab, PrTarget, ThreadGroup, UpdateMethod } from "./pr-panel/types"
 import type { ConversationCursors, PrConversationComment } from "./rpc/github-types"
 
 export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
@@ -76,9 +69,9 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     // Counts filter changes, so threads that move to a hidden group stay on screen until the next one.
     const [filterEpoch, setFilterEpoch] = createSignal(0)
     const [foldedChips, setFoldedChips] = createSignal(0)
-    const [collapsedThreads, setCollapsedThreads] = createStore<Record<string, boolean>>({})
-    const [expandedBots, setExpandedBots] = createStore<Record<string, boolean>>({})
-    const [openRead, setOpenRead] = createStore<Record<string, boolean>>({})
+    const [collapsedThreads, setCollapsedThreads] = createStore<Partial<Record<string, boolean>>>({})
+    const [expandedBots, setExpandedBots] = createStore<Partial<Record<string, boolean>>>({})
+    const [openRead, setOpenRead] = createStore<Partial<Record<string, boolean>>>({})
     const [flashId, setFlashId] = createSignal<string>()
     // Older conversation pages loaded on request; polls refresh only the newest page.
     const [older, setOlder] = createSignal<PrConversationComment[]>([])
@@ -88,7 +81,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     // Earlier replies loaded into long threads, by thread. `base` is the thread's cursor when they loaded; once a new
     // reply moves it, they no longer join up with the latest page and are dropped.
     const [earlier, setEarlier] = createStore<EarlierComments>({})
-    const [busyThreads, setBusyThreads] = createStore<Record<string, boolean>>({})
+    const [busyThreads, setBusyThreads] = createStore<Partial<Record<string, boolean>>>({})
     const [replyingId, setReplyingId] = createSignal<string>()
     const [replyBody, setReplyBody] = createSignal("")
     const [polishingReply, setPolishingReply] = createSignal(false)

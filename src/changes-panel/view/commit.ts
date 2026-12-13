@@ -31,7 +31,7 @@ export type CommitDeps = {
 export function createCommit(input: CommitDeps) {
   const { changes, commitInput, ctx, deps, filesVersion, load, loadCommits, props } = input
   const [query, setQuery] = createSignal("")
-  const [folded, setFolded] = createStore<Record<string, boolean>>({})
+  const [folded, setFolded] = createStore<Partial<Record<string, boolean>>>({})
   const [busy, setBusy] = createSignal(false)
   const [commitMsg, setCommitMsg] = createSignal("")
   const [polishingCommit, setPolishingCommit] = createSignal<CommitPlace>()

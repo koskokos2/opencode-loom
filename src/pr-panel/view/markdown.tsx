@@ -20,10 +20,10 @@ import type { Details } from "../types"
 
 export type MarkdownDeps = {
   ctx: Context
-  expandedBots: Record<string, boolean>
+  expandedBots: Partial<Record<string, boolean>>
   now: Accessor<number>
   pr: () => Details | undefined
-  setExpandedBots: SetStoreFunction<Record<string, boolean>>
+  setExpandedBots: SetStoreFunction<Partial<Record<string, boolean>>>
   ui: Ui
 }
 

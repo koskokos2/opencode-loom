@@ -125,8 +125,8 @@ export function createSections(input: SectionsDeps) {
       if (sections.get(path) === element) sections.delete(path)
     })
   }
-  const [forcedFiles, setForcedFiles] = createStore<Record<string, boolean>>({})
-  const [svgPreviews, setSvgPreviews] = createStore<Record<string, boolean>>({})
+  const [forcedFiles, setForcedFiles] = createStore<Partial<Record<string, boolean>>>({})
+  const [svgPreviews, setSvgPreviews] = createStore<Partial<Record<string, boolean>>>({})
   const estimateHeight = (
     file: ChangedFile,
     index: number,

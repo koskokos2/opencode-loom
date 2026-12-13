@@ -38,12 +38,12 @@ export type LoadingDeps = {
   setActiveFile: Setter<string | undefined>
   setActiveTab: Setter<"threads" | "conversation" | "checks" | "description">
   setBlockersOpen: Setter<boolean>
-  setCollapsedThreads: SetStoreFunction<Record<string, boolean>>
+  setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setComposingConvo: Setter<boolean>
   setConvoBody: Setter<string>
   setEarlier: SetStoreFunction<EarlierComments>
   setEditing: Setter<{ id: string; original: string } | undefined>
-  setExpandedBots: SetStoreFunction<Record<string, boolean>>
+  setExpandedBots: SetStoreFunction<Partial<Record<string, boolean>>>
   setFadeBottom: Setter<boolean>
   setFadeTop: Setter<boolean>
   setFilterEpoch: Setter<number>
@@ -54,7 +54,7 @@ export type LoadingDeps = {
   setOlder: Setter<PrConversationComment[]>
   setOlderLoaded: Setter<boolean>
   setOlderMore: Setter<ConversationCursors | undefined>
-  setOpenRead: SetStoreFunction<Record<string, boolean>>
+  setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPrStore: SetStoreFunction<{ data?: Details }>
   setQuietUpdateOpen: Setter<boolean>
   setReplyBody: Setter<string>

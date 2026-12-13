@@ -41,13 +41,13 @@ export type ConversationTabDeps = {
   markAllRead: ReturnType<typeof createConversationRead>["markAllRead"]
   now: Accessor<number>
   olderCursors: ReturnType<typeof createConversationRead>["olderCursors"]
-  openRead: Record<string, boolean>
+  openRead: Partial<Record<string, boolean>>
   polishingConvo: Accessor<boolean>
   postingConvo: Accessor<boolean>
   readState: ReturnType<typeof createConversationRead>["readState"]
   setComposingConvo: Setter<boolean>
   setConvoBody: Setter<string>
-  setOpenRead: SetStoreFunction<Record<string, boolean>>
+  setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingConvo: Setter<boolean>
   setRead: ReturnType<typeof createConversationRead>["setRead"]
   startEdit: ReturnType<typeof createCommentEditing>["startEdit"]

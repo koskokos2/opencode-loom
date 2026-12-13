@@ -6,6 +6,9 @@
     "reportUnusedDisableDirectives": "error"
   },
   "ignorePatterns": ["dist/**", "docs/**"],
+  "categories": {
+    "correctness": "error"
+  },
   "rules": {
     "no-unassigned-vars": "off",
     "no-unused-expressions": "off",
@@ -13,7 +16,7 @@
     "typescript/unbound-method": "off",
     "promise/no-callback-in-promise": "off",
     "typescript/no-meaningless-void-operator": "off",
-    "no-unused-vars": ["warn", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }],
+    "no-unused-vars": ["error", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }],
     "import/no-cycle": "error",
     "eqeqeq": "error",
     "no-eval": "error",
@@ -44,6 +47,21 @@
     "typescript/no-unnecessary-type-assertion": "error",
     "no-shadow": "error",
     "typescript/switch-exhaustiveness-check": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unnecessary-type-conversion": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/return-await": "error",
+    "array-callback-return": "error",
+    "no-self-compare": "error",
+    "radix": "error",
+    "no-new-wrappers": "error",
+    "promise/no-multiple-resolved": "error",
     "max-lines": [
       "error",
       {
@@ -51,7 +69,7 @@
       }
     ],
     "max-lines-per-function": [
-      "warn",
+      "error",
       {
         "max": 300,
         "skipBlankLines": true,
@@ -68,6 +86,7 @@
         "no-new-func": "off",
         "typescript/no-implied-eval": "off",
         "no-throw-literal": "off",
+        "typescript/only-throw-error": "off",
         "typescript/no-non-null-assertion": "off"
       }
     },

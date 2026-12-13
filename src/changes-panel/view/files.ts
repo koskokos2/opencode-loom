@@ -127,7 +127,7 @@ export function createFileList(input: FileListDeps) {
     const list = listed()
     return untrack(() => list.map((file) => file.path))
   })
-  const [collapsedFiles, setCollapsedFiles] = createStore<Record<string, boolean>>({})
+  const [collapsedFiles, setCollapsedFiles] = createStore<Partial<Record<string, boolean>>>({})
   const [showAllLines, setShowAllLines] = createSignal(false)
   const contextStep = () => {
     const saved = deps.prefs.contextLines()

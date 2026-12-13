@@ -51,6 +51,7 @@ export function createPolishField(options: {
     const replace = (start: number, end: number, replacement: string) => {
       if (field.ownerDocument.activeElement === field) {
         field.setSelectionRange(start, end)
+        // oxlint-disable-next-line typescript/no-deprecated -- the only edit the field's own undo history records
         if (field.ownerDocument.execCommand("insertText", false, replacement)) return
       }
       field.setRangeText(replacement, start, end, "end")

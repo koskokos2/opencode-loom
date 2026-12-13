@@ -9,7 +9,8 @@ export const caretAt = (x: number, y: number): { node: Node; offset: number } | 
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- each engine has only one of the two
   const position = doc.caretPositionFromPoint?.(x, y)
   if (position) return { node: position.offsetNode, offset: position.offset }
-  // oxlint-disable-next-line typescript/no-unnecessary-condition -- each engine has only one of the two
+  // Engines without caretPositionFromPoint, such as older WebKit, only have this.
+  // oxlint-disable-next-line typescript/no-unnecessary-condition, typescript/no-deprecated -- each engine has only one of the two
   const range = doc.caretRangeFromPoint?.(x, y)
   return range ? { node: range.startContainer, offset: range.startOffset } : undefined
 }

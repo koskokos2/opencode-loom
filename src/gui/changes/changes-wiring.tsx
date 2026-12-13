@@ -3,7 +3,7 @@ import type { Accessor } from "solid-js"
 import { createSignal } from "solid-js"
 import { workingMode, type WorkMode } from "../../changes-panel/modes"
 import { prChangesTabId, prOfChangesTab, type PrRef, prRefKey } from "../../changes-panel/pr-ref"
-import { type ScrollSpot } from "../../changes-panel/scroll-spot"
+import type { ScrollSpot } from "../../changes-panel/scroll-spot"
 import { errorText } from "../../error-text"
 import type { FailurePr, FailureReport, FailureState } from "../../git-recovery"
 import { createPolishField } from "../../polish"
@@ -160,7 +160,7 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
     generate: async (text, kind, signal) => {
       const rpc = gitRpc()
       if (!rpc) throw new Error(ctx.t("polish.failed"))
-      return await rpc.polishText({ text, kind, instructions: prompt("text.polishPrompt") }, { signal })
+      return rpc.polishText({ text, kind, instructions: prompt("text.polishPrompt") }, { signal })
     },
     notify: (error) =>
       ctx.toast.show(

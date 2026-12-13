@@ -12,7 +12,7 @@ export const run = (command: string, args: string[], maxBuffer = 8 * 1024 * 1024
   new Promise<Output>((resolve) => {
     execFile(command, args, { timeout: TIMEOUT_MS, maxBuffer, env: ENV }, (error, stdout, stderr) => {
       const code = error ? (error.code ?? 1) : 0
-      resolve({ code, stdout: String(stdout), stderr: String(stderr) })
+      resolve({ code, stdout, stderr })
     })
   })
 

@@ -21,7 +21,7 @@ export type ConversationReadDeps = {
   setOlder: Setter<PrConversationComment[]>
   setOlderLoaded: Setter<boolean>
   setOlderMore: Setter<ConversationCursors | undefined>
-  setOpenRead: SetStoreFunction<Record<string, boolean>>
+  setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   target: Accessor<PrTarget | undefined>
 }
 

@@ -17,13 +17,13 @@ import type { createViewed } from "./viewed"
 export type TreeRowsDeps = {
   canRevert: ReturnType<typeof createFileActions>["canRevert"]
   ctx: Context
-  folded: Record<string, boolean>
+  folded: Partial<Record<string, boolean>>
   mode: () => DiffMode
   readOnly: () => boolean
   reveal: (path: string) => void
   revert: ReturnType<typeof createFileActions>["revert"]
   selected: Accessor<string | undefined>
-  setFolded: SetStoreFunction<Record<string, boolean>>
+  setFolded: SetStoreFunction<Partial<Record<string, boolean>>>
   toggle: ReturnType<typeof createFileActions>["toggle"]
   toggleViewed: ReturnType<typeof createViewed>["toggleViewed"]
   tree: ReturnType<typeof createFileList>["tree"]

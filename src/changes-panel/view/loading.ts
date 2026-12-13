@@ -57,12 +57,12 @@ export type LoadingDeps = {
   setCommits: Setter<BranchCommits | undefined>
   setCommitView: Setter<string | undefined>
   setError: Setter<string | undefined>
-  setForcedFiles: SetStoreFunction<Record<string, boolean>>
+  setForcedFiles: SetStoreFunction<Partial<Record<string, boolean>>>
   setMinimapVer: ReturnType<typeof createMinimap>["setMinimapVer"]
   setPreviewStatus: Setter<{ fetching: true } | { error: string } | undefined>
   setRangeFiles: SetStoreFunction<{ key?: string; view?: string; files: ChangedFile[]; total: number }>
   setSelected: Setter<string | undefined>
-  setSvgPreviews: SetStoreFunction<Record<string, boolean>>
+  setSvgPreviews: SetStoreFunction<Partial<Record<string, boolean>>>
   spotKey: () => string
   turnView: Accessor<boolean>
   visible: () => boolean

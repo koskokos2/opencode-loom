@@ -58,9 +58,9 @@ import { createTree } from "./gui/sidebar/tree"
 import { pluginStores } from "./gui/stores"
 import { englishText } from "./gui/text/en"
 import { fillPrompt, type PromptKey, type PromptVars } from "./prompts"
-import { type PullRequests } from "./rpc/github-types"
-import { type SprintPullRequests } from "./rpc/linear-types"
-import { type SessionTextSearch } from "./rpc/session-types"
+import type { PullRequests } from "./rpc/github-types"
+import type { SprintPullRequests } from "./rpc/linear-types"
+import type { SessionTextSearch } from "./rpc/session-types"
 import css from "./tree.css?inline"
 
 export default Plugin.define({

@@ -138,7 +138,7 @@ type SessionName = keyof typeof sessions
 // The host routes a new session object on each visit.
 const [routed, setRouted] = createSignal<Session>({ ...sessions.A })
 const [paneShown, setPaneShown] = createSignal(true)
-const [tabOpen, setTabOpen] = createSignal<Record<string, boolean>>({})
+const [tabOpen, setTabOpen] = createSignal<Partial<Record<string, boolean>>>({})
 const listed = () => !!tabOpen()[routed().id]
 const panelKey = "opencode-worktree-sidebar:changes"
 // The tab each session shows in place of Git changes: a PR's changes, read from `source`, or from GitHub when "".
@@ -176,7 +176,7 @@ const ctx = {
 const views = new Map<string, { mode: "unstaged" | "staged" | "all"; commit?: string; turn?: boolean }>()
 const spots = new Map<string, ScrollSpot>()
 // Sessions whose side region is at full width, which the app's header button sets.
-const [expandedBy, setExpandedBy] = createSignal<Record<string, boolean>>({})
+const [expandedBy, setExpandedBy] = createSignal<Partial<Record<string, boolean>>>({})
 const [revealTarget, setRevealTarget] = createSignal<{ sessionID: string; path: string; seq: number }>()
 type WorkMode = "unstaged" | "staged" | "all"
 const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()

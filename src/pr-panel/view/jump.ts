@@ -7,13 +7,13 @@ import type { createThreadGroups } from "./thread-groups"
 
 export type JumpDeps = {
   activeTab: Accessor<"conversation" | "threads" | "checks" | "description">
-  collapsedThreads: Record<string, boolean>
+  collapsedThreads: Partial<Record<string, boolean>>
   convoItems: Map<string, HTMLElement>
   flashId: Accessor<string | undefined>
   groupedThreads: ReturnType<typeof createThreadGroups>["groupedThreads"]
   rootElement: () => HTMLDivElement | undefined
   scrollElement: () => HTMLDivElement | undefined
-  setCollapsedThreads: SetStoreFunction<Record<string, boolean>>
+  setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setFlashId: Setter<string | undefined>
   threadSections: Map<string, HTMLElement>
   unreadComments: Accessor<PrConversationComment[]>

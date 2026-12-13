@@ -24,12 +24,12 @@ export type ThreadsTabDeps = {
   activeTab: Accessor<"threads" | "conversation" | "checks" | "description">
   ask: ReturnType<typeof createAskAgent>["ask"]
   attachThread: ReturnType<typeof createAskAgent>["attachThread"]
-  busyThreads: Record<string, boolean>
+  busyThreads: Partial<Record<string, boolean>>
   canAsk: ReturnType<typeof createAskAgent>["canAsk"]
   canAttach: ReturnType<typeof createAskAgent>["canAttach"]
   canLoadEarlier: ReturnType<typeof createEarlierComments>["canLoadEarlier"]
   closedOrMerged: ReturnType<typeof createLoading>["closedOrMerged"]
-  collapsedThreads: Record<string, boolean>
+  collapsedThreads: Partial<Record<string, boolean>>
   CommentBody: ReturnType<typeof createMarkdown>["CommentBody"]
   CommentEditor: ReturnType<typeof createCommentEditing>["CommentEditor"]
   CommentTools: ReturnType<typeof createCommentEditing>["CommentTools"]
@@ -56,7 +56,7 @@ export type ThreadsTabDeps = {
   replyingId: Accessor<string | undefined>
   replySending: Accessor<"post" | "resolve" | undefined>
   setActiveFile: Setter<string | undefined>
-  setCollapsedThreads: SetStoreFunction<Record<string, boolean>>
+  setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingReply: Setter<boolean>
   setReplyBody: Setter<string>
   setReplyingId: Setter<string | undefined>
