@@ -1,7 +1,7 @@
 import type { SessionRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js"
-import type { PrRef } from "../../changes-panel"
+import type { PrRef } from "../../changes-panel/pr-ref"
 import type { PrTarget } from "../../pr-panel"
 import { matchesQueue, prKey, prQueue, type PrSource, type QueueItem } from "../../pr-queue"
 import type { Lane } from "../../requests"

@@ -1,15 +1,9 @@
 import type { PluginIconName, ServerRef, SessionRef } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createSignal } from "solid-js"
-import {
-  prChangesTabId,
-  prOfChangesTab,
-  type PrRef,
-  prRefKey,
-  type ScrollSpot,
-  workingMode,
-  type WorkMode,
-} from "../../changes-panel"
+import { type ScrollSpot } from "../../changes-panel/scroll-spot"
+import { workingMode, type WorkMode } from "../../changes-panel/modes"
+import { prChangesTabId, prOfChangesTab, type PrRef, prRefKey } from "../../changes-panel/pr-ref"
 import type { FailurePr, FailureReport, FailureState } from "../../git-recovery"
 import { createPolishField } from "../../polish"
 import type { PrPreview, PrTabView } from "../../pr-panel"

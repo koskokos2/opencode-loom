@@ -1,6 +1,6 @@
 import type { Accessor } from "solid-js"
 import { createEffect, createSignal, Show, untrack } from "solid-js"
-import { type PrRef, prRefKey } from "../../changes-panel"
+import { type PrRef, prRefKey } from "../../changes-panel/pr-ref"
 import { asBranchPr } from "../../pr-queue"
 import type {
   BranchPullRequest,

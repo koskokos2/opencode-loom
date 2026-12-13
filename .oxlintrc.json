@@ -101,7 +101,15 @@
         "src/gui/prs/pr-queue-panel.tsx",
         "src/gui/window-slots.tsx",
         "src/gui/commands.tsx",
-        "src/gui/prs/pr-actions.tsx"
+        "src/gui/prs/pr-actions.tsx",
+        "src/changes-panel/image-compare.tsx",
+        "src/changes-panel/diff-body.tsx",
+        "src/changes-panel/diff-body/image-view.tsx",
+        "src/changes-panel/diff-body/virtual-rows.ts",
+        "src/changes-panel/diff-body/line-lookup.ts",
+        "src/changes-panel/diff-body/highlighting.ts",
+        "src/changes-panel/diff-body/row-render.tsx",
+        "src/changes-panel/diff-body/diff-rows.ts"
       ],
       "rules": {
         "max-lines-per-function": "off"
