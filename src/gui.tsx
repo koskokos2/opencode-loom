@@ -1,12 +1,4 @@
 import type { OpenCodeClient } from "@opencode/client"
-import { createSidebarItems } from "./gui/sidebar/sidebar-items"
-import { createFolderMenu } from "./gui/groups/folder-menu"
-import { createReviewFlow } from "./gui/review/review-flow"
-import { createMoves } from "./gui/sessions/moves"
-import { late } from "./gui/late"
-import { createPanels } from "./gui/panels"
-import { createTree } from "./gui/sidebar/tree"
-import { createSessionStart } from "./gui/session-start"
 import {
   Command,
   createKeyed,
@@ -18,65 +10,50 @@ import {
   TitlebarItem,
   type PanelTab,
 } from "@opencode/plugin/gui"
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  Match,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
-import changelog from "../CHANGELOG.md?raw"
-import { changelogForDialog, latestChangelogDate, longDate } from "./changelog"
 import { prRefKey, type PrRef } from "./changes-panel"
 import changesCss from "./changes.css?inline"
 import expandCss from "./expand.css?inline"
-import {
-  failureReportText,
-  plainGitOutput,
-  PUSH_COMMAND,
-  type FailurePr,
-  type FailureReport,
-  type FailureState,
-} from "./git-recovery"
+import { failureReportText, type FailurePr, type FailureReport } from "./git-recovery"
 import { createChangesWiring } from "./gui/changes/changes-wiring"
 import { createContextMenu } from "./gui/context-menu"
-import type { DialogTab } from "./gui/dialog/dialog-types"
-import { createHints, POPUP_HINT_USES } from "./gui/dialog/hints"
-import { createMessageResults } from "./gui/dialog/message-results"
+import { createHints } from "./gui/dialog/hints"
+import { createMessageSearch } from "./gui/dialog/message-search"
 import { createNewSessionFlow } from "./gui/dialog/new-session"
-import { formatElapsed } from "./gui/format"
+import { createPopup } from "./gui/dialog/popup"
 import { createBaseState } from "./gui/git/base-state"
+import { createBranchActions } from "./gui/git/branch-actions"
 import { createGitState } from "./gui/git/git-state"
+import { createGitSummary } from "./gui/git/git-summary"
 import { createMaintenance } from "./gui/git/maintenance"
 import { createMergeAndDiscard } from "./gui/git/merge-discard"
-import { createRemoveWorktree } from "./gui/git/remove-worktree"
 import { createRunGit } from "./gui/git/run-git"
+import { createWorktreeRemoval } from "./gui/git/worktree-removal"
+import { createFolderMenu } from "./gui/groups/folder-menu"
 import { heldStores } from "./gui/held-stores"
 import { pluginIcons } from "./gui/icons"
-import type { TeamsState } from "./gui/linear-types"
+import { late } from "./gui/late"
 import { createLinearAccount } from "./gui/linear/linear-account"
 import { createOpenInApp } from "./gui/open-in-app"
-import { basename, FOLDER_NAMES, isInside } from "./gui/paths"
+import { createPanels } from "./gui/panels"
+import { basename } from "./gui/paths"
 import { SERVER } from "./gui/plugin-context"
-import type { GitAction, LoadedPr, PrReadiness, PrView, ReviewTarget } from "./gui/pr-types"
+import type { LoadedPr, PrReadiness, PrView, ReviewTarget } from "./gui/pr-types"
 import { createBranchPrs } from "./gui/prs/branch-prs"
 import { createPrDetails } from "./gui/prs/pr-details"
 import { createPrList } from "./gui/prs/pr-list"
 import { createPrQueue } from "./gui/prs/pr-queue"
+import { createSprintPolling } from "./gui/prs/sprint-polling"
+import { createReviewFlow } from "./gui/review/review-flow"
 import { setFolderFontSize, setMarqueeEnabled } from "./gui/scrolling-text"
+import { createSessionStart } from "./gui/session-start"
 import type { ProjectInfo, ProjectRow, SessionInfo, SessionRow } from "./gui/session-types"
-import { MAX_SESSIONS } from "./gui/session-types"
-import { createGitWatcherSetup } from "./gui/settings/git-watcher-setup"
-import { createLinearSettings } from "./gui/settings/linear-settings"
+import { MAX_SESSIONS, PAGE_SIZE } from "./gui/session-types"
+import { createMoves } from "./gui/sessions/moves"
 import { createPromptSettings } from "./gui/settings/prompt-settings"
 import { createSettingsEntries } from "./gui/settings/settings-entries"
+import { createSettingsHelpers } from "./gui/settings/settings-helpers"
 import { addSettingsPage } from "./gui/settings/settings-page"
 import { createActivity } from "./gui/sidebar/activity"
 import { createFilterState } from "./gui/sidebar/filter-state"
@@ -85,15 +62,17 @@ import { createSidebarSearch } from "./gui/sidebar/search"
 import { createSessionMarks } from "./gui/sidebar/session-marks"
 import { createSessionMenu } from "./gui/sidebar/session-menu"
 import { createSessionTabs } from "./gui/sidebar/session-tabs"
-import { DIALOG_TABS, pluginStores } from "./gui/stores"
+import { createSidebarItems } from "./gui/sidebar/sidebar-items"
+import { createTree } from "./gui/sidebar/tree"
+import { pluginStores } from "./gui/stores"
 import { englishText } from "./gui/text/en"
 import { LeftSidebarTree } from "./left-sidebar"
 import { type PrPreview } from "./pr-panel"
-import { asBranchPr, prKey } from "./pr-queue"
+import { asBranchPr } from "./pr-queue"
 import { fillPrompt, type PromptKey, type PromptVars } from "./prompts"
 import { createScheduler, type Lane } from "./requests"
 import { Loom } from "./rpc"
-import { type GitBranch, type GitResult, type GitState, type GitWatcher, type RepoHealth } from "./rpc/git-types"
+import { type RepoHealth } from "./rpc/git-types"
 import {
   type BranchPullRequest,
   type PullRequest,
@@ -103,11 +82,10 @@ import {
   type ReviewPrItem,
   type ReviewPrSearch,
 } from "./rpc/github-types"
-import { type SprintPullRequest, type SprintPullRequests, type LinearTeamInfo } from "./rpc/linear-types"
+import { type SprintPullRequests } from "./rpc/linear-types"
 import { type SessionTextSearch } from "./rpc/session-types"
 import css from "./tree.css?inline"
 
-const PAGE_SIZE = 100
 const SNAPSHOT_SESSIONS = 200
 const SNAPSHOT_DELAY_MS = 5_000
 const REFRESH_DEBOUNCE_MS = 300
@@ -130,12 +108,6 @@ const SESSION_ROW_EVENTS = [
   "session.viewed",
   "session.execution.succeeded",
 ] as const
-const PRS_STALE_MS = 60_000
-const PRS_REFRESH_MS = 180_000
-// How long the PRs tab must stay selected before it loads, so Tab cycling past it doesn't run gh.
-const PRS_TAB_DELAY_MS = 300
-// Rows PageUp and PageDown move the pop-up's highlight.
-const PAGE_ROWS = 8
 
 export default Plugin.define({
   icons: pluginIcons,
@@ -612,529 +584,74 @@ export default Plugin.define({
       sessionCreating.set(directory, task)
       return task
     }
-    let dialog: { close(): void } | undefined
-    const currentDialog = () => dialog
-    // `tab` opens on that tab regardless of the Opens on setting.
-    const openDialog = (tab?: DialogTab) => {
-      if (dialog) return dialog.close()
-      setDialogQuery("")
-      setActiveQuery("")
-      setNewQuery("")
-      setPrQuery("")
-      setMessagesQuery("")
-      // A project chosen for history search is forgotten, so a later search doesn't stay narrowed to it unnoticed.
-      setMessageScope("all")
-      refreshWorktrees()
-      const start = stores.popupTab.value.open
-      const preferred =
-        start === "last"
-          ? stores.popupLast.value.tab
-          : start === "active" && allActiveSessions().length
-            ? "active"
-            : "all"
-      setDialogTabSignal(
-        tab
-          ? { tab, direct: !visibleTabs().includes(tab) }
-          : { tab: visibleTabs().includes(preferred) ? preferred : visibleTabs()[0] },
-      )
-      // Keeps the PRs tab's count current without visiting it, at most once per PRS_REFRESH_MS, and only while gh
-      // works (the branch PR icons find out at startup).
-      const ghWorks = prs()?.status === "ok" || (prs() === undefined && !branchPrsOff())
-      if (ghWorks && gitDirectories().length > 0 && Date.now() - prsLoadedAt() > PRS_REFRESH_MS)
-        void loadPrs("background")
-      dialog = ctx.dialogs.open((handle) => {
-        // Built per opening, so the pop-up's grouped list isn't kept current while it's closed.
-        const dialogSearch = makeSearch(dialogQuery, setDialogQuery, false)
-        let usedKeyboard = false
-        let visibilityDialog: { close(): void } | undefined
-        const openTabVisibility = () => {
-          visibilityDialog ??= ctx.dialogs.open(() => {
-            onCleanup(() => (visibilityDialog = undefined))
-            return <TabVisibility />
-          })
-        }
-        onCleanup(() => {
-          dialog = undefined
-          visibilityDialog?.close()
-          setAliasOpenedPopup(false)
-          setAliasFolder(undefined)
-          setReviewOpenedPopup(false)
-          endReviewStep(undefined)
-          setPrStepOpenedPopup(false)
-          endPrStep()
-          setMoveOpenedPopup(false)
-          setMoveStep(undefined)
-          const uses = stores.popupHints.value.uses
-          if (usedKeyboard && uses < POPUP_HINT_USES) stores.popupHints.set({ uses: uses + 1 })
-        })
-        let root: HTMLDivElement | undefined
-        const consume = (event: KeyboardEvent) => {
-          event.preventDefault()
-          event.stopPropagation()
-          usedKeyboard = true
-        }
-        // Rename, Fork and confirmations open as dialogs stacked on the pop-up; keys aimed at them are theirs.
-        const elsewhere = (event: Event) => {
-          const owner = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null
-          return !!owner && !!root && !owner.contains(root)
-        }
-        // The app handles Escape on the window before these handlers, except inside [data-owns-escape]. The pop-up
-        // claims it while a row's menu is open, while the alias step can go back, and while the search has text.
-        const ownsEscape = () =>
-          menu() !== undefined ||
-          (moveStep()
-            ? !moveOpenedPopup()
-            : reviewStep()
-              ? !reviewOpenedPopup()
-              : prStep()
-                ? !prStepOpenedPopup()
-                : aliasFolder()
-                  ? !aliasOpenedPopup()
-                  : tabQuery(dialogTab())[0]().length > 0)
-
-        const moveTab = (direction: -1 | 1) => {
-          const tabs = visibleTabs()
-          const current = tabs.indexOf(dialogTab())
-          const next =
-            current < 0 ? (direction === 1 ? 0 : tabs.length - 1) : (current + tabs.length + direction) % tabs.length
-          setDialogTab(tabs[next])
-        }
-        // Tab and Shift+Tab switch between the pop-up's tabs instead of moving focus; Cmd/Ctrl+1–5 jump to one.
-        const cycleTabs = (event: KeyboardEvent) => {
-          if (event.isComposing || elsewhere(event)) return
-          // Cmd/Ctrl+W closes the whole pop-up, even from a row's menu or the alias step.
-          if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "w") {
-            consume(event)
-            return handle.close()
-          }
-          if (menu()) return
-          if (event.key === "Escape") {
-            if (moveStep()) {
-              consume(event)
-              return backFromMoveStep()
-            }
-            if (reviewStep()) {
-              consume(event)
-              return backFromReviewStep()
-            }
-            if (prStep()) {
-              consume(event)
-              return backFromPrStep()
-            }
-            if (aliasFolder()) {
-              consume(event)
-              if (aliasOpenedPopup()) return handle.close()
-              return setAliasFolder(undefined)
-            }
-            const [query, set] = tabQuery(dialogTab())
-            if (!query()) return
-            consume(event)
-            set("")
-            return
-          }
-          if (aliasFolder() || reviewStep() || prStep() || moveStep()) return
-          if (event.key === "F6" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-            consume(event)
-            if (!event.repeat) openTabVisibility()
-            return
-          }
-          if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && /^[1-5]$/.test(event.key)) {
-            consume(event)
-            setDialogTab(DIALOG_TABS[Number(event.key) - 1])
-            return
-          }
-          if (event.key !== "Tab" || event.metaKey || event.ctrlKey || event.altKey) return
-          consume(event)
-          moveTab(event.shiftKey ? -1 : 1)
-        }
-        document.addEventListener("keydown", cycleTabs, true)
-        onCleanup(() => document.removeEventListener("keydown", cycleTabs, true))
-
-        // One highlight, moved by the arrow keys, the pointer, or typing a search (which picks the first match).
-        // Enter acts like a click on it; so does Space while the search is empty. Search boxes point
-        // aria-activedescendant at it so screen readers follow along.
-        let highlighted: HTMLElement | undefined
-        let highlightSource: "keys" | "pointer" | "typed" | undefined
-        let rowIds = 0
-        const highlight = (element: HTMLElement | undefined, source?: "keys" | "pointer" | "typed", scroll = true) => {
-          highlighted?.removeAttribute("data-wts-highlight")
-          highlighted?.removeAttribute("aria-selected")
-          highlighted = element
-          highlightSource = element ? source : undefined
-          if (element) {
-            element.setAttribute("data-wts-highlight", "")
-            if (element.getAttribute("role") === "option") element.setAttribute("aria-selected", "true")
-            if (!element.id) element.id = `wts-row-${++rowIds}`
-            if (source !== "pointer") root?.setAttribute("data-wts-keys", "")
-            if (scroll) element.scrollIntoView({ block: "nearest" })
-          }
-          for (const input of root?.querySelectorAll<HTMLInputElement>(".wts-search input") ?? []) {
-            if (element) input.setAttribute("aria-activedescendant", element.id)
-            else input.removeAttribute("aria-activedescendant")
-          }
-        }
-        const ROW_SELECTOR = ".wts-list .wts-row, .wts-list .wts-more .wts-more-button"
-        const rows = () =>
-          [...(root?.querySelectorAll<HTMLElement>(ROW_SELECTOR) ?? [])].filter(
-            (element) => element.offsetParent !== null && !element.matches(":disabled"),
-          )
-        const MOVES: Record<string, number> = {
-          ArrowDown: 1,
-          ArrowUp: -1,
-          PageDown: PAGE_ROWS,
-          PageUp: -PAGE_ROWS,
-          Home: -Infinity,
-          End: Infinity,
-        }
-        const navigate = (event: KeyboardEvent) => {
-          if (menu() || event.isComposing || elsewhere(event)) return
-          if (highlighted && !highlighted.isConnected) highlight(undefined)
-          const menuKey =
-            (event.shiftKey && event.key === "F10") ||
-            event.key === "ContextMenu" ||
-            ((event.metaKey || event.ctrlKey) && event.key === ".")
-          if (menuKey && highlighted) {
-            consume(event)
-            const rect = highlighted.getBoundingClientRect()
-            setMenuFromKeyboard(true)
-            highlighted.dispatchEvent(
-              new MouseEvent("contextmenu", {
-                bubbles: true,
-                cancelable: true,
-                clientX: rect.left + 24,
-                clientY: rect.bottom,
-              }),
-            )
-            setMenuFromKeyboard(false)
-            return
-          }
-          if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
-            const search = root?.querySelector<HTMLInputElement>(".wts-search input")
-            if (!search) return
-            consume(event)
-            search.focus()
-            search.select()
-            return
-          }
-          if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "Enter")) return
-          if (event.target instanceof Element && event.target.closest(".wts-tabs-end")) return
-          const field = event.target instanceof HTMLInputElement ? event.target : undefined
-          // ⌥↵ in a search box with a message toggle flips the toggle rather than opening the highlighted row.
-          if (event.altKey && field?.closest("[data-wts-message-toggle]")) return
-          const move = MOVES[event.key]
-          if (move !== undefined) {
-            // Home and End keep moving the caret in a search that has text.
-            if (!Number.isFinite(move) && field?.value) return
-            const list = rows()
-            if (list.length === 0) return
-            consume(event)
-            const last = list.length - 1
-            const index = highlighted ? list.indexOf(highlighted) : -1
-            const next = !Number.isFinite(move)
-              ? move < 0
-                ? 0
-                : last
-              : Math.abs(move) === 1
-                ? index === -1
-                  ? move === 1
-                    ? 0
-                    : last
-                  : (index + move + list.length) % list.length
-                : index === -1
-                  ? move > 0
-                    ? 0
-                    : last
-                  : Math.max(0, Math.min(last, index + move))
-            highlight(list[next], "keys")
-            return
-          }
-          // On the PRs tab, Left and Right first move through its lists, then on to the next tab.
-          const segments = prSegments()
-          const at = segments.indexOf(prView())
-          const toward =
-            event.key === "ArrowLeft" ? segments[at - 1] : event.key === "ArrowRight" ? segments[at + 1] : undefined
-          if (
-            toward &&
-            !field?.value &&
-            dialogTab() === "prs" &&
-            !aliasFolder() &&
-            !reviewStep() &&
-            !prStep() &&
-            !moveStep()
-          ) {
-            consume(event)
-            setPrFilter(toward)
-            highlight(undefined)
-            highlightFirst()
-            return
-          }
-          // A highlight left by the pointer doesn't take Left and Right away from switching tabs.
-          if (
-            (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-            highlightSource !== "keys" &&
-            !aliasFolder() &&
-            !reviewStep() &&
-            !prStep() &&
-            !moveStep()
-          ) {
-            if (field?.value) return
-            consume(event)
-            moveTab(event.key === "ArrowLeft" ? -1 : 1)
-            return
-          }
-          if (!highlighted) return
-          // Space types into the search unless a key or the pointer moved the highlight; Enter always takes it.
-          if (event.key === "Enter" || (event.key === " " && !field?.value && highlightSource !== "typed")) {
-            consume(event)
-            // ⌥ may have gone down before the pop-up was listening for it.
-            if (event.key === "Enter") setAskAliasKey(event.altKey)
-            const target =
-              highlighted instanceof HTMLButtonElement
-                ? highlighted
-                : highlighted.querySelector<HTMLElement>(".wts-worktree-toggle")
-            target?.click()
-          }
-        }
-        const OPENABLE = ".wts-session-row, .wts-new-row, .wts-pr-row, .wla-choice"
-        // Every list keeps its first openable row highlighted, with or without a search, so Enter always acts.
-        let typedFrame = 0
-        const highlightFirst = (input?: HTMLInputElement, scroll = true) => {
-          cancelAnimationFrame(typedFrame)
-          // Waits a frame so the list has re-rendered for the new search text.
-          typedFrame = requestAnimationFrame(() => {
-            const list = rows()
-            const field = input ?? root?.querySelector<HTMLInputElement>(".wts-search input")
-            // With no search, the review step starts on its suggested folder.
-            const initial = field?.value.trim() ? undefined : list.find((row) => row.matches("[data-review-initial]"))
-            const first = initial ?? list.find((row) => row.matches(OPENABLE)) ?? list[0]
-            if (first === highlighted && highlightSource === "typed") return
-            highlight(first, "typed", scroll)
-          })
-        }
-        const typed = (event: Event) => {
-          if (elsewhere(event)) return
-          const input = event.target
-          if (!(input instanceof HTMLInputElement) || input.type === "checkbox" || !root?.contains(input)) return
-          highlightFirst(input)
-        }
-        // Rows can arrive after the search text, such as a link pasted while the PRs tab is still loading. Until a key or
-        // the pointer picks a row, the highlight follows the first match; a picked row that disappears is replaced too.
-        // Live updates (a session starting, a PR refreshing) don't scroll a list the reader has moved.
-        const listChanged = new MutationObserver(() => {
-          if (highlighted?.isConnected && highlightSource !== "typed") return
-          highlightFirst(undefined, !highlighted?.isConnected)
-        })
-        onMount(() => {
-          if (root) listChanged.observe(root, { childList: true, subtree: true })
-        })
-        onCleanup(() => listChanged.disconnect())
-        const pointed = (event: PointerEvent) => {
-          if (menu()) return
-          root?.removeAttribute("data-wts-keys")
-          const target = event.target instanceof Element ? event.target.closest<HTMLElement>(ROW_SELECTOR) : null
-          if (!target || target === highlighted || !root?.contains(target) || target.matches(":disabled")) return
-          highlight(target, "pointer", false)
-        }
-        // ⇧ or ⌥ held on its own previews opening without checkout; typing (a capital letter, ⇧⇥) drops the preview
-        // so the list doesn't flicker, while moving and Enter keep it.
-        const NO_CHECKOUT_KEEPS = new Set(["Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"])
-        const modifiers = (event: KeyboardEvent) => {
-          if (elsewhere(event)) return
-          // An open menu uses ⌥ to show its alternate entries.
-          if (menu()) return released()
-          if (event.key === "Shift" || event.key === "Alt") {
-            setAskAliasKey(event.altKey)
-            return setNoCheckoutKey(event.type === "keydown" || event.shiftKey || event.altKey)
-          }
-          if (event.type === "keydown" && !NO_CHECKOUT_KEEPS.has(event.key)) released()
-        }
-        const released = () => {
-          setNoCheckoutKey(false)
-          setAskAliasKey(false)
-        }
-        document.addEventListener("keydown", navigate, true)
-        document.addEventListener("input", typed, true)
-        document.addEventListener("keydown", modifiers, true)
-        document.addEventListener("keyup", modifiers, true)
-        window.addEventListener("blur", released)
-        onCleanup(() => {
-          cancelAnimationFrame(typedFrame)
-          cancelAnimationFrame(focusFrame)
-          document.removeEventListener("keydown", navigate, true)
-          document.removeEventListener("input", typed, true)
-          document.removeEventListener("keydown", modifiers, true)
-          document.removeEventListener("keyup", modifiers, true)
-          window.removeEventListener("blur", released)
-          released()
-        })
-        // Each tab has its own search box, so switching tabs (or leaving the alias step) puts the caret in the new one,
-        // unless focus has moved to a dialog stacked on top.
-        let focusFrame = 0
-        const focusSearch = () => {
-          cancelAnimationFrame(focusFrame)
-          focusFrame = requestAnimationFrame(() => {
-            const active = document.activeElement
-            const owner = active instanceof Element ? active.closest('[role="dialog"]') : null
-            if (owner && root && !owner.contains(root)) return
-            root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
-          })
-        }
-        let shownTab = dialogTab()
-        let shownStep: unknown
-        createEffect(() => {
-          const { tab, direct } = dialogSelection()
-          const tabs = visibleTabs()
-          if (!tabs.includes(tab) && !direct) return setDialogTab(tabs[0])
-          if (direct && tabs.includes(tab)) return setDialogTabSignal({ tab })
-          const step = moveStep() ?? aliasFolder() ?? reviewStep() ?? prStep()
-          highlight(undefined)
-          if (tab !== shownTab || (shownStep && !step)) focusSearch()
-          highlightFirst()
-          shownTab = tab
-          shownStep = step
-        })
-        return (
-          <ui.Dialog title={ctx.t("title")} size="fit">
-            <SearchContext.Provider value={dialogSearch}>
-              <div
-                class="wts-dialog"
-                ref={root}
-                data-owns-escape={ownsEscape() ? "" : undefined}
-                onPointerMove={pointed}
-              >
-                <Show
-                  when={moveStep()}
-                  keyed
-                  fallback={
-                    <Show
-                      when={reviewStep()}
-                      fallback={
-                        <Show
-                          when={prStep()}
-                          fallback={
-                            <Show
-                              when={aliasFolder()}
-                              fallback={
-                                <>
-                                  <div class="wts-tabs">
-                                    <div class="wts-tablist" role="tablist" aria-label={ctx.t("title")}>
-                                      <For
-                                        each={DIALOG_TABS.filter(
-                                          (tab) => visibleTabs().includes(tab) || dialogTab() === tab,
-                                        )}
-                                      >
-                                        {(tab) => (
-                                          <button
-                                            type="button"
-                                            role="tab"
-                                            id={`wts-tab-${tab}`}
-                                            class="wts-tab"
-                                            aria-selected={dialogTab() === tab}
-                                            aria-controls="wts-tabpanel"
-                                            tabIndex={dialogTab() === tab ? 0 : -1}
-                                            onClick={() => setDialogTab(tab)}
-                                          >
-                                            {ctx.t(`dialog.${tab}`)}
-                                            <Show when={tab === "active" && allActiveSessions().length}>
-                                              {(count) => (
-                                                <span
-                                                  class="wts-tab-count"
-                                                  aria-label={ctx.plural("dialog.tabCount.active", count())}
-                                                >
-                                                  {count()}
-                                                </span>
-                                              )}
-                                            </Show>
-                                          </button>
-                                        )}
-                                      </For>
-                                    </div>
-                                    <span class="wts-tabs-end">
-                                      <KeyHints />
-                                      <ui.Tooltip
-                                        placement="bottom"
-                                        value={ctx.t("dialog.tabVisibility")}
-                                        keys={["F6"]}
-                                      >
-                                        <ui.IconButton
-                                          icon="eye"
-                                          size="small"
-                                          variant="ghost-muted"
-                                          label={ctx.t("dialog.tabVisibility")}
-                                          onClick={openTabVisibility}
-                                        />
-                                      </ui.Tooltip>
-                                    </span>
-                                  </div>
-                                  <div
-                                    class="wts-tabpanel"
-                                    id="wts-tabpanel"
-                                    role="tabpanel"
-                                    aria-labelledby={`wts-tab-${dialogTab()}`}
-                                  >
-                                    <Switch>
-                                      <Match when={dialogTab() === "all"}>
-                                        <Tree flat onPick={handle.close} />
-                                      </Match>
-                                      <Match when={dialogTab() === "active"}>
-                                        <ActiveList onPick={handle.close} onTab={setDialogTab} />
-                                      </Match>
-                                      <Match when={dialogTab() === "new"}>
-                                        <NewList onPick={handle.close} />
-                                      </Match>
-                                      <Match when={dialogTab() === "prs"}>
-                                        <PrList />
-                                      </Match>
-                                      <Match when={dialogTab() === "messages"}>
-                                        <MessageSearch onPick={handle.close} />
-                                      </Match>
-                                    </Switch>
-                                  </div>
-                                </>
-                              }
-                            >
-                              {(folder) => (
-                                <aliases.Step
-                                  folder={basename(folder())}
-                                  onBack={() => {
-                                    setAliasOpenedPopup(false)
-                                    setAliasFolder(undefined)
-                                  }}
-                                  onPick={(choice, remember) => {
-                                    const source = aliasSource()
-                                    // Unticking the box when the step was asked for over a remembered choice forgets it.
-                                    if (remember || stores.rememberAlias.value[source]) {
-                                      stores.rememberAlias.update((draft) => {
-                                        draft[source] = remember ? aliases.encode(choice) : ""
-                                      })
-                                    }
-                                    void finishWithAlias(folder(), choice)
-                                  }}
-                                  remembered={!!rememberedChoice(aliasSource())}
-                                  rememberHint={ctx.t(`aliases.rememberHint.${aliasSource()}`)}
-                                  end={<KeyHints />}
-                                />
-                              )}
-                            </Show>
-                          }
-                        >
-                          {(step) => <PrStep step={step()} end={<KeyHints />} />}
-                        </Show>
-                      }
-                    >
-                      {(step) => <ReviewStep step={step()} end={<KeyHints />} />}
-                    </Show>
-                  }
-                >
-                  {(session) => <MoveStep session={session} end={<KeyHints />} />}
-                </Show>
-                <HintFooter />
-              </div>
-            </SearchContext.Provider>
-          </ui.Dialog>
-        )
-      })
-    }
+    const { currentDialog, openDialog } = createPopup(() => ({
+      ActiveList,
+      aliases,
+      aliasFolder,
+      aliasOpenedPopup,
+      aliasSource,
+      allActiveSessions,
+      backFromMoveStep,
+      backFromPrStep,
+      backFromReviewStep,
+      branchPrsOff,
+      ctx,
+      dialogQuery,
+      dialogSelection,
+      dialogTab,
+      endPrStep,
+      endReviewStep,
+      finishWithAlias,
+      gitDirectories,
+      HintFooter,
+      KeyHints,
+      loadPrs,
+      makeSearch,
+      menu,
+      MessageSearch,
+      moveOpenedPopup,
+      moveStep,
+      MoveStep,
+      NewList,
+      PrList,
+      prs,
+      prSegments,
+      prsLoadedAt,
+      prStep,
+      PrStep,
+      prStepOpenedPopup,
+      prView,
+      refreshWorktrees,
+      rememberedChoice,
+      reviewOpenedPopup,
+      reviewStep,
+      ReviewStep,
+      SearchContext,
+      setActiveQuery,
+      setAliasFolder,
+      setAliasOpenedPopup,
+      setAskAliasKey,
+      setDialogQuery,
+      setDialogTab,
+      setDialogTabSignal,
+      setMenuFromKeyboard,
+      setMessageScope,
+      setMessagesQuery,
+      setMoveOpenedPopup,
+      setMoveStep,
+      setNewQuery,
+      setNoCheckoutKey,
+      setPrFilter,
+      setPrQuery,
+      setPrStepOpenedPopup,
+      setReviewOpenedPopup,
+      stores,
+      tabQuery,
+      TabVisibility,
+      Tree,
+      ui,
+      visibleTabs,
+    }))
     const {
       archive,
       archivingHere,
@@ -1186,65 +703,7 @@ export default Plugin.define({
         unread,
       },
     )
-    const terminalText = (raw: string) =>
-      plainGitOutput(raw)
-        .replace(/\r\n/g, "\n")
-        .split("\n")
-        .map((line) => line.slice(line.lastIndexOf("\r") + 1))
-        .join("\n")
-        .trim()
-
-    // Turns git's output into one line a person can read at a glance.
-    const gitSummary = (action: GitAction, result: GitResult, target?: string) => {
-      const text = terminalText(result.output)
-      if (!result.ok) {
-        const reason = text
-          .split("\n")
-          .find((line) => /^(fatal:|error:|CONFLICT\b)/.test(line))
-          ?.replace(/^(fatal|error):\s*/, "")
-        return reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : ctx.t("git.failedGeneric")
-      }
-      if (action === "merge" && result.stashBackup) return ctx.t("git.mergedWithBackup", { base: target ?? "" })
-      if (action === "merge")
-        return /Already up.to.date/i.test(text)
-          ? ctx.t("git.upToDate")
-          : ctx.t("git.mergedBase", { base: target ?? "" })
-      if (action === "rebase" && result.stashBackup) return ctx.t("git.rebasedWithBackup", { base: target ?? "" })
-      if (action === "rebase")
-        return /up.to.date/i.test(text) ? ctx.t("git.upToDate") : ctx.t("git.rebasedBase", { base: target ?? "" })
-      if (action === "pull") {
-        if (result.stashBackup) return ctx.t("git.pulledWithBackup")
-        if (/Already up.to.date/i.test(text)) return ctx.t("git.upToDate")
-        const changed = /(\d+) files? changed/.exec(text)
-        return changed ? ctx.plural("git.pulledFiles", Number(changed[1])) : ctx.t("git.pulled")
-      }
-      if (action === "push") {
-        if (/Everything up-to-date/i.test(text)) return ctx.t("git.upToDate")
-        const ref = /->\s+(\S+)/.exec(text)?.[1]
-        return ref ? ctx.t("git.pushedTo", { ref }) : ctx.t("git.pushed")
-      }
-      if (result.stashBackup) return ctx.t("git.switchedWithBackup", { branch: target ?? "" })
-      return ctx.t("git.switchedTo", { branch: target ?? "" })
-    }
-
-    const lastLine = (raw: string) => terminalText(raw).split("\n").filter(Boolean).at(-1) ?? ""
-
-    // One git action per folder: asking for another while one runs, maybe with its dialog in the background, brings
-    // that one back instead. "preparing" holds the folder while an action is still asking which branch or confirming.
-    const gitRuns = new Map<string, { reveal: () => void } | "preparing">()
-    const prepareGit = async (directory: string, steps: () => Promise<void>) => {
-      const existing = gitRuns.get(directory)
-      if (existing) {
-        if (existing !== "preparing") existing.reveal()
-        return
-      }
-      gitRuns.set(directory, "preparing")
-      try {
-        await steps()
-      } finally {
-        if (gitRuns.get(directory) === "preparing") gitRuns.delete(directory)
-      }
-    }
+    const { gitRuns, gitSummary, lastLine, prepareGit, terminalText } = createGitSummary({ ctx })
     const gitRpc = () => server()?.client.rpc(Loom)
     // What the sidebar last read of the folder, kept with a failure so the agent can tell what changed since.
     const stateSnapshot = (directory: string) => {
@@ -1332,227 +791,34 @@ export default Plugin.define({
       ui,
       withSiblingWorktrees,
     })
-
-    // Includes sessions opened in a folder under the worktree, since git actions change their files too, but not ones
-    // in another worktree placed inside it, which git actions here leave alone.
-    const runningInside = (directory: string) => {
-      const nested = projects()
-        .flatMap((project) => project.directories)
-        .filter((other) => other !== directory && isInside(directory, other))
-      return (sessions() ?? []).some(
-        (session) =>
-          isInside(directory, session.directory) &&
-          !nested.some((other) => isInside(other, session.directory)) &&
-          running(session.id),
-      )
+    const failurePr = (directory: string): FailurePr | undefined => {
+      const pr = branchPr(directory)
+      return pr && pr.state !== "merged"
+        ? {
+            repo: pr.repo,
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            branch: pr.branch,
+            base: pr.base,
+            headSha: pr.headSha,
+          }
+        : undefined
     }
-    const confirmIfRunning = async (directory: string, title: string) => {
-      if (!runningInside(directory)) return true
-      return ctx.dialogs.confirm({
-        title,
-        description: ctx.t("git.runningWarning"),
-        confirm: ctx.t("git.continue"),
-      })
-    }
-
-    const pull = (directory: string) =>
-      prepareGit(directory, async () => {
-        if (!(await confirmIfRunning(directory, ctx.t("git.title.pull")))) return
-        runPull(directory)
-      })
-
-    // A pull that local changes would block offers to stash them, pull, then reapply them; only a stashed pull that
-    // still fails goes to Fix in new session.
-    const runPull = (directory: string, stash = false) => {
-      const target = branch(directory)
-      runGit({
-        action: "pull",
-        directory,
-        start: (rpc, runID) => rpc.gitPull({ directory, runID, ...(stash && { stash: true }) }) as Promise<GitResult>,
-        retry: stash
-          ? undefined
-          : {
-              label: ctx.t("git.stashPull"),
-              when: (done) =>
-                /would be overwritten by (?:merge|checkout)|commit your changes or stash them|commit or stash them|cannot pull with rebase/i.test(
-                  done.output,
-                ),
-              run: () => runPull(directory, true),
-            },
-        fix: {
-          action: target ? `pull ${target} into this folder` : "pull into this folder",
-          command: "git pull --progress",
-          source: stash ? "Loom's Pull, retried as Stash, pull and reapply" : "Loom's Pull",
-          pr: failurePr(directory),
-          details: stash
-            ? [
-                {
-                  label: "How Loom ran it",
-                  text: "stashed all local changes including untracked files, pulled, then reapplied the stash with --index",
-                },
-              ]
-            : undefined,
-        },
-      })
-    }
-
-    const push = (directory: string) => {
-      const target = branch(directory)
-      runGit({
-        action: "push",
-        directory,
-        start: (rpc, runID) => rpc.gitPush({ directory, runID }) as Promise<GitResult>,
-        // A fork checkout counts ↑ against the PR's latest commit, which only the PR refresh brings in.
-        onDone: (done) => {
-          if (done.ok && gitStates()[directory]?.tracking) scheduleBranchPrs(true)
-        },
-        fix: {
-          action: target ? `push ${target}` : "push the checked-out branch",
-          command: PUSH_COMMAND,
-          source: "Loom's Push",
-          pr: failurePr(directory),
-        },
-      })
-    }
-
-    const switchBranch = (directory: string) => prepareGit(directory, () => pickAndSwitch(directory))
-    const checkoutBranch = (directory: string, name: string) =>
-      prepareGit(directory, () => checkoutNamed(directory, name))
-
-    const pickAndSwitch = async (directory: string) => {
-      const rpc = gitRpc()
-      if (!rpc) return
-      let list: { current?: string; defaultBranch?: string; home?: string; branches: GitBranch[] }
-      try {
-        list = (await rpc.gitBranches({ directory })) as {
-          current?: string
-          defaultBranch?: string
-          home?: string
-          branches: GitBranch[]
-        }
-      } catch {
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("git.branchesFailed"),
-        })
-        return
-      }
-      const branches = list.branches.filter((branch) => branch.remote || branch.name !== list.current)
-      // The folder's base leads the list unless it's already checked out: a linked worktree's own branch, else where
-      // its work goes (its PR's target, else the repo's default), as the local branch when there is one, else origin's.
-      const baseName =
-        list.home ??
-        commitBase(directory) ??
-        list.defaultBranch ??
-        ["main", "master"].find((name) =>
-          list.branches.some((branch) => branch.name === name || branch.name === `origin/${name}`),
-        )
-      const base =
-        baseName && baseName !== list.current
-          ? (branches.find((branch) => !branch.remote && branch.name === baseName) ??
-            branches.find((branch) => branch.remote && branch.name === `origin/${baseName}`))
-          : undefined
-      const choice = await ctx.dialogs.select<GitBranch>({
-        title: ctx.t("git.switchTitle", { folder: basename(directory) }),
-        placeholder: ctx.t("git.switchPlaceholder"),
-        options: (base ? [base, ...branches.filter((branch) => branch !== base)] : branches).map((branch) => ({
-          title: branch.name,
-          value: branch,
-          group: ctx.t(branch.remote ? "git.remoteBranches" : "git.localBranches"),
-          description:
-            [
-              branch === base ? ctx.t("git.baseBranch") : undefined,
-              branch.worktree ? ctx.t("git.openIn", { folder: basename(branch.worktree) }) : undefined,
-            ]
-              .filter(Boolean)
-              .join(" · ") || undefined,
-        })),
-      })
-      if (!choice) return
-      if (choice.worktree) {
-        await ctx.dialogs.alert({
-          title: ctx.t("git.switchTitle", { folder: basename(directory) }),
-          description: ctx.t("git.branchInUse", {
-            branch: choice.name,
-            folder: choice.worktree,
-          }),
-        })
-        return
-      }
-      const target = choice.remote ? choice.name.slice(choice.name.indexOf("/") + 1) : choice.name
-      if (!(await confirmIfRunning(directory, ctx.t("git.title.switch")))) return
-      runSwitch(directory, target, choice)
-    }
-
-    // A switch that local changes would overwrite offers to stash them, switch, then reapply them on the new branch.
-    const runSwitch = (directory: string, target: string, choice: GitBranch, stash = false) =>
-      runGit({
-        action: "switch",
-        directory,
-        target,
-        start: (rpc, runID) =>
-          rpc.gitSwitch({
-            directory,
-            runID,
-            branch: choice.name,
-            remote: choice.remote,
-            ...(stash && { stash: true }),
-          }) as Promise<GitResult>,
-        retry: stash
-          ? undefined
-          : {
-              label: ctx.t("git.stashSwitch"),
-              when: (done) => /would be overwritten by checkout|commit your changes or stash them/i.test(done.output),
-              run: () => runSwitch(directory, target, choice, true),
-            },
-        fix: {
-          action: `switch this folder to branch ${target}`,
-          command: choice.remote
-            ? `git switch --track ${choice.name} (or git switch ${target} if that local branch exists)`
-            : `git switch ${choice.name}`,
-          source: stash ? "Loom's Switch branch, retried as Stash, switch and reapply" : "Loom's Switch branch",
-          details: [
-            { label: "Chosen branch", text: choice.remote ? `${choice.name} (remote)` : `${choice.name} (local)` },
-            ...(stash
-              ? [
-                  {
-                    label: "How Loom ran it",
-                    text: "stashed all local changes including untracked files, switched, then reapplied the stash with --index",
-                  },
-                ]
-              : []),
-          ],
-        },
-      })
-
-    const checkoutNamed = async (directory: string, name: string) => {
-      const rpc = gitRpc()
-      if (!rpc) return
-      let list: { current?: string; branches: GitBranch[] }
-      try {
-        list = (await rpc.gitBranches({ directory })) as { current?: string; branches: GitBranch[] }
-      } catch {
-        ctx.toast.show({ variant: "error", title: ctx.t("git.branchesFailed") })
-        return
-      }
-      const match =
-        list.branches.find((item) => !item.remote && item.name === name) ??
-        list.branches.find((item) => item.remote && item.name === `origin/${name}`) ??
-        list.branches.find((item) => item.remote && item.name.slice(item.name.indexOf("/") + 1) === name)
-      if (!match) {
-        await pickAndSwitch(directory)
-        return
-      }
-      if (match.worktree) {
-        await ctx.dialogs.alert({
-          title: ctx.t("git.switchTitle", { folder: basename(directory) }),
-          description: ctx.t("git.branchInUse", { branch: match.name, folder: match.worktree }),
-        })
-        return
-      }
-      if (!(await confirmIfRunning(directory, ctx.t("git.title.switch")))) return
-      runSwitch(directory, name, match)
-    }
+    const { checkoutBranch, confirmIfRunning, pull, push, runningInside, switchBranch } = createBranchActions({
+      branch,
+      commitBase: (...args: Parameters<typeof commitBase>) => commitBase(...args),
+      ctx,
+      failurePr,
+      gitRpc,
+      gitStates,
+      prepareGit,
+      projects,
+      runGit,
+      running,
+      scheduleBranchPrs,
+      sessions,
+    })
     const {
       automaticOpenApp,
       availableOpenApps,
@@ -1676,20 +942,6 @@ export default Plugin.define({
       refreshGitFor,
       stores,
     })
-    const failurePr = (directory: string): FailurePr | undefined => {
-      const pr = branchPr(directory)
-      return pr && pr.state !== "merged"
-        ? {
-            repo: pr.repo,
-            number: pr.number,
-            title: pr.title,
-            url: pr.url,
-            branch: pr.branch,
-            base: pr.base,
-            headSha: pr.headSha,
-          }
-        : undefined
-    }
     const { copyText, discardAll, discardChanges, mergeBase } = createMergeAndDiscard({
       baseState,
       confirmIfRunning,
@@ -1750,53 +1002,6 @@ export default Plugin.define({
         switchBranch,
         ui,
       })
-
-    const deletingWorktrees = new Set<string>()
-
-    // Unarchived top-level sessions in the worktree or a folder under it, including ones past the sidebar's limit.
-    const worktreeSessions = async (client: OpenCodeClient, projectID: string, directory: string) => {
-      const found = (sessions() ?? []).filter((session) => isInside(directory, session.directory))
-      let cursor: string | undefined
-      try {
-        do {
-          const page = await client.session.list(
-            cursor
-              ? { cursor, limit: PAGE_SIZE }
-              : { limit: PAGE_SIZE, project: projectID, parentID: null, archived: false },
-          )
-          for (const info of page.data) {
-            if (info.parentID || info.time.archived) continue
-            const row = sessionRow(info)
-            if (isInside(directory, row.directory)) found.push(row)
-          }
-          cursor = page.cursor.next ?? undefined
-        } while (cursor)
-      } catch {
-        // The loaded sessions still cover the folder as the sidebar shows it.
-      }
-      return [...new Map(found.map((session) => [session.id, session])).values()]
-    }
-
-    const toFailureState = (state: GitState): FailureState => {
-      const { directory: _, watched: __, ...rest } = state
-      return rest
-    }
-    const removeWorktree = createRemoveWorktree({
-      activeID,
-      archivingHere,
-      ctx,
-      fixFailure,
-      gitStates,
-      newSession,
-      openSession,
-      running,
-      scheduleLoad,
-      sessions,
-      setArchived,
-      toFailureState,
-      visited,
-      worktreeSessions,
-    })
     const { sendToNewSession, sessionCreating, startNewSession } = createSessionStart({
       ctx,
       expandDirectory,
@@ -1806,6 +1011,21 @@ export default Plugin.define({
       sessions,
       sessionsLive,
       whenRouted,
+    })
+    const { deletingWorktrees, removeWorktree, toFailureState } = createWorktreeRemoval({
+      activeID,
+      archivingHere,
+      ctx,
+      fixFailure,
+      gitStates,
+      newSession,
+      openSession,
+      running,
+      scheduleLoad,
+      sessionRow,
+      sessions,
+      setArchived,
+      visited,
     })
     const {
       cleanUpRepo,
@@ -2077,81 +1297,26 @@ export default Plugin.define({
       ui,
       WorktreeNode,
     })
-    const loadSprint = async (force = false, poll = false, lane: Lane = poll ? "background" : "interactive") => {
-      const direct = gitRpc()
-      if (!direct || sprintLoading()) return
-      const rpc = requests.wrap(direct, lane)
-      clearTimeout(sprintPoll)
-      setSprintLoading(true)
-      if (!poll) {
-        setSprintTriedAt(Date.now())
-        statusAsked = new Set()
-      }
-      const teamsKey = hiddenTeamsKey()
-      const failed = (result: SprintPullRequests) => {
-        if (result.status === "unavailable") setLinearReady(false)
-        // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
-        if (result.refreshing && sprintWatchers > 0)
-          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
-        if (sprint()?.status === "ok" && result.status === "error") {
-          setSprintRefreshError(result.message?.split("\n")[0] ?? "")
-          return
-        }
-        setSprintRefreshError(undefined)
-        setSprint(result)
-      }
-      try {
-        const result = (await rpc.linearSprintPrs({
-          directories: gitDirectories(),
-          force,
-          hiddenTeams: [...stores.sprintTeams.value.hidden],
-          poll,
-        })) as SprintPullRequests
-        if (result.status !== "ok") return failed(result)
-        // Review decisions and checks already known, from the last load or the other lists, show until fresh ones
-        // arrive, so a refresh doesn't flicker.
-        const known = new Map<string, PullRequest>()
-        for (const pr of [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])]) known.set(prKey(pr), pr)
-        for (const ticket of sprint()?.tickets ?? []) for (const pr of ticket.prs) known.set(prKey(pr), pr)
-        const keep = (pr: SprintPullRequest) => {
-          const old = known.get(prKey(pr))
-          return old ? { ...pr, review: old.review, checks: old.checks } : pr
-        }
-        setSprintRefreshError(result.refreshError?.split("\n")[0])
-        setSprint({ ...result, tickets: result.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map(keep) })) })
-        setSprintLoadedAt(result.at ?? Date.now())
-        if (result.refreshing && sprintWatchers > 0)
-          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
-        const ids = [
-          ...new Set(result.tickets.flatMap((ticket) => ticket.prs.flatMap((pr) => (pr.id ? [pr.id] : [])))),
-        ].filter((id) => !statusAsked.has(id))
-        if (ids.length === 0) return
-        for (const id of ids) statusAsked.add(id)
-        const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
-          PullRequestStatuses | undefined
-        if (!statuses) return
-        setSprint((current) =>
-          current?.status === "ok"
-            ? {
-                ...current,
-                tickets: current.tickets.map((ticket) => ({
-                  ...ticket,
-                  prs: ticket.prs.map((pr) => {
-                    const status = pr.id ? statuses.statuses[pr.id] : undefined
-                    return status ? { ...pr, ...status } : pr
-                  }),
-                })),
-              }
-            : current,
-        )
-      } catch (cause) {
-        failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
-      } finally {
-        setSprintLoading(false)
-        // Teams changed while this load ran: it's out of date already.
-        if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
-      }
-    }
+    const { loadSprint, sprintPollTimer, watchPrLists } = createSprintPolling(() => ({
+      checkLinear,
+      gitDirectories,
+      gitRpc,
+      hiddenTeamsKey,
+      loadPrs,
+      prs,
+      prsLoadedAt,
+      requests,
+      setLinearReady,
+      setSprint,
+      setSprintLoadedAt,
+      setSprintLoading,
+      setSprintRefreshError,
+      setSprintTriedAt,
+      sprint,
+      sprintLoading,
+      sprintTriedAt,
+      stores,
+    }))
     // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
     const setListedPrStatus = (target: LoadedPr, waiting: number) => {
       const { review, checks, mergeState, draft, updated, title } = target
@@ -2325,182 +1490,53 @@ export default Plugin.define({
     }
     document.addEventListener("keydown", shiftTab, true)
     onCleanup(() => document.removeEventListener("keydown", shiftTab, true))
-
-    // The tree's pop-up, for drafts, Home and anywhere the left sidebar isn't showing it.
-    // Sessions that want a look: waiting for you first, then running, then unread; newest first within each.
-    const visibleTabs = createMemo(() => {
-      const tabs = DIALOG_TABS.filter((tab) => !stores.popupTabVisibility.value.hidden.includes(tab))
-      return tabs.length ? tabs : ["all" as const]
-    })
-
-    const allActiveSessions = createMemo(() => {
-      const rank = (session: SessionRow) =>
-        needsAttention(session.id) ? 0 : running(session.id) ? 1 : unread(session) ? 2 : 3
-      return (sessions() ?? [])
-        .filter((session) => rank(session) < 3)
-        .sort((a, b) => rank(a) - rank(b) || b.updated - a.updated)
-    })
-    const activeSessionIds = createMemo(() => {
-      const needle = activeQuery().trim().toLowerCase()
-      return allActiveSessions()
-        .filter((session) => sessionMatches(session, needle))
-        .map((session) => session.id)
-    })
-
-    const ActiveList = (props: { onPick?: () => void; onTab: (tab: DialogTab) => void }) => (
-      <div class="wts">
-        <div class="wts-search">
-          <ui.TextInput
-            type="search"
-            label={ctx.t("search")}
-            placeholder={ctx.t("search")}
-            value={activeQuery()}
-            onInput={setActiveQuery}
-          />
-        </div>
-        <Show
-          when={activeSessionIds().length > 0}
-          fallback={
-            <Show
-              when={activeQuery().trim()}
-              fallback={
-                <EmptyState
-                  actions={
-                    <>
-                      <Show when={visibleTabs().includes("all")}>
-                        <ui.Button size="small" variant="ghost" onClick={() => props.onTab("all")}>
-                          {ctx.t("dialog.showAll")}
-                        </ui.Button>
-                      </Show>
-                      <Show when={visibleTabs().includes("new")}>
-                        <ui.Button size="small" variant="ghost" onClick={() => props.onTab("new")}>
-                          {ctx.t("dialog.newSession")}
-                        </ui.Button>
-                      </Show>
-                    </>
-                  }
-                >
-                  {ctx.t("dialog.noActive")}
-                </EmptyState>
-              }
-            >
-              <EmptyState actions={<ClearSearch set={setActiveQuery} />}>{ctx.t("empty")}</EmptyState>
-            </Show>
-          }
-        >
-          <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.active")}>
-            <For each={activeSessionIds()}>
-              {(id) => <SessionItem id={id} context hidePin option onPick={props.onPick} />}
-            </For>
-          </div>
-        </Show>
-      </div>
-    )
-
-    // Drops the common markdown markers from an excerpt, so agent replies read as text: fences, headings, bullets,
-    // bold, inline code ticks and link targets.
-    const plainText = (markdown: string) =>
-      markdown
-        .replace(/^\s*```[^\n]*$/gm, "")
-        .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-        .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "")
-        .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1")
-        .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, "$1")
-        .replace(/`([^`\n]+)`/g, "$1")
-        // Excerpts are cut mid-text, so a marker can lose its partner at the edge.
-        .replace(/\*\*|`/g, "")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim()
-
-    // Marks the search's words in a snippet case-insensitively, at the start of a word: the index matches whole words,
-    // their other forms ("deploy" finds "deployed") and the last word as a prefix.
-    const markTerms = (snippet: string, query: string) => {
-      const terms = [...new Set((query.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => word.toLowerCase()))].sort(
-        (a, b) => b.length - a.length,
-      )
-      if (terms.length === 0) return snippet
-      // A one-letter word isn't searched as a prefix, so it only marks a whole word.
-      const alternatives = terms.map((term) => (term.length > 1 ? term : `${term}(?![\\p{L}\\p{N}])`))
-      const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(${alternatives.join("|")})`, "giu")
-      return snippet.split(pattern).map((part, index) => (index % 2 ? <mark>{part}</mark> : part))
-    }
-    const MessageResults = createMessageResults({
+    const {
+      ActiveList,
+      allActiveSessions,
+      folderActivity,
+      MessageResults,
+      MessageSearch,
+      newFolders,
+      openModelPicker,
+      visibleTabs,
+    } = createMessageSearch({
       activeID,
+      activeQuery,
       ClearSearch,
       ctx,
       EmptyState,
+      folderMatches,
+      gitDirectories,
       isMac,
       labelNow,
-      markTerms,
       menu,
       messageCache,
       messageScope,
       messageSort,
+      messagesQuery,
+      needsAttention,
+      newQuery,
       openMenu,
       openSession,
-      plainText,
       projects,
+      running,
       server,
+      SessionItem,
+      sessionMatches,
       sessionMenu,
+      sessions,
       sessionsById,
+      setActiveQuery,
       setArchived,
       setMessageScope,
       setMessageSort,
+      setMessagesQuery,
       sidebarProjects,
+      stores,
       ui,
+      unread,
+      whenRouted,
     })
-
-    const MessageSearch = (props: { onPick?: () => void }) => (
-      <div class="wts">
-        <div class="wts-search">
-          <ui.TextInput
-            type="search"
-            label={ctx.t("messages.search")}
-            placeholder={ctx.t("messages.search")}
-            value={messagesQuery()}
-            onInput={setMessagesQuery}
-          />
-        </div>
-        <MessageResults query={messagesQuery} set={setMessagesQuery} onPick={props.onPick} />
-      </div>
-    )
-
-    // Each folder's session count and latest session activity.
-    const folderActivity = createMemo(() => {
-      const map = new Map<string, { count: number; latest: number }>()
-      for (const row of sessions() ?? []) {
-        const entry = map.get(row.directory) ?? { count: 0, latest: 0 }
-        entry.count++
-        entry.latest = Math.max(entry.latest, row.updated)
-        map.set(row.directory, entry)
-      }
-      return map
-    })
-    // Most recent session activity first; folders without sessions follow alphabetically.
-    const newFolders = createMemo(() => {
-      const needle = newQuery().trim().toLowerCase()
-      const activity = folderActivity()
-      const latest = new Map([...activity].map(([directory, entry]) => [directory, entry.latest]))
-      return gitDirectories()
-        .filter((directory) => !needle || folderMatches(directory, needle))
-        .sort(
-          (a, b) =>
-            (latest.get(b) ?? 0) - (latest.get(a) ?? 0) ||
-            FOLDER_NAMES.compare(basename(a), basename(b)) ||
-            a.localeCompare(b),
-        )
-    })
-
-    // Opens the session, then the app's own model picker on it, so the list, favorites and variants are the user's.
-    // The picker's command id isn't a stable API; if it ever stops existing, the session just opens without it.
-    const MODEL_PICKER_COMMAND = "model.choose"
-    const openModelPicker = (id: string) =>
-      whenRouted(id, () => {
-        const started = Date.now()
-        const timer = setInterval(() => {
-          if (ctx.commands.run(MODEL_PICKER_COMMAND) || Date.now() - started > 3000) clearInterval(timer)
-        }, 100)
-      })
 
     if (stores.settings.value.modelPicker) {
       stores.afterCreate.set({ do: "picker" })
@@ -2583,14 +1619,7 @@ export default Plugin.define({
       setLinearReady,
       setLinearTeamList,
     } = createLinearAccount({ ctx, gitRpc, prFilter, prs, prsHaveRequested, setSprintTriedAt, stores, ui })
-    // While the server refreshes behind a result it already had, the list asks again every SPRINT_POLL_MS (without
-    // starting another refresh) until it's done, but only while the Sprint list is on screen.
-    const SPRINT_POLL_MS = 1_500
-    let sprintPoll: ReturnType<typeof setTimeout> | undefined
-    let sprintWatchers = 0
-    onCleanup(() => clearTimeout(sprintPoll))
-    // PRs whose review decision and checks were asked for since the last full load; polls only ask for new ones.
-    let statusAsked = new Set<string>()
+    onCleanup(() => clearTimeout(sprintPollTimer()))
     // Your listed PR as the sidebar knows it: the sidebar's own entry where a folder has its branch checked out, so the
     // two always agree, else one built from the list, which has no approvals count or other people's comment times.
     const listedBranchPr = (pr: PullRequest): { pr: BranchPullRequest; directory?: string } => {
@@ -2881,42 +1910,6 @@ export default Plugin.define({
         </div>
       )
     }
-
-    const watchPrLists = (showSprint: () => boolean) => {
-      const start = setTimeout(() => {
-        if (Date.now() - prsLoadedAt() > PRS_STALE_MS) void loadPrs()
-      }, PRS_TAB_DELAY_MS)
-      const timer = setInterval(() => {
-        if (document.hidden || !document.hasFocus()) return
-        void loadPrs("background")
-        if (showSprint()) void loadSprint(false, false, "background")
-      }, PRS_REFRESH_MS)
-      onCleanup(() => {
-        clearTimeout(start)
-        clearInterval(timer)
-      })
-      untrack(checkLinear)
-      // Like the tab itself, the Sprint list loads only once it has stayed selected for a moment.
-      createEffect(() => {
-        if (!showSprint()) return
-        sprintWatchers++
-        // Coming back while the server was still filling the list in picks the polling up again.
-        if (untrack(() => sprint()?.status === "ok" && !!sprint()?.refreshing) && !untrack(sprintLoading)) {
-          clearTimeout(sprintPoll)
-          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
-        }
-        onCleanup(() => {
-          sprintWatchers--
-          if (sprintWatchers === 0) clearTimeout(sprintPoll)
-        })
-      })
-      createEffect(() => {
-        if (!showSprint() || sprintLoading()) return
-        if (Date.now() - sprintTriedAt() <= PRS_STALE_MS) return
-        const wait = setTimeout(() => void loadSprint(), PRS_TAB_DELAY_MS)
-        onCleanup(() => clearTimeout(wait))
-      })
-    }
     const sprintTickets = createMemo(() =>
       (sprint()?.status === "ok" ? sprint()!.tickets : []).filter((ticket) => !hiddenTeamKeys().has(ticket.team)),
     )
@@ -3066,124 +2059,33 @@ export default Plugin.define({
     })
 
     ctx.add(Slot, { at: "window.bottom", render: () => <ContextMenu /> })
-
-    // The user's Linear teams, listed afresh when Settings or the teams dialog opens, showing the last list meanwhile.
-    const [teamsState, setTeamsState] = createSignal<TeamsState>({ status: "loading" })
-    const loadLinearTeams = async (fresh: boolean) => {
-      const rpc = gitRpc()
-      if (!rpc) return setTeamsState({ status: "error", message: ctx.t("prs.failed", { message: "" }) })
-      setTeamsState({ status: "loading" })
-      try {
-        const result = (await rpc.linearTeams({ fresh })) as
-          | { status: "ok"; teams: LinearTeamInfo[] }
-          | { status: "unavailable" | "needs-auth" | "error"; message?: string }
-        if (result.status !== "ok")
-          return setTeamsState(
-            result.status === "unavailable" || result.status === "needs-auth"
-              ? { status: "unavailable" }
-              : { status: "error", message: result.message?.split("\n")[0] ?? "" },
-          )
-        setLinearTeamList(result.teams)
-        setTeamsState({ status: "ok" })
-      } catch (cause) {
-        setTeamsState({ status: "error", message: String(cause) })
-      }
-    }
-    // Teams with a current cycle first, as only they can add tickets.
-    const sortedTeams = () =>
-      [...(linearTeamList() ?? [])].sort((a, b) => Number(!a.cycle) - Number(!b.cycle) || a.name.localeCompare(b.name))
-    const setTeamShown = (id: string, shown: boolean) => {
-      const hidden = stores.sprintTeams.value.hidden.filter((item) => item !== id)
-      stores.sprintTeams.set({ hidden: shown ? hidden : [...hidden, id] })
-    }
-    const teamsMessage = () => {
-      const current = teamsState()
-      if (current.status === "unavailable") return ctx.t("settings.linearUnavailable")
-      if (current.status === "error") return ctx.t("settings.linearTeamsFailed", { message: current.message })
-      if (current.status === "loading" && !linearTeamList()) return ctx.t("settings.linearTeamsLoading")
-      if (current.status === "ok" && sortedTeams().length === 0) return ctx.t("settings.linearTeamsNone")
-      return undefined
-    }
-    const { LinearAccountRow, LinearTeamsRow } = createLinearSettings({
+    const {
+      changelogUpdated,
+      gitWatcherSummary,
+      LinearAccountRow,
+      LinearTeamsRow,
+      showChangelog,
+      showGitWatcherSetup,
+    } = createSettingsHelpers({
       ctx,
+      gitActivity,
+      gitCheckFailed,
+      gitChecks,
+      gitDirectories,
+      gitRefreshInterval,
+      gitRpc,
       linearAuthInfo,
       linearAuthVersion,
       linearSignIn,
       LinearSignInControl,
       linearTeamList,
       loadLinearAuth,
-      loadLinearTeams,
-      setTeamShown,
-      sortedTeams,
-      stores,
-      teamsMessage,
-      teamsState,
-      ui,
-    })
-
-    const gitCheckAge = (time: number) => ctx.t("settings.gitWatcherLastChecked", { time: formatElapsed(now() - time) })
-    const lastGitCheck = createMemo(() =>
-      Math.max(0, ...Object.values(gitChecks).map((check) => check?.checkedAt ?? 0)),
-    )
-    const gitWatcherSummary = () => {
-      const count = gitDirectories().length
-      if (count === 0) return ctx.t("settings.gitWatcherEmpty")
-      const active = gitActivity().size
-      const folders = ctx.t("settings.gitWatcherSummary", { active, idle: count - active })
-      const checked = lastGitCheck()
-      return checked ? ctx.t("settings.gitWatcherSummaryChecked", { folders, time: gitCheckAge(checked) }) : folders
-    }
-    const watcherScope = (scope: string) => {
-      if (["local", "global", "worktree", "system", "command"].includes(scope))
-        return ctx.t(`settings.gitWatcher.scope.${scope}`)
-      return ctx.t("settings.gitWatcherScope", { scope })
-    }
-    const WatcherState = (props: { watcher: GitWatcher }) => {
-      const off = () => props.watcher.config === "off" && props.watcher.daemon === "stopped"
-      const tone = () =>
-        props.watcher.daemon === "running" ? "good" : props.watcher.config === "configured" ? "attention" : "muted"
-      const detail = () =>
-        [
-          off() ? undefined : ctx.t(`settings.gitWatcher.config.${props.watcher.config}`),
-          props.watcher.scope ? watcherScope(props.watcher.scope) : undefined,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      return (
-        <>
-          <span class="wts-git-badge" data-tone={tone()}>
-            {off()
-              ? ctx.t("settings.gitWatcher.config.off")
-              : ctx.t(`settings.gitWatcher.daemon.${props.watcher.daemon}`)}
-          </span>
-          <Show when={detail()}>{(text) => <span class="wts-git-detail">{text()}</span>}</Show>
-        </>
-      )
-    }
-    const changelogDate = latestChangelogDate(changelog)
-    const changelogUpdated = () =>
-      changelogDate
-        ? ctx.t("settings.changelogUpdated", { date: longDate(changelogDate) })
-        : ctx.t("settings.changelogDescription")
-    const showChangelog = () =>
-      ctx.dialogs.open(() => (
-        <ui.Dialog size="x-large" title={ctx.t("settings.changelog")} description={changelogUpdated()}>
-          <ui.Markdown text={changelogForDialog(changelog)} />
-        </ui.Dialog>
-      ))
-    const showGitWatcherSetup = createGitWatcherSetup({
-      ctx,
-      gitActivity,
-      gitCheckAge,
-      gitCheckFailed,
-      gitChecks,
-      gitDirectories,
-      gitRefreshInterval,
       now,
       readGitBatches,
       server,
+      setLinearTeamList,
+      stores,
       ui,
-      WatcherState,
     })
     const settingsEntries = createSettingsEntries({ changelogUpdated, ctx })
     addSettingsPage({

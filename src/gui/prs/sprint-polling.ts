@@ -1,0 +1,176 @@
+import type { Accessor, Setter } from "solid-js"
+import { createEffect, onCleanup, untrack } from "solid-js"
+import { prKey } from "../../pr-queue"
+import type { Lane, Scheduler } from "../../requests"
+import type { PullRequest, PullRequests, PullRequestStatuses } from "../../rpc/github-types"
+import type { SprintPullRequest, SprintPullRequests } from "../../rpc/linear-types"
+import type { createGitState } from "../git/git-state"
+import type { createLinearAccount } from "../linear/linear-account"
+import type { GuiStores, LoomClient } from "../plugin-context"
+import { PRS_REFRESH_MS } from "./refresh"
+
+const PRS_STALE_MS = 60_000
+
+// How long the PRs tab must stay selected before it loads, so Tab cycling past it doesn't run gh.
+const PRS_TAB_DELAY_MS = 300
+
+export type SprintPollingDeps = {
+  checkLinear: ReturnType<typeof createLinearAccount>["checkLinear"]
+  gitDirectories: ReturnType<typeof createGitState>["gitDirectories"]
+  gitRpc: () => LoomClient | undefined
+  hiddenTeamsKey: ReturnType<typeof createLinearAccount>["hiddenTeamsKey"]
+  loadPrs: (lane?: Lane) => Promise<void>
+  prs: Accessor<PullRequests | undefined>
+  prsLoadedAt: Accessor<number>
+  requests: Scheduler
+  setLinearReady: ReturnType<typeof createLinearAccount>["setLinearReady"]
+  setSprint: Setter<SprintPullRequests | undefined>
+  setSprintLoadedAt: Setter<number>
+  setSprintLoading: Setter<boolean>
+  setSprintRefreshError: Setter<string | undefined>
+  setSprintTriedAt: Setter<number>
+  sprint: Accessor<SprintPullRequests | undefined>
+  sprintLoading: Accessor<boolean>
+  sprintTriedAt: Accessor<number>
+  stores: GuiStores
+}
+
+export function createSprintPolling(deps: () => SprintPollingDeps) {
+  const loadSprint = async (force = false, poll = false, lane: Lane = poll ? "background" : "interactive") => {
+    const {
+      gitDirectories,
+      gitRpc,
+      hiddenTeamsKey,
+      prs,
+      requests,
+      setLinearReady,
+      setSprint,
+      setSprintLoadedAt,
+      setSprintLoading,
+      setSprintRefreshError,
+      setSprintTriedAt,
+      sprint,
+      sprintLoading,
+      stores,
+    } = deps()
+    const direct = gitRpc()
+    if (!direct || sprintLoading()) return
+    const rpc = requests.wrap(direct, lane)
+    clearTimeout(sprintPoll)
+    setSprintLoading(true)
+    if (!poll) {
+      setSprintTriedAt(Date.now())
+      statusAsked = new Set()
+    }
+    const teamsKey = hiddenTeamsKey()
+    const failed = (result: SprintPullRequests) => {
+      if (result.status === "unavailable") setLinearReady(false)
+      // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
+      if (result.refreshing && sprintWatchers > 0)
+        sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+      if (sprint()?.status === "ok" && result.status === "error") {
+        setSprintRefreshError(result.message?.split("\n")[0] ?? "")
+        return
+      }
+      setSprintRefreshError(undefined)
+      setSprint(result)
+    }
+    try {
+      const result = (await rpc.linearSprintPrs({
+        directories: gitDirectories(),
+        force,
+        hiddenTeams: [...stores.sprintTeams.value.hidden],
+        poll,
+      })) as SprintPullRequests
+      if (result.status !== "ok") return failed(result)
+      // Review decisions and checks already known, from the last load or the other lists, show until fresh ones
+      // arrive, so a refresh doesn't flicker.
+      const known = new Map<string, PullRequest>()
+      for (const pr of [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])]) known.set(prKey(pr), pr)
+      for (const ticket of sprint()?.tickets ?? []) for (const pr of ticket.prs) known.set(prKey(pr), pr)
+      const keep = (pr: SprintPullRequest) => {
+        const old = known.get(prKey(pr))
+        return old ? { ...pr, review: old.review, checks: old.checks } : pr
+      }
+      setSprintRefreshError(result.refreshError?.split("\n")[0])
+      setSprint({ ...result, tickets: result.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map(keep) })) })
+      setSprintLoadedAt(result.at ?? Date.now())
+      if (result.refreshing && sprintWatchers > 0)
+        sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+      const ids = [
+        ...new Set(result.tickets.flatMap((ticket) => ticket.prs.flatMap((pr) => (pr.id ? [pr.id] : [])))),
+      ].filter((id) => !statusAsked.has(id))
+      if (ids.length === 0) return
+      for (const id of ids) statusAsked.add(id)
+      const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
+        PullRequestStatuses | undefined
+      if (!statuses) return
+      setSprint((current) =>
+        current?.status === "ok"
+          ? {
+              ...current,
+              tickets: current.tickets.map((ticket) => ({
+                ...ticket,
+                prs: ticket.prs.map((pr) => {
+                  const status = pr.id ? statuses.statuses[pr.id] : undefined
+                  return status ? { ...pr, ...status } : pr
+                }),
+              })),
+            }
+          : current,
+      )
+    } catch (cause) {
+      failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
+    } finally {
+      setSprintLoading(false)
+      // Teams changed while this load ran: it's out of date already.
+      if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
+    }
+  }
+  // While the server refreshes behind a result it already had, the list asks again every SPRINT_POLL_MS (without
+  // starting another refresh) until it's done, but only while the Sprint list is on screen.
+  const SPRINT_POLL_MS = 1_500
+  let sprintPoll: ReturnType<typeof setTimeout> | undefined
+  const sprintPollTimer = () => sprintPoll
+  let sprintWatchers = 0
+  // PRs whose review decision and checks were asked for since the last full load; polls only ask for new ones.
+  let statusAsked = new Set<string>()
+
+  const watchPrLists = (showSprint: () => boolean) => {
+    const { checkLinear, loadPrs, prsLoadedAt, sprint, sprintLoading, sprintTriedAt } = deps()
+    const start = setTimeout(() => {
+      if (Date.now() - prsLoadedAt() > PRS_STALE_MS) void loadPrs()
+    }, PRS_TAB_DELAY_MS)
+    const timer = setInterval(() => {
+      if (document.hidden || !document.hasFocus()) return
+      void loadPrs("background")
+      if (showSprint()) void loadSprint(false, false, "background")
+    }, PRS_REFRESH_MS)
+    onCleanup(() => {
+      clearTimeout(start)
+      clearInterval(timer)
+    })
+    untrack(checkLinear)
+    // Like the tab itself, the Sprint list loads only once it has stayed selected for a moment.
+    createEffect(() => {
+      if (!showSprint()) return
+      sprintWatchers++
+      // Coming back while the server was still filling the list in picks the polling up again.
+      if (untrack(() => sprint()?.status === "ok" && !!sprint()?.refreshing) && !untrack(sprintLoading)) {
+        clearTimeout(sprintPoll)
+        sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+      }
+      onCleanup(() => {
+        sprintWatchers--
+        if (sprintWatchers === 0) clearTimeout(sprintPoll)
+      })
+    })
+    createEffect(() => {
+      if (!showSprint() || sprintLoading()) return
+      if (Date.now() - sprintTriedAt() <= PRS_STALE_MS) return
+      const wait = setTimeout(() => void loadSprint(), PRS_TAB_DELAY_MS)
+      onCleanup(() => clearTimeout(wait))
+    })
+  }
+  return { loadSprint, sprintPollTimer, watchPrLists }
+}

@@ -52,3 +52,5 @@ export type ShowKind = StripKind | "other"
 export type SidePanels = { ids: readonly string[]; selected?: string }
 
 export const MAX_SESSIONS = 400
+
+export const PAGE_SIZE = 100

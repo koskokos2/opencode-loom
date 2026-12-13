@@ -87,7 +87,14 @@
         "src/gui/sessions/moves.ts",
         "src/gui/review/review-flow.tsx",
         "src/gui/groups/folder-menu.tsx",
-        "src/gui/sidebar/sidebar-items.tsx"
+        "src/gui/sidebar/sidebar-items.tsx",
+        "src/gui/prs/sprint-polling.ts",
+        "src/gui/dialog/popup.tsx",
+        "src/gui/git/git-summary.ts",
+        "src/gui/git/branch-actions.ts",
+        "src/gui/dialog/message-search.tsx",
+        "src/gui/git/worktree-removal.ts",
+        "src/gui/settings/settings-helpers.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
