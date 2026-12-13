@@ -1,6 +1,9 @@
 import type { Plugin } from "@opencode/plugin"
+import { Schema } from "effect"
+import { decode } from "./decode"
 import { porterStem } from "./porter"
 import type { SessionTextMatch, SessionTextPreview, SessionTextResult, SessionTextSearch } from "./rpc/session-types"
+import { runTool } from "./tool-call"
 
 // Message search reads OpenCode's own full-text index of session history. The index exists only while the
 // experimental `sqlite_fts` flag is on, and is reachable only through the `opencode.session.search` tool, so the
@@ -18,44 +21,29 @@ const MAX_SNIPPETS = 3
 // Subagents can start subagents; this many hops up always reaches the main session in practice.
 const MAX_DEPTH = 8
 
-type ToolMatch = { messageID?: unknown; type?: unknown; snippet?: unknown; time?: unknown }
-type ToolResult = { sessionID?: unknown; matches?: unknown }
+// Results and matches are read one by one, so one that doesn't fit is skipped rather than failing the search.
+const Results = Schema.Struct({ results: Schema.optional(Schema.Array(Schema.Unknown)) })
+const ToolResult = Schema.Struct({ sessionID: Schema.String, matches: Schema.optional(Schema.Array(Schema.Unknown)) })
+type ToolResult = typeof ToolResult.Type
+const ToolMatch = Schema.Struct({
+  type: Schema.Literals(["user", "assistant", "compaction", "title"]),
+  snippet: Schema.String,
+  messageID: Schema.optional(Schema.Unknown),
+  time: Schema.optional(Schema.Unknown),
+})
+const ReadReply = Schema.Struct({ messages: Schema.optional(Schema.Array(Schema.Unknown)) })
+const ReadMessage = Schema.Struct({
+  messageID: Schema.String,
+  type: Schema.String,
+  text: Schema.String,
+  time: Schema.optional(Schema.Unknown),
+})
 type SessionInfo = Awaited<ReturnType<Context["session"]["get"]>>
-
-const outputOf = (result: { output?: unknown; content?: unknown }) => {
-  if (result.output !== undefined && typeof result.output !== "string") return result.output
-  const text =
-    typeof result.output === "string"
-      ? result.output
-      : Array.isArray(result.content)
-        ? result.content.map((part: { text?: string }) => part.text ?? "").join("")
-        : ""
-  try {
-    return JSON.parse(text) as unknown
-  } catch {
-    return undefined
-  }
-}
 
 const findTool = async (ctx: Context, id = TOOL) => (await ctx.tool.list()).find((tool) => tool.id === id)
 
-const call = async (tool: NonNullable<Awaited<ReturnType<typeof findTool>>>, input: Record<string, unknown>) =>
-  outputOf(
-    (await tool.execute(input, {
-      sessionID: "ses_loomsearch" as never,
-      agent: undefined as never,
-      messageID: "msg_loomsearch" as never,
-      id: "call_loomsearch" as never,
-      signal: new AbortController().signal,
-      progress: async () => {},
-      // The session search and read tools never call other tools, and a direct call has no host to route one through.
-      tool: {
-        call: (nested) => {
-          throw new Error(`${tool.id} cannot call ${nested} when called directly`)
-        },
-      },
-    })) as never,
-  )
+const call = (tool: NonNullable<Awaited<ReturnType<typeof findTool>>>, input: Record<string, unknown>) =>
+  runTool(tool, input, { session: "ses_loomsearch", message: "msg_loomsearch", call: "call_loomsearch" })
 
 // The index's match times are UTC minutes, as "2026-12-07 13:31".
 const timeOf = (value: unknown) => {
@@ -63,8 +51,6 @@ const timeOf = (value: unknown) => {
   const ms = Date.parse(`${value.replace(" ", "T")}Z`)
   return Number.isNaN(ms) ? undefined : ms
 }
-
-const KINDS = new Set<SessionTextMatch["kind"]>(["user", "assistant", "compaction", "title"])
 
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text)
 
@@ -142,9 +128,8 @@ export const searchSessionText = async (
   const terms = searchTerms(query)
   if (terms.length === 0) return { status: "ok", results: [] }
   const find = async (expression: string) => {
-    const found = ((await call(tool, { query: expression, scope, limit: LIMIT })) as { results?: unknown } | undefined)
-      ?.results
-    return Array.isArray(found) ? (found as ToolResult[]) : []
+    const found = decode(Results, await call(tool, { query: expression, scope, limit: LIMIT }))?.results ?? []
+    return found.flatMap((item) => decode(ToolResult, item) ?? [])
   }
 
   const sessions = new Map<string, Promise<SessionInfo | undefined>>()
@@ -169,26 +154,23 @@ export const searchSessionText = async (
   const resolve = (found: ToolResult[]) =>
     Promise.all(
       found.map(async (item) => {
-        if (typeof item?.sessionID !== "string") return undefined
         const root = await rootOf(item.sessionID)
         if (!root) return undefined
-        const matches = (Array.isArray(item.matches) ? (item.matches as ToolMatch[]) : []).flatMap(
-          (match): SessionTextMatch[] => {
-            const kind = match.type as SessionTextMatch["kind"]
-            if (!KINDS.has(kind) || typeof match.snippet !== "string" || !match.snippet.trim()) return []
-            const time = timeOf(match.time)
-            return [
-              {
-                text: match.snippet,
-                kind,
-                session: item.sessionID as string,
-                ...(time !== undefined ? { time } : {}),
-                ...(typeof match.messageID === "string" ? { messageID: match.messageID } : {}),
-                ...(item.sessionID !== root.id ? { subagent: true } : {}),
-              },
-            ]
-          },
-        )
+        const matches = (item.matches ?? []).flatMap((node): SessionTextMatch[] => {
+          const match = decode(ToolMatch, node)
+          if (!match?.snippet.trim()) return []
+          const time = timeOf(match.time)
+          return [
+            {
+              text: match.snippet,
+              kind: match.type,
+              session: item.sessionID,
+              ...(time !== undefined ? { time } : {}),
+              ...(typeof match.messageID === "string" ? { messageID: match.messageID } : {}),
+              ...(item.sessionID !== root.id ? { subagent: true } : {}),
+            },
+          ]
+        })
         return { root, matches }
       }),
     ).then((entries) => entries.flatMap((entry) => (entry ? [entry] : [])))
@@ -263,7 +245,6 @@ export const searchSessionText = async (
   return { status: "ok", results: kept, ...(limited ? { limited: true } : {}) }
 }
 
-type ReadMessage = { messageID?: unknown; type?: unknown; time?: unknown; text?: unknown }
 // What a preview shows of each message type: a shell command you ran reads as yours; text a plugin or the system
 // injected, and loaded skills, are left out.
 const PREVIEW_KINDS: Partial<Record<string, SessionTextPreview["messages"][number]["kind"]>> = {
@@ -283,12 +264,12 @@ export const readSessionText = async (
   if (!tool) return { status: "unavailable", messages: [] }
   try {
     const output = await call(tool, { sessionID, messageID, direction: "around", limit: PREVIEW_MESSAGES })
-    const found = (output as { messages?: unknown } | undefined)?.messages
-    if (!Array.isArray(found)) return { status: "ok", messages: [] }
-    const messages = (found as ReadMessage[]).flatMap((message): SessionTextPreview["messages"] => {
-      const kind = PREVIEW_KINDS[String(message.type)]
-      const text = typeof message.text === "string" ? message.text.trim() : ""
-      if (!kind || typeof message.messageID !== "string" || !text) return []
+    const found = decode(ReadReply, output)?.messages ?? []
+    const messages = found.flatMap((node): SessionTextPreview["messages"] => {
+      const message = decode(ReadMessage, node)
+      const kind = message && PREVIEW_KINDS[message.type]
+      const text = message?.text.trim()
+      if (!message || !kind || !text) return []
       const time = timeOf(message.time)
       return [{ messageID: message.messageID, kind, text, ...(time !== undefined ? { time } : {}) }]
     })

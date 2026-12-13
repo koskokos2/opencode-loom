@@ -116,7 +116,10 @@ const REF =
 export function githubRefs(text: string, repo: string): GithubRef[] {
   const refs: GithubRef[] = []
   for (const match of text.matchAll(REF)) {
-    const [whole, otherRepo, issue, login, team, sha] = match
+    const [whole] = match
+    // A group that took no part in the match is undefined.
+    const groups: (string | undefined)[] = match.slice(1)
+    const [otherRepo, issue, login, team, sha] = groups
     const start = match.index
     let url: string | undefined
     if (issue) url = `https://github.com/${otherRepo ?? repo}/issues/${issue}`

@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process"
 import { isAbsolute, resolve as resolvePath } from "node:path"
+import { Schema } from "effect"
+import { decode, decodeJson } from "../decode"
 import { GIT_ENV, STATUS_TIMEOUT_MS } from "../git/run"
 import type { AgentPr } from "../rpc/github-types"
 import type { TypedHandlers, Server } from "./context"
@@ -13,6 +15,24 @@ export const parsePrReference = (text: string) => {
   const match = PR_URL.exec(text) ?? PR_SHORT.exec(text.trim())
   return match ? { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) } : undefined
 }
+
+const PrView = Schema.Struct({
+  url: Schema.optional(Schema.String),
+  createdAt: Schema.optional(Schema.String),
+  state: Schema.optional(Schema.String),
+})
+const StoredOffers = Schema.Struct({
+  prs: Schema.optional(
+    Schema.mutable(
+      Schema.Array(
+        Schema.Struct({ repo: Schema.String, number: Schema.Number, auto: Schema.Boolean, at: Schema.Number }),
+      ),
+    ),
+  ),
+  at: Schema.optional(Schema.Number),
+})
+const ShowPrInput = Schema.Struct({ pullRequest: Schema.String })
+const ShellInput = Schema.Struct({ command: Schema.optional(Schema.String), workdir: Schema.optional(Schema.Unknown) })
 
 export const AGENT_PR_PREFIX = "agent-pr/"
 export const AGENT_PR_SESSIONS_KEPT = 200
@@ -32,13 +52,9 @@ export const currentBranchPr = (directory: string) =>
       { cwd: directory, timeout: STATUS_TIMEOUT_MS, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
       (error, stdout) => {
         if (error) return done(undefined)
-        try {
-          const view = JSON.parse(stdout) as { url?: string; createdAt?: string; state?: string }
-          const pr = view.url && view.state === "OPEN" ? parsePrReference(view.url) : undefined
-          done(pr && view.createdAt ? { ...pr, created: Date.parse(view.createdAt) } : undefined)
-        } catch {
-          done(undefined)
-        }
+        const view = decodeJson(PrView, stdout)
+        const pr = view?.url && view.state === "OPEN" ? parsePrReference(view.url) : undefined
+        done(pr && view?.createdAt ? { ...pr, created: Date.parse(view.createdAt) } : undefined)
       },
     )
   })
@@ -112,7 +128,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
   // Each session's recent offers are stored so a window that missed the live event (closed, still connecting, or
   // without the session's tab) can still act on them later. A PR offered again replaces its earlier offer.
   const storedOffers = async (sessionID: string) =>
-    ((await ctx.storage.get(`${AGENT_PR_PREFIX}${sessionID}`)) as { prs?: AgentPr[] } | undefined)?.prs ?? []
+    decode(StoredOffers, await ctx.storage.get(`${AGENT_PR_PREFIX}${sessionID}`))?.prs ?? []
 
   const showPr = async (sessionID: string, pr: { repo: string; number: number }, auto: boolean) => {
     const root = await rootSession(sessionID)
@@ -137,7 +153,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
   const pruneAgentPrs = async () => {
     const page = await ctx.storage.scan({ prefix: AGENT_PR_PREFIX, limit: 1_000 })
     if (page.entries.length <= AGENT_PR_SESSIONS_KEPT) return
-    const at = (value: unknown) => (value as { at?: number } | undefined)?.at ?? 0
+    const at = (value: unknown) => decode(StoredOffers, value)?.at ?? 0
     const oldest = [...page.entries]
       .sort((a, b) => at(a.value) - at(b.value))
       .slice(0, page.entries.length - AGENT_PR_SESSIONS_KEPT)
@@ -190,7 +206,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
         },
         options: { codemode: false },
         execute: async (input, context) => {
-          const pr = parsePrReference((input as { pullRequest: string }).pullRequest)
+          const pr = parsePrReference(decode(ShowPrInput, input)?.pullRequest ?? "")
           if (!pr) return { content: "Expected a GitHub pull request URL or owner/repo#number." }
           if ((await prExists(pr)) === false) {
             return { content: `${pr.repo}#${pr.number} isn't a pull request (it may be an issue, or not exist).` }
@@ -215,8 +231,8 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
     await ctx.tool.hook("execute.after", (event) => {
       const since = started.get(event.id) ?? Date.now()
       started.delete(event.id)
-      const input = event.input as { command?: unknown; workdir?: unknown } | undefined
-      if ((event.tool === "shell" || event.tool === "bash") && typeof input?.command === "string") {
+      const input = decode(ShellInput, event.input)
+      if ((event.tool === "shell" || event.tool === "bash") && input?.command !== undefined) {
         if (!GH_PR_CREATE.test(input.command)) return
         // `gh pr create` prints the new PR's URL last. When it refuses a duplicate it fails, printing the existing
         // PR's URL, so a failed call is read too; a failure without a URL created nothing to watch for.

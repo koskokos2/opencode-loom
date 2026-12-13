@@ -82,12 +82,12 @@ export const readRepoHealth = async (
   const warnings = currentWarnings(repo)
   const pending = healthWarnings.get(repo)
   if (pending) pending.pending = false
-  const counts = Object.fromEntries(
+  const counts: Partial<Record<string, number>> = Object.fromEntries(
     objects.split("\n").flatMap((line) => {
       const [key, value] = line.split(": ")
       return key && value ? [[key, Number(value)]] : []
     }),
-  ) as Record<string, number>
+  )
   const main = /^worktree (.+)$/m.exec(worktrees ?? "")?.[1]
   const name = basename(main ?? (basename(repo) === ".git" ? dirname(repo) : repo))
   const prunable = (worktrees ?? "").split("\n").filter((line) => line.startsWith("prunable")).length
@@ -98,10 +98,10 @@ export const readRepoHealth = async (
   const stashCount = lineCount(stashes)
   if (branchCount > limits.branches) issues.push({ kind: "branches", count: branchCount })
   if (stashCount > limits.stashes) issues.push({ kind: "stashes", count: stashCount })
-  if ((counts.count ?? 0) > positiveInt(gcAuto, DEFAULT_GC_AUTO))
-    issues.push({ kind: "looseObjects", count: counts.count })
-  if ((counts.packs ?? 0) > positiveInt(packLimit, DEFAULT_GC_AUTO_PACK_LIMIT))
-    issues.push({ kind: "packs", count: counts.packs })
+  const looseObjects = counts.count ?? 0
+  const packs = counts.packs ?? 0
+  if (looseObjects > positiveInt(gcAuto, DEFAULT_GC_AUTO)) issues.push({ kind: "looseObjects", count: looseObjects })
+  if (packs > positiveInt(packLimit, DEFAULT_GC_AUTO_PACK_LIMIT)) issues.push({ kind: "packs", count: packs })
   if (gcLog) issues.push({ kind: "gcFailed" })
   if (warnings.length > 0) issues.push({ kind: "warnings", count: warnings.length })
 
