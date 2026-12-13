@@ -1,6 +1,6 @@
 import type { Accessor, Setter } from "solid-js"
 import type { FailurePr } from "../../git-recovery"
-import type { PrPreview } from "../../pr-panel"
+import type { PrPreview } from "../../pr-panel/types"
 import type { Lane, Scheduler } from "../../requests"
 import type { BranchPullRequest, PullRequest, PullRequests, PullRequestStatuses } from "../../rpc/github-types"
 import type { SprintPullRequests } from "../../rpc/linear-types"

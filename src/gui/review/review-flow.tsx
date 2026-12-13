@@ -2,7 +2,7 @@ import type { ServerRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX } from "solid-js"
 import { createSignal, onCleanup, Show } from "solid-js"
 import type { FailureReport, FailureState } from "../../git-recovery"
-import type { PrPreview } from "../../pr-panel"
+import type { PrPreview } from "../../pr-panel/types"
 import type {
   BranchPullRequest,
   PullRequest,

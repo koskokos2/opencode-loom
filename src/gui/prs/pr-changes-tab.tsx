@@ -1,7 +1,7 @@
 import type { Accessor, JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js"
 import { type PrRef, prRefKey } from "../../changes-panel/pr-ref"
-import type { PrPreview } from "../../pr-panel"
+import type { PrPreview } from "../../pr-panel/types"
 import type { BranchPullRequest, PullRequestDetails } from "../../rpc/github-types"
 import { basename } from "../paths"
 import type { GuiContext, LoomClient } from "../plugin-context"

@@ -1,7 +1,7 @@
 import type { Accessor } from "solid-js"
 import { createSignal } from "solid-js"
 import { type PrRef, prRefKey } from "../../changes-panel/pr-ref"
-import type { PrPreview } from "../../pr-panel"
+import type { PrPreview } from "../../pr-panel/types"
 import type { SchedulerStats } from "../../requests"
 import { createShared, type Lane } from "../../requests"
 import type { GitState } from "../../rpc/git-types"

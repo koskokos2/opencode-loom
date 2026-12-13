@@ -1,0 +1,105 @@
+import type { Context } from "@opencode/plugin/gui"
+import { suggestionsOf } from "../../github-markdown"
+import type { GitResult } from "../../rpc/git-types"
+import type { ReviewThread } from "../../rpc/github-types"
+import type { PrPanelDeps } from "../deps"
+import { suggestionTarget } from "../thread-text"
+import type { Details } from "../types"
+
+export type SuggestionsDeps = {
+  ask: (currentPr: Details, threads: readonly ReviewThread[], mode?: "assess" | "fix") => void
+  closedOrMerged: () => boolean
+  ctx: Context
+  deps: PrPanelDeps
+  load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
+  markThreadsSeen: (threads: readonly ReviewThread[]) => void
+}
+
+export function createSuggestions(input: SuggestionsDeps) {
+  const { ask, closedOrMerged, ctx, deps, load, markThreadsSeen } = input
+
+  type ThreadComment = ReviewThread["comments"][number]
+  const commitSuggestion = async (
+    currentPr: Details,
+    thread: ReviewThread,
+    comment: ThreadComment,
+    target: { start: number; lines: string[] },
+    replacement: string[],
+  ) => {
+    const rpc = deps.rpc()
+    if (!rpc) return
+    // GitHub credits the reviewer the same way when you commit a suggestion there.
+    const coAuthor =
+      comment.authorId && !comment.isBot && comment.author !== currentPr.viewer
+        ? `\n\nCo-authored-by: ${comment.author} <${comment.authorId}+${comment.author}@users.noreply.github.com>`
+        : ""
+    const fail = (output: string) =>
+      ctx.toast.show({
+        variant: "error",
+        title: ctx.t("pr.suggestionFailed"),
+        description: output,
+        actions: [{ label: ctx.t("pr.fixWithAgent"), run: () => ask(currentPr, [thread], "fix") }],
+      })
+    try {
+      const result = (await rpc.githubCommitSuggestion({
+        repo: currentPr.repo,
+        branch: currentPr.branch,
+        path: thread.path,
+        startLine: target.start,
+        endLine: target.start + target.lines.length - 1,
+        original: target.lines,
+        replacement,
+        message: `Apply suggestion from @${comment.author}${coAuthor}`,
+      })) as GitResult
+      if (!result.ok) {
+        fail(result.output)
+        return
+      }
+      markThreadsSeen([thread])
+      ctx.toast.show({ title: ctx.t("pr.suggestionCommitted") })
+      await load()
+    } catch (cause) {
+      fail(String(cause))
+    }
+  }
+  // Committing on GitHub needs the lines the suggestion replaces to still be where the thread is, push access, and
+  // a branch in this repository; anything else goes through Fix, whose prompt spells the suggestion out as a diff.
+  const suggestionContext = (currentPr: Details, thread: ReviewThread, comment: ThreadComment) => {
+    if (!suggestionsOf(comment.body).length) return undefined
+    const target = suggestionTarget(thread)
+    const committable =
+      target?.atHead && !currentPr.fork && currentPr.merge?.canMerge && !comment.pending && !closedOrMerged()
+    return {
+      path: thread.path,
+      ...(target ? { target: { start: target.start, lines: target.lines } } : {}),
+      ...(committable
+        ? { commit: (replacement: string[]) => commitSuggestion(currentPr, thread, comment, target, replacement) }
+        : {}),
+    }
+  }
+
+  const toggleTask = async (comment: { id: string; body: string }, index: number, checked: boolean) => {
+    const rpc = deps.rpc()
+    if (!rpc) return false
+    const fail = (output: string) =>
+      ctx.toast.show({ variant: "error", title: ctx.t("pr.taskFailed"), description: output })
+    try {
+      const result = (await rpc.githubSetCommentTask({
+        id: comment.id,
+        index,
+        checked,
+        expected: comment.body,
+      })) as GitResult
+      if (!result.ok) {
+        fail(result.output)
+        return false
+      }
+      await load()
+      return true
+    } catch (cause) {
+      fail(String(cause))
+      return false
+    }
+  }
+  return { suggestionContext, toggleTask }
+}
