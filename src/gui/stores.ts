@@ -439,3 +439,5 @@ export const pluginStores = {
     },
   ),
 }
+
+export const CHANGES_VIEWS_KEPT = 100

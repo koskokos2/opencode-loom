@@ -49,7 +49,13 @@
         "src/gui/sidebar/activity-strip.tsx",
         "src/gui/dialog/move-step.tsx",
         "src/gui/prs/pr-changes-tab.tsx",
-        "src/gui/dialog/new-list.tsx"
+        "src/gui/dialog/new-list.tsx",
+        "src/gui/git/run-git.tsx",
+        "src/gui/groups/group-dialog.tsx",
+        "src/gui/dialog/pr-step.tsx",
+        "src/gui/dialog/review-step.tsx",
+        "src/gui/git/remove-worktree.tsx",
+        "src/gui/changes/git-changes.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"

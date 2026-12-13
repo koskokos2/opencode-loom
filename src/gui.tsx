@@ -35,7 +35,6 @@ import changelog from "../CHANGELOG.md?raw"
 import { type AliasChoice, createAliases } from "./aliases"
 import { changelogForDialog, latestChangelogDate, longDate } from "./changelog"
 import {
-  createChangesPanel,
   prChangesTabId,
   prOfChangesTab,
   prRefKey,
@@ -47,19 +46,14 @@ import {
 import changesCss from "./changes.css?inline"
 import expandCss from "./expand.css?inline"
 import {
-  addGroup,
   addToGroup,
-  defaultGroupName,
   type FolderGroup,
-  GROUP_COLORS,
-  type GroupColor,
   groupOf,
   groupSuggestions,
   nextGroupColor,
   withKnownColors,
   pruneGroups,
   removeGroup,
-  updateGroup,
   withoutMembers,
 } from "./folder-groups"
 import {
@@ -70,13 +64,19 @@ import {
   type FailureReport,
   type FailureState,
 } from "./git-recovery"
-import { GROUP_ICON_CATEGORIES, groupIconSvg, searchGroupIcons } from "./group-icons"
+import { groupIconSvg } from "./group-icons"
+import { createGitChanges } from "./gui/changes/git-changes"
 import type { AliasSource } from "./gui/dialog/dialog-types"
 import { createMessageResults } from "./gui/dialog/message-results"
 import { createMoveStep } from "./gui/dialog/move-step"
 import { createNewList } from "./gui/dialog/new-list"
+import { createPrStep } from "./gui/dialog/pr-step"
+import { createReviewStep } from "./gui/dialog/review-step"
 import { formatElapsed, RELATIVE_TIME_TICK_MS, relativeTime, serverError } from "./gui/format"
 import { GIT_FOLDER_PRIORITY, type GitFolderActivity } from "./gui/git-activity"
+import { createRemoveWorktree } from "./gui/git/remove-worktree"
+import { createRunGit } from "./gui/git/run-git"
+import { createGroupDialog } from "./gui/groups/group-dialog"
 import { heldStores } from "./gui/held-stores"
 import { createHold } from "./gui/hold"
 import { pluginIcons } from "./gui/icons"
@@ -116,9 +116,8 @@ import type {
 import { createGitWatcherSetup } from "./gui/settings/git-watcher-setup"
 import { createActivityStrip } from "./gui/sidebar/activity-strip"
 import { createSidebarFilter } from "./gui/sidebar/sidebar-filter"
-import { DEFAULT_DIFF_CONTEXT_LINES, DIALOG_TABS, pluginStores, SEARCH_CLEAR_CHOICES } from "./gui/stores"
+import { CHANGES_VIEWS_KEPT, DIALOG_TABS, pluginStores, SEARCH_CLEAR_CHOICES } from "./gui/stores"
 import { englishText } from "./gui/text/en"
-import { GROUP_ICONS } from "./icons/group/catalog"
 import { isMacPlatform } from "./key-hint"
 import { LeftSidebarTree } from "./left-sidebar"
 import { createPolishField } from "./polish"
@@ -215,15 +214,10 @@ const PR_SOURCES_KEPT = 200
 const AGENT_PRS_HANDLED_KEPT = 2_000
 // An agent's PR offer older than this is no longer opened or offered, e.g. for a session first visited weeks later.
 const AGENT_PR_FRESH_MS = 7 * 24 * 60 * 60_000
-const CHANGES_VIEWS_KEPT = 100
-// Context lines around the agent turn's hunks. The server sends every file's patch at once, so whole-file context
-// (as the git views load per file) could make one response very large.
-const TURN_CONTEXT = 20
 const PR_SEEN_KEPT = 100
 const CONVO_READ_KEPT = 300
 const REVIEW_FOLDERS_KEPT = 50
 const REVIEW_BASES_KEPT = 100
-const REVIEW_SEARCH_DEBOUNCE_MS = 250
 const PRS_STALE_MS = 60_000
 const PRS_REFRESH_MS = 180_000
 // The folders' branch PRs: one batched GraphQL call costing a single rate-limit point, so it can refresh often.
@@ -1836,183 +1830,92 @@ export default Plugin.define({
         if (gitRuns.get(directory) === "preparing") gitRuns.delete(directory)
       }
     }
-
-    // Runs a git action on the server. The dialog shows progress and can be sent to the background; success closes
-    // it with a notice, failure keeps it open (or reopens on request) with git's error.
-    const runGit = (input: {
-      action: GitAction
-      directory: string
-      target?: string
-      start: (rpc: NonNullable<ReturnType<typeof gitRpc>>, runID: string) => Promise<GitResult>
-      /** Replaces the one-line summary, e.g. with a clearer reason than git's output. */
-      summary?: (result: GitResult) => string | undefined
-      /** Runs after the action finished and its dialog closed or stayed open on failure. */
-      onDone?: (result: GitResult) => void
-      /**
-       * Offers a failed run to the agent in a fresh session, with a report of what was asked for, where, and the
-       * folder's state when it started. `action` follows "I asked Loom to".
-       */
-      fix: {
-        action: string
-        command: string
-        source: string
-        pr?: FailurePr
-        details?: FailureReport["details"] | (() => FailureReport["details"])
-      }
-      /** Offers a failed run another way to go, like stashing what blocked it; replaces Fix in new session. */
-      retry?: { label: string; when: (result: GitResult) => boolean; run: () => void }
-    }) => {
-      const summarize = (done: GitResult) => input.summary?.(done) ?? gitSummary(input.action, done, input.target)
-      const rpc = gitRpc()
-      if (!rpc) return
-      const existing = gitRuns.get(input.directory)
-      if (existing && existing !== "preparing") return existing.reveal()
-      const runID = crypto.randomUUID()
-      const startedAt = Date.now()
-      const before = stateSnapshot(input.directory)
-      const folder = basename(input.directory)
-      const description = [folder, branch(input.directory)].filter(Boolean).join(" · ")
-      const [output, setOutput] = createSignal("")
-      const [result, setResult] = createSignal<GitResult>()
-      const [expanded, setExpanded] = createSignal(false)
-      let handle: { close(): void } | undefined
-      const unsubscribe = rpc.events.on("output", (event) => {
-        if (event.data.runID === runID) setOutput((text) => text + event.data.text)
-      })
-
-      const canRetry = (done: GitResult | undefined) => done?.ok === false && !!input.retry?.when(done)
-      const retry = () => {
-        handle?.close()
-        input.retry?.run()
-      }
-      const canFix = (done: GitResult | undefined) => done?.ok === false && !canRetry(done)
-      // A stash Loom made and couldn't put back needs its own care: one that was never applied, or one applied partway.
-      const fix = () => {
-        const failed = result()
-        if (!failed) return
-        handle?.close()
-        const { action, command, source, pr } = input.fix
-        const details = (typeof input.fix.details === "function" ? input.fix.details() : input.fix.details) ?? []
-        const stash = failed.stashBackup
-        void fixFailure(
-          {
-            action,
-            source,
-            directory: input.directory,
-            at: startedAt,
-            state: before,
-            pr,
-            details: stash ? [...details, { label: "Stash Loom made of the local changes", text: stash }] : details,
-            command,
-            output: terminalText(failed.output),
-          },
-          {
-            comment: stash
-              ? prompt(failed.mergeStep === "merge" ? "fix.stashedPrompt" : "fix.reapplyPrompt", { action, stash })
-              : undefined,
-          },
-        )
-      }
-
-      const show = () => {
-        handle = ctx.dialogs.open(() => {
-          onCleanup(() => (handle = undefined))
-          let log: HTMLPreElement | undefined
-          const text = () => terminalText(result()?.output ?? output())
-          const follow = () => queueMicrotask(() => log && (log.scrollTop = log.scrollHeight))
-          return (
-            <ui.Dialog
-              title={ctx.t(`git.title.${input.action}`)}
-              description={description}
-              size="fit"
-              footer={
-                canRetry(result()) ? (
-                  <ui.Button variant="submit" onClick={retry}>
-                    {input.retry!.label}
-                  </ui.Button>
-                ) : canFix(result()) ? (
-                  <ui.Button variant="submit" onClick={fix}>
-                    {ctx.t("git.fixInSession")}
-                  </ui.Button>
-                ) : undefined
-              }
-            >
-              <div class="wts-git-run">
-                <div class="wts-git-run-status" classList={{ "wts-git-failed": result()?.ok === false }}>
-                  <Show when={result()} fallback={<span class="wts-spinner" />}>
-                    {(done) => <ui.Icon name={done().ok ? "circle-check" : "circle-x"} size="small" />}
-                  </Show>
-                  <span>
-                    {result()
-                      ? summarize(result()!)
-                      : ctx.t(`git.running.${input.action}`, {
-                          branch: input.target ?? "",
-                        })}
-                  </span>
-                </div>
-                <Show when={!result() && lastLine(output())}>
-                  {(line) => <div class="wts-git-progress">{line()}</div>}
-                </Show>
-                <Show when={text()}>
-                  <button type="button" class="wts-more-button wts-git-toggle" onClick={() => setExpanded(!expanded())}>
-                    {ctx.t(expanded() ? "git.hideOutput" : "git.showOutput")}
-                  </button>
-                  <Show when={expanded()}>
-                    <pre ref={log} class="wts-git-log">
-                      {(follow(), text())}
-                    </pre>
-                  </Show>
-                </Show>
-              </div>
-            </ui.Dialog>
-          )
-        })
-      }
-
-      const entry = { reveal: () => void (handle ?? show()) }
-      gitRuns.set(input.directory, entry)
-      show()
-      void input
-        .start(rpc, runID)
-        .catch((cause: unknown) => ({
-          ok: false,
-          output: cause instanceof Error ? cause.message : String(cause),
-        }))
-        .then((done) => {
-          if (gitRuns.get(input.directory) === entry) gitRuns.delete(input.directory)
-          unsubscribe()
-          setResult(done)
-          // The server notes any performance warning git printed, which makes that repo's health due at once.
-          void checkRepoHealth()
-          // Pulls, pushes and switches report their own folder through the server's change event.
-          if (input.action === "pull")
-            void refreshGitFor(withSiblingWorktrees([input.directory]).filter((item) => item !== input.directory))
-          else if (input.action === "review") void refreshGitFor([input.directory])
-          const summary = summarize(done)
-          if (done.ok) {
-            scheduleBranchPrs(true)
-            handle?.close()
-            ctx.toast.show({ variant: "success", title: summary, description })
-            input.onDone?.(done)
-            return
-          }
-          setExpanded(true)
-          if (!handle) {
-            ctx.toast.show({
-              variant: "error",
-              title: summary,
-              description,
-              actions: [
-                { label: ctx.t("git.details"), run: show },
-                ...(canRetry(done) ? [{ label: input.retry!.label, run: retry }] : []),
-                ...(canFix(done) ? [{ label: ctx.t("git.fixInSession"), run: fix }] : []),
-              ],
-            })
-          }
-          input.onDone?.(done)
-        })
-    }
     const gitRpc = () => server()?.client.rpc(Loom)
+    // What the sidebar last read of the folder, kept with a failure so the agent can tell what changed since.
+    const stateSnapshot = (directory: string) => {
+      const state = gitStates()[directory]
+      return state ? toFailureState(state) : undefined
+    }
+    // Sends a failed action to the agent in a fresh session: the report quoted, with the generic recovery prompt
+    // unless `comment` replaces it. The session starts in the folder the action ran in, or `in`.
+    const fixFailure = (report: FailureReport, options: { comment?: string; in?: string } = {}) =>
+      sendToNewSession(options.in ?? report.directory, {
+        text: failureReportText(report),
+        comment: options.comment ?? prompt("fix.actionPrompt", { action: report.action }),
+        label: report.source.replace(/^Loom's /, ""),
+        subject: `Failed: ${report.action}, in ${report.directory}`,
+      })
+    let healthChecking = false
+    let healthAgain: boolean | undefined
+    // Background checks run only in the focused window, like fetches; the server decides which repos are due.
+    const checkRepoHealth = async (fresh = false) => {
+      const ref = server()
+      const settings = stores.maintenance.value
+      const directories = gitDirectories()
+      if (!ref || disposed || !settings.enabled || directories.length === 0 || document.hidden) return
+      if (!fresh && !document.hasFocus()) return
+      if (healthChecking) {
+        healthAgain = healthAgain || fresh
+        return
+      }
+      healthChecking = true
+      try {
+        const rpc = ref.client.rpc(Loom)
+        const { repos } = (await requests.schedule(
+          fresh ? "interactive" : "maintenance",
+          () =>
+            rpc.gitHealth(
+              {
+                directories,
+                branches: settings.branches,
+                stashes: settings.stashes,
+                ...(fresh ? { fresh: true } : {}),
+              },
+              { signal: ctx.signal },
+            ),
+          { label: "gitHealth", signal: ctx.signal },
+        )) as { repos: RepoHealth[] }
+        if (disposed || !stores.maintenance.value.enabled) return
+        for (const health of repos) {
+          if (health.issues.length === 0) {
+            setRepoHealth(health.repo, undefined)
+            closeMaintenanceToast(health.repo)
+            continue
+          }
+          setRepoHealth(health.repo, health)
+          remindMaintenance(health)
+        }
+      } catch {
+        // The server part may still be loading; the next tick retries.
+      } finally {
+        healthChecking = false
+        if (healthAgain !== undefined && !disposed) {
+          const again = healthAgain
+          healthAgain = undefined
+          void checkRepoHealth(again)
+        }
+      }
+    }
+    const prompt = (key: PromptKey, vars?: PromptVars) => fillPrompt(customPrompt(key) ?? defaultPrompt(key), vars)
+
+    const ui = ctx.ui
+    const runGit = createRunGit({
+      branch,
+      checkRepoHealth,
+      ctx,
+      fixFailure,
+      gitRpc,
+      gitRuns,
+      gitSummary,
+      lastLine,
+      prompt,
+      refreshGitFor,
+      scheduleBranchPrs,
+      stateSnapshot,
+      terminalText,
+      ui,
+      withSiblingWorktrees,
+    })
 
     // Includes sessions opened in a folder under the worktree, since git actions change their files too, but not ones
     // in another worktree placed inside it, which git actions here leave alone.
@@ -2516,169 +2419,31 @@ export default Plugin.define({
         <ui.Keybind keys={[isMac ? "⇧" : "Shift"]} />
       </button>
     )
-
-    const ReviewStep = (props: { step: ReviewStepState; end?: JSX.Element }) => {
-      const [search, setSearch] = createSignal("")
-      const holder = () => props.step.candidates.find((item) => item.onBranch)
-      // Holding ⇧/⌥ previews the mode; the header toggle keeps it on for pointer users.
-      const [noCheckoutPinned, setNoCheckoutPinned] = createSignal(false)
-      // Once the PR's branch is checked out somewhere, that's where it opens; ⇧/⌥ doesn't apply.
-      const noCheckout = () => (noCheckoutKey() || noCheckoutPinned()) && !holder()
-      const matches = (text: string) => !search().trim() || text.toLowerCase().includes(search().trim().toLowerCase())
-      const shown = () =>
-        props.step.candidates.filter((item) => matches(`${basename(item.directory)} ${item.branch ?? ""}`))
-      const pick = (item: ReviewCandidate, event: MouseEvent) =>
-        endReviewStep(
-          (noCheckout() || wantsNoCheckout(event)) && !holder()
-            ? { kind: "panel", directory: item.directory }
-            : // On the PR's branch with local edits, checking out again would be refused; open it as it is.
-              item.onBranch && item.changes > 0
-              ? { kind: "open", directory: item.directory }
-              : { kind: "checkout", directory: item.directory },
-        )
-      const status = (item: ReviewCandidate) =>
-        item.reason ??
-        (item.onBranch
-          ? item.changes > 0
-            ? ctx.t("review.onBranchDirty")
-            : ctx.t("review.onBranch")
-          : item.running
-            ? ctx.t("review.cleanRunning")
-            : ctx.t("review.clean"))
-      let root: HTMLDivElement | undefined
-      onMount(() => requestAnimationFrame(() => root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()))
-      return (
-        <div class="wts" ref={root}>
-          <div class="wla-step-head">
-            <ui.IconButton
-              icon="chevron-left"
-              size="small"
-              variant="ghost-muted"
-              label={ctx.t("aliases.back")}
-              onClick={backFromReviewStep}
-            />
-            <span class="wla-step-title">
-              {ctx.t(noCheckout() ? "review.whereNoCheckout" : "review.whereTitle", { number: props.step.pr.number })}
-            </span>
-            <span class="wts-tabs-end">{props.end}</span>
-          </div>
-          <div class="wts-search">
-            <div class="wts-search-field">
-              <ui.TextInput
-                type="search"
-                label={ctx.t("review.searchFolders")}
-                placeholder={ctx.t("review.searchFolders")}
-                value={search()}
-                onInput={setSearch}
-                autofocus
-              />
-              <Show when={!holder()}>
-                <span class="wts-search-end">
-                  <NoCheckoutToggle
-                    pressed={noCheckout()}
-                    onToggle={() => {
-                      setNoCheckoutPinned(!noCheckoutPinned())
-                      root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
-                    }}
-                  />
-                </span>
-              </Show>
-            </div>
-          </div>
-          <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("review.searchFolders")}>
-            <For each={shown()}>
-              {(item) => (
-                <button
-                  type="button"
-                  role="option"
-                  class="wts-row wla-choice wts-review-choice"
-                  disabled={!!item.reason && !noCheckout()}
-                  data-review-initial={props.step.initial === item.directory ? "" : undefined}
-                  title={item.directory}
-                  onClick={(event) => pick(item, event)}
-                >
-                  <span class="wts-stack">
-                    <span class="wts-label">
-                      {basename(item.directory)}
-                      <Show when={item.directory === props.step.remembered}>
-                        <span class="wts-review-badge">{ctx.t("review.lastUsed")}</span>
-                      </Show>
-                    </span>
-                    <span class="wts-subtext wts-review-sub">
-                      <Show when={item.branch}>
-                        {(name) => (
-                          <span class="wts-review-branch">
-                            <Show when={branchPr(item.directory)}>
-                              {(current) => (
-                                <ui.Tooltip value={<PrTooltip pr={current()} directory={item.directory} />}>
-                                  <span
-                                    class={`wts-branch-pr-${current().state}`}
-                                    role="img"
-                                    aria-label={prSummary(current(), item.directory)}
-                                  >
-                                    <PrMark pr={current()} />
-                                  </span>
-                                </ui.Tooltip>
-                              )}
-                            </Show>
-                            <code>{name()}</code>
-                          </span>
-                        )}
-                      </Show>
-                      <Show when={!noCheckout()}>
-                        <span data-tone={item.reason ? "bad" : item.onBranch ? "good" : undefined}>{status(item)}</span>
-                      </Show>
-                    </span>
-                  </span>
-                </button>
-              )}
-            </For>
-            <Show when={matches(ctx.t("review.newWorktree"))}>
-              <button
-                type="button"
-                role="option"
-                class="wts-row wla-choice wts-review-choice"
-                disabled={!!holder() || noCheckout()}
-                data-review-initial={props.step.initial === "new" ? "" : undefined}
-                onClick={() => endReviewStep({ kind: "create" })}
-              >
-                <span class="wts-stack">
-                  <span class="wts-label">{ctx.t("review.newWorktree")}</span>
-                  <span class="wts-subtext wts-review-sub">
-                    <Show
-                      when={holder()}
-                      fallback={
-                        <span>
-                          {noCheckout()
-                            ? ctx.t("review.newWorktreeNeedsCheckout")
-                            : ctx.t("review.newWorktreeHint", { name: props.step.worktreeName })}
-                        </span>
-                      }
-                    >
-                      {(item) => (
-                        <span data-tone="bad">
-                          {ctx.t("review.reasonHeld", { folder: basename(item().directory) })}
-                        </span>
-                      )}
-                    </Show>
-                  </span>
-                </span>
-              </button>
-            </Show>
-            <Show when={shown().length === 0 && !matches(ctx.t("review.newWorktree"))}>
-              <div class="wts-status wts-empty" role="status">
-                <span class="wts-empty-message">{ctx.t("dialog.noFolders")}</span>
-                <span class="wts-empty-actions">
-                  <ui.Button size="small" variant="ghost" onClick={() => setSearch("")}>
-                    {ctx.t("dialog.clearSearch")}
-                  </ui.Button>
-                </span>
-              </div>
-            </Show>
-          </div>
-        </div>
-      )
-    }
+    const PrMark = (props: { pr: BranchPullRequest; reviewOnly?: boolean }) => (
+      <span class="wts-pr-mark">
+        <ui.Icon
+          name={props.pr.state === "merged" ? ctx.icons.prMerged : ctx.icons.pr}
+          size="small"
+          class="wts-git-icon"
+        />
+        <Show when={props.reviewOnly ? reviewReadiness(props.pr) : prReadiness(props.pr)}>
+          {(readiness) => <span class="wts-pr-dot" data-readiness={readiness()} aria-hidden="true" />}
+        </Show>
+      </span>
+    )
+    const ReviewStep = createReviewStep({
+      backFromReviewStep,
+      branchPr,
+      ctx,
+      endReviewStep,
+      noCheckoutKey,
+      NoCheckoutToggle,
+      PrMark,
+      prSummary,
+      PrTooltip,
+      ui,
+      wantsNoCheckout,
+    })
 
     // Asks which pull request to review, as a step in the pop-up (opening it when needed). The search filters the repo's
     // open PRs on GitHub; a number or PR URL looks that PR up directly. A picked PR stays on screen, disabled, until
@@ -2708,171 +2473,82 @@ export default Plugin.define({
       })
     }
 
-    const PrStep = (props: { step: PrStepState; end?: JSX.Element }) => {
-      const [query, setQuery] = createSignal("")
-      const [result, setResult] = createSignal<ReviewPrSearch>()
-      const [loading, setLoading] = createSignal(true)
-      let generation = 0
-      // Enter pressed before the search for the latest text returned (say, right after pasting a URL) picks its first
-      // reviewable result once it arrives.
-      let submitPending = false
-      // A merged or closed PR has nothing left to review, so it's listed but can't be checked out.
-      const reviewable = (item: ReviewPrItem) => item.state === "open"
-      const [noCheckoutPinned, setNoCheckoutPinned] = createSignal(false)
-      const noCheckout = () => noCheckoutKey() || noCheckoutPinned()
-      const pick = (item: ReviewPrItem | undefined, event?: MouseEvent) => {
-        if (!item || !reviewable(item) || props.step.picked) return
-        setPrStep({ ...props.step, picked: item })
-        props.step.resolve({ pr: item, noCheckout: noCheckout() || wantsNoCheckout(event) })
-      }
-      createEffect(() => {
-        const text = query()
-        const current = ++generation
-        submitPending = false
-        setLoading(true)
-        const timer = setTimeout(
-          () =>
-            void props.step
-              .search(text)
-              .catch((cause: unknown): ReviewPrSearch => ({
-                status: "error",
-                message: cause instanceof Error ? cause.message : String(cause),
-                items: [],
-              }))
-              .then((next) => {
-                if (current !== generation) return
-                setResult(next)
-                setLoading(false)
-                if (submitPending) pick(next.items.find(reviewable))
-                void fillReviews(next, current)
-              }),
-          text.trim() ? REVIEW_SEARCH_DEBOUNCE_MS : 0,
-        )
-        onCleanup(() => clearTimeout(timer))
+    // A list's empty, loading or error message with the actions that get past it; centered in the pop-up.
+    const EmptyState = (props: { children: JSX.Element; actions?: JSX.Element }) => (
+      <div class="wts-status wts-empty" role="status">
+        <span class="wts-empty-message">{props.children}</span>
+        <span class="wts-empty-actions">{props.actions}</span>
+      </div>
+    )
+
+    const ClearSearch = (props: { set: (value: string) => void }) => (
+      <ui.Button size="small" variant="ghost" onClick={() => props.set("")}>
+        {ctx.t("dialog.clearSearch")}
+      </ui.Button>
+    )
+    // Other people's PRs lead with the same mark as yours, its dot showing only the review decision. A closed PR,
+    // which the sidebar never shows, gets the icon in grey.
+    const ReviewPrMark = (props: {
+      pr: { repo: string; number: number; title: string; url: string; branch: string; base?: string; draft: boolean }
+      review?: string
+      state?: "open" | "merged" | "closed"
+    }) => {
+      const listed = (): BranchPullRequest => ({
+        repo: props.pr.repo,
+        branch: props.pr.branch,
+        base: props.pr.base ?? "",
+        number: props.pr.number,
+        title: props.pr.title,
+        url: props.pr.url,
+        state: props.state === "merged" ? "merged" : props.pr.draft ? "draft" : "open",
+        review: props.review,
+        byOthers: true,
       })
-      // Review decisions are GitHub's slowest field, so they're asked for after the rows show, and kept by PR id apart
-      // from the results so filling them in doesn't rebuild the rows.
-      const [reviews, setReviews] = createSignal<Record<string, string>>({})
-      const fillReviews = async (found: ReviewPrSearch, current: number) => {
-        const ids = found.items.flatMap((item) => (item.id && reviewable(item) ? [item.id] : []))
-        const rpc = gitRpc()
-        if (ids.length === 0 || !rpc) return
-        const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
-          PullRequestStatuses | undefined
-        if (!statuses || current !== generation) return
-        const next = { ...reviews() }
-        for (const [id, status] of Object.entries(statuses.statuses)) next[id] = status.review
-        setReviews(next)
-      }
-      const status = (): { message: JSX.Element; actions?: JSX.Element } | undefined => {
-        const value = result()
-        if (!value || (loading() && value.items.length === 0))
-          return {
-            message: (
-              <>
-                <ui.Loader size="small" /> {ctx.t("prs.loading")}
-              </>
-            ),
-          }
-        if (value.status === "missing") return { message: ctx.t("prs.missing") }
-        if (value.status === "logged-out") return { message: ctx.t("prs.loggedOut") }
-        if (value.status === "no-repo") return { message: ctx.t("review.noRepo") }
-        if (value.status === "mismatch")
-          return { message: ctx.t("review.mismatch", { other: value.message ?? "", repo: value.repo ?? "" }) }
-        if (value.status === "error")
-          return { message: ctx.t("prs.failed", { message: value.message?.split("\n")[0] ?? "" }) }
-        if (value.items.length > 0) return undefined
-        if (query().trim()) return { message: ctx.t("prs.noMatch"), actions: <ClearSearch set={setQuery} /> }
-        return { message: ctx.t("review.none") }
-      }
-      let root: HTMLDivElement | undefined
-      onMount(() => requestAnimationFrame(() => root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()))
       return (
-        <div class="wts" ref={root}>
-          <div class="wla-step-head">
-            <ui.IconButton
-              icon="chevron-left"
-              size="small"
-              variant="ghost-muted"
-              label={ctx.t("review.back")}
-              onClick={backFromPrStep}
-            />
-            <span class="wla-step-title">{ctx.t("review.title", { folder: props.step.folder })}</span>
-            <span class="wts-tabs-end">
-              <Show when={props.step.picked || (loading() && result())}>
-                <span class="wts-spinner" aria-hidden="true" />
-              </Show>
-              {props.end}
+        <Show
+          when={props.state !== "closed"}
+          fallback={
+            <span class="wts-pr-lead wts-branch-pr-closed" role="img" aria-label={ctx.t("review.closed")}>
+              <PrMark pr={{ ...listed(), state: "open", review: "" }} reviewOnly />
             </span>
-          </div>
-          <div class="wts-search">
-            <div class="wts-search-field">
-              <ui.TextInput
-                type="search"
-                label={ctx.t("review.search")}
-                placeholder={ctx.t("review.search")}
-                value={query()}
-                onInput={setQuery}
-                onSubmit={() => {
-                  if (loading()) submitPending = true
-                }}
-                autofocus
-              />
-              <span class="wts-search-end">
-                <NoCheckoutToggle
-                  pressed={noCheckout()}
-                  onToggle={() => {
-                    setNoCheckoutPinned(!noCheckoutPinned())
-                    root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
-                  }}
-                />
-              </span>
-            </div>
-          </div>
-          <Show when={!status()} fallback={<EmptyState actions={status()?.actions}>{status()?.message}</EmptyState>}>
-            <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("review.search")}>
-              <For each={result()?.items ?? []}>
-                {(item) => (
-                  <button
-                    type="button"
-                    role="option"
-                    class="wts-row wts-pr-row"
-                    disabled={!reviewable(item) || !!props.step.picked}
-                    data-closed={reviewable(item) ? undefined : ""}
-                    onClick={(event) => {
-                      // Enter while a newer search is still running waits for its results instead of taking a stale row.
-                      if (loading() && event.detail === 0) submitPending = true
-                      else pick(item, event)
-                    }}
-                  >
-                    <ReviewPrMark pr={item} review={item.id ? reviews()[item.id] : undefined} state={item.state} />
-                    <span class="wts-stack">
-                      <ScrollingText text={item.title} ellipsis="end" />
-                      <span class="wts-subtext wts-pr-line">
-                        <span>#{item.number}</span>
-                        <Show when={item.state !== "open"}>
-                          <span class="wts-pr-state" data-state={item.state}>
-                            {ctx.t(item.state === "merged" ? "review.merged" : "review.closed")}
-                          </span>
-                          <span>{ctx.t(item.state === "merged" ? "review.mergedHint" : "review.closedHint")}</span>
-                        </Show>
-                        <Show when={item.state === "open"}>
-                          <Show when={item.fork}>
-                            <span class="wts-pr-fork">{ctx.t("review.fork")}</span>
-                          </Show>
-                          <span>{ctx.t("prs.by", { author: item.author })}</span>
-                        </Show>
-                      </span>
-                    </span>
-                    <PrUpdated updated={item.updated} />
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-        </div>
+          }
+        >
+          <ui.Tooltip value={<PrTooltip pr={listed()} />}>
+            <span class={`wts-pr-lead wts-branch-pr-${listed().state}`} role="img" aria-label={prSummary(listed())}>
+              <PrMark pr={listed()} reviewOnly />
+            </span>
+          </ui.Tooltip>
+        </Show>
       )
     }
+    // GitHub's last update to the PR: pushes, comments, reviews and edits all count.
+    const PrUpdated = (props: { updated: number }) => (
+      <Show when={props.updated > 0}>
+        <ui.Tooltip
+          value={
+            relativeTime(props.updated, labelNow()) === "now"
+              ? ctx.t("prs.lastUpdatedNow")
+              : ctx.t("prs.lastUpdated", { time: relativeTime(props.updated, labelNow()) })
+          }
+        >
+          <span class="wts-muted wts-pr-time">{relativeTime(props.updated, labelNow())}</span>
+        </ui.Tooltip>
+      </Show>
+    )
+    const PrStep = createPrStep({
+      backFromPrStep,
+      ClearSearch,
+      ctx,
+      EmptyState,
+      gitRpc,
+      noCheckoutKey,
+      NoCheckoutToggle,
+      PrUpdated,
+      ReviewPrMark,
+      setPrStep,
+      ui,
+      wantsNoCheckout,
+    })
 
     // A PR picked again while its review is still choosing a folder would check it out twice; once the checkout runs,
     // the folder's git guard takes over.
@@ -3436,194 +3112,15 @@ export default Plugin.define({
       })
       requestAnimationFrame(update)
     }
-    const openGroupDialog = (input: { directories?: readonly string[]; group?: FolderGroup }) => {
-      const editing = input.group
-      const directories = input.directories ?? []
-      const [name, setName] = createSignal(
-        editing?.name ??
-          defaultGroupName(
-            directories.map((directory) => branch(directory)),
-            basename(directories[0] ?? ""),
-          ),
-      )
-      const [color, setColor] = createSignal<GroupColor>(editing?.color ?? nextGroupColor(folderGroups()))
-      // A new group starts with a random icon, which is quicker to keep or swap than picking from nothing.
-      const [icon, setIcon] = createSignal<string | undefined>(
-        editing ? editing.icon : GROUP_ICONS[Math.floor(Math.random() * GROUP_ICONS.length)]?.name,
-      )
-      const [showName, setShowName] = createSignal(!!editing?.showName)
-      const [iconQuery, setIconQuery] = createSignal("")
-      const [category, setCategory] = createSignal<string>()
-      ctx.dialogs.open((handle) => {
-        const icons = createMemo(() => searchGroupIcons(iconQuery(), iconQuery().trim() ? undefined : category()))
-        const save = () => {
-          const title = name().trim()
-          if (!title) return
-          if (editing)
-            setFolderGroups(
-              updateGroup(folderGroups(), editing.id, {
-                name: title,
-                color: color(),
-                icon: icon(),
-                showName: showName(),
-              }),
-            )
-          else
-            setFolderGroups(
-              addGroup(folderGroups(), {
-                id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-                name: title,
-                color: color(),
-                icon: icon(),
-                showName: showName(),
-                members: directories,
-                created: Date.now(),
-              }),
-            )
-          handle.close()
-        }
-        return (
-          <ui.Dialog
-            title={ctx.t(editing ? "group.editTitle" : "group.createTitle")}
-            description={editing ? undefined : directories.map(basename).join(", ")}
-            size="normal"
-            footer={
-              <>
-                <ui.Button variant="ghost" onClick={handle.close}>
-                  {ctx.t("group.cancel")}
-                </ui.Button>
-                <ui.Button variant="submit" disabled={!name().trim()} onClick={save}>
-                  {ctx.t(editing ? "group.save" : "group.create")}
-                </ui.Button>
-              </>
-            }
-          >
-            <div class="wts-group-form" data-color={color()}>
-              <div class="wts-group-top">
-                <span class="wts-group-chip" aria-hidden="true">
-                  <Show when={icon()} fallback={<ui.Icon name="folder" size="small" />}>
-                    {(name) => <GroupIconSvg name={name()} />}
-                  </Show>
-                </span>
-                <ui.TextInput
-                  label={ctx.t("group.name")}
-                  value={name()}
-                  onInput={setName}
-                  onSubmit={save}
-                  autofocus
-                  class="wts-group-name-input"
-                />
-                {/* Without an icon the name always shows, so the box reads checked and can't be cleared. */}
-                <label class="wts-group-show-name" title={ctx.t("group.showNameHint")}>
-                  <input
-                    type="checkbox"
-                    checked={!icon() || showName()}
-                    disabled={!icon()}
-                    onChange={(event) => setShowName(event.currentTarget.checked)}
-                  />
-                  <span>{ctx.t("group.showName")}</span>
-                </label>
-              </div>
-              <div class="wts-group-tools">
-                <div class="wts-group-colours" role="radiogroup" aria-label={ctx.t("group.colour")}>
-                  <For each={GROUP_COLORS}>
-                    {(choice) => (
-                      <button
-                        type="button"
-                        role="radio"
-                        class="wts-group-colour"
-                        data-color={choice}
-                        aria-checked={color() === choice}
-                        aria-label={ctx.t(`group.colour.${choice}`)}
-                        title={ctx.t(`group.colour.${choice}`)}
-                        onClick={() => setColor(choice)}
-                      />
-                    )}
-                  </For>
-                </div>
-                <span class="wts-group-search" title={ctx.t("group.iconHint")}>
-                  <ui.TextInput
-                    type="search"
-                    label={ctx.t("group.searchIcons")}
-                    placeholder={ctx.t("group.searchIcons")}
-                    value={iconQuery()}
-                    onInput={setIconQuery}
-                  />
-                </span>
-              </div>
-              <Show when={!iconQuery().trim()}>
-                <div
-                  class="wts-group-cats"
-                  ref={fadeEdges("x")}
-                  onWheel={(event) => {
-                    // A mouse wheel only scrolls vertically; turn that into scrolling along the row.
-                    if (event.deltaX || !event.deltaY) return
-                    event.currentTarget.scrollLeft += event.deltaY
-                    event.preventDefault()
-                  }}
-                >
-                  <For each={[undefined, ...GROUP_ICON_CATEGORIES]}>
-                    {(item) => (
-                      <button
-                        type="button"
-                        class="wts-group-cat"
-                        aria-pressed={category() === item}
-                        onClick={() => setCategory(item)}
-                      >
-                        {item ?? ctx.t("group.allIcons")}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <div
-                class="wts-group-grid"
-                role="listbox"
-                aria-label={ctx.t("group.icon")}
-                ref={(el) => {
-                  fadeEdges("y")(el)
-                  requestAnimationFrame(() => {
-                    const picked = el.querySelector<HTMLElement>('[aria-selected="true"]')
-                    if (picked)
-                      el.scrollTop = picked.offsetTop - el.offsetTop - (el.clientHeight - picked.offsetHeight) / 2
-                  })
-                }}
-              >
-                <button
-                  type="button"
-                  role="option"
-                  class="wts-group-pick wts-group-pick-none"
-                  aria-selected={!icon()}
-                  aria-label={ctx.t("group.noIcon")}
-                  title={ctx.t("group.noIcon")}
-                  onClick={() => setIcon(undefined)}
-                >
-                  <ui.Icon name="circle-ban-sign" size="small" />
-                </button>
-                <For each={icons()}>
-                  {(item) => (
-                    <button
-                      type="button"
-                      role="option"
-                      class="wts-group-pick"
-                      aria-selected={icon() === item.name}
-                      aria-label={item.name.replace(/-/g, " ")}
-                      title={item.name.replace(/-/g, " ")}
-                      onClick={() => setIcon(item.name)}
-                    >
-                      <GroupIconSvg name={item.name} />
-                    </button>
-                  )}
-                </For>
-                <Show when={icons().length === 0}>
-                  <span class="wts-group-hint wts-group-empty">{ctx.t("group.noIcons")}</span>
-                </Show>
-              </div>
-            </div>
-          </ui.Dialog>
-        )
-      })
-    }
+    const openGroupDialog = createGroupDialog({
+      branch,
+      ctx,
+      fadeEdges,
+      folderGroups,
+      GroupIconSvg,
+      setFolderGroups,
+      ui,
+    })
 
     const deletingWorktrees = new Set<string>()
     const linkedWorktree = (directory: string) =>
@@ -3666,119 +3163,35 @@ export default Plugin.define({
         deletingWorktrees.delete(directory)
       }
     }
-
-    // Branches survive `git worktree remove`; commits only a detached HEAD reaches don't. The worktree's sessions are
-    // archived so the folder leaves the list with it.
-    const removeWorktree = async (client: OpenCodeClient, projectID: string, canonical: string, directory: string) => {
-      const folder = basename(directory)
-      const inFolder = await worktreeSessions(client, projectID, directory)
-      const git = gitStates()[directory]
-      const changes = git?.changes ?? 0
-      const ok = await ctx.dialogs.confirm({
-        title: ctx.t("worktree.deleteTitle", { folder }),
-        description: [
-          ctx.t("worktree.deleteDescription", { path: directory }),
-          git?.branch
-            ? ctx.t("worktree.deleteKeepsBranch", { branch: git.branch })
-            : git
-              ? ctx.t("worktree.deleteDetached")
-              : "",
-          changes > 0 ? ctx.plural("worktree.deleteChanges", changes) : "",
-          inFolder.length > 0 ? ctx.plural("worktree.deleteSessions", inFolder.length) : "",
-          inFolder.some((session) => running(session.id)) ? ctx.t("worktree.deleteRunning") : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-        confirm: ctx.t("worktree.deleteConfirm"),
-        danger: true,
-      })
-      if (!ok) return
-      const at = Date.now()
-      let forcedRun = false
-      const attempt = async (force: boolean) => {
-        forcedRun = force
-        const pending = ctx.toast.show({
-          variant: "loading",
-          title: ctx.t("worktree.deleting", { folder }),
-          persistent: true,
-        })
-        try {
-          await client.worktree.remove({ projectID, directory, force })
-          return undefined
-        } catch (cause) {
-          return serverError(cause)
-        } finally {
-          pending.dismiss()
-        }
-      }
-      // git refuses a worktree with changes until forced. The count above may be stale, so the server decides; the
-      // first confirmation already covered changes it knew of.
-      let failure = await attempt(false)
-      if (failure?.forceRequired) {
-        const forced =
-          changes > 0 ||
-          (await ctx.dialogs.confirm({
-            title: ctx.t("worktree.dirtyTitle", { folder }),
-            description: ctx.t("worktree.dirtyDescription"),
-            confirm: ctx.t("worktree.deleteAnyway"),
-            danger: true,
-          }))
-        if (!forced) return
-        failure = await attempt(true)
-      }
-      if (failure) {
-        const message = failure.message
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("worktree.deleteFailed", { folder }),
-          description: message,
-          actions: [
-            {
-              label: ctx.t("git.fixInSession"),
-              // The worktree may be half gone, so the session starts in the project's main folder.
-              run: () =>
-                void fixFailure(
-                  {
-                    action: `remove the linked worktree at ${directory}${forcedRun ? ", discarding its uncommitted changes as I confirmed" : ""}`,
-                    source: "Loom's Delete worktree",
-                    directory,
-                    at,
-                    state: git ? toFailureState(git) : undefined,
-                    details: [
-                      { label: "Main folder of the project", text: canonical },
-                      {
-                        label: "How Loom runs it",
-                        text: `asks OpenCode to remove the worktree${forcedRun ? " with force" : ""}, which runs git worktree remove and unregisters it from OpenCode. The branch is kept. Afterwards Loom archives the worktree's ${inFolder.length} sessions.`,
-                      },
-                    ],
-                    output: message,
-                  },
-                  { in: canonical },
-                ),
-            },
-          ],
-        })
-        return
-      }
-      const wasOpen = inFolder.some((session) => session.id === activeID())
-      // The archive event would otherwise move on to a neighbour in the deleted folder.
-      for (const session of inFolder) archivingHere.add(session.id)
-      const archived = await Promise.allSettled(inFolder.map((session) => setArchived(session.id, true)))
-      setTimeout(() => {
-        for (const session of inFolder) archivingHere.delete(session.id)
-      }, 5_000)
-      if (wasOpen) {
-        const gone = new Set(inFolder.map((session) => session.id))
-        const listed = new Set((sessions() ?? []).map((session) => session.id))
-        const previous = [...visited].reverse().find((id) => !gone.has(id) && listed.has(id))
-        if (previous) openSession(previous)
-        else void newSession(canonical)
-      }
-      scheduleLoad(true)
-      if (archived.some((result) => result.status === "rejected"))
-        ctx.toast.show({ variant: "error", title: ctx.t("archive.failed") })
-      ctx.toast.show({ variant: "success", title: ctx.t("worktree.deleted", { folder }) })
+    const openSession = (id: string) => ctx.tabs.open({ server: SERVER, id }, { focus: true })
+    const newSession = (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => {
+      const running = sessionCreating.get(directory)
+      if (running) return running
+      const task = startNewSession(directory, options).finally(() => sessionCreating.delete(directory))
+      sessionCreating.set(directory, task)
+      return task
     }
+
+    const toFailureState = (state: GitState): FailureState => {
+      const { directory: _, watched: __, ...rest } = state
+      return rest
+    }
+    const removeWorktree = createRemoveWorktree({
+      activeID,
+      archivingHere,
+      ctx,
+      fixFailure,
+      gitStates,
+      newSession,
+      openSession,
+      running,
+      scheduleLoad,
+      sessions,
+      setArchived,
+      toFailureState,
+      visited,
+      worktreeSessions,
+    })
 
     const ContextMenu = () => {
       const close = () => setMenu(undefined)
@@ -3929,7 +3342,6 @@ export default Plugin.define({
         </Show>
       )
     }
-    const openSession = (id: string) => ctx.tabs.open({ server: SERVER, id }, { focus: true })
     // Tracks sessions created solely to open the Git changes panel, so their collapsed folders stay collapsed.
     const changesCreating = new Map<string, number>()
     const changesSessions = new Set<string>()
@@ -3953,13 +3365,6 @@ export default Plugin.define({
     // already in the folder is reopened instead, so repeated clicks don't pile up empty sessions.
     // A create still running for a folder answers repeat requests, since its session isn't listed yet to be reused.
     const sessionCreating = new Map<string, Promise<string | undefined>>()
-    const newSession = (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => {
-      const running = sessionCreating.get(directory)
-      if (running) return running
-      const task = startNewSession(directory, options).finally(() => sessionCreating.delete(directory))
-      sessionCreating.set(directory, task)
-      return task
-    }
     const startNewSession = async (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => {
       const ref = server()
       if (!ref) return
@@ -4030,16 +3435,6 @@ export default Plugin.define({
         }, 100)
       })
     }
-
-    const toFailureState = (state: GitState): FailureState => {
-      const { directory: _, watched: __, ...rest } = state
-      return rest
-    }
-    // What the sidebar last read of the folder, kept with a failure so the agent can tell what changed since.
-    const stateSnapshot = (directory: string) => {
-      const state = gitStates()[directory]
-      return state ? toFailureState(state) : undefined
-    }
     const failurePr = (directory: string): FailurePr | undefined => {
       const pr = branchPr(directory)
       return pr && pr.state !== "merged"
@@ -4054,15 +3449,6 @@ export default Plugin.define({
           }
         : undefined
     }
-    // Sends a failed action to the agent in a fresh session: the report quoted, with the generic recovery prompt
-    // unless `comment` replaces it. The session starts in the folder the action ran in, or `in`.
-    const fixFailure = (report: FailureReport, options: { comment?: string; in?: string } = {}) =>
-      sendToNewSession(options.in ?? report.directory, {
-        text: failureReportText(report),
-        comment: options.comment ?? prompt("fix.actionPrompt", { action: report.action }),
-        label: report.source.replace(/^Loom's /, ""),
-        subject: `Failed: ${report.action}, in ${report.directory}`,
-      })
 
     // Repository maintenance: the server reads each repo's health when due; a repo with findings gets a reminder that
     // stays until acted on, shown again at most once a day after being closed, and never while muted.
@@ -4123,57 +3509,6 @@ export default Plugin.define({
         ],
       })
       maintenanceToasts.set(health.repo, handle)
-    }
-    let healthChecking = false
-    let healthAgain: boolean | undefined
-    // Background checks run only in the focused window, like fetches; the server decides which repos are due.
-    const checkRepoHealth = async (fresh = false) => {
-      const ref = server()
-      const settings = stores.maintenance.value
-      const directories = gitDirectories()
-      if (!ref || disposed || !settings.enabled || directories.length === 0 || document.hidden) return
-      if (!fresh && !document.hasFocus()) return
-      if (healthChecking) {
-        healthAgain = healthAgain || fresh
-        return
-      }
-      healthChecking = true
-      try {
-        const rpc = ref.client.rpc(Loom)
-        const { repos } = (await requests.schedule(
-          fresh ? "interactive" : "maintenance",
-          () =>
-            rpc.gitHealth(
-              {
-                directories,
-                branches: settings.branches,
-                stashes: settings.stashes,
-                ...(fresh ? { fresh: true } : {}),
-              },
-              { signal: ctx.signal },
-            ),
-          { label: "gitHealth", signal: ctx.signal },
-        )) as { repos: RepoHealth[] }
-        if (disposed || !stores.maintenance.value.enabled) return
-        for (const health of repos) {
-          if (health.issues.length === 0) {
-            setRepoHealth(health.repo, undefined)
-            closeMaintenanceToast(health.repo)
-            continue
-          }
-          setRepoHealth(health.repo, health)
-          remindMaintenance(health)
-        }
-      } catch {
-        // The server part may still be loading; the next tick retries.
-      } finally {
-        healthChecking = false
-        if (healthAgain !== undefined && !disposed) {
-          const again = healthAgain
-          healthAgain = undefined
-          void checkRepoHealth(again)
-        }
-      }
     }
     const healthInterval = setInterval(() => void checkRepoHealth(), GIT_FETCH_TICK_MS)
     const onHealthFocus = () => void checkRepoHealth()
@@ -4350,7 +3685,6 @@ export default Plugin.define({
       const spec = EDITABLE_PROMPTS.find((item) => item.key === key)
       return ctx.t(key, Object.fromEntries((spec?.vars ?? []).map((name) => [name, `{{${name}}}`])))
     }
-    const prompt = (key: PromptKey, vars?: PromptVars) => fillPrompt(customPrompt(key) ?? defaultPrompt(key), vars)
     const setPrompt = (key: PromptKey, text: string | undefined) =>
       stores.prompts.update((draft) => {
         const index = draft.list.findIndex((item) => item.key === key)
@@ -4482,137 +3816,31 @@ export default Plugin.define({
             : { variant: "error", title: ctx.t("polish.failed"), description: String(error) },
         ),
     })
-    const gitChanges = createChangesPanel(ctx, {
-      PolishField,
-      rpc: gitRpc,
-      scheduler: requests,
-      exitFullWidth: (session) => expandedPanels.set(session, false),
-      scrollSpots: changesScroll,
-      prompt,
-      commitInstructions: () => customPrompt("changes.commitDraftPrompt"),
-      switchBranch: (directory) => void switchBranch(directory),
-      changed: (directory) => void refreshGitFor([directory]),
-      // A push moves the PR's head on GitHub; re-reading it soon keeps PR line comments available.
-      pushed: () => scheduleBranchPrs(true),
-      snapshot: stateSnapshot,
-      fixFailure: (report) => void fixFailure({ ...report, pr: report.pr ?? failurePr(report.directory) }),
-      pullRequest: (directory) => {
-        const pr = branchPr(directory)
-        return pr && pr.state !== "merged" ? pr : undefined
-      },
-      prDetails: {
-        get: prDetailsOf,
-        refresh: (pr) => void refreshPrDetails(pr),
-        error: (pr) => prDetailsErrors()[prRefKey(pr).toLowerCase()],
-      },
-      icons: {
-        commit: ctx.icons.commit,
-        contextLess: ctx.icons.contextLess,
-        contextMore: ctx.icons.contextMore,
-        contextAll: ctx.icons.contextAll,
-        filter: ctx.icons.filter,
-        split: ctx.icons.split,
-        pr: ctx.icons.pr,
-      },
-      fileList: {
-        shown: () => stores.changesView.value.files,
-        set: (files) => stores.changesView.set({ files }),
-        width: () => stores.changesTree.value.width,
-        setWidth: (width) => stores.changesTree.set({ width }),
-      },
-      prefs: {
-        layout: () => stores.changesPrefs.value.layout,
-        setLayout: (layout) =>
-          stores.changesPrefs.update((draft) => {
-            draft.layout = layout
-            return undefined
-          }),
-        wrap: () => stores.changesPrefs.value.wrap,
-        setWrap: (wrap) =>
-          stores.changesPrefs.update((draft) => {
-            draft.wrap = wrap
-            return undefined
-          }),
-        ignoreWhitespace: () => stores.changesPrefs.value.ignoreWhitespace,
-        setIgnoreWhitespace: (ignoreWhitespace) =>
-          stores.changesPrefs.update((draft) => {
-            draft.ignoreWhitespace = ignoreWhitespace
-            return undefined
-          }),
-        contextLines: () => stores.changesContext.value?.lines ?? DEFAULT_DIFF_CONTEXT_LINES,
-        setContextLines: (lines) => stores.changesContext.set({ lines }),
-        imageMode: () => stores.changesImage.value.mode,
-        setImageMode: (mode) => stores.changesImage.set({ mode }),
-        commitOpen: (place) =>
-          place === "dock" ? (stores.changesCommit.value.docked ?? true) : stores.changesCommit.value.open,
-        setCommitOpen: (place, open) =>
-          stores.changesCommit.set({
-            ...stores.changesCommit.value,
-            ...(place === "dock" ? { docked: open } : { open }),
-          }),
-      },
-      view: {
-        get: (session) => {
-          const saved = stores.changesModes.value.list.find((item) => item.session === session)
-          return saved ? { mode: saved.mode, commit: saved.commit || undefined, turn: saved.turn } : undefined
-        },
-        set: (session, view) => {
-          const list = stores.changesModes.value.list
-          const last = list[list.length - 1]
-          const commit = view.commit ?? ""
-          const turn = view.turn || undefined
-          if (last?.session === session && last.mode === view.mode && last.commit === commit && last.turn === turn)
-            return
-          stores.changesModes.update((draft) => {
-            const index = draft.list.findIndex((item) => item.session === session)
-            if (index !== -1) draft.list.splice(index, 1)
-            draft.list.push({ session, mode: view.mode, commit, ...(turn ? { turn } : {}) })
-            if (draft.list.length > CHANGES_VIEWS_KEPT) draft.list.splice(0, draft.list.length - CHANGES_VIEWS_KEPT)
-            return undefined
-          })
-        },
-      },
-      lastTurn: {
-        load: async (sessionID) => {
-          const ref = server()
-          if (!ref) throw new Error(ctx.t("changes.turnUnavailable"))
-          const diffs = await ref.client.session.diff({ sessionID, context: TURN_CONTEXT })
-          // An entry marked `more` stands for a listing cut short, not a file.
-          return diffs.flatMap((diff) =>
-            diff.more
-              ? []
-              : [
-                  {
-                    path: diff.file,
-                    status:
-                      diff.status === "added"
-                        ? ("A" as const)
-                        : diff.status === "deleted"
-                          ? ("D" as const)
-                          : ("M" as const),
-                    added: diff.additions,
-                    deleted: diff.deletions,
-                    patch: diff.patch,
-                  },
-                ],
-          )
-        },
-        watch: (sessionID, changed) => {
-          const data = server()?.data
-          if (!data) return () => {}
-          const ofSession = (event: { data: { sessionID: string } }) => event.data.sessionID === sessionID && changed()
-          const stops = [
-            data.on("session.step.ended", ofSession),
-            data.on("session.idle", ofSession),
-            data.on("session.revert.committed", ofSession),
-          ]
-          return () => stops.forEach((stop) => stop())
-        },
-      },
-      openIn: openInAction,
-      revealTarget: revealFile,
-      workingTarget,
+    const gitChanges = createGitChanges({
+      branchPr,
+      changesScroll,
       commitBase,
+      ctx,
+      customPrompt,
+      expandedPanels,
+      failurePr,
+      fixFailure,
+      gitRpc,
+      openInAction,
+      PolishField,
+      prDetailsErrors,
+      prDetailsOf,
+      prompt,
+      refreshGitFor,
+      refreshPrDetails,
+      requests,
+      revealFile,
+      scheduleBranchPrs,
+      server,
+      stateSnapshot,
+      stores,
+      switchBranch,
+      workingTarget,
     })
     const showChanges = async (
       target: ({ sessionID: string } | { directory: string }) & {
@@ -4669,8 +3897,6 @@ export default Plugin.define({
         if (session) ctx.layout.open(prChangesKey(session, pr), session, { tab: "select" })
       })
     }
-
-    const ui = ctx.ui
     const [limits, setLimits] = createStore<Record<string, number>>({})
     const sessionStep = () => stores.perFolder.value.count
     createEffect(() => setMarqueeEnabled(stores.marquee.value.enabled))
@@ -4841,18 +4067,6 @@ export default Plugin.define({
           : pr.review === "APPROVED"
             ? "ready"
             : undefined
-    const PrMark = (props: { pr: BranchPullRequest; reviewOnly?: boolean }) => (
-      <span class="wts-pr-mark">
-        <ui.Icon
-          name={props.pr.state === "merged" ? ctx.icons.prMerged : ctx.icons.pr}
-          size="small"
-          class="wts-git-icon"
-        />
-        <Show when={props.reviewOnly ? reviewReadiness(props.pr) : prReadiness(props.pr)}>
-          {(readiness) => <span class="wts-pr-dot" data-readiness={readiness()} aria-hidden="true" />}
-        </Show>
-      </span>
-    )
 
     // The checked-out branch's PR: the icon keeps GitHub's state colour, and a corner dot shows how close an open PR
     // is to merging. Clicking opens the PR panel; the tooltip has the full summary.
@@ -5494,14 +4708,6 @@ export default Plugin.define({
     createEffect(on(query, cancelSearchClear, { defer: true }))
     onCleanup(cancelSearchClear)
     const SearchContext = createContext(sidebarSearch)
-
-    // A list's empty, loading or error message with the actions that get past it; centered in the pop-up.
-    const EmptyState = (props: { children: JSX.Element; actions?: JSX.Element }) => (
-      <div class="wts-status wts-empty" role="status">
-        <span class="wts-empty-message">{props.children}</span>
-        <span class="wts-empty-actions">{props.actions}</span>
-      </div>
-    )
     // The sidebar's activity strip: what the pop-up's Active tab knows, in one line under the search box, plus the
     // folders' open PRs. Clicking a group shows just those sessions until it's clicked again.
     // The sidebar filter. Which session states show is reset each run (states change constantly); the folder options
@@ -5894,12 +5100,6 @@ export default Plugin.define({
           </SearchContext.Provider>
         </Show>
       </>
-    )
-
-    const ClearSearch = (props: { set: (value: string) => void }) => (
-      <ui.Button size="small" variant="ghost" onClick={() => props.set("")}>
-        {ctx.t("dialog.clearSearch")}
-      </ui.Button>
     )
     const SearchHistory = (props: { text: string }) => (
       <ui.Button size="small" variant="neutral" onClick={() => showMessageSearch(props.text)}>
@@ -7602,55 +6802,6 @@ export default Plugin.define({
         return { pr: known, directory }
       return { directory, pr: asBranchPr(pr) }
     }
-    // Other people's PRs lead with the same mark as yours, its dot showing only the review decision. A closed PR,
-    // which the sidebar never shows, gets the icon in grey.
-    const ReviewPrMark = (props: {
-      pr: { repo: string; number: number; title: string; url: string; branch: string; base?: string; draft: boolean }
-      review?: string
-      state?: "open" | "merged" | "closed"
-    }) => {
-      const listed = (): BranchPullRequest => ({
-        repo: props.pr.repo,
-        branch: props.pr.branch,
-        base: props.pr.base ?? "",
-        number: props.pr.number,
-        title: props.pr.title,
-        url: props.pr.url,
-        state: props.state === "merged" ? "merged" : props.pr.draft ? "draft" : "open",
-        review: props.review,
-        byOthers: true,
-      })
-      return (
-        <Show
-          when={props.state !== "closed"}
-          fallback={
-            <span class="wts-pr-lead wts-branch-pr-closed" role="img" aria-label={ctx.t("review.closed")}>
-              <PrMark pr={{ ...listed(), state: "open", review: "" }} reviewOnly />
-            </span>
-          }
-        >
-          <ui.Tooltip value={<PrTooltip pr={listed()} />}>
-            <span class={`wts-pr-lead wts-branch-pr-${listed().state}`} role="img" aria-label={prSummary(listed())}>
-              <PrMark pr={listed()} reviewOnly />
-            </span>
-          </ui.Tooltip>
-        </Show>
-      )
-    }
-    // GitHub's last update to the PR: pushes, comments, reviews and edits all count.
-    const PrUpdated = (props: { updated: number }) => (
-      <Show when={props.updated > 0}>
-        <ui.Tooltip
-          value={
-            relativeTime(props.updated, labelNow()) === "now"
-              ? ctx.t("prs.lastUpdatedNow")
-              : ctx.t("prs.lastUpdated", { time: relativeTime(props.updated, labelNow()) })
-          }
-        >
-          <span class="wts-muted wts-pr-time">{relativeTime(props.updated, labelNow())}</span>
-        </ui.Tooltip>
-      </Show>
-    )
 
     // The folder checked out on the PR's branch; Review PR names a fork's branch after its owner.
     const foldersOf = (repo: string) => prs()?.folders[repo] ?? sprint()?.folders[repo] ?? []
