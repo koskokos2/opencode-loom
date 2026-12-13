@@ -33,7 +33,7 @@ const oStar = (stem: string) => {
   }
   return mask === 5
 }
-const hasVowel = (stem: string) => [...stem].some((c, i) => isVowel(c, i > 0))
+const hasVowel = (stem: string) => Array.from(stem).some((c, i) => isVowel(c, i > 0))
 const mGt1AndSOrT = (stem: string) => (stem.endsWith("s") || stem.endsWith("t")) && mGt1(stem)
 
 // The first rule whose suffix ends the word (with something before it) decides; it applies when its condition holds.

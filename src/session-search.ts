@@ -198,7 +198,7 @@ export const searchSessionText = async (
   // history nearly every search is, and theirs is the slower search, scoring every message with any of the words.
   let exact: Awaited<ReturnType<typeof resolve>>
   let loose: typeof exact = []
-  let limited = false
+  let limited: boolean
   try {
     const every = await find(terms.join(" AND "))
     limited = every.length >= LIMIT

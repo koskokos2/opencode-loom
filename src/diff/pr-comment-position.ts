@@ -22,7 +22,7 @@ export function prCommentPosition(lines: readonly DiffLine[], from: number, to: 
   // new-file line (or just after the previous one at the end of a file).
   const positions: number[] = []
   let nextNew: number | undefined
-  const nextNewAt: (number | undefined)[] = new Array(lines.length)
+  const nextNewAt = Array.from<number | undefined>({ length: lines.length })
   for (let i = lines.length - 1; i >= 0; i--) {
     nextNewAt[i] = nextNew
     if (lines[i].new !== undefined) nextNew = lines[i].new

@@ -11,8 +11,8 @@ export type WorkMode = (typeof MODES)[number]
 /** The mode that lists every changed file with the least else: staged when nothing is unstaged, all when mixed. */
 export const workingMode = (total: number, unstaged: number): WorkMode =>
   unstaged === total ? "unstaged" : unstaged === 0 ? "staged" : "all"
-/** A commit view: every branch commit together, or one commit by id. */
-export type CommitView = "all" | string
+/** A commit view: `"all"` for every branch commit together, or one commit by id. */
+export type CommitView = string
 export const MODE_ICONS = { unstaged: "file-document", staged: "checklist", all: "sessions-stack" } as const
 export type ImageSideKey = "old" | "new"
 export const IMAGE_SIDES: readonly ImageSideKey[] = ["old", "new"]

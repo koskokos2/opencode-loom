@@ -4,6 +4,7 @@ import { createSignal } from "solid-js"
 import { workingMode, type WorkMode } from "../../changes-panel/modes"
 import { prChangesTabId, prOfChangesTab, type PrRef, prRefKey } from "../../changes-panel/pr-ref"
 import { type ScrollSpot } from "../../changes-panel/scroll-spot"
+import { errorText } from "../../error-text"
 import type { FailurePr, FailureReport, FailureState } from "../../git-recovery"
 import { createPolishField } from "../../polish"
 import type { PrPreview, PrTabView } from "../../pr-panel/types"
@@ -165,7 +166,7 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
       ctx.toast.show(
         error === undefined
           ? { title: ctx.t("polish.unchanged") }
-          : { variant: "error", title: ctx.t("polish.failed"), description: String(error) },
+          : { variant: "error", title: ctx.t("polish.failed"), description: errorText(error) },
       ),
   })
   const gitChanges = createGitChanges({

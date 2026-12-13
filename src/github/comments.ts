@@ -89,7 +89,9 @@ async function readComment(id: string): Promise<{ type: string; body: string } |
   let node: { __typename?: string; body?: string } | undefined
   try {
     node = (JSON.parse(fetched.stdout) as { data?: { node?: { __typename?: string; body?: string } } }).data?.node
-  } catch {}
+  } catch {
+    // Output that isn't JSON leaves `node` unset, which is reported below.
+  }
   if (!node?.__typename || typeof node.body !== "string") return { ok: false, output: "Couldn't read the comment" }
   return { type: node.__typename, body: node.body }
 }

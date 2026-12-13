@@ -1,4 +1,5 @@
 export function plainGitOutput(output: string): string {
+  // oxlint-disable-next-line no-control-regex -- matching ESC is the point: this strips ANSI escape sequences
   return output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
 }
 

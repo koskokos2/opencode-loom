@@ -255,12 +255,12 @@ export function blendHtmlPair(
     } else if (op.kind === "del") {
       const raw = oldText.slice(op.start, op.end)
       const content =
-        raw.trim().length === 0 ? [...raw].map(wrapWsToken).join("") : sliceHtmlRange(oldHtml, op.start, op.end)
+        raw.trim().length === 0 ? Array.from(raw).map(wrapWsToken).join("") : sliceHtmlRange(oldHtml, op.start, op.end)
       out += `<del class="wcp-wd-del wcp-wd-strike">${content}</del>`
     } else {
       const raw = newText.slice(op.start, op.end)
       const content =
-        raw.trim().length === 0 ? [...raw].map(wrapWsToken).join("") : sliceHtmlRange(newHtml, op.start, op.end)
+        raw.trim().length === 0 ? Array.from(raw).map(wrapWsToken).join("") : sliceHtmlRange(newHtml, op.start, op.end)
       out += `<mark class="wcp-wd-add">${content}</mark>`
     }
   }

@@ -308,7 +308,9 @@ async function withTeamNames(reviewers: PrReviewer[]): Promise<PrReviewer[]> {
     let data: Record<string, any> = {}
     try {
       data = JSON.parse(output.stdout)?.data ?? {}
-    } catch {}
+    } catch {
+      // Unreadable output leaves every team unresolved, as if GitHub returned none.
+    }
     ;[...byOrg].forEach(([org, teams], o) =>
       teams.forEach((team, t) => {
         const slug = `${org}/${team}`

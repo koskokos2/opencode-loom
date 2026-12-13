@@ -184,7 +184,9 @@ export function createAskAgent(input: AskAgentDeps) {
       await ctx.system.copy(branchName)
       setCopiedBranch(true)
       setTimeout(() => setCopiedBranch(false), 1500)
-    } catch {}
+    } catch {
+      // The clipboard refused; the button just doesn't confirm the copy.
+    }
   }
 
   const copyPathValue = async (key: string, value: string) => {
@@ -194,7 +196,9 @@ export function createAskAgent(input: AskAgentDeps) {
       setTimeout(() => {
         if (copiedPath() === key) setCopiedPath(undefined)
       }, 1500)
-    } catch {}
+    } catch {
+      // The clipboard refused; the button just doesn't confirm the copy.
+    }
   }
   return {
     ask,

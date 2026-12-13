@@ -1,7 +1,7 @@
 // The plugin context OpenCode's desktop window passes to a GUI plugin's `setup`, implemented for one window with one
 // server. It keeps the window's state in signals the shell (shell.tsx) renders: open session tabs, the routed session,
 // each session's side panel tabs, dialogs and toasts, and everything plugins add to the host's registries.
-import { batch, createMemo, createSignal, type Accessor, type JSX } from "solid-js"
+import { batch, createMemo, createSignal, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type {
   Command,

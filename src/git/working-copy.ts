@@ -54,7 +54,7 @@ export async function checkMergeCheckout(folder: string, target: string): Promis
       }
     }
   } catch (error) {
-    return { ok: false, output: `error: Couldn't inspect incoming paths: ${error}` }
+    return { ok: false, output: `error: Couldn't inspect incoming paths: ${String(error)}` }
   }
   const paths = [...candidates]
   for (let i = 0; i < paths.length; i += BATCH) {
@@ -122,7 +122,7 @@ const countLines = async (path: string): Promise<{ added: number; binary: boolea
 }
 
 const mapLimited = async <T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> => {
-  const results = new Array<R>(items.length)
+  const results = Array.from<R>({ length: items.length })
   let next = 0
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (next < items.length) {

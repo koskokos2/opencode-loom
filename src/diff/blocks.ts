@@ -66,7 +66,7 @@ export type ScopeRef = { text: string; index: number }
  * indented no deeper than itself; lines that share a chain share the same array.
  */
 export function scopesOf(lines: readonly DiffLine[]): (readonly ScopeRef[])[] {
-  const out = new Array<readonly ScopeRef[]>(lines.length)
+  const out = Array.from<readonly ScopeRef[]>({ length: lines.length })
   let stack: readonly (ScopeRef & { indent: number })[] = []
   // The `)` line ending a multi-line parameter list, which continues the declaration rather than closing it.
   let signatureClose = -1

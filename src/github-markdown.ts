@@ -12,7 +12,7 @@ export function splitSuggestions(markdown: string): MarkdownPart[] {
   let suggestion: string[] | undefined
   let fence: string | undefined
   const flush = () => {
-    if (text.length > 0 && text.some((line) => line.trim())) parts.push({ kind: "markdown", text: text.join("\n") })
+    if (text.some((line) => line.trim())) parts.push({ kind: "markdown", text: text.join("\n") })
     text = []
   }
   for (const raw of markdown.split("\n")) {

@@ -55,7 +55,9 @@ export async function commitSuggestion(input: {
   let file: { type?: string; encoding?: string; content?: string; sha?: string } | undefined
   try {
     file = JSON.parse(fetched.stdout)
-  } catch {}
+  } catch {
+    // Output that isn't JSON leaves `file` unset, which is reported below.
+  }
   if (file?.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string" || !file.sha)
     return { ok: false, output: "GitHub didn't return the file's text, so the suggestion can't be committed there" }
   const text = Buffer.from(file.content, "base64").toString("utf8")

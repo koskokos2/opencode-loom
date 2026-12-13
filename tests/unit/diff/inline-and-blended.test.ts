@@ -39,7 +39,7 @@ describe("inlineDiffsOf", () => {
     const map = inlineDiffsOf(
       linesOf("-const a = 1", "-const b = 2", "+const a = 10", "+const b = 20", "+const c = 30", " end"),
     )
-    expect([...map.keys()].sort()).toEqual([0, 1, 2, 3])
+    expect([...map.keys()].sort((a, b) => a - b)).toEqual([0, 1, 2, 3])
     expect(map.get(2)).toEqual([[10, 12]])
   })
 

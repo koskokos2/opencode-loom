@@ -113,6 +113,7 @@ const sourcesOf = (input: DiffSides): { old?: Source; new: Source } => {
       return { old: { blob: `HEAD:./${oldPath}` }, new: index }
     case "all":
       return { old: { blob: `HEAD:./${oldPath}` }, new: { file: path } }
+    case "unstaged":
     default:
       return { old: index, new: { file: path } }
   }

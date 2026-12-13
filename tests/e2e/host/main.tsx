@@ -2,7 +2,6 @@
 // shell. `?session=<id>` opens the window on that session, as if its tab were already open.
 import { createRoot } from "solid-js"
 import { render } from "solid-js/web"
-import type { Plugin } from "@opencode/plugin/gui"
 import definition from "../../../src/gui"
 import type { Fixture } from "../server/fixture"
 import { createHost } from "./context"

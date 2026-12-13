@@ -24,6 +24,8 @@ export function addWindowSlots(deps: addWindowSlotsDeps) {
   // Reported once per window; the built-in sidebar is already back by the time this runs.
   let sidebarErrorReported = false
   const reportSidebarError = (error: unknown) => {
+    // The details go to the developer console; the toast below only says the sidebar fell back.
+    // oxlint-disable-next-line no-console
     console.error("[opencode-loom] left sidebar failed", error)
     if (sidebarErrorReported) return
     sidebarErrorReported = true

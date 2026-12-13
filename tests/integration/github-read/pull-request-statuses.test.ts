@@ -229,7 +229,9 @@ describe("pullRequestsByRef", () => {
     await pullRequestsByRef(Array.from({ length: 26 }, (_, i) => ({ repo, number: i + 1 })))
     const calls = ghCalls()
     expect(calls).toHaveLength(2)
-    expect(calls.map((call) => call.args.filter((arg) => /^n\d+=/.test(arg)).length).sort()).toEqual([1, 25])
+    expect(calls.map((call) => call.args.filter((arg) => /^n\d+=/.test(arg)).length).sort((a, b) => a - b)).toEqual([
+      1, 25,
+    ])
   })
 
   test("keeps the PRs that resolved beside errors for the ones that didn't", async () => {

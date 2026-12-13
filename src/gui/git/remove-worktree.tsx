@@ -138,7 +138,9 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
     const wasOpen = inFolder.some((session) => session.id === activeID())
     // The archive event would otherwise move on to a neighbour in the deleted folder.
     for (const session of inFolder) archivingHere.add(session.id)
-    const archived = await Promise.allSettled(inFolder.map((session) => setArchived(session.id, true)))
+    const archived = await Promise.allSettled(
+      inFolder.map((session) => setArchived(session.id, true) ?? Promise.resolve()),
+    )
     setTimeout(() => {
       for (const session of inFolder) archivingHere.delete(session.id)
     }, 5_000)

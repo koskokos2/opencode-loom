@@ -77,6 +77,7 @@ export function createScheduler(options?: {
   const ageMs = options?.ageMs ?? 4_000
   const warnMs = options?.warnMs ?? 2_000
   const now = options?.now ?? Date.now
+  // oxlint-disable-next-line no-console -- without a handler, slow requests are only reported to the developer console
   const onWait = options?.onWait ?? ((message: string) => console.warn(`[loom-requests] ${message}`))
   const queue: Job[] = []
   const running: Record<Lane, number> = { interactive: 0, background: 0, maintenance: 0 }

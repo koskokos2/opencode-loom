@@ -89,7 +89,12 @@ describe("which links are looked up again", () => {
     clock.advance(2 * MINUTE)
     await linearSprint(ctx)
     await settled(ctx)
-    expect(withPrs().slice(3).sort()).toEqual(["API-1", "WEB-1", "WEB-4"])
+    expect(
+      withPrs()
+        .slice(3)
+        .map(String)
+        .sort((a, b) => a.localeCompare(b)),
+    ).toEqual(["API-1", "WEB-1", "WEB-4"])
   })
 
   test("a ticket without PRs is looked up again when it changes, on force, or after ten minutes", async () => {

@@ -23,7 +23,7 @@ globalThis.fetch = Object.assign(
     return realFetch(input, init)
   },
   { preconnect: realFetch.preconnect },
-) as typeof fetch
+)
 // Keep the user's global and system git config (signing, hooks, aliases) out of every repository a test makes.
 process.env.GIT_CONFIG_GLOBAL = join(import.meta.dir, "gitconfig")
 process.env.GIT_CONFIG_NOSYSTEM = "1"
