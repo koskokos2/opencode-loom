@@ -67,7 +67,11 @@
         "src/gui/sidebar/filter-state.ts",
         "src/gui/prs/agent-offers.tsx",
         "src/gui/linear/linear-account.tsx",
-        "src/gui/dialog/hints.tsx"
+        "src/gui/dialog/hints.tsx",
+        "src/gui/context-menu.tsx",
+        "src/gui/git/base-state.ts",
+        "src/gui/dialog/new-session.tsx",
+        "src/gui/changes/changes-wiring.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
