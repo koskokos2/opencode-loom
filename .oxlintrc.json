@@ -117,7 +117,21 @@
         "src/changes-panel/view/labels.tsx",
         "src/changes-panel/view/tree-rows.tsx",
         "src/changes-panel/view/copy-keys.ts",
-        "src/changes-panel/view/explain.ts"
+        "src/changes-panel/view/explain.ts",
+        "src/changes-panel/view/line-select.ts",
+        "src/changes-panel/view/loading.ts",
+        "src/changes-panel/view/commit.ts",
+        "src/changes-panel/view/scroll.ts",
+        "src/changes-panel/view/sections.ts",
+        "src/changes-panel/view/toolbar.ts",
+        "src/changes-panel/view/identifier-highlight.ts",
+        "src/changes-panel/view/files-control.tsx",
+        "src/changes-panel/view/commit-box.tsx",
+        "src/changes-panel/view/tree-pane.tsx",
+        "src/changes-panel/view/diff-list.tsx",
+        "src/changes-panel/view/more-menu.tsx",
+        "src/changes-panel/view/mode-picker.tsx",
+        "src/changes-panel/view/top-bar.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"

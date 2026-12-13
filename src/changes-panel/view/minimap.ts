@@ -9,6 +9,7 @@ import type { createFileList } from "./files"
 export type MinimapDeps = {
   collapsedFiles: ReturnType<typeof createFileList>["collapsedFiles"]
   layout: ReturnType<typeof createFileList>["layout"]
+  minimapMarks: Map<string, MinimapMark[]>
   scroller: Accessor<HTMLElement | undefined>
   scrollForPerson: (y: number) => void
   scrollHeight: Accessor<number>
@@ -27,6 +28,7 @@ export function createMinimap(deps: MinimapDeps) {
   const {
     collapsedFiles,
     layout,
+    minimapMarks,
     scroller,
     scrollForPerson,
     scrollHeight,
@@ -36,7 +38,6 @@ export function createMinimap(deps: MinimapDeps) {
     setScrollHeight,
   } = deps
 
-  const minimapMarks = new Map<string, MinimapMark[]>()
   const [minimapVer, setMinimapVer] = createSignal(0)
   const [minimapCanvas, setMinimapCanvas] = createSignal<HTMLCanvasElement>()
   const updateMinimapMarks = (path: string, marks: MinimapMark[]) => {
@@ -138,5 +139,5 @@ export function createMinimap(deps: MinimapDeps) {
     if (total <= vp.height || vp.height <= 0) return undefined
     return { top: `${(vp.top / total) * 100}%`, height: `${(vp.height / total) * 100}%` }
   }
-  return { minimapMarks, minimapThumb, scrollFromMinimap, setMinimapCanvas, setMinimapVer, updateMinimapMarks }
+  return { minimapThumb, scrollFromMinimap, setMinimapCanvas, setMinimapVer, updateMinimapMarks }
 }
