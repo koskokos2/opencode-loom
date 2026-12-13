@@ -26,10 +26,10 @@ export const call = async <T = GitResult>(host: PluginHost, method: keyof Plugin
 }
 
 /** The `-f`/`-F` fields of a `gh api` call, keyed by name; `query` is left out. */
-export function fields(call: GhCall) {
+export function fields(ghCall: GhCall) {
   const values: Record<string, string> = {}
-  call.args.forEach((arg, i) => {
-    const flag = call.args[i - 1]
+  ghCall.args.forEach((arg, i) => {
+    const flag = ghCall.args[i - 1]
     if (flag !== "-f" && flag !== "-F") return
     const at = arg.indexOf("=")
     const name = arg.slice(0, at)
@@ -39,10 +39,10 @@ export function fields(call: GhCall) {
 }
 
 /** The typed (`-F`) field names of a `gh api` call. */
-export const typedFields = (call: GhCall) =>
-  call.args.flatMap((arg, i) => (call.args[i - 1] === "-F" ? [arg.slice(0, arg.indexOf("="))] : []))
+export const typedFields = (ghCall: GhCall) =>
+  ghCall.args.flatMap((arg, i) => (ghCall.args[i - 1] === "-F" ? [arg.slice(0, arg.indexOf("="))] : []))
 
 /** The GraphQL operation a call ran, such as `resolveReviewThread`: the first field selected by its query. */
-export const operation = (call: GhCall) => /\{\s*(\w+)/.exec(graphqlQuery(call) ?? "")?.[1]
+export const operation = (ghCall: GhCall) => /\{\s*(\w+)/.exec(graphqlQuery(ghCall) ?? "")?.[1]
 
 export const operations = () => ghCalls().map(operation)

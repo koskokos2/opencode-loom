@@ -194,7 +194,7 @@ export function createLoading(input: LoadingDeps) {
     let head: string | undefined
     if (pr) {
       if (!untrack(() => commits())) setPreviewStatus({ fetching: true })
-      const input = {
+      const fetchRequest = {
         directory,
         repo: pr.repo,
         number: pr.number,
@@ -203,9 +203,13 @@ export function createLoading(input: LoadingDeps) {
         ...(pr.baseSha ? { baseSha: pr.baseSha } : {}),
       }
       const fetched = (await commitReads
-        .run(`gitFetchPr\n${JSON.stringify(input)}`, () => read(lane, "gitFetchPr", () => rpc.gitFetchPr(input)), {
-          fresh,
-        })
+        .run(
+          `gitFetchPr\n${JSON.stringify(fetchRequest)}`,
+          () => read(lane, "gitFetchPr", () => rpc.gitFetchPr(fetchRequest)),
+          {
+            fresh,
+          },
+        )
         .catch((cause: unknown) => ({ ok: false, reason: "error", output: String(cause) }))) as PrFetch
       if (current !== commitsGeneration) return
       if (!fetched.ok) {
@@ -222,14 +226,14 @@ export function createLoading(input: LoadingDeps) {
       head = fetched.head
     }
     setPreviewStatus(undefined)
-    const input = {
+    const request = {
       directory,
       ...(base ? { base } : {}),
       ...(baseSha ? { baseSha } : {}),
       ...(head ? { head } : {}),
     }
     const result = (await commitReads
-      .run(`gitCommits\n${JSON.stringify(input)}`, () => read(lane, "gitCommits", () => rpc.gitCommits(input)), {
+      .run(`gitCommits\n${JSON.stringify(request)}`, () => read(lane, "gitCommits", () => rpc.gitCommits(request)), {
         fresh,
       })
       .catch(() => undefined)) as BranchCommits | undefined
@@ -258,10 +262,10 @@ export function createLoading(input: LoadingDeps) {
     if (!target) return
     const key = `${props.directory}\n${target.from}\n${target.to}`
     if (rangeFiles.key === key) return
-    const show = (range: { files: ChangedFile[]; total: number }) =>
+    const show = (shown: { files: ChangedFile[]; total: number }) =>
       batch(() => {
-        setRangeFiles("files", reconcile(storeCopy(range.files), { key: "path" }))
-        setRangeFiles({ key, view: untrack(rangeView), total: range.total })
+        setRangeFiles("files", reconcile(storeCopy(shown.files), { key: "path" }))
+        setRangeFiles({ key, view: untrack(rangeView), total: shown.total })
         bumpFiles()
       })
     const cached = getLru(rangeFilesCache, key)
@@ -274,9 +278,9 @@ export function createLoading(input: LoadingDeps) {
     read("interactive", "gitRangeFiles", () => rpc.gitRangeFiles({ directory, ...target }))
       .then((result) => {
         if (cancelled) return
-        const range = result as { files: ChangedFile[]; total: number }
-        putLru(rangeFilesCache, key, range, DIR_CACHE_MAX)
-        show(range)
+        const fetched = result as { files: ChangedFile[]; total: number }
+        putLru(rangeFilesCache, key, fetched, DIR_CACHE_MAX)
+        show(fetched)
       })
       .catch((cause: unknown) => !cancelled && setError(cause instanceof Error ? cause.message : String(cause)))
   })

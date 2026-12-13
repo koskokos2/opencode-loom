@@ -142,8 +142,8 @@ export function createDiffBody(input: DiffBodyDeps) {
       blended: ctx.t("changes.sr.modified"),
       moved: ctx.t("changes.sr.moved"),
     }
-    const srLabelOf = (kind: DiffLine["kind"] | "blended" | undefined, moved: boolean) => {
-      if (moved) return srLabels.moved
+    const srLabelOf = (kind: DiffLine["kind"] | "blended" | undefined, isMoved: boolean) => {
+      if (isMoved) return srLabels.moved
       return kind === "add" || kind === "del" || kind === "blended" ? srLabels[kind] : undefined
     }
     // Skip syntax highlighting only when no grammar exists or lines look minified; windowed highlighting handles long files.

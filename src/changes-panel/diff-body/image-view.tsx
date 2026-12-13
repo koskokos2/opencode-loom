@@ -58,7 +58,7 @@ export function createImageView(input: ImageViewDeps) {
     const unqueue = scheduleImageFetch(async () => {
       if (cancelled) return
       try {
-        const input = {
+        const request = {
           directory: props.directory,
           path: props.file.path,
           ...(props.file.oldPath ? { oldPath: props.file.oldPath } : {}),
@@ -69,7 +69,7 @@ export function createImageView(input: ImageViewDeps) {
         const result = (await read(
           "interactive",
           "gitFileImage",
-          () => rpc.gitFileImage(input),
+          () => rpc.gitFileImage(request),
           controller.signal,
         )) as FileImage
         if (cancelled) return
@@ -121,7 +121,7 @@ export function createImageView(input: ImageViewDeps) {
     const unqueue = scheduleDiffFetch(async () => {
       if (cancelled) return
       try {
-        const input = {
+        const request = {
           directory: props.directory,
           path: props.file.path,
           ...(props.file.oldPath ? { oldPath: props.file.oldPath } : {}),
@@ -130,7 +130,7 @@ export function createImageView(input: ImageViewDeps) {
           ignoreWhitespace: props.ignoreWhitespace,
           ...(mode === "range" && range ? range : {}),
         }
-        const result = await read("interactive", "gitFileDiff", () => rpc.gitFileDiff(input), controller.signal)
+        const result = await read("interactive", "gitFileDiff", () => rpc.gitFileDiff(request), controller.signal)
         if (cancelled) return
         const next = result as FileDiff
         putLru(diffCache, key, next, DIFF_CACHE_MAX)

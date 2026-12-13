@@ -68,9 +68,9 @@ export function createBaseState(deps: BaseStateDeps) {
       (hints, previous = []) => {
         const old = new Map(previous.map((hint) => [hint.directory, hint]))
         const changed = new Set<string>()
-        for (const { directory, branch, base, head } of hints) {
+        for (const { directory, branch: hintBranch, base, head } of hints) {
           const hint = old.get(directory)
-          if (hint?.branch !== branch || hint.base !== base || hint.head !== head) changed.add(directory)
+          if (hint?.branch !== hintBranch || hint.base !== base || hint.head !== head) changed.add(directory)
           old.delete(directory)
         }
         for (const directory of old.keys()) changed.add(directory)

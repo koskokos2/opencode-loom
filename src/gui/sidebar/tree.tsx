@@ -627,9 +627,9 @@ export function createTree(deps: TreeDeps) {
               </Show>
             }
           >
-            {(list) => (
+            {(items) => (
               <Show
-                when={list().length > 0 || (search.sidebar && sessionFilterOn())}
+                when={items().length > 0 || (search.sidebar && sessionFilterOn())}
                 fallback={
                   <EmptyState
                     actions={

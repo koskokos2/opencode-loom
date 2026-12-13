@@ -41,7 +41,7 @@ const scoped = (moveBlock: boolean) => {
     `export function handler${f}(input: string, count: number) {`,
     ...Array.from(
       { length: 24 },
-      (_, l) => `  const value${l} = input.slice(${l}, ${l + f}) + String(count * ${l}) // f${f} l${l}`,
+      (_line, l) => `  const value${l} = input.slice(${l}, ${l + f}) + String(count * ${l}) // f${f} l${l}`,
     ),
     "}",
     "",

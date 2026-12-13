@@ -255,15 +255,15 @@ export function createPrList(deps: PrListDeps) {
     }
     // Your own PR leads with the sidebar's PR mark; the tooltip is the sidebar's card.
     const MinePrMark = (props: { pr: PullRequest }) => {
-      const listed = () => listedBranchPr(props.pr)
+      const listedPr = () => listedBranchPr(props.pr)
       return (
-        <ui.Tooltip value={<PrTooltip pr={listed().pr} directory={listed().directory} />}>
+        <ui.Tooltip value={<PrTooltip pr={listedPr().pr} directory={listedPr().directory} />}>
           <span
-            class={`wts-pr-lead wts-branch-pr-${listed().pr.state}`}
+            class={`wts-pr-lead wts-branch-pr-${listedPr().pr.state}`}
             role="img"
-            aria-label={prSummary(listed().pr, listed().directory)}
+            aria-label={prSummary(listedPr().pr, listedPr().directory)}
           >
-            <PrMark pr={listed().pr} />
+            <PrMark pr={listedPr().pr} />
           </span>
         </ui.Tooltip>
       )

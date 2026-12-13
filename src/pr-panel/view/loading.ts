@@ -160,10 +160,10 @@ export function createLoading(input: LoadingDeps) {
     const el = spot.anchor ? anchorsOf(spot.tab)?.get(spot.anchor) : undefined
     // While the PR loads its items aren't shown yet; once it has loaded, a missing item falls back to the offset.
     if (spot.anchor && !shown(el) && !untrack(pr)) return
-    const target = shown(el) ? offsetIn(box, el) + spot.offset : spot.top
+    const top = shown(el) ? offsetIn(box, el) + spot.offset : spot.top
     const max = box.scrollHeight - box.clientHeight
-    if (max >= target) pendingSpot = undefined
-    box.scrollTop = Math.min(target, max)
+    if (max >= top) pendingSpot = undefined
+    box.scrollTop = Math.min(top, max)
   }
   // Finding the item at the top measures every thread or comment, so it runs at most once a frame while scrolling.
   let rememberFrame = 0

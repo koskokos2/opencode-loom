@@ -101,7 +101,7 @@ export function createPopup(deps: () => PopupDeps) {
   let dialog: { close(): void } | undefined
   const currentDialog = () => dialog
   // `tab` opens on that tab regardless of the Opens on setting.
-  const openDialog = (tab?: DialogTab) => {
+  const openDialog = (requestedTab?: DialogTab) => {
     const {
       ActiveList,
       aliases,
@@ -187,8 +187,8 @@ export function createPopup(deps: () => PopupDeps) {
           ? "active"
           : "all"
     setDialogTabSignal(
-      tab
-        ? { tab, direct: !visibleTabs().includes(tab) }
+      requestedTab
+        ? { tab: requestedTab, direct: !visibleTabs().includes(requestedTab) }
         : { tab: visibleTabs().includes(preferred) ? preferred : visibleTabs()[0] },
     )
     // Keeps the PRs tab's count current without visiting it, at most once per PRS_REFRESH_MS, and only while gh

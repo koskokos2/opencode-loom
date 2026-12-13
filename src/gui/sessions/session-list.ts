@@ -271,9 +271,9 @@ export function createSessionList(deps: SessionListDeps) {
     pendingProjects ||= withProjects
     clearTimeout(timer)
     timer = setTimeout(() => {
-      const projects = pendingProjects
+      const reloadProjects = pendingProjects
       pendingProjects = false
-      void load(projects)
+      void load(reloadProjects)
     }, REFRESH_DEBOUNCE_MS)
   }
   onCleanup(() => clearTimeout(timer))

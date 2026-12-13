@@ -167,13 +167,13 @@ export function createMessageResults(deps: MessageResultsDeps) {
       return trimmed && /\s$/.test(props.query()) ? `${trimmed} ` : trimmed
     }
     createEffect(
-      on([text, target], ([text, place]) => {
+      on([text, target], ([searchText, place]) => {
         const scoped = place?.id ?? "all"
         clearTimeout(timer)
         setExpanded(undefined)
-        const cached = messageCache.get(cacheKey(text, scoped))
-        if (cached) setResult({ query: text, scope: scoped, value: cached })
-        timer = setTimeout(() => run(text, place), text && !cached ? MESSAGE_SEARCH_DEBOUNCE_MS : 0)
+        const cached = messageCache.get(cacheKey(searchText, scoped))
+        if (cached) setResult({ query: searchText, scope: scoped, value: cached })
+        timer = setTimeout(() => run(searchText, place), searchText && !cached ? MESSAGE_SEARCH_DEBOUNCE_MS : 0)
       }),
     )
     onCleanup(() => {

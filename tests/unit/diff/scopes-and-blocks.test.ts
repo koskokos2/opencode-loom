@@ -7,7 +7,7 @@ const filler = (count: number, prefix = "line") => Array.from({ length: count },
 const innermost = (lines: readonly DiffLine[]) => scopesOf(lines).map((chain) => chain.at(-1)?.text)
 const chainTexts = (lines: readonly DiffLine[], index: number) => scopesOf(lines)[index].map((scope) => scope.text)
 const refsAt = (lines: readonly DiffLine[], index: number) =>
-  scopesOf(lines)[index].map(({ text, index }) => ({ text, index }))
+  scopesOf(lines)[index].map(({ text, index: at }) => ({ text, index: at }))
 
 describe("scopesOf", () => {
   test("lines inside a function belong to it until its closing brace", () => {

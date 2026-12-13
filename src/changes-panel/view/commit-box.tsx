@@ -143,7 +143,7 @@ export function createCommitBox(input: CommitBoxDeps) {
         </div>
         <deps.PolishField
           kind="commit"
-          onBusyChange={(busy) => setPolishingCommit(busy ? boxProps.place : undefined)}
+          onBusyChange={(polishing) => setPolishingCommit(polishing ? boxProps.place : undefined)}
           target={props.directory}
           value={commitMsg()}
           disabled={!!committing() || drafting() || (!!polishingCommit() && polishingCommit() !== boxProps.place)}

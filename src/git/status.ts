@@ -160,8 +160,8 @@ export const parseStatus = (directory: string, output: string, watched: boolean)
       const oid = line.slice("# branch.oid ".length)
       if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid)) head = oid
     } else if (line.startsWith("# branch.head ")) {
-      const head = line.slice("# branch.head ".length)
-      if (head !== "(detached)") branch = head
+      const name = line.slice("# branch.head ".length)
+      if (name !== "(detached)") branch = name
     } else if (line.startsWith("# branch.upstream ")) {
       upstream = line.slice("# branch.upstream ".length)
     } else if (line.startsWith("# branch.ab ")) {

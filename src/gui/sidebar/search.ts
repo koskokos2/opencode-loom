@@ -70,12 +70,12 @@ export function createSidebarSearch(deps: SidebarSearchDeps) {
   // Lists expose stable string keys alongside lookup maps so reloads update rows in place without remounting DOM.
   // `narrow` is the sidebar filter: which sessions and folders to keep (see Narrow).
   const makeSearch = (
-    query: () => string,
+    queryText: () => string,
     set: (value: string) => void,
     sidebar: boolean,
     narrow?: () => Narrow | undefined,
   ) => {
-    const needle = createMemo(() => query().trim().toLowerCase())
+    const needle = createMemo(() => queryText().trim().toLowerCase())
     const [messages, setMessages] = createSignal(false)
     const groups = createMemo(() => groupsFor(needle(), narrow?.()))
     const keep = () => narrow?.()?.session
@@ -93,7 +93,7 @@ export function createSidebarSearch(deps: SidebarSearchDeps) {
     })
     return {
       sidebar,
-      query,
+      query: queryText,
       set,
       /** The search box looks through what was said in sessions instead of their titles. */
       messages,

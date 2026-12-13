@@ -35,10 +35,10 @@ test("an action waits for a fresh result and canceling one caller preserves the 
   const canceled = new AbortController()
   const signal = new AbortController().signal
   const runs: { signal: AbortSignal; finish: () => void }[] = []
-  const run = (signal: AbortSignal) =>
+  const run = (runSignal: AbortSignal) =>
     new Promise<Status>((resolve) => {
       const changes = runs.length
-      runs.push({ signal, finish: () => resolve({ directory, changes, watched: false }) })
+      runs.push({ signal: runSignal, finish: () => resolve({ directory, changes, watched: false }) })
     })
 
   const first = queue(directory, directory, 0, false, canceled.signal, run)

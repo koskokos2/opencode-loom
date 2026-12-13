@@ -165,10 +165,10 @@ export const folderHandlers = (
       for (const name of remoteNames) branches.push({ name, remote: true })
       const head = current?.trim()
       const defaultBranch = remoteHead?.trim().replace(/^origin\//, "")
-      const [gitDir, commonDir, top] = (dirs ?? "").trim().split("\n")
-      const main = commonDir && basename(commonDir) === ".git" ? basename(dirname(commonDir)) : undefined
+      const [gitDir, commonGitDir, top] = (dirs ?? "").trim().split("\n")
+      const main = commonGitDir && basename(commonGitDir) === ".git" ? basename(dirname(commonGitDir)) : undefined
       const home =
-        gitDir && commonDir && top && gitDir !== commonDir
+        gitDir && commonGitDir && top && gitDir !== commonGitDir
           ? worktreeHome(reflog ?? "", head, branches, { top, main })
           : undefined
       return {

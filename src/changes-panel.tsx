@@ -439,9 +439,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         })
         void (isRunning() ?? load()).then(() => {
           if (lastWorkingSeq !== req.seq || commitView() || turnView() || workMode() !== req.mode) return
-          const listed = changes.files
-          if (listed.length === 0) return
-          setWorkMode(workingMode(listed.length, listed.filter((file) => file.unstaged).length))
+          const changed = changes.files
+          if (changed.length === 0) return
+          setWorkMode(workingMode(changed.length, changed.filter((file) => file.unstaged).length))
         })
       })
     })

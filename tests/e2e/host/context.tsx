@@ -184,9 +184,9 @@ export function createHost(definition: Plugin.Definition, server: StandInServer,
   const [dialogs, setDialogs] = createSignal<DialogEntry[]>([])
   const openDialog = (render: (handle: { close(): void }) => JSX.Element, options?: { replace?: boolean }) => {
     const id = ++nextId
-    const handle = { close: () => void setDialogs((list) => list.filter((entry) => entry.id !== id)) }
+    const handle = { close: () => void setDialogs((open) => open.filter((entry) => entry.id !== id)) }
     if (options?.replace) setDialogs([])
-    setDialogs((list) => [...list, { id, render: () => render(handle), close: () => handle.close() }])
+    setDialogs((open) => [...open, { id, render: () => render(handle), close: () => handle.close() }])
     return handle
   }
   const ask = <T,>(render: (finish: (value: T) => void) => JSX.Element, cancelled: T) =>
@@ -212,8 +212,8 @@ export function createHost(definition: Plugin.Definition, server: StandInServer,
   const [toasts, setToasts] = createSignal<Toast[]>([])
   const showToast = (options: ToastOptions) => {
     const id = ++nextId
-    const dismiss = () => setToasts((list) => list.filter((toast) => toast.id !== id))
-    setToasts((list) => [...list, { ...options, id, dismiss }])
+    const dismiss = () => setToasts((shown) => shown.filter((toast) => toast.id !== id))
+    setToasts((shown) => [...shown, { ...options, id, dismiss }])
     if (!options.persistent && options.variant !== "loading") setTimeout(dismiss, options.duration ?? 8_000)
     return { dismiss }
   }

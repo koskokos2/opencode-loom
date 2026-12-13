@@ -169,8 +169,8 @@ export function createPrQueue(deps: PrQueueDeps) {
     }
     const available = createMemo<PrSource[]>(() => [...prSegments(), "activity"])
     const active = createMemo<PrSource[]>(() => {
-      const selected = sources().filter((source) => available().includes(source))
-      return selected.length ? selected : [available().includes("sprint") ? "sprint" : "mine"]
+      const chosen = sources().filter((source) => available().includes(source))
+      return chosen.length ? chosen : [available().includes("sprint") ? "sprint" : "mine"]
     })
     const includeSprint = createMemo(() => active().includes("sprint"))
     const sessionOfPanel = () => {
@@ -244,7 +244,7 @@ export function createPrQueue(deps: PrQueueDeps) {
       return items
     })
     const Card = (card: { row: QueueItem }) => {
-      const { pr, directory, author, tickets, sources, updated } = card.row
+      const { pr, directory, author, tickets, sources: rowSources, updated } = card.row
       const facts = createMemo(() => prFacts(pr, directory))
       return (
         <button
@@ -279,7 +279,7 @@ export function createPrQueue(deps: PrQueueDeps) {
           <span class="wpq-title">{pr.title}</span>
           <span class="wpq-meta">
             {[
-              author ? `@${author}` : sources.has("mine") ? ctx.t("prs.mine") : "",
+              author ? `@${author}` : rowSources.has("mine") ? ctx.t("prs.mine") : "",
               ...tickets.map((ticket) => ticket.id),
               pr.branch,
             ]
@@ -287,7 +287,7 @@ export function createPrQueue(deps: PrQueueDeps) {
               .join(" · ")}
           </span>
           <span class="wpq-facts">
-            <Show when={sources.has("requested")}>
+            <Show when={rowSources.has("requested")}>
               <span data-tone="new">{ctx.t("prs.requested")}</span>
             </Show>
             <Show when={pr.state === "draft"}>
@@ -298,22 +298,22 @@ export function createPrQueue(deps: PrQueueDeps) {
         </button>
       )
     }
-    const Group = (props: { name: (typeof groups)[number] }) => {
-      const items = createMemo(() => listed().filter((item) => lane(item) === props.name))
+    const Group = (groupProps: { name: (typeof groups)[number] }) => {
+      const items = createMemo(() => listed().filter((item) => lane(item) === groupProps.name))
       return (
         <Show when={items().length}>
           <details
-            open={!collapsed().includes(props.name)}
+            open={!collapsed().includes(groupProps.name)}
             onToggle={(event) => {
               const closed = !event.currentTarget.open
-              if (closed === collapsed().includes(props.name)) return
+              if (closed === collapsed().includes(groupProps.name)) return
               setCollapsed((current) =>
-                closed ? [...current, props.name] : current.filter((name) => name !== props.name),
+                closed ? [...current, groupProps.name] : current.filter((name) => name !== groupProps.name),
               )
             }}
           >
             <summary>
-              {groupLabel()[props.name]} · {items().length}
+              {groupLabel()[groupProps.name]} · {items().length}
             </summary>
             <For each={items()}>{(row) => <Card row={row} />}</For>
           </details>
@@ -400,7 +400,7 @@ export function createPrQueue(deps: PrQueueDeps) {
                   aria-expanded={sortOpen()}
                   aria-label={`${ctx.t("messages.sort")}: ${sortLabels()[sort()]}`}
                   title={`${ctx.t("messages.sort")}: ${sortLabels()[sort()]}`}
-                  onClick={() => setSortOpen((open) => !open)}
+                  onClick={() => setSortOpen((isOpen) => !isOpen)}
                 >
                   <ui.Icon name={sortIcons[sort()]} size="small" />
                 </button>

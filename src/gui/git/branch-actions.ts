@@ -146,7 +146,7 @@ export function createBranchActions(deps: BranchActionsDeps) {
       })
       return
     }
-    const branches = list.branches.filter((branch) => branch.remote || branch.name !== list.current)
+    const branches = list.branches.filter((entry) => entry.remote || entry.name !== list.current)
     // The folder's base leads the list unless it's already checked out: a linked worktree's own branch, else where
     // its work goes (its PR's target, else the repo's default), as the local branch when there is one, else origin's.
     const baseName =
@@ -154,24 +154,24 @@ export function createBranchActions(deps: BranchActionsDeps) {
       commitBase(directory) ??
       list.defaultBranch ??
       ["main", "master"].find((name) =>
-        list.branches.some((branch) => branch.name === name || branch.name === `origin/${name}`),
+        list.branches.some((entry) => entry.name === name || entry.name === `origin/${name}`),
       )
     const base =
       baseName && baseName !== list.current
-        ? (branches.find((branch) => !branch.remote && branch.name === baseName) ??
-          branches.find((branch) => branch.remote && branch.name === `origin/${baseName}`))
+        ? (branches.find((entry) => !entry.remote && entry.name === baseName) ??
+          branches.find((entry) => entry.remote && entry.name === `origin/${baseName}`))
         : undefined
     const choice = await ctx.dialogs.select<GitBranch>({
       title: ctx.t("git.switchTitle", { folder: basename(directory) }),
       placeholder: ctx.t("git.switchPlaceholder"),
-      options: (base ? [base, ...branches.filter((branch) => branch !== base)] : branches).map((branch) => ({
-        title: branch.name,
-        value: branch,
-        group: ctx.t(branch.remote ? "git.remoteBranches" : "git.localBranches"),
+      options: (base ? [base, ...branches.filter((entry) => entry !== base)] : branches).map((entry) => ({
+        title: entry.name,
+        value: entry,
+        group: ctx.t(entry.remote ? "git.remoteBranches" : "git.localBranches"),
         description:
           [
-            branch === base ? ctx.t("git.baseBranch") : undefined,
-            branch.worktree ? ctx.t("git.openIn", { folder: basename(branch.worktree) }) : undefined,
+            entry === base ? ctx.t("git.baseBranch") : undefined,
+            entry.worktree ? ctx.t("git.openIn", { folder: basename(entry.worktree) }) : undefined,
           ]
             .filter(Boolean)
             .join(" · ") || undefined,

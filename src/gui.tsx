@@ -234,8 +234,8 @@ export default Plugin.define({
     }
     const openSession = (id: string) => ctx.tabs.open({ server: SERVER, id }, { focus: true })
     const newSession = (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => {
-      const running = sessionCreating.get(directory)
-      if (running) return running
+      const creating = sessionCreating.get(directory)
+      if (creating) return creating
       const task = startNewSession(directory, options).finally(() => sessionCreating.delete(directory))
       sessionCreating.set(directory, task)
       return task

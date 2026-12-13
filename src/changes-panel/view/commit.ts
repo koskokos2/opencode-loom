@@ -95,9 +95,9 @@ export function createCommit(input: CommitDeps) {
       }
       updateCommitMsg(res.message)
       queueMicrotask(() => {
-        const input = commitInput()
-        input?.focus()
-        if (input) input.selectionStart = input.selectionEnd = res.message.length
+        const textarea = commitInput()
+        textarea?.focus()
+        if (textarea) textarea.selectionStart = textarea.selectionEnd = res.message.length
       })
     } catch (cause) {
       ctx.toast.show({

@@ -1319,14 +1319,14 @@ for (const [view, other] of [
 
 // ---------- Scroll writers that already work ----------
 
-for (const latency of [400, 4500])
-  scenarios[`reveal pins the file to the top while diffs take ${latency}ms`] = async () => {
+for (const delay of [400, 4500])
+  scenarios[`reveal pins the file to the top while diffs take ${delay}ms`] = async () => {
     await reset(["A", "B"])
     await pickView("all")
-    setDiffLatency(latency)
+    setDiffLatency(delay)
     const path = (await workingFiles()).at(-3)!
     setRevealTarget({ sessionID: sessions.A.id, path, seq: ++seq })
-    const samples = await watch(latency + 2500)
+    const samples = await watch(delay + 2500)
     const first = samples.findIndex((sample) => sample.spot?.path === path)
     if (first === -1) return [`never showed ${path}: ended at ${JSON.stringify(samples.at(-1)?.spot)}`]
     const off = samples.slice(first).filter((sample) => sample.spot?.path !== path || sample.spot.offset > 3)
@@ -1536,16 +1536,17 @@ const watchContent = async (allowed: Allowed, ms = 2500) => {
   const started = performance.now()
   let bad = 0
   let first: string | undefined
-  let frames = 0
+  let frameCount = 0
   while (performance.now() - started < ms) {
     await painted()
-    frames++
+    frameCount++
     const { stray } = strayContent(allowed)
     if (!stray.length) continue
     bad++
     first ??= `${Math.round(performance.now() - started)}ms: ${stray.slice(0, 3).join("; ")}`
   }
-  if (bad) issues.push(`${allowed.name}: drew another tab's content in ${bad} of ${frames} frames, first at ${first}`)
+  if (bad)
+    issues.push(`${allowed.name}: drew another tab's content in ${bad} of ${frameCount} frames, first at ${first}`)
   await settle()
   const end = strayContent(allowed)
   if (end.stray.length)

@@ -105,13 +105,17 @@ export function createScheduler(options?: {
     }
   }
 
-  const schedule = <T>(lane: Lane, task: () => Promise<T>, options?: { signal?: AbortSignal; label?: string }) =>
+  const schedule = <T>(
+    lane: Lane,
+    task: () => Promise<T>,
+    scheduleOptions?: { signal?: AbortSignal; label?: string },
+  ) =>
     new Promise<T>((resolve, reject) => {
-      const signal = options?.signal
+      const signal = scheduleOptions?.signal
       const aborted = () => signal?.reason ?? new DOMException("The operation was aborted.", "AbortError")
       if (disposed) return reject(new DOMException("The scheduler was disposed.", "AbortError"))
       if (signal?.aborted) return reject(aborted())
-      const label = options?.label ?? lane
+      const label = scheduleOptions?.label ?? lane
       const onAbort = () => {
         const index = queue.indexOf(job)
         if (index === -1) return

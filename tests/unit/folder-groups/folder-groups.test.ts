@@ -100,7 +100,7 @@ describe("folder groups", () => {
       { id: "a", name: "a", color: "purple", members: [], created: 1 },
       { id: "b", name: "b", color: "retired", members: [], created: 2 },
     ]
-    expect(withKnownColors(groups).map((group) => group.color)).toEqual(["purple", "pink"])
+    expect(withKnownColors(groups).map((entry) => entry.color)).toEqual(["purple", "pink"])
     const valid = groups.slice(0, 1)
     expect<unknown>(withKnownColors(valid)).toBe(valid)
   })

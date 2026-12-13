@@ -113,8 +113,8 @@ export function createRepoOperations({ busy, events }: Server) {
     if (!status) return stream(directory, runID, "git", args)
     const message = `Loom switch to ${args.at(-1)} (${randomUUID()})`
     let output = ""
-    const step = async (...args: string[]) => {
-      const result = await stream(directory, runID, "git", args)
+    const step = async (...stepArgs: string[]) => {
+      const result = await stream(directory, runID, "git", stepArgs)
       output += result.output + "\n"
       return result.ok
     }

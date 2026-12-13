@@ -93,7 +93,7 @@ export function createGroupDialog(deps: GroupDialogDeps) {
             <div class="wts-group-top">
               <span class="wts-group-chip" aria-hidden="true">
                 <Show when={icon()} fallback={<ui.Icon name="folder" size="small" />}>
-                  {(name) => <GroupIconSvg name={name()} />}
+                  {(iconName) => <GroupIconSvg name={iconName()} />}
                 </Show>
               </span>
               <ui.TextInput
