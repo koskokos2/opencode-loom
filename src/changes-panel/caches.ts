@@ -1,5 +1,5 @@
 import { createShared } from "../requests"
-import type { BranchCommits, ChangedFile, Changes, FileDiff, FileImage } from "../rpc/git-types"
+import type { BranchCommits, ChangedFile, Changes, FileDiff, FileImage, PrFetch } from "../rpc/git-types"
 import type { PrFilePatches } from "../rpc/github-types"
 import type { ViewedState } from "./modes"
 
@@ -57,7 +57,8 @@ export type ViewedRead = { ok: boolean; files: Record<string, ViewedState>; writ
 export const viewedReads = createShared<ViewedRead>()
 export const viewedWrites = new Map<string, Map<string, { state: ViewedState; at: number }>>()
 // The same commit list or PR fetch asked for while it runs is shared.
-export const commitReads = createShared<unknown>()
+export const commitReads = createShared<BranchCommits>()
+export const prFetchReads = createShared<PrFetch>()
 
 // A store adopts and later mutates the objects it is given, so cached results go in as copies; otherwise switching
 // folders would rewrite another folder's cached files under its old version, which "unchanged" refreshes then keep.

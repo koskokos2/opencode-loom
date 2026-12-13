@@ -89,7 +89,7 @@ export function createBranchActions(input: BranchActionsDeps) {
       })
       if (!ok) return
     }
-    setRerunning(job ?? (what as "failed" | "all"))
+    setRerunning(typeof what === "string" ? what : job)
     const command =
       job !== undefined
         ? `gh run rerun --job ${job} --repo ${currentPr.repo}`
@@ -98,8 +98,8 @@ export function createBranchActions(input: BranchActionsDeps) {
             .join("\n")
     const fail = failure(ctx.t("pr.rerunFailed"), currentPr, {
       action:
-        job !== undefined
-          ? `re-run the GitHub Actions job "${(what as PrCheck).name}" on ${prName(currentPr)}`
+        typeof what !== "string"
+          ? `re-run the GitHub Actions job "${what.name}" on ${prName(currentPr)}`
           : `re-run ${what === "failed" ? "the failed jobs of" : "every job in"} ${runs.length} GitHub Actions workflow runs on ${prName(currentPr)}`,
       source: `Loom's pull request panel: ${job !== undefined ? "Re-run job" : what === "failed" ? "Re-run failed" : "Re-run all"}`,
       command,

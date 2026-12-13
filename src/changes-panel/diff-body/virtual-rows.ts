@@ -139,8 +139,8 @@ export function createVirtualRows(deps: VirtualRowsDeps) {
   const chunkObserver = new ResizeObserver((entries) => {
     let changed = false
     for (const entry of entries) {
-      const element = entry.target as HTMLElement
-      if (!element.isConnected) continue
+      const element = entry.target
+      if (!(element instanceof HTMLElement) || !element.isConnected) continue
       const index = Number(element.dataset.chunk)
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- older WebKit leaves out borderBoxSize
       const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight

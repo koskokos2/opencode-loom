@@ -8,7 +8,6 @@ import type {
   PullRequestDetails,
   PullRequests,
   ReviewPrItem,
-  ReviewPrSearch,
 } from "../../rpc/github-types"
 import type { SprintPullRequests } from "../../rpc/linear-types"
 import type { createChangesWiring } from "../changes/changes-wiring"
@@ -183,7 +182,7 @@ export function createPrLinks(deps: PrLinksDeps) {
     const rpc = gitRpc()
     const root = linkRoot(link.repo)
     if (!rpc || !root) return undefined
-    return (await rpc.githubSearchReviewPrs({ directory: root, query: `https://${link.url}` })) as ReviewPrSearch
+    return await rpc.githubSearchReviewPrs({ directory: root, query: `https://${link.url}` })
   }
   // A pasted link is looked up right away, so a merged or closed PR is marked before it's picked.
   const [linkInfo, setLinkInfo] = createSignal<{ url: string; loading: boolean; item?: ReviewPrItem }>()

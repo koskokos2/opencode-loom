@@ -192,7 +192,8 @@ export function createMarkdown(deps: MarkdownDeps) {
           block.before(slot)
           block.style.display = "none"
           const dispose = createRoot((disposeRoot) => {
-            slot.append((<SuggestionDiff lines={lines} context={mdProps.suggestion ?? context} />) as unknown as Node)
+            const view = <SuggestionDiff lines={lines} context={mdProps.suggestion ?? context} />
+            if (view instanceof Node) slot.append(view)
             return disposeRoot
           }, owner)
           diffs.set(block, () => {

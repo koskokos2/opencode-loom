@@ -1,15 +1,15 @@
-import { loomRpc } from "../../rpc-client"
-import { loadedSession } from "../session-info"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { Lane, Scheduler } from "../../requests"
+import { loomRpc } from "../../rpc-client"
 import { GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY, type GitCheck, type GitState } from "../../rpc/git-types"
 import { GIT_DEBOUNCE_MS, GIT_FETCH_TICK_MS, GIT_FOLDER_PRIORITY, type GitFolderActivity } from "../git-activity"
 import { retryDelay, SERVER } from "../plugin-context"
 import type { GuiContext, GuiStores } from "../plugin-context"
+import { loadedSession } from "../session-info"
 import type { ProjectRow, SessionRow } from "../session-types"
 import type { createActivity } from "../sidebar/activity"
 import type { createBaseState } from "./base-state"
@@ -173,7 +173,7 @@ export function createGitState(deps: GitStateDeps) {
       const requestID = crypto.randomUUID()
       const rpc = loomRpc(ref.client)
       const unsubscribe = rpc.events.on("gitStateChecked", (event) => {
-        const result = event.data as { requestID: string; directory: string; state?: GitState; check?: GitCheck }
+        const result = event.data
         if (result.requestID === requestID && active()) {
           applyGit(seq, [result.directory], result.state ? [result.state] : [], result.check ? [result.check] : [])
           options.onChecked?.(result.directory)
@@ -411,11 +411,9 @@ export function createGitState(deps: GitStateDeps) {
     const ref = server()
     if (!ref) return
     const rpc = loomRpc(ref.client)
-    onCleanup(rpc.events.on("changed", (event) => void refreshGitFor([event.data.directory as string])))
+    onCleanup(rpc.events.on("changed", (event) => void refreshGitFor([event.data.directory])))
     // A fetch moves remote refs, which every worktree of the repository shares.
-    onCleanup(
-      rpc.events.on("fetched", (event) => void refreshGitFor(withSiblingWorktrees(event.data.directories as string[]))),
-    )
+    onCleanup(rpc.events.on("fetched", (event) => void refreshGitFor(withSiblingWorktrees(event.data.directories))))
   })
   return {
     applyGit,

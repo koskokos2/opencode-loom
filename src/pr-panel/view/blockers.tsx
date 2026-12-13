@@ -1,6 +1,7 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { For, Show } from "solid-js"
+import { focusLeft } from "../../focus"
 import type { PrPanelDeps } from "../deps"
 import type { Details, LoadError, PrTarget, UpdateMethod } from "../types"
 import type { createAskAgent } from "./ask-agent"
@@ -174,7 +175,7 @@ export function createBlockers(input: BlockersDeps) {
                   <div
                     class="wpr-update-split"
                     onFocusOut={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setUpdateMenuOpen(false)
+                      if (focusLeft(event)) setUpdateMenuOpen(false)
                     }}
                     onKeyDown={(event) => {
                       if (event.key !== "Escape" || !updateMenuOpen()) return

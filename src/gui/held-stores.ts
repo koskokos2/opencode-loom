@@ -18,5 +18,6 @@ export function heldStores<S extends Record<string, Persisted<object, object>>>(
     }
     return [name, wrapped] as const
   })
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one held handle per store in `stores`, under the same names
   return Object.fromEntries(held) as S
 }

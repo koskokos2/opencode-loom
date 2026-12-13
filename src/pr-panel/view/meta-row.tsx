@@ -1,6 +1,7 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { For, Show } from "solid-js"
+import { focusLeft } from "../../focus"
 import type { PrPanelDeps } from "../deps"
 import { QUIET_MENU_WIDTH } from "../layout"
 import type { Details, PrTarget, UpdateMethod } from "../types"
@@ -84,7 +85,7 @@ export function createMetaRow(input: MetaRowDeps) {
           <div
             class="wpr-behind"
             onFocusOut={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setQuietUpdateOpen(false)
+              if (focusLeft(event)) setQuietUpdateOpen(false)
             }}
             onKeyDown={(event) => {
               if (event.key !== "Escape" || !quietUpdateOpen()) return

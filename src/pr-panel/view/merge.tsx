@@ -1,5 +1,6 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import { createSignal, For, Show } from "solid-js"
+import { focusLeft } from "../../focus"
 import type { PrPanelDeps } from "../deps"
 import type { Details, MergeMethod } from "../types"
 import type { createFailure } from "./failure"
@@ -120,7 +121,7 @@ export function createMerge(input: MergeDeps) {
               <div
                 class="wpr-merge-split"
                 onFocusOut={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMethodsOpen(false)
+                  if (focusLeft(event)) setMethodsOpen(false)
                 }}
                 onKeyDown={(event) => {
                   if (event.key !== "Escape" || !methodsOpen()) return

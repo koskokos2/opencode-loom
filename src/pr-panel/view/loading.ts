@@ -1,9 +1,8 @@
-import type { EarlierComments } from "./earlier-comments"
-import { putLru } from "../../lru"
 import type { Accessor, Setter } from "solid-js"
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import { reconcile } from "solid-js/store"
+import { putLru } from "../../lru"
 import type { ConversationCursors, PrConversationComment, ReviewThread } from "../../rpc/github-types"
 import { PR_CACHE_MAX, prCache } from "../cache"
 import type { PrPanelDeps } from "../deps"
@@ -20,6 +19,7 @@ import {
   SEEN_KNOWN_KEPT,
   type ThreadGroup,
 } from "../types"
+import type { EarlierComments } from "./earlier-comments"
 import type { createThreadGroups } from "./thread-groups"
 
 export type LoadingDeps = {
@@ -206,7 +206,8 @@ export function createLoading(input: LoadingDeps) {
   }
 
   const onScroll = (event: Event) => {
-    const box = event.currentTarget as HTMLDivElement
+    const box = event.currentTarget
+    if (!(box instanceof HTMLDivElement)) return
     rememberSoon()
     updateScrollEdges(box)
     if (activeTab() === "threads") {

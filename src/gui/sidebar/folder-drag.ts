@@ -51,7 +51,7 @@ export function createFolderDrag(deps: FolderDragDeps) {
     },
     onDragLeave: (event: DragEvent) => {
       const next = event.relatedTarget
-      if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) return
+      if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return
       if (dropFolder() === directory()) setDropFolder(undefined)
     },
     onDrop: (event: DragEvent) => {
@@ -77,7 +77,7 @@ export function createFolderDrag(deps: FolderDragDeps) {
       },
       onDragLeave: (event: DragEvent) => {
         const next = event.relatedTarget
-        if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) return
+        if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return
         if (dropFolder() === key) setDropFolder(undefined)
       },
       onDrop: (event: DragEvent) => {

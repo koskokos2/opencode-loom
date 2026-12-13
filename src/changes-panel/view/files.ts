@@ -103,10 +103,11 @@ export function createFileList(input: FileListDeps) {
   const modeTotals = createMemo(() => {
     void filesVersion()
     return untrack(() => {
-      const sums = Object.fromEntries(MODES.map((target) => [target, { added: 0, deleted: 0 }])) as Record<
-        WorkMode,
-        { added: number; deleted: number }
-      >
+      const sums: Record<WorkMode, { added: number; deleted: number }> = {
+        unstaged: { added: 0, deleted: 0 },
+        staged: { added: 0, deleted: 0 },
+        all: { added: 0, deleted: 0 },
+      }
       for (const file of changes.files) {
         for (const target of MODES) {
           if (!inMode(file, target)) continue
@@ -130,7 +131,7 @@ export function createFileList(input: FileListDeps) {
   const [showAllLines, setShowAllLines] = createSignal(false)
   const contextStep = () => {
     const saved = deps.prefs.contextLines()
-    const exact = CONTEXT_STEPS.indexOf(saved as (typeof CONTEXT_STEPS)[number])
+    const exact = (CONTEXT_STEPS as readonly number[]).indexOf(saved)
     if (exact !== -1) return exact
     const next = CONTEXT_STEPS.findIndex((step) => step >= saved)
     return next === -1 ? CONTEXT_STEPS.length - 1 : next

@@ -25,6 +25,7 @@ import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from ".
 import { pullRequestList, pullRequests, pullRequestStatuses } from "../github/pr-lists"
 import { remotesOf, repoOf } from "../github/repos"
 import { searchReviewPullRequests } from "../github/review-search"
+import type { ReviewCheckout, ReviewPrSearch } from "../rpc/github-types"
 import type { TypedHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 import type { RepoOperations } from "./repo-operations"
@@ -152,13 +153,13 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
       return { repos, remotes }
     },
 
-    githubSearchReviewPrs: async (input) => {
+    githubSearchReviewPrs: async (input): Promise<ReviewPrSearch> => {
       const { directory, query } = input
       if (!isAbsolute(directory)) return { status: "error", message: "Not an absolute path.", items: [] }
       return searchReviewPullRequests(directory, query)
     },
 
-    githubReviewCheckout: async (input) => {
+    githubReviewCheckout: async (input): Promise<ReviewCheckout> => {
       const { directory, runID, repo, number } = input
       if (!isAbsolute(directory)) return { ok: false, reason: "error", output: "Not an absolute path." }
       if (busy.has(directory)) {

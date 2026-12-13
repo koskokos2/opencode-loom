@@ -1,9 +1,9 @@
-import { getLru, putLru } from "../../lru"
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import { createStore, reconcile } from "solid-js/store"
+import { getLru, putLru } from "../../lru"
 import type { Lane } from "../../requests"
 import type { BranchCommits, ChangedFile, PrFetch } from "../../rpc/git-types"
 import type { BranchPullRequest, PrFilePatches } from "../../rpc/github-types"
@@ -12,6 +12,7 @@ import {
   changesCache,
   commitDrafts,
   commitReads,
+  prFetchReads,
   commitsCache,
   DIR_CACHE_MAX,
   rangeFilesCache,
@@ -201,7 +202,7 @@ export function createLoading(input: LoadingDeps) {
         ...(pr.base ? { base: pr.base } : {}),
         ...(pr.baseSha ? { baseSha: pr.baseSha } : {}),
       }
-      const fetched = (await commitReads
+      const fetched = await prFetchReads
         .run(
           `gitFetchPr\n${JSON.stringify(fetchRequest)}`,
           () => read(lane, "gitFetchPr", () => rpc.gitFetchPr(fetchRequest)),
@@ -209,7 +210,7 @@ export function createLoading(input: LoadingDeps) {
             fresh,
           },
         )
-        .catch((cause: unknown) => ({ ok: false, reason: "error", output: String(cause) }))) as PrFetch
+        .catch((cause: unknown): PrFetch => ({ ok: false, reason: "error", output: String(cause) }))
       if (current !== commitsGeneration) return
       if (!fetched.ok) {
         setPreviewStatus({
@@ -231,11 +232,11 @@ export function createLoading(input: LoadingDeps) {
       ...(baseSha ? { baseSha } : {}),
       ...(head ? { head } : {}),
     }
-    const result = (await commitReads
+    const result = await commitReads
       .run(`gitCommits\n${JSON.stringify(request)}`, () => read(lane, "gitCommits", () => rpc.gitCommits(request)), {
         fresh,
       })
-      .catch(() => undefined)) as BranchCommits | undefined
+      .catch(() => undefined)
     if (current !== commitsGeneration) return
     if (!result) {
       if (pr) setPreviewStatus({ error: ctx.t("changes.previewFailed", { number: pr.number }) })

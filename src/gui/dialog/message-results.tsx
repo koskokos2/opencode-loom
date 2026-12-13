@@ -1,8 +1,8 @@
-import { loomRpc } from "../../rpc-client"
-import { dropOldest } from "../../lru"
 import type { ServerRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js"
+import { dropOldest } from "../../lru"
+import { loomRpc } from "../../rpc-client"
 import type {
   SessionTextMatch,
   SessionTextPreview,
@@ -352,6 +352,10 @@ export function createMessageResults(deps: MessageResultsDeps) {
       const anchor = anchorOf(item)
       return anchor ? previews()[`${anchor.session}\n${anchor.messageID}`] : undefined
     }
+    const loadedPreview = (item: SessionTextResult) => {
+      const preview = previewOf(item)
+      return preview === "loading" ? undefined : preview
+    }
 
     let list: HTMLDivElement | undefined
     // ⌥P and ⇧⌥P move to the next and previous place to search; → and ← open and close the highlighted row's preview.
@@ -594,16 +598,16 @@ export function createMessageResults(deps: MessageResultsDeps) {
                                   <span class="wts-spinner" /> {ctx.t("messages.previewLoading")}
                                 </span>
                               </Match>
-                              <Match when={(previewOf(item) as SessionTextPreview).status !== "ok"}>
+                              <Match when={loadedPreview(item)?.status !== "ok"}>
                                 <span class="wts-text-preview-note">
-                                  {(previewOf(item) as SessionTextPreview).message || ctx.t("messages.previewFailed")}
+                                  {loadedPreview(item)?.message || ctx.t("messages.previewFailed")}
                                 </span>
                               </Match>
-                              <Match when={(previewOf(item) as SessionTextPreview).messages.length === 0}>
+                              <Match when={!loadedPreview(item)?.messages.length}>
                                 <span class="wts-text-preview-note">{ctx.t("messages.previewEmpty")}</span>
                               </Match>
                               <Match when={true}>
-                                <For each={(previewOf(item) as SessionTextPreview).messages}>
+                                <For each={loadedPreview(item)?.messages}>
                                   {(message) => (
                                     <div
                                       class="wts-text-preview-message"

@@ -88,7 +88,7 @@ export function createJump(deps: JumpDeps) {
     if ((tab !== "conversation" && tab !== "threads") || event.metaKey || event.ctrlKey || event.altKey) return
     const key = event.key.toLowerCase()
     if (key !== "j" && key !== "k") return
-    const target = event.target as HTMLElement | null
+    const target = event.target instanceof Element ? event.target : null
     if (target && (target.closest("input, textarea, select, [contenteditable]") || !rootElement()?.contains(target)))
       return
     event.preventDefault()

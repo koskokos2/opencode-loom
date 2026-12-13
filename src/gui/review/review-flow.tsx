@@ -3,13 +3,7 @@ import type { Accessor, JSX } from "solid-js"
 import { createSignal, onCleanup, Show } from "solid-js"
 import type { FailureReport, FailureState } from "../../git-recovery"
 import type { PrPreview } from "../../pr-panel/types"
-import type {
-  BranchPullRequest,
-  PullRequest,
-  ReviewCheckout,
-  ReviewPrItem,
-  ReviewPrSearch,
-} from "../../rpc/github-types"
+import type { BranchPullRequest, PullRequest, ReviewCheckout, ReviewPrItem } from "../../rpc/github-types"
 import type { DialogTab } from "../dialog/dialog-types"
 import type { createNewSessionFlow } from "../dialog/new-session"
 import { createPrStep } from "../dialog/pr-step"
@@ -471,10 +465,7 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
     // Without a preset, the review started from a folder's menu, so that folder is where it goes.
     const picked: PrPick | undefined = preset
       ? { pr: preset, noCheckout: false }
-      : await pickReviewPr(
-          basename(source),
-          (query) => rpc.githubSearchReviewPrs({ directory: source, query }) as Promise<ReviewPrSearch>,
-        )
+      : await pickReviewPr(basename(source), (query) => rpc.githubSearchReviewPrs({ directory: source, query }))
     if (!picked) return
     const pr = picked.pr
     let target: ReviewTarget | undefined
@@ -526,12 +517,12 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
       directory,
       target: `#${pr.number} ${pr.branch}`,
       start: async (client, runID) => {
-        checkout = (await client.githubReviewCheckout({
+        checkout = await client.githubReviewCheckout({
           directory,
           runID,
           repo: pr.repo,
           number: pr.number,
-        })) as ReviewCheckout
+        })
         return { ok: checkout.ok, output: checkout.output }
       },
       summary: (done) => {

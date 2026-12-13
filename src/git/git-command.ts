@@ -17,11 +17,7 @@ export const git = (directory: string, args: string[], signal?: AbortSignal, tim
       ["-C", directory, ...args],
       { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env: ENV },
       (error, stdout, stderr) => {
-        const code = error
-          ? typeof (error as { code?: unknown }).code === "number"
-            ? (error as { code: number }).code
-            : -1
-          : 0
+        const code = error ? (typeof error.code === "number" ? error.code : -1) : 0
         resolve({ code, stdout: String(stdout), stderr: String(stderr || (error && code === -1 ? error.message : "")) })
       },
     )

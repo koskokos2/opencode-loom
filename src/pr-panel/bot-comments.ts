@@ -22,10 +22,13 @@ export const collapseClosedDetails = (text: string) => {
   let previous
   do {
     previous = text
-    text = text.replace(/<details(?![^>]*\bopen\b)[^>]*>((?:(?!<details\b)[\s\S])*?)<\/details>/gi, (_, inner) => {
-      const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/i.exec(inner)?.[1].trim()
-      return summary ? `\n${summary}\n` : "\n"
-    })
+    text = text.replace(
+      /<details(?![^>]*\bopen\b)[^>]*>((?:(?!<details\b)[\s\S])*?)<\/details>/gi,
+      (_, inner: string) => {
+        const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/i.exec(inner)?.[1].trim()
+        return summary ? `\n${summary}\n` : "\n"
+      },
+    )
   } while (text !== previous)
   return text
 }

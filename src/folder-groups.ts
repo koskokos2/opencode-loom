@@ -29,13 +29,15 @@ export const nextGroupColor = (groups: readonly FolderGroup[]): GroupColor => {
 }
 
 const knownColor = (color: string): color is GroupColor => (GROUP_COLORS as readonly string[]).includes(color)
+const hasKnownColor = (group: SavedGroup): group is FolderGroup => knownColor(group.color)
+type SavedGroup = Omit<FolderGroup, "color"> & { readonly color: string }
 
 /** Groups saved with a colour the palette no longer has take the first colour free among the others. */
-export const withKnownColors = (groups: readonly (Omit<FolderGroup, "color"> & { readonly color: string })[]) => {
-  if (groups.every((group) => knownColor(group.color))) return groups as readonly FolderGroup[]
-  const used = groups.filter((group) => knownColor(group.color)) as FolderGroup[]
+export const withKnownColors = (groups: readonly SavedGroup[]): readonly FolderGroup[] => {
+  if (groups.every(hasKnownColor)) return groups
+  const used = groups.filter(hasKnownColor)
   return groups.map((group) => {
-    if (knownColor(group.color)) return group as FolderGroup
+    if (hasKnownColor(group)) return group
     const fixed = { ...group, color: nextGroupColor(used) }
     used.push(fixed)
     return fixed

@@ -123,7 +123,8 @@ export function createFileActions(input: FileActionsDeps) {
 
   // Dragging the file list's left edge resizes it; the diff column always keeps at least MIN_DIFF_WIDTH.
   const startResize = (event: PointerEvent) => {
-    const handle = event.currentTarget as HTMLElement
+    const handle = event.currentTarget
+    if (!(handle instanceof HTMLElement)) return
     const aside = handle.parentElement
     const body = aside?.parentElement
     if (!aside || !body) return

@@ -101,7 +101,8 @@ export function createSections(input: SectionsDeps) {
   const sectionObserver = new ResizeObserver((entries) => {
     let changed = false
     for (const entry of entries) {
-      const element = entry.target as HTMLElement
+      const element = entry.target
+      if (!(element instanceof HTMLElement)) continue
       const path = element.dataset.path
       if (!path || !element.isConnected || unwrap(collapsedFiles)[path]) continue
       // A placeholder echoes the height the section was given, which says nothing new once it has been measured.

@@ -8,6 +8,7 @@ import { capture } from "../git/run"
 import { applyPatch, discardAll, listChanges, revert, stage, unstage } from "../git/working-copy"
 import { remotesOf, repoOf } from "../github/repos"
 import { DEFAULT_COMMIT_INSTRUCTIONS } from "../prompts"
+import type { PrFetch } from "../rpc/git-types"
 import type { TypedHandlers, Server } from "./context"
 
 /** The Loom RPC's methods for the Changes panel: changed files, commits and diffs, staging, and committing. */
@@ -25,7 +26,7 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
       return branchCommits(directory, context.signal, base, baseSha, head)
     },
 
-    gitFetchPr: async (input) => {
+    gitFetchPr: async (input): Promise<PrFetch> => {
       const { directory, repo, ...pr } = input
       if (!isAbsolute(directory)) return { ok: false, reason: "error", output: "Not an absolute path." }
       // A fork's clone usually has the PR's repo as `upstream` rather than `origin`.

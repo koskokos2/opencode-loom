@@ -506,7 +506,8 @@ export function createTree(deps: TreeDeps) {
       })
     }
     const onScroll = (event: Event) => {
-      const element = event.currentTarget as HTMLElement
+      const element = event.currentTarget
+      if (!(element instanceof HTMLElement)) return
       syncFade(element)
       element.dataset.scrolling = ""
       clearTimeout(scrollTimer)
@@ -551,7 +552,8 @@ export function createTree(deps: TreeDeps) {
                   class="wts-search-clear"
                   onClick={(event) => {
                     search.set("")
-                    ;(event.currentTarget as HTMLElement).closest(".wts-search-field")?.querySelector("input")?.focus()
+                    if (event.currentTarget instanceof Element)
+                      event.currentTarget.closest(".wts-search-field")?.querySelector("input")?.focus()
                   }}
                 />
               </Show>

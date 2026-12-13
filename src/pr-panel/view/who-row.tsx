@@ -1,6 +1,7 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { For, Show } from "solid-js"
+import { focusLeft } from "../../focus"
 import { reviewerMark, reviewerNotes, reviewerStatus } from "../../reviewers"
 import { Avatar } from "../avatar"
 import { relative } from "../format"
@@ -272,7 +273,7 @@ export function createWhoRow(deps: WhoRowDeps) {
           <div
             class="wpr-revs-summary"
             onFocusOut={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setReviewersOpen(false)
+              if (focusLeft(event)) setReviewersOpen(false)
             }}
             onKeyDown={(event) => {
               if (event.key !== "Escape" || !reviewersOpen()) return

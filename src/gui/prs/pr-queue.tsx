@@ -2,6 +2,7 @@ import type { SessionRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js"
 import type { PrRef } from "../../changes-panel/pr-ref"
+import { focusLeft } from "../../focus"
 import type { PrTarget } from "../../pr-panel/types"
 import { matchesQueue, prKey, prQueue, type PrSource, type QueueItem } from "../../pr-queue"
 import type { Lane } from "../../requests"
@@ -109,7 +110,8 @@ export function createPrQueue(deps: PrQueueDeps) {
       event.stopPropagation()
       if (!sortOpen()) return setSortOpen(true)
       const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'))
-      const index = items.indexOf(document.activeElement as HTMLButtonElement)
+      const focused = document.activeElement
+      const index = focused instanceof HTMLButtonElement ? items.indexOf(focused) : -1
       items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus()
     }
     const [collapsed, setCollapsed] = createSignal<readonly string[]>(saved?.collapsed ?? [])
@@ -392,7 +394,7 @@ export function createPrQueue(deps: PrQueueDeps) {
                 class="wpq-sort"
                 onKeyDown={sortKeys}
                 onFocusOut={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSortOpen(false)
+                  if (focusLeft(event)) setSortOpen(false)
                 }}
               >
                 <button
@@ -497,7 +499,7 @@ export function createPrQueue(deps: PrQueueDeps) {
               const cards = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".wpq-card")).filter(
                 (card) => card.checkVisibility(),
               )
-              const index = cards.indexOf(event.target as HTMLButtonElement)
+              const index = event.target instanceof HTMLButtonElement ? cards.indexOf(event.target) : -1
               if (index < 0) return
               event.preventDefault()
               cards[index + (event.key === "ArrowUp" || event.key === "k" ? -1 : 1)]?.focus()

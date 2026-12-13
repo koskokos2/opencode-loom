@@ -112,7 +112,7 @@ export function createScheduler(options?: {
   ) =>
     new Promise<T>((resolve, reject) => {
       const signal = scheduleOptions?.signal
-      const aborted = () => signal?.reason ?? new DOMException("The operation was aborted.", "AbortError")
+      const aborted = (): unknown => signal?.reason ?? new DOMException("The operation was aborted.", "AbortError")
       if (disposed) return reject(new DOMException("The scheduler was disposed.", "AbortError"))
       if (signal?.aborted) return reject(aborted())
       const label = scheduleOptions?.label ?? lane
@@ -172,7 +172,7 @@ export function createScheduler(options?: {
           const value = Reflect.get(object, property, receiver)
           if (property === "events" || typeof value !== "function") return value
           return (...args: unknown[]) =>
-            schedule(lane, () => (value as (...a: unknown[]) => Promise<unknown>).apply(object, args), {
+            schedule(lane, async () => (await Reflect.apply(value, object, args)) as unknown, {
               label: String(property),
             })
         },

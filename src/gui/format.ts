@@ -1,7 +1,8 @@
 // The client throws the server's declared errors as plain objects, e.g. `{ _tag, data: { message } }`.
 export const serverError = (cause: unknown): { message: string; forceRequired: boolean } => {
-  const data = (cause as { data?: { message?: unknown; forceRequired?: unknown } } | undefined)?.data
-  if (data && typeof data.message === "string") return { message: data.message, forceRequired: !!data.forceRequired }
+  const data = typeof cause === "object" && cause !== null && "data" in cause ? cause.data : undefined
+  if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string")
+    return { message: data.message, forceRequired: "forceRequired" in data && !!data.forceRequired }
   return { message: cause instanceof Error ? cause.message : String(cause), forceRequired: false }
 }
 

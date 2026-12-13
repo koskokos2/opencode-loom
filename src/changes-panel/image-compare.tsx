@@ -149,7 +149,7 @@ export function createImageCompare(deps: ImageCompareDeps) {
         if (event.clientX - box.left >= layer.clientWidth || event.clientY - box.top >= layer.clientHeight) return
       }
       pan = { side, x: event.clientX, y: event.clientY, left: layer.scrollLeft, top: layer.scrollTop, moved: false }
-      ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+      if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId)
     }
     const movePan = (event: PointerEvent) => {
       const layer = pan && layers[pan.side]
@@ -196,7 +196,7 @@ export function createImageCompare(deps: ImageCompareDeps) {
     const startSwipe = (event: PointerEvent) => {
       if (event.button !== 0) return
       swiping = true
-      ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+      if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId)
       swipeTo(event)
     }
     const moveSwipe = (event: PointerEvent) => swiping && swipeTo(event)

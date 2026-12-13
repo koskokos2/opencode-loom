@@ -127,7 +127,7 @@ export function createAgentOffers(deps: AgentOffersDeps) {
     if (!rpc) return
     onCleanup(
       rpc.events.on("openPr", (event) => {
-        const { sessionID, ...offer } = event.data as AgentPr & { sessionID: string }
+        const { sessionID, ...offer } = event.data
         addAgentOffers({ [sessionID]: [offer] })
       }),
     )

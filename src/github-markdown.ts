@@ -100,7 +100,9 @@ const ALERT_MARKER = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\
 /** The alert kind a blockquote's first paragraph opens with, and how many characters the marker takes. */
 export function alertMarker(text: string): { kind: AlertKind; length: number } | undefined {
   const match = ALERT_MARKER.exec(text)
-  return match ? { kind: match[1].toLowerCase() as AlertKind, length: match[0].length } : undefined
+  const kind = match?.[1].toLowerCase()
+  const known = ALERT_KINDS.find((alert) => alert === kind)
+  return match && known ? { kind: known, length: match[0].length } : undefined
 }
 
 export type GithubRef = { start: number; end: number; text: string; url: string }
@@ -206,12 +208,12 @@ export function decorateMarkdown(
     if (!repo) return
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) =>
-        node.parentElement?.closest(SKIP_LINKS) || !/[#@0-9a-f]/.test((node as Text).data)
+        node.parentElement?.closest(SKIP_LINKS) || !(node instanceof Text) || !/[#@0-9a-f]/.test(node.data)
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_ACCEPT,
     })
     const nodes: Text[] = []
-    while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+    while (walker.nextNode()) if (walker.currentNode instanceof Text) nodes.push(walker.currentNode)
     for (const node of nodes) {
       const refs = githubRefs(node.data, repo)
       if (refs.length === 0) continue
