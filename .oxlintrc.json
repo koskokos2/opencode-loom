@@ -109,7 +109,15 @@
         "src/changes-panel/diff-body/line-lookup.ts",
         "src/changes-panel/diff-body/highlighting.ts",
         "src/changes-panel/diff-body/row-render.tsx",
-        "src/changes-panel/diff-body/diff-rows.ts"
+        "src/changes-panel/diff-body/diff-rows.ts",
+        "src/changes-panel/view/files.ts",
+        "src/changes-panel/view/minimap.ts",
+        "src/changes-panel/view/viewed.ts",
+        "src/changes-panel/view/actions.ts",
+        "src/changes-panel/view/labels.tsx",
+        "src/changes-panel/view/tree-rows.tsx",
+        "src/changes-panel/view/copy-keys.ts",
+        "src/changes-panel/view/explain.ts"
       ],
       "rules": {
         "max-lines-per-function": "off"

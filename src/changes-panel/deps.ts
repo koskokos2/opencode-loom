@@ -127,3 +127,5 @@ export const fileList = (files: readonly ChangedFile[]) =>
         .join(", "),
     )
     .join("\n")
+
+export const PANEL_SOURCE = "Loom's Git changes panel"

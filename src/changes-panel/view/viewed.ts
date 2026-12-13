@@ -1,0 +1,217 @@
+import type { Context } from "@opencode/plugin/gui"
+import type { Accessor } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js"
+import type { Lane } from "../../requests"
+import type { BranchCommits, ChangedFile, GitResult } from "../../rpc/git-types"
+import type { BranchPullRequest } from "../../rpc/github-types"
+import {
+  DIR_CACHE_MAX,
+  putLru,
+  viewedMemory,
+  type ViewedRead,
+  viewedReads,
+  viewedSeeded,
+  viewedWrites,
+} from "../caches"
+import type { ChangesPanelDeps } from "../deps"
+import { VIEWED_STALE_MS } from "../layout"
+import type { ViewedState } from "../modes"
+import type { createFileList } from "./files"
+
+// Marks GitHub accepted from this window, by `repo#number@head` and path, numbered in the order they landed. A read
+// that started before a mark landed can't have seen it, so the mark wins over what that read says.
+let viewedWriteCount = 0
+
+export type ViewedDeps = {
+  commits: Accessor<BranchCommits | undefined>
+  commitView: Accessor<string | undefined>
+  ctx: Context
+  deps: ChangesPanelDeps
+  listedPaths: ReturnType<typeof createFileList>["listedPaths"]
+  moveOnFrom: (path: string) => void
+  preview: Accessor<BranchPullRequest | undefined>
+  pullRequest: () => BranchPullRequest | undefined
+  read: <T>(lane: Lane, label: string, task: () => Promise<T>, signal?: AbortSignal) => Promise<T>
+  remote: () => boolean
+  remoteFiles: { loaded: boolean; files: ChangedFile[]; headSha?: string; truncated: boolean }
+  setCollapsedFiles: ReturnType<typeof createFileList>["setCollapsedFiles"]
+  spotKey: () => string
+  visible: () => boolean
+}
+
+export function createViewed(input: ViewedDeps) {
+  const {
+    commits,
+    commitView,
+    ctx,
+    deps,
+    listedPaths,
+    moveOnFrom,
+    preview,
+    pullRequest,
+    read,
+    remote,
+    remoteFiles,
+    setCollapsedFiles,
+    spotKey,
+    visible,
+  } = input
+
+  // PR line comments are offered only when "all commits" is exactly the PR's diff on GitHub: the local branch is at
+  // the PR's head and was measured from GitHub's base. Comments are posted against that head commit.
+  // When a PR exists but the checkout doesn't match it, the button stays visible but disabled with the reason, so
+  // it doesn't vanish without explanation (for example after the author pushes).
+  const prCommentState = createMemo(() => {
+    const pr = pullRequest()
+    // GitHub's own patches are its PR diff, at the commit they were read at.
+    if (remote()) {
+      const head = remoteFiles.headSha
+      if (!pr || !head) return undefined
+      const stale = !!pr.headSha && pr.headSha !== head
+      const reason = stale ? ctx.t("changes.prCommentPreviewStale", { number: pr.number }) : undefined
+      return { repo: pr.repo, number: pr.number, commitId: head, reason }
+    }
+    const list = commits()
+    if (commitView() !== "all" || !pr?.headSha || !pr.baseSha || !list?.head) return undefined
+    const previewing = !!preview()
+    const reason =
+      list.head !== pr.headSha
+        ? ctx.t(previewing ? "changes.prCommentPreviewStale" : "changes.prCommentBehind", { number: pr.number })
+        : list.baseSha !== pr.baseSha
+          ? ctx.t(previewing ? "changes.prCommentPreviewBase" : "changes.prCommentBase")
+          : deps.prefs.ignoreWhitespace()
+            ? ctx.t("changes.prCommentWhitespace")
+            : undefined
+    return { repo: pr.repo, number: pr.number, commitId: pr.headSha, reason }
+  })
+  const prCommentTarget = () => {
+    const state = prCommentState()
+    return state && !state.reason ? state : undefined
+  }
+
+  // Files marked viewed on the PR, in the same view Comment on PR uses. GitHub un-marks a file itself when a later
+  // push changes it (DISMISSED), so this only reads and writes the state. It's re-read when the PR's head commit
+  // changes, when the panel comes on screen (at most every VIEWED_STALE_MS) and on Refresh; there's no polling.
+  const [viewed, setViewed] = createSignal<Record<string, ViewedState>>({})
+  const viewedTarget = () => {
+    const state = prCommentState()
+    const id = pullRequest()?.id
+    return state && id ? { ...state, prId: id, key: `${state.repo}#${state.number}@${state.commitId}` } : undefined
+  }
+  // Rapid toggles of one file go out one request at a time, always for the latest choice, so GitHub ends on what
+  // the checkbox shows; `confirmed` is what GitHub last reported or accepted.
+  const confirmed = new Map<string, ViewedState | undefined>()
+  const wanted = new Map<string, boolean>()
+  let viewedFor: string | undefined
+  let viewedLoadedAt = 0
+  const showViewed = (files: Record<string, ViewedState>) => {
+    setViewed(files)
+    const key = untrack(viewedTarget)?.key
+    if (key && key === viewedFor) putLru(viewedMemory, key, { files, at: viewedLoadedAt }, DIR_CACHE_MAX)
+  }
+  const loadViewed = async (force = false) => {
+    const target = viewedTarget()
+    const rpc = deps.rpc()
+    if (!target || !rpc) return
+    if (!force && target.key === viewedFor && Date.now() - viewedLoadedAt < VIEWED_STALE_MS) return
+    // Off screen, the marks remembered for the PR stay up and GitHub is asked once the panel shows.
+    if (!force && !untrack(visible)) return
+    const result = await viewedReads
+      .run(
+        target.key,
+        () => {
+          const writes = viewedWriteCount
+          return read("interactive", "githubViewedFiles", () =>
+            rpc.githubViewedFiles({ repo: target.repo, number: target.number }),
+          ).then((answer) => ({ ...(answer as Omit<ViewedRead, "writes">), writes }))
+        },
+        { fresh: force },
+      )
+      .catch(() => undefined)
+    if (!result?.ok || viewedTarget()?.key !== target.key) return
+    const seedKey = `${untrack(spotKey)}\n${target.key}`
+    const first = !viewedSeeded.has(seedKey)
+    viewedSeeded.add(seedKey)
+    viewedFor = target.key
+    viewedLoadedAt = Date.now()
+    // A file with toggles still on their way keeps the state you chose rather than what GitHub had a moment ago.
+    const current = viewed()
+    const merged = { ...result.files }
+    for (const [path, write] of viewedWrites.get(target.key) ?? [])
+      if (write.at > result.writes) merged[path] = write.state
+    for (const path of wanted.keys()) if (current[path]) merged[path] = current[path]
+    showViewed(merged)
+    // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
+    if (first) {
+      batch(() => {
+        for (const [path, state] of Object.entries(result.files)) if (state === "VIEWED") setCollapsedFiles(path, true)
+      })
+    }
+  }
+  createEffect(
+    on(
+      () => viewedTarget()?.key,
+      (key) => {
+        const known = key ? viewedMemory.get(key) : undefined
+        if (known) {
+          setViewed(known.files)
+          viewedFor = key
+          viewedLoadedAt = known.at
+        }
+        if (key) return void loadViewed()
+        viewedFor = undefined
+        setViewed({})
+      },
+    ),
+  )
+  createEffect(on(visible, (shown) => shown && void loadViewed()))
+  const viewedState = (path: string) => (viewedTarget() ? viewed()[path] : undefined)
+  const viewedDisabledReason = () => viewedTarget()?.reason
+  const toggleViewed = async (path: string) => {
+    const target = viewedTarget()
+    const rpc = deps.rpc()
+    if (!target || target.reason || !rpc) return
+    const before = viewed()[path]
+    const next = before !== "VIEWED"
+    showViewed({ ...viewed(), [path]: next ? "VIEWED" : "UNVIEWED" })
+    if (next) moveOnFrom(path)
+    setCollapsedFiles(path, next)
+    const syncing = wanted.has(path)
+    wanted.set(path, next)
+    if (syncing) return
+    // While nothing is in flight for this file, what it showed is what GitHub has.
+    confirmed.set(path, before)
+    let sending = next
+    try {
+      while ((confirmed.get(path) === "VIEWED") !== (sending = wanted.get(path)!)) {
+        const result = (await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })) as GitResult
+        if (!result.ok) throw new Error(result.output)
+        const state = sending ? "VIEWED" : "UNVIEWED"
+        confirmed.set(path, state)
+        const writes = viewedWrites.get(target.key) ?? new Map<string, { state: ViewedState; at: number }>()
+        writes.set(path, { state, at: ++viewedWriteCount })
+        putLru(viewedWrites, target.key, writes, DIR_CACHE_MAX)
+      }
+    } catch (cause) {
+      const state = confirmed.get(path)
+      showViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
+      setCollapsedFiles(path, state === "VIEWED")
+      ctx.toast.show({
+        variant: "error",
+        title: ctx.t(sending ? "changes.viewedFailed" : "changes.unviewedFailed"),
+        description: cause instanceof Error ? cause.message : String(cause),
+      })
+    } finally {
+      wanted.delete(path)
+    }
+  }
+  // Counts the listed files of this view that GitHub lists for the PR.
+  const viewedCount = createMemo(() => {
+    if (!viewedTarget()) return undefined
+    const map = viewed()
+    const known = listedPaths().filter((path) => map[path] !== undefined)
+    if (known.length === 0) return undefined
+    return { viewed: known.filter((path) => map[path] === "VIEWED").length, total: known.length }
+  })
+  return { loadViewed, prCommentState, prCommentTarget, toggleViewed, viewedCount, viewedDisabledReason, viewedState }
+}

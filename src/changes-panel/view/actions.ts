@@ -1,0 +1,147 @@
+import type { Context } from "@opencode/plugin/gui"
+import type { Accessor, Setter } from "solid-js"
+import type { FailureReport, FailureState } from "../../git-recovery"
+import type { ChangedFile, GitResult } from "../../rpc/git-types"
+import { dropDiffCache } from "../caches"
+import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
+import { stageStateOf } from "../file-state"
+import { basename } from "../file-tree"
+import { MIN_DIFF_WIDTH, MIN_TREE_WIDTH } from "../layout"
+import type { PrRef } from "../pr-ref"
+
+export type FileActionsDeps = {
+  busy: Accessor<boolean>
+  committing: Accessor<false | "commit" | "push">
+  ctx: Context
+  deps: ChangesPanelDeps
+  failureStart: () => { directory: string; at: number; state: FailureState | undefined }
+  fixActions: (report: FailureReport) => { label: string; run: () => void }[]
+  load: (background?: boolean) => Promise<void>
+  props: {
+    sessionID: string
+    directory: string
+    pr?: PrRef
+    remote?: boolean
+    offer?: { folder: string; use: () => void }
+  }
+  readOnly: () => boolean
+  setBusy: Setter<boolean>
+  workMode: Accessor<"unstaged" | "staged" | "all">
+}
+
+export function createFileActions(input: FileActionsDeps) {
+  const { busy, committing, ctx, deps, failureStart, fixActions, load, props, readOnly, setBusy, workMode } = input
+
+  // Git writes go one at a time, and the panel stays busy until the refreshed status is in, so nothing acts on rows
+  // the last write made stale.
+  const mutating = () => busy() || !!committing()
+  type FailureIntent = Pick<FailureReport, "action" | "source" | "command" | "details">
+  const run = async (action: () => Promise<GitResult> | undefined, intent: FailureIntent) => {
+    if (mutating()) return
+    setBusy(true)
+    const started = failureStart()
+    const failed = (output: string) =>
+      ctx.toast.show({
+        variant: "error",
+        title: ctx.t("changes.failed"),
+        description: output,
+        actions: fixActions({ ...started, ...intent, output }),
+      })
+    try {
+      const result = await action()
+      if (result && !result.ok) failed(result.output)
+    } catch (cause) {
+      failed(String(cause))
+    } finally {
+      await load()
+      setBusy(false)
+    }
+  }
+
+  const toggle = (group: readonly ChangedFile[]) => {
+    const rpc = deps.rpc()
+    if (!rpc || group.length === 0 || readOnly() || mutating()) return
+    const paths = group.map((file) => file.path)
+    dropDiffCache(props.directory, paths)
+    const unstage = stageStateOf(group) === "all"
+    const verb = unstage ? "unstage" : "stage"
+    void run(
+      () =>
+        unstage
+          ? (rpc.gitUnstage({ directory: props.directory, paths }) as Promise<GitResult>)
+          : (rpc.gitStage({ directory: props.directory, paths }) as Promise<GitResult>),
+      {
+        action: paths.length === 1 ? `${verb} ${paths[0]}` : `${verb} the ${paths.length} files listed below`,
+        source: `${PANEL_SOURCE}: ${unstage ? "Unstage" : "Stage"}`,
+        command: unstage
+          ? "git restore --staged -- <files> (git rm --cached before the first commit)"
+          : "git add -A -- <files>",
+        details: [{ label: "Files, as the panel showed them", text: fileList(group) }],
+      },
+    )
+  }
+
+  // Discarding only touches unstaged changes, so it's offered in the views that show them.
+  const canRevert = (group: readonly ChangedFile[]) =>
+    !readOnly() && workMode() !== "staged" && group.some((file) => file.unstaged)
+
+  const revert = async (group: readonly ChangedFile[]) => {
+    const rpc = deps.rpc()
+    const targets = group.filter((file) => file.unstaged)
+    if (!rpc || targets.length === 0 || mutating()) return
+    const untracked = targets.filter((file) => file.unstaged === "?").map((file) => file.path)
+    const tracked = targets.filter((file) => file.unstaged !== "?").map((file) => file.path)
+    const ok = await ctx.dialogs.confirm({
+      title:
+        targets.length === 1
+          ? ctx.t("changes.revertOne", { file: basename(targets[0].path) })
+          : ctx.t("changes.revertMany", { count: targets.length }),
+      description: ctx.t(untracked.length ? "changes.revertUntracked" : "changes.revertDescription"),
+      confirm: ctx.t("changes.revert"),
+      danger: true,
+    })
+    if (!ok || mutating()) return
+    dropDiffCache(props.directory, [...tracked, ...untracked])
+    void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }) as Promise<GitResult>, {
+      action:
+        targets.length === 1
+          ? `discard the unstaged changes to ${targets[0].path}${untracked.length ? ", deleting it since it's untracked" : ""}`
+          : `discard the unstaged changes to the ${targets.length} files listed below${untracked.length ? ", deleting the untracked ones" : ""}`,
+      source: `${PANEL_SOURCE}: Discard`,
+      command: [
+        tracked.length ? "git restore --worktree -- <tracked files>" : "",
+        untracked.length ? "git clean -f -q -- <untracked files>" : "",
+      ]
+        .filter(Boolean)
+        .join(", then "),
+      details: [
+        { label: "Confirmed by me", text: "yes, in the discard dialog; staged changes were to stay as they are" },
+        { label: "Files, as the panel showed them", text: fileList(targets) },
+      ],
+    })
+  }
+
+  // Dragging the file list's left edge resizes it; the diff column always keeps at least MIN_DIFF_WIDTH.
+  const startResize = (event: PointerEvent) => {
+    const handle = event.currentTarget as HTMLElement
+    const aside = handle.parentElement
+    const body = aside?.parentElement
+    if (!aside || !body) return
+    event.preventDefault()
+    handle.setPointerCapture(event.pointerId)
+    const startX = event.clientX
+    const startWidth = aside.getBoundingClientRect().width
+    const max = Math.max(MIN_TREE_WIDTH, body.getBoundingClientRect().width - MIN_DIFF_WIDTH)
+    const move = (next: PointerEvent) =>
+      deps.fileList.setWidth(Math.round(Math.min(max, Math.max(MIN_TREE_WIDTH, startWidth + startX - next.clientX))))
+    const stop = () => {
+      handle.removeEventListener("pointermove", move)
+      handle.removeEventListener("pointerup", stop)
+      handle.removeEventListener("pointercancel", stop)
+    }
+    handle.addEventListener("pointermove", move)
+    handle.addEventListener("pointerup", stop)
+    handle.addEventListener("pointercancel", stop)
+  }
+  return { canRevert, mutating, revert, startResize, toggle }
+}

@@ -1,6 +1,5 @@
-import type { Context, IconName } from "@opencode/plugin/gui"
-import { createDiffBody } from "./changes-panel/diff-body"
-import { createImageCompare } from "./changes-panel/image-compare"
+import type { Context } from "@opencode/plugin/gui"
+import { createExplainAndPatch } from "./changes-panel/view/explain"
 import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type JSX } from "solid-js"
 import { createStore, reconcile, unwrap } from "solid-js/store"
 import {
@@ -11,25 +10,20 @@ import {
   commitReads,
   commitsCache,
   DIR_CACHE_MAX,
-  dropDiffCache,
   getLru,
   putLru,
   rangeFilesCache,
   REMOTE_CACHE_MAX,
   remoteCache,
   storeCopy,
-  viewedMemory,
-  type ViewedRead,
-  viewedReads,
-  viewedSeeded,
-  viewedWrites,
 } from "./changes-panel/caches"
 import { Checkbox } from "./changes-panel/checkbox"
-import { type ChangesPanelDeps, fileList } from "./changes-panel/deps"
+import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "./changes-panel/deps"
+import { createDiffBody } from "./changes-panel/diff-body"
 import { caretAt, prefersReducedMotion } from "./changes-panel/dom"
-import { badgeOf, isGeneratedPath, isTestPath } from "./changes-panel/file-badges"
+import { badgeOf } from "./changes-panel/file-badges"
 import { countsIn, inMode, isLargeDiff, minimizedOf, stageStateOf, statusOf } from "./changes-panel/file-state"
-import { basename, buildTree, dirOf, filesUnder, lowerPath, samePaths, type TreeNode } from "./changes-panel/file-tree"
+import { basename, dirOf, lowerPath } from "./changes-panel/file-tree"
 import {
   escapeRegExp,
   IDENT_CHAR,
@@ -37,11 +31,11 @@ import {
   IDENT_STOPWORDS,
   MAX_IDENT_RANGES,
 } from "./changes-panel/identifiers"
+import { createImageCompare } from "./changes-panel/image-compare"
 import {
   BODY_PADDING,
   BRANCH_ELLIPSIS_WIDTH,
   BRANCH_MIN_WIDTH,
-  BRANCH_TAIL,
   CHUNK_MEMORY_MAX,
   CONTEXT_STEPS,
   EMPTY_BODY_HEIGHT,
@@ -53,27 +47,20 @@ import {
   LINE_HEIGHT,
   MAX_WRITES_PER_FRAME,
   MENU_GROUP_HEIGHT,
-  MIN_DIFF_WIDTH,
-  MIN_TREE_WIDTH,
   MIN_VIEWPORT_PX,
-  MINIMAP_REDRAW_MS,
-  NARROW_WIDTH,
   POLL_BACKOFF,
   POLL_MS,
   SCROLL_INPUT_EVENTS,
   SECTION_OVERSCAN_PX,
-  SPLIT_MIN_WIDTH,
   TREE_OVERSCAN_PX,
   TREE_ROW_HEIGHT,
-  VIEWED_STALE_MS,
 } from "./changes-panel/layout"
+import type { LineSelection } from "./changes-panel/line-selection"
 import {
   type CommitPlace,
   type CommitView,
   type DiffMode,
-  MODE_ICONS,
   MODES,
-  type ViewedState,
   workingMode,
   type WorkMode,
 } from "./changes-panel/modes"
@@ -83,39 +70,29 @@ import {
   type GapState,
   listWindow,
   MINIMAP_CODES,
-  MINIMAP_COLORS,
-  type MinimapMark,
   sameWindow,
   sectionAt,
 } from "./changes-panel/rows"
 import { type LineAnchor, type ScrollSpot } from "./changes-panel/scroll-spot"
+import { createFileActions } from "./changes-panel/view/actions"
+import { createCopyAndKeys } from "./changes-panel/view/copy-keys"
+import { createFileList } from "./changes-panel/view/files"
+import { createLabels } from "./changes-panel/view/labels"
+import { createMinimap } from "./changes-panel/view/minimap"
+import { createTreeRows } from "./changes-panel/view/tree-rows"
+import { createViewed } from "./changes-panel/view/viewed"
 import { type DiffLine } from "./diff/parse"
-import { type PrCommentPosition } from "./diff/pr-comment-position"
 import { commitHookFailed, plainGitOutput, PUSH_COMMAND, type FailureReport } from "./git-recovery"
 import { isRasterImagePath, isSvgPath } from "./image-types"
 import { isMacPlatform, KeyHint, keysLabel, submitKeys } from "./key-hint"
 import type { PolishField } from "./polish"
 import { type Lane } from "./requests"
-import type {
-  BranchCommits,
-  ChangedFile,
-  Changes,
-  CommitResult,
-  DraftCommitResult,
-  GitResult,
-  PrFetch,
-} from "./rpc/git-types"
+import type { BranchCommits, ChangedFile, Changes, CommitResult, DraftCommitResult, PrFetch } from "./rpc/git-types"
 import type { PrFilePatches } from "./rpc/github-types"
 
 // Part of the panel's public interface, alongside createChangesPanel.
 export { prChangesTabId, prRefKey, type PrRef } from "./changes-panel/pr-ref"
 export type { ScrollSpot } from "./changes-panel/scroll-spot"
-
-// Marks GitHub accepted from this window, by `repo#number@head` and path, numbered in the order they landed. A read
-// that started before a mark landed can't have seen it, so the mark wins over what that read says.
-let viewedWriteCount = 0
-
-const PANEL_SOURCE = "Loom's Git changes panel"
 
 export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
   const ui = ctx.ui
@@ -248,7 +225,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const bumpFiles = () => setFilesVersion((v) => v + 1)
     const [error, setError] = createSignal<string>()
     const [selected, setSelected] = createSignal<string>()
-    type LineSelection = { path: string; anchor: number; focus: number; lines: readonly DiffLine[] }
     const [lineSelection, setLineSelection] = createSignal<LineSelection>()
     const [draggingPath, setDraggingPath] = createSignal<string>()
     const [commentOpen, setCommentOpen] = createSignal(false)
@@ -872,141 +848,56 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         }),
       )
     })
-
-    const [filters, setFilters] = createStore({ deleted: true, tests: true, generated: true })
-    const [filterOpen, setFilterOpen] = createSignal(false)
-    const hasFilter = () => !filters.deleted || !filters.tests || !filters.generated
-    const resetFilters = () => setFilters({ deleted: true, tests: true, generated: true })
-
-    const files = () =>
-      remote() ? remoteFiles.files : turnView() ? turnFiles.files : commitView() ? rangeFiles.files : changes.files
-    // Changed files past the server's listing limit, which the panel can't show.
-    const unlisted = () => {
-      if (turnView() || remote()) return 0
-      const source = commitView() ? rangeFiles : changes
-      return Math.max(0, source.total - source.files.length)
-    }
-    const modeFiles = createMemo(() => {
-      void filesVersion()
-      const currentMode = mode()
-      const list = files()
-      return untrack(() => list.filter((file) => inMode(file, currentMode)))
+    const {
+      allCollapsed,
+      collapsedFiles,
+      contextLines,
+      contextStep,
+      dockHeight,
+      files,
+      filesToggleLabel,
+      filterCounts,
+      filterOpen,
+      filters,
+      hasFilter,
+      layout,
+      lessContext,
+      listed,
+      listedPaths,
+      modeFiles,
+      moreContext,
+      narrow,
+      observeDock,
+      observeWidth,
+      panelWidth,
+      resetFilters,
+      setCollapsedFiles,
+      setFilterOpen,
+      setFilters,
+      setShowAllLines,
+      showAllLines,
+      splitPaused,
+      splitTooltip,
+      toggleAll,
+      totals,
+      tree,
+      treeShown,
+      unlisted,
+      visibleFiles,
+    } = createFileList({
+      changes,
+      commitView,
+      ctx,
+      deps,
+      filesVersion,
+      mode,
+      query,
+      rangeFiles,
+      remote,
+      remoteFiles,
+      turnFiles,
+      turnView,
     })
-    const filterCounts = createMemo(() => {
-      const currentMode = mode()
-      const list = modeFiles()
-      return untrack(() => {
-        let deleted = 0
-        let tests = 0
-        let generated = 0
-        for (const file of list) {
-          if (statusOf(file, currentMode) === "D") deleted++
-          if (isTestPath(file.path)) tests++
-          if (isGeneratedPath(file.path)) generated++
-        }
-        return { deleted, tests, generated }
-      })
-    })
-    const visibleFiles = createMemo(() => {
-      const currentMode = mode()
-      const needle = query().trim().toLowerCase()
-      const { deleted, tests, generated } = filters
-      const list = modeFiles()
-      if (deleted && tests && generated && !needle) return list
-      return untrack(() =>
-        list.filter((file) => {
-          if (!deleted && statusOf(file, currentMode) === "D") return false
-          if (!tests && isTestPath(file.path)) return false
-          if (!generated && isGeneratedPath(file.path)) return false
-          return !needle || lowerPath(file).includes(needle)
-        }),
-      )
-    })
-    // Rebuilt only when the set of listed paths changes; counts and staging update in place.
-    const tree = createMemo(
-      () => {
-        const list = visibleFiles()
-        return untrack(() => buildTree(list))
-      },
-      undefined,
-      { equals: samePaths },
-    )
-    // Each working-copy mode's line totals, worked out in one pass.
-    const modeTotals = createMemo(() => {
-      void filesVersion()
-      return untrack(() => {
-        const sums = Object.fromEntries(MODES.map((target) => [target, { added: 0, deleted: 0 }])) as Record<
-          WorkMode,
-          { added: number; deleted: number }
-        >
-        for (const file of changes.files) {
-          for (const target of MODES) {
-            if (!inMode(file, target)) continue
-            const counts = countsIn(file, target)
-            sums[target].added += counts.added
-            sums[target].deleted += counts.deleted
-          }
-        }
-        return sums
-      })
-    })
-    const totals = (target: WorkMode) => modeTotals()[target]
-
-    const listed = createMemo(() => filesUnder(tree()))
-    // Paths never change for a file, so they are read once without subscribing to each.
-    const listedPaths = createMemo(() => {
-      const list = listed()
-      return untrack(() => list.map((file) => file.path))
-    })
-    const [collapsedFiles, setCollapsedFiles] = createStore<Record<string, boolean>>({})
-    const [showAllLines, setShowAllLines] = createSignal(false)
-    const contextStep = () => {
-      const saved = deps.prefs.contextLines()
-      const exact = CONTEXT_STEPS.indexOf(saved as (typeof CONTEXT_STEPS)[number])
-      if (exact !== -1) return exact
-      const next = CONTEXT_STEPS.findIndex((step) => step >= saved)
-      return next === -1 ? CONTEXT_STEPS.length - 1 : next
-    }
-    const contextLines = () => CONTEXT_STEPS[contextStep()]
-    const lessContext = () => {
-      if (showAllLines()) setShowAllLines(false)
-      else deps.prefs.setContextLines(CONTEXT_STEPS[Math.max(0, contextStep() - 1)])
-    }
-    const moreContext = () =>
-      deps.prefs.setContextLines(CONTEXT_STEPS[Math.min(CONTEXT_STEPS.length - 1, contextStep() + 1)])
-    // Below NARROW_WIDTH the file list is dropped so the diffs keep the full width; below SPLIT_MIN_WIDTH a saved
-    // split layout shows as unified until the panel widens again.
-    const [panelWidth, setPanelWidth] = createSignal(Infinity)
-    const narrow = () => panelWidth() < NARROW_WIDTH
-    const splitPaused = () => deps.prefs.layout() === "split" && panelWidth() < SPLIT_MIN_WIDTH
-    const layout = () => (splitPaused() ? "unified" : deps.prefs.layout())
-    const observeWidth = (element: HTMLElement) => {
-      const observer = new ResizeObserver(([entry]) => setPanelWidth(entry.contentRect.width))
-      observer.observe(element)
-      onCleanup(() => observer.disconnect())
-    }
-    const treeShown = () => deps.fileList.shown() && !narrow()
-    // The docked commit box floats over the diffs, which pad their end by its height so the last lines scroll clear.
-    const [dockHeight, setDockHeight] = createSignal(0)
-    const observeDock = (element: HTMLElement) => {
-      const observer = new ResizeObserver(() => setDockHeight(element.offsetHeight))
-      observer.observe(element)
-      onCleanup(() => {
-        observer.disconnect()
-        setDockHeight(0)
-      })
-    }
-    const filesToggleLabel = () => (deps.fileList.shown() ? "changes.hideFiles" : "changes.showFiles")
-    const splitTooltip = () =>
-      splitPaused()
-        ? ctx.t("changes.splitPaused")
-        : ctx.t(deps.prefs.layout() === "split" ? "changes.unified" : "changes.split")
-
-    const allCollapsed = () => listedPaths().length > 0 && listedPaths().every((path) => collapsedFiles[path])
-    const toggleAll = () => {
-      const collapse = !allCollapsed()
-      setCollapsedFiles(Object.fromEntries(listedPaths().map((path) => [path, collapse])))
-    }
     const [scroller, setScroller] = createSignal<HTMLElement>()
     const [scrollViewport, setScrollViewport] = createSignal({ top: 0, height: 0 })
     const [scrollHeight, setScrollHeight] = createSignal(0)
@@ -1642,109 +1533,18 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       const index = files.findIndex((file) => file.path === path)
       return index === -1 ? undefined : offsets[index]
     }
-
-    const minimapMarks = new Map<string, MinimapMark[]>()
-    const [minimapVer, setMinimapVer] = createSignal(0)
-    const [minimapCanvas, setMinimapCanvas] = createSignal<HTMLCanvasElement>()
-    const updateMinimapMarks = (path: string, marks: MinimapMark[]) => {
-      minimapMarks.set(path, marks)
-      setMinimapVer((v) => v + 1)
-    }
-    const scrollFromMinimap = (clientY: number) => {
-      const canvas = minimapCanvas()
-      const root = scroller()
-      if (!canvas || !root) return
-      const rect = canvas.getBoundingClientRect()
-      if (rect.height <= 0) return
-      const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
-      scrollForPerson(ratio * root.scrollHeight - root.clientHeight / 2)
-    }
-    const drawMinimap = (canvas: HTMLCanvasElement, root: HTMLElement) => {
-      const { files, offsets } = sectionModel()
-      const rect = canvas.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const w = Math.round(rect.width * dpr)
-      const h = Math.round(rect.height * dpr)
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w
-        canvas.height = h
-      }
-      const g = canvas.getContext("2d")
-      if (!g) return
-      g.clearRect(0, 0, w, h)
-      const totalH = Math.max(root.scrollHeight, 1)
-      setScrollHeight(root.scrollHeight)
-      const tickH = Math.max(2 * dpr, Math.round(2 * dpr))
-      const padX = Math.round(2 * dpr)
-      const barW = Math.max(2 * dpr, w - padX * 2)
-      // Thousands of files share a few hundred pixel rows, so each row keeps only the last mark that lands on it and
-      // the canvas is filled once per run of equal rows.
-      const pixels = new Uint8Array(h)
-      const paint = (offset: number, code: number) => {
-        const y = Math.round((offset / totalH) * (h - tickH))
-        pixels.fill(code, Math.max(0, y), Math.min(h, y + tickH))
-      }
-      const { tints } = sectionEstimates()
-      const collapsed = unwrap(collapsedFiles)
-      for (let i = 0; i < files.length; i++) {
-        const secTop = offsets[i]
-        const secH = offsets[i + 1] - secTop
-        const marks = collapsed[files[i].path] ? undefined : minimapMarks.get(files[i].path)
-        if (marks && marks.length > 0) {
-          for (const mark of marks) paint(secTop + mark.ratio * secH, MINIMAP_CODES[mark.kind])
-        } else if (tints[i]) paint(secTop, tints[i])
-      }
-      for (let y = 0; y < h;) {
-        const code = pixels[y]
-        let end = y + 1
-        while (end < h && pixels[end] === code) end++
-        if (code) {
-          g.fillStyle = MINIMAP_COLORS[code]
-          g.fillRect(padX, y, barW, end - y)
-        }
-        y = end
-      }
-    }
-    // Marks redraw when the files, their heights or their changes do, at most every MINIMAP_REDRAW_MS since sections
-    // settle continuously while scrolling; scrolling itself only moves the thumb, a separate element.
-    let minimapTimer: ReturnType<typeof setTimeout> | undefined
-    let minimapFrame = 0
-    onCleanup(() => {
-      clearTimeout(minimapTimer)
-      cancelAnimationFrame(minimapFrame)
-    })
-    const scheduleMinimap = () => {
-      if (minimapTimer !== undefined) return
-      minimapTimer = setTimeout(() => {
-        minimapFrame = requestAnimationFrame(() => {
-          minimapTimer = undefined
-          untrack(() => {
-            const canvas = minimapCanvas()
-            const root = scroller()
-            if (canvas && root) drawMinimap(canvas, root)
-          })
-        })
-      }, MINIMAP_REDRAW_MS)
-    }
-    createEffect(() => {
-      const canvas = minimapCanvas()
-      const root = scroller()
-      void sectionModel()
-      void minimapVer()
-      void layout()
-      if (!canvas || !root) return
-      scheduleMinimap()
-      const observer = new ResizeObserver(scheduleMinimap)
-      observer.observe(canvas)
-      onCleanup(() => observer.disconnect())
-    })
-    const minimapThumb = () => {
-      const total = scrollHeight()
-      const vp = scrollViewport()
-      if (total <= vp.height || vp.height <= 0) return undefined
-      return { top: `${(vp.top / total) * 100}%`, height: `${(vp.height / total) * 100}%` }
-    }
+    const { minimapMarks, minimapThumb, scrollFromMinimap, setMinimapCanvas, setMinimapVer, updateMinimapMarks } =
+      createMinimap({
+        collapsedFiles,
+        layout,
+        scroller,
+        scrollForPerson,
+        scrollHeight,
+        scrollViewport,
+        sectionEstimates,
+        sectionModel,
+        setScrollHeight,
+      })
 
     // Picking a file in the tree scrolls its diff into view, expanding it first when it was collapsed. Its header is
     // the anchor, so it stays at the top while the sections around it load and settle, until the person scrolls.
@@ -1786,163 +1586,29 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         { defer: true },
       ),
     )
-
-    // PR line comments are offered only when "all commits" is exactly the PR's diff on GitHub: the local branch is at
-    // the PR's head and was measured from GitHub's base. Comments are posted against that head commit.
-    // When a PR exists but the checkout doesn't match it, the button stays visible but disabled with the reason, so
-    // it doesn't vanish without explanation (for example after the author pushes).
-    const prCommentState = createMemo(() => {
-      const pr = pullRequest()
-      // GitHub's own patches are its PR diff, at the commit they were read at.
-      if (remote()) {
-        const head = remoteFiles.headSha
-        if (!pr || !head) return undefined
-        const stale = !!pr.headSha && pr.headSha !== head
-        const reason = stale ? ctx.t("changes.prCommentPreviewStale", { number: pr.number }) : undefined
-        return { repo: pr.repo, number: pr.number, commitId: head, reason }
-      }
-      const list = commits()
-      if (commitView() !== "all" || !pr?.headSha || !pr.baseSha || !list?.head) return undefined
-      const previewing = !!preview()
-      const reason =
-        list.head !== pr.headSha
-          ? ctx.t(previewing ? "changes.prCommentPreviewStale" : "changes.prCommentBehind", { number: pr.number })
-          : list.baseSha !== pr.baseSha
-            ? ctx.t(previewing ? "changes.prCommentPreviewBase" : "changes.prCommentBase")
-            : deps.prefs.ignoreWhitespace()
-              ? ctx.t("changes.prCommentWhitespace")
-              : undefined
-      return { repo: pr.repo, number: pr.number, commitId: pr.headSha, reason }
-    })
-    const prCommentTarget = () => {
-      const state = prCommentState()
-      return state && !state.reason ? state : undefined
-    }
-
-    // Files marked viewed on the PR, in the same view Comment on PR uses. GitHub un-marks a file itself when a later
-    // push changes it (DISMISSED), so this only reads and writes the state. It's re-read when the PR's head commit
-    // changes, when the panel comes on screen (at most every VIEWED_STALE_MS) and on Refresh; there's no polling.
-    const [viewed, setViewed] = createSignal<Record<string, ViewedState>>({})
-    const viewedTarget = () => {
-      const state = prCommentState()
-      const id = pullRequest()?.id
-      return state && id ? { ...state, prId: id, key: `${state.repo}#${state.number}@${state.commitId}` } : undefined
-    }
-    // Rapid toggles of one file go out one request at a time, always for the latest choice, so GitHub ends on what
-    // the checkbox shows; `confirmed` is what GitHub last reported or accepted.
-    const confirmed = new Map<string, ViewedState | undefined>()
-    const wanted = new Map<string, boolean>()
-    let viewedFor: string | undefined
-    let viewedLoadedAt = 0
-    const showViewed = (files: Record<string, ViewedState>) => {
-      setViewed(files)
-      const key = untrack(viewedTarget)?.key
-      if (key && key === viewedFor) putLru(viewedMemory, key, { files, at: viewedLoadedAt }, DIR_CACHE_MAX)
-    }
-    const loadViewed = async (force = false) => {
-      const target = viewedTarget()
-      const rpc = deps.rpc()
-      if (!target || !rpc) return
-      if (!force && target.key === viewedFor && Date.now() - viewedLoadedAt < VIEWED_STALE_MS) return
-      // Off screen, the marks remembered for the PR stay up and GitHub is asked once the panel shows.
-      if (!force && !untrack(visible)) return
-      const result = await viewedReads
-        .run(
-          target.key,
-          () => {
-            const writes = viewedWriteCount
-            return read("interactive", "githubViewedFiles", () =>
-              rpc.githubViewedFiles({ repo: target.repo, number: target.number }),
-            ).then((answer) => ({ ...(answer as Omit<ViewedRead, "writes">), writes }))
-          },
-          { fresh: force },
-        )
-        .catch(() => undefined)
-      if (!result?.ok || viewedTarget()?.key !== target.key) return
-      const seedKey = `${untrack(spotKey)}\n${target.key}`
-      const first = !viewedSeeded.has(seedKey)
-      viewedSeeded.add(seedKey)
-      viewedFor = target.key
-      viewedLoadedAt = Date.now()
-      // A file with toggles still on their way keeps the state you chose rather than what GitHub had a moment ago.
-      const current = viewed()
-      const merged = { ...result.files }
-      for (const [path, write] of viewedWrites.get(target.key) ?? [])
-        if (write.at > result.writes) merged[path] = write.state
-      for (const path of wanted.keys()) if (current[path]) merged[path] = current[path]
-      showViewed(merged)
-      // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
-      if (first) {
-        batch(() => {
-          for (const [path, state] of Object.entries(result.files))
-            if (state === "VIEWED") setCollapsedFiles(path, true)
-        })
-      }
-    }
-    createEffect(
-      on(
-        () => viewedTarget()?.key,
-        (key) => {
-          const known = key ? viewedMemory.get(key) : undefined
-          if (known) {
-            setViewed(known.files)
-            viewedFor = key
-            viewedLoadedAt = known.at
-          }
-          if (key) return void loadViewed()
-          viewedFor = undefined
-          setViewed({})
-        },
-      ),
-    )
-    createEffect(on(visible, (shown) => shown && void loadViewed()))
-    const viewedState = (path: string) => (viewedTarget() ? viewed()[path] : undefined)
-    const viewedDisabledReason = () => viewedTarget()?.reason
-    const toggleViewed = async (path: string) => {
-      const target = viewedTarget()
-      const rpc = deps.rpc()
-      if (!target || target.reason || !rpc) return
-      const before = viewed()[path]
-      const next = before !== "VIEWED"
-      showViewed({ ...viewed(), [path]: next ? "VIEWED" : "UNVIEWED" })
-      if (next) moveOnFrom(path)
-      setCollapsedFiles(path, next)
-      const syncing = wanted.has(path)
-      wanted.set(path, next)
-      if (syncing) return
-      // While nothing is in flight for this file, what it showed is what GitHub has.
-      confirmed.set(path, before)
-      let sending = next
-      try {
-        while ((confirmed.get(path) === "VIEWED") !== (sending = wanted.get(path)!)) {
-          const result = (await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })) as GitResult
-          if (!result.ok) throw new Error(result.output)
-          const state = sending ? "VIEWED" : "UNVIEWED"
-          confirmed.set(path, state)
-          const writes = viewedWrites.get(target.key) ?? new Map<string, { state: ViewedState; at: number }>()
-          writes.set(path, { state, at: ++viewedWriteCount })
-          putLru(viewedWrites, target.key, writes, DIR_CACHE_MAX)
-        }
-      } catch (cause) {
-        const state = confirmed.get(path)
-        showViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
-        setCollapsedFiles(path, state === "VIEWED")
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t(sending ? "changes.viewedFailed" : "changes.unviewedFailed"),
-          description: cause instanceof Error ? cause.message : String(cause),
-        })
-      } finally {
-        wanted.delete(path)
-      }
-    }
-    // Counts the listed files of this view that GitHub lists for the PR.
-    const viewedCount = createMemo(() => {
-      if (!viewedTarget()) return undefined
-      const map = viewed()
-      const known = listedPaths().filter((path) => map[path] !== undefined)
-      if (known.length === 0) return undefined
-      return { viewed: known.filter((path) => map[path] === "VIEWED").length, total: known.length }
+    const {
+      loadViewed,
+      prCommentState,
+      prCommentTarget,
+      toggleViewed,
+      viewedCount,
+      viewedDisabledReason,
+      viewedState,
+    } = createViewed({
+      commits,
+      commitView,
+      ctx,
+      deps,
+      listedPaths,
+      moveOnFrom,
+      preview,
+      pullRequest,
+      read,
+      remote,
+      remoteFiles,
+      setCollapsedFiles,
+      spotKey,
+      visible,
     })
 
     // The list stays hidden until git answers, so it never shows files the clicked count doesn't. The requested mode
@@ -2015,118 +1681,19 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         reveal(req.path)
       }
     })
-
-    // Git writes go one at a time, and the panel stays busy until the refreshed status is in, so nothing acts on rows
-    // the last write made stale.
-    const mutating = () => busy() || !!committing()
-    type FailureIntent = Pick<FailureReport, "action" | "source" | "command" | "details">
-    const run = async (action: () => Promise<GitResult> | undefined, intent: FailureIntent) => {
-      if (mutating()) return
-      setBusy(true)
-      const started = failureStart()
-      const failed = (output: string) =>
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("changes.failed"),
-          description: output,
-          actions: fixActions({ ...started, ...intent, output }),
-        })
-      try {
-        const result = await action()
-        if (result && !result.ok) failed(result.output)
-      } catch (cause) {
-        failed(String(cause))
-      } finally {
-        await load()
-        setBusy(false)
-      }
-    }
-
-    const toggle = (group: readonly ChangedFile[]) => {
-      const rpc = deps.rpc()
-      if (!rpc || group.length === 0 || readOnly() || mutating()) return
-      const paths = group.map((file) => file.path)
-      dropDiffCache(props.directory, paths)
-      const unstage = stageStateOf(group) === "all"
-      const verb = unstage ? "unstage" : "stage"
-      void run(
-        () =>
-          unstage
-            ? (rpc.gitUnstage({ directory: props.directory, paths }) as Promise<GitResult>)
-            : (rpc.gitStage({ directory: props.directory, paths }) as Promise<GitResult>),
-        {
-          action: paths.length === 1 ? `${verb} ${paths[0]}` : `${verb} the ${paths.length} files listed below`,
-          source: `${PANEL_SOURCE}: ${unstage ? "Unstage" : "Stage"}`,
-          command: unstage
-            ? "git restore --staged -- <files> (git rm --cached before the first commit)"
-            : "git add -A -- <files>",
-          details: [{ label: "Files, as the panel showed them", text: fileList(group) }],
-        },
-      )
-    }
-
-    // Discarding only touches unstaged changes, so it's offered in the views that show them.
-    const canRevert = (group: readonly ChangedFile[]) =>
-      !readOnly() && workMode() !== "staged" && group.some((file) => file.unstaged)
-
-    const revert = async (group: readonly ChangedFile[]) => {
-      const rpc = deps.rpc()
-      const targets = group.filter((file) => file.unstaged)
-      if (!rpc || targets.length === 0 || mutating()) return
-      const untracked = targets.filter((file) => file.unstaged === "?").map((file) => file.path)
-      const tracked = targets.filter((file) => file.unstaged !== "?").map((file) => file.path)
-      const ok = await ctx.dialogs.confirm({
-        title:
-          targets.length === 1
-            ? ctx.t("changes.revertOne", { file: basename(targets[0].path) })
-            : ctx.t("changes.revertMany", { count: targets.length }),
-        description: ctx.t(untracked.length ? "changes.revertUntracked" : "changes.revertDescription"),
-        confirm: ctx.t("changes.revert"),
-        danger: true,
-      })
-      if (!ok || mutating()) return
-      dropDiffCache(props.directory, [...tracked, ...untracked])
-      void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }) as Promise<GitResult>, {
-        action:
-          targets.length === 1
-            ? `discard the unstaged changes to ${targets[0].path}${untracked.length ? ", deleting it since it's untracked" : ""}`
-            : `discard the unstaged changes to the ${targets.length} files listed below${untracked.length ? ", deleting the untracked ones" : ""}`,
-        source: `${PANEL_SOURCE}: Discard`,
-        command: [
-          tracked.length ? "git restore --worktree -- <tracked files>" : "",
-          untracked.length ? "git clean -f -q -- <untracked files>" : "",
-        ]
-          .filter(Boolean)
-          .join(", then "),
-        details: [
-          { label: "Confirmed by me", text: "yes, in the discard dialog; staged changes were to stay as they are" },
-          { label: "Files, as the panel showed them", text: fileList(targets) },
-        ],
-      })
-    }
-
-    // Dragging the file list's left edge resizes it; the diff column always keeps at least MIN_DIFF_WIDTH.
-    const startResize = (event: PointerEvent) => {
-      const handle = event.currentTarget as HTMLElement
-      const aside = handle.parentElement
-      const body = aside?.parentElement
-      if (!aside || !body) return
-      event.preventDefault()
-      handle.setPointerCapture(event.pointerId)
-      const startX = event.clientX
-      const startWidth = aside.getBoundingClientRect().width
-      const max = Math.max(MIN_TREE_WIDTH, body.getBoundingClientRect().width - MIN_DIFF_WIDTH)
-      const move = (next: PointerEvent) =>
-        deps.fileList.setWidth(Math.round(Math.min(max, Math.max(MIN_TREE_WIDTH, startWidth + startX - next.clientX))))
-      const stop = () => {
-        handle.removeEventListener("pointermove", move)
-        handle.removeEventListener("pointerup", stop)
-        handle.removeEventListener("pointercancel", stop)
-      }
-      handle.addEventListener("pointermove", move)
-      handle.addEventListener("pointerup", stop)
-      handle.addEventListener("pointercancel", stop)
-    }
+    const { canRevert, mutating, revert, startResize, toggle } = createFileActions({
+      busy,
+      committing,
+      ctx,
+      deps,
+      failureStart,
+      fixActions,
+      load,
+      props,
+      readOnly,
+      setBusy,
+      workMode,
+    })
 
     const [menuOpen, setMenuOpen] = createSignal(false)
     // Opening the menu loads the agent turn's totals so its row shows them before it is picked.
@@ -2264,686 +1831,100 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       if (!event.target.closest(".wcp-more")) setMoreOpen(false)
       if (!event.target.closest(".wcp-files-menu-slot")) setFilesOpen(false)
     }
-    let lastCopyAt = 0
-    const copySelectedLines = (clipboard?: DataTransfer | null, force = false) => {
-      if (!visible()) return false
-      const sel = lineSelection()
-      if (!sel) return false
-      if (!force) {
-        const active = document.activeElement
-        if (
-          active instanceof HTMLInputElement ||
-          active instanceof HTMLTextAreaElement ||
-          (active instanceof HTMLElement && active.isContentEditable)
-        ) {
-          return false
-        }
-        if (window.getSelection()?.toString()) return false
-      }
-      const now = Date.now()
-      if (now - lastCopyAt < 150) return true
-      lastCopyAt = now
-      const { picked, label } = lineRangeOf(sel)
-      // Clicking a blended single-line edit selects [del, add]; copy only the updated line instead of duplicating both.
-      const copyLines =
-        picked.length === 2 && picked[0].kind === "del" && picked[1].kind === "add" ? [picked[1]] : picked
-      const text = copyLines.map((line) => line.text).join("\n")
-      clipboard?.setData("text/plain", text)
-      void ctx.system
-        .copy(text)
-        .then(() => ctx.toast.show({ title: ctx.t("changes.copiedRange", { range: label }) }))
-        .catch(() => {})
-      return true
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return
-        setMenuOpen(false)
-        setFilterOpen(false)
-        setMoreOpen(false)
-        setFilesOpen(false)
-        if (explainMenu()) {
-          setExplainMenu(undefined)
-          return
-        }
-        if (fileAsk()) {
-          setFileAsk(undefined)
-          return
-        }
-        if (commentOpen()) {
-          setCommentOpen(false)
-          return
-        }
-        setLineSelection(undefined)
-        return
-      }
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "c") return
-      if (!copySelectedLines()) return
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    const onCopy = (event: ClipboardEvent) => {
-      if (!copySelectedLines(event.clipboardData)) return
-      event.preventDefault()
-    }
-    document.addEventListener("pointerdown", closeMenu, true)
-    document.addEventListener("keydown", onKeyDown, true)
-    document.addEventListener("copy", onCopy, true)
-    onCleanup(() => {
-      document.removeEventListener("pointerdown", closeMenu, true)
-      document.removeEventListener("keydown", onKeyDown, true)
-      document.removeEventListener("copy", onCopy, true)
+    const copySelectedLines = createCopyAndKeys({
+      closeMenu,
+      commentOpen,
+      ctx,
+      explainMenu,
+      fileAsk,
+      lineRangeOf,
+      lineSelection,
+      setCommentOpen,
+      setExplainMenu,
+      setFileAsk,
+      setFilesOpen,
+      setFilterOpen,
+      setLineSelection,
+      setMenuOpen,
+      setMoreOpen,
+      visible,
     })
-
-    const Label = (labelProps: { icon: IconName; name: string; added: number; deleted: number }) => (
-      <>
-        <ui.Icon name={labelProps.icon} size="small" class="wcp-mode-icon" />
-        <span class="wcp-mode-name">{labelProps.name}</span>
-        <Show when={labelProps.added}>
-          <span class="wcp-added">+{labelProps.added}</span>
-        </Show>
-        <Show when={labelProps.deleted}>
-          <span class="wcp-deleted">−{labelProps.deleted}</span>
-        </Show>
-      </>
-    )
-    const ModeLabel = (labelProps: { value: WorkMode }) => (
-      <Label
-        icon={MODE_ICONS[labelProps.value]}
-        name={ctx.t(`changes.mode.${labelProps.value}`)}
-        added={totals(labelProps.value).added}
-        deleted={totals(labelProps.value).deleted}
-      />
-    )
-    const commitOf = (sha: string) => commits()?.commits.find((entry) => entry.sha === sha)
-    const viewedCommit = () => {
-      const view = commitView()
-      return view && view !== "all" ? commitOf(view) : undefined
-    }
-    const turnTotals = createMemo(() => {
-      void filesVersion()
-      return untrack(() =>
-        turnFiles.files.reduce(
-          (sum, file) => ({ added: sum.added + file.stagedAdded, deleted: sum.deleted + file.stagedDeleted }),
-          { added: 0, deleted: 0 },
-        ),
-      )
+    const { BranchName, CommitOptions, currentName, ModeButton, ModeLabel, TurnLabel, viewedCommit } = createLabels({
+      commits,
+      commitView,
+      ctx,
+      deps,
+      filesVersion,
+      fold,
+      menuOpen,
+      remote,
+      remoteFiles,
+      setCommitView,
+      setMenuOpen,
+      totals,
+      turnFiles,
+      turnView,
+      ui,
+      workMode,
     })
-    const TurnLabel = () => (
-      <Label icon="brain" name={ctx.t("changes.mode.turn")} added={turnTotals().added} deleted={turnTotals().deleted} />
-    )
-    const CurrentLabel = () => (
-      <Show when={!turnView()} fallback={<TurnLabel />}>
-        <CurrentGitLabel />
-      </Show>
-    )
-    const remoteTotals = createMemo(() => {
-      void filesVersion()
-      return untrack(() =>
-        remoteFiles.files.reduce(
-          (sum, file) => ({ added: sum.added + file.stagedAdded, deleted: sum.deleted + file.stagedDeleted }),
-          { added: 0, deleted: 0 },
-        ),
-      )
+    const {
+      applyPartialPatch,
+      askAboutFile,
+      canExplain,
+      copiedPath,
+      copyFileList,
+      copyPath,
+      explain,
+      explainFile,
+      postPrComment,
+      refreshAll,
+      sendSelection,
+    } = createExplainAndPatch({
+      clearLineSelection,
+      ctx,
+      deps,
+      failureStart,
+      fileAskText,
+      fixActions,
+      lineRangeOf,
+      listed,
+      load,
+      loadCommits,
+      loadViewed,
+      mutating,
+      prCommentTarget,
+      preview,
+      props,
+      pullRequest,
+      range,
+      remote,
+      selectionFor,
+      setBusy,
+      setCommentOpen,
+      setFileAsk,
+      setLineSelection,
+      turnView,
+      viewedCommit,
+      workMode,
     })
-    const allTotals = () =>
-      remote() ? remoteTotals() : { added: commits()?.added ?? 0, deleted: commits()?.deleted ?? 0 }
-    const CurrentGitLabel = () => (
-      <Show when={commitView()} fallback={<ModeLabel value={workMode()} />}>
-        <Label
-          icon={deps.icons.commit}
-          name={viewedCommit()?.subject ?? ctx.t("changes.allCommits")}
-          added={viewedCommit()?.added ?? allTotals().added}
-          deleted={viewedCommit()?.deleted ?? allTotals().deleted}
-        />
-      </Show>
-    )
-    // Branch names share prefixes and differ at the end, so the start shrinks and the tail always shows.
-    const BranchName = (nameProps: { name: string }) => {
-      const tail = () => nameProps.name.slice(-Math.min(BRANCH_TAIL, Math.floor(nameProps.name.length / 2)))
-      const head = () => nameProps.name.slice(0, nameProps.name.length - tail().length)
-      return (
-        <span class="wcp-branch-name" title={nameProps.name}>
-          <span class="wcp-branch-start">{head()}</span>
-          <span class="wcp-branch-end">{tail()}</span>
-        </span>
-      )
-    }
-    // How long ago a commit was made, such as "now", "5m", "3h" or "2d", like session times in the sidebar.
-    const commitAge = (time: number) => {
-      const minutes = Math.round((Date.now() - time) / 60_000)
-      if (minutes < 1) return ctx.t("changes.commitNow")
-      if (minutes < 60) return `${minutes}m`
-      const hours = Math.round(minutes / 60)
-      if (hours < 24) return `${hours}h`
-      const days = Math.round(hours / 24)
-      if (days < 30) return `${days}d`
-      const months = Math.round(days / 30)
-      return months < 12 ? `${months}mo` : `${Math.round(months / 12)}y`
-    }
-    const currentName = () =>
-      turnView()
-        ? ctx.t("changes.mode.turn")
-        : commitView()
-          ? (viewedCommit()?.subject ?? ctx.t("changes.allCommits"))
-          : ctx.t(`changes.mode.${workMode()}`)
-    const ModeButton = () => (
-      <button
-        type="button"
-        class="wcp-mode-button"
-        aria-label={ctx.t("changes.modeLabel")}
-        aria-expanded={menuOpen()}
-        data-compact={fold() >= 3 ? "" : undefined}
-        onClick={() => setMenuOpen(!menuOpen())}
-      >
-        <CurrentLabel />
-        <ui.Icon name="chevron-down" size="small" class="wcp-chevron" />
-      </button>
-    )
-    const pickCommit = (view: CommitView) => {
-      setCommitView(view)
-      setMenuOpen(false)
-    }
-    const AllCommitsOption = () => (
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={commitView() === "all"}
-        class="wcp-mode-option"
-        onClick={() => pickCommit("all")}
-      >
-        <span class="wcp-mode-name wcp-mode-strong">{ctx.t("changes.allCommits")}</span>
-        <span class="wcp-added">+{allTotals().added}</span>
-        <span class="wcp-deleted">−{allTotals().deleted}</span>
-        <span class="wcp-spacer" />
-        <Show when={commitView() === "all"}>
-          <ui.Icon name="check-small" size="small" />
-        </Show>
-      </button>
-    )
-    const CommitOptions = () => (
-      <Show
-        when={!remote()}
-        fallback={
-          <>
-            <div class="wcp-menu-note">{ctx.t("changes.remoteCommits")}</div>
-            <AllCommitsOption />
-          </>
-        }
-      >
-        <Show
-          when={(commits()?.commits.length ?? 0) > 0}
-          fallback={
-            <div class="wcp-menu-note">
-              {commits()?.base ? ctx.t("changes.noCommits", { base: commits()?.base ?? "" }) : ctx.t("changes.noBase")}
-            </div>
-          }
-        >
-          <Show when={commits()?.base}>
-            {(base) => <div class="wcp-menu-note">{ctx.t("changes.comparedWith", { base: base() })}</div>}
-          </Show>
-          <AllCommitsOption />
-          <div class="wcp-more-sep" role="separator" />
-          <For each={commits()?.commits ?? []}>
-            {(entry) => (
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={commitView() === entry.sha}
-                class="wcp-mode-option"
-                title={`${entry.sha.slice(0, 10)} ${entry.subject}${
-                  entry.time ? `\n${new Date(entry.time).toLocaleString()}` : ""
-                }`}
-                onClick={() => pickCommit(entry.sha)}
-              >
-                <span class="wcp-commit-sha">{entry.sha.slice(0, 7)}</span>
-                <span class="wcp-mode-name wcp-subject">{entry.subject}</span>
-                <Show when={entry.added}>
-                  <span class="wcp-added">+{entry.added}</span>
-                </Show>
-                <Show when={entry.deleted}>
-                  <span class="wcp-deleted">−{entry.deleted}</span>
-                </Show>
-                <span class="wcp-spacer" />
-                <Show when={entry.time}>{(time) => <span class="wcp-commit-age">{commitAge(time())}</span>}</Show>
-                <Show when={commitView() === entry.sha}>
-                  <ui.Icon name="check-small" size="small" />
-                </Show>
-              </button>
-            )}
-          </For>
-        </Show>
-      </Show>
-    )
-
-    const [copiedPath, setCopiedPath] = createSignal<string>()
-    let copyTimer: ReturnType<typeof setTimeout> | undefined
-    onCleanup(() => clearTimeout(copyTimer))
-    const copyPath = async (path: string) => {
-      try {
-        await ctx.system.copy(path)
-        setCopiedPath(path)
-        clearTimeout(copyTimer)
-        copyTimer = setTimeout(() => setCopiedPath((current) => (current === path ? undefined : current)), 1500)
-      } catch {
-        // Ignore clipboard errors if the window lost focus.
-      }
-    }
-
-    const copyFileList = async () => {
-      const paths = listed().map((file) => file.path)
-      if (paths.length === 0) return
-      try {
-        await ctx.system.copy(paths.join("\n"))
-        ctx.toast.show({ title: ctx.plural("changes.copiedFiles", paths.length) })
-      } catch {
-        // Ignore clipboard errors if the window lost focus.
-      }
-    }
-    const refreshAll = () => {
-      if (props.pr) {
-        // New PR details re-read its commits or files on their own when the PR moved on.
-        deps.prDetails?.refresh(props.pr)
-        void loadCommits({ fresh: true })
-        void loadViewed(true)
-        return
-      }
-      void load()
-      void loadCommits({ fresh: true })
-      void loadViewed(true)
-      deps.changed(props.directory)
-    }
-
-    const composer = () => ctx.screen.current()?.composer
-    const canExplain = () => !!composer()?.delivery() && !!composer()?.quotable()
-    const explainScope = (file: ChangedFile) => {
-      if (turnView()) return `Last agent turn's changes · ${file.path}`
-      const pr = preview()
-      if (remote() && pr) return `Pull request ${pr.repo}#${pr.number}, as GitHub's diff shows it · ${file.path}`
-      const currentRange = range()
-      if (currentRange) {
-        const commit = viewedCommit()
-        const label = commit
-          ? `Commit ${commit.sha.slice(0, 8)} (${commit.subject})`
-          : pr
-            ? `Pull request ${pr.repo}#${pr.number} as on GitHub, in ${props.directory}`
-            : "Branch commits"
-        return `${label} · ${file.path} (git diff ${currentRange.from}..${currentRange.to} -- ${file.path})`
-      }
-      const currentMode = workMode()
-      if (currentMode === "staged") return `Staged changes · ${file.path} (git diff --cached -- ${file.path})`
-      if (currentMode === "all") return `Uncommitted changes · ${file.path} (git diff HEAD -- ${file.path})`
-      return file.unstaged === "?"
-        ? `New untracked file · ${file.path}`
-        : `Unstaged changes · ${file.path} (git diff -- ${file.path})`
-    }
-    const quoteSelection = (file: ChangedFile, sel: LineSelection) => {
-      const { picked, label } = lineRangeOf(sel)
-      const snippet = picked
-        .map((line) => {
-          const num = line.kind === "del" ? line.old : line.new
-          const mark = line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "
-          return `${num ?? ""} ${mark}${line.text}`
-        })
-        .join("\n")
-      return {
-        label,
-        text: `${explainScope(file)} (${label})\n\n\`\`\`diff\n${snippet}\n\`\`\``,
-        source: {
-          label: `${basename(file.path)}:${label}`,
-          icon: "file-document" as const,
-          subject: `${file.path}:${label}`,
-        },
-      }
-    }
-    const sendSelection = (file: ChangedFile, comment: string, send: boolean, wholeFile = false) => {
-      const target = composer()
-      if (!target) return
-      deps.exitFullWidth?.(props.sessionID)
-      const sel = wholeFile ? undefined : selectionFor(file.path)
-      const commentID = `${ctx.id}:comment-${Date.now()}`
-      if (sel) {
-        const quoted = quoteSelection(file, sel)
-        target.attach({
-          type: "quote",
-          commentID,
-          text: quoted.text,
-          comment,
-          source: quoted.source,
-        })
-        setLineSelection(undefined)
-        setCommentOpen(false)
-        if (send) target.send(commentID)
-        else {
-          target.focus()
-          ctx.toast.show({ title: ctx.t("changes.attached", { target: quoted.source.label }) })
-        }
-      } else {
-        target.attach({
-          type: "quote",
-          commentID,
-          text: explainScope(file),
-          comment,
-          source: { label: basename(file.path), icon: "file-document", subject: file.path },
-        })
-        if (send) target.send(commentID)
-        else {
-          target.focus()
-          ctx.toast.show({ title: ctx.t("changes.attached", { target: basename(file.path) }) })
-        }
-      }
-    }
-    const postPrComment = async (file: ChangedFile, text: string, position: PrCommentPosition) => {
-      const rpc = deps.rpc()
-      const target = prCommentTarget()
-      if (!rpc || !target) return false
-      const started = failureStart()
-      const pr = pullRequest()
-      const failed = (output: string) =>
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("changes.prPostFailed"),
-          description: output,
-          actions: fixActions({
-            ...started,
-            action: `post the review comment below on ${file.path} in pull request ${target.repo}#${target.number}, at the lines given`,
-            source: `${PANEL_SOURCE}: Comment on PR`,
-            pr: {
-              repo: target.repo,
-              number: target.number,
-              title: pr?.title,
-              url: pr?.url,
-              branch: pr?.branch,
-              base: pr?.base,
-              headSha: target.commitId,
-            },
-            command: `gh api repos/${target.repo}/pulls/${target.number}/comments -f body=<comment> -f commit_id=${target.commitId} -f path=${file.path} -F line=${position.line} -f side=${position.side}${position.startLine !== undefined && position.startLine !== position.line ? ` -F start_line=${position.startLine} -f start_side=${position.startSide ?? position.side}` : ""}`,
-            details: [{ label: "Comment text", text }],
-            output,
-          }),
-        })
-      try {
-        const result = (await rpc.githubCommentLines({
-          ...target,
-          path: file.path,
-          ...position,
-          body: text,
-        })) as GitResult & { url?: string }
-        if (!result.ok) {
-          failed(result.output)
-          return false
-        }
-        ctx.toast.show({
-          variant: "success",
-          title: ctx.t("changes.prPosted", { number: target.number }),
-          ...(result.url ? { description: result.url } : {}),
-        })
-        setLineSelection(undefined)
-        setCommentOpen(false)
-        return true
-      } catch (cause) {
-        failed(String(cause))
-        return false
-      }
-    }
-    const explain = (file: ChangedFile) => sendSelection(file, deps.prompt("changes.explainPrompt"), true)
-    const explainFile = (file: ChangedFile) => sendSelection(file, deps.prompt("changes.explainPrompt"), true, true)
-    const askAboutFile = (file: ChangedFile) => {
-      const question = fileAskText().trim()
-      if (!question) return
-      setFileAsk(undefined)
-      sendSelection(file, question, true, true)
-    }
-
-    const applyPartialPatch = async (
-      file: ChangedFile,
-      patch: string,
-      target: "stage" | "unstage" | "discard",
-      toastTitle?: string,
-      undoTarget?: "stage" | "unstage",
-    ) => {
-      const rpc = deps.rpc()
-      if (!rpc || mutating()) return
-      if (target === "discard") {
-        const ok = await ctx.dialogs.confirm({
-          title: toastTitle ?? ctx.t("changes.discardHunkTitle", { file: basename(file.path) }),
-          description: ctx.t("changes.revertDescription"),
-          confirm: ctx.t("changes.revert"),
-          danger: true,
-        })
-        if (!ok || mutating()) return
-      }
-      setBusy(true)
-      let ok = false
-      const started = failureStart()
-      const failed = (output: string) =>
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("changes.failed"),
-          description: output,
-          actions: fixActions({
-            ...started,
-            action:
-              target === "discard"
-                ? `discard the selected changes in ${file.path}, as the patch below shows them`
-                : `${target} only the selected changes in ${file.path}, as the patch below shows them`,
-            source: `${PANEL_SOURCE}: ${target === "stage" ? "Stage" : target === "unstage" ? "Unstage" : "Discard"} selected lines or hunk`,
-            command:
-              target === "stage"
-                ? "git apply --cached --recount --whitespace=nowarn - (patch on stdin)"
-                : target === "unstage"
-                  ? "git apply --cached -R --recount --whitespace=nowarn - (patch on stdin)"
-                  : "git apply -R --recount --whitespace=nowarn - (patch on stdin)",
-            details: [
-              ...(target === "discard"
-                ? [{ label: "Confirmed by me", text: "yes, in the discard dialog; the rest of the file was to stay" }]
-                : []),
-              { label: "File, as the panel showed it", text: fileList([file]) },
-              { label: "Patch", text: patch },
-            ],
-            output,
-          }),
-        })
-      try {
-        dropDiffCache(props.directory, [file.path])
-        const result = (await rpc.gitApplyPatch({ directory: props.directory, patch, target })) as GitResult
-        ok = result.ok
-        if (!result.ok) failed(result.output)
-      } catch (cause) {
-        failed(String(cause))
-      } finally {
-        // The diff on screen refetches after this, so its selection would name lines the patch already moved.
-        if (ok) clearLineSelection(file.path)
-        await load()
-        setBusy(false)
-      }
-      if (ok && target !== "discard" && toastTitle) {
-        ctx.toast.show({
-          title: toastTitle,
-          ...(undoTarget
-            ? {
-                action: {
-                  label: ctx.t("changes.undo"),
-                  onClick: () => void applyPartialPatch(file, patch, undoTarget),
-                },
-              }
-            : {}),
-        })
-      }
-    }
-
-    const Guides = (guideProps: { depth: number }) => (
-      <For each={Array.from({ length: guideProps.depth }, (_, level) => level)}>
-        {(level) => <span class="wcp-guide" style={{ left: `${15 + level * 12}px` }} aria-hidden="true" />}
-      </For>
-    )
-
-    // The viewed checkbox for list rows: only for files GitHub lists for the PR, with a dot when a push un-marked it.
-    const ViewedBox = (boxProps: { path: string }) => (
-      <Show when={viewedState(boxProps.path)}>
-        {(state) => (
-          <>
-            <Checkbox
-              state={state() === "VIEWED" ? "all" : "none"}
-              label={ctx.t("changes.viewed")}
-              title={
-                viewedDisabledReason() ?? ctx.t(state() === "VIEWED" ? "changes.unmarkViewed" : "changes.markViewed")
-              }
-              disabled={!!viewedDisabledReason()}
-              onToggle={() => void toggleViewed(boxProps.path)}
-            />
-            <Show when={state() === "DISMISSED"}>
-              <span class="wcp-viewed-dot" title={ctx.t("changes.viewedChangedHint")} />
-            </Show>
-          </>
-        )}
-      </Show>
-    )
-
-    // The tree as a flat list of fixed-height rows, so only those near the list's viewport are mounted. Consecutive file
-    // rows are separated by a border inside the row.
-    type TreeRow =
-      | { kind: "dir"; node: TreeNode; depth: number; top: number }
-      | { kind: "file"; file: ChangedFile; depth: number; top: number; sep: boolean }
-    const treeRows = createMemo(() => {
-      const rows: TreeRow[] = []
-      let top = 0
-      let afterFile = false
-      const walk = (node: TreeNode, depth: number) => {
-        for (const dir of node.dirs) {
-          rows.push({ kind: "dir", node: dir, depth, top })
-          top += TREE_ROW_HEIGHT
-          afterFile = false
-          if (!folded[dir.path]) walk(dir, depth + 1)
-        }
-        for (const file of node.files) {
-          rows.push({ kind: "file", file, depth, top, sep: afterFile })
-          top += TREE_ROW_HEIGHT
-          afterFile = true
-        }
-      }
-      walk(tree(), 0)
-      return { rows, height: top }
+    const { DirRow, FileRow, setTreeList, treeWindow, ViewedBox, ViewedRing, visibleTreeRows } = createTreeRows({
+      canRevert,
+      ctx,
+      folded,
+      mode,
+      readOnly,
+      reveal,
+      revert,
+      selected,
+      setFolded,
+      toggle,
+      toggleViewed,
+      tree,
+      ui,
+      viewedDisabledReason,
+      viewedState,
+      workMode,
     })
-    const [treeList, setTreeList] = createSignal<HTMLElement>()
-    const treeViewport = createScrollViewport(treeList)
-    const treeWindow = createMemo(
-      () => listWindow(treeRows().rows, treeRows().height, treeViewport(), TREE_OVERSCAN_PX),
-      undefined,
-      { equals: sameWindow },
-    )
-    const visibleTreeRows = createMemo(() => {
-      const { start, end } = treeWindow()
-      return treeRows().rows.slice(start, end)
-    })
-
-    const DirRow = (rowProps: { node: TreeNode; depth: number }) => {
-      const dir = rowProps.node
-      const group = () => filesUnder(dir)
-      return (
-        <div
-          class="wcp-row wcp-dir"
-          style={{ "padding-left": `${8 + rowProps.depth * 12}px` }}
-          onClick={() => setFolded(dir.path, !folded[dir.path])}
-        >
-          <Guides depth={rowProps.depth} />
-          <ui.Icon name={folded[dir.path] ? "chevron-right" : "chevron-down"} size="small" class="wcp-chevron" />
-          <Show when={!readOnly()}>
-            <Checkbox state={stageStateOf(group())} label={dir.path} onToggle={() => toggle(group())} />
-          </Show>
-          <span class="wcp-name">{dir.name}</span>
-          <span class="wcp-spacer" />
-          <Show when={canRevert(group())}>
-            <span class="wcp-row-revert" onClick={(event) => event.stopPropagation()}>
-              <ui.Tooltip value={ctx.t("changes.revertFolder")}>
-                <ui.IconButton
-                  icon="arrow-undo-down"
-                  size="small"
-                  variant="ghost-muted"
-                  label={ctx.t("changes.revertFolder")}
-                  onClick={() => void revert(group())}
-                />
-              </ui.Tooltip>
-            </span>
-          </Show>
-        </div>
-      )
-    }
-
-    const FileRow = (rowProps: { file: ChangedFile; depth: number; sep: boolean }) => {
-      const file = rowProps.file
-      const badge = badgeOf(file.path)
-      const counts = () => countsIn(file, mode())
-      return (
-        <div
-          class="wcp-row wcp-file"
-          classList={{
-            "wcp-selected": selected() === file.path,
-            "wcp-file-viewed": viewedState(file.path) === "VIEWED",
-          }}
-          data-sep={rowProps.sep ? "" : undefined}
-          style={{ "padding-left": `${8 + rowProps.depth * 12 + 14}px` }}
-          title={file.path}
-          onClick={() => reveal(file.path)}
-        >
-          <Guides depth={rowProps.depth} />
-          <Show when={!readOnly()}>
-            <Checkbox state={stageStateOf([file])} label={file.path} onToggle={() => toggle([file])} />
-          </Show>
-          <ViewedBox path={file.path} />
-          <span class="wcp-badge" style={{ color: badge.color }}>
-            {badge.label}
-          </span>
-          <span class="wcp-name">{basename(file.path)}</span>
-          <span class="wcp-spacer" />
-          <span class="wcp-meta">
-            <Show when={counts().added}>
-              <span class="wcp-added">+{counts().added}</span>
-            </Show>
-            <Show when={counts().deleted}>
-              <span class="wcp-deleted">−{counts().deleted}</span>
-            </Show>
-            <span class="wcp-status" data-status={statusOf(file, mode())} />
-          </span>
-          <Show when={file.unstaged && workMode() !== "staged" && !readOnly()}>
-            <span class="wcp-row-revert" onClick={(event) => event.stopPropagation()}>
-              <ui.Tooltip value={ctx.t("changes.revert")}>
-                <ui.IconButton
-                  icon="arrow-undo-down"
-                  size="small"
-                  variant="ghost-muted"
-                  label={ctx.t("changes.revert")}
-                  onClick={() => void revert([file])}
-                />
-              </ui.Tooltip>
-            </span>
-          </Show>
-        </div>
-      )
-    }
-
-    // A ring filled by the share of files marked viewed on the PR.
-    const ViewedRing = (ringProps: { viewed: number; total: number }) => (
-      <svg
-        class="wcp-viewed-ring"
-        data-done={ringProps.viewed === ringProps.total ? "" : undefined}
-        width="14"
-        height="14"
-        viewBox="0 0 16 16"
-        aria-hidden="true"
-      >
-        <circle class="wcp-viewed-ring-track" cx="8" cy="8" r="6" />
-        <circle
-          class="wcp-viewed-ring-fill"
-          cx="8"
-          cy="8"
-          r="6"
-          pathLength="100"
-          stroke-dasharray={`${Math.round((ringProps.viewed / ringProps.total) * 100)} 100`}
-          transform="rotate(-90 8 8)"
-        />
-      </svg>
-    )
 
     // The file list's toggle joined with its stand-in for when the list is hidden: a searchable list to jump to a
     // file, with staging checkboxes. The label shows the file count and, on a PR, how many files are marked viewed.
