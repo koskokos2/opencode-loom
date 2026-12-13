@@ -26,6 +26,20 @@ Keep `CHANGELOG.md` a short daily summary of what's worth knowing. Update it in 
 - Omit trailing `…` on menu items and button labels (including in `README.md` and `docs/index.html`). Keep `…` for in-progress status text.
 - Desktop output (`dist/gui-experimental.cjs`) is rebuilt and committed by CI after each push to `main`. Don't commit it with source changes.
 
+## Source layout
+
+Put new code in the module for its job, or in a new module beside it, not in whichever file is nearest.
+
+- `src/index.ts` registers the server side and only wires the pieces below together.
+- `src/rpc.ts` combines the RPC contract from `src/rpc/`: shared types in `*-types.ts`, method schemas in `*-methods.ts`.
+- `src/server/` answers RPC methods, one handler file per area, matching the `*-methods.ts` files. Handlers check input and call the modules below. `context.ts` holds what handlers share; `repo-operations.ts` runs git actions that stream their output.
+- `src/git/` runs git for the server, one file per job: folder status, fetch, repository health, working copy, commits, file diffs and LFS.
+- `src/github/` runs `gh`, one file per job; `gh.ts` runs `gh` and reads its output.
+- `src/diff/` is pure diff logic shared by the GUI and tests.
+- `src/gui.tsx` is the GUI plugin. `src/gui/` holds its stores, icons, English text (`gui/text/`, by area) and shared components and helpers. `changes-panel.tsx` and `pr-panel.tsx` are the two side panels.
+
+A new RPC method touches `src/rpc/<area>-methods.ts` (and `*-types.ts` for new shapes), `src/server/<area>-handlers.ts` and the module that does the work.
+
 ## Verification
 
 Before finishing code changes:
@@ -40,6 +54,6 @@ bun run build
 
 Fix lint warnings in the code you changed. Disable a rule in `.oxlintrc.json` only when it misreads a pattern the codebase uses on purpose.
 
-Files listed in the `max-lines` override in `.oxlintrc.json` are pending a split. Don't add new code to them; put it in a new module. Remove a file from the list once it is under 800 lines. Do the same for the `max-lines-per-function` override once a file has no function over 300 lines.
+Files listed in `scripts/file-size-baseline.json` (and, for TypeScript, the `max-lines` override in `.oxlintrc.json`) are pending a split. Don't add new code to them; put it in a new module. `bun run lint` fails when a listed file grows or a new file passes 800 lines. After a split shrinks a listed file, run `bun scripts/check-file-sizes.ts --update`; once a file is under 800 lines, remove it from both lists. Do the same for the `max-lines-per-function` override once a file has no function over 300 lines.
 
-When a change touches the GUI (`src/*.tsx`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
+When a change touches the GUI (`src/**/*.tsx`, `src/gui/`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.

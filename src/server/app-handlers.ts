@@ -2,7 +2,10 @@ import { installQuickAction, quickActionStatus, readClipboard } from "../quick-a
 import { readSessionText, searchSessionText } from "../session-search"
 import type { LoomHandlers, Server } from "./context"
 
-/** The Loom RPC's methods that aren't about git, GitHub or Linear: the quick action, clipboard, text polish and session search. */
+/**
+ * The Loom RPC's methods that aren't about git, GitHub or Linear: the quick action, clipboard, text polish and session
+ * search.
+ */
 export const appHandlers = ({ ctx }: Server) =>
   ({
     quickActionStatus: () => quickActionStatus(),

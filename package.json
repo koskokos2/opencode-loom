@@ -12,7 +12,7 @@
     "build:demo-assets": "node scripts/build-demo-assets.mjs",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
-    "lint": "oxlint",
+    "lint": "oxlint && bun scripts/check-file-sizes.ts",
     "test": "bun test",
     "test:coverage": "bun test --coverage",
     "test:parallel": "bun scripts/test-parallel.ts",
