@@ -18,7 +18,8 @@ await writeFile(
   `document.querySelector("#desktop-symbols").innerHTML = ${JSON.stringify(symbols.join("\n"))}\n`,
 )
 
-const gui = await readFile("src/gui.tsx", "utf8")
+const textFiles = (await readdir("src/gui/text")).filter((f) => f.endsWith(".ts")).sort()
+const gui = (await Promise.all(textFiles.map((f) => readFile(`src/gui/text/${f}`, "utf8")))).join("\n")
 const strings = {}
 for (const key of [
   "pr.fixCiPrompt",
