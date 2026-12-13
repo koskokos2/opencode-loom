@@ -374,6 +374,12 @@ const caller = (tools: Tools, sessionID: string) => {
         id: `call_loomlinear${(calls++).toString(36)}` as never,
         signal: new AbortController().signal,
         progress: async () => {},
+        // Linear's tools never call other tools, and a direct call has no host to route one through.
+        tool: {
+          call: (nested) => {
+            throw new Error(`Linear tool ${name} cannot call ${nested} when called directly`)
+          },
+        },
       })
       return outputOf(result as never) as T
     })

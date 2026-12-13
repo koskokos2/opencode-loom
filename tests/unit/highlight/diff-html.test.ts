@@ -13,8 +13,9 @@ import {
   type MovedInfo,
 } from "../../support/seams"
 
-const kw = (text: string) => `<span class="hljs-keyword">${text}</span>`
-const num = (text: string) => `<span class="hljs-number">${text}</span>`
+const tok = (role: string, text: string) => `<span style="color:var(--syntax-${role})">${text}</span>`
+const constA = `${tok("keyword", "const ")}${tok("variable", "a ")}${tok("operator", "= ")}`
+const letB = `${tok("keyword", "let ")}${tok("variable", "b ")}${tok("operator", "= ")}`
 const guide = '<span class="wcp-ig">  </span>'
 const tabGuide = '<span class="wcp-ig">\t</span>'
 const del = (html: string) => `<del class="wcp-wd-del wcp-wd-strike">${html}</del>`
@@ -34,8 +35,9 @@ describe("addIndentGuides", () => {
   })
 
   test("keeps syntax tags that sit inside the indent", () => {
-    const html = `<span class="hljs-comment">    // note</span>`
-    expect(addIndentGuides(html, "    // note")).toBe(`<span class="hljs-comment">${guide}${guide}// note</span>`)
+    expect(addIndentGuides(tok("comment", "    // note"), "    // note")).toBe(
+      tok("comment", `${guide}${guide}// note`),
+    )
   })
 
   test("leaves lines with less than one indent step unchanged", () => {
@@ -54,10 +56,10 @@ describe("markHtmlRanges", () => {
   })
 
   test("closes a mark before a syntax tag and reopens it after", () => {
-    const html = `${kw("const")} a = ${num("10")}`
+    const html = `${tok("keyword", "const")} a = ${tok("constant", "10")}`
     expect(markHtmlRanges(html, [[3, 12]], "hit")).toBe(
-      `<span class="hljs-keyword">con<mark class="hit">st</mark></span><mark class="hit"> a = </mark>` +
-        `<span class="hljs-number"><mark class="hit">10</mark></span>`,
+      `${tok("keyword", 'con<mark class="hit">st</mark>')}<mark class="hit"> a = </mark>` +
+        tok("constant", '<mark class="hit">10</mark>'),
     )
   })
 
@@ -146,7 +148,7 @@ describe("blended lines", () => {
       { kind: "add", start: 10, end: 11 },
     ]
     expect(blendHtmlPair(oldHtml, newHtml, "const a = 1", "const a = 2", ops)).toBe(
-      `${kw("const")} a = ${del(num("1"))}${add(num("2"))}`,
+      `${constA}${del(tok("constant", "1"))}${add(tok("constant", "2"))}`,
     )
   })
 
@@ -177,10 +179,10 @@ describe("highlightDiffSlice", () => {
   test("highlights each side separately and marks changed words", () => {
     const { lines: html, blended } = highlightDiffSlice(lines, 0, 4, "typescript", inline)
     expect([...html]).toEqual([
-      [0, `${kw("const")} a = ${num("1")}`],
-      [1, `${guide}${kw("let")} b = <span class="hljs-number"><mark class="wcp-wd-del">2</mark></span>`],
-      [2, `${guide}${kw("let")} b = <span class="hljs-number"><mark class="wcp-wd-add">3</mark></span>`],
-      [3, `${kw("export")} { a }`],
+      [0, `${constA}${tok("constant", "1")}`],
+      [1, `${tok("constant", guide)}${letB}${tok("constant", '<mark class="wcp-wd-del">2</mark>')}`],
+      [2, `${tok("constant", guide)}${letB}${tok("constant", '<mark class="wcp-wd-add">3</mark>')}`],
+      [3, `${tok("keyword", "export ")}${tok("punctuation", "{ ")}${tok("variable", "a ")}${tok("punctuation", "}")}`],
     ])
     expect(blended.size).toBe(0)
   })
@@ -188,7 +190,9 @@ describe("highlightDiffSlice", () => {
   test("builds the blended line for a pair inside the slice", () => {
     const pairs = blendedPairsOf(lines, new Map())
     const { blended } = highlightDiffSlice(lines, 0, 4, "typescript", new Map(), pairs)
-    expect([...blended]).toEqual([[1, `${guide}${kw("let")} b = ${del(num("2"))}${add(num("3"))}`]])
+    expect([...blended]).toEqual([
+      [1, `${tok("constant", guide)}${letB}${del(tok("constant", "2"))}${add(tok("constant", "3"))}`],
+    ])
   })
 
   test("skips a blended pair whose lines fall outside the slice", () => {

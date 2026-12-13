@@ -1,9 +1,41 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
   "ignorePatterns": ["dist/**", "docs/**"],
   "rules": {
     "no-unassigned-vars": "off",
     "no-unused-expressions": "off",
-    "unicorn/no-useless-spread": "off"
-  }
+    "unicorn/no-useless-spread": "off",
+    "import/no-cycle": "error",
+    "max-lines": ["error", { "max": 800 }],
+    "max-lines-per-function": ["warn", { "max": 300, "skipBlankLines": true, "skipComments": true }]
+  },
+  "overrides": [
+    {
+      "files": ["tests/**", "bench/**"],
+      "rules": { "max-lines-per-function": "off" }
+    },
+    {
+      "files": ["src/icons/group/catalog.ts"],
+      "rules": { "max-lines": "off" }
+    },
+    {
+      "files": ["src/gui.tsx", "src/changes-panel.tsx", "src/pr-panel.tsx", "src/index.ts", "src/aliases.tsx"],
+      "rules": { "max-lines-per-function": "off" }
+    },
+    {
+      "files": [
+        "src/gui.tsx",
+        "src/changes-panel.tsx",
+        "src/pr-panel.tsx",
+        "src/github.ts",
+        "src/rpc.ts",
+        "src/index.ts",
+        "src/changes.ts",
+        "src/diff.ts",
+        "tests/session-switch/main.tsx"
+      ],
+      "rules": { "max-lines": "off" }
+    }
+  ]
 }

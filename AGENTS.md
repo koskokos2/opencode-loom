@@ -40,4 +40,6 @@ bun run build
 
 Fix lint warnings in the code you changed. Disable a rule in `.oxlintrc.json` only when it misreads a pattern the codebase uses on purpose.
 
+Files listed in the `max-lines` override in `.oxlintrc.json` are pending a split. Don't add new code to them; put it in a new module. Remove a file from the list once it is under 800 lines. Do the same for the `max-lines-per-function` override once a file has no function over 300 lines.
+
 When a change touches the GUI (`src/*.tsx`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.

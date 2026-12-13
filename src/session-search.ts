@@ -48,6 +48,12 @@ const call = async (tool: NonNullable<Awaited<ReturnType<typeof findTool>>>, inp
       id: "call_loomsearch" as never,
       signal: new AbortController().signal,
       progress: async () => {},
+      // The session search and read tools never call other tools, and a direct call has no host to route one through.
+      tool: {
+        call: (nested) => {
+          throw new Error(`${tool.id} cannot call ${nested} when called directly`)
+        },
+      },
     })) as never,
   )
 

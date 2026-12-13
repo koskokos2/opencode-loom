@@ -1,33 +1,36 @@
 import { describe, expect, test } from "bun:test"
 import { escapeHtml, highlightLines, languageOf, shouldSkipHighlight } from "../../support/seams"
 
-const kw = (text: string) => `<span class="hljs-keyword">${text}</span>`
-const num = (text: string) => `<span class="hljs-number">${text}</span>`
-const comment = (text: string) => `<span class="hljs-comment">${text}</span>`
+const tok = (role: string, text: string) => `<span style="color:var(--syntax-${role})">${text}</span>`
 
 describe("languageOf", () => {
   test("picks the language from the file extension, ignoring case", () => {
-    expect(languageOf("src/app.tsx")).toBe("typescript")
-    expect(languageOf("lib/index.MJS")).toBe("javascript")
-    expect(languageOf("docs/README.md")).toBe("markdown")
-    expect(languageOf("site/index.html")).toBe("xml")
-    expect(languageOf("components/Button.vue")).toBe("xml")
-    expect(languageOf("scripts/deploy.zsh")).toBe("bash")
-    expect(languageOf("Cargo.toml")).toBe("ini")
-    expect(languageOf("include/vector.hpp")).toBe("cpp")
-    expect(languageOf("schema.gql")).toBe("graphql")
+    expect(languageOf("src/app.tsx")).toBe("tsx")
+    expect(languageOf("lib/index.MJS")).toBe("mjs")
+    expect(languageOf("docs/README.md")).toBe("md")
+    expect(languageOf("components/Button.vue")).toBe("vue")
+    expect(languageOf("Cargo.toml")).toBe("toml")
+    expect(languageOf("stubs/os.pyi")).toBe("python")
+    expect(languageOf(".env")).toBe("env")
   })
 
   test("recognises files known by their whole name", () => {
     expect(languageOf("Dockerfile")).toBe("dockerfile")
     expect(languageOf("tools/Makefile")).toBe("makefile")
-    expect(languageOf(".env")).toBe("ini")
+    expect(languageOf("Gemfile")).toBe("ruby")
+    expect(languageOf("CMakeLists.txt")).toBe("cmake")
   })
 
   test("has no language for unknown or missing extensions", () => {
     expect(languageOf("LICENSE")).toBeUndefined()
     expect(languageOf("release.tar.gz")).toBeUndefined()
+    expect(languageOf("bun.lock")).toBeUndefined()
     expect(languageOf("")).toBeUndefined()
+  })
+
+  test("does not read a language from a name without a dot", () => {
+    expect(languageOf("scripts/go")).toBeUndefined()
+    expect(languageOf("bin/r")).toBeUndefined()
   })
 })
 
@@ -54,21 +57,21 @@ describe("escapeHtml", () => {
 describe("highlightLines", () => {
   test("returns one highlighted HTML string per line", () => {
     expect(highlightLines(["const a = 1", "let b = 2"], "typescript")).toEqual([
-      `${kw("const")} a = ${num("1")}`,
-      `${kw("let")} b = ${num("2")}`,
+      `${tok("keyword", "const ")}${tok("variable", "a ")}${tok("operator", "= ")}${tok("constant", "1")}`,
+      `${tok("keyword", "let ")}${tok("variable", "b ")}${tok("operator", "= ")}${tok("constant", "2")}`,
     ])
   })
 
-  test("closes and reopens a token that spans several lines", () => {
+  test("keeps a token that spans several lines on each of them", () => {
     expect(highlightLines(["const a = 1 /* starts", "  ends */ let b"], "typescript")).toEqual([
-      `${kw("const")} a = ${num("1")} ${comment("/* starts")}`,
-      `${comment("  ends */")} ${kw("let")} b`,
+      `${tok("keyword", "const ")}${tok("variable", "a ")}${tok("operator", "= ")}${tok("constant", "1 ")}${tok("comment", "/* starts")}`,
+      `${tok("comment", "  ends */ ")}${tok("keyword", "let ")}${tok("variable", "b")}`,
     ])
   })
 
   test("escapes text inside highlighted tokens", () => {
     expect(highlightLines(["x = '<b>'"], "python")).toEqual([
-      `x = <span class="hljs-string">&#x27;&lt;b&gt;&#x27;</span>`,
+      `${tok("variable", "x ")}${tok("operator", "= ")}${tok("string", "'&lt;b&gt;'")}`,
     ])
   })
 
@@ -77,7 +80,7 @@ describe("highlightLines", () => {
     console.error = () => {}
     try {
       expect(highlightLines(["a < b"], undefined)).toEqual(["a &lt; b"])
-      expect(highlightLines(["a < b"], "cobol")).toEqual(["a &lt; b"])
+      expect(highlightLines(["a < b"], "not-a-language")).toEqual(["a &lt; b"])
     } finally {
       console.error = original
     }
@@ -89,6 +92,10 @@ describe("highlightLines", () => {
   })
 
   test("keeps empty lines", () => {
-    expect(highlightLines(["const a = 1", "", "a"], "typescript")).toEqual([`${kw("const")} a = ${num("1")}`, "", "a"])
+    expect(highlightLines(["const a = 1", "", "a"], "typescript")).toEqual([
+      `${tok("keyword", "const ")}${tok("variable", "a ")}${tok("operator", "= ")}${tok("constant", "1")}`,
+      "",
+      tok("variable", "a"),
+    ])
   })
 })

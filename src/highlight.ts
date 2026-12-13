@@ -1,124 +1,85 @@
 import type { BlendOp } from "./diff"
-import hljs from "highlight.js/lib/core"
-import bash from "highlight.js/lib/languages/bash"
-import c from "highlight.js/lib/languages/c"
-import cpp from "highlight.js/lib/languages/cpp"
-import csharp from "highlight.js/lib/languages/csharp"
-import css from "highlight.js/lib/languages/css"
-import dockerfile from "highlight.js/lib/languages/dockerfile"
-import go from "highlight.js/lib/languages/go"
-import graphql from "highlight.js/lib/languages/graphql"
-import ini from "highlight.js/lib/languages/ini"
-import java from "highlight.js/lib/languages/java"
-import javascript from "highlight.js/lib/languages/javascript"
-import json from "highlight.js/lib/languages/json"
-import kotlin from "highlight.js/lib/languages/kotlin"
-import less from "highlight.js/lib/languages/less"
-import makefile from "highlight.js/lib/languages/makefile"
-import markdown from "highlight.js/lib/languages/markdown"
-import php from "highlight.js/lib/languages/php"
-import python from "highlight.js/lib/languages/python"
-import ruby from "highlight.js/lib/languages/ruby"
-import rust from "highlight.js/lib/languages/rust"
-import scss from "highlight.js/lib/languages/scss"
-import sql from "highlight.js/lib/languages/sql"
-import swift from "highlight.js/lib/languages/swift"
-import typescript from "highlight.js/lib/languages/typescript"
-import xml from "highlight.js/lib/languages/xml"
-import yaml from "highlight.js/lib/languages/yaml"
+import { codeToTokens, isSupportedLanguage, type Theme, type ThemedToken } from "@pierre/highlights"
 
-const LANGUAGES = {
-  bash,
-  c,
-  cpp,
-  csharp,
-  css,
-  dockerfile,
-  go,
-  graphql,
-  ini,
-  java,
-  javascript,
-  json,
-  kotlin,
-  less,
-  makefile,
-  markdown,
-  php,
-  python,
-  ruby,
-  rust,
-  scss,
-  sql,
-  swift,
-  typescript,
-  xml,
-  yaml,
-}
-for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, language)
-
-const BY_EXTENSION: Record<string, keyof typeof LANGUAGES> = {
-  ts: "typescript",
-  tsx: "typescript",
-  mts: "typescript",
-  cts: "typescript",
-  tsp: "typescript",
-  js: "javascript",
-  jsx: "javascript",
-  mjs: "javascript",
-  cjs: "javascript",
-  json: "json",
-  jsonc: "json",
-  json5: "json",
-  css: "css",
-  scss: "scss",
-  less: "less",
-  html: "xml",
-  htm: "xml",
-  xml: "xml",
-  svg: "xml",
-  vue: "xml",
-  svelte: "xml",
-  md: "markdown",
-  mdx: "markdown",
-  yml: "yaml",
-  yaml: "yaml",
-  sh: "bash",
-  bash: "bash",
-  zsh: "bash",
-  py: "python",
-  go: "go",
-  rs: "rust",
-  sql: "sql",
-  java: "java",
-  kt: "kotlin",
-  kts: "kotlin",
-  swift: "swift",
-  rb: "ruby",
-  php: "php",
-  c: "c",
-  h: "c",
-  cc: "cpp",
-  cpp: "cpp",
-  hpp: "cpp",
-  cs: "csharp",
-  graphql: "graphql",
-  gql: "graphql",
-  toml: "ini",
-  ini: "ini",
-  env: "ini",
+// The app's own Highlights theme, so code here takes the same colours as OpenCode's diff view and follows the active
+// app theme: each value names an app CSS variable without its `--`.
+const APP_THEME: Theme = {
+  name: "OpenCode",
+  appearance: "dark",
+  cssVariables: { prefix: "--" },
+  style: {
+    syntax: {
+      attribute: "syntax-property",
+      boolean: "syntax-constant",
+      comment: "syntax-comment",
+      constant: "syntax-constant",
+      constructor: "syntax-type",
+      "diff.minus": "syntax-diff-delete",
+      "diff.plus": "syntax-diff-add",
+      enum: "syntax-type",
+      function: "syntax-primitive",
+      keyword: "syntax-keyword",
+      "keyword.operator": "syntax-operator",
+      label: "syntax-constant",
+      link_text: "syntax-info",
+      link_uri: "syntax-keyword",
+      namespace: "syntax-constant",
+      number: "syntax-constant",
+      operator: "syntax-operator",
+      preproc: "syntax-keyword",
+      primary: "syntax-info",
+      property: "syntax-variable",
+      punctuation: "syntax-punctuation",
+      "punctuation.special": "syntax-keyword",
+      selector: "syntax-keyword",
+      "selector.class": "syntax-property",
+      "selector.id": "syntax-primitive",
+      "selector.pseudo": "syntax-operator",
+      string: "syntax-string",
+      "string.escape": "syntax-constant",
+      "string.regex": "syntax-regexp",
+      "string.special": "syntax-constant",
+      tag: "syntax-keyword",
+      "tag.component.jsx": "syntax-type",
+      "text.literal": "syntax-string",
+      title: { color: "syntax-keyword", font_weight: 700 },
+      type: "syntax-type",
+      variable: "syntax-variable",
+      variant: "syntax-constant",
+      "variable.special": "syntax-constant",
+    },
+  },
 }
 
-const BY_NAME: Record<string, keyof typeof LANGUAGES> = { dockerfile: "dockerfile", makefile: "makefile" }
+// Names that say what a file holds where its extension does not.
+const BY_NAME: Record<string, string> = {
+  dockerfile: "dockerfile",
+  containerfile: "dockerfile",
+  makefile: "makefile",
+  gnumakefile: "makefile",
+  gemfile: "ruby",
+  rakefile: "ruby",
+  podfile: "ruby",
+  "cmakelists.txt": "cmake",
+}
 
-// Above these limits highlight.js stalls the UI thread (especially on minified bundles), so render plain text instead.
+const BY_EXTENSION: Record<string, string> = { pyi: "python" }
+
+// Above these limits highlighting stalls the UI thread (especially on minified bundles), so render plain text instead.
 const MAX_HIGHLIGHT_LINES = 5_000
 const MAX_HIGHLIGHT_CHARS = 250_000
 const MAX_LINE_LENGTH = 2_000
 
+/** The highlighter language of a file, from its name or extension; undefined when it has none. */
 export function languageOf(path: string) {
   const name = path.split("/").pop()?.toLowerCase() ?? ""
-  return BY_NAME[name] ?? BY_EXTENSION[name.split(".").pop() ?? ""]
+  if (BY_NAME[name]) return BY_NAME[name]
+  // A name without a dot has no extension: a script called `go` or `r` is not Go or R.
+  const dot = name.lastIndexOf(".")
+  if (dot < 0) return undefined
+  const extension = name.slice(dot + 1)
+  if (BY_EXTENSION[extension]) return BY_EXTENSION[extension]
+  return extension && isSupportedLanguage(extension) ? extension : undefined
 }
 
 export function shouldSkipHighlight(lines: readonly string[]): boolean {
@@ -132,31 +93,16 @@ export function shouldSkipHighlight(lines: readonly string[]): boolean {
   return false
 }
 
-// hljs returns one HTML string whose spans can cross newlines; each line needs its open spans closed and reopened.
-const splitLines = (html: string) => {
-  const lines: string[] = []
-  const open: string[] = []
-  let line = ""
-  for (const token of html.match(/<span[^>]*>|<\/span>|[^<]+/g) ?? []) {
-    if (token.startsWith("<span")) {
-      open.push(token)
-      line += token
-    } else if (token === "</span>") {
-      open.pop()
-      line += token
-    } else {
-      const parts = token.split("\n")
-      parts.forEach((part, index) => {
-        if (index > 0) {
-          lines.push(line + "</span>".repeat(open.length))
-          line = open.join("")
-        }
-        line += part
-      })
-    }
-  }
-  lines.push(line)
-  return lines
+const tokenHtml = (token: ThemedToken) => {
+  const text = escapeHtml(token.content)
+  const style = [
+    token.color ? `color:${token.color}` : "",
+    token.fontStyle && token.fontStyle & 1 ? "font-style:italic" : "",
+    token.fontStyle && token.fontStyle & 2 ? "font-weight:700" : "",
+  ]
+    .filter(Boolean)
+    .join(";")
+  return style ? `<span style="${style}">${text}</span>` : text
 }
 
 export const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -165,7 +111,8 @@ export const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(
 export function highlightLines(lines: readonly string[], language: string | undefined): string[] {
   if (!language || lines.length === 0 || shouldSkipHighlight(lines)) return lines.map(escapeHtml)
   try {
-    return splitLines(hljs.highlight(lines.join("\n"), { language, ignoreIllegals: true }).value)
+    const { tokens } = codeToTokens(lines.join("\n"), { lang: language, theme: APP_THEME })
+    return lines.map((line, index) => (tokens[index] ? tokens[index].map(tokenHtml).join("") : escapeHtml(line)))
   } catch {
     return lines.map(escapeHtml)
   }
@@ -324,7 +271,7 @@ export function plainBlendedLine(oldText: string, newText: string, ops: readonly
   return blendHtmlPair(escapeHtml(oldText), escapeHtml(newText), oldText, newText, ops)
 }
 
-/** Escapes a single diff line and applies optional intra-line word diff marks + indent guides without running hljs. */
+/** Escapes a single diff line and applies optional intra-line word diff marks + indent guides without highlighting. */
 export function plainDiffLine(
   line: { kind: "context" | "add" | "del"; text: string },
   ranges: readonly (readonly [number, number])[] | undefined,

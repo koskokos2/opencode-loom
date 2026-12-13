@@ -4,6 +4,7 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 
 ## 2026-12-13
 
+- Code in **Git changes** and PR review threads now uses OpenCode's own highlighter and colours, matching the app's diffs. JSX, TSX and over 190 languages are highlighted.
 - Fixed **Stash, pull and reapply**, **Stash, switch and reapply** and **Merge** leaving edits in the stash when git couldn't stash everything. Your changes now stay in place.
 - Fixed **Changes** for a folder inside a repository. It lists the whole repository, as the sidebar count does, while **Discard all changes** still affects only that folder.
 - Fixed staging part of a multi-line replacement writing the new lines in the wrong order.

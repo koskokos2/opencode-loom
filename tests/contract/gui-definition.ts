@@ -8,6 +8,7 @@ import { gui } from "@opencode/plugin/gui/vite"
 import { Schema } from "effect"
 import { join, resolve } from "node:path"
 import { build, type Plugin } from "vite"
+import { guiBuild } from "../../vite.config"
 
 const outDir = resolve(process.argv[2] ?? join(import.meta.dir, "../.cache/gui-contract"))
 const repoRoot = resolve(import.meta.dir, "../..")
@@ -32,6 +33,8 @@ await build({
   configFile: false,
   root: repoRoot,
   logLevel: "error",
+  // The shipped bundle's settings, so the CSS checked here is the CSS the app gets.
+  build: guiBuild,
   plugins: [
     gui({ outFile: join(outDir, "gui.cjs") }),
     {

@@ -8,6 +8,18 @@
   --v2-overlay-simple-overlay-hover: rgba(255, 255, 255, 0.06);
   --syntax-diff-add: #3fb950;
   --syntax-diff-delete: #f85149;
+  --syntax-comment: rgba(255, 255, 255, 0.422);
+  --syntax-regexp: rgba(255, 255, 255, 0.618);
+  --syntax-string: #00ceb9;
+  --syntax-keyword: rgba(255, 255, 255, 0.422);
+  --syntax-primitive: #ffba92;
+  --syntax-operator: rgba(255, 255, 255, 0.422);
+  --syntax-variable: rgba(255, 255, 255, 0.936);
+  --syntax-property: #ff9ae2;
+  --syntax-type: #ecf58c;
+  --syntax-constant: #93e9f6;
+  --syntax-punctuation: rgba(255, 255, 255, 0.422);
+  --syntax-info: #93e9f6;
   --font-family-mono: ui-monospace, monospace;
 }
 
