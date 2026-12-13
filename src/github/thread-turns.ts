@@ -1,7 +1,7 @@
+import { waitingForViewer } from "../review-threads"
 import type { PullRequest } from "../rpc"
 import { THREAD_LATEST } from "./conversation"
 import { run } from "./gh"
-import { waitingForViewer } from "../review-threads"
 
 type TurnComment = { viewerDidAuthor?: boolean; state?: string }
 const turnsOf = (nodes: readonly TurnComment[] | undefined) =>

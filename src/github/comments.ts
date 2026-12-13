@@ -1,6 +1,6 @@
 import type { GitResult } from "../rpc"
-import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
 import { setTask } from "../task-list"
+import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
 
 const RESOLVE_MUTATION = `mutation($id: ID!) {
   resolveReviewThread(input: { threadId: $id }) { thread { isResolved } }

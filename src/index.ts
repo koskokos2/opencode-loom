@@ -1,8 +1,7 @@
-import { execFile, spawn } from "node:child_process"
+import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { accessSync, constants, statSync } from "node:fs"
-import { readFile, realpath } from "node:fs/promises"
-import { basename, delimiter, dirname, isAbsolute, join, resolve as resolvePath } from "node:path"
+import { realpath } from "node:fs/promises"
+import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path"
 import { Plugin } from "@opencode/plugin"
 import { branchPullRequests } from "./github/branch-prs"
 import {
@@ -28,7 +27,7 @@ import {
 import { pullRequestDetails } from "./github/pr-details"
 import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from "./github/pr-files"
 import { pullRequestList, pullRequests, pullRequestsByRef, pullRequestStatuses } from "./github/pr-lists"
-import { folderRepos, githubRepo, remotesOf, repoOf, reviewBranchName } from "./github/repos"
+import { folderRepos, remotesOf, repoOf, reviewBranchName } from "./github/repos"
 import { reviewPullRequest, searchReviewPullRequests } from "./github/review-search"
 import {
   applyPatch,
@@ -59,7 +58,6 @@ import {
   linearTeams,
 } from "./linear"
 import { DEFAULT_COMMIT_INSTRUCTIONS } from "./prompts"
-import { createGitStatusQueue } from "./git-status-queue"
 import { installQuickAction, quickActionStatus, readClipboard } from "./quick-action"
 import { readSessionText, searchSessionText } from "./session-search"
 import {
@@ -68,537 +66,64 @@ import {
   type DiffMode,
   type GitBranch,
   type GitCheck,
-  type GitInfo,
   type GitResult,
   GIT_STATE_BATCH_SIZE,
   GIT_STATUS_PRIORITY,
-  type GitState,
-  type GitWatcher,
   Loom,
   type RepoHealth,
-  type RepoHealthIssue,
   type ReviewCheckout,
   type SprintPullRequests,
   type SprintTicket,
 } from "./rpc"
+import { capture, GIT_ENV, NETWORK_TIMEOUT_MS, readGitInfo } from "./git/run"
+import {
+  type BaseHint,
+  checkGitStatus,
+  compareBase,
+  compareFork,
+  parseStatus,
+  readWatcher,
+  worktreeHome,
+} from "./git/status"
+import {
+  AUTH_FAILURE,
+  commonDir,
+  FETCH_PERIOD_MS,
+  fetchDisabled,
+  fetching,
+  fetchRepo,
+  foldersByRepo,
+  lastFetch,
+  MIN_FETCH_PERIOD_MS,
+} from "./git/fetch"
+import {
+  checkingHealth,
+  HEALTH_PERIOD_MS,
+  HEALTH_RETRY_MS,
+  healthRetryAt,
+  healthWarnings,
+  lastHealth,
+  noteWarnings,
+  readRepoHealth,
+} from "./git/health"
+import {
+  AGENT_PR_PREFIX,
+  AGENT_PR_SESSIONS_KEPT,
+  AGENT_PRS_PER_SESSION,
+  CREATE_PR_TOOL,
+  CREATED_SLACK_MS,
+  currentBranchPr,
+  GH_PR_CREATE,
+  MAX_SESSION_DEPTH,
+  parsePrReference,
+  PR_URL,
+  PR_WATCH_DELAYS_MS,
+  prExists,
+  resultText,
+} from "./server/agent-prs"
+import { MAX_DIRECTORIES } from "./server/limits"
 
-const STATUS_TIMEOUT_MS = 10_000
-const NETWORK_TIMEOUT_MS = 5 * 60_000
-const MAX_DIRECTORIES = 100
 const MAX_REMOTE_BRANCHES = 2_000
-const checkGitStatus = createGitStatusQueue<{ state?: GitState; check: GitCheck }>()
-
-// Never let git wait for a password prompt nobody can answer.
-const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0" }
-
-const findGitExecutable = () => {
-  const windows = process.platform === "win32"
-  const search = (process.env.PATH ?? (windows ? "" : "/usr/bin:/bin")).split(delimiter)
-  if (windows) search.unshift(process.cwd())
-  for (const folder of search) {
-    for (const name of windows ? ["git.com", "git.exe"] : ["git"]) {
-      const executable = resolvePath(windows ? folder.replace(/^"(.*)"$/, "$1") : folder, name)
-      try {
-        if (!statSync(executable, { throwIfNoEntry: false })?.isFile()) continue
-        accessSync(executable, windows ? constants.F_OK : constants.X_OK)
-        return executable
-      } catch {
-        // An inaccessible PATH entry does not prevent using a later one.
-      }
-    }
-  }
-}
-const gitExecutable = findGitExecutable()
-
-const runGitRead = (args: string[], signal?: AbortSignal, diagnostic = false) =>
-  new Promise<{ code?: number; stdout: string; stderr: string }>((resolve) => {
-    execFile(
-      gitExecutable ?? "git",
-      args,
-      {
-        timeout: STATUS_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-        signal,
-        env: diagnostic ? { ...GIT_ENV, LC_ALL: "C" } : GIT_ENV,
-      },
-      (error, stdout, stderr) => {
-        const code = error ? (typeof error.code === "number" ? error.code : undefined) : 0
-        resolve({ code, stdout, stderr })
-      },
-    )
-  })
-
-const capture = async (directory: string, args: string[], signal?: AbortSignal) => {
-  const result = await runGitRead(["-C", directory, ...args], signal)
-  if (result.code === 0) return result.stdout
-}
-
-const NO_FSMONITOR = /not supported on this platform|['"]fsmonitor--daemon['"] is not a git command/i
-const readGitInfo = async (signal: AbortSignal): Promise<GitInfo> => {
-  const { code, stdout } = await runGitRead(["version", "--build-options"], signal, true)
-  if (code !== 0) return {}
-  const version = stdout
-    .split("\n")[0]
-    ?.trim()
-    .replace(/^git version /i, "")
-  if (!version) return {}
-  const info = { version, ...(gitExecutable ? { executable: gitExecutable } : {}) }
-  if (/^feature: fsmonitor--daemon\s*$/m.test(stdout)) return { ...info, watcherSupported: true }
-  // Older Git releases did not list this build feature; only supported builds expose daemon options.
-  const help = await runGitRead(["fsmonitor--daemon", "-h"], signal, true)
-  if (help.code === 129) return { ...info, watcherSupported: /--ipc-threads\b/.test(help.stdout + help.stderr) }
-  if (NO_FSMONITOR.test(help.stderr)) return { ...info, watcherSupported: false }
-  return info
-}
-
-// The branch a linked worktree was made for. A local branch named after the worktree's folder wins: `worktree/alpha`
-// or `repo-alpha` for `repo-alpha` beside `repo`. Otherwise the HEAD log, which starts without naming one, decides: the
-// branch the oldest recorded switch left, or the checked-out branch when the worktree has never switched. Only an
-// existing local branch counts, and a folder-named one only when no other worktree has it checked out.
-const SWITCH = /^checkout: moving from (.+) to .+$/
-const worktreeHome = (
-  reflog: string,
-  current: string | undefined,
-  branches: GitBranch[],
-  folders: { top: string; main?: string },
-) => {
-  const local = (name: string | undefined) =>
-    !!name && branches.some((branch) => !branch.remote && branch.name === name)
-  const folder = basename(folders.top)
-  const suffix = folders.main && folder.startsWith(`${folders.main}-`) ? folder.slice(folders.main.length + 1) : ""
-  const named = [suffix && `worktree/${suffix}`, `worktree/${folder}`, folder].find((name) =>
-    branches.some(
-      (branch) => !branch.remote && branch.name === name && (!branch.worktree || basename(branch.worktree) === folder),
-    ),
-  )
-  if (named) return named
-  const switches = reflog
-    .split("\n")
-    .map((line) => SWITCH.exec(line)?.[1])
-    .filter((name): name is string => !!name)
-  if (switches.length === 0) return local(current) ? current : undefined
-  // Oldest first; a worktree made detached left a commit, not a branch.
-  return switches.reverse().find(local)
-}
-
-/** `head` is the latest commit of the PR open for `branch`. */
-type BaseHint = { directory: string; branch: string; base?: string; head?: string }
-const baseCounts = new Map<string, { range: string; count: number }>()
-
-async function compareBase(state: GitState, hint: BaseHint | undefined, signal: AbortSignal) {
-  if (!state.head || !state.branch) return state
-  const prefix = "refs/remotes/origin/"
-  const preferred = hint?.branch === state.branch ? hint.base : undefined
-  const candidates = preferred ? [preferred] : ["HEAD", "main", "master"]
-  const refs = await capture(
-    state.directory,
-    ["for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)", ...candidates.map((name) => prefix + name)],
-    signal,
-  )
-  const rows = refs?.split("\n").map((line) => line.split("\t"))
-  for (const base of candidates) {
-    const row = rows?.find(([ref]) => ref === prefix + base)
-    if (!row) continue
-    const name = base === "HEAD" ? row[2]?.slice(prefix.length) : base
-    if (!name) return state
-    // A branch that tracks the base itself, like main or a worktree branch made from origin/main, already shows
-    // those commits as its pull count.
-    if (state.upstream === `origin/${name}`) return state
-    const range = `${state.head}..${row[1]}`
-    const cached = baseCounts.get(state.directory)
-    if (cached?.range === range) return { ...state, base: name, baseBehind: cached.count }
-    const count = await capture(state.directory, ["rev-list", "--count", range, "--"], signal)
-    if (count === undefined) return state
-    const baseBehind = Number(count.trim())
-    baseCounts.set(state.directory, { range, count: baseBehind })
-    return { ...state, base: name, baseBehind }
-  }
-  return state
-}
-
-const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-const TRACKING_TTL_MS = 5 * 60_000
-const trackedForks = new Map<string, { tracking?: string; checked: number }>()
-const forkCounts = new Map<string, { range: string; ahead: number; behind: number }>()
-
-// The fork branch, as `owner/repo:branch`, that a local branch follows by URL rather than through a named remote.
-const forkTracking = async (directory: string, branch: string, signal: AbortSignal) => {
-  const key = `${directory}\0${branch}`
-  const cached = trackedForks.get(key)
-  if (cached && Date.now() - cached.checked < TRACKING_TTL_MS) return cached.tracking
-  const [remote, merge] = await Promise.all([
-    capture(directory, ["config", "--get", `branch.${branch}.remote`], signal),
-    capture(directory, ["config", "--get", `branch.${branch}.merge`], signal),
-  ])
-  if (signal.aborted) return undefined
-  const repo = remote ? githubRepo(remote) : undefined
-  const head = merge?.trim().startsWith("refs/heads/") ? merge.trim().slice("refs/heads/".length) : undefined
-  const tracking = repo && head ? `${repo}:${head}` : undefined
-  trackedForks.set(key, { checked: Date.now(), ...(tracking ? { tracking } : {}) })
-  return tracking
-}
-
-// git status can't compare a branch that tracks a URL (as `gh pr checkout` sets up for a fork), so it's counted against
-// the PR's latest commit. That commit is only local once pulled or pushed; until then the counts stay unknown.
-async function compareFork(state: GitState, hint: BaseHint | undefined, signal: AbortSignal) {
-  if (!state.head || !state.branch || state.upstream) return state
-  const tracking = await forkTracking(state.directory, state.branch, signal)
-  if (!tracking) return state
-  const tracked = { ...state, tracking }
-  const sha = hint?.branch === state.branch ? hint.head : undefined
-  if (!sha || !SHA.test(sha)) return tracked
-  const range = `${state.head}...${sha}`
-  const cached = forkCounts.get(state.directory)
-  if (cached?.range === range) return { ...tracked, ahead: cached.ahead, behind: cached.behind }
-  const output = await capture(state.directory, ["rev-list", "--left-right", "--count", range, "--"], signal)
-  const match = /^(\d+)\s+(\d+)$/.exec(output?.trim() ?? "")
-  if (!match) return tracked
-  const counts = { ahead: Number(match[1]), behind: Number(match[2]) }
-  forkCounts.set(state.directory, { range, ...counts })
-  return { ...tracked, ...counts }
-}
-
-const WATCHED_TTL_MS = 5 * 60_000
-const watchedCache = new Map<string, { value: GitWatcher; checked: number }>()
-
-const readWatcher = async (directory: string, signal: AbortSignal, refresh: boolean): Promise<GitWatcher> => {
-  const cached = watchedCache.get(directory)
-  if (!refresh && cached && Date.now() - cached.checked < WATCHED_TTL_MS) return cached.value
-  const [setting, status] = await Promise.all([
-    runGitRead(
-      ["-C", directory, "config", "--show-scope", "--null", "--type=bool-or-str", "--get", "core.fsmonitor"],
-      signal,
-      true,
-    ),
-    runGitRead(["-C", directory, "fsmonitor--daemon", "status"], signal, true),
-  ])
-  const [scope, configured] = setting.stdout.split("\0")
-  let config: GitWatcher["config"] = "unavailable"
-  if (setting.code === 0)
-    config = configured === "true" ? "configured" : configured && configured !== "false" ? "hook" : "off"
-  if (setting.code === 1 && !setting.stderr) config = "off"
-  let daemon: GitWatcher["daemon"] = "unavailable"
-  if (status.code === 0) daemon = "running"
-  else if (status.code === 1 && status.stdout.startsWith("fsmonitor-daemon is not watching")) daemon = "stopped"
-  else if (NO_FSMONITOR.test(status.stderr)) daemon = "unsupported"
-  else if (/incompatible with fsmonitor/.test(status.stderr) && !status.stderr.includes("due to errors"))
-    daemon = "incompatible"
-  const value = { config, daemon, ...(scope && setting.code === 0 ? { scope } : {}) }
-  if (!signal.aborted && config !== "unavailable" && daemon !== "unavailable") {
-    watchedCache.set(directory, { value, checked: Date.now() })
-  }
-  return value
-}
-
-// Ahead/behind compare against the last fetched upstream; background fetches (gitFetch) keep that current.
-const parseStatus = (directory: string, output: string, watched: boolean): GitState => {
-  let branch: string | undefined
-  let head: string | undefined
-  let ahead: number | undefined
-  let behind: number | undefined
-  let upstream: string | undefined
-  let changes = 0
-  let unstaged = 0
-  for (const line of output.split("\n")) {
-    if (!line) continue
-    if (line.startsWith("# branch.oid ")) {
-      const oid = line.slice("# branch.oid ".length)
-      if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid)) head = oid
-    } else if (line.startsWith("# branch.head ")) {
-      const head = line.slice("# branch.head ".length)
-      if (head !== "(detached)") branch = head
-    } else if (line.startsWith("# branch.upstream ")) {
-      upstream = line.slice("# branch.upstream ".length)
-    } else if (line.startsWith("# branch.ab ")) {
-      const match = /\+(\d+) -(\d+)/.exec(line)
-      if (match) {
-        ahead = Number(match[1])
-        behind = Number(match[2])
-      }
-    } else if (!line.startsWith("#")) {
-      changes++
-      // "1 XY …" and "2 XY …" carry the worktree status in Y; untracked and conflicted files are always unstaged.
-      if (line[0] === "?" || line[0] === "u" || line[3] !== ".") unstaged++
-    }
-  }
-  return {
-    directory,
-    changes,
-    unstaged,
-    watched,
-    ...(branch === undefined ? {} : { branch }),
-    ...(head === undefined ? {} : { head }),
-    ...(ahead === undefined ? {} : { ahead }),
-    ...(behind === undefined ? {} : { behind }),
-    ...(upstream === undefined ? {} : { upstream }),
-  }
-}
-
-// Background fetching follows VS Code's git.autofetch: each repository at most once per period (the caller's setting,
-// at least MIN_FETCH_PERIOD_MS), one fetch at a time, failures ignored. Worktrees share remote-tracking branches, so they fetch once through their common git dir.
-const FETCH_PERIOD_MS = 180_000
-const MIN_FETCH_PERIOD_MS = 60_000
-const FETCH_TIMEOUT_MS = 60_000
-// Fetch failures that mean credentials, not the network; fetching that repo stops until a manual pull or push succeeds.
-const AUTH_FAILURE =
-  /permission denied|authentication failed|could not read (username|password)|host key verification failed|terminal prompts disabled/i
-
-const commonDirs = new Map<string, string>()
-const commonDir = async (directory: string) => {
-  const cached = commonDirs.get(directory)
-  if (cached) return cached
-  const output = await capture(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
-  const value = output?.trim()
-  if (value) commonDirs.set(directory, value)
-  return value
-}
-
-const lastFetch = new Map<string, number>()
-const fetching = new Set<string>()
-const fetchDisabled = new Set<string>()
-
-// A plain fetch follows the checked-out branch's remote. A branch tracking a fork by URL would fetch only that branch,
-// leaving origin stale for every worktree of the repo, so origin is named instead.
-const fetchArgs = async (directory: string) => {
-  const plain = ["fetch", "--quiet"]
-  const branch = (await capture(directory, ["symbolic-ref", "--quiet", "--short", "HEAD"]))?.trim()
-  const remote = branch && (await capture(directory, ["config", "--get", `branch.${branch}.remote`]))?.trim()
-  if (!remote || remote === "." || (await capture(directory, ["config", "--get", `remote.${remote}.url`]))) return plain
-  return (await capture(directory, ["config", "--get", "remote.origin.url"])) ? [...plain, "origin"] : plain
-}
-
-const fetchRepo = async (directory: string) => {
-  const args = await fetchArgs(directory)
-  return new Promise<{ ok: boolean; output: string }>((resolve) => {
-    execFile(
-      "git",
-      ["-C", directory, ...args],
-      { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV },
-      (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
-    )
-  })
-}
-
-// Folders grouped by the repository they belong to; worktrees of one repo share its common git dir. Folders outside
-// any repository are remembered for a while, so periodic callers don't start git for them on every call.
-const NOT_A_REPO_TTL_MS = 5 * 60_000
-const notRepos = new Map<string, number>()
-const foldersByRepo = async (directories: string[]) => {
-  const repos = new Map<string, string[]>()
-  const now = Date.now()
-  for (const directory of directories.slice(0, MAX_DIRECTORIES)) {
-    if (!isAbsolute(directory) || now - (notRepos.get(directory) ?? -Infinity) < NOT_A_REPO_TTL_MS) continue
-    const repo = await commonDir(directory)
-    if (!repo) {
-      notRepos.set(directory, now)
-      continue
-    }
-    notRepos.delete(directory)
-    repos.set(repo, [...(repos.get(repo) ?? []), directory])
-  }
-  return repos
-}
-
-// Each repository's health is read at most once per period, or sooner once a git run printed a new performance
-// warning. Warnings count for a day, so every check in that time, from any window, still reports them. A check whose
-// reads failed reports nothing and is retried after a short wait, rather than passing for a healthy repo.
-// The thresholds follow `git gc --auto`: loose objects above gc.auto, or pack files above gc.autoPackLimit.
-const HEALTH_PERIOD_MS = 60 * 60_000
-const HEALTH_RETRY_MS = 5 * 60_000
-const HEALTH_WARNING_TTL_MS = 24 * 60 * 60_000
-const DEFAULT_GC_AUTO = 6700
-const DEFAULT_GC_AUTO_PACK_LIMIT = 50
-const MAX_HEALTH_WARNINGS = 10
-const MAX_GC_LOG_CHARS = 2_000
-// Git's "Auto packing the repository" notice is left out: it means git is already doing the housekeeping.
-const PERFORMANCE_WARNING =
-  /too many unreachable loose objects|last gc run reported|inexact rename detection was skipped|(diff|merge)\.renameLimit|seconds to enumerate untracked files|seconds to compute the branch ahead\/behind/i
-const lastHealth = new Map<string, number>()
-const healthRetryAt = new Map<string, number>()
-const checkingHealth = new Set<string>()
-const healthWarnings = new Map<string, { lines: { text: string; at: number }[]; pending: boolean }>()
-
-const currentWarnings = (repo: string) => {
-  const entry = healthWarnings.get(repo)
-  if (!entry) return []
-  const since = Date.now() - HEALTH_WARNING_TTL_MS
-  entry.lines = entry.lines.filter((line) => line.at >= since)
-  if (entry.lines.length === 0 && !entry.pending) healthWarnings.delete(repo)
-  return entry.lines.map((line) => line.text)
-}
-
-const noteWarnings = async (directory: string, output: string) => {
-  const lines = output
-    .split(/[\r\n]+/)
-    .map((line) => line.trim())
-    .filter((line) => PERFORMANCE_WARNING.test(line))
-  if (lines.length === 0) return
-  const repo = await commonDir(directory)
-  if (!repo) return
-  const entry = healthWarnings.get(repo) ?? { lines: [], pending: false }
-  const now = Date.now()
-  for (const text of lines) {
-    const known = entry.lines.find((line) => line.text === text)
-    if (known) known.at = now
-    else {
-      entry.lines.push({ text, at: now })
-      entry.pending = true
-    }
-  }
-  entry.lines = entry.lines.slice(-MAX_HEALTH_WARNINGS)
-  healthWarnings.set(repo, entry)
-}
-
-const lineCount = (text: string | undefined) => text?.split("\n").filter(Boolean).length ?? 0
-const positiveInt = (text: string | undefined, fallback: number) => {
-  const value = Number(text?.trim())
-  return Number.isInteger(value) && value > 0 ? value : fallback
-}
-
-const readRepoHealth = async (
-  repo: string,
-  directory: string,
-  limits: { branches: number; stashes: number },
-): Promise<RepoHealth | undefined> => {
-  const [branches, stashes, objects, gcAuto, packLimit, worktrees, gcLog, scheduled] = await Promise.all([
-    capture(directory, ["for-each-ref", "--format=x", "refs/heads"]),
-    capture(directory, ["stash", "list", "--format=%gd"]),
-    capture(directory, ["count-objects", "-v"]),
-    capture(directory, ["config", "--type=int", "--get", "gc.auto"]),
-    capture(directory, ["config", "--type=int", "--get", "gc.autoPackLimit"]),
-    capture(directory, ["worktree", "list", "--porcelain"]),
-    readFile(join(repo, "gc.log"), "utf8").then(
-      (text) => text.trim(),
-      () => "",
-    ),
-    capture(directory, ["config", "--global", "--get-all", "maintenance.repo"]),
-  ])
-  if (branches === undefined || stashes === undefined || objects === undefined) return undefined
-  const warnings = currentWarnings(repo)
-  const pending = healthWarnings.get(repo)
-  if (pending) pending.pending = false
-  const counts = Object.fromEntries(
-    objects.split("\n").flatMap((line) => {
-      const [key, value] = line.split(": ")
-      return key && value ? [[key, Number(value)]] : []
-    }),
-  ) as Record<string, number>
-  const main = /^worktree (.+)$/m.exec(worktrees ?? "")?.[1]
-  const name = basename(main ?? (basename(repo) === ".git" ? dirname(repo) : repo))
-  const prunable = (worktrees ?? "").split("\n").filter((line) => line.startsWith("prunable")).length
-  const registered = !!main && (scheduled ?? "").split("\n").includes(main)
-
-  const issues: RepoHealthIssue[] = []
-  const branchCount = lineCount(branches)
-  const stashCount = lineCount(stashes)
-  if (branchCount > limits.branches) issues.push({ kind: "branches", count: branchCount })
-  if (stashCount > limits.stashes) issues.push({ kind: "stashes", count: stashCount })
-  if ((counts.count ?? 0) > positiveInt(gcAuto, DEFAULT_GC_AUTO))
-    issues.push({ kind: "looseObjects", count: counts.count! })
-  if ((counts.packs ?? 0) > positiveInt(packLimit, DEFAULT_GC_AUTO_PACK_LIMIT))
-    issues.push({ kind: "packs", count: counts.packs! })
-  if (gcLog) issues.push({ kind: "gcFailed" })
-  if (warnings.length > 0) issues.push({ kind: "warnings", count: warnings.length })
-
-  const details = [
-    `Repository: ${main ?? repo}`,
-    `Local branches: ${branchCount} (Loom suggests cleanup above ${limits.branches})`,
-    `Stashes: ${stashCount} (Loom suggests cleanup above ${limits.stashes})`,
-    `Worktrees git can prune: ${prunable}`,
-    `Scheduled maintenance (git maintenance start): ${registered ? "registered" : "not registered"}`,
-    `\n$ git count-objects -v\n${objects.trim()}`,
-    gcLog ? `\n.git/gc.log, left by a failed background gc:\n${gcLog.slice(0, MAX_GC_LOG_CHARS)}` : "",
-    warnings.length > 0 ? `\nPerformance warnings git printed during Loom's git runs:\n${warnings.join("\n")}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n")
-  return { repo, directory, name, issues, details }
-}
-
-const PR_URL = /https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/i
-const PR_SHORT = /^([\w.-]+)\/([\w.-]+)#(\d+)$/
-
-// A GitHub pull request URL or `owner/repo#number`.
-const parsePrReference = (text: string) => {
-  const match = PR_URL.exec(text) ?? PR_SHORT.exec(text.trim())
-  return match ? { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) } : undefined
-}
-
-const AGENT_PR_PREFIX = "agent-pr/"
-const AGENT_PR_SESSIONS_KEPT = 200
-const AGENT_PRS_PER_SESSION = 20
-const MAX_SESSION_DEPTH = 10
-// After a `gh pr create` that printed no PR link: when to ask `gh` for the branch's PR, from the call's end.
-const PR_WATCH_DELAYS_MS = [10_000, 30_000, 60_000, 120_000, 300_000, 600_000]
-// GitHub's clock and ours may disagree a little about when the PR was created.
-const CREATED_SLACK_MS = 60_000
-
-// The open PR of the branch checked out in `directory`, if `gh` finds one.
-const currentBranchPr = (directory: string) =>
-  new Promise<{ repo: string; number: number; created: number } | undefined>((done) => {
-    execFile(
-      "gh",
-      ["pr", "view", "--json", "url,createdAt,state"],
-      { cwd: directory, timeout: STATUS_TIMEOUT_MS, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
-      (error, stdout) => {
-        if (error) return done(undefined)
-        try {
-          const view = JSON.parse(stdout) as { url?: string; createdAt?: string; state?: string }
-          const pr = view.url && view.state === "OPEN" ? parsePrReference(view.url) : undefined
-          done(pr && view.createdAt ? { ...pr, created: Date.parse(view.createdAt) } : undefined)
-        } catch {
-          done(undefined)
-        }
-      },
-    )
-  })
-
-// False when GitHub says there's no such PR (an issue's number, say); undefined when `gh` can't tell, e.g. it isn't
-// installed or signed in, so the PR is shown anyway. Asks GraphQL directly: `gh pr view` also accepts issue numbers.
-const PR_EXISTS_QUERY =
-  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){number}}}"
-const prExists = (pr: { repo: string; number: number }) =>
-  new Promise<boolean | undefined>((done) => {
-    const [owner, name] = pr.repo.split("/")
-    execFile(
-      "gh",
-      [
-        "api",
-        "graphql",
-        "-f",
-        `query=${PR_EXISTS_QUERY}`,
-        "-f",
-        `owner=${owner}`,
-        "-f",
-        `name=${name}`,
-        "-F",
-        `number=${pr.number}`,
-      ],
-      { timeout: STATUS_TIMEOUT_MS, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
-      (error, stdout, stderr) => {
-        if (!error) return done(true)
-        done(/Could not resolve to a (PullRequest|Repository)/i.test(`${stderr}${stdout}`) ? false : undefined)
-      },
-    )
-  })
-
-const GH_PR_CREATE = /\bgh\s+pr\s+(create|new)\b/
-// MCP tools such as GitHub's `create_pull_request`, possibly behind a server prefix (`github_`, `github.`). Anchored so
-// review tools such as `create_pull_request_review`, whose results link the reviewed PR, don't count.
-const CREATE_PR_TOOL = /(^|[_.])(create_?pull_?request|pull_?request_?create)(_with_copilot)?$/i
-
-// The text a tool returned, from its content parts and structured output.
-const resultText = (result: {
-  output?: unknown
-  content?: string | ReadonlyArray<{ type: string; text?: string }>
-}) => {
-  const parts: string[] = []
-  if (typeof result.content === "string") parts.push(result.content)
-  else for (const part of result.content ?? []) if (part.type === "text" && part.text) parts.push(part.text)
-  if (typeof result.output === "string") parts.push(result.output)
-  else if (result.output !== undefined) parts.push(JSON.stringify(result.output))
-  return parts.join("\n")
-}
 
 export default Plugin.define({
   // Kept from the plugin's first name: the app keys saved settings and panel tabs by this id.

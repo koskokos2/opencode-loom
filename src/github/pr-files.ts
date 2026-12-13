@@ -1,5 +1,5 @@
-import { COMMIT_SHA, ghResult, type Output, parseOutput, REPO_NAME, run, UNEXPECTED_OUTPUT } from "./gh"
 import type { GitResult, PrFilePatch, PrFilePatches } from "../rpc"
+import { COMMIT_SHA, ghResult, type Output, parseOutput, REPO_NAME, run, UNEXPECTED_OUTPUT } from "./gh"
 
 const VIEWED_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {

@@ -1,4 +1,6 @@
+import { readCodeOwnersPage } from "../codeowners"
 import { type CodeOwnersInput, namedBySlug, parseReviewers, renameTeams, REVIEWER_FIELDS } from "../reviewers"
+import type { PrCheck, PrReviewer, PullRequestDetails } from "../rpc"
 import {
   type ActorNode,
   CONVERSATION_FIELDS,
@@ -8,9 +10,7 @@ import {
   type ThreadCommentNode,
   toReviewComment,
 } from "./conversation"
-import type { PrCheck, PrReviewer, PullRequestDetails } from "../rpc"
 import { LOGGED_OUT, run } from "./gh"
-import { readCodeOwnersPage } from "../codeowners"
 import { reviewBranchName } from "./repos"
 
 const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
