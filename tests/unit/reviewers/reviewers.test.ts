@@ -9,6 +9,7 @@ import {
   type CodeOwnersError,
 } from "../../support/seams"
 import {
+  englishText,
   namedBySlug,
   parseReviewers,
   renameTeams,
@@ -499,7 +500,6 @@ describe("hover card wording", () => {
   })
 
   test("every key the card uses exists in the plugin's English strings", () => {
-    const source = readFileSync(new URL("../../../src/gui.tsx", import.meta.url), "utf8")
     const used = [
       "approved",
       "changes",
@@ -519,7 +519,7 @@ describe("hover card wording", () => {
       "uncountedApproval",
       "uncountedChanges",
     ]
-    for (const key of used) expect(source).toContain(`"pr.reviewer.${key}":`)
+    for (const key of used) expect(englishText).toHaveProperty([`pr.reviewer.${key}`])
   })
 })
 

@@ -125,12 +125,8 @@ import { basename, isInside } from "./gui/paths"
 import { formatElapsed, RELATIVE_TIME_TICK_MS, relativeTime, serverError } from "./gui/format"
 import { heldStores } from "./gui/held-stores"
 import { pluginIcons } from "./gui/icons"
-import { changesText } from "./gui/text/changes"
-import { dialogText } from "./gui/text/dialog"
-import { prPanelText } from "./gui/text/pr-panel"
-import { settingsText } from "./gui/text/settings"
-import { sidebarText } from "./gui/text/sidebar"
 import type { ProjectGroup, ProjectRow, SessionRow, WorktreeGroup } from "./gui/session-types"
+import { englishText } from "./gui/text/en"
 import { DEFAULT_DIFF_CONTEXT_LINES, DIALOG_TABS, pluginStores, SEARCH_CLEAR_CHOICES } from "./gui/stores"
 
 const SERVER = "sidecar"
@@ -253,7 +249,7 @@ export default Plugin.define({
   icons: pluginIcons,
   stores: pluginStores,
   i18n: {
-    en: { ...sidebarText, ...dialogText, ...prPanelText, ...changesText, ...settingsText },
+    en: englishText,
   },
   setup(ctx) {
     const stores = heldStores(ctx.stores)
