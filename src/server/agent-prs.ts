@@ -2,7 +2,7 @@ import { execFile } from "node:child_process"
 import { isAbsolute, resolve as resolvePath } from "node:path"
 import { GIT_ENV, STATUS_TIMEOUT_MS } from "../git/run"
 import type { AgentPr } from "../rpc/github-types"
-import type { LoomHandlers, Server } from "./context"
+import type { TypedHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 
 export const PR_URL = /https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/i
@@ -240,7 +240,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
 
   const handlers = {
     agentPrs: async (input) => {
-      const { sessionIDs } = input as { sessionIDs: string[] }
+      const { sessionIDs } = input
       const prs: Record<string, AgentPr[]> = {}
       await Promise.all(
         [...new Set(sessionIDs)].slice(0, MAX_DIRECTORIES).map(async (sessionID) => {
@@ -250,7 +250,7 @@ export function createAgentPrs({ ctx, queued, events }: Server) {
       )
       return { prs }
     },
-  } satisfies Partial<LoomHandlers>
+  } satisfies Partial<TypedHandlers>
 
   return { handlers, install, stop }
 }

@@ -8,38 +8,25 @@ import { capture } from "../git/run"
 import { applyPatch, discardAll, listChanges, revert, stage, unstage } from "../git/working-copy"
 import { remotesOf, repoOf } from "../github/repos"
 import { DEFAULT_COMMIT_INSTRUCTIONS } from "../prompts"
-import { type DiffMode } from "../rpc/git-types"
-import type { LoomHandlers, Server } from "./context"
+import type { TypedHandlers, Server } from "./context"
 
 /** The Loom RPC's methods for the Changes panel: changed files, commits and diffs, staging, and committing. */
 export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =>
   ({
     gitChanges: (input, context) => {
-      const { directory, since } = input as { directory: string; since?: string }
+      const { directory, since } = input
       if (!isAbsolute(directory)) throw new Error("Not an absolute path.")
       return listChanges(directory, context.signal, since)
     },
 
     gitCommits: (input, context) => {
-      const { directory, base, baseSha, head } = input as {
-        directory: string
-        base?: string
-        baseSha?: string
-        head?: string
-      }
+      const { directory, base, baseSha, head } = input
       if (!isAbsolute(directory)) throw new Error("Not an absolute path.")
       return branchCommits(directory, context.signal, base, baseSha, head)
     },
 
     gitFetchPr: async (input) => {
-      const { directory, repo, ...pr } = input as {
-        directory: string
-        repo: string
-        number: number
-        headSha?: string
-        base?: string
-        baseSha?: string
-      }
+      const { directory, repo, ...pr } = input
       if (!isAbsolute(directory)) return { ok: false, reason: "error", output: "Not an absolute path." }
       // A fork's clone usually has the PR's repo as `upstream` rather than `origin`.
       const remote = (await remotesOf(directory)).find((item) => item.repo.toLowerCase() === repo.toLowerCase())
@@ -49,13 +36,13 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
     },
 
     gitRangeFiles: async (input, context) => {
-      const { directory, from, to } = input as { directory: string; from: string; to: string }
+      const { directory, from, to } = input
       if (!isAbsolute(directory)) throw new Error("Not an absolute path.")
       return rangeFiles(directory, from, to, context.signal)
     },
 
     gitCompare: async (input, context) => {
-      const { directory, sha } = input as { directory: string; sha: string }
+      const { directory, sha } = input
       if (!isAbsolute(directory) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) return {}
       const output = await capture(directory, ["rev-list", "--left-right", "--count", `HEAD...${sha}`], context.signal)
       const match = /^(\d+)\s+(\d+)$/.exec(output?.trim() ?? "")
@@ -63,51 +50,34 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
     },
 
     gitFileDiff: (input, context) => {
-      const value = input as {
-        directory: string
-        path: string
-        oldPath?: string
-        mode: DiffMode
-        untracked: boolean
-        ignoreWhitespace?: boolean
-        from?: string
-        to?: string
-      }
+      const value = input
       if (!isAbsolute(value.directory)) throw new Error("Not an absolute path.")
       return fileDiff(value, context.signal)
     },
 
     gitFileImage: (input, context) => {
-      const value = input as {
-        directory: string
-        path: string
-        oldPath?: string
-        mode: DiffMode
-        untracked: boolean
-        from?: string
-        to?: string
-      }
+      const value = input
       if (!isAbsolute(value.directory)) throw new Error("Not an absolute path.")
       return fileImage(value, context.signal)
     },
 
     gitStage: (input) => {
-      const { directory, paths } = input as { directory: string; paths: string[] }
+      const { directory, paths } = input
       return mutate(directory, () => stage(directory, paths))
     },
 
     gitUnstage: (input) => {
-      const { directory, paths } = input as { directory: string; paths: string[] }
+      const { directory, paths } = input
       return mutate(directory, () => unstage(directory, paths))
     },
 
     gitRevert: (input) => {
-      const { directory, tracked, untracked } = input as { directory: string; tracked: string[]; untracked: string[] }
+      const { directory, tracked, untracked } = input
       return mutate(directory, () => revert(directory, tracked, untracked))
     },
 
     gitDiscardAll: (input) => {
-      const { directory } = input as { directory: string }
+      const { directory } = input
       return mutate(directory, async () => {
         if (busy.has(directory)) return { ok: false, output: "Another git action is still running here." }
         return discardAll(directory, `Loom discard in ${basename(directory)} (${randomUUID()})`)
@@ -115,16 +85,12 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
     },
 
     gitApplyPatch: (input) => {
-      const { directory, patch, target } = input as {
-        directory: string
-        patch: string
-        target: "stage" | "unstage" | "discard"
-      }
+      const { directory, patch, target } = input
       return mutate(directory, () => applyPatch(directory, patch, target))
     },
 
     gitCommit: async (input) => {
-      const { directory, message, push } = input as { directory: string; message: string; push?: boolean }
+      const { directory, message, push } = input
       if (!isAbsolute(directory)) return { ok: false, committed: false, pushed: false, output: "Not an absolute path." }
       const res = await queued(directory, () => commitChanges(directory, message, !!push))
       void noteWarnings(directory, res.output)
@@ -134,7 +100,7 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
     },
 
     gitDraftCommit: async (input, context) => {
-      const { directory, instructions } = input as { directory: string; instructions?: string }
+      const { directory, instructions } = input
       if (!isAbsolute(directory)) return { ok: false, message: "", output: "Not an absolute path." }
       const info = await commitPromptContext(directory, context.signal)
       if (!info) return { ok: false, message: "", output: "No changes to summarize." }
@@ -165,4 +131,4 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
         }
       }
     },
-  }) satisfies Partial<LoomHandlers>
+  }) satisfies Partial<TypedHandlers>

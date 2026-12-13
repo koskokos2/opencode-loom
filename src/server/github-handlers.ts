@@ -25,8 +25,7 @@ import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from ".
 import { pullRequestList, pullRequests, pullRequestStatuses } from "../github/pr-lists"
 import { remotesOf, repoOf } from "../github/repos"
 import { searchReviewPullRequests } from "../github/review-search"
-import type { ConversationCursors } from "../rpc/github-types"
-import type { LoomHandlers, Server } from "./context"
+import type { TypedHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 import type { RepoOperations } from "./repo-operations"
 
@@ -34,103 +33,93 @@ import type { RepoOperations } from "./repo-operations"
 export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperations) =>
   ({
     githubOlderConversation: (input) => {
-      const { repo, number, cursors } = input as { repo: string; number: number; cursors: ConversationCursors }
+      const { repo, number, cursors } = input
       return olderConversation(repo, number, cursors)
     },
 
     githubEarlierThreadComments: (input) => {
-      const { threadId, cursor } = input as { threadId: string; cursor: string }
+      const { threadId, cursor } = input
       return earlierThreadComments(threadId, cursor)
     },
 
     githubPullRequest: (input) => {
-      const { repo, number } = input as { repo: string; number: number }
+      const { repo, number } = input
       return pullRequestDetails(repo, number)
     },
 
     githubResolveThread: (input) => {
-      const { threadId, resolved } = input as { threadId: string; resolved: boolean }
+      const { threadId, resolved } = input
       return resolveReviewThread(threadId, resolved)
     },
 
     githubReplyThread: (input) => {
-      const { repo, number, replyTo, body } = input as {
-        repo: string
-        number: number
-        replyTo: number
-        body: string
-      }
+      const { repo, number, replyTo, body } = input
       return replyReviewThread(repo, number, replyTo, body)
     },
 
-    githubSetCommentTask: (input) => setCommentTask(input as Parameters<typeof setCommentTask>[0]),
+    githubSetCommentTask: (input) => setCommentTask(input),
 
-    githubEditComment: (input) => editComment(input as Parameters<typeof editComment>[0]),
+    githubEditComment: (input) => editComment(input),
 
-    githubDeleteComment: (input) => deleteComment((input as { id: string }).id),
+    githubDeleteComment: (input) => deleteComment(input.id),
 
-    githubCommitSuggestion: (input) => commitSuggestion(input as Parameters<typeof commitSuggestion>[0]),
+    githubCommitSuggestion: (input) => commitSuggestion(input),
 
     githubMarkReady: (input) => {
-      const { prId } = input as { prId: string }
+      const { prId } = input
       return markPullRequestReady(prId)
     },
 
-    githubUpdateBranch: (input) => updatePullRequestBranch(input as Parameters<typeof updatePullRequestBranch>[0]),
+    githubUpdateBranch: (input) => updatePullRequestBranch(input),
 
-    githubRerunChecks: (input) => rerunChecks(input as Parameters<typeof rerunChecks>[0]),
+    githubRerunChecks: (input) => rerunChecks(input),
 
-    githubCommentLines: (input) => commentPullRequestLines(input as Parameters<typeof commentPullRequestLines>[0]),
+    githubCommentLines: (input) => commentPullRequestLines(input),
 
-    githubMergePullRequest: (input) => mergePullRequest(input as Parameters<typeof mergePullRequest>[0]),
+    githubMergePullRequest: (input) => mergePullRequest(input),
 
     githubViewedFiles: (input) => {
-      const { repo, number } = input as { repo: string; number: number }
+      const { repo, number } = input
       return pullRequestViewedFiles(repo, number)
     },
 
     githubPrFiles: (input) => {
-      const { repo, number } = input as { repo: string; number: number }
+      const { repo, number } = input
       return pullRequestFilePatches(repo, number)
     },
 
     githubSetViewed: (input) => {
-      const { prId, path, viewed } = input as { prId: string; path: string; viewed: boolean }
+      const { prId, path, viewed } = input
       return setFileViewed(prId, path, viewed)
     },
 
     githubRequestChanges: (input) => {
-      const { repo, number, body } = input as { repo: string; number: number; body: string }
+      const { repo, number, body } = input
       return requestChanges(repo, number, body)
     },
 
     githubSetPullRequestState: (input) => {
-      const { repo, number, state, comment } = input as {
-        repo: string
-        number: number
-        state: "closed" | "open"
-        comment?: string
-      }
+      const { repo, number, state, comment } = input
       return setPullRequestState(repo, number, state, comment)
     },
 
     githubApprovePullRequest: (input) => {
-      const { repo, number } = input as { repo: string; number: number }
+      const { repo, number } = input
       return approvePullRequest(repo, number)
     },
 
     githubCommentPullRequest: (input) => {
-      const { repo, number, body } = input as { repo: string; number: number; body: string }
+      const { repo, number, body } = input
       return commentPullRequest(repo, number, body)
     },
 
     githubPullRequests: (input) => {
-      const { directories } = input as { directories: string[] }
+      const { directories } = input
       return pullRequests(directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES))
     },
 
     githubPullRequestList: (input) => {
-      const { directories, only } = input as { directories: string[]; only: "mine" | "requested" }
+      const { directories, only } = input
       return pullRequestList(
         directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES),
         only === "requested" ? "requested" : "mine",
@@ -138,17 +127,17 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
     },
 
     githubPullRequestStatuses: (input) => {
-      const { ids, merge } = input as { ids: string[]; merge?: boolean }
+      const { ids, merge } = input
       return pullRequestStatuses(ids, merge)
     },
 
     githubBranchPullRequests: (input) => {
-      const { folders } = input as { folders: { directory: string; branch: string }[] }
+      const { folders } = input
       return branchPullRequests(folders.filter((item) => isAbsolute(item.directory)).slice(0, MAX_DIRECTORIES))
     },
 
     githubFolderRepos: async (input) => {
-      const { directories } = input as { directories: string[] }
+      const { directories } = input
       const repos: Record<string, string> = {}
       const remotes: Record<string, string[]> = {}
       await Promise.all(
@@ -164,18 +153,13 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
     },
 
     githubSearchReviewPrs: async (input) => {
-      const { directory, query } = input as { directory: string; query: string }
+      const { directory, query } = input
       if (!isAbsolute(directory)) return { status: "error", message: "Not an absolute path.", items: [] }
       return searchReviewPullRequests(directory, query)
     },
 
     githubReviewCheckout: async (input) => {
-      const { directory, runID, repo, number } = input as {
-        directory: string
-        runID: string
-        repo: string
-        number: number
-      }
+      const { directory, runID, repo, number } = input
       if (!isAbsolute(directory)) return { ok: false, reason: "error", output: "Not an absolute path." }
       if (busy.has(directory)) {
         return { ok: false, reason: "error", output: "Another git action is still running here." }
@@ -187,4 +171,4 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
         busy.delete(directory)
       }
     },
-  }) satisfies Partial<LoomHandlers>
+  }) satisfies Partial<TypedHandlers>

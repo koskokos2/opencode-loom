@@ -23,15 +23,7 @@ import {
   readRepoHealth,
 } from "../git/health"
 import { capture, readGitInfo } from "../git/run"
-import {
-  type BaseHint,
-  checkGitStatus,
-  compareBase,
-  compareFork,
-  parseStatus,
-  readWatcher,
-  worktreeHome,
-} from "../git/status"
+import { checkGitStatus, compareBase, compareFork, parseStatus, readWatcher, worktreeHome } from "../git/status"
 import {
   GIT_STATE_BATCH_SIZE,
   GIT_STATUS_PRIORITY,
@@ -40,7 +32,7 @@ import {
   type GitResult,
   type RepoHealth,
 } from "../rpc/git-types"
-import type { LoomHandlers, Server } from "./context"
+import type { TypedHandlers, Server } from "./context"
 import type { RepoOperations } from "./repo-operations"
 
 const MAX_REMOTE_BRANCHES = 2_000
@@ -57,21 +49,7 @@ export const folderHandlers = (
     gitInfo: (_input, context) => readGitInfo(context.signal),
 
     gitState: async (input, context) => {
-      const {
-        directories,
-        bases = [],
-        priorities = {},
-        requestID,
-        fresh = false,
-        refreshWatcher = false,
-      } = input as {
-        directories: string[]
-        bases?: BaseHint[]
-        priorities?: Record<string, number>
-        requestID?: string
-        fresh?: boolean
-        refreshWatcher?: boolean
-      }
+      const { directories, bases = [], priorities = {}, requestID, fresh = false, refreshWatcher = false } = input
       const unique = [...new Set(directories)]
         .filter((directory) => isAbsolute(directory))
         .slice(0, GIT_STATE_BATCH_SIZE)
@@ -132,7 +110,7 @@ export const folderHandlers = (
     },
 
     gitBranches: async (input, context) => {
-      const { directory } = input as { directory: string }
+      const { directory } = input
       const [current, locals, remotes, remoteHead, dirs, reflog] = await Promise.all([
         capture(directory, ["branch", "--show-current"], context.signal),
         capture(
@@ -184,7 +162,7 @@ export const folderHandlers = (
     // hold one of the window's few connections. Each repository's folders are reported in a `fetched` event as soon
     // as its own fetch succeeds; `fetched` in the answer stays empty.
     gitFetch: async (input) => {
-      const { directories, periodMs } = input as { directories: string[]; periodMs?: number }
+      const { directories, periodMs } = input
       const period = Math.max(MIN_FETCH_PERIOD_MS, periodMs ?? FETCH_PERIOD_MS)
       const repos = await foldersByRepo(directories)
       const now = Date.now()
@@ -212,12 +190,7 @@ export const folderHandlers = (
 
     // Reads the health of the repositories behind these folders that are due; returns one entry per checked repo.
     gitHealth: async (input) => {
-      const { directories, branches, stashes, fresh } = input as {
-        directories: string[]
-        branches: number
-        stashes: number
-        fresh?: boolean
-      }
+      const { directories, branches, stashes, fresh } = input
       const repos = await foldersByRepo(directories)
       const now = Date.now()
       const due = [...repos].filter(([repo]) => {
@@ -249,7 +222,7 @@ export const folderHandlers = (
     },
 
     gitPull: async (input) => {
-      const { directory, runID, stash } = input as { directory: string; runID: string; stash?: boolean }
+      const { directory, runID, stash } = input
       if (!stash) {
         const result = await run(directory, runID, ["pull", "--progress"])
         void events.emit("changed", { directory })
@@ -273,7 +246,7 @@ export const folderHandlers = (
     },
 
     gitPush: async (input) => {
-      const { directory, runID } = input as { directory: string; runID: string }
+      const { directory, runID } = input
       const result = await run(directory, runID, [...(await pushArgs(directory)), "--progress"])
       void events.emit("changed", { directory })
       if (result.ok) await resumeFetching(directory, false)
@@ -281,13 +254,7 @@ export const folderHandlers = (
     },
 
     gitSwitch: async (input) => {
-      const { directory, runID, branch, remote, stash } = input as {
-        directory: string
-        runID: string
-        branch: string
-        remote: boolean
-        stash?: boolean
-      }
+      const { directory, runID, branch, remote, stash } = input
       if (!stash) {
         const result = await run(directory, runID, await switchArgs(directory, branch, remote))
         void events.emit("changed", { directory })
@@ -308,14 +275,7 @@ export const folderHandlers = (
     },
 
     gitMergeBase: async (input) => {
-      const { directory, runID, branch, base, stash, rebase } = input as {
-        directory: string
-        branch: string
-        base: string
-        runID: string
-        stash: boolean
-        rebase?: boolean
-      }
+      const { directory, runID, branch, base, stash, rebase } = input
       return mutate(directory, async () => {
         if (busy.has(directory)) return { ok: false, output: "error: Another git action is still running here." }
         busy.add(directory)
@@ -329,4 +289,4 @@ export const folderHandlers = (
         }
       })
     },
-  }) satisfies Partial<LoomHandlers>
+  }) satisfies Partial<TypedHandlers>

@@ -12,7 +12,7 @@ import {
   linearTeams,
 } from "../linear"
 import type { SprintPullRequests, SprintTicket } from "../rpc/linear-types"
-import type { LoomHandlers, Server } from "./context"
+import type { TypedHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 
 /** The Loom RPC's Linear methods: sign-in, teams and the sprint's tickets with their pull requests. */
@@ -20,16 +20,16 @@ export const linearHandlers = ({ ctx }: Server) =>
   ({
     linearAvailable: async () => ({ available: await linearAvailable(ctx) }),
 
-    linearTeams: (input) => linearTeams(ctx, !!(input as { fresh?: boolean }).fresh),
+    linearTeams: (input) => linearTeams(ctx, !!input.fresh),
 
     linearAuth: () => linearAuth(ctx),
 
     linearSignIn: () => linearSignIn(ctx),
 
-    linearSignInStatus: (input) => linearSignInStatus(ctx, (input as { attemptID: string }).attemptID),
+    linearSignInStatus: (input) => linearSignInStatus(ctx, input.attemptID),
 
     linearSignInComplete: async (input) => {
-      const { attemptID, code } = input as { attemptID: string; code: string }
+      const { attemptID, code } = input
       try {
         await linearSignInComplete(ctx, attemptID, code.trim())
         return { ok: true, output: "" }
@@ -39,19 +39,14 @@ export const linearHandlers = ({ ctx }: Server) =>
     },
 
     linearSignInCancel: async (input) => {
-      await linearSignInCancel(ctx, (input as { attemptID: string }).attemptID)
+      await linearSignInCancel(ctx, input.attemptID)
       return {}
     },
 
     // Linear's tickets come from the shared cache in linear.ts; their PRs are looked up fresh, since their review
     // state and checks are what the list is for.
     linearSprintPrs: async (input): Promise<SprintPullRequests> => {
-      const { directories, force, hiddenTeams, poll } = input as {
-        directories: string[]
-        force?: boolean
-        hiddenTeams?: string[]
-        poll?: boolean
-      }
+      const { directories, force, hiddenTeams, poll } = input
       const [sprint, { folders }] = await Promise.all([
         linearSprint(ctx, !!force, hiddenTeams ?? [], !!poll),
         folderRepos(directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES)),
@@ -92,4 +87,4 @@ export const linearHandlers = ({ ctx }: Server) =>
         ...(sprint.refreshError ? { refreshError: sprint.refreshError } : {}),
       }
     },
-  }) satisfies Partial<LoomHandlers>
+  }) satisfies Partial<TypedHandlers>

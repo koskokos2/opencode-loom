@@ -2,8 +2,8 @@ import { Plugin } from "@opencode/plugin"
 import { Loom } from "./rpc"
 import { createAgentPrs } from "./server/agent-prs"
 import { appHandlers } from "./server/app-handlers"
-import { createServer } from "./server/context"
 import { changesHandlers } from "./server/changes-handlers"
+import { asLoomHandlers, createServer } from "./server/context"
 import { folderHandlers } from "./server/folder-handlers"
 import { githubHandlers } from "./server/github-handlers"
 import { linearHandlers } from "./server/linear-handlers"
@@ -16,14 +16,17 @@ export default Plugin.define({
     const server = createServer(ctx, () => registration)
     const operations = createRepoOperations(server)
     const agentPrs = createAgentPrs(server)
-    const registration = await ctx.rpc.register(Loom, {
-      ...folderHandlers(server, operations),
-      ...changesHandlers(server),
-      ...githubHandlers(server, operations),
-      ...linearHandlers(server),
-      ...appHandlers(server),
-      ...agentPrs.handlers,
-    })
+    const registration = await ctx.rpc.register(
+      Loom,
+      asLoomHandlers({
+        ...folderHandlers(server, operations),
+        ...changesHandlers(server),
+        ...githubHandlers(server, operations),
+        ...linearHandlers(server),
+        ...appHandlers(server),
+        ...agentPrs.handlers,
+      }),
+    )
     await agentPrs.install()
     return agentPrs.stop
   },
