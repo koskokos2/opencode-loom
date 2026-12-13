@@ -1,8 +1,6 @@
 {
   "src/changes-panel.tsx": 1003,
-  "src/changes.css": 2876,
   "src/gui.tsx": 1229,
   "src/pr-panel.tsx": 852,
-  "src/tree.css": 5904,
   "tests/session-switch/main.tsx": 1878
 }

@@ -1,0 +1,258 @@
+.wcp-diff,
+.wcp-list,
+.wcp-submenu {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 18%, transparent) transparent;
+}
+
+.wcp-diff::-webkit-scrollbar,
+.wcp-list::-webkit-scrollbar,
+.wcp-submenu::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.wcp-diff::-webkit-scrollbar-track,
+.wcp-list::-webkit-scrollbar-track,
+.wcp-submenu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wcp-diff::-webkit-scrollbar-thumb,
+.wcp-list::-webkit-scrollbar-thumb,
+.wcp-submenu::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.wcp-diff::-webkit-scrollbar-thumb:hover,
+.wcp-list::-webkit-scrollbar-thumb:hover,
+.wcp-submenu::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.wcp-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding-right: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The file list and Files menu position rows by a fixed height, separators included, whatever the host's box model. */
+.wcp-list .wcp-row,
+.wcp-files-list .wcp-row {
+  box-sizing: border-box;
+  height: 28px;
+}
+
+.wcp-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  pointer-events: none;
+}
+
+.wcp-row:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 6%, transparent));
+}
+
+.wcp-all {
+  padding-left: 10px;
+  border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 7%, transparent));
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
+  font-size: 12px;
+  cursor: default;
+}
+
+.wcp-all:hover {
+  background: transparent;
+}
+
+.wcp-dir .wcp-name {
+  opacity: 0.58;
+}
+
+.wcp-file .wcp-name {
+  opacity: 0.85;
+}
+
+.wcp-file:hover .wcp-name,
+.wcp-file.wcp-selected .wcp-name {
+  opacity: 1;
+}
+
+.wcp-chevron {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.wcp-selected,
+.wcp-selected:hover {
+  background: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 11%, transparent);
+  box-shadow: inset 2px 0 0 var(--v2-text-action-primary-base, #4f94f4);
+}
+
+.wcp-dim .wcp-name,
+.wcp-dim .wcp-badge {
+  opacity: 0.45;
+}
+
+.wcp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wcp-badge {
+  flex-shrink: 0;
+  width: 18px;
+  font-family: var(--wcp-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.wcp-added {
+  flex-shrink: 0;
+  color: var(--syntax-diff-add, #3fb950);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wcp-deleted {
+  flex-shrink: 0;
+  color: var(--syntax-diff-delete, #f85149);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Change type as a small outlined square, like Cursor: a dot for modified, a plus for added, a minus for deleted. */
+/* File rows swap their counts for a Discard button when hovered, focused or selected, like Cursor. */
+.wcp-meta {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.wcp-meta .wcp-added,
+.wcp-meta .wcp-deleted {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.wcp-row-revert {
+  display: none;
+  flex-shrink: 0;
+}
+
+.wcp-file:is(:hover, :focus-within, .wcp-selected):has(.wcp-row-revert) .wcp-meta {
+  display: none;
+}
+
+.wcp-all:is(:hover, :focus-within) .wcp-row-revert,
+.wcp-dir:is(:hover, :focus-within) .wcp-row-revert,
+.wcp-file:is(:hover, :focus-within, .wcp-selected) .wcp-row-revert {
+  display: flex;
+}
+
+.wcp-status {
+  position: relative;
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  color: var(--syntax-warning, #d29922);
+}
+
+/* Drawn as centered SVG masks instead of text glyphs so font baselines never shift the mark off-center. */
+.wcp-status::after {
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Ccircle cx='4.5' cy='4.5' r='1.5' fill='black'/%3E%3C/svg%3E")
+    center / 9px 9px no-repeat;
+  content: "";
+}
+
+.wcp-status[data-status="A"] {
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wcp-status[data-status="A"]::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M4.5 2V7M2 4.5H7' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.wcp-status[data-status="D"] {
+  color: var(--syntax-diff-delete, #f85149);
+}
+
+.wcp-status[data-status="D"]::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M2 4.5H7' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.wcp-status[data-status="R"],
+.wcp-status[data-status="C"] {
+  color: var(--syntax-info, #58a6ff);
+}
+
+.wcp-status[data-status="R"]::after,
+.wcp-status[data-status="C"]::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M2 4.5H7M5 2.5L7 4.5L5 6.5' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.wcp-status[data-status="U"] {
+  color: var(--syntax-critical, #f85149);
+}
+
+.wcp-status[data-status="U"]::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M4.5 2V4.8' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='4.5' cy='6.6' r='0.8' fill='black'/%3E%3C/svg%3E");
+}
+
+/* Checkboxes drawn like Cursor's: a soft rounded square, solid blue with a white mark when checked or partial. */
+.wcp-check {
+  --wcp-check-blue: #3b6fd1;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 3.5px;
+  background: color-mix(in srgb, currentColor 9%, transparent) center / 12px 12px no-repeat;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color 80ms ease-out,
+    border-color 80ms ease-out;
+}
+
+.wcp-check:hover {
+  border-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.wcp-check:focus-visible {
+  outline: 2px solid var(--wcp-check-blue);
+  outline-offset: 1px;
+}
+
+.wcp-check:checked,
+.wcp-check[data-checked],
+.wcp-check:indeterminate {
+  border-color: transparent;
+  background-color: var(--wcp-check-blue);
+}
+
+.wcp-check:checked,
+.wcp-check[data-checked] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3 5 8.6 9.5 3.7' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.wcp-check:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E");
+}

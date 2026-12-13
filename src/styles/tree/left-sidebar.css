@@ -1,0 +1,142 @@
+.wts {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 13px;
+}
+
+/* The built-in list and buttons are hidden only while the tree beside them has rendered; see left-sidebar.tsx. */
+.wts-left[data-ready][data-mode="replace"] + * {
+  display: none !important;
+}
+
+[data-slot="vertical-tabs-mount"] > div:has(> .wts-left[data-ready][data-nav="hidden"]) > [data-wts-nav] {
+  display: none !important;
+}
+
+.wts-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wts-left[data-mode="replace"] {
+  flex: 1;
+}
+
+.wts-left[data-mode="above"] {
+  flex: 0 1 auto;
+  max-height: 50%;
+  margin-bottom: 8px;
+}
+
+.wts-left > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The left edge lines up with the session rows' text. On the right, the funnel glyph (1.8px inside its 16px icon, 4px
+   inside the 24px button) ends 8px from the content edge, in the column of the app's hide-sidebar glyph. */
+.wts-left .wts-search {
+  padding: 0 2px 10px 8px;
+}
+
+/* The app clips the sidebar at its edge, leaving the gap before the main panel empty. Its inbox layout lets the sidebar
+   paint into that gap with a clip margin; the tree does the same so its row highlights can fill it, stopping 1px short
+   so a highlight never reaches into the main panel when the sidebar is resized. */
+[data-slot="vertical-tabs-panel"]:has(.wts-left[data-ready]),
+[data-slot="vertical-tabs-mount"]:has(.wts-left[data-ready]) {
+  overflow-clip-margin: calc(var(--shell-inline-inset, 8px) - 1px);
+}
+
+/* The sidebar list spans from the sidebar's left edge to the main panel, so row highlights run edge to edge. Its native
+   scrollbar is hidden and .wts-scroll-thumb floats over the rows instead, shown only while scrolling. The list's right
+   padding ends row boxes at the sidebar's content edge, so their 8px padding ends text where the app's hide-sidebar
+   glyph ends. Overflowing edges fade softly. */
+.wts-left .wts-list {
+  --wts-list-overhang-end: calc(var(--sidebar-inset-end, 3px) + var(--shell-inline-inset, 8px));
+  --wts-row-bleed-start: var(--sidebar-inset-start, 11px);
+  --wts-row-bleed-end: var(--wts-list-overhang-end);
+  --wts-fade-top: 0px;
+  --wts-fade-bottom: 0px;
+  margin: 0 calc(-1 * var(--wts-list-overhang-end)) 0 calc(-1 * var(--sidebar-inset-start, 11px));
+  padding: 0 var(--wts-row-bleed-end) 12px var(--wts-row-bleed-start);
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--wts-fade-top),
+    #000 calc(100% - var(--wts-fade-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--wts-fade-top),
+    #000 calc(100% - var(--wts-fade-bottom)),
+    transparent 100%
+  );
+}
+
+.wts-left .wts-list[data-fade-top] {
+  --wts-fade-top: 20px;
+}
+
+.wts-left .wts-list[data-fade-bottom] {
+  --wts-fade-bottom: 32px;
+}
+
+.wts-left .wts-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* Transparent side borders carry each row's background across the list's padding, so text, indents and absolutely
+   placed controls keep their positions. */
+.wts-left .wts-list .wts-row {
+  box-sizing: border-box;
+  width: calc(100% + var(--wts-row-bleed-start) + var(--wts-row-bleed-end));
+  margin: 0 calc(-1 * var(--wts-row-bleed-end)) 0 calc(-1 * var(--wts-row-bleed-start));
+  border-right: var(--wts-row-bleed-end) solid transparent;
+  border-left: var(--wts-row-bleed-start) solid transparent;
+  border-radius: 0;
+}
+
+.wts-list-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wts-scroll-thumb {
+  display: none;
+}
+
+/* Sized and moved from the list's scroll position; 4px wide, 1px from the sidebar's right edge. */
+.wts-left .wts-scroll-thumb {
+  position: absolute;
+  top: 0;
+  right: calc(1px - var(--sidebar-inset-end, 3px));
+  display: block;
+  width: 4px;
+  border-radius: 9999px;
+  background-color: transparent;
+}
+
+.wts-left .wts-scroll-thumb[data-idle] {
+  display: none;
+}
+
+.wts-left .wts-list[data-scrolling] + .wts-scroll-thumb,
+.wts-left .wts-scroll-thumb[data-dragging] {
+  background-color: var(--v2-border-border-muted, color-mix(in srgb, currentColor 28%, transparent));
+}
+
+.wts-left .wts-list[data-scrolling] + .wts-scroll-thumb:hover {
+  background-color: var(--v2-border-border-strong, color-mix(in srgb, currentColor 45%, transparent));
+}

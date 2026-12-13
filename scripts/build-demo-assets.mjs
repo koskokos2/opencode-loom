@@ -1,9 +1,21 @@
-import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 
-// Pages publishes docs/ alone, and the presentation must also work from a local file.
+// Pages publishes docs/ alone, and the presentation must also work from a local file, so each stylesheet is copied
+// with its @import parts inlined.
+const inlineImports = async (file) => {
+  const kept = []
+  const parts = []
+  for (const line of (await readFile(file, "utf8")).trimEnd().split("\n")) {
+    const part = /^@import "(.+)";$/.exec(line)?.[1]
+    if (part) parts.push((await readFile(join(dirname(file), part), "utf8")).trimEnd())
+    else kept.push(line)
+  }
+  return [...kept, parts.join("\n\n")].join("\n") + "\n"
+}
 await mkdir("docs/desktop", { recursive: true })
 for (const name of ["tree", "changes"]) {
-  await copyFile(`src/${name}.css`, `docs/desktop/${name}.css`)
+  await writeFile(`docs/desktop/${name}.css`, await inlineImports(`src/${name}.css`))
 }
 
 const symbols = []

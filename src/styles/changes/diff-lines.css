@@ -1,0 +1,420 @@
+/* Registered so `ch` resolves against the code font here, then inherits as pixels into rows with other fonts. */
+@property --wcp-gw {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 48px;
+}
+
+@property --wcp-gw-split {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 40px;
+}
+
+/* Beyond the digits, each gutter fits its right padding, 1px border, 2.5px change bar, and 10px clearance. */
+.wcp-lines {
+  --wcp-gw: max(40px, calc(var(--wcp-digits, 2) * 1ch + 23.5px));
+  --wcp-gw-split: max(40px, calc(var(--wcp-digits, 2) * 1ch + 19.5px));
+  min-width: 100%;
+  width: max-content;
+  padding: 4px 0 8px;
+  font-family: var(--wcp-mono, ui-monospace, monospace);
+  font-feature-settings: var(--font-family-mono--font-feature-settings, normal);
+  font-size: 12.5px;
+  line-height: 22px;
+}
+
+.wcp-lines[data-wrap] {
+  width: 100%;
+}
+
+.wcp-lines[data-wrap] .wcp-code {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wcp-lines[data-split] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+}
+
+.wcp-lines[data-split] .wcp-gap,
+.wcp-lines[data-split] .wcp-skip,
+.wcp-lines[data-split] .wcp-vspacer,
+.wcp-lines[data-split] .wcp-sel-bar-row {
+  grid-column: 1 / -1;
+}
+
+.wcp-lines[data-split] .wcp-wrap-chunk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-column: 1 / -1;
+}
+
+.wcp-lines[data-split] .wcp-gap-arrows {
+  width: var(--wcp-gw-split, 40px);
+}
+
+.wcp-lines[data-split] .wcp-gap-text {
+  left: calc(var(--wcp-gw-split, 40px) + 10px);
+}
+
+.wcp-split-cell {
+  min-width: 0;
+}
+
+.wcp-split-cell[data-side="right"] {
+  border-left: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+}
+
+.wcp-split-cell .wcp-num {
+  position: static;
+  width: var(--wcp-gw-split, 40px);
+  padding-right: 6px;
+}
+
+.wcp-split-cell .wcp-sign {
+  width: 16px;
+}
+
+.wcp-split-cell .wcp-code {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.wcp-split-cell:hover .wcp-code {
+  overflow-x: auto;
+}
+
+.wcp-split-cell .wcp-code::-webkit-scrollbar {
+  display: none;
+}
+
+.wcp-split-cell[data-kind="empty"] {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, currentColor 3.8%, transparent) 5px,
+    color-mix(in srgb, currentColor 3.8%, transparent) 6px
+  );
+}
+
+.wcp-split-cell[data-kind="empty"] .wcp-num {
+  background: transparent;
+  cursor: default;
+}
+
+.wcp-line {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+.wcp-hunk-actions {
+  position: sticky;
+  right: 8px;
+  z-index: 2;
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--v2-background-bg-base, Canvas) 82%, transparent);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease;
+}
+
+.wcp-split-cell .wcp-hunk-actions {
+  position: absolute;
+  top: 1px;
+  right: 8px;
+  margin-left: 0;
+}
+
+/* Zero-width and pinned to the visible right edge so row controls stay in view when long lines scroll horizontally. */
+.wcp-line-anchor {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 0;
+  margin-left: auto;
+}
+
+/* One code line tall, so wrapped rows keep their controls on the first line as unwrapped rows do. */
+.wcp-line-end {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wcp-line-end .wcp-move-pill,
+.wcp-line-end .wcp-hunk-actions {
+  position: static;
+  margin-left: 0;
+}
+
+.wcp-hunk-actions[data-visible],
+.wcp-hunk-actions:hover,
+.wcp-hunk-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.wcp-hunk-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 52%, transparent));
+  cursor: pointer;
+  transition:
+    color 100ms ease,
+    background-color 100ms ease;
+}
+
+.wcp-hunk-btn:disabled {
+  opacity: 0.4;
+  cursor: progress;
+}
+
+.wcp-hunk-stage:hover:not(:disabled) {
+  color: var(--syntax-diff-add, #3fb950);
+  background: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 14%, transparent);
+}
+
+.wcp-hunk-discard:hover:not(:disabled) {
+  color: var(--syntax-diff-delete, #f85149);
+  background: color-mix(in srgb, var(--syntax-diff-delete, #f85149) 14%, transparent);
+}
+
+.wcp-line,
+.wcp-sel-bar-row {
+  --wcp-selection: var(--syntax-warning, light-dark(#9a6700, #d29922));
+}
+
+.wcp-sel-bar-row {
+  display: flex;
+  align-items: center;
+  padding: 5px 12px 6px calc(var(--wcp-gw, 48px) + 8px);
+  border-top: 1px solid color-mix(in srgb, var(--wcp-selection) 24%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--wcp-selection) 24%, transparent);
+  background: color-mix(in srgb, var(--wcp-selection) 8%, var(--v2-background-bg-base, Canvas));
+  font-family: var(--font-family-sans, inherit);
+}
+
+.wcp-sel-pill {
+  position: sticky;
+  left: calc(var(--wcp-gw, 48px) + 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--wcp-selection) 40%, var(--v2-border-border-base, transparent));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+}
+
+.wcp-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wcp-sel-btn:hover:not(:disabled) {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-sel-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wcp-sel-primary {
+  background: var(--wcp-check-blue, #3b6fd1);
+  color: #fff;
+  font-weight: 500;
+}
+
+.wcp-sel-primary:hover:not(:disabled) {
+  background: var(--wcp-check-blue, #3b6fd1);
+  filter: brightness(1.1);
+}
+
+.wcp-sel-primary:disabled {
+  opacity: 1;
+  background: var(--v2-background-bg-layer-02, color-mix(in srgb, currentColor 18%, transparent));
+  color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
+}
+
+.wcp-sel-icon {
+  width: 24px;
+  padding: 0;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 60%, transparent));
+}
+
+.wcp-sel-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+}
+
+.wcp-file-ask {
+  --wcp-selection: var(--wcp-check-blue, #3b6fd1);
+  padding: 8px 12px;
+}
+
+.wcp-file-ask .wcp-inline-comment {
+  left: 12px;
+}
+
+.wcp-inline-comment {
+  position: sticky;
+  left: calc(var(--wcp-gw, 48px) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(460px, calc(100% - 16px));
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 44%, var(--v2-border-border-base, transparent));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+}
+
+.wcp-inline-input {
+  width: 100%;
+  min-height: 56px;
+  max-height: 160px;
+  padding: 7px 9px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+  border-radius: 6px;
+  background: var(--v2-background-bg-base, Canvas);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.wcp-inline-input:focus {
+  outline: none;
+  border-color: var(--wcp-check-blue, #3b6fd1);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 35%, transparent);
+}
+
+.wcp-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wcp-keys {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 1px;
+  margin-left: 8px;
+  font-family: var(--font-family-sans, system-ui, sans-serif);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+/* The system font draws ⌘ ⇧ ↵ at matching weights. */
+.wcp-keys[data-mac] {
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.wcp-key {
+  font-size: 13px;
+}
+
+/* A PR review comment uses the same composer as Ask agent; a quiet header line says it goes to GitHub instead. */
+.wcp-inline-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+
+.wcp-inline-head svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  opacity: 0.75;
+}
+
+.wcp-inline-head-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wcp-inline-head-note {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.wcp-sel-btn-wrap {
+  display: inline-flex;
+}
+
+.wcp-sel-btn-wrap .wcp-sel-btn:disabled {
+  pointer-events: none;
+}
+
+.wcp-sel-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wcp-sel-pr svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
+}

@@ -1,0 +1,113 @@
+/* The folder icon and the spinner or dot line up with the folder name; branch and git lines sit below it. */
+.wts-flat .wts-worktree-row,
+.wts-flat .wts-worktree-toggle {
+  align-items: flex-start;
+}
+
+.wts-flat .wts-worktree-row .wts-stack > :first-child {
+  font-size: var(--wts-folder-size, 14px);
+  letter-spacing: var(--wts-folder-tracking, -0.005em);
+}
+
+.wts-flat .wts-folder-icon {
+  margin-top: var(--wts-folder-icon-top, 1.8px);
+  opacity: 0.6;
+}
+
+.wts-flat .wts-worktree-row:hover .wts-folder-icon,
+.wts-flat .wts-worktree-row:focus-within .wts-folder-icon {
+  opacity: 0.85;
+}
+
+.wts-flat .wts-folder-status {
+  height: var(--wts-folder-line-height, 18px);
+  align-items: center;
+}
+
+/* In the left sidebar the + floats over the end of the folder-name line instead of taking width from the row, so the
+   branch and git line keep their full width. While it shows, only the name line makes room for it. */
+.wts-flat .wts-worktree-row {
+  position: relative;
+  padding: 5px 8px;
+}
+
+.wts-flat .wts-actions {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  height: var(--wts-folder-line-height, 18px);
+  margin-right: 0;
+}
+
+.wts-flat .wts-worktree-row:has(.wts-folder-status:not(:empty)) .wts-actions {
+  right: 28px;
+}
+
+/* The marker floats on the name line too, so the branch and git line use the row's full width. The name line makes
+   room with a margin rather than padding, because scrolling text is clipped at the border, not inside the padding. */
+.wts-flat .wts-folder-status,
+.wts-flat .wts-folder-status:not(:empty) {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  height: var(--wts-folder-line-height, 18px);
+  margin-right: 0;
+}
+
+/* When a folder has neither branch nor git counts, center its single line vertically. */
+.wts-flat .wts-worktree-row:has(.wts-meta:empty),
+.wts-flat .wts-worktree-row:has(.wts-meta:empty) .wts-worktree-toggle {
+  align-items: center;
+}
+
+.wts-flat .wts-worktree-row:has(.wts-meta:empty) .wts-folder-icon {
+  margin-top: 0;
+}
+
+.wts-flat .wts-worktree-row:has(.wts-folder-status:not(:empty)) .wts-stack > :first-child,
+.wts-flat .wts-worktree-row:hover .wts-stack > :first-child,
+.wts-flat .wts-worktree-row:focus-within .wts-stack > :first-child {
+  margin-right: 20px;
+}
+
+.wts-flat .wts-worktree-row:has(.wts-folder-status:not(:empty)):is(:hover, :focus-within) .wts-stack > :first-child {
+  margin-right: 40px;
+}
+
+.wts-worktree.wts-flat + .wts-worktree.wts-flat {
+  margin-top: 10px;
+}
+
+.wts-worktree.wts-flat.wts-collapsed + .wts-worktree.wts-flat {
+  margin-top: 3px;
+}
+
+/* Align folder names, branches, sessions, and Show more on a single 28px text rail (8px padding + 14px icon + 6px gap). */
+.wts-flat .wts-session-row {
+  position: relative;
+  padding-left: 28px;
+}
+
+/* Keep folder-pinned titles aligned with unpinned titles by placing a 12px pin directly under the folder icon. */
+.wts-flat .wts-session-row .wts-pin {
+  position: absolute;
+  left: 9px;
+  width: 12px;
+  height: 12px;
+  opacity: 0.42;
+}
+
+.wts-flat .wts-session-row .wts-pin svg,
+.wts-flat .wts-session-row .wts-pin [data-component="icon"] {
+  width: 12px;
+  height: 12px;
+}
+
+.wts-flat .wts-session-row .wts-pin:hover,
+.wts-flat .wts-session-row .wts-pin:focus-visible {
+  opacity: 1;
+}
+
+.wts-flat .wts-more {
+  padding-left: 20px;
+}

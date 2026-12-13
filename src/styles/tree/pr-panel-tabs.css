@@ -1,0 +1,446 @@
+.wpr-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+}
+
+.wpr-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  margin-bottom: -1px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 60%, transparent));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wpr-tab:hover {
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wpr-tab[data-active] {
+  border-bottom-color: var(--wcp-check-blue, #4f94f4);
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wpr-tab-count {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.wpr-tab-icon {
+  display: none;
+}
+
+/* On a thin panel each tab is its icon and count; the label stays for screen readers, and the tooltip names it. */
+.wpr[data-narrow] .wpr-tab {
+  flex-shrink: 0;
+  padding: 0 7px;
+}
+
+.wpr[data-narrow] .wpr-tab-icon {
+  display: inline-flex;
+}
+
+.wpr[data-narrow] .wpr-tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wpr-tab-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 16px;
+  border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 7%, transparent));
+  font-size: 12px;
+}
+
+/* These bars start with a ghost button; pull it out by its padding and icon inset so the glyph lines up with the
+   16px content edge below. */
+.wpr-tab-head > :first-child,
+.wpr-thread-bar > :first-child {
+  margin-left: -12px;
+}
+
+.wpr-thread-bar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  padding: 4px 10px 4px 16px;
+  border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 6%, transparent));
+}
+
+.wpr-thread-bar > .wpr-thread-chips:first-child {
+  margin-left: -4px;
+}
+
+/* Filter chips: pressed chips are the groups the list shows. */
+.wpr-thread-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.wpr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 16%, transparent));
+  border-radius: 999px;
+  background: none;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 62%, transparent));
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wpr-chip:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 5%, transparent));
+}
+
+.wpr-chip:focus-visible {
+  outline: 2px solid var(--wcp-check-blue, #4f94f4);
+  outline-offset: 1px;
+}
+
+.wpr-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, currentColor 34%, transparent);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wpr-chip[data-group="you"][aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--wcp-check-blue, #4f94f4) 70%, transparent);
+  background: color-mix(in srgb, var(--wcp-check-blue, #4f94f4) 16%, transparent);
+}
+
+.wpr-chip[data-group="resolved"][aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 70%, transparent);
+  background: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 14%, transparent);
+}
+
+.wpr-chip[data-empty]:not([aria-pressed="true"]) {
+  opacity: 0.55;
+}
+
+.wpr-chip-mark {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.wpr-chip[data-group="you"] .wpr-chip-mark {
+  background: var(--wcp-check-blue, #4f94f4);
+}
+
+.wpr-chip[data-group="others"] .wpr-chip-mark {
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+}
+
+.wpr-chip[data-group="resolved"] .wpr-chip-mark {
+  width: auto;
+  height: auto;
+  color: var(--syntax-diff-add, #3fb950);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.wpr-chip-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.wpr-text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wcp-check-blue, #4f94f4);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wpr-text-link:hover {
+  text-decoration: underline;
+}
+
+.wpr-empty-tab {
+  padding: 16px;
+}
+
+.wpr-mono {
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.wpr-added {
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wpr-deleted {
+  color: var(--syntax-diff-delete, #f85149);
+}
+
+.wpr-checks-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.wpr-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 16px;
+  font-size: 12px;
+}
+
+.wpr-check-row:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 4%, transparent));
+}
+
+.wpr-check-row + .wpr-check-row {
+  border-top: 1px solid color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.wpr-passed-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 14px 7px 16px;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 7%, transparent);
+  background: transparent;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 60%, transparent));
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.wpr-passed-toggle:hover {
+  color: var(--v2-text-text-base, currentColor);
+}
+
+/* A fixed box so a running check's spinner lines up with the pass and fail icons. */
+.wpr-check-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.wpr-check-status .wts-spinner {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
+.wpr-check-status[data-status="pass"] {
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wpr-check-status[data-status="fail"] {
+  color: var(--syntax-diff-delete, #f85149);
+}
+
+.wpr-check-status[data-status="cancelled"] {
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
+}
+
+.wpr-check-status[data-status="pending"] {
+  color: var(--v2-state-fg-warning, #e3a33b);
+}
+
+.wpr-check-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wpr-check-dur {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+}
+
+.wpr-link-muted {
+  flex-shrink: 0;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 58%, transparent));
+  font-size: 11.5px;
+  text-decoration: none;
+}
+
+.wpr-link-muted:hover {
+  color: var(--v2-text-text-base, currentColor);
+  text-decoration: underline;
+}
+
+.wpr-tag {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.wpr-tag[data-kind="open"] {
+  background: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 14%, transparent);
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wpr-tag[data-kind="outdated"] {
+  background: color-mix(in srgb, var(--v2-state-fg-warning, #e3a33b) 14%, transparent);
+  color: var(--v2-state-fg-warning, #e3a33b);
+}
+
+.wpr-tag[data-kind="new"] {
+  background: color-mix(in srgb, var(--wcp-check-blue, #4f94f4) 16%, transparent);
+  color: var(--wcp-check-blue, #4f94f4);
+}
+
+.wpr-muted {
+  margin: 0;
+  opacity: 0.6;
+}
+
+.wpr-md-wrap[data-clamped] {
+  max-height: 82px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+}
+
+.wpr-more-link {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--wcp-check-blue, #4f94f4);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.wpr-more-link:hover {
+  text-decoration: underline;
+}
+
+.wpr-markdown {
+  max-width: 76ch;
+  overflow-wrap: anywhere;
+}
+
+/* Bots post buttons as linked images ("Fix in Cursor", badges), often a <picture> each, separated by &nbsp;. The
+   host's reset makes images blocks and adds a favicon to links, which stacks each button on its own line with empty
+   lines around it. Keep them inline in one row, as on GitHub. */
+.wpr-markdown :is(picture, img) {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.wpr-markdown a:has(img) .markdown-link-favicon {
+  display: none;
+}
+
+.wpr-markdown a[href] img {
+  cursor: pointer;
+}
+
+.wpr-markdown input[type="checkbox"][data-task]:not(:disabled) {
+  cursor: pointer;
+}
+
+.wpr-markdown input[type="checkbox"][data-task]:disabled {
+  cursor: progress;
+}
+
+/* GitHub's alerts (> [!NOTE] and the like): a coloured edge and a titled first line instead of a plain quote. */
+.wpr-markdown blockquote[data-alert] {
+  --wpr-alert: #4493f8;
+  border-left: 3px solid var(--wpr-alert);
+  padding: 4px 0 4px 12px;
+  color: inherit;
+}
+
+.wpr-markdown blockquote[data-alert="tip"] {
+  --wpr-alert: #3fb950;
+}
+
+.wpr-markdown blockquote[data-alert="important"] {
+  --wpr-alert: #ab7df8;
+}
+
+.wpr-markdown blockquote[data-alert="warning"] {
+  --wpr-alert: #d29922;
+}
+
+.wpr-markdown blockquote[data-alert="caution"] {
+  --wpr-alert: #f85149;
+}
+
+.wpr-markdown .wpr-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--wpr-alert);
+  font-weight: 600;
+}
+
+.wpr-markdown .wpr-alert-title svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* #123, @user and commit links GitHub would add: quiet until hovered, like GitHub's own. */
+.wpr-markdown a[data-gh-ref] {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wpr-markdown a[data-gh-ref]:hover {
+  color: var(--wcp-check-blue, #4f94f4);
+  text-decoration: underline;
+}
+
+.wpr-markdown time[title] {
+  text-decoration: underline dotted color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 2px;
+}

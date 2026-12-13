@@ -1,0 +1,98 @@
+/* Review PR: the pop-up step listing where to check the pull request out. Disabled folders stay listed with the reason. */
+.wts-review-choice {
+  align-items: flex-start;
+}
+
+.wts-review-choice .wts-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wts-review-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.wts-review-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wts-review-branch [role="img"] {
+  display: inline-flex;
+}
+
+.wts-review-branch .wts-git-icon {
+  margin-right: 0;
+}
+
+.wts-review-sub code {
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+.wts-review-sub [data-tone="bad"] {
+  color: var(--syntax-diff-delete, #f85149);
+}
+
+.wts-review-sub [data-tone="good"] {
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wts-review-sub [data-tone="info"] {
+  color: var(--wcp-check-blue, #3b6fd1);
+}
+
+/* The no-checkout toggle sits inside the search box's right edge, as a modifier on the pick. */
+.wts-search-field:has(.wts-review-mode) input[type="search"] {
+  padding-right: 116px;
+}
+
+.wts-review-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 3px 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  color: var(--text-weak, inherit);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wts-review-mode:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--text-base, inherit);
+}
+
+.wts-review-mode[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 16%, transparent);
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wts-review-badge {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.wts-focus-sink {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  outline: none;
+  pointer-events: none;
+}

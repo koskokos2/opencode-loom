@@ -1,0 +1,120 @@
+/* Activity strip under the left sidebar's search: session marks grouped by state, then the open PRs.
+   The marks are the same ones the session rows use. The left margin puts the first mark in the rows' icon column,
+   assuming the 3px button padding below. */
+.wts-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  margin: -2px 3px 4px 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.wts-strip-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wts-strip-group:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.wts-strip-group[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 24%, transparent);
+}
+
+.wts-strip .wts-spinner,
+.wts-strip .wts-dot {
+  margin: 0;
+}
+
+.wts-strip-wait {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--v2-state-fg-warning, #f5a524);
+}
+
+.wts-strip-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.wts-strip-prs {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The PR icons sit in the strip without the branch line's negative margins. */
+.wts-strip-prs .wts-branch-pr {
+  margin: 0;
+}
+
+.wts-strip-pr-icon {
+  color: var(--v2-state-fg-success, var(--syntax-diff-add, #3fb950));
+}
+
+.wts-strip-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 280px;
+  font-size: 12px;
+}
+
+.wts-strip-tip-folder {
+  opacity: 0.6;
+}
+
+/* Shown above the list while a strip group filters it. */
+.wts-strip-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 14%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.wts-strip-filter-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wts-strip-filter-clear {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* A small group's marks are separate buttons, each opening its session. */
+.wts-strip-singles {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}

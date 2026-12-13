@@ -1,0 +1,333 @@
+/* Files control: the file list toggle joined with the Files menu, the list's stand-in when it's hidden. */
+.wcp-files-menu-slot {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wcp-files-control {
+  display: flex;
+  align-items: stretch;
+  height: 26px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.wcp-files-control:hover {
+  border-color: var(--v2-border-border-strong, color-mix(in srgb, currentColor 16%, transparent));
+}
+
+.wcp-files-toggle,
+.wcp-files-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wcp-files-toggle {
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
+  cursor: pointer;
+}
+
+.wcp-files-toggle + .wcp-files-button {
+  border-left: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
+  border-radius: 0 5px 5px 0;
+}
+
+.wcp-files-toggle:has(+ .wcp-files-button) {
+  border-radius: 5px 0 0 5px;
+}
+
+.wcp-files-toggle[aria-pressed="true"] {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+button.wcp-files-button {
+  cursor: pointer;
+}
+
+.wcp-files-toggle:hover,
+button.wcp-files-button:hover,
+.wcp-files-button[aria-expanded="true"] {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-files-button .wcp-chevron {
+  opacity: 0.6;
+}
+
+.wcp-viewed-ring {
+  flex-shrink: 0;
+  fill: none;
+  stroke-width: 2;
+}
+
+.wcp-viewed-ring-track {
+  stroke: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.wcp-viewed-ring-fill {
+  stroke: var(--syntax-diff-add, #3fb950);
+  opacity: 0.75;
+  transition: stroke-dasharray 0.2s ease;
+}
+
+.wcp-viewed-ring[data-done] .wcp-viewed-ring-fill {
+  opacity: 1;
+}
+
+.wcp-files-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.wcp-files-head .wcp-files-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.wcp-files-hide {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  padding-right: 4px;
+  font-size: 11.5px;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wcp-files-hide .wcp-check {
+  margin: 0;
+}
+
+.wcp-files-group {
+  box-sizing: border-box;
+  height: 22px;
+  padding: 6px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0.5;
+}
+
+.wcp-files-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(420px, 60vh);
+  padding: 4px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+}
+
+.wcp-files-search {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.wcp-files-search:focus {
+  border-color: var(--wcp-check-blue, #3b6fd1);
+}
+
+.wcp-files-list {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.wcp-files-list .wcp-file {
+  padding-left: 8px;
+  border-radius: 5px;
+}
+
+.wcp-files-list .wcp-file[data-highlight] {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 6%, transparent));
+}
+
+.wcp-files-dir {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.45;
+}
+
+/* Without the file list, the box floats at the bottom-left of the diffs at about the width it has in the list. */
+.wcp-commit-dock {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  width: min(360px, 100%);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+  border-top: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+  border-right: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+  border-top-right-radius: 8px;
+  background: var(
+    --v2-background-bg-layer-01,
+    color-mix(in srgb, currentColor 3%, var(--v2-background-bg-base, Canvas))
+  );
+}
+
+.wcp-commit-dock > .wcp-commit,
+.wcp-commit-dock > .wcp-commit-collapsed {
+  border-top: 0;
+}
+
+.wcp-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 4px;
+}
+
+.wcp-search [data-component="text-input-v2"] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.wcp-filter {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wcp-filter-trigger {
+  position: relative;
+  display: inline-flex;
+}
+
+.wcp-filter-trigger[data-active]::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wcp-check-blue, #3b6fd1);
+  pointer-events: none;
+  content: "";
+}
+
+.wcp-filter-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+}
+
+.wcp-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 55%, transparent));
+}
+
+.wcp-filter-reset {
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--v2-text-action-primary-base, #6ea8fe);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.wcp-filter-reset:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wcp-filter-row:hover:not(:disabled) {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-filter-row:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wcp-filter-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.wcp-filter-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.5;
+}
+
+.wcp-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
+  scrollbar-gutter: stable;
+}

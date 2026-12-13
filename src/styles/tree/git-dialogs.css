@@ -1,0 +1,282 @@
+.wts-git-run {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wts-git-run-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.wts-git-run-status > :first-child {
+  flex-shrink: 0;
+}
+
+.wts-git-failed {
+  color: var(--v2-state-fg-danger, #e5484d);
+}
+
+.wts-git-progress {
+  overflow: hidden;
+  padding-left: 18px;
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 11px;
+  opacity: 0.55;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wts-git-toggle {
+  align-self: flex-start;
+  margin-left: 10px;
+}
+
+.wts-git-log {
+  max-height: min(240px, 45vh);
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  scrollbar-gutter: stable;
+}
+
+.wts-git-watcher {
+  --git-status-border: var(--v2-border-border-base, color-mix(in srgb, currentColor 15%, transparent));
+  --git-status-muted: var(--v2-text-text-muted, color-mix(in srgb, currentColor 70%, transparent));
+  --git-status-accent: var(--v2-text-action-primary-base, #4f94f4);
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.wts-git-watcher :is(p, h3, h4, dl, dd) {
+  margin: 0;
+}
+
+.wts-git-diagnostics,
+.wts-git-setup {
+  border: 1px solid var(--git-status-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+
+.wts-git-runtime {
+  display: flex;
+  align-items: flex-start;
+  padding: 10px 12px;
+  gap: 12px;
+}
+
+.wts-git-runtime-icon {
+  display: grid;
+  flex: 0 0 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--git-status-accent);
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+
+.wts-git-runtime dl {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 20px;
+  min-width: 0;
+}
+
+.wts-git-runtime dt,
+.wts-git-detail {
+  color: var(--git-status-muted);
+  font-size: 12px;
+}
+
+.wts-git-runtime dd {
+  margin-top: 3px;
+}
+
+.wts-git-runtime code {
+  display: inline;
+  margin-inline-start: 8px;
+  padding: 0;
+  background: none;
+}
+
+.wts-git-detail {
+  display: block;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.wts-git-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 20px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--git-status-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.wts-git-badge[data-tone="good"] {
+  color: var(--v2-state-fg-success, #3fb950);
+}
+
+.wts-git-badge[data-tone="attention"] {
+  color: var(--v2-state-fg-warning, #e3a33b);
+}
+
+.wts-git-folders {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.wts-git-toolbar,
+.wts-git-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wts-git-toolbar {
+  justify-content: space-between;
+}
+
+.wts-git-watcher :is(h3, h4) {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.wts-git-actions button {
+  white-space: nowrap;
+}
+
+.wts-git-actions [data-component="text-input-v2"] {
+  width: 160px;
+  max-width: 100%;
+}
+
+.wts-git-checks {
+  max-height: min(46vh, 360px);
+  overflow: auto;
+  border: 1px solid var(--git-status-border);
+  border-radius: 8px;
+}
+
+.wts-git-checks table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: start;
+}
+
+.wts-git-checks :is(th, td) {
+  padding: 7px 10px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.wts-git-checks thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  color: var(--git-status-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wts-git-checks thead th:first-child {
+  width: 26%;
+}
+
+.wts-git-checks thead th:last-child {
+  width: 32%;
+}
+
+.wts-git-checks tbody :is(th, td) {
+  border-top: 1px solid var(--git-status-border);
+}
+
+.wts-git-checks tbody th {
+  font-weight: 600;
+}
+
+.wts-git-checks tr[data-current="true"] {
+  background: color-mix(in srgb, var(--git-status-accent) 9%, transparent);
+}
+
+.wts-git-checks tr[data-current="true"] th {
+  box-shadow: inset 2px 0 0 var(--git-status-accent);
+}
+
+.wts-git-checks strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wts-git-empty {
+  padding: 14px;
+  border: 1px dashed var(--git-status-border);
+  border-radius: 8px;
+  color: var(--git-status-muted);
+}
+
+.wts-git-watcher summary {
+  cursor: pointer;
+}
+
+.wts-git-policy {
+  color: var(--git-status-muted);
+  font-size: 12px;
+}
+
+.wts-git-policy p {
+  margin-top: 6px;
+}
+
+.wts-git-setup > summary {
+  padding: 10px 12px;
+  font-weight: 600;
+}
+
+.wts-git-setup section {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--git-status-border);
+  padding: 12px;
+}
+
+.wts-git-setup p {
+  color: var(--git-status-muted);
+}
+
+.wts-git-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wts-git-command pre {
+  flex: 1 1 225px;
+  min-width: 0;
+}

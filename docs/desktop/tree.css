@@ -1,3 +1,4 @@
+/* The sidebar, pop-up, pull request list and PR panel, in cascade order. */
 .wts {
   display: flex;
   flex-direction: column;

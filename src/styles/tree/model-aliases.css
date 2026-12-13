@@ -1,0 +1,262 @@
+/* Model aliases: the editor dialog, the settings rows and the pop-up step between folder and session. */
+.wla-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: 4px;
+}
+
+.wla-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.wla-grow {
+  flex: 1;
+}
+
+.wla-label {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.wla-editor [data-component="text-input-v2"] {
+  width: 100%;
+}
+
+.wla-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 8px;
+}
+
+.wla-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.wla-picker-search [data-component="text-input-v2"] {
+  flex: 1;
+}
+
+.wla-models {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 140px;
+  overflow-y: auto;
+  padding: 0 4px 4px;
+  scrollbar-gutter: stable;
+}
+
+.wla-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 4px;
+  border: 0;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wla-group:hover {
+  color: inherit;
+}
+
+.wla-group-count {
+  margin-left: auto;
+  padding-right: 4px;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.wla-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding-right: 4px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.wla-model-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 8px 0 24px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The check sits in the indent so names stay aligned. */
+.wla-model[aria-selected="true"] .wla-model-pick {
+  padding-left: 6px;
+}
+
+.wla-model-provider {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0.55;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wla-check {
+  flex-shrink: 0;
+  width: 12px;
+}
+
+/* The picked row's name takes only its own width, so the reasoning level follows it rather than the row's end. */
+.wla-model[aria-selected="true"] .wla-model-pick {
+  flex: 0 1 auto;
+  padding-right: 0;
+}
+
+.wla-model-reasoning {
+  flex-shrink: 0;
+  margin-left: 6px;
+}
+
+.wla-model-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wla-model:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.wla-model[aria-selected="true"] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.wla-note {
+  padding: 12px 8px;
+  opacity: 0.6;
+}
+
+.wla-missing {
+  opacity: 0.45;
+}
+
+.wla-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wla-down svg {
+  transform: rotate(180deg);
+}
+
+.wla-footer {
+  display: flex;
+  padding-top: 8px;
+}
+
+.wla-step-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 44px 4px 4px;
+}
+
+.wla-step-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wla-choice {
+  padding-left: 8px;
+}
+
+/* Model and reasoning over the provider, right-aligned. */
+.wla-choice-model {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  row-gap: 2px;
+  min-width: 0;
+  max-width: 60%;
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.25;
+  opacity: 0.5;
+}
+
+.wla-choice-line {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wla-choice-line + .wla-choice-line {
+  opacity: 0.8;
+}
+
+.wla-remember {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding: 8px 14px 4px;
+  font-size: 12px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.wla-remember:hover,
+.wla-remember:focus-within {
+  opacity: 1;
+}
+
+.wla-remember input {
+  margin: 0;
+  accent-color: currentColor;
+  cursor: pointer;
+}
+
+.wla-choice:disabled,
+.wts-move-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

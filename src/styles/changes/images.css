@@ -1,0 +1,300 @@
+/* Fixed height, matching the panel's estimate for image sections, so decoding images never shifts the list. */
+.wcp-image-diff,
+.wcp-image-placeholder {
+  box-sizing: border-box;
+  height: 286px;
+}
+
+.wcp-image-diff {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+}
+
+.wcp-image-wrap {
+  transition: opacity 0.2s;
+}
+
+.wcp-image-wrap[data-stale] {
+  opacity: 0.6;
+}
+
+.wcp-image-stage {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-height: 0;
+}
+
+.wcp-image-frame {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  user-select: none;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 14%, transparent));
+  border-radius: 6px;
+  background-color: var(--v2-background-bg-base, Canvas);
+  background-image: conic-gradient(
+    color-mix(in srgb, currentColor 9%, transparent) 25%,
+    transparent 0 50%,
+    color-mix(in srgb, currentColor 9%, transparent) 0 75%,
+    transparent 0
+  );
+  background-size: 16px 16px;
+}
+
+.wcp-image-frame[data-side="old"] {
+  border-color: color-mix(in srgb, var(--syntax-diff-delete, #f85149) 50%, transparent);
+}
+
+.wcp-image-frame[data-side="new"] {
+  border-color: color-mix(in srgb, var(--syntax-diff-add, #3fb950) 50%, transparent);
+}
+
+.wcp-image-frame[data-zoomable] {
+  cursor: zoom-in;
+}
+
+.wcp-image-frame[data-zoomed] {
+  cursor: grab;
+}
+
+.wcp-image-frame[data-panning] {
+  cursor: grabbing;
+}
+
+/* A size container, so the shared box below can fit itself to the frame at the images' aspect ratio. */
+.wcp-image-frame[data-stacked] {
+  container-type: size;
+}
+
+/* Swipe and onion skin draw both sides in one centered box, sized in code to the larger image. */
+.wcp-image-box {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: auto;
+}
+
+.wcp-image-box .wcp-image-layer > img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+/* Each side fills its frame; stacked sides share one frame and line up when their dimensions match. */
+.wcp-image-layer {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.wcp-image-layer > img {
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+}
+
+.wcp-image-layer > img[data-small] {
+  width: min(100%, calc(var(--wcp-nw) * 8));
+  height: min(100%, calc(var(--wcp-nh) * 8));
+}
+
+.wcp-image-layer > img[data-pixelated] {
+  image-rendering: pixelated;
+}
+
+/* Hidden until its size is known, so a tiny image doesn't flash at actual size before scaling up. */
+.wcp-image-layer > img[data-measuring] {
+  visibility: hidden;
+}
+
+.wcp-image-frame:focus-visible {
+  outline: 2px solid var(--wcp-check-blue, #3b6fd1);
+  outline-offset: -2px;
+}
+
+.wcp-image-frame[data-zoomed] .wcp-image-layer {
+  overflow: auto;
+}
+
+.wcp-image-frame[data-zoomed] .wcp-image-layer > img {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+}
+
+.wcp-image-note {
+  margin: auto;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: var(--v2-background-bg-base, Canvas);
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 58%, transparent));
+  font-size: 12px;
+}
+
+.wcp-swipe-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--v2-text-text-base, currentColor);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-background-bg-base, Canvas) 70%, transparent);
+  pointer-events: none;
+}
+
+.wcp-image-frame[data-swipe] {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* Invisible and keyboard-only: the frame handles dragging, and Tab plus the arrow keys move the divider here. */
+.wcp-swipe-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wcp-image-frame:has(.wcp-swipe-range:focus-visible) {
+  outline: 2px solid var(--wcp-check-blue, #3b6fd1);
+  outline-offset: -2px;
+}
+
+.wcp-image-frame:has(.wcp-swipe-range:focus-visible) .wcp-swipe-handle {
+  width: 3px;
+}
+
+.wcp-image-footer {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  height: 24px;
+  margin-top: 6px;
+}
+
+.wcp-image-caption {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 58%, transparent));
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wcp-image-label {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.wcp-image-caption[data-side="old"] .wcp-image-label {
+  color: var(--syntax-diff-delete, #f85149);
+}
+
+.wcp-image-caption[data-side="new"] .wcp-image-label {
+  color: var(--syntax-diff-add, #3fb950);
+}
+
+.wcp-image-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The switcher holds the middle column, so the onion-skin slider appearing beside it doesn't shift it. */
+.wcp-image-controls {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  height: 22px;
+  margin-top: 4px;
+}
+
+.wcp-image-modes {
+  grid-column: 2;
+}
+
+.wcp-onion-range {
+  grid-column: 3;
+  justify-self: start;
+  width: min(110px, 100%);
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--wcp-check-blue, #3b6fd1);
+}
+
+/* Styled like the toolbar's Files control: one tinted pill, the chosen mode raised inside it. */
+.wcp-image-modes {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: stretch;
+  height: 22px;
+  box-sizing: border-box;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.wcp-image-modes:hover {
+  border-color: var(--v2-border-border-strong, color-mix(in srgb, currentColor 16%, transparent));
+}
+
+.wcp-image-modes > button {
+  display: flex;
+  align-items: center;
+  height: auto;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wcp-image-modes > button + button {
+  border-left: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
+  border-radius: 0;
+}
+
+.wcp-image-modes > button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.wcp-image-modes > button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+.wcp-image-modes > button:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+  color: inherit;
+}
+
+.wcp-image-modes > button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--v2-text-text-base, currentColor);
+}
+
+.wcp-image-modes > button:focus-visible {
+  outline: 2px solid var(--wcp-check-blue, #3b6fd1);
+  outline-offset: -2px;
+}

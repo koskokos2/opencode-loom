@@ -1,0 +1,432 @@
+/* Pull requests tab: title over repo, number and draft; comments, review and checks at the end. */
+.wts-pr-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 2px;
+}
+
+.wts-pr-bar .wts-spacer {
+  flex: 1;
+}
+
+.wts-pr-updated {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.wts-pr-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.wts-pr-seg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.wts-pr-seg-item:hover {
+  opacity: 0.9;
+}
+
+.wts-pr-seg-item[aria-checked="true"] {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 10%, transparent));
+  opacity: 1;
+}
+
+.wts-pr-seg-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* A failed refresh over a list that's still the last good one. */
+.wts-pr-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 6px 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #e3a33b 14%, transparent);
+  color: #e3a33b;
+  font-size: 12px;
+}
+
+.wts-pr-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wts-pr-row {
+  text-align: left;
+}
+
+/* Message search: a session per row, with the excerpts that matched under its title. */
+.wts-text-row {
+  align-items: flex-start;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.wts-text-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wts-text-snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.6;
+}
+
+.wts-text-row:hover .wts-text-snippet,
+.wts-text-row[data-wts-highlight] .wts-text-snippet {
+  opacity: 0.8;
+}
+
+.wts-text-who {
+  margin-right: 6px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.wts-text-who:empty {
+  display: none;
+}
+
+/* Where the search looks: every project, the open session's, then the others in sidebar order, scrolling sideways.
+   An edge with more chips past it fades out. */
+.wts-text-scope {
+  --wts-fade-start: 0px;
+  --wts-fade-end: 0px;
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 6px;
+  padding: 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--wts-fade-start),
+    #000 calc(100% - var(--wts-fade-end)),
+    transparent
+  );
+}
+
+.wts-text-scope::-webkit-scrollbar {
+  display: none;
+}
+
+.wts-text-scope[data-fade-start] {
+  --wts-fade-start: 28px;
+}
+
+.wts-text-scope[data-fade-end] {
+  --wts-fade-end: 40px;
+}
+
+.wts-text-chip {
+  flex-shrink: 0;
+  max-width: 200px;
+  height: 22px;
+  padding: 0 9px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.wts-text-chip:hover {
+  opacity: 1;
+}
+
+.wts-text-chip[aria-checked="true"] {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 1;
+}
+
+.wts-text-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 8px 4px 14px;
+  font-size: 12px;
+}
+
+.wts-text-status > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.5;
+}
+
+/* Starts the sessions that have only some of the search's words. */
+.wts-text-divider {
+  margin-top: 6px;
+  padding: 6px 8px 4px 14px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+.wts-text-wider {
+  padding-left: 8px;
+}
+
+.wts-text-sort {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.wts-text-sort button {
+  white-space: nowrap;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.wts-text-sort button:hover {
+  opacity: 0.85;
+}
+
+.wts-text-sort button[aria-checked="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  opacity: 0.9;
+}
+
+/* The preview toggle shows on hover and while its preview is open, like the archive button on session rows. */
+.wts-text-expand {
+  visibility: hidden;
+  flex-shrink: 0;
+}
+
+.wts-text-row:hover .wts-text-expand,
+.wts-text-row[data-wts-highlight] .wts-text-expand,
+.wts-text-row[aria-expanded="true"] .wts-text-expand {
+  visibility: visible;
+}
+
+.wts-text-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 8px 8px;
+  padding: 8px 10px;
+  border-left: 2px solid color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.wts-text-preview-message {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  white-space: pre-line;
+  opacity: 0.62;
+}
+
+.wts-text-preview-anchor {
+  -webkit-line-clamp: 8;
+  opacity: 1;
+}
+
+.wts-text-preview-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.55;
+}
+
+.wts-text-snippet mark,
+.wts-text-preview mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+
+.wts-text-list > [role="group"] + [role="group"] {
+  margin-top: 2px;
+}
+
+.wts-text-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+}
+
+/* The setup note is something to act on, so it isn't dimmed like other empty states; only its explanation is. */
+.wts-status.wts-empty:has(.wts-text-unavailable) {
+  opacity: 1;
+}
+
+.wts-text-unavailable > span {
+  opacity: 0.65;
+}
+
+.wts-text-setup code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+  user-select: all;
+}
+
+.wts-pr-line {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.wts-pr-fork {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.wts-sprint-ticket {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.wts-linear-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 320px;
+}
+
+.wts-linear-team {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.wts-linear-teams-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.wts-linear-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 340px;
+}
+
+.wts-linear-signin-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wts-linear-signin-hint {
+  font-size: 12px;
+  text-align: right;
+}
+
+/* Rows share the list's columns: the PR or review mark, the title, and when GitHub last updated the PR. */
+.wts-pr-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* With `auto` rows, a list taller than the pop-up shrinks each row to its min-height and the text overlaps. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  column-gap: 8px;
+}
+
+.wts-pr-list > .wts-pr-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.wts-pr-list .wts-stack {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+/* The PR mark before a PR's title. */
+.wts-pr-lead {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+}
+
+.wts-pr-lead svg,
+.wts-pr-lead .wts-git-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+/* A closed PR, offered only by Review PR's search; the sidebar never shows one. */
+.wts-branch-pr-closed {
+  color: var(--v2-text-text-muted, currentColor);
+  opacity: 0.65;
+}
+
+/* `.wts-muted` caps its width at 45%, which in a grid cell is 45% of the cell itself. */
+.wts-pr-time {
+  flex-shrink: 0;
+  justify-self: end;
+  max-width: none;
+  overflow: visible;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -1,0 +1,455 @@
+/* Git changes panel. Colors come from the app's theme variables, with fallbacks for themes that lack them. */
+
+.wcp {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 13px;
+  container-type: inline-size;
+}
+
+.wcp:focus {
+  outline: none;
+}
+
+.wcp-busy {
+  cursor: progress;
+}
+
+.wcp-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+  background: var(--v2-background-bg-layer-01, transparent);
+}
+
+/* Change-view picker: counts stay muted until the button is hovered or open, then take their colors. */
+/* The picker never shrinks under its label (the toolbar folds controls away first), so its text can't run into the
+   branch button. */
+.wcp-mode {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wcp-mode-button[data-compact] .wcp-mode-name {
+  display: none;
+}
+
+.wcp-mode-button,
+.wcp-mode-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wcp-mode-button {
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.wcp-mode-button .wcp-added,
+.wcp-mode-button .wcp-deleted,
+.wcp-mode-button .wcp-mode-icon,
+.wcp-mode-button .wcp-chevron {
+  color: inherit;
+  opacity: 0.5;
+}
+
+.wcp-mode-button:hover,
+.wcp-mode-button[aria-expanded="true"] {
+  border-color: var(--v2-border-border-strong, color-mix(in srgb, currentColor 16%, transparent));
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-mode-button:hover .wcp-added,
+.wcp-mode-button[aria-expanded="true"] .wcp-added {
+  color: var(--syntax-diff-add, #3fb950);
+  opacity: 1;
+}
+
+.wcp-mode-button:hover .wcp-deleted,
+.wcp-mode-button[aria-expanded="true"] .wcp-deleted {
+  color: var(--syntax-diff-delete, #f85149);
+  opacity: 1;
+}
+
+.wcp-mode-button:hover .wcp-mode-icon {
+  opacity: 0.85;
+}
+
+.wcp-mode-name {
+  font-size: 13px;
+}
+
+.wcp-mode-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 244px;
+  padding: 4px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+}
+
+.wcp-mode-option {
+  width: 100%;
+  height: 28px;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.wcp-mode-strong {
+  font-weight: 500;
+}
+
+.wcp-mode-button .wcp-mode-name {
+  overflow: hidden;
+  max-width: 260px;
+  text-overflow: ellipsis;
+}
+
+/* The Commits row opens its list to the right of the menu. */
+.wcp-commits-item {
+  position: relative;
+}
+
+.wcp-submenu {
+  top: -5px;
+  left: calc(100% + 4px);
+  min-width: 296px;
+  max-width: 440px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.wcp-commit-sha {
+  flex-shrink: 0;
+  font-family: var(--wcp-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  opacity: 0.48;
+}
+
+.wcp-commit-age {
+  flex-shrink: 0;
+  min-width: 26px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  opacity: 0.48;
+}
+
+.wcp-subject {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 260px;
+  text-overflow: ellipsis;
+}
+
+.wcp-menu-note {
+  padding: 6px 8px;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.wcp-mode-option.wcp-open,
+.wcp-mode-option:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-branch-slot {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.wcp-branch {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+  height: 26px !important;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
+  border-radius: 6px !important;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  font-size: 12.5px;
+}
+
+.wcp-branch:hover {
+  border-color: var(--v2-border-border-strong, color-mix(in srgb, currentColor 16%, transparent));
+}
+
+.wcp-branch-icon {
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+
+/* Middle ellipsis: the start gives way and the last characters always show. */
+.wcp-branch-name {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Shrinking is weighted by width, so the large factor takes the start down first. Fractional factors would not work
+   here: once only the end can shrink, a factor below 1 absorbs only that fraction of the overflow. */
+.wcp-branch-start {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Gives way only once the start is gone, just before the toolbar folds the button to its icon. */
+.wcp-branch-end {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.wcp-branch.wcp-branch-compact {
+  flex-shrink: 0;
+  width: 26px;
+}
+
+.wcp-preview {
+  align-items: center;
+  gap: 2px;
+}
+
+/* The app's tooltip wrapper is the slot's flex item, so it carries the shrinking and the chip inside truncates.
+   This reaches into the app's markup; if that changes, long branch names just stop truncating. */
+.wcp-preview > [data-component="tooltip-v2-trigger"]:has(> .wcp-preview-chip) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.wcp-preview > [data-component="tooltip-v2-trigger"]:not(:has(> .wcp-preview-chip)) {
+  flex-shrink: 0;
+}
+
+.wcp-preview-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  cursor: default;
+}
+
+/* The diff comes from GitHub, not a local clone. */
+.wcp-branch.wcp-preview-remote,
+.wcp-branch.wcp-preview-remote:hover {
+  border-color: var(--v2-state-fg-success, #3fb950);
+}
+
+.wcp-preview-number {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.wcp-preview-error {
+  white-space: pre-wrap;
+}
+
+.wcp-bar-sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+}
+
+.wcp-more {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wcp-more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 224px;
+  padding: 4px;
+  border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+}
+
+.wcp-menu-head {
+  padding: 4px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
+  user-select: none;
+}
+
+.wcp-more-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wcp-more-icon {
+  flex-shrink: 0;
+  opacity: 0.62;
+}
+
+.wcp-more-danger .wcp-more-icon {
+  opacity: 0.85;
+}
+
+.wcp-more-row:hover:not(:disabled) {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-more-row:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wcp-more-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.wcp-more-sep {
+  height: 1px;
+  margin: 4px 4px;
+  background: var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+}
+
+.wcp-more-danger {
+  color: var(--v2-state-fg-danger, var(--syntax-diff-delete, #f85149));
+}
+
+.wcp-more-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--syntax-diff-delete, #f85149) 14%, transparent);
+}
+
+.wcp-context-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 1px;
+}
+
+/* Groups the toolbar folds into More as a unit when space runs out. */
+.wcp-context-slot,
+.wcp-view-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Split is the saved choice but the panel is too narrow for it, so unified shows for now. */
+.wcp-icon-toggle[data-paused] svg,
+.wcp-toggle[data-paused] {
+  opacity: 0.5;
+}
+
+.wcp-icon-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.wcp-icon-toggle[data-active] button {
+  background: transparent;
+  color: #4f94f4 !important;
+}
+
+.wcp-icon-toggle[data-active] button:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.wcp-icon-toggle[data-active] svg {
+  color: #4f94f4 !important;
+}
+
+.wcp-toggle {
+  position: relative;
+  flex-shrink: 0;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.wcp-more-row:hover .wcp-toggle:not([data-on]) {
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+
+.wcp-toggle::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 62%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    background-color 140ms ease;
+  content: "";
+}
+
+.wcp-toggle[data-on] {
+  background: var(--wcp-check-blue, #3b6fd1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 14%, transparent);
+}
+
+.wcp-toggle[data-on]::after {
+  transform: translateX(11px);
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.wcp-spacer {
+  flex: 1;
+}

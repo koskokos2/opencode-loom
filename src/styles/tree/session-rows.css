@@ -1,0 +1,579 @@
+.wts-active,
+.wts-active:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-weight: 500;
+}
+
+.wts-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  row-gap: 2px;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.wts-subtext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.5;
+}
+
+/* Keep git counts flush right on the branch line so they align under +, truncating the branch when narrow. */
+.wts-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+
+.wts-meta:empty {
+  display: none;
+}
+
+.wts-meta .wts-subtext {
+  opacity: 0.6;
+}
+
+.wts-branch {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wts-meta .wts-branch {
+  flex: 1;
+}
+
+.wts-branch-line {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wts-branch-line .wts-branch,
+.wts-branch-line .wts-label {
+  flex: 0 1 auto;
+}
+
+/* The shortened display text must not become the branch's intrinsic width when the sidebar grows. */
+.wts-branch-line .wts-marquee:not([data-scrolling]) .wts-marquee-text {
+  display: block;
+  width: max-content;
+  height: 0;
+  visibility: hidden;
+}
+
+.wts-base-dot {
+  flex: none;
+  min-height: 14px;
+}
+
+/* Clears the branch name: the hover border would otherwise touch it. */
+.wts-git-item.wts-base-dot {
+  margin-left: -2px;
+}
+
+/* Takes the PR icon's slot and box so the branch name lines up with rows that have a PR. */
+.wts-git-item.wts-base-dot.wts-base-dot-lead {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 18px;
+  min-height: 16px;
+  margin: -2px -8px -2px -3px;
+  padding: 1px 2px;
+}
+
+.wts-base-dot > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.wts-base-dot > span[data-stale="true"] {
+  background: var(--v2-state-fg-warning, #d29922);
+  opacity: 1;
+}
+
+.wts-menu-item:disabled {
+  opacity: 0.45;
+}
+
+.wts-menu-count {
+  margin-left: auto;
+  padding-left: 16px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.wts-meta .wts-git {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.wts-branch + .wts-git {
+  margin-left: auto;
+}
+
+.wts-git {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clickable counts: a border and tint appear on hover only; the transparent border and negative margin keep the layout fixed. */
+.wts-git-item {
+  display: flex;
+  align-items: center;
+  margin: -1px -4px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wts-git-item:hover,
+.wts-git-item:focus-visible {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  outline: none;
+}
+
+.wts-git-item:active {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.wts-git-icon {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-right: -1px;
+}
+
+.wts-branch-pr {
+  flex-shrink: 0;
+  margin: -2px -8px -2px -3px;
+  padding: 1px 2px;
+}
+
+.wts-branch-pr .wts-git-icon {
+  margin-right: 0;
+}
+
+/* Corner dot on an open PR's icon: red needs attention, blue review threads waiting for you or unread comments on your own PR, amber checks running
+   (pulsing) or waiting on the branch, green approved and ready to merge. */
+.wts-pr-mark {
+  position: relative;
+  display: inline-flex;
+}
+
+.wts-pr-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--v2-background-bg-base, #151517);
+}
+
+.wts-pr-dot[data-readiness="ready"] {
+  background: var(--syntax-diff-add, #3fb950);
+}
+
+.wts-pr-dot[data-readiness="attention"] {
+  background: var(--syntax-diff-delete, #f85149);
+}
+
+.wts-pr-dot[data-readiness="unresolved"] {
+  background: var(--wcp-check-blue, #4f94f4);
+}
+
+.wts-pr-dot[data-readiness="running"],
+.wts-pr-dot[data-readiness="waiting"] {
+  background: #d29922;
+}
+
+.wts-branch-pr-draft {
+  color: var(--v2-text-text-muted, currentColor);
+  opacity: 0.65;
+}
+
+.wts-branch-pr-draft:hover,
+.wts-branch-pr-draft:focus-visible {
+  opacity: 1;
+}
+
+.wts-branch-pr-open {
+  color: var(--v2-state-fg-success, var(--syntax-diff-add, #3fb950));
+}
+
+.wts-branch-pr-merged {
+  color: #a371f7;
+}
+
+.wts-git-down {
+  transform: rotate(180deg);
+}
+
+.wts-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wts-marquee {
+  display: block;
+}
+
+.wts-marquee[data-scrolling] {
+  text-overflow: clip;
+}
+
+.wts-mid-display {
+  white-space: pre;
+}
+
+.wts-marquee-text {
+  display: none;
+  white-space: pre;
+}
+
+.wts-marquee[data-scrolling] .wts-mid-display {
+  display: none;
+}
+
+.wts-marquee[data-scrolling] .wts-marquee-text {
+  display: inline-block;
+}
+
+.wts-muted {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.5;
+}
+
+.wts-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+/* The + keeps its space while hidden, so showing it on hover never re-wraps the branch and git line. */
+.wts-actions {
+  display: flex;
+  flex-shrink: 0;
+  visibility: hidden;
+}
+
+.wts-worktree-row:hover .wts-actions,
+.wts-worktree-row:focus-within .wts-actions {
+  visibility: visible;
+}
+
+.wts-folder-status {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.wts-folder-status:not(:empty) {
+  margin-right: 6px;
+}
+
+/* Same 14px box as the waiting and status markers, so the + lines up with them. */
+.wts-actions {
+  align-items: center;
+  margin-right: 6px;
+}
+
+.wts-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.wts-add:hover,
+.wts-add:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+
+/* Shown on hover just before the time or status, so the time keeps its place and the title gives up the room. */
+.wts-archive {
+  display: none;
+  flex-shrink: 0;
+}
+
+.wts-session-row:hover .wts-archive,
+.wts-session-row:focus-within .wts-archive {
+  display: flex;
+}
+
+.wts-add svg,
+.wts-add [data-component="icon"] {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+
+.wts-pinned {
+  position: relative;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+}
+
+.wts-pinned::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 1px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.wts-recent .wts-session-row,
+.wts-pinned .wts-session-row,
+.wts-active-list .wts-session-row,
+.wts-new-row {
+  padding-left: 8px;
+}
+
+.wts-pin {
+  display: flex;
+  flex-shrink: 0;
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.wts-session-row .wts-pin:hover,
+.wts-session-row .wts-pin:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+
+.wts-unread .wts-label {
+  font-weight: 600;
+}
+
+.wts-unread-count {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.wts-unread-count .wts-dot {
+  margin-right: 0;
+}
+
+.wts-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  /* Its own width, not what's left of the window, so the menu can be measured and pulled back from the edge. */
+  width: max-content;
+  min-width: 160px;
+  max-width: calc(100vw - 16px);
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--v2-background-bg-layer-01, #1f1f1f);
+  box-shadow: var(--v2-elevation-floating, 0 4px 16px rgb(0 0 0 / 0.35));
+  color: var(--v2-text-text-base, inherit);
+  font-size: 13px;
+}
+
+.wts-menu-item {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.wts-menu-label {
+  display: grid;
+}
+
+.wts-menu-label > span {
+  grid-area: 1 / 1;
+}
+
+.wts-menu-label-hidden {
+  visibility: hidden;
+}
+
+.wts-menu-item-highlight,
+.wts-menu-item:focus-visible {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
+  outline: none;
+}
+
+.wts-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-right: 2px;
+  border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: wts-spin 0.8s linear infinite;
+}
+
+@keyframes wts-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wts-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+.wts-dot-unread {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.wts-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #4c6ef5;
+}
+
+.wts-menu-separator {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+}
+
+.wts-attention {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--v2-state-fg-warning, #f5a524);
+}
+
+.wts-attention svg,
+.wts-attention [data-component="icon"] {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+
+.wts-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A folder's session count and last activity; the New tab swaps it for + when the row is hovered or highlighted. */
+.wts-new-meta,
+.wts-move-meta {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wts-new-plus {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.wts-new-row:hover .wts-new-plus,
+.wts-new-row:focus-visible .wts-new-plus,
+.wts-new-row[data-wts-highlight] .wts-new-plus {
+  display: inline-flex;
+}
+
+.wts-new-row:hover .wts-new-meta,
+.wts-new-row:focus-visible .wts-new-meta,
+.wts-new-row[data-wts-highlight] .wts-new-meta {
+  display: none;
+}
+
+/* With ⌥ held over a remembered model alias choice, the row says it will ask for one instead of showing +. */
+.wts-new-ask {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+[data-wts-ask] .wts-new-row:hover .wts-new-ask,
+[data-wts-ask] .wts-new-row:focus-visible .wts-new-ask,
+[data-wts-ask] .wts-new-row[data-wts-highlight] .wts-new-ask {
+  display: inline;
+}
+
+[data-wts-ask] .wts-new-row:hover .wts-new-plus,
+[data-wts-ask] .wts-new-row:focus-visible .wts-new-plus,
+[data-wts-ask] .wts-new-row[data-wts-highlight] .wts-new-plus {
+  display: none;
+}
+
+/* Full name of a cut-off label when scrolling is off; drawn by the plugin since native title tooltips don't show. */
+.wts-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--v2-background-bg-layer-02, #2a2a2a);
+  box-shadow: var(--v2-elevation-floating, 0 4px 16px rgb(0 0 0 / 0.35));
+  color: var(--v2-text-text-base, inherit);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
