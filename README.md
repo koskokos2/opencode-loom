@@ -172,7 +172,7 @@ Because the command follows `main`, OpenCode checks for a new version on startup
 ## Development
 
 - Run `bun install` before working on the plugin. To use a development checkout, add its absolute path to `plugins` in your global `opencode.json(c)`.
-- The built desktop part, `dist/gui-experimental.cjs`, is committed because Git installs don't run build steps. You don't need to commit it with your changes: after each push to `main`, CI rebuilds it and commits it only when it changed. Run `bun run build` to test locally, or `bun run dev` to rebuild on every save.
+- The built desktop part, `dist/gui-experimental.cjs`, is committed because Git installs don't run build steps. Run `bun run build` and commit it with your changes. Local builds match CI's byte for byte, so CI, which rebuilds it after each push to `main`, only adds a commit when a rebuild was missed. Run `bun run dev` to rebuild on every save.
 - Run `bun run test:parallel` for the unit, integration and contract tests, and `bun run test:e2e` for the Playwright smoke tests (run `bunx playwright install chromium` once first). CI runs both on every push and pull request. [`tests/README.md`](tests/README.md) explains the layout and how to check a refactor against the suite.
 - The plugin's internal id is still `opencode-worktree-sidebar`, its original name. OpenCode stores pins, unread marks and settings under that id, so changing it would reset them. It also appears in the RPC routes, such as `/api/rpc/opencode-worktree-sidebar/<method>`.
 - `bunfig.toml` limits installs to package versions at least a week old, for networks whose npm registry rejects very recent ones.

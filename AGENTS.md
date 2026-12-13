@@ -24,7 +24,7 @@ Keep `CHANGELOG.md` a short daily summary of what's worth knowing. Update it in 
 
 - Keep the internal plugin ID `opencode-worktree-sidebar` unchanged so persisted OpenCode stores, panel tabs, and RPC routes do not reset.
 - Omit trailing `…` on menu items and button labels (including in `README.md` and `docs/index.html`). Keep `…` for in-progress status text.
-- Desktop output (`dist/gui-experimental.cjs`) is rebuilt and committed by CI after each push to `main`. Don't commit it with source changes.
+- Commit the desktop output (`dist/gui-experimental.cjs`) from `bun run build` with the source change that alters it. CI rebuilds it after each push to `main` and commits only when its build differs, so it catches a missed rebuild.
 
 ## Source layout
 
