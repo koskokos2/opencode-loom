@@ -1,6 +1,7 @@
 // Times the git side of the Changes panel against a repository (see make-repo.ts).
 // Usage: bun bench/server.ts <dir> [runs]
-import { fileDiff, listChanges } from "../src/changes"
+import { fileDiff } from "../src/git/file-diff"
+import { listChanges } from "../src/git/working-copy"
 
 const dir = process.argv[2]
 const runs = Number(process.argv[3] ?? 5)

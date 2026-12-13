@@ -101,21 +101,22 @@ export function createLinearAccount(deps: LinearAccountDeps) {
       ...(status.message ? { description: status.message } : {}),
     })
   }
+  const checkLinearSignIn = async (attemptID: string) => {
+    const current = linearSignIn()
+    const rpc = gitRpc()
+    if (!rpc || current?.attemptID !== attemptID) return
+    const status = (await rpc.linearSignInStatus({ attemptID }).catch(() => ({ status: "pending" }))) as {
+      status: string
+      message?: string
+    }
+    if (linearSignIn()?.attemptID !== attemptID) return
+    if (status.status !== "pending") return finishLinearSignIn(status)
+    if (Date.now() > current.deadline) return finishLinearSignIn({ status: "expired" })
+    pollLinearSignIn(attemptID)
+  }
   const pollLinearSignIn = (attemptID: string) => {
     clearTimeout(signInTimer)
-    signInTimer = setTimeout(async () => {
-      const current = linearSignIn()
-      const rpc = gitRpc()
-      if (!rpc || current?.attemptID !== attemptID) return
-      const status = (await rpc.linearSignInStatus({ attemptID }).catch(() => ({ status: "pending" }))) as {
-        status: string
-        message?: string
-      }
-      if (linearSignIn()?.attemptID !== attemptID) return
-      if (status.status !== "pending") return finishLinearSignIn(status)
-      if (Date.now() > current.deadline) return finishLinearSignIn({ status: "expired" })
-      pollLinearSignIn(attemptID)
-    }, SIGN_IN_POLL_MS)
+    signInTimer = setTimeout(() => void checkLinearSignIn(attemptID), SIGN_IN_POLL_MS)
   }
   const startLinearSignIn = async () => {
     const rpc = gitRpc()

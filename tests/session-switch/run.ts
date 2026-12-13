@@ -9,6 +9,12 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+// Connect middleware and timers ignore a callback's promise; this runs the async work on its own, as before.
+const detached =
+  <A extends unknown[]>(run: (...args: A) => Promise<unknown>) =>
+  (...args: A): void =>
+    void run(...args)
+
 const args = process.argv.slice(2)
 const option = (name: string, fallback: string) => {
   const index = args.indexOf(`--${name}`)
@@ -73,10 +79,13 @@ async function startServer(at: string, fixture: string, port?: number) {
 
 /** A server that stops answering mid-run fails the run rather than leaving a scenario waiting for it. */
 function watch(at: string) {
-  const watchdog = setInterval(async () => {
-    if (await reachable(at)) return
-    fail(`The suite server at ${at} stopped answering`)
-  }, 10_000)
+  const watchdog = setInterval(
+    detached(async () => {
+      if (await reachable(at)) return
+      fail(`The suite server at ${at} stopped answering`)
+    }),
+    10_000,
+  )
   cleanups.push(() => clearInterval(watchdog))
 }
 

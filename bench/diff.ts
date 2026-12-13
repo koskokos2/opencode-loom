@@ -1,7 +1,10 @@
 // Times the diff pipeline the panel runs on one file's patch.
 // Usage: bun bench/diff.ts <repo> <path> [context]   (context defaults to the panel's full-context diff)
 import { execFileSync } from "node:child_process"
-import { blendedPairsOf, blocksOf, inlineDiffsOf, movedBlocksOf, parsePatch, scopesOf, splitRowsOf } from "../src/diff"
+import { blocksOf, scopesOf } from "../src/diff/blocks"
+import { blendedPairsOf, inlineDiffsOf } from "../src/diff/inline"
+import { movedBlocksOf } from "../src/diff/moved"
+import { parsePatch, splitRowsOf } from "../src/diff/parse"
 
 const [repo, path, context = "-U100000"] = process.argv.slice(2)
 if (!repo || !path) throw new Error("usage: bun bench/diff.ts <repo> <path> [context]")

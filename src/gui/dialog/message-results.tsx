@@ -320,7 +320,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
       if (existing === "loading" || existing?.status === "ok") return
       setPreviews((all) => ({ ...all, [key]: "loading" }))
       const rpc = server()?.client.rpc(Loom)
-      ;(
+      void (
         (rpc?.sessionTextRead({ sessionID: anchor.session!, messageID: anchor.messageID! }) ??
           Promise.reject(new Error(ctx.t("messages.failed")))) as Promise<SessionTextPreview>
       )

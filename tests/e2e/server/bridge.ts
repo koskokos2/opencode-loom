@@ -9,6 +9,12 @@ import { ghCalls } from "../../support/fake-gh"
 import { plugin } from "../../support/seams"
 import { buildFixture, type Fixture } from "./fixture"
 
+// Connect middleware and timers ignore a callback's promise; this runs the async work on its own, as before.
+const detached =
+  <A extends unknown[]>(run: (...args: A) => Promise<unknown>) =>
+  (...args: A): void =>
+    void run(...args)
+
 type Handler = (input: unknown, context: { signal: AbortSignal }) => Promise<unknown>
 
 const memoryStorage = () => {
@@ -76,16 +82,19 @@ export function loomBridge(): VitePlugin {
       server.middlewares.use("/__loom/fixture", (_req, res) => json(res, (fixture ??= buildFixture())))
       server.middlewares.use("/__loom/reset", (_req, res) => json(res, (fixture = buildFixture())))
       server.middlewares.use("/__loom/gh-calls", (_req, res) => json(res, ghCalls()))
-      server.middlewares.use("/__loom/git", async (req, res) => {
-        const { folder, args } = (await readBody(req)) as { folder: keyof Fixture["folders"]; args: string[] }
-        const directory = fixture?.folders[folder]
-        if (!directory || !READ_ONLY_GIT.has(args[0] ?? "")) return json(res, { error: "Not allowed" }, 400)
-        try {
-          json(res, { output: execFileSync("git", ["-C", directory, ...args], { encoding: "utf8" }).trim() })
-        } catch (cause) {
-          json(res, { error: cause instanceof Error ? cause.message : String(cause) }, 500)
-        }
-      })
+      server.middlewares.use(
+        "/__loom/git",
+        detached(async (req, res) => {
+          const { folder, args } = (await readBody(req)) as { folder: keyof Fixture["folders"]; args: string[] }
+          const directory = fixture?.folders[folder]
+          if (!directory || !READ_ONLY_GIT.has(args[0] ?? "")) return json(res, { error: "Not allowed" }, 400)
+          try {
+            json(res, { output: execFileSync("git", ["-C", directory, ...args], { encoding: "utf8" }).trim() })
+          } catch (cause) {
+            json(res, { error: cause instanceof Error ? cause.message : String(cause) }, 500)
+          }
+        }),
+      )
       server.middlewares.use("/__loom/events", (req, res) => {
         res.writeHead(200, {
           "content-type": "text/event-stream",
@@ -96,21 +105,24 @@ export function loomBridge(): VitePlugin {
         clients.add(res)
         req.on("close", () => clients.delete(res))
       })
-      server.middlewares.use("/__loom/rpc", async (req, res) => {
-        const method = (req.url ?? "").replace(/^\//, "").split("?")[0]
-        const handler = (await handlers)[method]
-        if (!handler) return json(res, { error: `No RPC method ${method}` }, 404)
-        const controller = new AbortController()
-        res.on("close", () => {
-          if (!res.writableEnded) controller.abort()
-        })
-        try {
-          const result = await handler(await readBody(req), { signal: controller.signal })
-          json(res, { result })
-        } catch (cause) {
-          json(res, { error: cause instanceof Error ? cause.message : String(cause) }, 500)
-        }
-      })
+      server.middlewares.use(
+        "/__loom/rpc",
+        detached(async (req, res) => {
+          const method = (req.url ?? "").replace(/^\//, "").split("?")[0]
+          const handler = (await handlers)[method]
+          if (!handler) return json(res, { error: `No RPC method ${method}` }, 404)
+          const controller = new AbortController()
+          res.on("close", () => {
+            if (!res.writableEnded) controller.abort()
+          })
+          try {
+            const result = await handler(await readBody(req), { signal: controller.signal })
+            json(res, { result })
+          } catch (cause) {
+            json(res, { error: cause instanceof Error ? cause.message : String(cause) }, 500)
+          }
+        }),
+      )
     },
   }
 }

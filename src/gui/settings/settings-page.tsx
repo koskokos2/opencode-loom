@@ -695,14 +695,17 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
                     <ui.Button
                       size="small"
                       variant="ghost"
-                      onClick={async () => {
-                        const ok = await ctx.dialogs.confirm({
-                          title: ctx.t("prompts.resetTitle", { name: ctx.t(PROMPT_NAMES[spec.key]) }),
-                          description: ctx.t("prompts.resetDescription"),
-                          confirm: ctx.t("prompts.resetShort"),
-                        })
-                        if (ok) setPrompt(spec.key, undefined)
-                      }}
+                      onClick={() =>
+                        void ctx.dialogs
+                          .confirm({
+                            title: ctx.t("prompts.resetTitle", { name: ctx.t(PROMPT_NAMES[spec.key]) }),
+                            description: ctx.t("prompts.resetDescription"),
+                            confirm: ctx.t("prompts.resetShort"),
+                          })
+                          .then((ok) => {
+                            if (ok) setPrompt(spec.key, undefined)
+                          })
+                      }
                     >
                       {ctx.t("prompts.resetShort")}
                     </ui.Button>

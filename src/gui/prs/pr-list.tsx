@@ -271,7 +271,7 @@ export function createPrList(deps: PrListDeps) {
     // The user's own PR opens as in Mine and anyone else's as in Review requested.
     const openSprintPr = (pr: SprintPullRequest) => {
       if ((prs()?.prs ?? []).some((mine) => prKey(mine) === prKey(pr))) return void openPr(pr)
-      openRequestedPr(pr)
+      void openRequestedPr(pr)
     }
     const SprintRow = (props: { ticket: SprintTicket; pr: SprintPullRequest }) => {
       const pr = () => props.pr
@@ -457,7 +457,7 @@ export function createPrList(deps: PrListDeps) {
                     class="wts-row wts-pr-row"
                     title={`${pr.repo} #${pr.number}`}
                     onClick={() => {
-                      if (filter() === "requested") return openRequestedPr(pr)
+                      if (filter() === "requested") return void openRequestedPr(pr)
                       void openPr(pr)
                     }}
                   >

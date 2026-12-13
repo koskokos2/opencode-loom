@@ -115,10 +115,10 @@ test("a background request that waited long enough ranks with interactive ones",
   let clock = 0
   const scheduler = createScheduler({ limit: 1, ageMs: 4_000, now: () => clock, onWait() {} })
   const { started, task, finish } = tracked()
-  scheduler.schedule("interactive", task("i1"))
-  scheduler.schedule("background", task("old"))
+  void scheduler.schedule("interactive", task("i1"))
+  void scheduler.schedule("background", task("old"))
   clock = 5_000
-  scheduler.schedule("interactive", task("i2"))
+  void scheduler.schedule("interactive", task("i2"))
   await finish("i1")
   expect(started).toEqual(["i1", "old"])
   await finish("old")
@@ -147,8 +147,8 @@ test("warns with what's running when a request waited too long", async () => {
   const messages: string[] = []
   const scheduler = createScheduler({ limit: 1, warnMs: 2_000, now: () => clock, onWait: (m) => messages.push(m) })
   const { task, finish } = tracked()
-  scheduler.schedule("background", task("slow"), { label: "githubViewedFiles" })
-  scheduler.schedule("interactive", task("late"), { label: "gitFileDiff" })
+  void scheduler.schedule("background", task("slow"), { label: "githubViewedFiles" })
+  void scheduler.schedule("interactive", task("late"), { label: "gitFileDiff" })
   clock = 2_500
   await finish("slow")
   expect(messages).toEqual(["gitFileDiff (interactive) waited 2500ms behind nothing; 0 more queued"])

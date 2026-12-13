@@ -448,14 +448,12 @@ export function createLoading(input: LoadingDeps) {
   // Polls stay at least POLL_BACKOFF refresh durations apart, so slow repositories aren't kept busy refreshing.
   let pollTimer: ReturnType<typeof setTimeout> | undefined
   let polling = true
+  const poll = async () => {
+    if (!document.hidden && visible()) await load(true)
+    if (polling) schedulePoll()
+  }
   const schedulePoll = () => {
-    pollTimer = setTimeout(
-      async () => {
-        if (!document.hidden && visible()) await load(true)
-        if (polling) schedulePoll()
-      },
-      Math.max(POLL_MS, lastLoadMs * POLL_BACKOFF),
-    )
+    pollTimer = setTimeout(() => void poll(), Math.max(POLL_MS, lastLoadMs * POLL_BACKOFF))
   }
   schedulePoll()
   onCleanup(() => {

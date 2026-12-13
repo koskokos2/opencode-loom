@@ -97,13 +97,9 @@ export function createMarkdown(deps: MarkdownDeps) {
                 variant="ghost"
                 icon="check"
                 disabled={committing()}
-                onClick={async () => {
+                onClick={() => {
                   setCommitting(true)
-                  try {
-                    await commit()(diffProps.lines)
-                  } finally {
-                    setCommitting(false)
-                  }
+                  void commit()(diffProps.lines).finally(() => setCommitting(false))
                 }}
               >
                 {committing() ? ctx.t("pr.committingSuggestion") : ctx.t("pr.commitSuggestion")}
@@ -235,7 +231,7 @@ export function createMarkdown(deps: MarkdownDeps) {
             },
           })
         }}
-        onChange={onTaskChange}
+        onChange={(event) => void onTaskChange(event)}
       >
         <ui.Markdown text={withTimeTags(mdProps.text)} class="wpr-markdown" />
       </div>
