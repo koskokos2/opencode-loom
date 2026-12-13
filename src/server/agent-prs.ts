@@ -1,5 +1,9 @@
 import { execFile } from "node:child_process"
+import { isAbsolute, resolve as resolvePath } from "node:path"
 import { GIT_ENV, STATUS_TIMEOUT_MS } from "../git/run"
+import type { AgentPr } from "../rpc"
+import type { LoomHandlers, Server } from "./context"
+import { MAX_DIRECTORIES } from "./limits"
 
 export const PR_URL = /https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/i
 const PR_SHORT = /^([\w.-]+)\/([\w.-]+)#(\d+)$/
@@ -84,4 +88,169 @@ export const resultText = (result: {
   if (typeof result.output === "string") parts.push(result.output)
   else if (result.output !== undefined) parts.push(JSON.stringify(result.output))
   return parts.join("\n")
+}
+
+/**
+ * Offers the pull requests a session's agent creates, or asks to show, as PR tabs beside that session: through the
+ * `show_pull_request` tool and by watching `gh pr create` and GitHub MCP tool calls.
+ */
+export function createAgentPrs({ ctx, queued, events }: Server) {
+  // A subagent's session has no tab of its own, so its pull requests belong to the session the user started.
+  const rootSession = async (sessionID: string) => {
+    let id = sessionID
+    for (let depth = 0; depth < MAX_SESSION_DEPTH; depth++) {
+      const parent = await ctx.session
+        .get({ sessionID: id })
+        .then((session) => session.parentID)
+        .catch(() => undefined)
+      if (!parent) break
+      id = parent
+    }
+    return id
+  }
+
+  // Each session's recent offers are stored so a window that missed the live event (closed, still connecting, or
+  // without the session's tab) can still act on them later. A PR offered again replaces its earlier offer.
+  const storedOffers = async (sessionID: string) =>
+    ((await ctx.storage.get(`${AGENT_PR_PREFIX}${sessionID}`)) as { prs?: AgentPr[] } | undefined)?.prs ?? []
+
+  const showPr = async (sessionID: string, pr: { repo: string; number: number }, auto: boolean) => {
+    const root = await rootSession(sessionID)
+    const offer: AgentPr = { repo: pr.repo, number: pr.number, auto, at: Date.now() }
+    const key = `${AGENT_PR_PREFIX}${root}`
+    const fresh = await queued(key, async () => {
+      const stored = await storedOffers(root)
+      const same = (item: AgentPr) =>
+        item.repo.toLowerCase() === offer.repo.toLowerCase() && item.number === offer.number
+      // Noticing a PR the session already has, e.g. from a retried `gh pr create`, must not bring back a pill the
+      // user dismissed. Asking to show it always offers it again.
+      if (auto && stored.some(same)) return false
+      const kept = stored.filter((item) => !same(item))
+      await ctx.storage.set(key, { prs: [...kept, offer].slice(-AGENT_PRS_PER_SESSION), at: offer.at })
+      return true
+    })
+    if (!fresh) return
+    await events.emit("openPr", { sessionID: root, ...offer })
+    void pruneAgentPrs()
+  }
+
+  const pruneAgentPrs = async () => {
+    const page = await ctx.storage.scan({ prefix: AGENT_PR_PREFIX, limit: 1_000 })
+    if (page.entries.length <= AGENT_PR_SESSIONS_KEPT) return
+    const at = (value: unknown) => (value as { at?: number } | undefined)?.at ?? 0
+    const oldest = [...page.entries]
+      .sort((a, b) => at(a.value) - at(b.value))
+      .slice(0, page.entries.length - AGENT_PR_SESSIONS_KEPT)
+    await Promise.all(oldest.map((entry) => ctx.storage.remove(entry.key)))
+  }
+
+  // `gh pr create --web`, or one run in the background, prints no PR link when the tool call ends. Asks `gh` a few
+  // times for the PR of the branch checked out where the command ran, and offers it once one that new exists.
+  const watchTimers = new Set<ReturnType<typeof setTimeout>>()
+
+  const watchForPr = async (sessionID: string, workdir: string | undefined, since: number) => {
+    const session = await ctx.session.get({ sessionID }).catch(() => undefined)
+    const base = session?.location.directory
+    const directory = workdir && isAbsolute(workdir) ? workdir : base && resolvePath(base, workdir ?? ".")
+    if (!directory) return
+    const check = async (attempt: number) => {
+      const found = await currentBranchPr(directory)
+      if (found && found.created >= since - CREATED_SLACK_MS) return void showPr(sessionID, found, true)
+      const delay = PR_WATCH_DELAYS_MS[attempt + 1]
+      if (delay === undefined) return
+      const timer = setTimeout(() => {
+        watchTimers.delete(timer)
+        void check(attempt + 1)
+      }, delay)
+      watchTimers.add(timer)
+    }
+    const timer = setTimeout(() => {
+      watchTimers.delete(timer)
+      void check(0)
+    }, PR_WATCH_DELAYS_MS[0])
+    watchTimers.add(timer)
+  }
+
+  const install = async () => {
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "show_pull_request",
+        description:
+          "Opens a GitHub pull request in the PR panel beside this session in OpenCode Desktop, so the user can follow its checks, reviews and comments. Call it after creating or pushing to a pull request, or when the user asks to see one.",
+        input: {
+          type: "object",
+          properties: {
+            pullRequest: {
+              type: "string",
+              description: "The pull request's URL, or owner/repo#number.",
+            },
+          },
+          required: ["pullRequest"],
+          additionalProperties: false,
+        },
+        options: { codemode: false },
+        execute: async (input, context) => {
+          const pr = parsePrReference((input as { pullRequest: string }).pullRequest)
+          if (!pr) return { content: "Expected a GitHub pull request URL or owner/repo#number." }
+          if ((await prExists(pr)) === false) {
+            return { content: `${pr.repo}#${pr.number} isn't a pull request (it may be an issue, or not exist).` }
+          }
+          await showPr(context.sessionID, pr, false)
+          return {
+            content: `Added ${pr.repo}#${pr.number} as a PR tab beside this session. If OpenCode Desktop isn't open, the tab appears when the user opens this session there.`,
+          }
+        },
+      })
+    })
+
+    // Offers pull requests the agent creates through `gh` or a GitHub MCP tool, without being asked.
+    const started = new Map<string, number>()
+
+    await ctx.tool.hook("execute.before", (event) => {
+      // Interrupted calls never reach execute.after.
+      if (started.size > 1_000) started.clear()
+      started.set(event.id, Date.now())
+    })
+
+    await ctx.tool.hook("execute.after", (event) => {
+      const since = started.get(event.id) ?? Date.now()
+      started.delete(event.id)
+      const input = event.input as { command?: unknown; workdir?: unknown } | undefined
+      if ((event.tool === "shell" || event.tool === "bash") && typeof input?.command === "string") {
+        if (!GH_PR_CREATE.test(input.command)) return
+        // `gh pr create` prints the new PR's URL last. When it refuses a duplicate it fails, printing the existing
+        // PR's URL, so a failed call is read too; a failure without a URL created nothing to watch for.
+        const text = event.status === "completed" ? resultText(event.result) : event.error.message
+        const urls = text.match(new RegExp(PR_URL.source, "gi"))
+        const pr = urls ? parsePrReference(urls[urls.length - 1]!) : undefined
+        if (pr) return void showPr(event.sessionID, pr, true)
+        if (event.status !== "completed") return
+        return void watchForPr(event.sessionID, typeof input.workdir === "string" ? input.workdir : undefined, since)
+      }
+      if (event.status !== "completed" || !CREATE_PR_TOOL.test(event.tool)) return
+      const pr = parsePrReference(resultText(event.result))
+      if (pr) void showPr(event.sessionID, pr, true)
+    })
+  }
+
+  const stop = () => {
+    for (const timer of watchTimers) clearTimeout(timer)
+    watchTimers.clear()
+  }
+
+  const handlers = {
+    agentPrs: async (input) => {
+      const { sessionIDs } = input as { sessionIDs: string[] }
+      const prs: Record<string, AgentPr[]> = {}
+      await Promise.all(
+        [...new Set(sessionIDs)].slice(0, MAX_DIRECTORIES).map(async (sessionID) => {
+          const offers = await storedOffers(sessionID)
+          if (offers.length > 0) prs[sessionID] = offers
+        }),
+      )
+      return { prs }
+    },
+  } satisfies Partial<LoomHandlers>
+
+  return { handlers, install, stop }
 }

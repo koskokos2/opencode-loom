@@ -67,3 +67,12 @@ export const foldersByRepo = async (directories: string[]) => {
   }
   return repos
 }
+
+// A manual pull or push that worked proves the credentials, so background fetching may try again; a pull also
+// just fetched, so the next background fetch waits a full period.
+export const resumeFetching = async (directory: string, fetched: boolean) => {
+  const repo = await commonDir(directory)
+  if (!repo) return
+  fetchDisabled.delete(repo)
+  if (fetched) lastFetch.set(repo, Date.now())
+}

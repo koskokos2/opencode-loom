@@ -20,7 +20,7 @@
       "rules": { "max-lines": "off" }
     },
     {
-      "files": ["src/gui.tsx", "src/changes-panel.tsx", "src/pr-panel.tsx", "src/index.ts", "src/aliases.tsx"],
+      "files": ["src/gui.tsx", "src/changes-panel.tsx", "src/pr-panel.tsx", "src/aliases.tsx"],
       "rules": { "max-lines-per-function": "off" }
     },
     {
@@ -29,7 +29,6 @@
         "src/changes-panel.tsx",
         "src/pr-panel.tsx",
         "src/rpc.ts",
-        "src/index.ts",
         "src/changes.ts",
         "src/diff.ts",
         "tests/session-switch/main.tsx"
