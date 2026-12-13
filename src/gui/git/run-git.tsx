@@ -135,7 +135,7 @@ export function createRunGit(deps: RunGitDeps) {
             footer={
               canRetry(result()) ? (
                 <ui.Button variant="submit" onClick={retry}>
-                  {input.retry!.label}
+                  {input.retry?.label}
                 </ui.Button>
               ) : canFix(result()) ? (
                 <ui.Button variant="submit" onClick={fix}>
@@ -150,11 +150,14 @@ export function createRunGit(deps: RunGitDeps) {
                   {(done) => <ui.Icon name={done().ok ? "circle-check" : "circle-x"} size="small" />}
                 </Show>
                 <span>
-                  {result()
-                    ? summarize(result()!)
-                    : ctx.t(`git.running.${input.action}`, {
-                        branch: input.target ?? "",
-                      })}
+                  <Show
+                    when={result()}
+                    fallback={ctx.t(`git.running.${input.action}`, {
+                      branch: input.target ?? "",
+                    })}
+                  >
+                    {(done) => summarize(done())}
+                  </Show>
                 </span>
               </div>
               <Show when={!result() && lastLine(output())}>
@@ -211,7 +214,7 @@ export function createRunGit(deps: RunGitDeps) {
             description,
             actions: [
               { label: ctx.t("git.details"), run: show },
-              ...(canRetry(done) ? [{ label: input.retry!.label, run: retry }] : []),
+              ...(canRetry(done) && input.retry ? [{ label: input.retry.label, run: retry }] : []),
               ...(canFix(done) ? [{ label: ctx.t("git.fixInSession"), run: fix }] : []),
             ],
           })

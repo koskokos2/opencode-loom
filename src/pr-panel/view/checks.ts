@@ -43,7 +43,7 @@ export function createChecks(deps: ChecksDeps) {
     canRerun() &&
     check.jobId !== undefined &&
     (check.status === "fail" || check.status === "cancelled") &&
-    !workflowRuns().get(check.runId!)?.running
+    !(check.runId !== undefined && workflowRuns().get(check.runId)?.running)
   return {
     cancelledChecks,
     canRerun,

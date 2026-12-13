@@ -132,7 +132,8 @@ export function createPrQueue(deps: PrQueueDeps) {
     const [listWidth, setListWidth] = createSignal(0)
     const [maxList, setMaxList] = createSignal(0)
     onMount(() => {
-      const panel = listPane.parentElement!
+      const panel = listPane.parentElement
+      if (!panel) return
       const observer = new ResizeObserver(() => {
         setListWidth(listPane.offsetWidth)
         setMaxList(Math.max(minList, panel.clientWidth - minPreview))
@@ -160,7 +161,8 @@ export function createPrQueue(deps: PrQueueDeps) {
       })
       onMount(() => {
         observer.observe(list)
-        observer.observe(list.firstElementChild!)
+        const content = list.firstElementChild
+        if (content) observer.observe(content)
       })
       onCleanup(() => observer.disconnect())
     }
@@ -372,7 +374,7 @@ export function createPrQueue(deps: PrQueueDeps) {
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || event.isComposing || !(event.target instanceof HTMLInputElement)) return
                 const first = Array.from(
-                  event.currentTarget.closest(".wpq-list")!.querySelectorAll<HTMLButtonElement>(".wpq-card"),
+                  event.currentTarget.closest(".wpq-list")?.querySelectorAll<HTMLButtonElement>(".wpq-card") ?? [],
                 ).find((card) => card.checkVisibility())
                 if (!first) return
                 event.preventDefault()

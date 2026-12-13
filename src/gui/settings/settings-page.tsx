@@ -85,6 +85,13 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
     ui,
   } = deps
 
+  const rememberedDescription = (source: AliasSource) => {
+    const choice = rememberedChoice(source)
+    return choice
+      ? ctx.t("settings.rememberedDescription", { choice: aliases.choiceLabel(choice) })
+      : ctx.t("settings.notRememberedDescription")
+  }
+
   // Starts from the user's version or the default; saving the default text (or nothing) goes back to the default.
   const editPrompt = (key: PromptKey) => {
     const spec = EDITABLE_PROMPTS.find((item) => item.key === key)
@@ -481,13 +488,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
                 <ui.SettingsRow
                   id={`remembered-${source}`}
                   title={ctx.t(`settings.remembered.${source}`)}
-                  description={
-                    rememberedChoice(source)
-                      ? ctx.t("settings.rememberedDescription", {
-                          choice: aliases.choiceLabel(rememberedChoice(source)!),
-                        })
-                      : ctx.t("settings.notRememberedDescription")
-                  }
+                  description={rememberedDescription(source)}
                 >
                   <Show when={rememberedChoice(source)}>
                     <ui.Button

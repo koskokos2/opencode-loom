@@ -291,7 +291,7 @@ const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 async function withTeamNames(reviewers: PrReviewer[]): Promise<PrReviewer[]> {
   const missing = [
     ...new Set(
-      reviewers.filter((r) => namedBySlug(r) && SLUG.test(r.slug!) && !teamNameCache.has(r.slug!)).map((r) => r.slug!),
+      reviewers.flatMap((r) => (namedBySlug(r) && SLUG.test(r.slug) && !teamNameCache.has(r.slug) ? [r.slug] : [])),
     ),
   ]
   if (missing.length) {

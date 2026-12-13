@@ -80,7 +80,10 @@ export function createConversationRead(input: ConversationReadDeps) {
       setLoadingOlder(false)
     }
   }
-  const isOwn = (comment: { author: string }) => !!pr()?.viewer && comment.author === pr()!.viewer
+  const isOwn = (comment: { author: string }) => {
+    const viewer = pr()?.viewer
+    return !!viewer && comment.author === viewer
+  }
   // Your own comments always count as read; an edit after a comment was marked read makes it unread again.
   const readMap = createMemo(() => new Map(deps.convoReadOf(seenKey()).map((entry) => [entry.id, entry.at] as const)))
   const readState = (comment: ConvoComment): "read" | "unread" | "edited" => {
@@ -94,10 +97,11 @@ export function createConversationRead(input: ConversationReadDeps) {
   const isUnread = (comment: ConvoComment) => readState(comment) !== "read"
   const unreadComments = createMemo(() => conversation().filter(isUnread))
   createEffect(() => {
-    if (!pr() || !deps.convoReady()) return
+    const shown = pr()
+    if (!shown || !deps.convoReady()) return
     const key = seenKey()
     const count = unreadComments().length
-    const latest = Math.max(0, ...pr()!.conversation.map((comment) => comment.created))
+    const latest = Math.max(0, ...shown.conversation.map((comment) => comment.created))
     // Untracked: reading the shared state here would re-run this whenever any panel writes it.
     untrack(() => {
       deps.setConvoUnread(key, count)

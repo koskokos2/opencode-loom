@@ -1,8 +1,8 @@
+import { activityMeta, activityTitle } from "./folder-activity"
 import type { Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX } from "solid-js"
 import { createMemo, createSignal, For, onMount, Show } from "solid-js"
 import type { FolderGroup } from "../../folder-groups"
-import { relativeTime } from "../format"
 import { basename, FOLDER_NAMES } from "../paths"
 import type { GuiContext, GuiStores } from "../plugin-context"
 import { ScrollingText } from "../scrolling-text"
@@ -136,21 +136,9 @@ export function createMoveStep(deps: MoveStepDeps) {
                     </span>
                     <span
                       class="wts-muted wts-move-meta"
-                      title={
-                        current()
-                          ? undefined
-                          : activity()
-                            ? ctx.plural("dialog.folderSessions", activity()!.count, {
-                                time: relativeTime(activity()!.latest, labelNow()),
-                              })
-                            : ctx.t("dialog.noSessionsYet")
-                      }
+                      title={current() ? undefined : activityTitle(ctx, activity(), labelNow())}
                     >
-                      {current()
-                        ? ctx.t("move.current")
-                        : activity()
-                          ? `${activity()!.count} · ${relativeTime(activity()!.latest, labelNow())}`
-                          : "—"}
+                      {current() ? ctx.t("move.current") : activityMeta(activity(), labelNow())}
                     </span>
                   </button>
                 )

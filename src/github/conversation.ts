@@ -1,4 +1,10 @@
-import type { ConversationCursors, EarlierThreadComments, OlderConversation, PrConversationComment, ReviewComment } from "../rpc/github-types"
+import type {
+  ConversationCursors,
+  EarlierThreadComments,
+  OlderConversation,
+  PrConversationComment,
+  ReviewComment,
+} from "../rpc/github-types"
 import { LOGGED_OUT, run } from "./gh"
 
 const COMMENT_NODE_FIELDS =
@@ -58,7 +64,10 @@ export const parseConversation = (node: {
         ...(comment.viewerCanDelete ? { canDelete: true } : {}),
       })),
     ...(node.reviews?.nodes ?? [])
-      .filter((review) => review.state !== "PENDING" && !!review.submittedAt && review.body.trim().length > 0)
+      .filter(
+        (review): review is typeof review & { submittedAt: string } =>
+          review.state !== "PENDING" && !!review.submittedAt && review.body.trim().length > 0,
+      )
       .map((review) => ({
         id: review.id,
         author: review.author?.login ?? "ghost",
@@ -66,7 +75,7 @@ export const parseConversation = (node: {
         isBot: review.author?.__typename === "Bot",
         ...(REVIEW_ROLE[review.state] ? { role: REVIEW_ROLE[review.state] } : {}),
         body: review.body,
-        created: Date.parse(review.submittedAt!),
+        created: Date.parse(review.submittedAt),
         ...(review.lastEditedAt ? { edited: Date.parse(review.lastEditedAt) } : {}),
         url: review.url,
         ...(review.viewerCanUpdate ? { canEdit: true } : {}),
@@ -246,11 +255,11 @@ export async function earlierThreadComments(threadId: string, cursor: string): P
     return { status: "error", message: "Unexpected response from GitHub CLI", comments: [] }
   }
   if (!page?.nodes) return { status: "error", message: "Review thread not found", comments: [] }
-  const more = !!page.pageInfo?.hasPreviousPage && !!page.pageInfo.startCursor
+  const before = page.pageInfo?.hasPreviousPage ? page.pageInfo.startCursor : undefined
   return {
     status: "ok",
-    comments: (more ? page.nodes : page.nodes.slice(1)).map(toReviewComment),
-    ...(more ? { cursor: page.pageInfo!.startCursor! } : {}),
+    comments: (before ? page.nodes : page.nodes.slice(1)).map(toReviewComment),
+    ...(before ? { cursor: before } : {}),
   }
 }
 

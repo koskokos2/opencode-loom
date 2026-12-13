@@ -89,20 +89,26 @@ let humanCount = 0
 let botCount = 0
 const person = (login: string) => {
   const key = login.toLowerCase()
-  if (!people.has(key)) {
-    if (bots.has(login)) people.set(key, `bot-${++botCount}`)
+  let alias = people.get(key)
+  if (alias === undefined) {
+    if (bots.has(login)) alias = `bot-${++botCount}`
     else {
-      people.set(key, PEOPLE[humanCount] ?? `person-${humanCount + 1}`)
+      alias = PEOPLE[humanCount] ?? `person-${humanCount + 1}`
       humanCount++
     }
+    people.set(key, alias)
   }
-  return people.get(key)!
+  return alias
 }
 // Teams are keyed by org/slug where known, since CODEOWNERS names them that way.
 const team = (key: string) => {
   const normal = key.toLowerCase()
-  if (!teams.has(normal)) teams.set(normal, `Team ${String.fromCharCode(65 + teams.size)}`)
-  return teams.get(normal)!
+  let alias = teams.get(normal)
+  if (alias === undefined) {
+    alias = `Team ${String.fromCharCode(65 + teams.size)}`
+    teams.set(normal, alias)
+  }
+  return alias
 }
 const slugOf = (teamName: string) => `acme/${teamName.toLowerCase().replace(/\s+/g, "-")}`
 
@@ -135,8 +141,12 @@ const anonymise = (value: unknown): unknown => {
 // Path parts become made-up words; extensions and wildcards stay, so patterns still match the same files.
 const words = new Map<string, string>()
 const word = (text: string) => {
-  if (!words.has(text)) words.set(text, `part${words.size + 1}`)
-  return words.get(text)!
+  let made = words.get(text)
+  if (made === undefined) {
+    made = `part${words.size + 1}`
+    words.set(text, made)
+  }
+  return made
 }
 const anonymiseSegment = (segment: string) =>
   segment.replace(/[^*?/]+/g, (run) => {

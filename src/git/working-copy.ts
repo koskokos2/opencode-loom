@@ -1,3 +1,4 @@
+import { dropOldest } from "../lru"
 import { lstat, open, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { imageMime } from "../image-types"
@@ -83,7 +84,7 @@ export async function checkMergeCheckout(folder: string, target: string): Promis
 const countCache = new Map<string, { mtimeMs: number; size: number; added: number; binary: boolean }>()
 const rememberCount = (path: string, entry: { mtimeMs: number; size: number; added: number; binary: boolean }) => {
   countCache.delete(path)
-  if (countCache.size >= COUNT_CACHE_MAX) countCache.delete(countCache.keys().next().value!)
+  if (countCache.size >= COUNT_CACHE_MAX) dropOldest(countCache)
   countCache.set(path, entry)
 }
 

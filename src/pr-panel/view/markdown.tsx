@@ -71,7 +71,9 @@ export function createMarkdown(deps: MarkdownDeps) {
     const rows = createMemo<HunkLine[]>(() => {
       const target = diffProps.context.target
       return [
-        ...(target?.lines ?? []).map((text, index) => ({ kind: "del" as const, num: target!.start + index, text })),
+        ...(target
+          ? target.lines.map((text, index) => ({ kind: "del" as const, num: target.start + index, text }))
+          : []),
         ...diffProps.lines.map((text, index) => ({
           kind: "add" as const,
           ...(target ? { num: target.start + index } : {}),

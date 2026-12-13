@@ -22,7 +22,10 @@ export type GroupColor = (typeof GROUP_COLORS)[number]
 export const nextGroupColor = (groups: readonly FolderGroup[]): GroupColor => {
   const uses = new Map<GroupColor, number>(GROUP_COLORS.map((color) => [color, 0]))
   for (const group of groups) uses.set(group.color, (uses.get(group.color) ?? 0) + 1)
-  return GROUP_COLORS.reduce((best, color) => (uses.get(color)! < uses.get(best)! ? color : best), GROUP_COLORS[0])
+  return GROUP_COLORS.reduce(
+    (best, color) => ((uses.get(color) ?? 0) < (uses.get(best) ?? 0) ? color : best),
+    GROUP_COLORS[0],
+  )
 }
 
 const knownColor = (color: string): color is GroupColor => (GROUP_COLORS as readonly string[]).includes(color)

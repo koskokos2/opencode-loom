@@ -7,9 +7,10 @@ const fetchQueue = (limit: number) => {
   const queue: Task[] = []
   let active = 0
   const pump = () => {
-    while (active < limit && queue.length > 0) {
+    while (active < limit) {
       // Pop LIFO so the file the user just scrolled to or clicked loads ahead of skipped files.
-      const task = queue.pop()!
+      const task = queue.pop()
+      if (!task) break
       active++
       void task.run().finally(() => {
         active--

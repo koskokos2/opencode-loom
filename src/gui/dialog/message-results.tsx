@@ -1,3 +1,4 @@
+import { dropOldest } from "../../lru"
 import type { ServerRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js"
@@ -118,7 +119,10 @@ export function createMessageResults(deps: MessageResultsDeps) {
       [],
       { equals: (a, b) => a.length === b.length && a.every((place, index) => samePlace(place, b[index])) },
     )
-    const places = () => [...(here() ? [here()!] : []), ...others()]
+    const places = () => {
+      const place = here()
+      return [...(place ? [place] : []), ...others()]
+    }
     // A chosen project that's no longer listed falls back to every project.
     const target = (): Place | undefined => {
       const chosen = messageScope()
@@ -150,7 +154,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
           if (value.status !== "error") {
             messageCache.delete(key)
             messageCache.set(key, value)
-            if (messageCache.size > MESSAGE_CACHE_SIZE) messageCache.delete(messageCache.keys().next().value!)
+            if (messageCache.size > MESSAGE_CACHE_SIZE) dropOldest(messageCache)
           }
           return value
         })
@@ -240,7 +244,11 @@ export function createMessageResults(deps: MessageResultsDeps) {
         .writeText(MESSAGE_SEARCH_SETTING)
         .then(() => ctx.toast.show({ variant: "success", title: ctx.t("messages.copied") }))
     const titleOf = (item: SessionTextResult) => item.title || ctx.t("untitled")
-    const anchorOf = (item: SessionTextResult) => item.matches.find((match) => match.messageID && match.session)
+    const anchorOf = (item: SessionTextResult) =>
+      item.matches.find(
+        (match): match is SessionTextMatch & { session: string; messageID: string } =>
+          !!match.messageID && !!match.session,
+      )
 
     // Puts a pointer to the match in the open session's prompt; with the index on, the agent can read around it.
     const reference = (item: SessionTextResult): MenuAction | undefined => {
@@ -255,8 +263,8 @@ export function createMessageResults(deps: MessageResultsDeps) {
             anchor
               ? ctx.t("messages.referenceMessage", {
                   title: titleOf(item),
-                  id: anchor.session!,
-                  message: anchor.messageID!,
+                  id: anchor.session,
+                  message: anchor.messageID,
                 })
               : ctx.t("messages.referenceText", { title: titleOf(item), id: item.sessionID }),
           )
@@ -321,7 +329,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
       setPreviews((all) => ({ ...all, [key]: "loading" }))
       const rpc = server()?.client.rpc(Loom)
       void (
-        (rpc?.sessionTextRead({ sessionID: anchor.session!, messageID: anchor.messageID! }) ??
+        (rpc?.sessionTextRead({ sessionID: anchor.session, messageID: anchor.messageID }) ??
           Promise.reject(new Error(ctx.t("messages.failed")))) as Promise<SessionTextPreview>
       )
         .catch((cause: unknown): SessionTextPreview => ({

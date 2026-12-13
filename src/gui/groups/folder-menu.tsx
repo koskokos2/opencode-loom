@@ -182,11 +182,11 @@ export function createFolderMenu(deps: FolderMenuDeps) {
     const choice = await ctx.dialogs.select<string>({
       title: ctx.t("group.addTitle", { folder: basename(directory) }),
       options: [
-        ...(sameBranch.length > 0
+        ...(current && sameBranch.length > 0
           ? [
               {
                 title: ctx.t("group.newWith", { folders: sameBranch.map(basename).join(", ") }),
-                description: ctx.t("group.newWithDescription", { branch: current! }),
+                description: ctx.t("group.newWithDescription", { branch: current }),
                 value: "same",
               },
             ]

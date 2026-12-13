@@ -1,3 +1,4 @@
+import { putLru } from "../../lru"
 import type { Accessor, Setter } from "solid-js"
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
@@ -9,7 +10,7 @@ import type {
   ReviewComment,
   ReviewThread,
 } from "../../rpc/github-types"
-import { PR_CACHE_MAX, prCache, putLru } from "../cache"
+import { PR_CACHE_MAX, prCache } from "../cache"
 import type { PrPanelDeps } from "../deps"
 import { POLL_MS, TICK_MS } from "../layout"
 import { threadWaitsForViewer } from "../threads"
@@ -313,7 +314,8 @@ export function createLoading(input: LoadingDeps) {
         )
         setPrStore("data", reconcile(next.pr, { key: "id" }))
         setLoadError(undefined)
-        deps.onStatus?.(next.pr, next.pr.threads.filter((thread) => threadWaitsForViewer(next.pr!, thread)).length)
+        const loaded = next.pr
+        deps.onStatus?.(loaded, loaded.threads.filter((thread) => threadWaitsForViewer(loaded, thread)).length)
         queueMicrotask(() => updateScrollEdges())
       } else {
         setLoadError({

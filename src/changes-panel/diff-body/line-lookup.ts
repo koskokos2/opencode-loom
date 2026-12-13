@@ -21,11 +21,12 @@ export function createLineLookup(deps: LineLookupDeps) {
     const all = untrack(lines)
     if (lastFound?.lines === all && sameSpotLine(lastFound.line, line)) return lastFound.index
     if (lineIndex?.lines !== all) {
-      lineIndex = { lines: all, old: new Map(), new: new Map() }
+      const built = { lines: all, old: new Map<number, number>(), new: new Map<number, number>() }
       all.forEach((item, index) => {
-        if (item.old !== undefined && item.kind !== "add") lineIndex!.old.set(item.old, index)
-        if (item.new !== undefined && item.kind !== "del") lineIndex!.new.set(item.new, index)
+        if (item.old !== undefined && item.kind !== "add") built.old.set(item.old, index)
+        if (item.new !== undefined && item.kind !== "del") built.new.set(item.new, index)
       })
+      lineIndex = built
     }
     const same = (index: number) => all[index].kind === line.kind && textHash(all[index].text) === line.hash
     const guess =

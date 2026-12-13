@@ -80,7 +80,8 @@ export function buildPartialPatch(
     const entries: Entry[] = []
     for (let i = from; i < to;) {
       if (lines[i].kind === "context") {
-        entries.push(entryOf(i)!)
+        const entry = entryOf(i)
+        if (entry) entries.push(entry)
         i++
         continue
       }

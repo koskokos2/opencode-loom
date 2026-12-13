@@ -59,26 +59,9 @@ export const viewedWrites = new Map<string, Map<string, { state: ViewedState; at
 // The same commit list or PR fetch asked for while it runs is shared.
 export const commitReads = createShared<unknown>()
 
-export const putLru = <V>(map: Map<string, V>, key: string, value: V, max: number) => {
-  if (map.has(key)) map.delete(key)
-  map.set(key, value)
-  if (map.size > max) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) map.delete(oldest)
-  }
-}
-
 // A store adopts and later mutates the objects it is given, so cached results go in as copies; otherwise switching
 // folders would rewrite another folder's cached files under its old version, which "unchanged" refreshes then keep.
 export const storeCopy = (files: readonly ChangedFile[]) => files.map((file) => ({ ...file }))
-
-export const getLru = <V>(map: Map<string, V>, key: string): V | undefined => {
-  const value = map.get(key)
-  if (value === undefined) return undefined
-  map.delete(key)
-  map.set(key, value)
-  return value
-}
 
 export const dropDiffCache = (directory: string, paths: readonly string[]) => {
   const targets = new Set(paths.map((path) => `${directory}\n${path}\n`))

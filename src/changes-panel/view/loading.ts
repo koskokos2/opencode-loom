@@ -1,3 +1,4 @@
+import { getLru, putLru } from "../../lru"
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
@@ -13,8 +14,6 @@ import {
   commitReads,
   commitsCache,
   DIR_CACHE_MAX,
-  getLru,
-  putLru,
   rangeFilesCache,
   REMOTE_CACHE_MAX,
   remoteCache,

@@ -1,3 +1,4 @@
+import { dropOldest } from "../lru"
 import { waitingForViewer } from "../review-threads"
 import type { PullRequest } from "../rpc/github-types"
 import { THREAD_LATEST } from "./conversation"
@@ -46,7 +47,7 @@ export async function addWaiting(
     threadTurns.delete(key)
     threadTurns.set(key, { stamp: item.stamp, at: now, waiting })
   }
-  while (threadTurns.size > THREAD_TURNS_KEPT) threadTurns.delete(threadTurns.keys().next().value!)
+  while (threadTurns.size > THREAD_TURNS_KEPT) dropOldest(threadTurns)
   for (const { pr } of items) {
     const known = threadTurns.get(keyOf(pr))
     if (known) pr.waiting = known.waiting

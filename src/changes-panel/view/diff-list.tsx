@@ -1,3 +1,4 @@
+import { putLru } from "../../lru"
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createMemo, For, Show, untrack } from "solid-js"
@@ -5,7 +6,7 @@ import type { SetStoreFunction } from "solid-js/store"
 import { isSvgPath } from "../../image-types"
 import { KeyHint } from "../../key-hint"
 import type { BranchPullRequest } from "../../rpc/github-types"
-import { putLru } from "../caches"
+
 import { Checkbox } from "../checkbox"
 import type { ChangesPanelDeps } from "../deps"
 import type { DiffBodyProps } from "../diff-body-props"
@@ -263,10 +264,12 @@ export function createDiffList(input: DiffListDeps) {
                       <span class="wcp-path-name">{basename(file.path)}</span>
                     </bdi>
                   </span>
-                  <Show when={file.oldPath && file.oldPath !== file.path}>
-                    <span class="wcp-rename" title={file.oldPath}>
-                      ← {basename(file.oldPath!)}
-                    </span>
+                  <Show when={file.oldPath !== file.path && file.oldPath}>
+                    {(oldPath) => (
+                      <span class="wcp-rename" title={oldPath()}>
+                        ← {basename(oldPath())}
+                      </span>
+                    )}
                   </Show>
                   <span
                     class="wcp-copy-path"

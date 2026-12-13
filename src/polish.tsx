@@ -92,7 +92,9 @@ export function createPolishField(options: {
       setUndo(undefined)
     }
     onMount(() => {
-      field = wrapper.querySelector("textarea")!
+      const found = wrapper.querySelector("textarea")
+      if (!found) return
+      field = found
       const keydown = (event: KeyboardEvent) => {
         if (event.isComposing || !available()) return
         if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "e") {

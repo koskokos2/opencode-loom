@@ -128,9 +128,10 @@ export function createPrQueuePanel(deps: PrQueuePanelDeps) {
     ui,
     watchPrLists,
   } = deps
-  const sprintTickets = createMemo(() =>
-    (sprint()?.status === "ok" ? sprint()!.tickets : []).filter((ticket) => !hiddenTeamKeys().has(ticket.team)),
-  )
+  const sprintTickets = createMemo(() => {
+    const loaded = sprint()
+    return (loaded?.status === "ok" ? loaded.tickets : []).filter((ticket) => !hiddenTeamKeys().has(ticket.team))
+  })
   const queueKey = `${ctx.id}:prs`
   const queueTab: PanelTab = {
     id: "prs",

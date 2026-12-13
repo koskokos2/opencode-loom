@@ -30,7 +30,7 @@ export function createActivity(deps: ActivityDeps) {
     }
     return roots
   })
-  const [runs, setRuns] = createStore<Record<string, { start: number; quietSince?: number }>>({})
+  const [runs, setRuns] = createStore<Partial<Record<string, { start: number; quietSince?: number }>>>({})
   const graceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   onCleanup(() => graceTimers.forEach(clearTimeout))
   const runStart = (id: string) => {
@@ -55,7 +55,7 @@ export function createActivity(deps: ActivityDeps) {
         id,
         setTimeout(() => {
           graceTimers.delete(id)
-          setRuns(id, undefined!)
+          setRuns(id, undefined)
         }, RUN_GRACE_MS),
       )
     }
@@ -107,7 +107,7 @@ export function createActivity(deps: ActivityDeps) {
   })
   const permissionWaiting = createMemo(() => {
     const requests = permissionRequests()
-    return new Set([...overdue()].flatMap((id) => (requests.has(id) ? [requests.get(id)!] : [])))
+    return new Set([...overdue()].flatMap((id) => requests.get(id) ?? []))
   })
   const needsAttention = (id: string) => asking().has(id) || permissionWaiting().has(id)
   // Requests that arrived before this window opened are only known once loaded; events keep them current after.

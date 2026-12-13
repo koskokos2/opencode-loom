@@ -321,17 +321,16 @@ export const sortReviewers = (reviewers: PrReviewer[]) =>
   )
 
 /** A team listed by its slug because GitHub's PR data didn't name it, such as a code owner team it never requested. */
-export const namedBySlug = (reviewer: PrReviewer) =>
+export const namedBySlug = (reviewer: PrReviewer): reviewer is PrReviewer & { slug: string } =>
   !!reviewer.team && !!reviewer.slug && reviewer.login === reviewer.slug.split("/")[1]
 
 /** Teams listed by slug get their display name from `names`, keyed by org/slug; the list is sorted again. */
 export const renameTeams = (reviewers: PrReviewer[], names: ReadonlyMap<string, string>) =>
   sortReviewers(
-    reviewers.map((reviewer) =>
-      namedBySlug(reviewer) && names.has(reviewer.slug!)
-        ? { ...reviewer, login: names.get(reviewer.slug!)! }
-        : reviewer,
-    ),
+    reviewers.map((reviewer) => {
+      const name = namedBySlug(reviewer) ? names.get(reviewer.slug) : undefined
+      return name === undefined ? reviewer : { ...reviewer, login: name }
+    }),
   )
 
 /** A line of text on a reviewer's hover card, as a translation key with its values. */

@@ -101,6 +101,10 @@ export function createPrChangesTab(deps: PrChangesTabDeps) {
       const found = offer()
       if (found) savePrSource(found.key, found.folder)
     }
+    const clonePrompt = () => {
+      const found = offer()
+      return found && { folder: found.folder, use: useClone }
+    }
     createEffect(() => {
       if (offer() && !visible()) untrack(useClone)
     })
@@ -137,7 +141,7 @@ export function createPrChangesTab(deps: PrChangesTabDeps) {
             directory={found.directory || props.directory}
             pr={props.pr}
             remote={!found.directory}
-            offer={offer() && { folder: offer()!.folder, use: useClone }}
+            offer={clonePrompt()}
           />
         )}
       </Show>

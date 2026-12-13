@@ -12,6 +12,9 @@ const TOOLS = ["get_user", "list_cycles", "list_issues", "get_issue"] as const
 type ToolName = (typeof TOOLS)[number]
 type ToolInfo = Awaited<ReturnType<Context["tool"]["list"]>>[number]
 type Tools = { prefix: string; ids: Record<ToolName, string>; run: Record<ToolName, ToolInfo["execute"]> }
+const byTool = <V>(value: (name: ToolName, index: number) => V) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the entries cover every name in TOOLS
+  Object.fromEntries(TOOLS.map((name, index) => [name, value(name, index)])) as Record<ToolName, V>
 
 const STORAGE_KEY = "linear.sprint"
 const STORAGE_VERSION = 1
@@ -121,16 +124,18 @@ const findTools = async (ctx: Context): Promise<Tools | undefined> => {
   const byId = new Map(list.map((tool) => [tool.id, tool]))
   const prefixes = new Set<string>()
   for (const tool of list) if (tool.id.endsWith("_list_cycles")) prefixes.add(tool.id.slice(0, -"list_cycles".length))
-  const candidates = [...prefixes].filter((prefix) => TOOLS.every((name) => byId.has(prefix + name)))
-  const prefix = candidates.find((candidate) => /linear/i.test(candidate)) ?? candidates[0]
-  const tools =
-    prefix === undefined
-      ? undefined
-      : {
-          prefix,
-          ids: Object.fromEntries(TOOLS.map((name) => [name, prefix + name])) as Tools["ids"],
-          run: Object.fromEntries(TOOLS.map((name) => [name, byId.get(prefix + name)!.execute])) as Tools["run"],
-        }
+  // The tools a prefix names, when every one of them is registered.
+  const toolsWith = (prefix: string): Tools | undefined => {
+    const found = TOOLS.map((name) => byId.get(prefix + name))
+    if (!found.every((tool) => tool !== undefined)) return undefined
+    return {
+      prefix,
+      ids: byTool((name) => prefix + name),
+      run: byTool((_, index) => found[index].execute),
+    }
+  }
+  const candidates = [...prefixes].flatMap((prefix) => toolsWith(prefix) ?? [])
+  const tools = candidates.find((candidate) => /linear/i.test(candidate.prefix)) ?? candidates.at(0)
   toolCache.set(ctx, { at: Date.now(), epoch: toolsEpoch, tools })
   return tools
 }

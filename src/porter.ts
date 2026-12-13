@@ -130,7 +130,7 @@ export const porterStem = (token: string) => {
     const restored = apply(word, STEP1B2)
     if (restored.applied) word = restored.word
     else {
-      const last = word.at(-1)!
+      const last = word.at(-1) ?? ""
       if (!isVowel(last, false) && !"lsz".includes(last) && last === word.at(-2)) word = word.slice(0, -1)
       else if (mEq1(word) && oStar(word)) word += "e"
     }

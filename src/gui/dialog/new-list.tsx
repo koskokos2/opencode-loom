@@ -1,8 +1,8 @@
+import { activityMeta, activityTitle } from "./folder-activity"
 import type { Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { For, Show } from "solid-js"
 import type { FolderGroup } from "../../folder-groups"
-import { relativeTime } from "../format"
 import { basename } from "../paths"
 import type { GuiContext, GuiStores } from "../plugin-context"
 import { ScrollingText } from "../scrolling-text"
@@ -103,17 +103,8 @@ export function createNewList(deps: NewListDeps) {
                       )}
                     </Show>
                   </span>
-                  <span
-                    class="wts-muted wts-new-meta"
-                    title={
-                      activity()
-                        ? ctx.plural("dialog.folderSessions", activity()!.count, {
-                            time: relativeTime(activity()!.latest, labelNow()),
-                          })
-                        : ctx.t("dialog.noSessionsYet")
-                    }
-                  >
-                    {activity() ? `${activity()!.count} · ${relativeTime(activity()!.latest, labelNow())}` : "—"}
+                  <span class="wts-muted wts-new-meta" title={activityTitle(ctx, activity(), labelNow())}>
+                    {activityMeta(activity(), labelNow())}
                   </span>
                   <ui.Icon name="plus" size="small" class="wts-new-plus" />
                   <span class="wts-muted wts-new-ask">{ctx.t("dialog.askAlias")}</span>

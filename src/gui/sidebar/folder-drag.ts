@@ -84,9 +84,9 @@ export function createFolderDrag(deps: FolderDragDeps) {
         if (!accepts()) return
         event.preventDefault()
         event.stopPropagation()
-        const dragged = draggedFolder()!
+        const dragged = draggedFolder()
         endFolderDrag()
-        setFolderGroups(addToGroup(folderGroups(), id, [dragged]))
+        if (dragged) setFolderGroups(addToGroup(folderGroups(), id, [dragged]))
       },
     }
   }

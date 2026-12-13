@@ -82,7 +82,9 @@ export function hunkLines(hunk: string): HunkLine[] {
 
 /** Lines `start`–`end` of the hunk's new side, or undefined when the hunk doesn't hold all of them. */
 export function hunkRange(hunk: string, start: number, end: number): string[] | undefined {
-  const lines = hunkLines(hunk).filter((line) => line.kind !== "del" && line.num! >= start && line.num! <= end)
+  const lines = hunkLines(hunk).filter(
+    (line) => line.kind !== "del" && line.num !== undefined && line.num >= start && line.num <= end,
+  )
   if (lines.length !== end - start + 1) return undefined
   return lines.map((line) => line.text.replace(/\r$/, ""))
 }

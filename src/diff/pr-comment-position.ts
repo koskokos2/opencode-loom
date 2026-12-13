@@ -31,7 +31,8 @@ export function prCommentPosition(lines: readonly DiffLine[], from: number, to: 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (line.kind === "add" && line.new !== undefined) positions.push(line.new)
-    if (line.kind === "del") positions.push(nextNewAt[i] !== undefined ? nextNewAt[i]! - 0.5 : prevNew + 0.5)
+    const next = nextNewAt[i]
+    if (line.kind === "del") positions.push(next !== undefined ? next - 0.5 : prevNew + 0.5)
     if (line.new !== undefined) prevNew = line.new
   }
   positions.sort((a, b) => a - b)
@@ -63,8 +64,8 @@ export function prCommentPosition(lines: readonly DiffLine[], from: number, to: 
     lastNew = line.new
   }
 
-  const right = picked.filter((line) => line.new !== undefined).map((line) => line.new!)
-  const left = picked.filter((line) => line.kind === "del" && line.old !== undefined).map((line) => line.old!)
+  const right = picked.flatMap((line) => line.new ?? [])
+  const left = picked.flatMap((line) => (line.kind === "del" ? (line.old ?? []) : []))
   const [numbers, side] = right.length > 0 ? ([right, "RIGHT"] as const) : ([left, "LEFT"] as const)
   if (numbers.length === 0) return undefined
   const first = numbers[0]

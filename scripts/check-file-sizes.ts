@@ -60,7 +60,7 @@ if (process.argv.includes("--update")) {
   const next = Object.fromEntries(
     Object.entries(baseline)
       .filter(([path]) => (sizes.get(path) ?? 0) > MAX_LINES)
-      .map(([path, allowed]) => [path, Math.min(allowed, sizes.get(path)!)]),
+      .map(([path, allowed]) => [path, Math.min(allowed, sizes.get(path) ?? allowed)]),
   )
   writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`)
   console.log(`Updated ${BASELINE}.`)

@@ -1,8 +1,9 @@
+import { putLru } from "../../lru"
 import type { Accessor, Setter } from "solid-js"
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import { reconcile, unwrap } from "solid-js/store"
 import type { ChangedFile } from "../../rpc/git-types"
-import { collapsedMemory, DIR_CACHE_MAX, putLru } from "../caches"
+import { collapsedMemory, DIR_CACHE_MAX } from "../caches"
 import type { ChangesPanelDeps } from "../deps"
 import { prefersReducedMotion } from "../dom"
 import { FILE_HEAD_HEIGHT, GLIDE_MAX_MS, MAX_WRITES_PER_FRAME, SCROLL_INPUT_EVENTS } from "../layout"
@@ -169,17 +170,19 @@ export function createScroll(input: ScrollDeps) {
     measureMounted()
     const model = untrack(sectionModel)
     if (model.files.length === 0) return undefined
-    if (anchor.path === undefined) return anchor.top
-    let index = untrack(pathIndex).get(anchor.path)
+    let path = anchor.path
+    if (path === undefined) return anchor.top
+    let index = untrack(pathIndex).get(path)
     if (index === undefined) {
-      const follower = followerOf(anchor.path)
+      const follower = followerOf(path)
       if (!follower) return anchor.top
-      anchor = { path: follower.path, offset: follower.end ? Number.MAX_SAFE_INTEGER : 0, top: anchor.top }
+      path = follower.path
+      anchor = { path, offset: follower.end ? Number.MAX_SAFE_INTEGER : 0, top: anchor.top }
       saveAnchor()
-      index = untrack(pathIndex).get(follower.path)!
+      index = untrack(pathIndex).get(path)
+      if (index === undefined) return anchor.top
     }
     anchorFiles = { files: model.files, index }
-    const path = anchor.path!
     const collapsed = !!unwrap(collapsedFiles)[path]
     if (!collapsed && anchor.line) {
       const y = lineAnchors.get(path)?.place(anchor.line, anchor.lineOffset ?? 0)

@@ -11,12 +11,3 @@ type CachedPr = {
 }
 export const PR_CACHE_MAX = 20
 export const prCache = new Map<string, CachedPr>()
-
-export const putLru = <V>(map: Map<string, V>, key: string, value: V, max: number) => {
-  map.delete(key)
-  map.set(key, value)
-  if (map.size > max) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) map.delete(oldest)
-  }
-}

@@ -1,3 +1,4 @@
+import { dropOldest } from "../lru"
 import type { SprintPullRequest } from "../rpc/linear-types"
 import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
@@ -329,10 +330,10 @@ export async function pullRequestsByRef(
       const state = node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open"
       const item = { ...pr, state } as SprintPullRequest
       if (state !== "open") {
-        if (settledPrs.size >= SETTLED_KEPT) settledPrs.delete(settledPrs.keys().next().value!)
+        if (settledPrs.size >= SETTLED_KEPT) dropOldest(settledPrs)
         settledPrs.set(keyOf(item.repo, item.number), item)
       } else {
-        if (openPrs.size >= SETTLED_KEPT) openPrs.delete(openPrs.keys().next().value!)
+        if (openPrs.size >= SETTLED_KEPT) dropOldest(openPrs)
         openPrs.set(keyOf(item.repo, item.number), { at: now, pr: item })
       }
       found.push(item)

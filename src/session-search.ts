@@ -99,9 +99,9 @@ export const prefixForms = (word: string) => {
         if (!forms.has(stem)) forms.set(stem, finished)
       }
   const stems = [...forms.keys()]
-  return stems
-    .filter((stem) => !stems.some((other) => other !== stem && stem.startsWith(other)))
-    .map((stem) => forms.get(stem)!)
+  return [...forms]
+    .filter(([stem]) => !stems.some((other) => other !== stem && stem.startsWith(other)))
+    .map(([, finished]) => finished)
 }
 
 /**
@@ -121,7 +121,8 @@ export const searchTerms = (query: string) => {
   const quoted = (list: string[]) => list.map((text) => `"${text}"`)
   const last = texts.at(-1)
   if (!last || /["\s]$/.test(query)) return quoted(texts)
-  const word = last.match(/[\p{L}\p{N}]+/gu)!.at(-1)!
+  const word = last.match(/[\p{L}\p{N}]+/gu)?.at(-1)
+  if (!word) return quoted(texts)
   const head = last.slice(0, last.lastIndexOf(word))
   if (word.length > 1) {
     const prefixes = prefixForms(word).map((form) => `"${head}${form}"*`)

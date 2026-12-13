@@ -72,9 +72,10 @@ export function createDiffRows(deps: DiffRowsDeps) {
     }
     const skipsShown = new Set<number>()
     const maybeSkip = (index: number | undefined) => {
-      const count = index === undefined ? undefined : all[index]?.skipped
-      if (!count || skipsShown.has(index!)) return
-      skipsShown.add(index!)
+      if (index === undefined) return
+      const count = all[index]?.skipped
+      if (!count || skipsShown.has(index)) return
+      skipsShown.add(index)
       items.push({ kind: "skip", count, top: y, height: GAP_HEIGHT })
       y += GAP_HEIGHT
     }
