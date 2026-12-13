@@ -36,7 +36,9 @@ Put new code in the module for its job, or in a new module beside it, not in whi
 - `src/git/` runs git for the server, one file per job: folder status, fetch, repository health, working copy, commits, file diffs and LFS.
 - `src/github/` runs `gh`, one file per job; `gh.ts` runs `gh` and reads its output.
 - `src/diff/` is pure diff logic shared by the GUI and tests.
-- `src/gui.tsx` is the GUI plugin. `src/gui/` holds its stores, icons, English text (`gui/text/`, by area) and shared components and helpers. `changes-panel.tsx` and `pr-panel.tsx` are the two side panels.
+- `src/gui.tsx` is the GUI plugin. Its `setup` only wires together factories (`createX(deps)`) from `src/gui/`, which holds them by area (`sidebar/`, `dialog/`, `prs/`, `settings/`, …) along with the stores, icons and English text (`gui/text/`, by area). Shared GUI types live in `gui/plugin-context.ts`.
+- `changes-panel.tsx` and `pr-panel.tsx` are the two side panels and are wired the same way. Their helpers sit in `src/changes-panel/` and `src/pr-panel/`, and the pieces of each panel's `View` (state, loading, actions and the components its JSX renders) in their `view/` folders.
+- `tree.css` and `changes.css` only `@import` their parts from `src/styles/tree/` and `src/styles/changes/`, in cascade order. Put a new rule in the part for its area. Moving a rule to another part can change which rule wins.
 
 A new RPC method touches `src/rpc/<area>-methods.ts` (and `*-types.ts` for new shapes), `src/server/<area>-handlers.ts` and the module that does the work.
 
