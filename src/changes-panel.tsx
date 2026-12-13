@@ -17,21 +17,12 @@ import type { RpcClient } from "@opencode/client"
 import type { Context, IconName } from "@opencode/plugin/gui"
 import { commitHookFailed, plainGitOutput, PUSH_COMMAND, type FailureReport, type FailureState } from "./git-recovery"
 import type { PolishField } from "./polish"
-import {
-  blendedPairsOf,
-  type Block,
-  blocksOf,
-  buildPartialPatch,
-  type DiffLine,
-  inlineDiffsOf,
-  movedBlocksOf,
-  parsePatch,
-  prCommentPosition,
-  type PrCommentPosition,
-  type ScopeRef,
-  scopesOf,
-  splitRowsOf,
-} from "./diff"
+import { type Block, blocksOf, type ScopeRef, scopesOf } from "./diff/blocks"
+import { blendedPairsOf, inlineDiffsOf } from "./diff/inline"
+import { movedBlocksOf } from "./diff/moved"
+import { type DiffLine, parsePatch, splitRowsOf } from "./diff/parse"
+import { buildPartialPatch } from "./diff/partial-patch"
+import { prCommentPosition, type PrCommentPosition } from "./diff/pr-comment-position"
 import { highlightDiffSlice, languageOf, plainBlendedLine, plainDiffLine } from "./highlight"
 import { imageMime, isRasterImagePath, isSvgPath } from "./image-types"
 import { isMacPlatform, KeyHint, keysLabel, submitKeys } from "./key-hint"

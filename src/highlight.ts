@@ -1,5 +1,5 @@
-import type { BlendOp } from "./diff"
 import { codeToTokens, isSupportedLanguage, type Theme, type ThemedToken } from "@pierre/highlights"
+import type { BlendOp } from "./diff/inline"
 
 // The app's own Highlights theme, so code here takes the same colours as OpenCode's diff view and follows the active
 // app theme: each value names an app CSS variable without its `--`.
