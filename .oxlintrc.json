@@ -68,7 +68,12 @@
         "no-new-func": "off",
         "typescript/no-implied-eval": "off",
         "no-throw-literal": "off",
-        "typescript/no-non-null-assertion": "off",
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["tests/**", "bench/**", "scripts/**"],
+      "rules": {
         "typescript/no-explicit-any": "off",
         "typescript/no-unsafe-type-assertion": "off",
         "typescript/no-unsafe-call": "off",
