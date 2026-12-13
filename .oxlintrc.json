@@ -76,7 +76,14 @@
         "src/gui/prs/branch-prs.tsx",
         "src/gui/sidebar/grouping.ts",
         "src/gui/sidebar/session-marks.ts",
-        "src/gui/sidebar/session-menu.ts"
+        "src/gui/sidebar/session-menu.ts",
+        "src/gui/git/merge-discard.ts",
+        "src/gui/settings/prompt-settings.ts",
+        "src/gui/sidebar/search.ts",
+        "src/gui/sidebar/session-tabs.ts",
+        "src/gui/session-start.ts",
+        "src/gui/sidebar/tree.tsx",
+        "src/gui/panels.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"

@@ -50,3 +50,5 @@ export type Narrow = {
 export type StripKind = "waiting" | "running" | "unread"
 export type ShowKind = StripKind | "other"
 export type SidePanels = { ids: readonly string[]; selected?: string }
+
+export const MAX_SESSIONS = 400

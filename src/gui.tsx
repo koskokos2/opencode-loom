@@ -1,8 +1,7 @@
 import type { OpenCodeClient } from "@opencode/client"
-import { createSessionMenu } from "./gui/sidebar/session-menu"
-import { createSessionMarks } from "./gui/sidebar/session-marks"
-import { createGrouping } from "./gui/sidebar/grouping"
-import { createBranchPrs } from "./gui/prs/branch-prs"
+import { createPanels } from "./gui/panels"
+import { createTree } from "./gui/sidebar/tree"
+import { createSessionStart } from "./gui/session-start"
 import {
   Command,
   createKeyed,
@@ -13,7 +12,6 @@ import {
   Style,
   TitlebarItem,
   type PanelTab,
-  type SessionRef,
 } from "@opencode/plugin/gui"
 import {
   createEffect,
@@ -33,17 +31,10 @@ import {
 import { createStore } from "solid-js/store"
 import changelog from "../CHANGELOG.md?raw"
 import { changelogForDialog, latestChangelogDate, longDate } from "./changelog"
-import { prOfChangesTab, prRefKey, type PrRef } from "./changes-panel"
+import { prRefKey, type PrRef } from "./changes-panel"
 import changesCss from "./changes.css?inline"
 import expandCss from "./expand.css?inline"
-import {
-  addToGroup,
-  type FolderGroup,
-  groupSuggestions,
-  nextGroupColor,
-  removeGroup,
-  withoutMembers,
-} from "./folder-groups"
+import { addToGroup, type FolderGroup, groupSuggestions, removeGroup, withoutMembers } from "./folder-groups"
 import {
   failureReportText,
   plainGitOutput,
@@ -61,10 +52,11 @@ import { createMessageResults } from "./gui/dialog/message-results"
 import { createNewSessionFlow } from "./gui/dialog/new-session"
 import { createPrStep } from "./gui/dialog/pr-step"
 import { createReviewStep } from "./gui/dialog/review-step"
-import { DAY_MS, formatElapsed, relativeTime, serverError } from "./gui/format"
+import { formatElapsed, relativeTime, serverError } from "./gui/format"
 import { createBaseState } from "./gui/git/base-state"
 import { createGitState } from "./gui/git/git-state"
 import { createMaintenance } from "./gui/git/maintenance"
+import { createMergeAndDiscard } from "./gui/git/merge-discard"
 import { createRemoveWorktree } from "./gui/git/remove-worktree"
 import { createRunGit } from "./gui/git/run-git"
 import { createGroupDialog } from "./gui/groups/group-dialog"
@@ -88,39 +80,32 @@ import type {
   ReviewStepState,
   ReviewTarget,
 } from "./gui/pr-types"
-import { createAgentOffers } from "./gui/prs/agent-offers"
-import { createPrChangesTab } from "./gui/prs/pr-changes-tab"
+import { createBranchPrs } from "./gui/prs/branch-prs"
 import { createPrDetails } from "./gui/prs/pr-details"
 import { createPrList } from "./gui/prs/pr-list"
 import { createPrQueue } from "./gui/prs/pr-queue"
 import { ScrollingText, setFolderFontSize, setMarqueeEnabled } from "./gui/scrolling-text"
-import type {
-  Narrow,
-  ProjectGroup,
-  ProjectInfo,
-  ProjectRow,
-  SessionInfo,
-  SessionRow,
-  ShowKind,
-  SidePanels,
-  StripKind,
-  WorktreeGroup,
-} from "./gui/session-types"
+import type { ProjectGroup, ProjectInfo, ProjectRow, SessionInfo, SessionRow, WorktreeGroup } from "./gui/session-types"
+import { MAX_SESSIONS } from "./gui/session-types"
 import { createGitWatcherSetup } from "./gui/settings/git-watcher-setup"
 import { createLinearSettings } from "./gui/settings/linear-settings"
+import { createPromptSettings } from "./gui/settings/prompt-settings"
 import { createSettingsEntries } from "./gui/settings/settings-entries"
 import { addSettingsPage } from "./gui/settings/settings-page"
 import { createActivity } from "./gui/sidebar/activity"
-import { createActivityStrip } from "./gui/sidebar/activity-strip"
 import { createFilterState } from "./gui/sidebar/filter-state"
 import { createFolderDrag } from "./gui/sidebar/folder-drag"
-import { createSidebarFilter } from "./gui/sidebar/sidebar-filter"
-import { DIALOG_TABS, pluginStores, SEARCH_CLEAR_CHOICES } from "./gui/stores"
+import { createGrouping } from "./gui/sidebar/grouping"
+import { createSidebarSearch } from "./gui/sidebar/search"
+import { createSessionMarks } from "./gui/sidebar/session-marks"
+import { createSessionMenu } from "./gui/sidebar/session-menu"
+import { createSessionTabs } from "./gui/sidebar/session-tabs"
+import { DIALOG_TABS, pluginStores } from "./gui/stores"
 import { englishText } from "./gui/text/en"
 import { LeftSidebarTree } from "./left-sidebar"
-import { createPrPanel, type PrPreview } from "./pr-panel"
+import { type PrPreview } from "./pr-panel"
 import { asBranchPr, prKey } from "./pr-queue"
-import { DEFAULT_COMMIT_INSTRUCTIONS, EDITABLE_PROMPTS, fillPrompt, type PromptKey, type PromptVars } from "./prompts"
+import { fillPrompt, type PromptKey, type PromptVars } from "./prompts"
 import { createScheduler, type Lane } from "./requests"
 import { Loom } from "./rpc"
 import { type GitBranch, type GitResult, type GitState, type GitWatcher, type RepoHealth } from "./rpc/git-types"
@@ -139,13 +124,6 @@ import { type SessionTextSearch } from "./rpc/session-types"
 import css from "./tree.css?inline"
 
 const PAGE_SIZE = 100
-const MAX_SESSIONS = 400
-// OpenCode loads every open session's tab at startup; past about 50 the app is noticeably slower to start and switch.
-// It also keeps side tabs and other per-session state for 50 sessions, open tabs first, so staying under 50 leaves
-// room for the sessions closed most recently.
-const OPEN_SESSION_LIMIT = 45
-// A pinned session used within this many days stays loaded ahead of the rest; after that it ranks like any other.
-const PINNED_PRIORITY_DAYS = 5
 const SNAPSHOT_SESSIONS = 200
 const SNAPSHOT_DELAY_MS = 5_000
 const REFRESH_DEBOUNCE_MS = 300
@@ -169,9 +147,6 @@ const SESSION_ROW_EVENTS = [
   "session.viewed",
   "session.execution.succeeded",
 ] as const
-const PR_TABS_KEPT = 50
-const PR_SEEN_KEPT = 100
-const CONVO_READ_KEPT = 300
 const REVIEW_FOLDERS_KEPT = 50
 const REVIEW_BASES_KEPT = 100
 const PRS_STALE_MS = 60_000
@@ -180,12 +155,6 @@ const PRS_REFRESH_MS = 180_000
 const PRS_TAB_DELAY_MS = 300
 // Rows PageUp and PageDown move the pop-up's highlight.
 const PAGE_ROWS = 8
-const SEARCH_HISTORY_LIMIT = 100
-const SEARCH_CLEAR_DELAY_MS: Partial<Record<(typeof SEARCH_CLEAR_CHOICES)[number], number>> = {
-  "10s": 10_000,
-  "30s": 30_000,
-  "1m": 60_000,
-}
 // How recently the view may have left a session for its archive event to still count as archiving the open session.
 const CLOSED_TAB_WINDOW_MS = 3_000
 
@@ -1753,158 +1722,34 @@ export default Plugin.define({
       refreshGitFor,
       stores,
     })
-    const mergeBase = (directory: string, expected: { branch: string; base: string }, rebase = false) =>
-      prepareGit(directory, async () => {
-        const state = baseState(directory)
-        if (!state?.count || state.base !== expected.base || state.branch !== expected.branch) return
-        const { base, branch, label } = state
-        const action = rebase ? "rebase" : "merge"
-        if (!(await confirmIfRunning(directory, ctx.t(`git.title.${action}`)))) return
-        // The user may have edited files since the sidebar's last status check.
-        const fresh = await freshGitState(directory)
-        if (fresh?.branch !== branch || fresh.base !== base || !baseState(directory)?.count) return
-        const changes = fresh.changes
-        // Rebasing commits already on the upstream means the next push has to replace them. A base branch tracking
-        // its own origin only replays commits that aren't pushed yet. A fork checkout's commits came from the fork.
-        const pushedTo = !rebase || fresh.upstream === `origin/${base}` ? undefined : (fresh.upstream ?? fresh.tracking)
-        if (pushedTo || changes) {
-          const ok = await ctx.dialogs.confirm({
-            title: ctx.t(rebase ? "git.rebaseBase" : "git.mergeBase", { base: label }),
-            description: [
-              pushedTo ? ctx.t("git.rebasePushedWarning", { branch, upstream: pushedTo }) : "",
-              changes ? ctx.t(rebase ? "git.stashRebaseWarning" : "git.stashWarning", { base: label, branch }) : "",
-            ]
-              .filter(Boolean)
-              .join(" "),
-            confirm: changes ? ctx.t(rebase ? "git.stashRebase" : "git.stashMerge") : ctx.t("git.rebaseConfirm"),
-          })
-          if (!ok) return
-        }
-        runGit({
-          action,
-          directory,
-          target: label,
-          start: (rpc, runID) =>
-            rpc.gitMergeBase({ directory, runID, branch, base, stash: changes > 0, rebase }) as Promise<GitResult>,
-          fix: {
-            action: rebase ? `rebase ${branch} onto origin/${base}` : `merge origin/${base} into ${branch}`,
-            command: rebase
-              ? `git -c rebase.updateRefs=false rebase --no-autostash origin/${base}`
-              : `git merge ${branch === base ? "--ff" : "--no-ff"} --no-edit --no-autostash --no-overwrite-ignore -m "Merge origin/${base} into ${branch}" origin/${base}`,
-            source: rebase ? "Loom's Rebase onto base branch" : "Loom's Merge base branch",
-            pr: failurePr(directory),
-            details: [
-              ...(changes
-                ? [
-                    {
-                      label: "How Loom ran it",
-                      text: `stashed all ${changes} local changes including untracked files, ran the ${action}, then reapplied the stash with --index`,
-                    },
-                  ]
-                : []),
-              ...(pushedTo
-                ? [
-                    {
-                      label: "Note",
-                      text: `${branch} was already pushed to ${pushedTo}; I accepted that the next push has to be a force push`,
-                    },
-                  ]
-                : []),
-            ],
-          },
-        })
-      })
-    const copyText = (text: string, title: string) =>
-      void Promise.resolve()
-        .then(() => navigator.clipboard.writeText(text))
-        .then(
-          () => ctx.toast.show({ variant: "success", title }),
-          () => ctx.toast.show({ variant: "error", title: ctx.t("folder.copyFailed") }),
-        )
-    const discardChanges = (directory: string) =>
-      prepareGit(directory, async () => {
-        const folder = basename(directory)
-        const fresh = await freshGitState(directory)
-        if (!fresh) return
-        if (!fresh.changes)
-          return void ctx.toast.show({ variant: "default", title: ctx.t("folder.discardNone", { folder }) })
-        const ok = await ctx.dialogs.confirm({
-          title: ctx.plural("folder.discardTitle", fresh.changes, { folder }),
-          description: [ctx.t("folder.discardDescription"), runningInside(directory) ? ctx.t("git.runningWarning") : ""]
-            .filter(Boolean)
-            .join(" "),
-          confirm: ctx.t("folder.discard"),
-          danger: true,
-        })
-        if (!ok) return
-        await discardAll(directory)
-      })
-    // Stashes everything uncommitted in the folder, reporting how it went. True when nothing was left behind.
-    const discardAll = async (directory: string, source = "Loom's Discard changes") => {
-      const rpc = gitRpc()
-      if (!rpc) return false
-      const folder = basename(directory)
-      const at = Date.now()
-      const state = stateSnapshot(directory)
-      const result = (await rpc.gitDiscardAll({ directory }).catch((cause: unknown) => ({
-        ok: false,
-        output: cause instanceof Error ? cause.message : String(cause),
-      }))) as GitResult
-      const left = result.remaining?.length
-        ? ctx.t("folder.discardRemaining", {
-            paths: [...result.remaining.slice(0, 3), ...(result.remaining.length > 3 ? ["…"] : [])].join(", "),
-          })
-        : ""
-      const fixAction = {
-        label: ctx.t("git.fixInSession"),
-        run: () =>
-          void fixFailure({
-            action: "move every uncommitted change in this folder into a named stash, leaving it at its last commit",
-            source,
-            directory,
-            at,
-            state,
-            details: [
-              { label: "Paths left in place", text: (result.remaining ?? []).join("\n") },
-              { label: "Stash Loom made", text: result.stashBackup ?? "" },
-            ],
-            command: `git stash push --include-untracked -m "Loom discard in ${folder} (…)" -- . (ignored files stay; nested repositories are left out)`,
-            output: terminalText(result.output),
-          }),
-      }
-      // git stashes nothing, and reports success, when the changes it counted are all outside this folder or are
-      // things it can't stash, like nested repositories.
-      if (result.ok && !/^Saved working directory/m.test(result.output))
-        ctx.toast.show(
-          left
-            ? {
-                variant: "error",
-                title: ctx.t("folder.discardFailed", { folder }),
-                description: left,
-                actions: [fixAction],
-              }
-            : { variant: "default", title: ctx.t("folder.discardNone", { folder }) },
-        )
-      else if (result.ok)
-        ctx.toast.show({
-          variant: "success",
-          title: ctx.t("folder.discarded", { folder }),
-          description: [
-            result.stashBackup ? ctx.t("folder.discardedBackup", { stash: result.stashBackup.slice(0, 7) }) : "",
-            left,
-          ]
-            .filter(Boolean)
-            .join(" "),
-        })
-      else
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("folder.discardFailed", { folder }),
-          description: terminalText(result.output),
-          actions: [fixAction],
-        })
-      return result.ok && !left
+    const failurePr = (directory: string): FailurePr | undefined => {
+      const pr = branchPr(directory)
+      return pr && pr.state !== "merged"
+        ? {
+            repo: pr.repo,
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            branch: pr.branch,
+            base: pr.base,
+            headSha: pr.headSha,
+          }
+        : undefined
     }
+    const { copyText, discardAll, discardChanges, mergeBase } = createMergeAndDiscard({
+      baseState,
+      confirmIfRunning,
+      ctx,
+      failurePr,
+      fixFailure,
+      freshGitState,
+      gitRpc,
+      prepareGit,
+      runGit,
+      runningInside,
+      stateSnapshot,
+      terminalText,
+    })
     // Holding the menu's alternate key (⌥ on macOS, Shift elsewhere) swaps entries that have an `alt` for it.
     const folderMenu = (directory: string): MenuEntry[] => {
       const base = baseState(directory)
@@ -2160,114 +2005,16 @@ export default Plugin.define({
       visited,
       worktreeSessions,
     })
-
-    // Tracks sessions created solely to open the Git changes panel, so their collapsed folders stay collapsed.
-    const changesCreating = new Map<string, number>()
-    const changesSessions = new Set<string>()
-    createKeyed(
-      () => server()?.data,
-      (data) => {
-        onCleanup(
-          data.on("session.created", (event) => {
-            if (event.data.parentID) return
-            const directory = event.data.location.directory
-            if (!directory) return
-            if (changesSessions.has(event.data.sessionID) || (changesCreating.get(directory) ?? 0) > 0) return
-            expandDirectory(directory)
-          }),
-        )
-      },
-    )
-
-    // A draft from ctx.layout.draft runs in the app's default workspace (usually the main checkout), not the
-    // directory it was opened from, so the session is created up front in the folder itself. An unused session
-    // already in the folder is reopened instead, so repeated clicks don't pile up empty sessions.
-    // A create still running for a folder answers repeat requests, since its session isn't listed yet to be reused.
-    const sessionCreating = new Map<string, Promise<string | undefined>>()
-    const startNewSession = async (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => {
-      const ref = server()
-      if (!ref) return
-      // A saved row may have been used or archived since, so only the server's list offers one to reuse.
-      const unused = (sessionsLive() ? (sessions() ?? []) : [])
-        .filter((session) => session.directory === directory && session.empty && session.id !== options?.skip)
-        .sort((a, b) => b.updated - a.updated)[0]
-      if (unused) {
-        if (!options?.keepCollapsed) expandDirectory(directory)
-        ctx.tabs.open({ server: SERVER, id: unused.id }, { focus: true })
-        return unused.id
-      }
-      if (options?.keepCollapsed) changesCreating.set(directory, (changesCreating.get(directory) ?? 0) + 1)
-      try {
-        const created = await ref.client.session.create({
-          location: { directory },
-        })
-        if (options?.keepCollapsed) {
-          changesSessions.add(created.id)
-          setTimeout(() => changesSessions.delete(created.id), 5000)
-        } else {
-          expandDirectory(directory)
-        }
-        ctx.tabs.open({ server: SERVER, id: created.id }, { focus: true })
-        scheduleLoad(false)
-        return created.id
-      } catch {
-        ctx.toast.show({ variant: "error", title: ctx.t("newSession.failed") })
-      } finally {
-        if (options?.keepCollapsed) {
-          const left = (changesCreating.get(directory) ?? 1) - 1
-          if (left > 0) changesCreating.set(directory, left)
-          else changesCreating.delete(directory)
-        }
-      }
-    }
-
-    // Quotes `text` into a fresh session in the folder and sends it with `comment` as the prompt. The composer can't
-    // send until the model catalog loads, so this waits for it; if it never gets there, the quote stays attached for
-    // the user to send.
-    const sendToNewSession = async (
-      directory: string,
-      quote: { text: string; comment: string; label: string; subject: string },
-    ) => {
-      const sessionID = await newSession(directory)
-      if (!sessionID) return
-      whenRouted(sessionID, () => {
-        const box = ctx.screen.current()?.composer
-        if (!box) return
-        const commentID = `${ctx.id}:fix-${Date.now()}`
-        box.attach({
-          type: "quote",
-          commentID,
-          text: quote.text,
-          comment: quote.comment,
-          source: { label: quote.label, icon: "console", subject: quote.subject },
-        })
-        const started = Date.now()
-        const timer = setInterval(() => {
-          if (ctx.sessions.current()?.id !== sessionID) return clearInterval(timer)
-          if (box.delivery()) {
-            clearInterval(timer)
-            box.send(commentID)
-          } else if (Date.now() - started > 10000) {
-            clearInterval(timer)
-            box.focus(commentID)
-          }
-        }, 100)
-      })
-    }
-    const failurePr = (directory: string): FailurePr | undefined => {
-      const pr = branchPr(directory)
-      return pr && pr.state !== "merged"
-        ? {
-            repo: pr.repo,
-            number: pr.number,
-            title: pr.title,
-            url: pr.url,
-            branch: pr.branch,
-            base: pr.base,
-            headSha: pr.headSha,
-          }
-        : undefined
-    }
+    const { sendToNewSession, sessionCreating, startNewSession } = createSessionStart({
+      ctx,
+      expandDirectory,
+      newSession,
+      scheduleLoad,
+      server,
+      sessions,
+      sessionsLive,
+      whenRouted,
+    })
     const {
       cleanUpRepo,
       closeMaintenanceToast,
@@ -2291,72 +2038,10 @@ export default Plugin.define({
       savePrDetails,
       savePrSource,
     } = createPrDetails({ gitDirectories, gitRpc, gitStates, requests, stores })
-
-    const customPrompt = (key: PromptKey) =>
-      stores.prompts.value.list.find((item) => item.key === key)?.text.trim() || undefined
-    // The built-in text, with placeholders left as {{name}} so the editor shows where values go.
-    const defaultPrompt = (key: PromptKey) => {
-      if (key === "changes.commitDraftPrompt") return DEFAULT_COMMIT_INSTRUCTIONS
-      const spec = EDITABLE_PROMPTS.find((item) => item.key === key)
-      return ctx.t(key, Object.fromEntries((spec?.vars ?? []).map((name) => [name, `{{${name}}}`])))
-    }
-    const setPrompt = (key: PromptKey, text: string | undefined) =>
-      stores.prompts.update((draft) => {
-        const index = draft.list.findIndex((item) => item.key === key)
-        if (index !== -1) draft.list.splice(index, 1)
-        if (text?.trim() && text.trim() !== defaultPrompt(key).trim())
-          draft.list.push({ key, text, base: defaultPrompt(key) })
-        return undefined
-      })
-    // Edits saved before `base` was recorded were made against an older default, so they count as outdated.
-    const defaultChanged = (key: PromptKey) => {
-      const saved = stores.prompts.value.list.find((item) => item.key === key)
-      return !!saved?.text.trim() && saved.base?.trim() !== defaultPrompt(key).trim()
-    }
-
-    // Kept in memory as it changes and saved a second after the last change, so a value updated on every scroll frame
-    // isn't written each time. The most recent MAX_SESSIONS entries are kept.
-    const savedMemory = <V extends object>(store: {
-      readonly value: { readonly list: readonly (V & { readonly key: string })[] }
-      set(value: { list: (V & { key: string })[] }): void
-    }) => {
-      // Values set in this window since the last save. Other windows save to the same store meanwhile, so a save
-      // merges into what's stored rather than replacing it.
-      const unsaved = new Map<string, V & { key: string }>()
-      let list: readonly (V & { readonly key: string })[] | undefined
-      let byKey = new Map<string, V>()
-      const stored = () => {
-        const current = untrack(() => store.value.list)
-        if (current !== list) {
-          list = current
-          byKey = new Map(current.map((item) => [item.key, item]))
-        }
-        return byKey
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const save = () => {
-        timer = undefined
-        const kept = untrack(() => store.value.list).filter((item) => !unsaved.has(item.key))
-        store.set({ list: [...kept, ...unsaved.values()].slice(-MAX_SESSIONS) })
-        unsaved.clear()
-      }
-      const flush = () => {
-        if (!timer) return
-        clearTimeout(timer)
-        save()
-      }
-      onCleanup(flush)
-      return {
-        flush,
-        get: (key: string): V | undefined => unsaved.get(key) ?? stored().get(key),
-        set: (key: string, value: V) => {
-          unsaved.delete(key)
-          unsaved.set(key, { ...value, key })
-          clearTimeout(timer)
-          timer = setTimeout(save, 1_000)
-        },
-      }
-    }
+    const { customPrompt, defaultChanged, defaultPrompt, savedMemory, setPrompt } = createPromptSettings({
+      ctx,
+      stores,
+    })
     const {
       expandedPanels,
       gitChanges,
@@ -2979,133 +2664,18 @@ export default Plugin.define({
         </Show>
       )
     }
-
-    // Alphabetical by folder name, or most recent session activity first (folders without sessions last, alphabetical).
-    const flatOf = (list: ProjectGroup[] | undefined) => {
-      const recent = stores.folderOrder.value.by === "recent"
-      return (list ?? [])
-        .flatMap((project) =>
-          project.worktrees.map((worktree) => ({ key: `${project.id}\n${worktree.directory}`, project, worktree })),
-        )
-        .sort(
-          (a, b) =>
-            (recent ? b.worktree.updated - a.worktree.updated : 0) ||
-            FOLDER_NAMES.compare(basename(a.worktree.directory), basename(b.worktree.directory)) ||
-            a.worktree.directory.localeCompare(b.worktree.directory),
-        )
-    }
-
-    // Folder groups first, newest group on top, each with its listed members in folder order; then the other folders.
-    // Entries are worktree keys, or GROUP_KEY_PREFIX and a group id.
-    const folderEntriesOf = (items: ReturnType<typeof flatOf>) => {
-      const byGroup = new Map<string, string[]>()
-      const loose: string[] = []
-      for (const item of items) {
-        const group = groupFor(item.worktree.directory)
-        if (!group) loose.push(item.key)
-        else byGroup.set(group.id, [...(byGroup.get(group.id) ?? []), item.key])
-      }
-      const shown = [...folderGroups()].filter((group) => byGroup.has(group.id)).sort((a, b) => b.created - a.created)
-      return {
-        keys: [...shown.map((group) => GROUP_KEY_PREFIX + group.id), ...loose],
-        members: byGroup,
-      }
-    }
-
-    // Projects in the order the sidebar first lists one of their folders.
-    const sidebarProjects = () => {
-      const { keys, members } = folderEntriesOf(flatOf(groupsFor("")))
-      const byId = new Map(projects().map((project) => [project.id, project]))
-      const ids = keys
-        .flatMap((key) =>
-          key.startsWith(GROUP_KEY_PREFIX) ? (members.get(key.slice(GROUP_KEY_PREFIX.length)) ?? []) : [key],
-        )
-        .map((key) => key.slice(0, key.indexOf("\n")))
-      return [...new Set(ids)].flatMap((id) => byId.get(id) ?? [])
-    }
-
-    // The left sidebar and the pop-up each keep their own search; components read theirs from SearchContext.
-    // Lists expose stable string keys alongside lookup maps so reloads update rows in place without remounting DOM.
-    // `narrow` is the sidebar filter: which sessions and folders to keep (see Narrow).
-    const makeSearch = (
-      query: () => string,
-      set: (value: string) => void,
-      sidebar: boolean,
-      narrow?: () => Narrow | undefined,
-    ) => {
-      const needle = createMemo(() => query().trim().toLowerCase())
-      const [messages, setMessages] = createSignal(false)
-      const groups = createMemo(() => groupsFor(needle(), narrow?.()))
-      const keep = () => narrow?.()?.session
-      const flatWorktrees = createMemo(() => flatOf(groups()))
-      const folderEntries = createMemo(() => folderEntriesOf(flatWorktrees()))
-      const recentSessions = createMemo(() =>
-        (groups() ?? [])
-          .flatMap((project) => project.worktrees.flatMap((worktree) => worktree.sessions))
-          .filter((session) => !pinnedGlobally(session.id))
-          .sort((a, b) => b.updated - a.updated),
-      )
-      const globalPins = createMemo(() => {
-        const only = keep()
-        return only ? pinsFor(needle()).filter(only) : pinsFor(needle())
-      })
-      return {
-        sidebar,
+    const { cancelSearchClear, flatOf, makeSearch, openedFromSidebarSearch, sidebarProjects, sidebarSearch } =
+      createSidebarSearch({
+        folderGroups,
+        groupFor,
+        groupsFor,
+        pinnedGlobally,
+        pinsFor,
+        projects,
         query,
-        set,
-        /** The search box looks through what was said in sessions instead of their titles. */
-        messages,
-        setMessages,
-        /** A strip group narrows the sessions, so collapsed folders open to show its matches. */
-        narrowed: () => !!narrow?.()?.focus,
-        /** A search or a session state filter narrows the list, so folders list every match instead of a first few. */
-        filtering: () => !!needle() || !!narrow?.()?.all,
-        groups,
-        projectIds: createMemo(() => (groups() ?? []).map((project) => project.id)),
-        projectById: createMemo(() => new Map((groups() ?? []).map((project) => [project.id, project]))),
-        flatWorktreeKeys: createMemo(() => flatWorktrees().map((item) => item.key)),
-        flatWorktreeByKey: createMemo(() => new Map(flatWorktrees().map((item) => [item.key, item]))),
-        folderEntryKeys: createMemo(() => folderEntries().keys),
-        groupMemberKeys: (id: string) => folderEntries().members.get(id) ?? [],
-        recentSessionIds: createMemo(() => recentSessions().map((session) => session.id)),
-        globalPinIds: createMemo(() => globalPins().map((session) => session.id)),
-      }
-    }
-    const sidebarSearch = makeSearch(query, setQuery, true)
-    // Opening a session from the sidebar's search clears it, at once or after a delay, as Settings › Loom chooses.
-    let searchClearTimer: ReturnType<typeof setTimeout> | undefined
-    const cancelSearchClear = () => {
-      clearTimeout(searchClearTimer)
-      searchClearTimer = undefined
-    }
-    const sidebarSearchFocused = () => !!document.activeElement?.closest(".wts-left .wts-search")
-    const scheduleSearchClear = (delay: number) => {
-      cancelSearchClear()
-      searchClearTimer = setTimeout(() => {
-        // Still working in the search box: wait another round.
-        if (sidebarSearchFocused()) return scheduleSearchClear(delay)
-        searchClearTimer = undefined
-        sidebarSearch.set("")
-      }, delay)
-    }
-    const rememberSidebarSearch = (text: string) => {
-      const queries = stores.sidebarSearchHistory.value.queries
-      if (queries[0] === text) return
-      stores.sidebarSearchHistory.set({
-        queries: [text, ...queries.filter((item) => item !== text)].slice(0, SEARCH_HISTORY_LIMIT),
+        setQuery,
+        stores,
       })
-    }
-    // `keep` (⇧ held) leaves the search in place whatever Clear sidebar search says, including a clear already pending.
-    const openedFromSidebarSearch = (keep: boolean) => {
-      const text = query().trim()
-      if (!text) return
-      rememberSidebarSearch(text)
-      if (keep) return cancelSearchClear()
-      const after = stores.sidebarSearchClear.value.after
-      const delay = SEARCH_CLEAR_DELAY_MS[after]
-      if (after === "open") sidebarSearch.set("")
-      else if (delay) scheduleSearchClear(delay)
-    }
     // A new search, or clearing it by hand, starts over: the timer runs again from the next session opened.
     createEffect(on(query, cancelSearchClear, { defer: true }))
     onCleanup(cancelSearchClear)
@@ -3139,261 +2709,48 @@ export default Plugin.define({
       stores,
       stripKindOf,
     })
-    // OpenCode closes a session's tab only when its own UI archives the session, and never closes tabs of sessions left
-    // behind, so the strip keeps every session ever opened, and each one slows startup. Loom closes archived ones once
-    // they're off screen and keeps the rest to OPEN_SESSION_LIMIT; the sidebar still lists every unarchived session.
-    const [archivedIds, setArchivedIds] = createSignal<ReadonlySet<string>>(new Set())
-    const markArchived = (id: string, archived: boolean) =>
-      setArchivedIds((ids) => {
-        if (ids.has(id) === archived) return ids
-        const next = new Set(ids)
-        if (archived) next.add(id)
-        else next.delete(id)
-        return next
-      })
-    createKeyed(
-      () => server()?.data,
-      (data) => {
-        onCleanup(data.on("session.archived", (event) => markArchived(event.data.sessionID, true)))
-        onCleanup(data.on("session.unarchived", (event) => markArchived(event.data.sessionID, false)))
-      },
-    )
-    const sessionTabs = createMemo(() =>
-      ctx.tabs
-        .list()
-        .flatMap((tab) =>
-          tab.session?.server.id === SERVER && !tab.session.pending
-            ? [{ key: tab.key, id: tab.session.id, active: tab.active, ref: tab.session }]
-            : [],
-        ),
-    )
-    // A tab whose session isn't listed (another folder, or older than the list reaches) is asked about once, to learn
-    // whether it was archived and, if not, how recent it is. A failed lookup is asked again after UNLISTED_RETRY_MS.
-    const UNLISTED_RETRY_MS = 60_000
-    const tabsAsked = new Set<string>()
-    const [unlistedUpdated, setUnlistedUpdated] = createSignal<ReadonlyMap<string, number>>(new Map())
-    let askingTabs = false
-    const askUnlistedTabs = async () => {
-      if (askingTabs) return
-      askingTabs = true
-      try {
-        while (!isDisposed()) {
-          const ref = server()
-          const listed = sessionsById()
-          const tab = sessionTabs().find((item) => !listed.has(item.id) && !tabsAsked.has(item.id))
-          if (!ref || !tab) return
-          tabsAsked.add(tab.id)
-          const info = await ref.client.session.get({ sessionID: tab.id }).catch(() => undefined)
-          if (!info) {
-            setTimeout(() => {
-              tabsAsked.delete(tab.id)
-              void askUnlistedTabs()
-            }, UNLISTED_RETRY_MS)
-            continue
-          }
-          if (info.time.archived) markArchived(tab.id, true)
-          else setUnlistedUpdated((map) => new Map(map).set(tab.id, info.time.updated))
-        }
-      } finally {
-        askingTabs = false
-      }
-    }
-    // When each session was last on screen, so one just read ranks as recent without new activity.
-    const viewedAt = savedMemory<{ at: number }>(stores.viewedAt)
-    let onScreen: string | undefined
-    createEffect(() => {
-      const id = activeID()
-      const now = Date.now()
-      if (onScreen) viewedAt.set(onScreen, { at: now })
-      if (id) viewedAt.set(id, { at: now })
-      onScreen = id
-    })
-    // Hiding the window saves at once, with the session on screen counted as viewed until then. Closing it can't: the
-    // app closes storage before a plugin's page-hide listener runs.
-    const onHidden = () => {
-      if (document.visibilityState !== "hidden") return
-      if (onScreen) viewedAt.set(onScreen, { at: Date.now() })
-      for (const memory of [viewedAt, prViews, queueViews, scrollEntries]) memory.flush()
-    }
-    document.addEventListener("visibilitychange", onHidden)
-    onCleanup(() => document.removeEventListener("visibilitychange", onHidden))
-    // A tab opened after startup counts as just viewed, so one opened in the background isn't closed at once for its old
-    // activity. Declared before the limit below so the mark is there when it runs.
-    let knownTabs: ReadonlySet<string> | undefined
-    createEffect(() => {
-      const ids = sessionTabs().map((tab) => tab.id)
-      const now = Date.now()
-      if (knownTabs) for (const id of ids) if (!knownTabs.has(id)) viewedAt.set(id, { at: now })
-      if (knownTabs || ids.length > 0) knownTabs = new Set(ids)
-    })
-    // OpenCode finds a closed tab's place in the strip at once but removes it a moment later, so a second close before
-    // the first lands removes the wrong tab. Tabs close one at a time, each after the previous one has left the list.
-    let closingKey: string | undefined
-    createEffect(() => {
-      // Until the route settles no tab is on screen, and the one about to be restored must stay.
-      if (!sessionsLive() || !ctx.tabs.list().some((tab) => tab.active)) return
-      if (closingKey && sessionTabs().some((tab) => tab.key === closingKey)) return
-      const archived = archivedIds()
-      const rows = sessionsById()
-      const unlisted = unlistedUpdated()
-      // An unlisted tab counts once its session has been asked about; until then it is neither kept nor closed.
-      const open = sessionTabs().flatMap((tab) => {
-        if (archived.has(tab.id)) return []
-        const row = rows.get(tab.id)
-        // Unread sessions aren't kept: closing a tab leaves the session unread, and one that just finished ranks as recent.
-        // Nor are ones with an unsent message: a session just left ranks as recent, and an old draft isn't worth a tab.
-        const kept = tab.active || needsAttention(tab.id) || running(tab.id)
-        if (row) return [{ tab, updated: row.updated, kept, pinned: pinnedSession(row) }]
-        const updated = unlisted.get(tab.id)
-        return updated === undefined ? [] : [{ tab, updated, kept, pinned: false }]
-      })
-      const kept = open.filter((item) => item.kept).length
-      const recent = (item: (typeof open)[number]) => Math.max(item.updated, viewedAt.get(item.tab.id)?.at ?? 0)
-      const pinnedSince = Date.now() - PINNED_PRIORITY_DAYS * DAY_MS
-      // Only the user's own visits keep a pinned session's priority, not an agent's activity in it.
-      const rank = (item: (typeof open)[number]) =>
-        item.pinned && (viewedAt.get(item.tab.id)?.at ?? 0) >= pinnedSince ? 1 : 0
-      const overflow = open
-        .filter((item) => !item.kept)
-        .sort((a, b) => rank(b) - rank(a) || recent(b) - recent(a))
-        .slice(Math.max(0, OPEN_SESSION_LIMIT - kept))
-        .map(({ tab }) => tab)
-      const next = [...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id)), ...overflow][0]
-      closingKey = next?.key
-      untrack(() => {
-        if (next) ctx.tabs.close(next.key)
-        void askUnlistedTabs()
-      })
-    })
-
-    // OpenCode forgets a session's side tabs soon after its tab closes, however it closes, so loom keeps a copy of its
-    // own for each open session and saves it when the tab goes, to put them back when the session's tab opens again.
-    const sidePanelsOf = (session: SessionRef): SidePanels => {
-      const ids = ctx.layout.stored(session)
-      const selected = ids.find((id) => ctx.layout.state(`${ctx.id}:${id}`, session) === "visible")
-      return selected ? { ids, selected } : { ids }
-    }
-    const sidePanels = new Map<string, SidePanels>()
-    // A closing tab loses its side region a moment before it leaves the list, which reads as nothing on screen; that
-    // change waits to see whether the tab is still open.
-    const SIDE_CLOSE_SETTLE_MS = 500
-    createEffect(() => {
-      const current = new Map(sessionTabs().map((tab) => [tab.id, { ref: tab.ref, panels: sidePanelsOf(tab.ref) }]))
-      untrack(() => {
-        for (const [id, { ref, panels }] of current) {
-          const before = sidePanels.get(id)
-          if (!before?.selected || panels.selected || !panels.ids.includes(before.selected)) {
-            sidePanels.set(id, panels)
-            continue
-          }
-          setTimeout(() => {
-            if (sessionTabs().some((tab) => tab.id === id)) sidePanels.set(id, sidePanelsOf(ref))
-          }, SIDE_CLOSE_SETTLE_MS)
-        }
-        const gone = [...sidePanels].filter(([id]) => !current.has(id))
-        if (gone.length === 0) return
-        for (const [id] of gone) sidePanels.delete(id)
-        const saved = gone.filter(([, panels]) => panels.ids.length > 0)
-        if (saved.length === 0) return
-        stores.closedPanels.update((draft) => {
-          const ids = new Set(saved.map(([id]) => id))
-          draft.list = draft.list.filter((item) => !ids.has(item.session))
-          for (const [session, panels] of saved) draft.list.push({ session, ...panels, ids: [...panels.ids] })
-          if (draft.list.length > MAX_SESSIONS) draft.list.splice(0, draft.list.length - MAX_SESSIONS)
-          return undefined
-        })
-      })
-    })
-    createEffect(() => {
-      if (!ctx.layout.ready()) return
-      const open = new Map(sessionTabs().map((tab) => [tab.id, tab.ref]))
-      const due = stores.closedPanels.value.list.filter((item) => open.has(item.session))
-      if (due.length === 0) return
-      untrack(() => {
-        for (const item of due) {
-          const session = open.get(item.session)
-          if (!session) continue
-          for (const id of item.ids) ctx.layout.open(`${ctx.id}:${id}`, session, { tab: "append" })
-          if (item.selected) ctx.layout.open(`${ctx.id}:${item.selected}`, session, { tab: "select", background: true })
-        }
-        stores.closedPanels.update((draft) => {
-          draft.list = draft.list.filter((item) => !open.has(item.session))
-          return undefined
-        })
-      })
-    })
-
-    const stripSessions = (kind: StripKind) => allActiveSessions().filter((session) => stripKindOf(session) === kind)
-    // One entry per open or draft PR, at the first folder that has its branch checked out.
-    const stripPrs = createMemo(() => {
-      const seen = new Set<string>()
-      const list: { directory: string; pr: BranchPullRequest }[] = []
-      for (const directory of gitDirectories()) {
-        const pr = branchPr(directory)
-        if (!pr || pr.state === "merged" || seen.has(`${pr.repo}#${pr.number}`)) continue
-        seen.add(`${pr.repo}#${pr.number}`)
-        list.push({ directory, pr })
-      }
-      return list
-    })
-    createEffect(() => {
-      const kind = stripFilter()
-      if (kind && stripSessions(kind).length === 0) setStripFilter(undefined)
-    })
-
-    // Spinners start at different moments; anchoring each animation to the timeline origin keeps them turning in step
-    // at any duration, including the reduced-motion one. The animation only exists once the element is attached.
-    const syncSpin = (element: HTMLElement) => {
-      requestAnimationFrame(() => {
-        for (const animation of element.getAnimations()) animation.startTime = 0
-      })
-    }
-    // Groups this small show a mark per session, each opening it; larger groups fold into one mark and a count that
-    // narrows the list.
-    const STRIP_SEPARATE_MAX = 3
-    const STRIP_LABELS = { waiting: "strip.waiting", running: "strip.running", unread: "strip.unread" } as const
-    const StripMark = (props: { kind: StripKind }) => (
-      <Switch>
-        <Match when={props.kind === "waiting"}>
-          <ui.Icon name="circle-exclamation" size="small" class="wts-strip-wait" />
-        </Match>
-        <Match when={props.kind === "running"}>
-          <span class="wts-spinner" ref={syncSpin} />
-        </Match>
-        <Match when={props.kind === "unread"}>
-          <span class="wts-dot wts-dot-unread" />
-        </Match>
-      </Switch>
-    )
-    // Estimated widths (px) for fitting the line: a mark plus its gap, and a group's padding.
-    const STRIP_MARK = { waiting: 15, running: 13, unread: 10, pr: 16 } as const
-    const stripGroupWidth = (kind: keyof typeof STRIP_MARK, count: number, folded: boolean) =>
-      count === 0 ? 0 : (folded ? STRIP_MARK[kind] + 4 + String(count).length * 7 : count * STRIP_MARK[kind]) + 12
-    const ActivityStrip = createActivityStrip({
-      BranchPrIcon,
+    const { markArchived, stripPrs, stripSessions, syncSpin } = createSessionTabs({
+      activeID,
+      allActiveSessions: () => allActiveSessions(),
+      branchPr,
       ctx,
-      openSession,
-      prReadiness,
+      gitDirectories,
+      isDisposed,
+      needsAttention,
+      pinnedSession,
+      prViews,
+      queueViews,
+      running,
+      savedMemory,
+      scrollEntries,
+      server,
+      sessionsById,
+      sessionsLive,
       setStripFilter,
       stores,
-      STRIP_LABELS,
-      STRIP_MARK,
-      STRIP_SEPARATE_MAX,
       stripFilter,
-      stripGroupWidth,
-      StripMark,
-      stripPrs,
-      stripSessions,
-      ui,
+      stripKindOf,
     })
 
-    // The funnel at the right of the sidebar's search, styled like the Changes file filter.
-    // Matches .wts-filter-menu's width in tree.css; used to keep the portaled menu inside the window.
-    const FILTER_MENU_WIDTH = 224
-    const SidebarFilter = createSidebarFilter({
+    // Opens the History tab, with `text` as its search when given.
+    const showMessageSearch = (text?: string) => {
+      if (!currentDialog()) openDialog("messages")
+      else if (visibleTabs().includes("messages")) setDialogTab("messages")
+      else setDialogTabSignal({ tab: "messages", direct: true })
+      if (text !== undefined) setMessagesQuery(text)
+    }
+    const { isMac, Tree } = createTree({
+      ALL_SHOWN,
+      BranchPrIcon,
+      ClearSearch,
+      collapsed,
       ctx,
-      FILTER_MENU_WIDTH,
+      dismissGroupSuggestion,
+      EmptyState,
+      error,
       flatOf,
+      folderGroups,
+      GroupBlock,
       groupsFor,
       hideIdle,
       hideIdleFolders,
@@ -3401,777 +2758,178 @@ export default Plugin.define({
       idleFolder,
       idleFoldersHint,
       idleSession,
+      listDragHandlers,
+      load,
+      makeSearch,
+      MessageResults: (...args: Parameters<typeof MessageResults>) => MessageResults(...args),
+      openedFromSidebarSearch,
+      openGroupDialog,
+      openSession,
+      PinnedSection,
+      prReadiness,
+      query,
       resetSidebarFilter,
+      SearchContext,
+      sessionFilterOn,
+      SessionItem,
       sessions,
+      sessionShow,
+      setQuery,
+      setSessionShow,
+      setStripFilter,
+      SHOW_KINDS,
+      showMessageSearch,
       sidebarFiltered,
+      sidebarSearch,
       stores,
+      stripFilter,
+      stripKindOf,
+      stripPrs,
+      stripSessions,
+      suggestedGroups,
+      syncSpin,
+      toggleCollapsed,
       ui,
+      WorktreeNode,
     })
-
-    // The sidebar's own search with the filter applied, so the list keeps its usual folders and rows. Typing a search
-    // reaches idle sessions and folders too, so old work stays findable; the session state filter still applies.
-    const stripSearch = makeSearch(query, setQuery, true, (): Narrow | undefined => {
-      const searching = !!query().trim()
-      const idleSessionsHidden = hideIdle() && !searching
-      const idleFoldersHidden = hideIdleFolders() && !searching
-      if (!sessionFilterOn() && !idleSessionsHidden && !idleFoldersHidden) return undefined
-      const shown = sessionShow()
-      return {
-        ...(sessionFilterOn() || idleSessionsHidden
-          ? {
-              session: (session: SessionRow) =>
-                shown[stripKindOf(session) ?? "other"] && (!idleSessionsHidden || !idleSession(session)),
-              focus: sessionFilterOn(),
-              all: sessionFilterOn(),
-            }
-          : {}),
-        ...(idleFoldersHidden ? { folder: (directory: string) => !idleFolder(directory) } : {}),
+    const loadSprint = async (force = false, poll = false, lane: Lane = poll ? "background" : "interactive") => {
+      const direct = gitRpc()
+      if (!direct || sprintLoading()) return
+      const rpc = requests.wrap(direct, lane)
+      clearTimeout(sprintPoll)
+      setSprintLoading(true)
+      if (!poll) {
+        setSprintTriedAt(Date.now())
+        statusAsked = new Set()
       }
-    })
-    // One short line for the bar above a narrowed list: names whichever is fewer, the shown or the hidden states.
-    const filterSummary = () => {
-      const only = stripFilter()
-      if (only) return ctx.plural(STRIP_LABELS[only], stripSessions(only).length)
-      const label = (kinds: readonly ShowKind[]) => kinds.map((kind) => ctx.t(`filter.${kind}`)).join(", ")
-      const shown = SHOW_KINDS.filter((kind) => sessionShow()[kind])
-      const hidden = SHOW_KINDS.filter((kind) => !sessionShow()[kind])
-      if (shown.length === 0) return ctx.t("filter.none")
-      return hidden.length < shown.length
-        ? ctx.t("filter.hiding", { states: label(hidden) })
-        : ctx.t("filter.showing", { states: label(shown) })
-    }
-    // The search finds nothing even before the filter narrows it, so showing all states wouldn't help.
-    const searchMissed = () =>
-      !!query().trim() && (sidebarSearch.groups() ?? []).length === 0 && sidebarSearch.globalPinIds().length === 0
-    const StripFilteredList = (props: { flat?: boolean; onPick?: () => void }) => (
-      <>
-        <Show when={sessionFilterOn()}>
-          <div class="wts-strip-filter">
-            <span class="wts-strip-filter-text">{filterSummary()}</span>
-            <button type="button" class="wts-strip-filter-clear" onClick={() => setSessionShow(ALL_SHOWN)}>
-              {ctx.t("strip.showAll")}
-            </button>
-          </div>
-        </Show>
-        <Show
-          when={(stripSearch.groups() ?? []).length > 0 || stripSearch.globalPinIds().length > 0}
-          fallback={
-            <EmptyState
-              actions={
-                <Show when={searchMissed()}>
-                  <SearchHistory text={query().trim()} />
-                </Show>
-              }
-            >
-              {searchMissed() ? <span class="wts-empty-search">{ctx.t("empty.search")}</span> : ctx.t("filter.none")}
-            </EmptyState>
-          }
-        >
-          <SearchContext.Provider value={stripSearch}>
-            <SidebarRows flat={props.flat} onPick={props.onPick} />
-          </SearchContext.Provider>
-        </Show>
-      </>
-    )
-    const SearchHistory = (props: { text: string }) => (
-      <ui.Button size="small" variant="neutral" onClick={() => showMessageSearch(props.text)}>
-        {ctx.t("empty.searchHistory")}
-      </ui.Button>
-    )
-
-    // The list under the search box, from whichever search the context provides (the strip narrows it with its own).
-    const SidebarRows = (props: { flat?: boolean; onPick?: () => void }) => {
-      const search = useContext(SearchContext)
-      const projectFolded = (projectID: string) => collapsed(projectID) && !search.narrowed()
-      return (
-        <>
-          <PinnedSection onPick={props.onPick} />
-          <Show
-            when={props.flat}
-            fallback={
-              <For each={search.projectIds()}>
-                {(projectID) => (
-                  <Show when={search.projectById().get(projectID)}>
-                    {(project) => (
-                      <div class="wts-project">
-                        <button
-                          type="button"
-                          class="wts-row wts-project-row"
-                          onClick={() => toggleCollapsed(projectID)}
-                        >
-                          <ui.Icon name={projectFolded(projectID) ? "chevron-right" : "chevron-down"} size="small" />
-                          <span class="wts-label">{project().name}</span>
-                        </button>
-                        <Show when={!projectFolded(projectID)}>
-                          <For each={project().worktrees.map((worktree) => worktree.directory)}>
-                            {(directory) => (
-                              <WorktreeNode
-                                id={`${projectID}\n${directory}`}
-                                item={() => {
-                                  const current = project()
-                                  const worktree = current.worktrees.find((item) => item.directory === directory)
-                                  return worktree ? { project: current, worktree } : undefined
-                                }}
-                                onPick={props.onPick}
-                              />
-                            )}
-                          </For>
-                        </Show>
-                      </div>
-                    )}
-                  </Show>
-                )}
-              </For>
-            }
-          >
-            <Show
-              when={stores.layout.value.by === "sessions"}
-              fallback={
-                <For each={search.folderEntryKeys()}>
-                  {(key) =>
-                    key.startsWith(GROUP_KEY_PREFIX) ? (
-                      <GroupBlock id={key.slice(GROUP_KEY_PREFIX.length)} onPick={props.onPick} />
-                    ) : (
-                      <WorktreeNode
-                        id={key}
-                        item={() => search.flatWorktreeByKey().get(key)}
-                        flat
-                        onPick={props.onPick}
-                      />
-                    )
-                  }
-                </For>
-              }
-            >
-              <div class="wts-recent">
-                <For each={search.recentSessionIds()}>
-                  {(id) => <SessionItem id={id} context onPick={props.onPick} />}
-                </For>
-              </div>
-            </Show>
-          </Show>
-        </>
-      )
-    }
-
-    const isMac = ctx.desktop?.os === "macos" || (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
-    const Tree = (props: { flat?: boolean; onPick?: () => void }) => {
-      const search = useContext(SearchContext)
-      let scrollTimer: ReturnType<typeof setTimeout> | undefined
-      onCleanup(() => clearTimeout(scrollTimer))
-      // The sidebar hides the native scrollbar so row highlights can reach its right edge; this thumb floats over the
-      // rows in its place. CSS shows it only in the sidebar.
-      let thumb: HTMLDivElement | undefined
-      const thumbGeometry = (element: HTMLElement) => {
-        const overflow = element.scrollHeight - element.clientHeight
-        const size = Math.max(24, (element.clientHeight * element.clientHeight) / element.scrollHeight)
-        return { overflow, size, travel: element.clientHeight - size }
-      }
-      const syncFade = (element: HTMLElement) => {
-        element.toggleAttribute("data-fade-top", element.scrollTop > 2)
-        element.toggleAttribute("data-fade-bottom", element.scrollTop + element.clientHeight < element.scrollHeight - 2)
-        if (!thumb) return
-        const { overflow, size, travel } = thumbGeometry(element)
-        thumb.toggleAttribute("data-idle", overflow <= 1)
-        if (overflow <= 1) return
-        thumb.style.height = `${size}px`
-        thumb.style.transform = `translateY(${(element.scrollTop / overflow) * travel}px)`
-      }
-      let list: HTMLDivElement | undefined
-      let drag: { pointer: number; y: number; scroll: number } | undefined
-      const onThumbDown = (event: PointerEvent) => {
-        if (!list || !thumb || event.button !== 0) return
-        event.preventDefault()
-        thumb.setPointerCapture(event.pointerId)
-        thumb.dataset.dragging = ""
-        drag = { pointer: event.pointerId, y: event.clientY, scroll: list.scrollTop }
-      }
-      const onThumbMove = (event: PointerEvent) => {
-        if (!list || !drag || event.pointerId !== drag.pointer) return
-        const { overflow, travel } = thumbGeometry(list)
-        if (travel > 0) list.scrollTop = drag.scroll + ((event.clientY - drag.y) * overflow) / travel
-      }
-      const onThumbUp = (event: PointerEvent) => {
-        if (!drag || event.pointerId !== drag.pointer) return
-        drag = undefined
-        if (thumb) delete thumb.dataset.dragging
-      }
-      // While the sidebar is searched, its first match is highlighted, ↑ and ↓ in the search box move the highlight, and
-      // Enter opens the highlighted row. With no search nothing is highlighted, so the row of the open session stays
-      // the only marked one. The pop-up keeps its own highlight.
-      let root: HTMLDivElement | undefined
-      let match: HTMLElement | undefined
-      // Set once the arrow keys move the highlight, so live list updates keep it there; a new search clears it.
-      let picked = false
-      let matchFrame = 0
-      // Which saved search ↑ and ⌥↑/⌥↓ last put in the box; editing the text drops back to the newest.
-      let historyAt = -1
-      // ↵ opens a row by clicking it, which loses the modifier keys, so ⇧↵ passes "keep the search" along here.
-      let keepSearch = false
-      const matchRows = () =>
-        search.query().trim()
-          ? [...(root?.querySelectorAll<HTMLElement>(".wts-list .wts-row") ?? [])].filter(
-              (row) => row.offsetParent !== null && !row.matches(":disabled"),
-            )
-          : []
-      const setMatch = (next: HTMLElement | undefined) => {
-        if (next === match) return
-        match?.removeAttribute("data-wts-highlight")
-        match = next
-        match?.setAttribute("data-wts-highlight", "")
-      }
-      const markFirstMatch = () => {
-        if (!search.sidebar) return
-        cancelAnimationFrame(matchFrame)
-        matchFrame = requestAnimationFrame(() => {
-          const rows = matchRows()
-          if (picked && match && rows.includes(match)) return
-          picked = false
-          setMatch(rows.find((row) => row.matches(".wts-session-row")) ?? rows[0])
-        })
-      }
-      createEffect(() => {
-        search.query()
-        search.messages()
-        picked = false
-        markFirstMatch()
-      })
-      onCleanup(() => cancelAnimationFrame(matchFrame))
-      // The sidebar is too narrow for excerpts, so its toggle hands the search to the pop-up's History tab; the pop-up
-      // switches its own list in place.
-      const toggleMessages = () => {
-        if (search.sidebar) return showMessageSearch(search.query().trim())
-        search.setMessages(!search.messages())
-        root?.querySelector<HTMLInputElement>(".wts-search input")?.focus()
-      }
-      const toggleLabel = () =>
-        search.sidebar
-          ? ctx.t("messages.toggleOpen")
-          : search.messages()
-            ? ctx.t("messages.toggleOff")
-            : ctx.t("messages.toggleOn")
-      const searchKeys = (event: KeyboardEvent) => {
-        if (event.key === "Enter" && event.altKey && !event.isComposing && event.target instanceof HTMLInputElement) {
-          event.preventDefault()
-          toggleMessages()
+      const teamsKey = hiddenTeamsKey()
+      const failed = (result: SprintPullRequests) => {
+        if (result.status === "unavailable") setLinearReady(false)
+        // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
+        if (result.refreshing && sprintWatchers > 0)
+          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+        if (sprint()?.status === "ok" && result.status === "error") {
+          setSprintRefreshError(result.message?.split("\n")[0] ?? "")
           return
         }
-        if (!search.sidebar || event.isComposing || !(event.target instanceof HTMLInputElement)) return
-        const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-        const arrow = event.key === "ArrowDown" || event.key === "ArrowUp"
-        const altOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey
-        if (arrow && (altOnly || (plain && event.key === "ArrowUp" && !search.query()))) {
-          const queries = stores.sidebarSearchHistory.value.queries
-          const at = queries[historyAt] === search.query() ? historyAt : -1
-          const next = event.key === "ArrowUp" ? Math.min(at + 1, queries.length - 1) : at - 1
-          if (next === at || (next < 0 && at < 0)) return
-          event.preventDefault()
-          historyAt = next
-          search.set(next < 0 ? "" : queries[next])
-          const input = event.target
-          requestAnimationFrame(() => input.select())
-          return
-        }
-        if (plain && arrow) {
-          const rows = matchRows()
-          if (!rows.length) return
-          event.preventDefault()
-          const index = match ? rows.indexOf(match) : -1
-          const by = event.key === "ArrowDown" ? 1 : -1
-          const next = rows[index === -1 ? 0 : Math.max(0, Math.min(rows.length - 1, index + by))]
-          cancelAnimationFrame(matchFrame)
-          picked = true
-          setMatch(next)
-          next.scrollIntoView({ block: "nearest" })
-          return
-        }
-        if (event.key !== "Enter" || !match?.isConnected) return
-        event.preventDefault()
-        const target =
-          match instanceof HTMLButtonElement ? match : match.querySelector<HTMLElement>(".wts-worktree-toggle")
-        keepSearch = event.shiftKey
-        target?.click()
-        keepSearch = false
+        setSprintRefreshError(undefined)
+        setSprint(result)
       }
-      const bindList = (element: HTMLDivElement) => {
-        list = element
-        let frame = 0
-        const schedule = () => {
-          markFirstMatch()
-          if (frame) return
-          frame = requestAnimationFrame(() => {
-            frame = 0
-            syncFade(element)
-          })
+      try {
+        const result = (await rpc.linearSprintPrs({
+          directories: gitDirectories(),
+          force,
+          hiddenTeams: [...stores.sprintTeams.value.hidden],
+          poll,
+        })) as SprintPullRequests
+        if (result.status !== "ok") return failed(result)
+        // Review decisions and checks already known, from the last load or the other lists, show until fresh ones
+        // arrive, so a refresh doesn't flicker.
+        const known = new Map<string, PullRequest>()
+        for (const pr of [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])]) known.set(prKey(pr), pr)
+        for (const ticket of sprint()?.tickets ?? []) for (const pr of ticket.prs) known.set(prKey(pr), pr)
+        const keep = (pr: SprintPullRequest) => {
+          const old = known.get(prKey(pr))
+          return old ? { ...pr, review: old.review, checks: old.checks } : pr
         }
-        const resize = new ResizeObserver(schedule)
-        resize.observe(element)
-        const mutations = new MutationObserver(schedule)
-        mutations.observe(element, { childList: true, subtree: true })
-        schedule()
-        onCleanup(() => {
-          cancelAnimationFrame(frame)
-          resize.disconnect()
-          mutations.disconnect()
-        })
-      }
-      const onScroll = (event: Event) => {
-        const element = event.currentTarget as HTMLElement
-        syncFade(element)
-        element.dataset.scrolling = ""
-        clearTimeout(scrollTimer)
-        scrollTimer = setTimeout(() => delete element.dataset.scrolling, 700)
-      }
-      return (
-        <div
-          class="wts"
-          ref={root}
-          onClick={(event) => {
-            if (search.sidebar && event.target instanceof Element && event.target.closest(".wts-session-row"))
-              openedFromSidebarSearch(keepSearch || event.shiftKey)
-          }}
-        >
-          <div class="wts-search" data-wts-message-toggle onKeyDown={searchKeys}>
-            <div class="wts-search-field">
-              <ui.TextInput
-                type="search"
-                label={search.messages() ? ctx.t("messages.searchShort") : ctx.t("search.titles")}
-                placeholder={search.messages() ? ctx.t("messages.searchShort") : ctx.t("search.titles")}
-                value={search.query()}
-                onInput={search.set}
-              />
-              <span class="wts-search-end">
-                <ui.Tooltip placement="bottom" value={toggleLabel()} keys={[isMac ? "⌥" : "Alt", "↵"]}>
-                  <ui.IconButton
-                    icon={ctx.icons.textSearch}
-                    size="small"
-                    variant="ghost-muted"
-                    label={toggleLabel()}
-                    class="wts-search-mode"
-                    pressed={search.sidebar ? undefined : search.messages()}
-                    onClick={toggleMessages}
-                  />
-                </ui.Tooltip>
-                <Show when={search.query()}>
-                  <ui.IconButton
-                    icon="close-small"
-                    size="small"
-                    variant="ghost-muted"
-                    label={ctx.t("dialog.clearSearch")}
-                    class="wts-search-clear"
-                    onClick={(event) => {
-                      search.set("")
-                      ;(event.currentTarget as HTMLElement)
-                        .closest(".wts-search-field")
-                        ?.querySelector("input")
-                        ?.focus()
-                    }}
-                  />
-                </Show>
-              </span>
-            </div>
-            <Show when={search.sidebar}>
-              <SidebarFilter />
-            </Show>
-          </div>
-          <Show
-            when={
-              search.sidebar &&
-              stores.layout.value.by === "folders" &&
-              stores.groupSuggestions.value.enabled &&
-              suggestedGroups()[0]
-            }
-          >
-            {(suggestion) => (
-              <div class="wts-group-suggest" data-color={nextGroupColor(folderGroups())} role="status">
-                <span class="wts-group-suggest-text">
-                  {ctx.t("group.suggest", { count: suggestion().directories.length, branch: suggestion().branch })}
-                </span>
-                <span class="wts-group-suggest-actions">
-                  <ui.Button
-                    size="small"
-                    variant="neutral"
-                    onClick={() => openGroupDialog({ directories: suggestion().directories })}
-                  >
-                    {ctx.t("group.suggestGroup")}
-                  </ui.Button>
-                  <ui.Button size="small" variant="ghost" onClick={() => dismissGroupSuggestion(suggestion().branch)}>
-                    {ctx.t("group.suggestLater")}
-                  </ui.Button>
-                </span>
-              </div>
-            )}
-          </Show>
-          <Show when={search.sidebar && stores.activityStrip.value.shown}>
-            <ActivityStrip />
-          </Show>
-          <Show
-            when={!search.messages()}
-            fallback={
-              <MessageResults
-                query={search.query}
-                set={search.set}
-                onPick={props.onPick}
-                listRef={bindList}
-                onScroll={onScroll}
-              />
-            }
-          >
-            <Show
-              when={search.groups()}
-              fallback={
-                <Show
-                  when={error()}
-                  fallback={
-                    <EmptyState>
-                      <ui.Loader size="small" /> {ctx.t("loading")}
-                    </EmptyState>
-                  }
-                >
-                  <EmptyState
-                    actions={
-                      <ui.Button size="small" variant="ghost" onClick={() => void load(true)}>
-                        {ctx.t("retry")}
-                      </ui.Button>
-                    }
-                  >
-                    {ctx.t("failed")}
-                  </EmptyState>
-                </Show>
+        setSprintRefreshError(result.refreshError?.split("\n")[0])
+        setSprint({ ...result, tickets: result.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map(keep) })) })
+        setSprintLoadedAt(result.at ?? Date.now())
+        if (result.refreshing && sprintWatchers > 0)
+          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+        const ids = [
+          ...new Set(result.tickets.flatMap((ticket) => ticket.prs.flatMap((pr) => (pr.id ? [pr.id] : [])))),
+        ].filter((id) => !statusAsked.has(id))
+        if (ids.length === 0) return
+        for (const id of ids) statusAsked.add(id)
+        const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
+          PullRequestStatuses | undefined
+        if (!statuses) return
+        setSprint((current) =>
+          current?.status === "ok"
+            ? {
+                ...current,
+                tickets: current.tickets.map((ticket) => ({
+                  ...ticket,
+                  prs: ticket.prs.map((pr) => {
+                    const status = pr.id ? statuses.statuses[pr.id] : undefined
+                    return status ? { ...pr, ...status } : pr
+                  }),
+                })),
               }
-            >
-              {(list) => (
-                <Show
-                  when={list().length > 0 || (search.sidebar && sessionFilterOn())}
-                  fallback={
-                    <EmptyState
-                      actions={
-                        <Show when={search.query().trim()}>
-                          {search.sidebar ? (
-                            <SearchHistory text={search.query().trim()} />
-                          ) : (
-                            <ClearSearch set={search.set} />
-                          )}
-                        </Show>
-                      }
-                    >
-                      {search.sidebar && search.query().trim() ? (
-                        <span class="wts-empty-search">{ctx.t("empty.search")}</span>
-                      ) : (
-                        ctx.t("empty")
-                      )}
-                    </EmptyState>
-                  }
-                >
-                  <div class="wts-list-frame">
-                    <div class="wts-list" ref={bindList} onScroll={onScroll} {...listDragHandlers}>
-                      <Show
-                        when={!(search.sidebar && sidebarFiltered())}
-                        fallback={<StripFilteredList flat={props.flat} onPick={props.onPick} />}
-                      >
-                        <SidebarRows flat={props.flat} onPick={props.onPick} />
-                      </Show>
-                    </div>
-                    <div
-                      class="wts-scroll-thumb"
-                      ref={thumb}
-                      data-idle=""
-                      aria-hidden="true"
-                      onPointerDown={onThumbDown}
-                      onPointerMove={onThumbMove}
-                      onPointerUp={onThumbUp}
-                      onPointerCancel={onThumbUp}
-                    />
-                  </div>
-                </Show>
-              )}
-            </Show>
-          </Show>
-        </div>
-      )
-    }
-
-    // The host can dispose the stores before the tab unmounts during a plugin reload.
-    const [changesActive, setChangesActive] = createSignal(!ctx.signal.aborted)
-    const deactivateChanges = () => setChangesActive(false)
-    ctx.signal.addEventListener("abort", deactivateChanges, { once: true })
-    onCleanup(() => ctx.signal.removeEventListener("abort", deactivateChanges))
-
-    const changesTab: PanelTab = {
-      id: "changes",
-      group: "changes",
-      get title() {
-        return ctx.t("changes.title")
-      },
-      closable: "compact",
-    }
-    const prChangesTabs = new Map<string, PanelTab>()
-    const prChangesTab = (id: string, pr: PrRef) => {
-      let tab = prChangesTabs.get(id)
-      if (!tab) {
-        tab = {
-          id,
-          get title() {
-            return ctx.t("changes.prTitle", { number: pr.number })
-          },
-          closable: "compact",
-        }
-        prChangesTabs.set(id, tab)
+            : current,
+        )
+      } catch (cause) {
+        failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
+      } finally {
+        setSprintLoading(false)
+        // Teams changed while this load ran: it's out of date already.
+        if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
       }
-      return tab
     }
-    const ChangesStatus = (props: { text: string; busy?: boolean; retry?: () => void }) => (
-      <div class="wcp">
-        <div class="wcp-empty wcp-empty-state">
-          <Show when={props.busy} fallback={<span class="wcp-preview-error">{props.text}</span>}>
-            <span class="wcp-loading">
-              <span class="wts-spinner" aria-hidden="true" />
-              {props.text}
-            </span>
-          </Show>
-          <Show when={props.retry}>
-            {(retry) => (
-              <button type="button" class="wcp-empty-action" onClick={() => retry()()}>
-                {ctx.t("changes.retry")}
-              </button>
-            )}
-          </Show>
-        </div>
-      </div>
-    )
-    const PrChangesTab = createPrChangesTab({
-      ChangesStatus,
+    // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
+    const setListedPrStatus = (target: LoadedPr, waiting: number) => {
+      const { review, checks, mergeState, draft, updated, title } = target
+      const closed = target.state === "CLOSED" || target.state === "MERGED"
+      const stale = (pr: PullRequest) =>
+        isPr(pr, target) &&
+        (closed ||
+          pr.review !== review ||
+          pr.checks !== checks ||
+          pr.mergeState !== mergeState ||
+          pr.draft !== draft ||
+          pr.waiting !== waiting ||
+          pr.updated !== updated ||
+          pr.title !== title)
+      const patch = <T extends PullRequest>(list: T[]) =>
+        closed
+          ? list.filter((pr) => !isPr(pr, target))
+          : list.map((pr) => (stale(pr) ? { ...pr, review, checks, mergeState, draft, waiting, updated, title } : pr))
+      const listed = prs()
+      if (listed?.status === "ok" && [...listed.prs, ...(listed.requested ?? [])].some(stale))
+        setPrs({ ...listed, prs: patch(listed.prs), requested: listed.requested && patch(listed.requested) })
+      const linked = sprint()
+      if (linked?.status === "ok" && linked.tickets.some((ticket) => ticket.prs.some(stale)))
+        setSprint({ ...linked, tickets: linked.tickets.map((ticket) => ({ ...ticket, prs: patch(ticket.prs) })) })
+    }
+    const { prPanel, prTargetOf, setPrTarget, showPrTab } = createPanels({
+      branch,
+      branchPr,
+      checkoutBranch,
       ctx,
+      dropPrEntries,
+      expandedPanels,
+      fixFailure,
       gitChanges,
       gitDirectories,
       gitRpc,
+      gitStates,
+      isPr,
+      loadBranchPrs,
+      loadPrs,
+      loadSprint,
+      openInAction,
+      PolishField,
       prDetailsErrors,
       prDetailsOf,
+      prEntries,
+      prompt,
       prSourceKey,
       prSources,
+      prViews,
+      pull,
+      readPullRequest,
       refreshPrDetails,
       savedPrSource,
+      savePrDetails,
       savePrSource,
-    })
-    ctx.add(Panel, {
-      id: "changes",
-      region: "side",
-      list: (input) => {
-        const tabs: PanelTab[] = []
-        for (const id of input.open) {
-          if (id === "changes") tabs.push(changesTab)
-          const pr = prOfChangesTab(id)
-          if (pr) tabs.push(prChangesTab(id, pr))
-        }
-        return tabs
-      },
-      render: (props) => {
-        const pr = untrack(() => prOfChangesTab(props.tab.id))
-        return (
-          <Show when={changesActive()}>
-            {pr ? (
-              <PrChangesTab
-                sessionID={props.session.id}
-                directory={props.session.directory}
-                pr={pr}
-                tabKey={`${ctx.id}:${props.tab.id}`}
-              />
-            ) : (
-              <gitChanges.View sessionID={props.session.id} directory={props.session.directory} />
-            )}
-          </Show>
-        )
-      },
-    })
-    const setPrTarget = (session: string, target: { repo: string; number: number }) =>
-      stores.prTabs.update((draft) => {
-        const index = draft.list.findIndex((item) => item.session === session)
-        if (index !== -1) draft.list.splice(index, 1)
-        draft.list.push({ session, ...target })
-        if (draft.list.length > PR_TABS_KEPT) draft.list.splice(0, draft.list.length - PR_TABS_KEPT)
-        return undefined
-      })
-    const prTargetOf = (sessionID: string) => stores.prTabs.value.list.find((item) => item.session === sessionID)
-    const prPanel = createPrPanel(ctx, {
-      PolishField,
-      prompt,
-      snapshot: stateSnapshot,
-      fixFailure: (report) => void fixFailure(report),
-      exitFullWidth: (session) => expandedPanels.set(session, false),
-      views: prViews,
-      rpc: gitRpc,
-      readPullRequest: (target, options) => {
-        const rpc = gitRpc()
-        return rpc ? readPullRequest(rpc, target, options) : Promise.reject(new Error("Not connected"))
-      },
-      targetOf: prTargetOf,
-      branchPrOf: branchPr,
-      branchOf: (directory) => branch(directory),
-      checkoutBranch: (directory, name) => void checkoutBranch(directory, name),
-      gitStateOf: (directory) => gitStates()[directory],
-      pull: (directory) => void pull(directory),
-      onStatus: (target, waiting) => {
-        setBranchPrStatus(target, waiting)
-        setListedPrStatus(target, waiting)
-      },
-      onReviewed: () => void loadPrs(),
-      onReopened: () => {
-        void loadBranchPrs(true)
-        void loadPrs()
-        if (sprint()) void loadSprint()
-      },
-      seenReady: () => stores.prSeen.ready(),
-      seenOf: (key) => {
-        const item = stores.prSeen.value.list.find((entry) => entry.key === key)
-        return item ? { at: item.at, known: item.own } : undefined
-      },
-      setSeen: (key, seen) =>
-        stores.prSeen.update((draft) => {
-          const index = draft.list.findIndex((entry) => entry.key === key)
-          if (index !== -1) draft.list.splice(index, 1)
-          draft.list.push({ key, at: seen.at, own: [...seen.known] })
-          if (draft.list.length > PR_SEEN_KEPT) draft.list.splice(0, draft.list.length - PR_SEEN_KEPT)
-          return undefined
-        }),
-      convoReadOf: (key) => stores.convoRead.value.list.find((entry) => entry.key === key)?.read ?? [],
-      convoReady: () => stores.convoRead.ready() && stores.convoUnread.ready() && stores.convoLatest.ready(),
-      setConvoLatest: (key, at) => {
-        const known = prEntries(stores.convoLatest.value.list, key)
-        if (known.length === 1 && known[0]!.key === key && known[0]!.at === at) return
-        stores.convoLatest.update((draft) => {
-          dropPrEntries(draft.list, key)
-          draft.list.push({ key, at })
-          if (draft.list.length > PR_SEEN_KEPT) draft.list.splice(0, draft.list.length - PR_SEEN_KEPT)
-          return undefined
-        })
-      },
-      setConvoUnread: (key, count) => {
-        const known = prEntries(stores.convoUnread.value.list, key)
-        if (known.length === 0 ? count === 0 : known.length === 1 && known[0]!.key === key && known[0]!.count === count)
-          return
-        stores.convoUnread.update((draft) => {
-          dropPrEntries(draft.list, key)
-          if (count > 0) draft.list.push({ key, count })
-          if (draft.list.length > PR_SEEN_KEPT) draft.list.splice(0, draft.list.length - PR_SEEN_KEPT)
-          return undefined
-        })
-      },
-      // Applied to the stored list rather than replacing it, so two panels on the same PR don't undo each other.
-      changeConvoRead: (key, change) =>
-        stores.convoRead.update((draft) => {
-          const index = draft.list.findIndex((entry) => entry.key === key)
-          const before = index === -1 ? [] : draft.list.splice(index, 1)[0]!.read
-          const added = change.read ?? []
-          const dropped = new Set([...(change.unread ?? []), ...added.map((entry) => entry.id)])
-          const read = [...before.filter((entry) => !dropped.has(entry.id)), ...added]
-            .map((entry) => ({ id: entry.id, at: entry.at }))
-            .slice(-CONVO_READ_KEPT)
-          if (read.length > 0) draft.list.push({ key, read })
-          if (draft.list.length > PR_SEEN_KEPT) draft.list.splice(0, draft.list.length - PR_SEEN_KEPT)
-          return undefined
-        }),
-      filesRail: {
-        shown: () => stores.prFilesRail.value.shown,
-        set: (shown) => stores.prFilesRail.set({ shown }),
-      },
-      mergeMethodOf: (repo) => stores.mergeMethods.value.list.find((item) => item.repo === repo)?.method,
-      setMergeMethod: (repo, method) =>
-        stores.mergeMethods.update((draft) => {
-          const index = draft.list.findIndex((item) => item.repo === repo)
-          if (index !== -1) draft.list.splice(index, 1)
-          draft.list.push({ repo, method })
-          return undefined
-        }),
-      updateMethodOf: (repo) => stores.updateMethods.value.list.find((item) => item.repo === repo)?.method,
-      setUpdateMethod: (repo, method) =>
-        stores.updateMethods.update((draft) => {
-          const index = draft.list.findIndex((item) => item.repo === repo)
-          if (index !== -1) draft.list.splice(index, 1)
-          draft.list.push({ repo, method })
-          return undefined
-        }),
-      openChanges: (sessionID, pr, path) => showPrChanges(sessionID, pr, path),
-      refreshDetails: (pr) => prDetailsOf(pr) && savePrDetails(pr),
-      openIn: openInAction,
-      icons: {
-        fold: ctx.icons.collapseV,
-        pr: ctx.icons.pr,
-        prClosed: ctx.icons.prClosed,
-        prMerged: ctx.icons.prMerged,
-        threads: ctx.icons.threads,
-      },
-    })
-    // Besides the session's own PR tab ("pr"), a session can have a tab for each other PR the agent opened, keyed by
-    // that PR, so a session that opened several shows them all.
-    const AGENT_TAB = /^pr\/([\w.-]+)\/([\w.-]+)\/(\d+)$/
-    // The repo keeps its case, since the PR panel keys read marks and seen comments by it as written.
-    const agentTabId = (pr: { repo: string; number: number }) => `pr/${pr.repo}/${pr.number}`
-    const agentTabOf = (id: string) => {
-      const match = AGENT_TAB.exec(id)
-      return match ? { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) } : undefined
-    }
-    const agentTabs = new Map<string, PanelTab>()
-    const agentTab = (id: string, pr: { repo: string; number: number }) => {
-      let tab = agentTabs.get(id)
-      if (!tab) {
-        tab = {
-          id,
-          get title() {
-            return ctx.t("pr.tabTitle", { number: pr.number })
-          },
-          closable: "compact",
-        }
-        agentTabs.set(id, tab)
-      }
-      return tab
-    }
-    ctx.add(Panel, {
-      id: "pr",
-      region: "side",
-      list: (input) => {
-        const tabs: PanelTab[] = []
-        for (const id of input.open) {
-          if (id === "pr") {
-            const pr = prTargetOf(input.session.id) ?? branchPr(input.session.directory)
-            tabs.push({
-              id: "pr",
-              group: "pr",
-              title: pr ? ctx.t("pr.tabTitle", { number: pr.number }) : ctx.t("pr.title"),
-              closable: "compact",
-            })
-            continue
-          }
-          const pr = agentTabOf(id)
-          if (pr) tabs.push(agentTab(id, pr))
-        }
-        return tabs
-      },
-      render: (props) => {
-        const pr = untrack(() => agentTabOf(props.tab.id))
-        return pr ? (
-          <prPanel.View
-            sessionID={props.session.id}
-            directory={props.session.directory}
-            pr={pr}
-            tabKey={`${ctx.id}:${agentTabId(pr)}`}
-          />
-        ) : (
-          <prPanel.View sessionID={props.session.id} directory={props.session.directory} />
-        )
-      },
-    })
-    const showPrTab = createAgentOffers({
-      agentTabId,
-      agentTabOf,
-      branchPr,
-      ctx,
-      gitRpc,
-      isPr,
-      prPanel,
-      prTargetOf,
       server,
       sessionsById,
-      setPrTarget,
+      setBranchPrStatus,
+      setListedPrStatus,
+      showPrChanges,
+      sprint: () => sprint(),
+      stateSnapshot,
       stores,
     })
 
@@ -4224,14 +2982,6 @@ export default Plugin.define({
         })()
       },
     }))
-
-    // Opens the History tab, with `text` as its search when given.
-    const showMessageSearch = (text?: string) => {
-      if (!currentDialog()) openDialog("messages")
-      else if (visibleTabs().includes("messages")) setDialogTab("messages")
-      else setDialogTabSignal({ tab: "messages", direct: true })
-      if (text !== undefined) setMessagesQuery(text)
-    }
     ctx.add(Command, (): Command => ({
       id: "search-messages",
       title: ctx.t("command.searchMessages"),
@@ -5079,106 +3829,6 @@ export default Plugin.define({
     onCleanup(() => clearTimeout(sprintPoll))
     // PRs whose review decision and checks were asked for since the last full load; polls only ask for new ones.
     let statusAsked = new Set<string>()
-    const loadSprint = async (force = false, poll = false, lane: Lane = poll ? "background" : "interactive") => {
-      const direct = gitRpc()
-      if (!direct || sprintLoading()) return
-      const rpc = requests.wrap(direct, lane)
-      clearTimeout(sprintPoll)
-      setSprintLoading(true)
-      if (!poll) {
-        setSprintTriedAt(Date.now())
-        statusAsked = new Set()
-      }
-      const teamsKey = hiddenTeamsKey()
-      const failed = (result: SprintPullRequests) => {
-        if (result.status === "unavailable") setLinearReady(false)
-        // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
-        if (result.refreshing && sprintWatchers > 0)
-          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
-        if (sprint()?.status === "ok" && result.status === "error") {
-          setSprintRefreshError(result.message?.split("\n")[0] ?? "")
-          return
-        }
-        setSprintRefreshError(undefined)
-        setSprint(result)
-      }
-      try {
-        const result = (await rpc.linearSprintPrs({
-          directories: gitDirectories(),
-          force,
-          hiddenTeams: [...stores.sprintTeams.value.hidden],
-          poll,
-        })) as SprintPullRequests
-        if (result.status !== "ok") return failed(result)
-        // Review decisions and checks already known, from the last load or the other lists, show until fresh ones
-        // arrive, so a refresh doesn't flicker.
-        const known = new Map<string, PullRequest>()
-        for (const pr of [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])]) known.set(prKey(pr), pr)
-        for (const ticket of sprint()?.tickets ?? []) for (const pr of ticket.prs) known.set(prKey(pr), pr)
-        const keep = (pr: SprintPullRequest) => {
-          const old = known.get(prKey(pr))
-          return old ? { ...pr, review: old.review, checks: old.checks } : pr
-        }
-        setSprintRefreshError(result.refreshError?.split("\n")[0])
-        setSprint({ ...result, tickets: result.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map(keep) })) })
-        setSprintLoadedAt(result.at ?? Date.now())
-        if (result.refreshing && sprintWatchers > 0)
-          sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
-        const ids = [
-          ...new Set(result.tickets.flatMap((ticket) => ticket.prs.flatMap((pr) => (pr.id ? [pr.id] : [])))),
-        ].filter((id) => !statusAsked.has(id))
-        if (ids.length === 0) return
-        for (const id of ids) statusAsked.add(id)
-        const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
-          PullRequestStatuses | undefined
-        if (!statuses) return
-        setSprint((current) =>
-          current?.status === "ok"
-            ? {
-                ...current,
-                tickets: current.tickets.map((ticket) => ({
-                  ...ticket,
-                  prs: ticket.prs.map((pr) => {
-                    const status = pr.id ? statuses.statuses[pr.id] : undefined
-                    return status ? { ...pr, ...status } : pr
-                  }),
-                })),
-              }
-            : current,
-        )
-      } catch (cause) {
-        failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
-      } finally {
-        setSprintLoading(false)
-        // Teams changed while this load ran: it's out of date already.
-        if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
-      }
-    }
-    // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
-    const setListedPrStatus = (target: LoadedPr, waiting: number) => {
-      const { review, checks, mergeState, draft, updated, title } = target
-      const closed = target.state === "CLOSED" || target.state === "MERGED"
-      const stale = (pr: PullRequest) =>
-        isPr(pr, target) &&
-        (closed ||
-          pr.review !== review ||
-          pr.checks !== checks ||
-          pr.mergeState !== mergeState ||
-          pr.draft !== draft ||
-          pr.waiting !== waiting ||
-          pr.updated !== updated ||
-          pr.title !== title)
-      const patch = <T extends PullRequest>(list: T[]) =>
-        closed
-          ? list.filter((pr) => !isPr(pr, target))
-          : list.map((pr) => (stale(pr) ? { ...pr, review, checks, mergeState, draft, waiting, updated, title } : pr))
-      const listed = prs()
-      if (listed?.status === "ok" && [...listed.prs, ...(listed.requested ?? [])].some(stale))
-        setPrs({ ...listed, prs: patch(listed.prs), requested: listed.requested && patch(listed.requested) })
-      const linked = sprint()
-      if (linked?.status === "ok" && linked.tickets.some((ticket) => ticket.prs.some(stale)))
-        setSprint({ ...linked, tickets: linked.tickets.map((ticket) => ({ ...ticket, prs: patch(ticket.prs) })) })
-    }
     // Your listed PR as the sidebar knows it: the sidebar's own entry where a folder has its branch checked out, so the
     // two always agree, else one built from the list, which has no approvals count or other people's comment times.
     const listedBranchPr = (pr: PullRequest): { pr: BranchPullRequest; directory?: string } => {
