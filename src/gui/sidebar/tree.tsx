@@ -17,6 +17,7 @@ import type { createSessionTabs } from "./session-tabs"
 import { createSidebarFilter } from "./sidebar-filter"
 
 export type TreeDeps = {
+  isMac: boolean
   ALL_SHOWN: ReturnType<typeof createFilterState>["ALL_SHOWN"]
   BranchPrIcon: (props: {
     directory: string
@@ -89,6 +90,7 @@ export type TreeDeps = {
 
 export function createTree(deps: TreeDeps) {
   const {
+    isMac,
     ALL_SHOWN,
     BranchPrIcon,
     ClearSearch,
@@ -343,7 +345,6 @@ export function createTree(deps: TreeDeps) {
     )
   }
 
-  const isMac = ctx.desktop?.os === "macos" || (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
   const Tree = (props: { flat?: boolean; onPick?: () => void }) => {
     const search = useContext(SearchContext)
     let scrollTimer: ReturnType<typeof setTimeout> | undefined
@@ -676,5 +677,5 @@ export function createTree(deps: TreeDeps) {
       </div>
     )
   }
-  return { isMac, Tree }
+  return Tree
 }

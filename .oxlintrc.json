@@ -83,7 +83,11 @@
         "src/gui/sidebar/session-tabs.ts",
         "src/gui/session-start.ts",
         "src/gui/sidebar/tree.tsx",
-        "src/gui/panels.tsx"
+        "src/gui/panels.tsx",
+        "src/gui/sessions/moves.ts",
+        "src/gui/review/review-flow.tsx",
+        "src/gui/groups/folder-menu.tsx",
+        "src/gui/sidebar/sidebar-items.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
