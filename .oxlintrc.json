@@ -28,7 +28,6 @@
         "src/gui.tsx",
         "src/changes-panel.tsx",
         "src/pr-panel.tsx",
-        "src/rpc.ts",
         "tests/session-switch/main.tsx"
       ],
       "rules": { "max-lines": "off" }

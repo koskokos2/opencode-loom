@@ -1,5 +1,5 @@
 import { outstandingOwners, type CodeOwnersError } from "./codeowners"
-import type { PrReviewer } from "./rpc"
+import type { PrReviewer } from "./rpc/github-types"
 
 /** The pull request fields `parseReviewers` reads, besides `author`, `isDraft` and `reviewDecision`. */
 export const REVIEWER_FIELDS = `latestOpinionatedReviews(first: 20) {

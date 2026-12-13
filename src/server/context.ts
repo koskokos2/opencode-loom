@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path"
 import type { Plugin } from "@opencode/plugin"
-import type { GitResult, Loom } from "../rpc"
+import type { Loom } from "../rpc"
+import type { GitResult } from "../rpc/git-types"
 
 declare const register: Plugin.Context["rpc"]["register"]
 type Registration = Awaited<ReturnType<typeof register<typeof Loom>>>

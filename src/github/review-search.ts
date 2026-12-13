@@ -1,4 +1,4 @@
-import type { ReviewPrItem, ReviewPrSearch } from "../rpc"
+import type { ReviewPrItem, ReviewPrSearch } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
 import { repoOf } from "./repos"
 

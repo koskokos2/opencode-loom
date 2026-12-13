@@ -1,4 +1,5 @@
-import type { PullRequest, PullRequests, PullRequestStatuses, SprintPullRequest } from "../rpc"
+import type { SprintPullRequest } from "../rpc/linear-types"
+import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
 import { folderRepos } from "./repos"
 import { addOwnWaiting } from "./thread-turns"

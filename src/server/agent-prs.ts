@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { isAbsolute, resolve as resolvePath } from "node:path"
 import { GIT_ENV, STATUS_TIMEOUT_MS } from "../git/run"
-import type { AgentPr } from "../rpc"
+import type { AgentPr } from "../rpc/github-types"
 import type { LoomHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 

@@ -1,4 +1,4 @@
-import type { BranchPullRequest, BranchPullRequests } from "../rpc"
+import type { BranchPullRequest, BranchPullRequests } from "../rpc/github-types"
 import { LOGGED_OUT, parseOutput, run } from "./gh"
 import { githubRepo, repoOf } from "./repos"
 import { addWaiting, turnStamp } from "./thread-turns"

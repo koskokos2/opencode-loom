@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process"
 import { isAbsolute } from "node:path"
-import type { GitResult } from "../rpc"
+import type { GitResult } from "../rpc/git-types"
 
 export const TIMEOUT_MS = 30_000
 export const MAX_FILES = 25_000

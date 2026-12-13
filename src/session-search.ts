@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode/plugin"
 import { porterStem } from "./porter"
-import type { SessionTextMatch, SessionTextPreview, SessionTextResult, SessionTextSearch } from "./rpc"
+import type { SessionTextMatch, SessionTextPreview, SessionTextResult, SessionTextSearch } from "./rpc/session-types"
 
 // Message search reads OpenCode's own full-text index of session history. The index exists only while the
 // experimental `sqlite_fts` flag is on, and is reachable only through the `opencode.session.search` tool, so the

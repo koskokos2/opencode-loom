@@ -27,22 +27,9 @@ import { highlightDiffSlice, languageOf, plainBlendedLine, plainDiffLine } from 
 import { imageMime, isRasterImagePath, isSvgPath } from "./image-types"
 import { isMacPlatform, KeyHint, keysLabel, submitKeys } from "./key-hint"
 import type { PromptKey, PromptVars } from "./prompts"
-import type {
-  BranchCommits,
-  BranchPullRequest,
-  ChangedFile,
-  Changes,
-  CommitResult,
-  DiffMode as GitDiffMode,
-  DraftCommitResult,
-  FileDiff,
-  FileImage,
-  GitResult,
-  ImageSide,
-  Loom,
-  PrFetch,
-  PrFilePatches,
-} from "./rpc"
+import type { Loom } from "./rpc"
+import type { BranchPullRequest, PrFilePatches } from "./rpc/github-types"
+import type { BranchCommits, ChangedFile, Changes, CommitResult, DiffMode as GitDiffMode, DraftCommitResult, FileDiff, FileImage, GitResult, ImageSide, PrFetch } from "./rpc/git-types"
 import { createShared, type Lane, type Scheduler } from "./requests"
 
 type Rpc = RpcClient<typeof Loom>

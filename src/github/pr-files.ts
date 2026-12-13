@@ -1,4 +1,5 @@
-import type { GitResult, PrFilePatch, PrFilePatches } from "../rpc"
+import type { PrFilePatch, PrFilePatches } from "../rpc/github-types"
+import type { GitResult } from "../rpc/git-types"
 import { COMMIT_SHA, ghResult, type Output, parseOutput, REPO_NAME, run, UNEXPECTED_OUTPUT } from "./gh"
 
 const VIEWED_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) {

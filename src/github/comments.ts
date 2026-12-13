@@ -1,4 +1,4 @@
-import type { GitResult } from "../rpc"
+import type { GitResult } from "../rpc/git-types"
 import { setTask } from "../task-list"
 import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
 

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { accessSync, constants, statSync } from "node:fs"
 import { delimiter, resolve as resolvePath } from "node:path"
-import type { GitInfo } from "../rpc"
+import type { GitInfo } from "../rpc/git-types"
 
 export const STATUS_TIMEOUT_MS = 10_000
 export const NETWORK_TIMEOUT_MS = 5 * 60_000

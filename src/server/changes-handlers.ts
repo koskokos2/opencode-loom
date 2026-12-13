@@ -8,7 +8,7 @@ import { capture } from "../git/run"
 import { applyPatch, discardAll, listChanges, revert, stage, unstage } from "../git/working-copy"
 import { remotesOf, repoOf } from "../github/repos"
 import { DEFAULT_COMMIT_INSTRUCTIONS } from "../prompts"
-import { type DiffMode } from "../rpc"
+import { type DiffMode } from "../rpc/git-types"
 import type { LoomHandlers, Server } from "./context"
 
 /** The Loom RPC's methods for the Changes panel: changed files, commits and diffs, staging, and committing. */

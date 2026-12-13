@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { GitResult } from "../rpc"
+import type { GitResult } from "../rpc/git-types"
 import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
 
 const READY_MUTATION = `mutation($id: ID!) {

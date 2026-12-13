@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import type { RepoHealth, RepoHealthIssue } from "../rpc"
+import type { RepoHealth, RepoHealthIssue } from "../rpc/git-types"
 import { commonDir } from "./fetch"
 import { capture } from "./run"
 

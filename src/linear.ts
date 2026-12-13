@@ -1,5 +1,5 @@
 import type { Plugin } from "@opencode/plugin"
-import type { LinearAuth, LinearSignIn, LinearTeamInfo } from "./rpc"
+import type { LinearAuth, LinearSignIn, LinearTeamInfo } from "./rpc/linear-types"
 
 // The sprint list reads Linear through the user's own Linear MCP server, so it needs no API key of its own. Plugins
 // can't call another server's tools directly, but the registered tools in `ctx.tool.list()` carry their `execute`, and

@@ -25,7 +25,7 @@ import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from ".
 import { pullRequestList, pullRequests, pullRequestStatuses } from "../github/pr-lists"
 import { remotesOf, repoOf } from "../github/repos"
 import { searchReviewPullRequests } from "../github/review-search"
-import type { ConversationCursors } from "../rpc"
+import type { ConversationCursors } from "../rpc/github-types"
 import type { LoomHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 import type { RepoOperations } from "./repo-operations"

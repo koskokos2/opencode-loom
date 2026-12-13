@@ -8,7 +8,8 @@ import { capture, GIT_ENV, NETWORK_TIMEOUT_MS } from "../git/run"
 import { checkMergeCheckout, operationInProgress } from "../git/working-copy"
 import { repoOf, reviewBranchName } from "../github/repos"
 import { reviewPullRequest } from "../github/review-search"
-import type { GitResult, ReviewCheckout } from "../rpc"
+import type { ReviewCheckout } from "../rpc/github-types"
+import type { GitResult } from "../rpc/git-types"
 import type { Server } from "./context"
 
 const samePath = async (a: string, b: string) => {

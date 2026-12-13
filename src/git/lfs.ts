@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
-import type { ChangedFile } from "../rpc"
+import type { ChangedFile } from "../rpc/git-types"
 import { git, gitStdin } from "./git-command"
 
 const LFS_PATCH_MAX = 4096

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process"
 import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { imageMime } from "../image-types"
-import type { DiffMode, FileDiff, FileImage, ImageSide } from "../rpc"
+import type { DiffMode, FileDiff, FileImage, ImageSide } from "../rpc/git-types"
 import { checkPaths, ENV, git, MAX_PATCH_BYTES, REVISION, TIMEOUT_MS, topLevel } from "./git-command"
 import { isLfsPatch, isLfsPath, LFS_POINTER_MAX, lfsObjects, parsePointer } from "./lfs"
 

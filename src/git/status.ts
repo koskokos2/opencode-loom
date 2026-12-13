@@ -1,7 +1,7 @@
 import { basename } from "node:path"
 import { createGitStatusQueue } from "../git-status-queue"
 import { githubRepo } from "../github/repos"
-import type { GitBranch, GitCheck, GitState, GitWatcher } from "../rpc"
+import type { GitBranch, GitCheck, GitState, GitWatcher } from "../rpc/git-types"
 import { capture, NO_FSMONITOR, runGitRead } from "./run"
 
 export const checkGitStatus = createGitStatusQueue<{ state?: GitState; check: GitCheck }>()

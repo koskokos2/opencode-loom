@@ -21,20 +21,9 @@ import type { PromptKey, PromptVars } from "./prompts"
 import { reviewerMark, reviewerNotes, reviewerStatus, type CardLine } from "./reviewers"
 import { taskMarks } from "./task-list"
 import { decorateMarkdown, hunkLines, hunkRange, suggestionsOf, withTimeTags, type HunkLine } from "./github-markdown"
-import type {
-  BranchPullRequest,
-  ConversationCursors,
-  EarlierThreadComments,
-  GitResult,
-  Loom,
-  OlderConversation,
-  PrCheck,
-  PrConversationComment,
-  PrReviewer,
-  PullRequestDetails,
-  ReviewComment,
-  ReviewThread,
-} from "./rpc"
+import type { Loom } from "./rpc"
+import type { BranchPullRequest, ConversationCursors, EarlierThreadComments, OlderConversation, PrCheck, PrConversationComment, PrReviewer, PullRequestDetails, ReviewComment, ReviewThread } from "./rpc/github-types"
+import type { GitResult } from "./rpc/git-types"
 import type { Lane } from "./requests"
 import { waitingForViewer } from "./review-threads"
 

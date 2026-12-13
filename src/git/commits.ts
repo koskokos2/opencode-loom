@@ -1,4 +1,4 @@
-import type { BranchCommits, ChangedFile, CommitResult } from "../rpc"
+import type { BranchCommits, ChangedFile, CommitResult } from "../rpc/git-types"
 import { BRANCH_NAME, fail, FULL_SHA, git, MAX_FILES, parseNumstat, REVISION, topLevel } from "./git-command"
 import { lfsTracked } from "./lfs"
 

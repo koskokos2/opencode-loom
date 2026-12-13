@@ -1,7 +1,7 @@
 import { lstat, open, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { imageMime } from "../image-types"
-import type { ChangedFile, Changes, GitResult } from "../rpc"
+import type { ChangedFile, Changes, GitResult } from "../rpc/git-types"
 import { checkPaths, fail, git, gitStdin, MAX_FILES, parseNumstat, topLevel } from "./git-command"
 import { lfsTracked } from "./lfs"
 

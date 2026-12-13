@@ -1,10 +1,4 @@
-import type {
-  ConversationCursors,
-  EarlierThreadComments,
-  OlderConversation,
-  PrConversationComment,
-  ReviewComment,
-} from "../rpc"
+import type { ConversationCursors, EarlierThreadComments, OlderConversation, PrConversationComment, ReviewComment } from "../rpc/github-types"
 import { LOGGED_OUT, run } from "./gh"
 
 const COMMENT_NODE_FIELDS =

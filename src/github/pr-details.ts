@@ -1,6 +1,6 @@
 import { readCodeOwnersPage } from "../codeowners"
 import { type CodeOwnersInput, namedBySlug, parseReviewers, renameTeams, REVIEWER_FIELDS } from "../reviewers"
-import type { PrCheck, PrReviewer, PullRequestDetails } from "../rpc"
+import type { PrCheck, PrReviewer, PullRequestDetails } from "../rpc/github-types"
 import {
   type ActorNode,
   CONVERSATION_FIELDS,

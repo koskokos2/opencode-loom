@@ -32,14 +32,7 @@ import {
   readWatcher,
   worktreeHome,
 } from "../git/status"
-import {
-  GIT_STATE_BATCH_SIZE,
-  GIT_STATUS_PRIORITY,
-  type GitBranch,
-  type GitCheck,
-  type GitResult,
-  type RepoHealth,
-} from "../rpc"
+import { GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY, type GitBranch, type GitCheck, type GitResult, type RepoHealth } from "../rpc/git-types"
 import type { LoomHandlers, Server } from "./context"
 import type { RepoOperations } from "./repo-operations"
 

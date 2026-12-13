@@ -78,39 +78,11 @@ import {
 } from "./folder-groups"
 import { GROUP_ICON_CATEGORIES, groupIconSvg, searchGroupIcons } from "./group-icons"
 import { GROUP_ICONS } from "./icons/group/catalog"
-import {
-  type AgentPr,
-  type BranchPullRequest,
-  type BranchPullRequests,
-  type Changes,
-  type GitBranch,
-  type GitCheck,
-  type GitInfo,
-  type GitResult,
-  GIT_STATE_BATCH_SIZE,
-  GIT_STATUS_PRIORITY,
-  type GitState,
-  type GitWatcher,
-  Loom,
-  type PullRequest,
-  type PullRequestDetails,
-  type PullRequests,
-  type PullRequestStatuses,
-  type RepoHealth,
-  type ReviewCheckout,
-  type ReviewPrItem,
-  type ReviewPrSearch,
-  type SessionTextMatch,
-  type SessionTextPreview,
-  type SessionTextResult,
-  type SessionTextSearch,
-  type SprintPullRequest,
-  type SprintPullRequests,
-  type SprintTicket,
-  type LinearTeamInfo,
-  type LinearAuth,
-  type LinearSignIn,
-} from "./rpc"
+import { Loom } from "./rpc"
+import { type SessionTextMatch, type SessionTextPreview, type SessionTextResult, type SessionTextSearch } from "./rpc/session-types"
+import { type SprintPullRequest, type SprintPullRequests, type SprintTicket, type LinearTeamInfo, type LinearAuth, type LinearSignIn } from "./rpc/linear-types"
+import { type AgentPr, type BranchPullRequest, type BranchPullRequests, type PullRequest, type PullRequestDetails, type PullRequests, type PullRequestStatuses, type ReviewCheckout, type ReviewPrItem, type ReviewPrSearch } from "./rpc/github-types"
+import { type Changes, type GitBranch, type GitCheck, type GitInfo, type GitResult, GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY, type GitState, type GitWatcher, type RepoHealth } from "./rpc/git-types"
 import changelog from "../CHANGELOG.md?raw"
 import { changelogForDialog, latestChangelogDate, longDate } from "./changelog"
 import changes from "./icons/changes.svg?raw"

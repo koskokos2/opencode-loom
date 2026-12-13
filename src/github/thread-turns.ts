@@ -1,5 +1,5 @@
 import { waitingForViewer } from "../review-threads"
-import type { PullRequest } from "../rpc"
+import type { PullRequest } from "../rpc/github-types"
 import { THREAD_LATEST } from "./conversation"
 import { run } from "./gh"
 

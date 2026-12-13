@@ -1,4 +1,5 @@
-import type { BranchPullRequest, PullRequest, PullRequests, SprintTicket } from "./rpc"
+import type { SprintTicket } from "./rpc/linear-types"
+import type { BranchPullRequest, PullRequest, PullRequests } from "./rpc/github-types"
 
 export type PrSource = "mine" | "requested" | "activity" | "sprint"
 export type QueueItem = {

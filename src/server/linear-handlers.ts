@@ -11,7 +11,7 @@ import {
   linearSprint,
   linearTeams,
 } from "../linear"
-import type { SprintPullRequests, SprintTicket } from "../rpc"
+import type { SprintPullRequests, SprintTicket } from "../rpc/linear-types"
 import type { LoomHandlers, Server } from "./context"
 import { MAX_DIRECTORIES } from "./limits"
 

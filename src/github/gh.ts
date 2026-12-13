@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import type { GitResult } from "../rpc"
+import type { GitResult } from "../rpc/git-types"
 
 const TIMEOUT_MS = 30_000
 const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" }
