@@ -11,3 +11,6 @@ export const isInside = (root: string, path: string) => {
   const inner = trim(path)
   return inner === base || inner.startsWith(`${base}/`) || inner.startsWith(`${base}\\`)
 }
+
+// One collator for every sort; localeCompare with options builds a new one per comparison.
+export const FOLDER_NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })

@@ -1,3 +1,5 @@
+import type { OpenCodeClient } from "@opencode/client"
+
 export type SessionRow = {
   id: string
   title: string
@@ -36,3 +38,15 @@ export type ProjectGroup = {
   updated: number
   worktrees: WorktreeGroup[]
 }
+
+export type ProjectInfo = Awaited<ReturnType<OpenCodeClient["project"]["list"]>>[number]
+export type SessionInfo = Awaited<ReturnType<OpenCodeClient["session"]["get"]>>
+export type Narrow = {
+  session?: (session: SessionRow) => boolean
+  folder?: (directory: string) => boolean
+  focus?: boolean
+  all?: boolean
+}
+export type StripKind = "waiting" | "running" | "unread"
+export type ShowKind = StripKind | "other"
+export type SidePanels = { ids: readonly string[]; selected?: string }

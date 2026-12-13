@@ -7,30 +7,59 @@
     "no-unused-expressions": "off",
     "unicorn/no-useless-spread": "off",
     "import/no-cycle": "error",
-    "max-lines": ["error", { "max": 800 }],
-    "max-lines-per-function": ["warn", { "max": 300, "skipBlankLines": true, "skipComments": true }]
+    "max-lines": [
+      "error",
+      {
+        "max": 800
+      }
+    ],
+    "max-lines-per-function": [
+      "warn",
+      {
+        "max": 300,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ]
   },
   "overrides": [
     {
       "files": ["tests/**", "bench/**"],
-      "rules": { "max-lines-per-function": "off" }
+      "rules": {
+        "max-lines-per-function": "off"
+      }
     },
     {
       "files": ["src/icons/group/catalog.ts"],
-      "rules": { "max-lines": "off" }
-    },
-    {
-      "files": ["src/gui.tsx", "src/changes-panel.tsx", "src/pr-panel.tsx", "src/aliases.tsx"],
-      "rules": { "max-lines-per-function": "off" }
+      "rules": {
+        "max-lines": "off"
+      }
     },
     {
       "files": [
         "src/gui.tsx",
         "src/changes-panel.tsx",
         "src/pr-panel.tsx",
-        "tests/session-switch/main.tsx"
+        "src/aliases.tsx",
+        "src/gui/dialog/message-results.tsx",
+        "src/gui/prs/pr-queue.tsx",
+        "src/gui/prs/pr-list.tsx",
+        "src/gui/settings/git-watcher-setup.tsx",
+        "src/gui/sidebar/sidebar-filter.tsx",
+        "src/gui/sidebar/activity-strip.tsx",
+        "src/gui/dialog/move-step.tsx",
+        "src/gui/prs/pr-changes-tab.tsx",
+        "src/gui/dialog/new-list.tsx"
       ],
-      "rules": { "max-lines": "off" }
+      "rules": {
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": ["src/gui.tsx", "src/changes-panel.tsx", "src/pr-panel.tsx", "tests/session-switch/main.tsx"],
+      "rules": {
+        "max-lines": "off"
+      }
     }
   ]
 }
