@@ -1,7 +1,7 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
-import type { EarlierThreadComments, ReviewComment, ReviewThread } from "../../rpc/github-types"
+import type { ReviewComment, ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 
 /** Earlier comments loaded for review threads, by thread id. */
@@ -46,10 +46,10 @@ export function createEarlierComments(input: EarlierCommentsDeps) {
       if (seenKey() === key && earlier[thread.id]?.base === base) setEarlier(thread.id, "loading", false)
     }
     try {
-      const result = (await rpc.githubEarlierThreadComments({
+      const result = await rpc.githubEarlierThreadComments({
         threadId: thread.id,
         cursor,
-      })) as EarlierThreadComments
+      })
       if (result.status !== "ok") return fail(result.message ?? "")
       if (seenKey() !== key || earlier[thread.id]?.base !== base) return
       setEarlier(thread.id, {

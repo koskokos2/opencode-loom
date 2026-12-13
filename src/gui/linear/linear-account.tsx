@@ -3,7 +3,7 @@ import type { Accessor, Setter } from "solid-js"
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js"
 import type { GitResult } from "../../rpc/git-types"
 import type { PullRequests } from "../../rpc/github-types"
-import type { LinearAuth, LinearSignIn, LinearTeamInfo } from "../../rpc/linear-types"
+import type { LinearAuth, LinearTeamInfo } from "../../rpc/linear-types"
 import type { SignInState } from "../linear-types"
 import type { GuiContext, GuiStores, LoomClient } from "../plugin-context"
 import type { PrView } from "../pr-types"
@@ -64,7 +64,7 @@ export function createLinearAccount(deps: LinearAccountDeps) {
   const loadLinearAuth = async () => {
     const rpc = gitRpc()
     if (!rpc) return
-    const auth = (await rpc.linearAuth({}).catch(() => undefined)) as LinearAuth | undefined
+    const auth = await rpc.linearAuth({}).catch(() => undefined)
     if (auth) setLinearAuthInfo(auth)
   }
   // The MCP server's own OAuth sign-in, as OpenCode runs it for MCP servers: the browser asks the user to grant
@@ -122,7 +122,7 @@ export function createLinearAccount(deps: LinearAccountDeps) {
     const rpc = gitRpc()
     if (!rpc || linearSignIn()) return
     try {
-      const attempt = (await rpc.linearSignIn({})) as LinearSignIn
+      const attempt = await rpc.linearSignIn({})
       if (attempt.status !== "ok") return ctx.toast.show({ variant: "error", title: ctx.t("linear.signInUnavailable") })
       setLinearSignIn({
         attemptID: attempt.attemptID,

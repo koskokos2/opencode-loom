@@ -1,7 +1,6 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createSignal } from "solid-js"
-import type { GitResult } from "../../rpc/git-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import type { createFailure } from "./failure"
@@ -51,7 +50,7 @@ export function createPrState(input: PrStateDeps) {
       command: `gh api graphql (markPullRequestReadyForReview mutation, id ${currentPr.id})`,
     })
     try {
-      const result = (await rpc.githubMarkReady({ prId: currentPr.id })) as GitResult
+      const result = await rpc.githubMarkReady({ prId: currentPr.id })
       if (!result.ok) {
         fail(result.output)
         return
@@ -84,12 +83,12 @@ export function createPrState(input: PrStateDeps) {
       details: comment.trim() ? [{ label: "Comment", text: comment.trim() }] : [],
     })
     try {
-      const result = (await rpc.githubSetPullRequestState({
+      const result = await rpc.githubSetPullRequestState({
         repo: currentPr.repo,
         number: currentPr.number,
         state,
         ...(comment.trim() ? { comment } : {}),
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return false

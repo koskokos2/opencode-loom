@@ -66,8 +66,7 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
         action,
         directory,
         target: label,
-        start: (rpc, runID) =>
-          rpc.gitMergeBase({ directory, runID, branch, base, stash: changes > 0, rebase }) as Promise<GitResult>,
+        start: (rpc, runID) => rpc.gitMergeBase({ directory, runID, branch, base, stash: changes > 0, rebase }),
         fix: {
           action: rebase ? `rebase ${branch} onto origin/${base}` : `merge origin/${base} into ${branch}`,
           command: rebase

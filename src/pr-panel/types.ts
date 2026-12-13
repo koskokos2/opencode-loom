@@ -1,8 +1,7 @@
-import type { RpcClient } from "@opencode/client"
-import type { Loom } from "../rpc"
+import type { LoomClient } from "../rpc-client"
 import type { BranchPullRequest, PullRequestDetails } from "../rpc/github-types"
 
-export type Rpc = RpcClient<typeof Loom>
+export type Rpc = LoomClient
 export type Details = NonNullable<PullRequestDetails["pr"]>
 export type ThreadGroup = "you" | "others" | "resolved"
 export const THREAD_GROUPS: readonly ThreadGroup[] = ["you", "others", "resolved"]

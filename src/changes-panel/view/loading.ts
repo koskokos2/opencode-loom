@@ -5,7 +5,7 @@ import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack }
 import type { SetStoreFunction } from "solid-js/store"
 import { createStore, reconcile } from "solid-js/store"
 import type { Lane } from "../../requests"
-import type { BranchCommits, ChangedFile, Changes, PrFetch } from "../../rpc/git-types"
+import type { BranchCommits, ChangedFile, PrFetch } from "../../rpc/git-types"
 import type { BranchPullRequest, PrFilePatches } from "../../rpc/github-types"
 import {
   CHANGES_CACHE_SHOWN_MS,
@@ -112,12 +112,12 @@ export function createLoading(input: LoadingDeps) {
     // The panel shows the cached result for this folder, so the server can answer "unchanged" against its version.
     const shown = untrack(() => changes.loaded) ? getLru(changesCache, directory) : undefined
     try {
-      const result = (await read(background ? "background" : "interactive", "gitChanges", () =>
+      const result = await read(background ? "background" : "interactive", "gitChanges", () =>
         rpc.gitChanges({
           directory,
           ...(shown?.changes.version ? { since: shown.changes.version } : {}),
         }),
-      )) as Changes
+      )
       if (current !== generation) return
       const unchanged = result.unchanged && shown
       if (unchanged) shown.at = Date.now()
@@ -277,7 +277,7 @@ export function createLoading(input: LoadingDeps) {
     read("interactive", "gitRangeFiles", () => rpc.gitRangeFiles({ directory, ...target }))
       .then((result) => {
         if (cancelled) return
-        const fetched = result as { files: ChangedFile[]; total: number }
+        const fetched = result
         putLru(rangeFilesCache, key, fetched, DIR_CACHE_MAX)
         show(fetched)
       })

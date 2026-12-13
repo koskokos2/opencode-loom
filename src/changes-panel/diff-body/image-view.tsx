@@ -69,12 +69,7 @@ export function createImageView(input: ImageViewDeps) {
           untracked: props.file.unstaged === "?" && (mode === "unstaged" || mode === "all"),
           ...(mode === "range" && range ? range : {}),
         }
-        const result = (await read(
-          "interactive",
-          "gitFileImage",
-          () => rpc.gitFileImage(request),
-          controller.signal,
-        )) as FileImage
+        const result = await read("interactive", "gitFileImage", () => rpc.gitFileImage(request), controller.signal)
         if (isCancelled()) return
         putImage(key, result)
         setImage({ key, value: result })
@@ -137,7 +132,7 @@ export function createImageView(input: ImageViewDeps) {
         }
         const result = await read("interactive", "gitFileDiff", () => rpc.gitFileDiff(request), controller.signal)
         if (isCancelled()) return
-        const next = result as FileDiff
+        const next = result
         putLru(diffCache, key, next, DIFF_CACHE_MAX)
         setDiff((prev) => (prev && sameDiff(prev, next) ? prev : next))
         setFailed(undefined)

@@ -1,17 +1,16 @@
-import type { RpcClient } from "@opencode/client"
 import type { IconName } from "@opencode/plugin/gui"
 import type { FailureReport, FailureState } from "../git-recovery"
 import type { PolishField } from "../polish"
 import type { PromptKey, PromptVars } from "../prompts"
 import type { Scheduler } from "../requests"
-import type { Loom } from "../rpc"
+import type { LoomClient } from "../rpc-client"
 import type { ChangedFile } from "../rpc/git-types"
 import type { BranchPullRequest } from "../rpc/github-types"
 import type { CommitPlace, CommitView, ImageMode, TurnFile, WorkMode } from "./modes"
 import type { PrRef } from "./pr-ref"
 import type { ScrollSpot } from "./scroll-spot"
 
-type Rpc = RpcClient<typeof Loom>
+type Rpc = LoomClient
 
 export type ChangesPanelDeps = {
   PolishField: PolishField

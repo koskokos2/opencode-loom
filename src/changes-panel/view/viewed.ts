@@ -3,7 +3,7 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js"
 import type { Lane } from "../../requests"
-import type { BranchCommits, ChangedFile, GitResult } from "../../rpc/git-types"
+import type { BranchCommits, ChangedFile } from "../../rpc/git-types"
 import type { BranchPullRequest } from "../../rpc/github-types"
 import { DIR_CACHE_MAX, viewedMemory, type ViewedRead, viewedReads, viewedSeeded, viewedWrites } from "../caches"
 import type { ChangesPanelDeps } from "../deps"
@@ -177,7 +177,7 @@ export function createViewed(input: ViewedDeps) {
     let sending = next
     try {
       while ((confirmed.get(path) === "VIEWED") !== (sending = wanted.get(path) ?? sending)) {
-        const result = (await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })) as GitResult
+        const result = await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })
         if (!result.ok) throw new Error(result.output)
         const state = sending ? "VIEWED" : "UNVIEWED"
         confirmed.set(path, state)

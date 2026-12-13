@@ -4,7 +4,7 @@ import { createMemo, createSignal, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { commitHookFailed, type FailureReport, plainGitOutput, PUSH_COMMAND } from "../../git-recovery"
 import { isMacPlatform, keysLabel, submitKeys } from "../../key-hint"
-import type { ChangedFile, CommitResult, DraftCommitResult } from "../../rpc/git-types"
+import type { ChangedFile } from "../../rpc/git-types"
 import { commitDrafts } from "../caches"
 import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
 import type { CommitPlace } from "../modes"
@@ -81,10 +81,10 @@ export function createCommit(input: CommitDeps) {
     setDrafting(true)
     try {
       const instructions = deps.commitInstructions()
-      const res = (await rpc.gitDraftCommit({
+      const res = await rpc.gitDraftCommit({
         directory: props.directory,
         ...(instructions ? { instructions } : {}),
-      })) as DraftCommitResult
+      })
       if (!res.ok) {
         ctx.toast.show({
           variant: "error",
@@ -132,7 +132,7 @@ export function createCommit(input: CommitDeps) {
     })
     setCommitting(push ? "push" : "commit")
     try {
-      const res = (await rpc.gitCommit({ directory, message, push })) as CommitResult
+      const res = await rpc.gitCommit({ directory, message, push })
       if (res.committed) {
         updateCommitMsg("")
         await load()

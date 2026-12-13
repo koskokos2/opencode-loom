@@ -1,3 +1,4 @@
+import { loomRpc } from "./rpc-client"
 import { createSessionList } from "./gui/sessions/session-list"
 import { createPrActions } from "./gui/prs/pr-actions"
 import { addCommands } from "./gui/commands"
@@ -57,7 +58,6 @@ import { createTree } from "./gui/sidebar/tree"
 import { pluginStores } from "./gui/stores"
 import { englishText } from "./gui/text/en"
 import { fillPrompt, type PromptKey, type PromptVars } from "./prompts"
-import { Loom } from "./rpc"
 import { type PullRequests } from "./rpc/github-types"
 import { type SprintPullRequests } from "./rpc/linear-types"
 import { type SessionTextSearch } from "./rpc/session-types"
@@ -360,7 +360,7 @@ export default Plugin.define({
       },
     )
     const { gitRuns, gitSummary, lastLine, prepareGit, terminalText } = createGitSummary({ ctx })
-    const gitRpc = () => server()?.client.rpc(Loom)
+    const gitRpc = () => loomRpc(server()?.client)
     const prompt = (key: PromptKey, vars?: PromptVars) => fillPrompt(customPrompt(key) ?? defaultPrompt(key), vars)
     const { checkRepoHealth, fixFailure, stateSnapshot } = createRepoHealth({
       closeMaintenanceToast: (...args: Parameters<typeof closeMaintenanceToast>) => closeMaintenanceToast(...args),

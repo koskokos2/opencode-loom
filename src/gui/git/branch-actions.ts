@@ -1,6 +1,6 @@
 import type { Accessor } from "solid-js"
 import { type FailurePr, PUSH_COMMAND } from "../../git-recovery"
-import type { GitBranch, GitResult } from "../../rpc/git-types"
+import type { GitBranch } from "../../rpc/git-types"
 import { basename, isInside } from "../paths"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { createBranchPrs } from "../prs/branch-prs"
@@ -77,7 +77,7 @@ export function createBranchActions(deps: BranchActionsDeps) {
     runGit({
       action: "pull",
       directory,
-      start: (rpc, runID) => rpc.gitPull({ directory, runID, ...(stash && { stash: true }) }) as Promise<GitResult>,
+      start: (rpc, runID) => rpc.gitPull({ directory, runID, ...(stash && { stash: true }) }),
       retry: stash
         ? undefined
         : {
@@ -110,7 +110,7 @@ export function createBranchActions(deps: BranchActionsDeps) {
     runGit({
       action: "push",
       directory,
-      start: (rpc, runID) => rpc.gitPush({ directory, runID }) as Promise<GitResult>,
+      start: (rpc, runID) => rpc.gitPush({ directory, runID }),
       // A fork checkout counts ↑ against the PR's latest commit, which only the PR refresh brings in.
       onDone: (done) => {
         if (done.ok && gitStates()[directory]?.tracking) scheduleBranchPrs(true)
@@ -133,12 +133,7 @@ export function createBranchActions(deps: BranchActionsDeps) {
     if (!rpc) return
     let list: { current?: string; defaultBranch?: string; home?: string; branches: GitBranch[] }
     try {
-      list = (await rpc.gitBranches({ directory })) as {
-        current?: string
-        defaultBranch?: string
-        home?: string
-        branches: GitBranch[]
-      }
+      list = await rpc.gitBranches({ directory })
     } catch {
       ctx.toast.show({
         variant: "error",
@@ -206,7 +201,7 @@ export function createBranchActions(deps: BranchActionsDeps) {
           branch: choice.name,
           remote: choice.remote,
           ...(stash && { stash: true }),
-        }) as Promise<GitResult>,
+        }),
       retry: stash
         ? undefined
         : {
@@ -239,7 +234,7 @@ export function createBranchActions(deps: BranchActionsDeps) {
     if (!rpc) return
     let list: { current?: string; branches: GitBranch[] }
     try {
-      list = (await rpc.gitBranches({ directory })) as { current?: string; branches: GitBranch[] }
+      list = await rpc.gitBranches({ directory })
     } catch {
       ctx.toast.show({ variant: "error", title: ctx.t("git.branchesFailed") })
       return

@@ -1,10 +1,10 @@
+import { loomRpc } from "../../rpc-client"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Lane, Scheduler } from "../../requests"
-import { Loom } from "../../rpc"
-import type { BranchPullRequest, BranchPullRequests, PullRequests } from "../../rpc/github-types"
+import type { BranchPullRequest, PullRequests } from "../../rpc/github-types"
 import { GIT_DEBOUNCE_MS } from "../git-activity"
 import type { createBaseState } from "../git/base-state"
 import type { createGitState } from "../git/git-state"
@@ -100,10 +100,10 @@ export function createBranchPrs(deps: BranchPrsDeps) {
     branchPrsRunning = true
     const current = ++branchPrsGen
     try {
-      const rpc = ref.client.rpc(Loom)
-      const result = (await requests.schedule("background", () => rpc.githubBranchPullRequests({ folders }), {
+      const rpc = loomRpc(ref.client)
+      const result = await requests.schedule("background", () => rpc.githubBranchPullRequests({ folders }), {
         label: "githubBranchPullRequests",
-      })) as BranchPullRequests
+      })
       if (current !== branchPrsGen) return
       branchPrsLoaded = true
       if (result.status === "missing" || result.status === "logged-out") {

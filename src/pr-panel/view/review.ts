@@ -1,6 +1,5 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
-import type { GitResult } from "../../rpc/git-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import type { createFailure } from "./failure"
@@ -50,11 +49,11 @@ export function createReview(input: ReviewDeps) {
       details: [{ label: "My comment", text: body }],
     })
     try {
-      const result = (await rpc.githubCommentPullRequest({
+      const result = await rpc.githubCommentPullRequest({
         repo: currentPr.repo,
         number: currentPr.number,
         body,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return
@@ -91,10 +90,10 @@ export function createReview(input: ReviewDeps) {
       details: [{ label: "My review before", text: currentPr.viewerReview || "none" }],
     })
     try {
-      const result = (await rpc.githubApprovePullRequest({
+      const result = await rpc.githubApprovePullRequest({
         repo: currentPr.repo,
         number: currentPr.number,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return

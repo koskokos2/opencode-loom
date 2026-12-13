@@ -162,7 +162,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
       if (!rpc) return
       void rpc
         .quickActionStatus({})
-        .then((value) => setStatus(value as { supported: boolean; installed: boolean }))
+        .then((value) => setStatus(value))
         .catch(() => setStatus(undefined))
     })
     const install = async () => {
@@ -170,7 +170,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
       if (!rpc || busy()) return
       setBusy(true)
       try {
-        const result = (await rpc.installQuickAction({})) as { ok: boolean; output: string }
+        const result = await rpc.installQuickAction({})
         if (!result.ok) throw new Error(result.output)
         setStatus({ supported: true, installed: true })
         ctx.toast.show({

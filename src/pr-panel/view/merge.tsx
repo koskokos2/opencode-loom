@@ -1,6 +1,5 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import { createSignal, For, Show } from "solid-js"
-import type { GitResult } from "../../rpc/git-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details, MergeMethod } from "../types"
 import type { createFailure } from "./failure"
@@ -83,14 +82,14 @@ export function createMerge(input: MergeDeps) {
           ],
         })
         try {
-          const result = (await rpc.githubMergePullRequest({
+          const result = await rpc.githubMergePullRequest({
             repo: currentPr.repo,
             number: currentPr.number,
             sha: currentPr.headSha,
             method: method(),
             ...(method() !== "rebase" && title().trim() ? { title: title() } : {}),
             ...(deleting ? { deleteBranch: true, branch: currentPr.branch } : {}),
-          })) as GitResult
+          })
           if (!result.ok) {
             fail(result.output)
             return

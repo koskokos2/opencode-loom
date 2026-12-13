@@ -3,7 +3,6 @@ import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { Show } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
-import type { GitResult } from "../../rpc/git-types"
 import type { PrConversationComment } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
@@ -128,7 +127,7 @@ export function createCommentEditing(input: CommentEditingDeps) {
       ],
     })
     try {
-      const result = (await rpc.githubEditComment({ id: comment.id, body, expected: edit.original })) as GitResult
+      const result = await rpc.githubEditComment({ id: comment.id, body, expected: edit.original })
       if (!result.ok) {
         fail(result.output)
         return
@@ -160,7 +159,7 @@ export function createCommentEditing(input: CommentEditingDeps) {
       details: [{ label: "Comment", text: comment.body }],
     })
     try {
-      const result = (await rpc.githubDeleteComment({ id: comment.id })) as GitResult
+      const result = await rpc.githubDeleteComment({ id: comment.id })
       if (!result.ok) {
         fail(result.output)
         return

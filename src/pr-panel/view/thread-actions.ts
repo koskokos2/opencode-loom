@@ -1,7 +1,6 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
-import type { GitResult } from "../../rpc/git-types"
 import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
@@ -62,10 +61,10 @@ export function createThreadActions(input: ThreadActionsDeps) {
       details: [{ label: "Thread's first comment", text: threadStart(thread) }],
     })
     try {
-      const result = (await rpc.githubResolveThread({
+      const result = await rpc.githubResolveThread({
         threadId: thread.id,
         resolved: !thread.resolved,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return
@@ -95,18 +94,18 @@ export function createThreadActions(input: ThreadActionsDeps) {
       ],
     })
     try {
-      const result = (await rpc.githubReplyThread({
+      const result = await rpc.githubReplyThread({
         repo: currentPr.repo,
         number: currentPr.number,
         replyTo: thread.replyTo,
         body,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return
       }
       if (thenResolve) {
-        const resolved = (await rpc.githubResolveThread({ threadId: thread.id, resolved: true })) as GitResult
+        const resolved = await rpc.githubResolveThread({ threadId: thread.id, resolved: true })
         if (!resolved.ok) {
           failure(ctx.t("pr.actionFailed"), currentPr, {
             action: `resolve the review thread at ${threadPlace(thread)} in ${prName(currentPr)}`,

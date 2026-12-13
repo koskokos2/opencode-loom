@@ -32,6 +32,7 @@ Put new code in the module for its job, or in a new module beside it, not in whi
 
 - `src/index.ts` registers the server side and only wires the pieces below together.
 - `src/rpc.ts` combines the RPC contract from `src/rpc/`: shared types in `*-types.ts`, method schemas in `*-methods.ts`.
+- `src/rpc-client.ts` types the GUI's client: inputs from the method schemas, results from the server handlers (`src/server/handlers.ts`). Call the RPC through `loomRpc` rather than casting its results.
 - `src/server/` answers RPC methods, one handler file per area, matching the `*-methods.ts` files. Handlers check input and call the modules below. `context.ts` holds what handlers share; `repo-operations.ts` runs git actions that stream their output.
 - `src/git/` runs git for the server, one file per job: folder status, fetch, repository health, working copy, commits, file diffs and LFS.
 - `src/github/` runs `gh`, one file per job; `gh.ts` runs `gh` and reads its output.

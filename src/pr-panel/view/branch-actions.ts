@@ -1,6 +1,5 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
-import type { GitResult } from "../../rpc/git-types"
 import type { PrCheck } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details, UpdateMethod } from "../types"
@@ -58,11 +57,11 @@ export function createBranchActions(input: BranchActionsDeps) {
       ],
     })
     try {
-      const result = (await rpc.githubUpdateBranch({
+      const result = await rpc.githubUpdateBranch({
         prId: currentPr.id,
         sha: currentPr.headSha,
         method,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return
@@ -106,9 +105,9 @@ export function createBranchActions(input: BranchActionsDeps) {
       command,
     })
     try {
-      const result = (await rpc.githubRerunChecks(
+      const result = await rpc.githubRerunChecks(
         job !== undefined ? { repo: currentPr.repo, job } : { repo: currentPr.repo, runs, failed: what === "failed" },
-      )) as GitResult
+      )
       if (!result.ok) {
         fail(result.output)
         return

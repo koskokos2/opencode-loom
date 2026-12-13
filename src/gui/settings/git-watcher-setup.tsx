@@ -1,7 +1,7 @@
+import { loomRpc } from "../../rpc-client"
 import type { ServerRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js"
-import { Loom } from "../../rpc"
 import type { GitCheck, GitInfo, GitWatcher } from "../../rpc/git-types"
 import { GIT_FOLDER_PRIORITY, type GitFolderActivity } from "../git-activity"
 import { basename } from "../paths"
@@ -74,11 +74,10 @@ export function createGitWatcherSetup(deps: GitWatcherSetupDeps) {
           }
           const request = new AbortController()
           onCleanup(() => request.abort())
-          void client
-            .rpc(Loom)
+          void loomRpc(client)
             .gitInfo({}, { signal: request.signal })
             .then(
-              (result) => !request.signal.aborted && setInfo(result as GitInfo),
+              (result) => !request.signal.aborted && setInfo(result),
               () => !request.signal.aborted && setInfo({}),
             )
         }),

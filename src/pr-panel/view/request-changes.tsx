@@ -1,7 +1,6 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createSignal } from "solid-js"
-import type { GitResult } from "../../rpc/git-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import type { createFailure } from "./failure"
@@ -40,11 +39,11 @@ export function createRequestChanges(input: RequestChangesDeps) {
           ],
         })
         try {
-          const result = (await rpc.githubRequestChanges({
+          const result = await rpc.githubRequestChanges({
             repo: currentPr.repo,
             number: currentPr.number,
             body: text(),
-          })) as GitResult
+          })
           if (!result.ok) {
             fail(result.output)
             return

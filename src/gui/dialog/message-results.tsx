@@ -1,8 +1,8 @@
+import { loomRpc } from "../../rpc-client"
 import { dropOldest } from "../../lru"
 import type { ServerRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js"
-import { Loom } from "../../rpc"
 import type {
   SessionTextMatch,
   SessionTextPreview,
@@ -136,15 +136,14 @@ export function createMessageResults(deps: MessageResultsDeps) {
     let seq = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const fetchResults = (text: string, place: Place | undefined): Promise<SessionTextSearch> => {
-      const rpc = server()?.client.rpc(Loom)
+      const rpc = loomRpc(server()?.client)
       if (!rpc) return Promise.resolve({ status: "error", results: [] })
       const key = cacheKey(text, place?.id ?? "all")
-      return (
-        rpc.sessionTextSearch(
+      return rpc
+        .sessionTextSearch(
           { query: text, scope: place ? "project" : "all" },
           place ? { location: { directory: place.directory } } : undefined,
-        ) as Promise<SessionTextSearch>
-      )
+        )
         .catch((cause: unknown): SessionTextSearch => ({
           status: "error",
           message: cause instanceof Error ? cause.message : String(cause),
@@ -327,10 +326,10 @@ export function createMessageResults(deps: MessageResultsDeps) {
       const existing = previews()[key]
       if (existing === "loading" || existing?.status === "ok") return
       setPreviews((all) => ({ ...all, [key]: "loading" }))
-      const rpc = server()?.client.rpc(Loom)
+      const rpc = loomRpc(server()?.client)
       void (
-        (rpc?.sessionTextRead({ sessionID: anchor.session, messageID: anchor.messageID }) ??
-          Promise.reject(new Error(ctx.t("messages.failed")))) as Promise<SessionTextPreview>
+        rpc?.sessionTextRead({ sessionID: anchor.session, messageID: anchor.messageID }) ??
+        Promise.reject(new Error(ctx.t("messages.failed")))
       )
         .catch((cause: unknown): SessionTextPreview => ({
           status: "error",

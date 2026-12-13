@@ -95,7 +95,7 @@ export function createPrDetails(deps: PrDetailsDeps) {
       () =>
         requests.schedule(
           options?.lane ?? "interactive",
-          () => rpc.githubPullRequest({ repo: pr.repo, number: pr.number }) as Promise<PullRequestDetails>,
+          () => rpc.githubPullRequest({ repo: pr.repo, number: pr.number }),
           { label: "githubPullRequest" },
         ),
       { fresh: options?.fresh },

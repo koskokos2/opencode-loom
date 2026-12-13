@@ -68,8 +68,8 @@ export function createFileActions(input: FileActionsDeps) {
     void run(
       () =>
         unstage
-          ? (rpc.gitUnstage({ directory: props.directory, paths }) as Promise<GitResult>)
-          : (rpc.gitStage({ directory: props.directory, paths }) as Promise<GitResult>),
+          ? rpc.gitUnstage({ directory: props.directory, paths })
+          : rpc.gitStage({ directory: props.directory, paths }),
       {
         action: paths.length === 1 ? `${verb} ${paths[0]}` : `${verb} the ${paths.length} files listed below`,
         source: `${PANEL_SOURCE}: ${unstage ? "Unstage" : "Stage"}`,
@@ -102,7 +102,7 @@ export function createFileActions(input: FileActionsDeps) {
     })
     if (!ok || mutating()) return
     dropDiffCache(props.directory, [...tracked, ...untracked])
-    void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }) as Promise<GitResult>, {
+    void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }), {
       action:
         targets.length === 1
           ? `discard the unstaged changes to ${targets[0].path}${untracked.length ? ", deleting it since it's untracked" : ""}`

@@ -2,7 +2,7 @@ import type { Accessor, Setter } from "solid-js"
 import type { FailurePr } from "../../git-recovery"
 import type { PrPreview } from "../../pr-panel/types"
 import type { Lane, Scheduler } from "../../requests"
-import type { BranchPullRequest, PullRequest, PullRequests, PullRequestStatuses } from "../../rpc/github-types"
+import type { BranchPullRequest, PullRequest, PullRequests } from "../../rpc/github-types"
 import type { SprintPullRequests } from "../../rpc/linear-types"
 import type { createChangesWiring } from "../changes/changes-wiring"
 import type { createPopup } from "../dialog/popup"
@@ -71,8 +71,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
       const directories = gitDirectories()
       // Mine and Review requested load side by side, each list first and its review decisions and checks (GitHub's
       // slowest fields) after, so Mine's rows show as soon as their own search returns.
-      const listOf = (only: "mine" | "requested") =>
-        rpc.githubPullRequestList({ directories, only }) as Promise<PullRequests>
+      const listOf = (only: "mine" | "requested") => rpc.githubPullRequestList({ directories, only })
       const mineList = listOf("mine")
       const requestedList = listOf("requested").catch(() => undefined)
       // Until the statuses arrive, a PR that was already listed keeps the ones it had, so a refresh doesn't flicker.
@@ -89,10 +88,10 @@ export function createPrActions(deps: () => PrActionsDeps) {
         const ids = list.flatMap((pr) => (pr.id ? [pr.id] : []))
         if (ids.length === 0) return
         // A server from before `merge` refuses it; review decisions and checks still come without it.
-        const statuses = (await rpc
+        const statuses = await rpc
           .githubPullRequestStatuses(merge ? { ids, merge } : { ids })
           .catch(() => (merge ? rpc.githubPullRequestStatuses({ ids }) : undefined))
-          .catch(() => undefined)) as PullRequestStatuses | undefined
+          .catch(() => undefined)
         if (!statuses) return
         const fill = (items: PullRequest[]) =>
           items.map((pr) => {
@@ -109,7 +108,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
       const mine = await mineList.catch(() => undefined)
       if (!mine) {
         // A server from before the split only offers the full list.
-        const full = (await rpc.githubPullRequests({ directories })) as PullRequests
+        const full = await rpc.githubPullRequests({ directories })
         if (full.status !== "ok") return failed(full)
         setPrsRefreshError(undefined)
         setPrs(full)

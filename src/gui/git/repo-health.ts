@@ -1,9 +1,8 @@
+import { loomRpc } from "../../rpc-client"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { type FailureReport, failureReportText } from "../../git-recovery"
 import type { PromptKey, PromptVars } from "../../prompts"
 import type { Scheduler } from "../../requests"
-import { Loom } from "../../rpc"
-import type { RepoHealth } from "../../rpc/git-types"
 import type { GuiContext, GuiStores } from "../plugin-context"
 import type { createSessionStart } from "../session-start"
 import type { createSessionList } from "../sessions/session-list"
@@ -72,8 +71,8 @@ export function createRepoHealth(deps: RepoHealthDeps) {
     }
     healthChecking = true
     try {
-      const rpc = ref.client.rpc(Loom)
-      const { repos } = (await requests.schedule(
+      const rpc = loomRpc(ref.client)
+      const { repos } = await requests.schedule(
         fresh ? "interactive" : "maintenance",
         () =>
           rpc.gitHealth(
@@ -86,7 +85,7 @@ export function createRepoHealth(deps: RepoHealthDeps) {
             { signal: ctx.signal },
           ),
         { label: "gitHealth", signal: ctx.signal },
-      )) as { repos: RepoHealth[] }
+      )
       if (isDisposed() || !stores.maintenance.value.enabled) return
       for (const health of repos) {
         if (health.issues.length === 0) {

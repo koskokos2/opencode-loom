@@ -2,7 +2,7 @@ import type { Accessor, Setter } from "solid-js"
 import { createEffect, onCleanup, untrack } from "solid-js"
 import { prKey } from "../../pr-queue"
 import type { Lane, Scheduler } from "../../requests"
-import type { PullRequest, PullRequests, PullRequestStatuses } from "../../rpc/github-types"
+import type { PullRequest, PullRequests } from "../../rpc/github-types"
 import type { SprintPullRequest, SprintPullRequests } from "../../rpc/linear-types"
 import type { createGitState } from "../git/git-state"
 import type { createLinearAccount } from "../linear/linear-account"
@@ -76,12 +76,12 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       setSprint(result)
     }
     try {
-      const result = (await rpc.linearSprintPrs({
+      const result = await rpc.linearSprintPrs({
         directories: gitDirectories(),
         force,
         hiddenTeams: [...stores.sprintTeams.value.hidden],
         poll,
-      })) as SprintPullRequests
+      })
       if (result.status !== "ok") return failed(result)
       // Review decisions and checks already known, from the last load or the other lists, show until fresh ones
       // arrive, so a refresh doesn't flicker.
@@ -102,8 +102,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       ].filter((id) => !statusAsked.has(id))
       if (ids.length === 0) return
       for (const id of ids) statusAsked.add(id)
-      const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
-        PullRequestStatuses | undefined
+      const statuses = await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)
       if (!statuses) return
       setSprint((current) =>
         current?.status === "ok"

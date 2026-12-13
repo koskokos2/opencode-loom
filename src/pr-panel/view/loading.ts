@@ -4,12 +4,7 @@ import type { Accessor, Setter } from "solid-js"
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import { reconcile } from "solid-js/store"
-import type {
-  ConversationCursors,
-  PrConversationComment,
-  PullRequestDetails,
-  ReviewThread,
-} from "../../rpc/github-types"
+import type { ConversationCursors, PrConversationComment, ReviewThread } from "../../rpc/github-types"
 import { PR_CACHE_MAX, prCache } from "../cache"
 import type { PrPanelDeps } from "../deps"
 import { POLL_MS, TICK_MS } from "../layout"
@@ -275,7 +270,7 @@ export function createLoading(input: LoadingDeps) {
             fresh: !options?.auto,
             lane: options?.auto === "poll" ? "background" : "interactive",
           })
-        : ((await rpc.githubPullRequest(currentTarget)) as PullRequestDetails)
+        : await rpc.githubPullRequest(currentTarget)
       if (current !== generation) return
       if (next.status === "ok" && next.pr) {
         const comments = watched(next.pr)

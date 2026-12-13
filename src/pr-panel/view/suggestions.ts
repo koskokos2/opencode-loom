@@ -1,6 +1,5 @@
 import type { Context } from "@opencode/plugin/gui"
 import { suggestionsOf } from "../../github-markdown"
-import type { GitResult } from "../../rpc/git-types"
 import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import { suggestionTarget } from "../thread-text"
@@ -41,7 +40,7 @@ export function createSuggestions(input: SuggestionsDeps) {
         actions: [{ label: ctx.t("pr.fixWithAgent"), run: () => ask(currentPr, [thread], "fix") }],
       })
     try {
-      const result = (await rpc.githubCommitSuggestion({
+      const result = await rpc.githubCommitSuggestion({
         repo: currentPr.repo,
         branch: currentPr.branch,
         path: thread.path,
@@ -50,7 +49,7 @@ export function createSuggestions(input: SuggestionsDeps) {
         original: target.lines,
         replacement,
         message: `Apply suggestion from @${comment.author}${coAuthor}`,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return
@@ -84,12 +83,12 @@ export function createSuggestions(input: SuggestionsDeps) {
     const fail = (output: string) =>
       ctx.toast.show({ variant: "error", title: ctx.t("pr.taskFailed"), description: output })
     try {
-      const result = (await rpc.githubSetCommentTask({
+      const result = await rpc.githubSetCommentTask({
         id: comment.id,
         index,
         checked,
         expected: comment.body,
-      })) as GitResult
+      })
       if (!result.ok) {
         fail(result.output)
         return false

@@ -3,7 +3,6 @@ import { createMemo, createSignal, Show } from "solid-js"
 import changelog from "../../../CHANGELOG.md?raw"
 import { changelogForDialog, latestChangelogDate, longDate } from "../../changelog"
 import type { GitWatcher } from "../../rpc/git-types"
-import type { LinearTeamInfo } from "../../rpc/linear-types"
 import { formatElapsed } from "../format"
 import type { createGitState } from "../git/git-state"
 import type { TeamsState } from "../linear-types"
@@ -65,8 +64,7 @@ export function createSettingsHelpers(deps: SettingsHelpersDeps) {
     if (!rpc) return setTeamsState({ status: "error", message: ctx.t("prs.failed", { message: "" }) })
     setTeamsState({ status: "loading" })
     try {
-      const result = (await rpc.linearTeams({ fresh })) as
-        { status: "ok"; teams: LinearTeamInfo[] } | { status: "unavailable" | "needs-auth" | "error"; message?: string }
+      const result = await rpc.linearTeams({ fresh })
       if (result.status !== "ok")
         return setTeamsState(
           result.status === "unavailable" || result.status === "needs-auth"

@@ -160,7 +160,7 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
     generate: async (text, kind, signal) => {
       const rpc = gitRpc()
       if (!rpc) throw new Error(ctx.t("polish.failed"))
-      return (await rpc.polishText({ text, kind, instructions: prompt("text.polishPrompt") }, { signal })) as string
+      return await rpc.polishText({ text, kind, instructions: prompt("text.polishPrompt") }, { signal })
     },
     notify: (error) =>
       ctx.toast.show(

@@ -2,7 +2,7 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { createEffect, createMemo, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
-import type { ConversationCursors, OlderConversation, PrConversationComment } from "../../rpc/github-types"
+import type { ConversationCursors, PrConversationComment } from "../../rpc/github-types"
 import { warningKind } from "../bot-comments"
 import type { PrPanelDeps } from "../deps"
 import type { Details, PrTarget } from "../types"
@@ -60,11 +60,11 @@ export function createConversationRead(input: ConversationReadDeps) {
     const key = seenKey()
     setLoadingOlder(true)
     try {
-      const result = (await rpc.githubOlderConversation({
+      const result = await rpc.githubOlderConversation({
         repo: currentTarget.repo,
         number: currentTarget.number,
         cursors,
-      })) as OlderConversation
+      })
       if (seenKey() !== key) return
       if (result.status !== "ok") {
         ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.message ?? "" })

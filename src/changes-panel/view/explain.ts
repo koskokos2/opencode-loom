@@ -228,12 +228,12 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
         }),
       })
     try {
-      const result = (await rpc.githubCommentLines({
+      const result = await rpc.githubCommentLines({
         ...target,
         path: file.path,
         ...position,
         body: text,
-      })) as GitResult & { url?: string }
+      })
       if (!result.ok) {
         failed(result.output)
         return false

@@ -1,7 +1,7 @@
 import type { Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js"
-import type { PullRequestStatuses, ReviewPrItem, ReviewPrSearch } from "../../rpc/github-types"
+import type { ReviewPrItem, ReviewPrSearch } from "../../rpc/github-types"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { PrStepState } from "../pr-types"
 import { ScrollingText } from "../scrolling-text"
@@ -92,8 +92,7 @@ export function createPrStep(deps: PrStepDeps) {
       const ids = found.items.flatMap((item) => (item.id && reviewable(item) ? [item.id] : []))
       const rpc = gitRpc()
       if (ids.length === 0 || !rpc) return
-      const statuses = (await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)) as
-        PullRequestStatuses | undefined
+      const statuses = await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)
       if (!statuses || current !== generation) return
       const next = { ...reviews() }
       for (const [id, status] of Object.entries(statuses.statuses)) next[id] = status.review

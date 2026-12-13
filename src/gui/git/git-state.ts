@@ -1,3 +1,4 @@
+import { loomRpc } from "../../rpc-client"
 import { loadedSession } from "../session-info"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { createKeyed } from "@opencode/plugin/gui"
@@ -5,7 +6,6 @@ import type { Accessor } from "solid-js"
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { Lane, Scheduler } from "../../requests"
-import { Loom } from "../../rpc"
 import { GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY, type GitCheck, type GitState } from "../../rpc/git-types"
 import { GIT_DEBOUNCE_MS, GIT_FETCH_TICK_MS, GIT_FOLDER_PRIORITY, type GitFolderActivity } from "../git-activity"
 import { retryDelay, SERVER } from "../plugin-context"
@@ -171,7 +171,7 @@ export function createGitState(deps: GitStateDeps) {
       if (batch.length === 0) continue
       const seq = nextGitSeq()
       const requestID = crypto.randomUUID()
-      const rpc = ref.client.rpc(Loom)
+      const rpc = loomRpc(ref.client)
       const unsubscribe = rpc.events.on("gitStateChecked", (event) => {
         const result = event.data as { requestID: string; directory: string; state?: GitState; check?: GitCheck }
         if (result.requestID === requestID && active()) {
@@ -189,13 +189,11 @@ export function createGitState(deps: GitStateDeps) {
                 directories: batch,
                 bases: baseHints(batch),
                 priorities: Object.fromEntries(
-                  batch.map((directory) => [
-                    directory,
-                    Math.max(
-                      priority(directory),
-                      options.urgent ? GIT_STATUS_PRIORITY.refresh : GIT_STATUS_PRIORITY.idle,
-                    ),
-                  ]),
+                  batch.map((directory) => {
+                    const own = priority(directory)
+                    const floor = options.urgent ? GIT_STATUS_PRIORITY.refresh : GIT_STATUS_PRIORITY.idle
+                    return [directory, own > floor ? own : floor] as const
+                  }),
                 ),
                 requestID,
                 ...(options.fresh ? { fresh: true } : {}),
@@ -324,7 +322,7 @@ export function createGitState(deps: GitStateDeps) {
     const minutes = stores.fetch.value.minutes
     if (!ref || minutes <= 0 || directories.length === 0 || document.hidden || !document.hasFocus()) return
     try {
-      const rpc = ref.client.rpc(Loom)
+      const rpc = loomRpc(ref.client)
       const { fetched } = (await requests.schedule(
         "maintenance",
         () => rpc.gitFetch({ directories, periodMs: minutes * 60_000 }),
@@ -412,7 +410,7 @@ export function createGitState(deps: GitStateDeps) {
   createEffect(() => {
     const ref = server()
     if (!ref) return
-    const rpc = ref.client.rpc(Loom)
+    const rpc = loomRpc(ref.client)
     onCleanup(rpc.events.on("changed", (event) => void refreshGitFor([event.data.directory as string])))
     // A fetch moves remote refs, which every worktree of the repository shares.
     onCleanup(
