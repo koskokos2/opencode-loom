@@ -4,6 +4,7 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 
 ## 2026-12-14
 
+- Open **Git activity** to inspect past actions, preview backups and restore discarded changes here or in a separate worktree.
 - **Approve** and **Request changes** check the reviewed commit. If someone pushed, review the new changes and pick up your interrupted summary.
 - Loom keeps unsent text and sessions whose draft state is unknown loaded, even above the usual 45 tabs.
 - The **Pull requests** panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.

@@ -1,4 +1,5 @@
 import { Rpc } from "@opencode/plugin/rpc"
+import { activityMethods } from "./rpc/activity-methods"
 import { appMethods } from "./rpc/app-methods"
 import { changesMethods } from "./rpc/changes-methods"
 import { folderMethods } from "./rpc/folder-methods"
@@ -10,6 +11,7 @@ import { AGENT_PR, directory, gitCheck, gitState } from "./rpc/schemas"
 export const Loom = Rpc.define({
   id: "opencode-worktree-sidebar",
   methods: {
+    ...activityMethods,
     ...folderMethods,
     ...changesMethods,
     ...githubMethods,

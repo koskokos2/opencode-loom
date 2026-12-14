@@ -4170,8 +4170,8 @@
           </li>
           <li>
             <span aria-hidden="true">?</span>What did the agent change? Right-click a folder for Changes, then hold ⌥
-            (Shift on Windows and Linux) to swap in Discard changes, which keeps a stash backup, Copy PR link, Copy path
-            and Rebase.
+            (Shift on Windows and Linux) to swap in Discard changes (inspect and restore its backup in Git activity),
+            Copy PR link, Copy path and Rebase.
           </li>
         </ul>
         <div class="app win sidebar-specimen" data-present="status-sidebar" style="justify-self: center"></div>
@@ -6394,6 +6394,24 @@
               const fi = +row.dataset.f,
                 f = m.folders[fi]
               const app = openInApp()
+              const activity = () => {
+                const dialog = desktopPreview.open(row, {
+                  title: "Git activity",
+                  description: f.name,
+                  body: `<div class="wts-activity"><details open><summary>✓ Discard changes · Backup available</summary><pre class="wts-git-log">M   src/refunds.ts</pre></details><summary>✓ Pull · ${esc(f.branch)}</summary></div>`,
+                  footer: desktopPreview.button(
+                    f.changed ? "Restore in new worktree" : "Restore",
+                    "contrast",
+                    "data-restore",
+                  ),
+                })
+                $("[data-restore]", dialog).onclick = () => {
+                  dialog.close()
+                  if (!f.changed) f.changed = f.backupCount || 1
+                  rerender()
+                  toast("Changes restored · backup kept")
+                }
+              }
               const discard = () => {
                 const n = f.changed
                 if (!n) return toast(`No changes to discard in ${esc(f.name)}`)
@@ -6404,12 +6422,13 @@
                   label: "Discard changes",
                   danger: true,
                   onConfirm: () => {
+                    f.backupCount = n
                     f.changed = 0
                     rerender()
                     toast(
-                      `<strong>Discarded changes in ${esc(f.name)}</strong><span class="atoast-detail">Kept in stash 3f9c2a1. Get them back with git stash apply --index 3f9c2a1.</span>`,
-                      null,
-                      null,
+                      `<strong>Discarded changes in ${esc(f.name)}</strong><span class="atoast-detail">Backup 3f9c2a1 is saved in Git activity.</span>`,
+                      "Restore",
+                      activity,
                       6000,
                     ).classList.add("atoast-recovery")
                   },
@@ -6454,6 +6473,7 @@
                     ]
                   : []),
                 ["Switch branch", () => gitAction(f, "switch", row)],
+                ["Git activity", activity],
                 "-",
                 [
                   "Hide folder",
@@ -9950,7 +9970,7 @@
             id: "tour-recovery",
             siteId: "recovery",
             chapter: "Recovery",
-            title: "When Git fails, the agent picks it up.",
+            title: "Inspect Git activity. Restore a backup or hand a failure to an agent.",
             parts: ["recovery"],
             w: 1180,
           },

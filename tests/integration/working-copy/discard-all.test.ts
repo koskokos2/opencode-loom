@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test"
 import { basename } from "node:path"
 import type { GitResult } from "../../support/seams"
-import { createRepo } from "../../support/git-fixture"
+import { createRepo, openRepo } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import { startConflict, statusLines } from "../changes/helpers"
 
@@ -44,4 +44,40 @@ test("discarding during a merge is refused", async () => {
     output: "Finish or abort the merge first.",
   })
   expect(repo.git("stash", "list")).toBe("")
+})
+
+test("activity survives restart and restores the original index, edits and untracked files by stash id", async () => {
+  const repo = createRepo()
+  const directory = repo.dir
+  repo.write("README.md", "staged\n").git("add", "README.md")
+  repo.write("README.md", "unstaged\n").write("new.txt", "private contents\n")
+  const { stashBackup: sha } = (await host.rpc.gitDiscardAll({ directory })) as GitResult
+  if (!sha) throw new Error("Expected a backup")
+  const next = await startPlugin({ storage: host.storage })
+  const activity = await next.rpc.gitActivity({ directory })
+  expect(activity).toMatchObject({ entries: [{ action: "discard", backup: sha, available: true }] })
+  expect(JSON.stringify(activity)).not.toContain("private contents")
+  expect(await next.rpc.gitInspectBackup({ directory, sha })).toMatchObject({ files: ["M\tREADME.md", "A\tnew.txt"] })
+  expect(await next.rpc.gitRestoreBackup({ directory, sha, separate: false })).toMatchObject({ ok: true })
+  expect(repo.git("show", ":README.md")).toBe("staged")
+  expect(repo.read("README.md")).toBe("unstaged\n")
+  expect(repo.read("new.txt")).toBe("private contents\n")
+  expect(repo.git("rev-parse", "stash")).toBe(sha)
+})
+
+test("rechecks dirty state and stash membership at restore time and can recover separately", async () => {
+  const repo = createRepo()
+  const directory = repo.dir
+  repo.write("README.md", "old work\n")
+  const { stashBackup: sha } = (await host.rpc.gitDiscardAll({ directory })) as GitResult
+  await host.rpc.gitInspectBackup({ directory, sha })
+  repo.write("README.md", "new work\n")
+  expect(await host.rpc.gitRestoreBackup({ directory, sha, separate: false })).toMatchObject({ ok: false })
+  const recovered = (await host.rpc.gitRestoreBackup({ directory, sha, separate: true })) as GitResult
+  expect(recovered.ok).toBe(true)
+  expect(openRepo(recovered.output).read("README.md")).toBe("old work\n")
+  expect(repo.read("README.md")).toBe("new work\n")
+  repo.git("stash", "drop")
+  expect(await host.rpc.gitRestoreBackup({ directory, sha, separate: true })).toMatchObject({ ok: false })
+  expect(JSON.stringify(await host.rpc.gitActivity({ directory }))).toContain('"available":false')
 })

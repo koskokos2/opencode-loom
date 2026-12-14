@@ -14,6 +14,15 @@ test.describe("git actions", () => {
     ).toBeVisible()
     await expect(pull).toBeHidden()
     expect(await loom.git("api", "log", "-1", "--format=%s")).toBe("Raise the request timeout")
+    await folder.click({ button: "right" })
+    await loom.sidebar
+      .page()
+      .getByText(await loom.t("activity.title"), { exact: true })
+      .click()
+    const activity = loom.sidebar.page().getByRole("dialog", { name: await loom.t("activity.title") })
+    await expect(activity.getByText(/✓ Pull/)).toBeVisible()
+    await activity.getByRole("button", { name: "Failed" }).click()
+    await expect(activity.getByText(await loom.t("activity.empty"))).toBeVisible()
   })
 
   test("a pull that stops on a conflict keeps its dialog open with git's output", async ({ page, loom }) => {

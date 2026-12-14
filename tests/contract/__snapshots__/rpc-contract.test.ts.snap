@@ -258,6 +258,91 @@ exports[`RPC contract keeps every method's input and output schema and every eve
         "type": "object",
       },
     },
+    "gitActivity": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "string",
+                },
+                "after": {
+                  "type": "string",
+                },
+                "at": {
+                  "type": "number",
+                },
+                "available": {
+                  "type": "boolean",
+                },
+                "backup": {
+                  "type": "string",
+                },
+                "before": {
+                  "type": "string",
+                },
+                "destination": {
+                  "type": "string",
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "duration": {
+                  "type": "number",
+                },
+                "from": {
+                  "type": "string",
+                },
+                "ok": {
+                  "type": "boolean",
+                },
+                "reason": {
+                  "type": "string",
+                },
+                "restored": {
+                  "type": "string",
+                },
+                "to": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "directory",
+                "action",
+                "at",
+                "duration",
+                "ok",
+                "before",
+                "after",
+                "from",
+                "to",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "entries",
+        ],
+        "type": "object",
+      },
+    },
     "gitApplyPatch": {
       "input": {
         "additionalProperties": false,
@@ -1060,6 +1145,46 @@ exports[`RPC contract keeps every method's input and output schema and every eve
         "type": "object",
       },
     },
+    "gitInspectBackup": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "sha": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "sha",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "type": "string",
+          },
+          "files": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "patch": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "files",
+          "patch",
+        ],
+        "type": "object",
+      },
+    },
     "gitMergeBase": {
       "input": {
         "additionalProperties": false,
@@ -1278,6 +1403,44 @@ exports[`RPC contract keeps every method's input and output schema and every eve
         "required": [
           "files",
           "total",
+        ],
+        "type": "object",
+      },
+    },
+    "gitRestoreBackup": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+          "separate": {
+            "type": "boolean",
+          },
+          "sha": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+          "sha",
+          "separate",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+          },
+          "output": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "ok",
+          "output",
         ],
         "type": "object",
       },

@@ -373,6 +373,7 @@ export async function discardAll(directory: string, message: string): Promise<Gi
     return saved
       ? {
           ...result,
+          stashBackup: saved,
           output: `${result.output}\nStash ${saved} holds the changes; check the folder for any left behind.`,
         }
       : result

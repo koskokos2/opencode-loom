@@ -4,6 +4,7 @@ import { basename } from "../paths"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { createBaseState } from "./base-state"
 import type { createRunGit } from "./run-git"
+import { createGitActivity } from "./activity"
 
 export type MergeAndDiscardDeps = {
   baseState: ReturnType<typeof createBaseState>["baseState"]
@@ -35,6 +36,7 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
     stateSnapshot,
     terminalText,
   } = deps
+  const { gitActivity, inspect } = createGitActivity(deps)
   const mergeBase = (directory: string, expected: { branch: string; base: string }, rebase = false) =>
     prepareGit(directory, async () => {
       const state = baseState(directory)
@@ -131,6 +133,7 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
       ok: false,
       output: cause instanceof Error ? cause.message : String(cause),
     }))) as GitResult
+    const backup = result.stashBackup
     const left = result.remaining?.length
       ? ctx.t("folder.discardRemaining", {
           paths: [...result.remaining.slice(0, 3), ...(result.remaining.length > 3 ? ["…"] : [])].join(", "),
@@ -170,6 +173,12 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
       ctx.toast.show({
         variant: "success",
         title: ctx.t("folder.discarded", { folder }),
+        actions: backup
+          ? [
+              { label: ctx.t("activity.view"), run: () => gitActivity(directory) },
+              { label: ctx.t("activity.restore"), run: () => inspect(directory, backup) },
+            ]
+          : undefined,
         description: [
           result.stashBackup ? ctx.t("folder.discardedBackup", { stash: result.stashBackup.slice(0, 7) }) : "",
           left,
@@ -186,5 +195,5 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
       })
     return result.ok && !left
   }
-  return { copyText, discardAll, discardChanges, mergeBase }
+  return { copyText, discardAll, discardChanges, mergeBase, gitActivity }
 }

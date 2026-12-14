@@ -23,6 +23,7 @@ export type FolderMenuDeps = {
   branch: ReturnType<typeof createBranchPrs>["branch"]
   branchPr: ReturnType<typeof createBranchPrs>["branchPr"]
   copyText: ReturnType<typeof createMergeAndDiscard>["copyText"]
+  gitActivity: ReturnType<typeof createMergeAndDiscard>["gitActivity"]
   ctx: GuiContext
   deleteWorktree: (directory: string) => Promise<void>
   desktopApps: ReturnType<typeof createOpenInApp>["desktopApps"]
@@ -133,6 +134,7 @@ export function createFolderMenu(deps: FolderMenuDeps) {
           ]
         : []),
       { label: ctx.t("git.switch"), run: () => void switchBranch(directory) },
+      { label: ctx.t("activity.title"), run: () => deps.gitActivity(directory) },
       "separator",
       groupFor(directory)
         ? {

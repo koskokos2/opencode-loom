@@ -105,6 +105,10 @@ Start a session in the ticket's worktree and paste the ticket ID. While the agen
 
 ## When Git fails, the agent picks it up
 
+Right-click a folder or use **Git activity** from the command palette. See this folder's pulls, pushes, switches, merges, rebases, review checkouts, commits, folder discards and restores. Search by branch or commit, filter **Backups** or **Failed**, and expand a row for details or **Fix in new session**. Loom stores metadata for the last 100 operations per repository locally, without file contents or terminal logs.
+
+After a folder discard choose **Restore**, or open **View backup** in Git activity. Inspect the files and diff, then restore the entire stash, keeping staged changes staged. If the checkout is dirty, busy with an agent or at another commit, **Restore in new worktree** creates a detached checkout beside it at the backup's original commit. The stash stays in Git. Individual file and line discards don't create backups.
+
 When a Git, worktree or pull request action fails, Loom offers **Fix in new session**. That covers pull, push, switch, merge, rebase, commit, staging, discarding, Review PR checkouts, worktree changes, and pull request merges, reviews and comments. It opens a session in the same folder with a report attached: what you asked for, which Loom control started it, when, the folder's branch, commit and changes just before, the pull request and inputs involved (files, commit message, comment text), the command and its output. The agent compares that with how things are now, then finishes the job without losing local work, or tells you it's already done or no longer makes sense. When Loom stashed your changes for the action, it gets the stash and how to restore it safely. The repository maintenance reminder works the same way with **Clean up in new session**. Edit these instructions in **Settings › Loom › Agent prompts**.
 
 ## Your new favorite diff viewer
