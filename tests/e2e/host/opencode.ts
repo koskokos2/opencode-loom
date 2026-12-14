@@ -43,6 +43,7 @@ export function createServer(fixture: Fixture) {
   }
   const [sessions, setSessions] = createSignal(fixture.sessions.map(info))
   const [active, setActive] = createSignal<string[]>([])
+  const moves: string[] = []
   const find = (id: string) => sessions().find((session) => session.id === id)
   const handlers = new Map<string, Set<Handler>>()
   const emit = (type: string, data: Record<string, unknown>) => {
@@ -76,7 +77,12 @@ export function createServer(fixture: Fixture) {
             ]
           },
           refresh: done,
-          create: unsupported("worktree.create"),
+          create: async ({ projectID, from, branch }: { projectID: string; from: string; branch: string }) => {
+            const project = fixture.projects.find((p) => p.id === projectID)
+            if (!project || branch !== "HEAD" || !project.worktrees.includes(from)) throw new Error("Unexpected source")
+            moves.push(`create:${from}:${branch}`)
+            return { directory: `${from}-new` }
+          },
           remove: unsupported("worktree.remove"),
         },
         "client.worktree",
@@ -117,7 +123,11 @@ export function createServer(fixture: Fixture) {
             emit("session.created", { sessionID: created.id, location: created.location })
             return created
           },
-          move: unsupported("session.move"),
+          move: async ({ sessionID, directory }: { sessionID: string; directory: string }) => {
+            moves.push(`move:${sessionID}:${directory}`)
+            setSessions((list) => list.map((s) => (s.id === sessionID ? { ...s, location: { directory } } : s)))
+            emit("session.updated", { sessionID })
+          },
           fork: unsupported("session.fork"),
           diff: async () => [],
         },
@@ -176,7 +186,7 @@ export function createServer(fixture: Fixture) {
     compatible: true,
     connected: true,
   }
-  return { ref, sessions, find, emit, setActive }
+  return { ref, sessions, find, emit, setActive, moves }
 }
 
 export type StandInServer = ReturnType<typeof createServer>

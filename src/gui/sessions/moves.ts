@@ -6,6 +6,7 @@ import type { DialogTab } from "../dialog/dialog-types"
 import type { createNewSessionFlow } from "../dialog/new-session"
 import type { GuiContext, GuiStores } from "../plugin-context"
 import { SERVER } from "../plugin-context"
+import { serverError } from "../format"
 import type { ReviewTarget } from "../pr-types"
 import type { SessionRow } from "../session-types"
 import type { createGrouping } from "../sidebar/grouping"
@@ -78,16 +79,44 @@ export function createMoves(deps: MovesDeps) {
     if (!currentDialog()) openDialog()
   }
   // A running session moves at its next step.
-  const finishMove = async (session: SessionRow, directory: string) => {
-    backFromMoveStep()
+  const moving = new Set<string>()
+  const finishMove = async (session: SessionRow, directory?: string) => {
     const ref = server()
-    if (!ref) return
+    if (!ref || moving.has(session.id)) return
+    moving.add(session.id)
+    const create = !directory
     try {
+      if (
+        create &&
+        !(await ctx.dialogs.confirm({
+          title: ctx.t("move.new"),
+          description: ctx.t("move.explain"),
+          confirm: ctx.t("move.confirm"),
+        }))
+      )
+        return
+      if (moveStep()?.id !== session.id) return
+      backFromMoveStep()
+      if (!directory) {
+        const created = await ref.client.worktree.create({
+          from: session.directory,
+          projectID: session.projectID,
+          branch: "HEAD",
+        })
+        directory = created.directory
+        scheduleLoad(true)
+      }
       await ref.client.session.move({ sessionID: session.id, directory })
       expandDirectory(directory)
-      scheduleLoad(false)
-    } catch {
-      ctx.toast.show({ variant: "error", title: ctx.t("move.failed") })
+      scheduleLoad(create)
+    } catch (cause) {
+      ctx.toast.show({
+        variant: "error",
+        title: ctx.t(directory ? "move.failed" : "review.worktreeFailed"),
+        description: [create && directory, serverError(cause).message].filter(Boolean).join(" · "),
+      })
+    } finally {
+      moving.delete(session.id)
     }
   }
 

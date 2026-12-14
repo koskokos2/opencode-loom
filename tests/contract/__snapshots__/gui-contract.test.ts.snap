@@ -3999,6 +3999,12 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.viewedHint": "Mark this file as viewed on the PR, as on GitHub",
     "changes.whitespaceOnly": "Only whitespace changes",
     "changes.wordWrap": "Word wrap",
+    "collision.compare": "Compare edits",
+    "collision.explain": "Last-turn diffs can include other changes in the shared folder. Moving a session separates future work; existing edits stay here.",
+    "collision.lines": "Agents edited the same lines in {{file}}",
+    "collision.shared": "Shared line numbers:",
+    "collision.title": "Agents edited {{file}}",
+    "collision.unavailable": "No last-turn diff available for this file.",
     "command.hidden": "Manage hidden folders…",
     "command.leftHide": "Hide Loom from left sidebar",
     "command.leftShow": "Show Loom in left sidebar",
@@ -4393,8 +4399,11 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "messages.wider.other": "{{count}} sessions in all projects",
     "messages.widerMany": "{{count}}+ sessions in all projects",
     "move": "Move",
+    "move.confirm": "Create and move",
     "move.current": "Current folder",
+    "move.explain": "Start at the current HEAD. The conversation moves after the current step. Staged and uncommitted edits stay in the original folder.",
     "move.failed": "Couldn't move session",
+    "move.new": "Create a new worktree",
     "move.title": "Move “{{title}}” to",
     "newSession": "New session in this worktree",
     "newSession.askHint": "Hold or {{key}}-click to choose a model alias",
@@ -5093,7 +5102,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 301757,
-  "sha256": "98a5b0b8cdb823cdd38215163a7dad529541c0796fe950e05f67481af3cbf067",
+  "length": 302031,
+  "sha256": "ad5a82343109b3090288ceceba9c7fed0266ea2f5ceec4f55e3642618c254366",
 }
 `;

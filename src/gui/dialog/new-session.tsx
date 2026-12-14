@@ -27,7 +27,7 @@ export type NewSessionFlowDeps = {
   currentDialog: () => { close(): void } | undefined
   EmptyState: (props: { children: JSX.Element; actions?: JSX.Element }) => JSX.Element
   endReviewStep: (target: ReviewTarget | undefined) => void
-  finishMove: (session: SessionRow, directory: string) => Promise<void>
+  finishMove: (session: SessionRow, directory?: string) => Promise<void>
   folderActivity: Accessor<Map<string, { count: number; latest: number }>>
   folderMatches: (directory: string, needle: string) => boolean
   gitDirectories: Accessor<string[]>

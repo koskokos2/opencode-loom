@@ -27,6 +27,7 @@ render(() => <Shell host={host} />, document.getElementById("root")!)
 Object.assign(window, {
   loomHost: {
     emit: server.emit,
+    moves: server.moves,
     setActive: server.setActive,
     t: host.ctx.t,
     plural: host.ctx.plural,

@@ -27,6 +27,7 @@ export type Workspace = Pick<
     stripKindOf: (session: SessionRow) => StripKind | undefined
     prs: Accessor<PullRequests | undefined>
     runs: ReturnType<typeof createAgentRuns>
+    collisions: Accessor<Notice[]>
   }
 type InboxDeps = Workspace &
   Pick<MessageSearchDeps, "activeQuery" | "setActiveQuery" | "sessionMenu"> &
@@ -44,7 +45,7 @@ export type Notice = {
 
 function collect(d: InboxDeps) {
   const { ctx } = d
-  const items: Notice[] = []
+  const items = d.collisions()
   const data = d.server()?.data.session
   for (const session of d.allActiveSessions()) {
     const state = d.stripKindOf(session)

@@ -185,6 +185,17 @@ export const sidebarText = {
   move: "Move",
   "move.title": "Move “{{title}}” to",
   "move.current": "Current folder",
+  "move.new": "Create a new worktree",
+  "move.confirm": "Create and move",
+  "move.explain":
+    "Start at the current HEAD. The conversation moves after the current step. Staged and uncommitted edits stay in the original folder.",
+  "collision.title": "Agents edited {{file}}",
+  "collision.lines": "Agents edited the same lines in {{file}}",
+  "collision.shared": "Shared line numbers:",
+  "collision.compare": "Compare edits",
+  "collision.explain":
+    "Last-turn diffs can include other changes in the shared folder. Moving a session separates future work; existing edits stay here.",
+  "collision.unavailable": "No last-turn diff available for this file.",
   "move.failed": "Couldn't move session",
   markUnread: "Mark as unread",
   markRead: "Mark as read",

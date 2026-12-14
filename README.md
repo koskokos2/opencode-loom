@@ -47,6 +47,12 @@ Hover a session for **Agent activity** without switching. Click its timer or sta
 
 Previews summarize events observed in this window: tools, reported files, tasks, active subagents, model, token usage and cost when available. Open a waiting request, a subagent or the worktree’s **Changes** from the preview. Repeated tool failures and five minutes without observed progress are hints to investigate. **Since I last looked** also summarizes recognized test commands from the latest observed run; tool status is not an individual test count.
 
+### Overlapping edits
+
+When two sessions in the same folder successfully edit the same file within ten minutes, Loom shows a folder warning, one notification and an **Inbox** entry. **Compare edits** shows last-turn diffs and highlights overlapping line numbers when available. Diffs from a shared checkout can include both agents’ changes. Detection uses observed edit, write and patch tools, not reads or arbitrary shell commands.
+
+Choose **Move** on either session. Pick an existing folder or **Create a new worktree** from the original checkout’s HEAD. **Create and move** keeps the conversation and takes effect after the current step. Staged and uncommitted edits stay in the original checkout.
+
 ## Every shade of pull request
 
 Choose **Pull requests** from the session’s panel menu, or click **Open pull requests panel** in the pop-up’s **PRs** tab. New sessions start with **Sprint** selected when available, otherwise **Mine**. Combine these sources with **Review requested** and **Activity** (PRs on your local branches). Each PR appears once. Cards show the Linear ticket a sprint PR is linked to, and PRs for the same ticket are listed together on one rail, under the ticket's ID and title, where the first of them would appear. With **Priority**, they're gathered within each group.

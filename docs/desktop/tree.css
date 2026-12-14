@@ -3001,6 +3001,15 @@
   height: auto;
 }
 
+.wts-collision {
+  color: var(--v2-icon-icon-warning-base, #d98a24);
+  padding: 2px 5px;
+  cursor: pointer;
+}
+.wts-since section {
+  width: 100%;
+  min-width: 0;
+}
 .wts-preview {
   position: fixed;
   z-index: 10000;

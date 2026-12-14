@@ -28,10 +28,12 @@ import type { createSessionMarks } from "./session-marks"
 import type { createSessionMenu } from "./session-menu"
 import type { createSessionTabs } from "./session-tabs"
 import { createAgentPreview } from "./agent-preview"
+import { createCollisions } from "./collisions"
 
 export type SidebarItemsDeps = {
   activeID: ReturnType<typeof createSessionMarks>["activeID"]
   archive: ReturnType<typeof createMoves>["archive"]
+  move: ReturnType<typeof createMoves>["move"]
   baseState: ReturnType<typeof createBaseState>["baseState"]
   branch: ReturnType<typeof createBranchPrs>["branch"]
   branchPr: ReturnType<typeof createBranchPrs>["branchPr"]
@@ -129,6 +131,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
   } = deps
 
   const preview = createAgentPreview(deps)
+  const collisions = createCollisions(deps)
   const SessionItem = (props: {
     id: string
     folder?: boolean
@@ -515,6 +518,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                     <span class="wts-muted">{basename(directory())}</span>
                   </Show>
                 </button>
+                <collisions.Warning directory={directory()} onPick={props.onPick} />
                 <span class="wts-actions">
                   <button
                     type="button"
@@ -708,5 +712,13 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
       </Show>
     )
   }
-  return { BranchPrIcon, GroupBlock, listDragHandlers, PinnedSection, SessionItem, WorktreeNode, runs: preview.runs }
+  return {
+    BranchPrIcon,
+    GroupBlock,
+    listDragHandlers,
+    PinnedSection,
+    SessionItem,
+    WorktreeNode,
+    agents: { runs: preview.runs, collisions: collisions.notices },
+  }
 }

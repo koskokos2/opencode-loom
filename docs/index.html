@@ -9381,7 +9381,8 @@
           if (P.tab === 4) return messagesHTML(popQuery().trim(), clearBtn)
           if (P.tab === 1) {
             const l = activeList().filter((x) => x.s.title.toLowerCase().includes(q) || folderMatches(x.f, q))
-            if (!l.length)
+            const collision = !P.sessionsOnly && "agents edited src/refunds.ts".includes(q)
+            if (!l.length && !collision && (P.sessionsOnly || !"integration checks failed #482".includes(q)))
               return q
                 ? emptyHTML("No sessions", clearBtn)
                 : emptyHTML(
@@ -9404,8 +9405,11 @@
                       ? `<button class="row" data-open-queue>#482 · Integration checks failed</button>`
                       : ""
                   return (
-                    (group.length || pr
+                    (group.length || pr || (!i && collision)
                       ? `<div class="wts-inbox-heading">${["Needs you", "Ready", "Running"][i]}</div>`
+                      : "") +
+                    (!i && collision
+                      ? `<button class="row" data-collision>⚠ Agents edited src/refunds.ts</button>`
                       : "") +
                     pr +
                     group
@@ -9647,6 +9651,12 @@
           const t = q("[data-tab]")
           if (t) return popTab(+t.dataset.tab)
           const g = q("[data-gotab]")
+          if (q("[data-collision]"))
+            return desktopPreview.open(q("[data-collision]"), {
+              title: "Compare edits",
+              description: "src/refunds.ts · Shared line numbers: 23, 24",
+              body: `<div class="wts-backup">Partial refunds · Lines 21–24<br>Refactor payments · Lines 23–32<p>Move → Create a new worktree starts at HEAD. Existing edits stay here.</p></div>`,
+            })
           if (q("[data-since]"))
             return desktopPreview.open(q("[data-since]"), {
               title: "Since I last looked",
@@ -10045,7 +10055,7 @@
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Open Inbox to find blockers or compare changes since your last visit.",
+            title: "Open Inbox to find blockers, compare overlapping edits or catch up since your last visit.",
             parts: ["keys", "pop"],
             split: true,
           },

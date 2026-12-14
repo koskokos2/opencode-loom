@@ -20,7 +20,7 @@ export type MoveStepDeps = {
   ClearSearch: (props: { set: (value: string) => void }) => JSX.Element
   ctx: GuiContext
   EmptyState: (props: { children: JSX.Element; actions?: JSX.Element }) => JSX.Element
-  finishMove: (session: SessionRow, directory: string) => Promise<void>
+  finishMove: (session: SessionRow, directory?: string) => Promise<void>
   folderActivity: Accessor<Map<string, { count: number; latest: number }>>
   folderMatches: (directory: string, needle: string) => boolean
   gitDirectories: Accessor<string[]>
@@ -108,6 +108,25 @@ export function createMoveStep(deps: MoveStepDeps) {
           }
         >
           <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.searchFolders")}>
+            <Show
+              when={
+                !search().trim() &&
+                projects().some(
+                  (p) => p.id === props.session.projectID && p.directories.includes(props.session.directory),
+                )
+              }
+            >
+              <button
+                type="button"
+                role="option"
+                class="wts-row wts-new-row wts-move-row"
+                title={ctx.t("move.explain")}
+                onClick={() => void finishMove(props.session)}
+              >
+                <ui.Icon name="plus" size="small" />
+                {ctx.t("move.new")}
+              </button>
+            </Show>
             <For each={folders()}>
               {(directory) => {
                 const activity = () => folderActivity().get(directory)
