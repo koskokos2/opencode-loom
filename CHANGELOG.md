@@ -11,6 +11,7 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 - Fixed a failed commit with long hook output stretching its toast. **Git changes** failures now show one line, with **Show details** opening the scrollable output, **Copy** and **Fix in new session**.
 - Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.
 - Fixed re-run PR checks briefly showing as all passed. They show as running until GitHub lists the new jobs.
+- Fixed worktree base branches that track the default branch, such as `worktree/alpha`, prompting to group their folders.
 
 ## 2026-12-13
 

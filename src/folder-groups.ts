@@ -110,13 +110,22 @@ export type SuggestionFolder = {
   readonly branch?: string
   /** The repository's default branch, when known. */
   readonly base?: string
+  /** The branch's upstream, such as `origin/main`. */
+  readonly upstream?: string
 }
 
 const DEFAULT_BRANCHES = new Set(["main", "master"])
 
+const isDefault = (name: string | undefined, base: string | undefined) =>
+  !!name && (DEFAULT_BRANCHES.has(name) || name === base)
+
+// A worktree's own base branch, like `worktree/alpha`, tracks the default branch rather than one of its own name.
+const onBaseBranch = (folder: SuggestionFolder) =>
+  isDefault(folder.branch, folder.base) || isDefault(folder.upstream?.replace(/^[^/]+\//, ""), folder.base)
+
 /**
- * Folders from two or more repos on the same branch that no group holds yet, largest first. Default branches never
- * count, and neither do branches whose suggestion was dismissed.
+ * Folders from two or more repos on the same branch that no group holds yet, largest first. Default branches and
+ * branches that track one never count, and neither do branches whose suggestion was dismissed.
  */
 export const groupSuggestions = (
   folders: readonly SuggestionFolder[],
@@ -128,7 +137,7 @@ export const groupSuggestions = (
   const byBranch = new Map<string, SuggestionFolder[]>()
   for (const folder of folders) {
     const branch = folder.branch
-    if (!branch || DEFAULT_BRANCHES.has(branch) || branch === folder.base || skip.has(branch)) continue
+    if (!branch || onBaseBranch(folder) || skip.has(branch)) continue
     if (grouped.has(folder.directory)) continue
     const list = byBranch.get(branch) ?? []
     if (!list.some((item) => item.directory === folder.directory)) list.push(folder)

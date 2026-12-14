@@ -42,7 +42,7 @@ export function createGroupDialog(deps: GroupDialogDeps) {
     const [icon, setIcon] = createSignal<string | undefined>(
       editing ? editing.icon : GROUP_ICONS[Math.floor(Math.random() * GROUP_ICONS.length)]?.name,
     )
-    const [showName, setShowName] = createSignal(!!editing?.showName)
+    const [showName, setShowName] = createSignal(editing ? !!editing.showName : true)
     const [iconQuery, setIconQuery] = createSignal("")
     const [category, setCategory] = createSignal<string>()
     ctx.dialogs.open((handle) => {

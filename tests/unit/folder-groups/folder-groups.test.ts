@@ -89,6 +89,18 @@ describe("folder groups", () => {
     expect(groupSuggestions(folders, [group("g", ["/api-refunds"])], [])).toEqual([])
   })
 
+  test("skips worktree base branches that track the default branch", () => {
+    const folders = [
+      { directory: "/web-alpha", repo: "web", branch: "worktree/alpha", upstream: "origin/main" },
+      { directory: "/api-alpha", repo: "api", branch: "worktree/alpha", upstream: "origin/main" },
+      { directory: "/web-beta", repo: "web", branch: "worktree/beta", upstream: "origin/master" },
+      { directory: "/api-beta", repo: "api", branch: "worktree/beta", upstream: "origin/master" },
+      { directory: "/web-pay", repo: "web", branch: "feat/pay", base: "main", upstream: "origin/feat/pay" },
+      { directory: "/api-pay", repo: "api", branch: "feat/pay", base: "main", upstream: "origin/feat/pay" },
+    ]
+    expect(groupSuggestions(folders, [], [])).toEqual([{ branch: "feat/pay", directories: ["/web-pay", "/api-pay"] }])
+  })
+
   test("matches words from their start", () => {
     expect(wordsMatch("team group people", "team")).toBe(true)
     expect(wordsMatch("kettle steam", "team")).toBe(false)
