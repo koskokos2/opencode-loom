@@ -4765,7 +4765,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 290587,
-  "sha256": "2c9f9913d761912d8fa5755485da3c43873794a220cae65ff6aca105c97e49cf",
+  "length": 290337,
+  "sha256": "58399f1f213319e4216d34176f32e2abfcc50fab6d17d58b303f616a158e6ba6",
 }
 `;

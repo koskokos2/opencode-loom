@@ -152,14 +152,9 @@
   padding: 0;
 }
 
-.wcp-commit-ship[aria-busy="true"] svg {
-  animation: wcp-commit-ship-pulse 1s ease-in-out infinite alternate;
-}
-
-@keyframes wcp-commit-ship-pulse {
-  to {
-    opacity: 0.35;
-  }
+/* The shared busy spinner leaves room for a label; this button has none. */
+.wcp button.wcp-commit-ship[aria-busy="true"]::before {
+  margin-right: 0;
 }
 
 .loom-polish-field {
@@ -215,8 +210,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .loom-polish-spinner,
-  .wcp-commit-ship[aria-busy="true"] svg {
+  .loom-polish-spinner {
     animation: none;
   }
 }
