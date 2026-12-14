@@ -799,7 +799,9 @@ button.wcp-files-button:hover,
   bottom: 0;
   left: 0;
   z-index: 5;
-  width: min(360px, 100%);
+  width: fit-content;
+  min-width: min(360px, 100%);
+  max-width: 100%;
   box-shadow: 0 -4px 16px rgb(0 0 0 / 0.25);
   overflow: hidden;
   border-top: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
@@ -814,6 +816,13 @@ button.wcp-files-button:hover,
 .wcp-commit-dock > .wcp-commit,
 .wcp-commit-dock > .wcp-commit-collapsed {
   border-top: 0;
+}
+
+/* Docked, the box can widen over the diffs: the message's grip drags sideways too, and the dock fits it. */
+.wcp-commit-dock .wcp-commit-input {
+  resize: both;
+  min-width: 100%;
+  max-width: 100%;
 }
 
 .wcp-search {
@@ -1057,7 +1066,6 @@ button.wcp-files-button:hover,
   gap: 4px;
   flex-shrink: 0;
   height: 22px;
-  margin-left: auto;
   padding: 0 7px;
   border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   border-radius: 5px;
@@ -1082,6 +1090,30 @@ button.wcp-files-button:hover,
 .wcp-commit-draft:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.wcp-commit-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.wcp-commit-ship {
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+}
+
+.wcp-commit-ship[aria-busy="true"] svg {
+  animation: wcp-commit-ship-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes wcp-commit-ship-pulse {
+  to {
+    opacity: 0.35;
+  }
 }
 
 .loom-polish-field {
@@ -1137,7 +1169,8 @@ button.wcp-files-button:hover,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .loom-polish-spinner {
+  .loom-polish-spinner,
+  .wcp-commit-ship[aria-busy="true"] svg {
     animation: none;
   }
 }

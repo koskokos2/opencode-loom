@@ -205,10 +205,11 @@
         <h2 id="2026-12-14"><time datetime="2026-12-14">December 14, 2026</time></h2>
         <ul>
           <li>The <strong>Pull requests</strong> panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.</li>
-          <li>Hover a spinning <strong>Refresh</strong> in the PR lists to see what's done and what it's still waiting on, such as reviews and checks or Linear's ticket lookups.</li>
+          <li>The rocket beside <strong>Draft</strong> in <strong>Git changes</strong> stages everything, drafts a message, then commits and pushes.</li>
+          <li>Hover a spinning <strong>Refresh</strong> in the PR lists to see what it's still waiting on, such as checks or Linear lookups.</li>
           <li>Toggle the side panel's <strong>Full width</strong> with <kbd>⌘⇧↵</kbd> from anywhere, including while reading diffs.</li>
           <li><strong>Hide idle folders</strong> now keeps grouped folders in the sidebar, so a group stays complete while the filter is on.</li>
-          <li>Fixed a failed commit with long hook output stretching its toast. <strong>Git changes</strong> failures now show one line, with <strong>Show details</strong> opening the scrollable output, <strong>Copy</strong> and <strong>Fix in new session</strong>.</li>
+          <li>Fixed long hook output stretching a failed commit's toast. <strong>Git changes</strong> failures show one line; <strong>Show details</strong> opens the full output.</li>
           <li>Fixed the <strong>Sprint</strong> list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.</li>
           <li>Fixed re-run PR checks briefly showing as all passed. They show as running until GitHub lists the new jobs.</li>
           <li>Fixed worktree base branches that track the default branch, such as <code>worktree/alpha</code>, prompting to group their folders.</li>

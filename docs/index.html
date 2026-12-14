@@ -2175,6 +2175,16 @@
         background: color-mix(in srgb, var(--chk) 14%, transparent);
         color: var(--tx);
       }
+      .cp-ship {
+        justify-content: center;
+        width: 24px;
+        margin-left: 0;
+        padding: 0;
+      }
+      .cp-ship .ic {
+        width: 13px;
+        height: 13px;
+      }
       .cp-commit textarea {
         width: 100%;
         min-height: 62px;
@@ -3945,6 +3955,13 @@
           stroke="currentColor"
         />
       </symbol>
+      <symbol id="i-rocket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <g stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3 -5a9 9 0 0 0 6 -8a3 3 0 0 0 -3 -3a9 9 0 0 0 -8 6a6 6 0 0 0 -5 3" />
+          <path d="M7 14a6 6 0 0 0 -3 6a6 6 0 0 0 6 -3" />
+          <path d="M14 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        </g>
+      </symbol>
       <symbol id="i-chev-down" viewBox="0 0 16 16" stroke="none" fill="none">
         <g transform="rotate(180 8 8)">
           <path d="M4.5 9.5L8 6.5L11.5 9.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" />
@@ -4878,7 +4895,8 @@
               <h3><span class="rflow-n">8</span>Commit and push</h3>
               <p>
                 <strong>Draft</strong> writes a message in the repo’s style; edit it, then
-                <strong>Commit &amp; Push</strong>. If the commit or the push fails,
+                <strong>Commit &amp; Push</strong>, or click the rocket to stage everything, draft and push in one go.
+                If the commit or the push fails,
                 <strong>Fix in new session</strong>
                 sends the agent what you asked for, the folder’s Git state just before, and Git’s output, so it can
                 finish the job or tell you it’s already done. Edit what it asks the agent to do in
@@ -5027,13 +5045,13 @@
               <strong>Sprint</strong> when available, otherwise <strong>Mine</strong>. Use the
               <strong>Sort by</strong> icon next to <strong>Refresh</strong> to change the order. The menu opens just
               below the icon and shows each icon and checks the current order. A list marks <strong>Priority</strong>, a
-              clock with a down arrow marks <strong>Newest</strong> and an up arrow marks <strong>Oldest</strong>.
-              While a refresh runs, hover <strong>Refresh</strong> to see what it’s still waiting on.
-              Combine the source chips. Cards show their Linear ticket, and PRs for the same ticket sit together on
-              one rail. Select a PR to review it, then choose <strong>Open in tab</strong> to keep it in
-              this session without switching branches. Drag the divider to resize the list, or double-click to reset it.
-              Each session remembers the width, search, filters, sort order, collapsed groups, scroll position and
-              selected PR. On a narrow panel, <strong>Back to list</strong> clears the selection.
+              clock with a down arrow marks <strong>Newest</strong> and an up arrow marks <strong>Oldest</strong>. While
+              a refresh runs, hover <strong>Refresh</strong> to see what it’s still waiting on. Combine the source
+              chips. Cards show their Linear ticket, and PRs for the same ticket sit together on one rail. Select a PR
+              to review it, then choose <strong>Open in tab</strong> to keep it in this session without switching
+              branches. Drag the divider to resize the list, or double-click to reset it. Each session remembers the
+              width, search, filters, sort order, collapsed groups, scroll position and selected PR. On a narrow panel,
+              <strong>Back to list</strong> clears the selection.
             </p>
             <div class="stage" data-review-workspace="queue"><div class="flow-panel"></div></div>
           </div>
@@ -7391,7 +7409,7 @@
         function commitBoxHTML({ staged, message, hasUnstaged, canUndo }) {
           const ready = staged > 0 && message.trim().length > 0
           return `<div class="cp-commit wcp-commit">
-           <div class="cp-commit-h wcp-commit-head"><button type="button" class="wcp-commit-title wcp-commit-toggle" data-commit-toggle aria-label="Collapse commit box" data-tip="Collapse commit box">${ic("chev-down")}<span>Commit</span></button>${commitStatusHTML(staged)}${hasUnstaged ? `<button type="button" class="cp-clink" data-stage-all-quick>Stage all</button>` : ""}<button type="button" class="cp-draft wcp-commit-draft" data-draft-msg ${staged || hasUnstaged ? "" : "disabled"} data-tip="Generate a commit message from your changes">✦ Draft</button></div>
+           <div class="cp-commit-h wcp-commit-head"><button type="button" class="wcp-commit-title wcp-commit-toggle" data-commit-toggle aria-label="Collapse commit box" data-tip="Collapse commit box">${ic("chev-down")}<span>Commit</span></button>${commitStatusHTML(staged)}${hasUnstaged ? `<button type="button" class="cp-clink" data-stage-all-quick>Stage all</button>` : ""}<button type="button" class="cp-draft wcp-commit-draft" data-draft-msg ${staged || hasUnstaged ? "" : "disabled"} data-tip="Generate a commit message from your changes">✦ Draft</button><button type="button" class="cp-draft cp-ship wcp-commit-draft" data-ship ${staged || hasUnstaged ? "" : "disabled"} aria-label="Stage all, draft a message, then Commit &amp; Push" data-tip="Stage all, draft a message, then Commit &amp; Push">${ic("rocket")}</button></div>
           <div class="loom-polish-field"><textarea class="wcp-commit-input" rows="3" data-commit-msg placeholder="Commit message">${esc(message)}</textarea>
           <button type="button" class="loom-polish-action ${canUndo ? "loom-polish-active" : ""}" data-polish ${message.trim() ? "" : "hidden"} aria-label="${canUndo ? "Undo" : "Polish writing"}" title="${canUndo ? "Undo" : "Polish writing"}">${canUndo ? "Undo" : "⚝"}</button></div>
           <div class="cp-commit-acts wcp-commit-actions">
@@ -8357,9 +8375,16 @@
               paint()
               return toast("Drafted commit message from changes")
             }
-            const doCommit = q("[data-do-commit]")
+            const ship = q("[data-ship]")
+            if (ship) {
+              working.flatMap(changesOf).forEach((l) => (l.staged = true))
+              syncStages()
+              S.beforePolish = undefined
+              S.commitMsg = opt.draftMessage
+            }
+            const doCommit = ship || q("[data-do-commit]")
             if (doCommit) {
-              const push = doCommit.dataset.doCommit === "push"
+              const push = !!ship || doCommit.dataset.doCommit === "push"
               const subject = S.commitMsg.trim().split("\n")[0]
               const files = snapshot((l) => l.staged && !l.clean)
               if (!subject || !files.length) return

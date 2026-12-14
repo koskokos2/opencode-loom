@@ -44,7 +44,7 @@ async function startServerPlugin(emit: (event: string, data: unknown) => void) {
     tool: { transform: async () => {}, hook: async () => {}, list: async () => [] },
     storage: memoryStorage(),
     session: { get: async () => Promise.reject(new Error("No such session")) },
-    experimental: { generate: { text: async () => Promise.reject(new Error("No model configured")) } },
+    experimental: { generate: { text: async () => ({ text: "Draft from the e2e model" }) } },
     mcp: { list: async () => [] },
     integration: {},
   }

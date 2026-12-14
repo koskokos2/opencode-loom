@@ -101,7 +101,7 @@ Chips above the review threads choose what they list: **Waiting for you**, **Wai
 
 ## Turn a ticket into a pull request
 
-Start a session in the ticket's worktree and paste the ticket ID. While the agent works, the sidebar tells you when it needs you. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. When the agent opens the PR, it appears in the side panel.
+Start a session in the ticket's worktree and paste the ticket ID. While the agent works, the sidebar tells you when it needs you. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. The rocket beside **Draft** does all three in order: it stages every file, drafts the message and commits and pushes, stopping at the first step that fails. When the agent opens the PR, it appears in the side panel.
 
 ## When Git fails, the agent picks it up
 

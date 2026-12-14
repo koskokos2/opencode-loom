@@ -1,5 +1,5 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
-import { Show } from "solid-js"
+import { createSignal, Show } from "solid-js"
 import { KeyHint } from "../../key-hint"
 import type { ChangedFile } from "../../rpc/git-types"
 import type { ChangesPanelDeps } from "../deps"
@@ -71,6 +71,24 @@ export function createCommitBox(input: CommitBoxDeps) {
     updateCommitMsg,
   } = input
 
+  // Each step waits for the one before, including its status refresh, and a failed step stops the rest. The panel
+  // follows its session to another folder in place, so a move mid-run stops it rather than pushing that folder.
+  const [shipping, setShipping] = createSignal(false)
+  const ship = async () => {
+    if (shipping()) return
+    setShipping(true)
+    const directory = props.directory
+    const moved = () => props.directory !== directory
+    try {
+      const unstaged = unstagedFiles()
+      if (unstaged.length > 0 && !(await new Promise<boolean>((done) => toggle(unstaged, done)))) return
+      if (moved() || stagedCount() === 0 || !(await draftCommitMessage()) || moved()) return
+      await submitCommit(true)
+    } finally {
+      setShipping(false)
+    }
+  }
+
   const CommitStatus = () => (
     <span class="wcp-commit-status" data-ready={stagedCount() > 0 ? "" : undefined}>
       {stagedCount() > 0 ? ctx.plural("changes.commit.staged", stagedCount()) : ctx.t("changes.commit.nothingStaged")}
@@ -121,25 +139,62 @@ export function createCommitBox(input: CommitBoxDeps) {
               {ctx.t("changes.commit.stageAll")}
             </button>
           </Show>
-          <ui.Tooltip value={ctx.t("changes.commit.draftHint")}>
-            <button
-              type="button"
-              class="wcp-commit-draft"
-              disabled={drafting() || !!committing() || !!polishingCommit() || changes.files.length === 0}
-              aria-busy={drafting()}
-              onClick={() => void draftCommitMessage()}
-            >
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M8 1.5L9.5 6.5L14.5 8L9.5 9.5L8 14.5L6.5 9.5L1.5 8L6.5 6.5L8 1.5Z"
+          <span class="wcp-commit-tools">
+            <ui.Tooltip value={ctx.t("changes.commit.draftHint")}>
+              <button
+                type="button"
+                class="wcp-commit-draft"
+                disabled={
+                  shipping() || drafting() || !!committing() || !!polishingCommit() || changes.files.length === 0
+                }
+                aria-busy={drafting()}
+                onClick={() => void draftCommitMessage()}
+              >
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 1.5L9.5 6.5L14.5 8L9.5 9.5L8 14.5L6.5 9.5L1.5 8L6.5 6.5L8 1.5Z"
+                    stroke="currentColor"
+                    stroke-width="1.35"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>{ctx.t(drafting() ? "changes.commit.drafting" : "changes.commit.draft")}</span>
+              </button>
+            </ui.Tooltip>
+            <ui.Tooltip value={ctx.t("changes.commit.ship")}>
+              <button
+                type="button"
+                class="wcp-commit-draft wcp-commit-ship"
+                aria-label={ctx.t("changes.commit.ship")}
+                disabled={
+                  shipping() ||
+                  busy() ||
+                  drafting() ||
+                  !!committing() ||
+                  !!polishingCommit() ||
+                  changes.files.length === 0
+                }
+                aria-busy={shipping()}
+                onClick={() => void ship()}
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
                   stroke="currentColor"
-                  stroke-width="1.35"
+                  stroke-width="2"
+                  stroke-linecap="round"
                   stroke-linejoin="round"
-                />
-              </svg>
-              <span>{ctx.t(drafting() ? "changes.commit.drafting" : "changes.commit.draft")}</span>
-            </button>
-          </ui.Tooltip>
+                  aria-hidden="true"
+                >
+                  <path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3 -5a9 9 0 0 0 6 -8a3 3 0 0 0 -3 -3a9 9 0 0 0 -8 6a6 6 0 0 0 -5 3" />
+                  <path d="M7 14a6 6 0 0 0 -3 6a6 6 0 0 0 6 -3" />
+                  <path d="M14 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+                </svg>
+              </button>
+            </ui.Tooltip>
+          </span>
         </div>
         <deps.PolishField
           kind="commit"
@@ -159,7 +214,7 @@ export function createCommitBox(input: CommitBoxDeps) {
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                 event.preventDefault()
-                void submitCommit(event.shiftKey)
+                if (!shipping()) void submitCommit(event.shiftKey)
               }
             }}
           />
@@ -170,7 +225,7 @@ export function createCommitBox(input: CommitBoxDeps) {
               <button
                 type="button"
                 class="wcp-commit-btn wcp-commit-primary"
-                disabled={!canCommit()}
+                disabled={!canCommit() || shipping()}
                 aria-busy={committing() === "commit"}
                 onClick={() => void submitCommit(false)}
               >
@@ -186,7 +241,7 @@ export function createCommitBox(input: CommitBoxDeps) {
               <button
                 type="button"
                 class="wcp-commit-btn"
-                disabled={!canCommit()}
+                disabled={!canCommit() || shipping()}
                 aria-busy={committing() === "push"}
                 onClick={() => void submitCommit(true)}
               >
