@@ -83,6 +83,7 @@ export const changesText = {
   "changes.commit.committedAndPushed": "Committed and pushed",
   "changes.commit.pushFailed": "Committed, but push failed",
   "changes.commit.failed": "Commit failed",
+  "changes.commit.hookFailed": "A Git hook rejected the commit",
   "changes.commit.stageAll": "Stage all",
   "changes.commit.collapse": "Collapse commit box",
   "changes.commit.expand": "Expand commit box",

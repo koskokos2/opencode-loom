@@ -2,13 +2,14 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createMemo, createSignal, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
-import { commitHookFailed, type FailureReport, plainGitOutput, PUSH_COMMAND } from "../../git-recovery"
+import { commitHookFailed, PUSH_COMMAND } from "../../git-recovery"
 import { isMacPlatform, keysLabel, submitKeys } from "../../key-hint"
 import type { ChangedFile } from "../../rpc/git-types"
 import { commitDrafts } from "../caches"
 import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
 import type { CommitPlace } from "../modes"
 import type { PrRef } from "../pr-ref"
+import { createFailureNotice } from "./failure-notice"
 import type { createLoading } from "./loading"
 
 export type CommitDeps = {
@@ -71,9 +72,7 @@ export function createCommit(input: CommitDeps) {
     at: Date.now(),
     state: deps.snapshot(props.directory),
   })
-  const fixActions = (report: FailureReport) => [
-    { label: ctx.t("git.fixInSession"), run: () => deps.fixFailure(report) },
-  ]
+  const showFailure = createFailureNotice({ ctx, deps })
 
   const draftCommitMessage = async () => {
     const rpc = deps.rpc()
@@ -118,18 +117,25 @@ export function createCommit(input: CommitDeps) {
     const branch = changes.branch
     const started = failureStart()
     const staged = changes.files.filter((file) => file.staged)
-    const commitFailed = (output: string): FailureReport => ({
-      ...started,
-      action: `commit the ${stagedCount()} staged files${branch ? ` on ${branch}` : ""} with the commit message below${push ? ", then push" : ""}`,
-      source: `${PANEL_SOURCE}: ${push ? "Commit & Push" : "Commit"}`,
-      command: `git commit -m <the message below>${push ? `, then ${PUSH_COMMAND}` : ""}`,
-      details: [
-        ...(commitHookFailed(output) ? [{ label: "Diagnosis", text: "a Git hook rejected the commit" }] : []),
-        { label: "Commit message", text: message },
-        { label: "Staged files", text: fileList(staged) },
-      ],
-      output,
-    })
+    const showCommitFailure = (output: string) => {
+      const hookFailed = commitHookFailed(output)
+      showFailure(
+        ctx.t("changes.commit.failed"),
+        {
+          ...started,
+          action: `commit the ${stagedCount()} staged files${branch ? ` on ${branch}` : ""} with the commit message below${push ? ", then push" : ""}`,
+          source: `${PANEL_SOURCE}: ${push ? "Commit & Push" : "Commit"}`,
+          command: `git commit -m <the message below>${push ? `, then ${PUSH_COMMAND}` : ""}`,
+          details: [
+            ...(hookFailed ? [{ label: "Diagnosis", text: "a Git hook rejected the commit" }] : []),
+            { label: "Commit message", text: message },
+            { label: "Staged files", text: fileList(staged) },
+          ],
+          output,
+        },
+        hookFailed ? ctx.t("changes.commit.hookFailed") : undefined,
+      )
+    }
     setCommitting(push ? "push" : "commit")
     try {
       const res = await rpc.gitCommit({ directory, message, push })
@@ -144,41 +150,25 @@ export function createCommit(input: CommitDeps) {
           title: ctx.t(res.pushed ? "changes.commit.committedAndPushed" : "changes.commit.committed"),
         })
       } else if (res.committed) {
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("changes.commit.pushFailed"),
-          description: plainGitOutput(res.output),
-          actions: fixActions({
-            ...started,
-            action: branch ? `push ${branch}` : "push the checked-out branch",
-            source: `${PANEL_SOURCE}: Commit & Push`,
-            command: PUSH_COMMAND,
-            details: [
-              {
-                label: "Already done",
-                text: "the commit succeeded locally, so the Git state above, read before it, is one commit behind; only the push after it failed",
-              },
-              { label: "Commit message", text: message },
-            ],
-            output: res.output,
-          }),
+        showFailure(ctx.t("changes.commit.pushFailed"), {
+          ...started,
+          action: branch ? `push ${branch}` : "push the checked-out branch",
+          source: `${PANEL_SOURCE}: Commit & Push`,
+          command: PUSH_COMMAND,
+          details: [
+            {
+              label: "Already done",
+              text: "the commit succeeded locally, so the Git state above, read before it, is one commit behind; only the push after it failed",
+            },
+            { label: "Commit message", text: message },
+          ],
+          output: res.output,
         })
       } else {
-        ctx.toast.show({
-          variant: "error",
-          title: ctx.t("changes.commit.failed"),
-          description: plainGitOutput(res.output),
-          actions: fixActions(commitFailed(res.output)),
-        })
+        showCommitFailure(res.output)
       }
     } catch (cause) {
-      const output = cause instanceof Error ? cause.message : String(cause)
-      ctx.toast.show({
-        variant: "error",
-        title: ctx.t("changes.commit.failed"),
-        description: output,
-        actions: fixActions(commitFailed(output)),
-      })
+      showCommitFailure(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setCommitting(false)
     }
@@ -193,7 +183,7 @@ export function createCommit(input: CommitDeps) {
     drafting,
     enterKeys,
     failureStart,
-    fixActions,
+    showFailure,
     folded,
     isMac,
     modEnter,

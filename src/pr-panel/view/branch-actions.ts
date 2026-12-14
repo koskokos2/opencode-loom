@@ -20,6 +20,7 @@ export type BranchActionsDeps = {
   setUpdatingBranch: Setter<boolean>
   updateMethod: () => UpdateMethod
   updatingBranch: Accessor<boolean>
+  watchRerun: ReturnType<typeof createChecks>["watchRerun"]
 }
 
 export function createBranchActions(input: BranchActionsDeps) {
@@ -37,6 +38,7 @@ export function createBranchActions(input: BranchActionsDeps) {
     setUpdatingBranch,
     updateMethod,
     updatingBranch,
+    watchRerun,
   } = input
 
   const updateBranch = async (currentPr: Details, method = updateMethod()) => {
@@ -104,6 +106,7 @@ export function createBranchActions(input: BranchActionsDeps) {
       source: `Loom's pull request panel: ${job !== undefined ? "Re-run job" : what === "failed" ? "Re-run failed" : "Re-run all"}`,
       command,
     })
+    const reload = watchRerun(what, runs)
     try {
       const result = await rpc.githubRerunChecks(
         job !== undefined ? { repo: currentPr.repo, job } : { repo: currentPr.repo, runs, failed: what === "failed" },
@@ -113,7 +116,7 @@ export function createBranchActions(input: BranchActionsDeps) {
         return
       }
       ctx.toast.show({ variant: "success", title: ctx.t("pr.rerunStarted") })
-      await load()
+      await reload()
     } catch (cause) {
       fail(String(cause))
     } finally {

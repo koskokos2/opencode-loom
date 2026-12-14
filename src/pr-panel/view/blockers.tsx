@@ -18,6 +18,7 @@ export type BlockersDeps = {
   blockerSummary: ReturnType<typeof createBranchState>["blockerSummary"]
   canAsk: ReturnType<typeof createAskAgent>["canAsk"]
   cancelledChecks: ReturnType<typeof createChecks>["cancelledChecks"]
+  checkItems: ReturnType<typeof createChecks>["checkItems"]
   closedOrMerged: ReturnType<typeof createLoading>["closedOrMerged"]
   ctx: Context
   deps: PrPanelDeps
@@ -56,6 +57,7 @@ export function createBlockers(input: BlockersDeps) {
     blockerSummary,
     canAsk,
     cancelledChecks,
+    checkItems,
     closedOrMerged,
     ctx,
     deps,
@@ -284,11 +286,11 @@ export function createBlockers(input: BlockersDeps) {
                   {failingChecks().length > 0
                     ? ctx.plural("pr.checksFailing", failingChecks().length, {
                         passed: passingChecks().length,
-                        total: currentPr().checkItems.length,
+                        total: checkItems().length,
                       })
                     : ctx.plural("pr.checksCancelled", cancelledChecks().length, {
                         passed: passingChecks().length,
-                        total: currentPr().checkItems.length,
+                        total: checkItems().length,
                       })}
                 </button>
                 <Show when={failingChecks().length > 0}>

@@ -195,6 +195,10 @@
   scrollbar-gutter: stable;
 }
 
+.wts-git-log-tall {
+  max-height: min(380px, 55vh);
+}
+
 .wts-git-watcher {
   --git-status-border: var(--v2-border-border-base, color-mix(in srgb, currentColor 15%, transparent));
   --git-status-muted: var(--v2-text-text-muted, color-mix(in srgb, currentColor 70%, transparent));

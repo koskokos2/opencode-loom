@@ -8,6 +8,7 @@ import { stageStateOf } from "../file-state"
 import { basename } from "../file-tree"
 import { MIN_DIFF_WIDTH, MIN_TREE_WIDTH } from "../layout"
 import type { PrRef } from "../pr-ref"
+import type { FailureNotice } from "./failure-notice"
 
 export type FileActionsDeps = {
   busy: Accessor<boolean>
@@ -15,7 +16,7 @@ export type FileActionsDeps = {
   ctx: Context
   deps: ChangesPanelDeps
   failureStart: () => { directory: string; at: number; state: FailureState | undefined }
-  fixActions: (report: FailureReport) => { label: string; run: () => void }[]
+  showFailure: FailureNotice
   load: (background?: boolean) => Promise<void>
   props: {
     sessionID: string
@@ -30,7 +31,7 @@ export type FileActionsDeps = {
 }
 
 export function createFileActions(input: FileActionsDeps) {
-  const { busy, committing, ctx, deps, failureStart, fixActions, load, props, readOnly, setBusy, workMode } = input
+  const { busy, committing, ctx, deps, failureStart, showFailure, load, props, readOnly, setBusy, workMode } = input
 
   // Git writes go one at a time, and the panel stays busy until the refreshed status is in, so nothing acts on rows
   // the last write made stale.
@@ -40,13 +41,7 @@ export function createFileActions(input: FileActionsDeps) {
     if (mutating()) return
     setBusy(true)
     const started = failureStart()
-    const failed = (output: string) =>
-      ctx.toast.show({
-        variant: "error",
-        title: ctx.t("changes.failed"),
-        description: output,
-        actions: fixActions({ ...started, ...intent, output }),
-      })
+    const failed = (output: string) => showFailure(ctx.t("changes.failed"), { ...started, ...intent, output })
     try {
       const result = await action()
       if (result && !result.ok) failed(result.output)
