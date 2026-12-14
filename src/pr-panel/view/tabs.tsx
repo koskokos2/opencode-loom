@@ -10,6 +10,7 @@ import type { createThreadGroups } from "./thread-groups"
 
 export type TabsDeps = {
   activeTab: Accessor<"conversation" | "threads" | "checks" | "description">
+  checkItems: ReturnType<typeof createChecks>["checkItems"]
   conversation: ReturnType<typeof createConversationRead>["conversation"]
   ctx: Context
   deps: PrPanelDeps
@@ -29,6 +30,7 @@ export type TabsDeps = {
 export function createTabs(input: TabsDeps) {
   const {
     activeTab,
+    checkItems,
     conversation,
     ctx,
     deps,
@@ -126,9 +128,9 @@ export function createTabs(input: TabsDeps) {
           </Show>
           <ui.Icon name="circle-check" size="small" class="wpr-tab-icon" />
           <span class="wpr-tab-label">{ctx.t("pr.tab.checks")}</span>
-          <Show when={currentPr().checkItems.length > 0}>
+          <Show when={checkItems().length > 0}>
             <span class="wpr-tab-count">
-              {passingChecks().length}/{currentPr().checkItems.length}
+              {passingChecks().length}/{checkItems().length}
             </span>
           </Show>
         </button>

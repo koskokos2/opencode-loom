@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test"
-import { commitHookFailed, failureReportText, plainGitOutput } from "../../support/seams"
+import { commitHookFailed, failureHeadline, failureReportText, plainGitOutput } from "../../support/seams"
+
+test("sums up long failure output in one line, preferring git's own reason", () => {
+  const lint = Array.from({ length: 300 }, (_, i) => `src/file${i}.ts: warning`).join("\n")
+  expect(failureHeadline(`${lint}\n\x1b[31merror: script returned 1\x1b[0m\nhusky - done`)).toBe("Script returned 1")
+  expect(failureHeadline(`${lint}\n\nFound 300 problems\n`)).toBe("Found 300 problems")
+  expect(failureHeadline("Counting objects\r50%\rremote: rejected")).toBe("remote: rejected")
+  expect(failureHeadline("x".repeat(500), 20)).toBe(`${"x".repeat(19)}…`)
+  expect(failureHeadline("  \n")).toBe("")
+})
 
 test("recognizes explicitly reported commit hook failures, including colored output", () => {
   expect(commitHookFailed("error: pre-commit hook failed")).toBe(true)

@@ -3,6 +3,21 @@ export function plainGitOutput(output: string): string {
   return output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
 }
 
+/**
+ * One short line for a toast: git's first `fatal:` or `error:` reason, else the output's last line. Hook and gh
+ * output can run to hundreds of lines, which belong in a scrolling view rather than the toast.
+ */
+export function failureHeadline(output: string, max = 160): string {
+  const lines = plainGitOutput(output)
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.slice(line.lastIndexOf("\r") + 1).trim())
+    .filter(Boolean)
+  const reason = lines.find((line) => /^(fatal|error):/i.test(line))?.replace(/^(fatal|error):\s*/i, "")
+  const line = reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : (lines.at(-1) ?? "")
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+}
+
 /** How Loom pushes the checked-out branch, as told to an agent recovering a failed push. */
 export const PUSH_COMMAND =
   "git push --progress (with -c push.default=upstream when the branch tracks a differently named branch)"

@@ -3,7 +3,7 @@ import type { Accessor, Setter } from "solid-js"
 import { createSignal, onCleanup } from "solid-js"
 import type { DiffLine } from "../../diff/parse"
 import type { PrCommentPosition } from "../../diff/pr-comment-position"
-import type { FailureReport, FailureState } from "../../git-recovery"
+import type { FailureState } from "../../git-recovery"
 import type { ChangedFile, GitResult } from "../../rpc/git-types"
 import type { BranchPullRequest } from "../../rpc/github-types"
 import { dropDiffCache } from "../caches"
@@ -12,6 +12,7 @@ import { basename } from "../file-tree"
 import type { LineSelection } from "../line-selection"
 import type { PrRef } from "../pr-ref"
 import type { createFileActions } from "./actions"
+import type { FailureNotice } from "./failure-notice"
 import type { createFileList } from "./files"
 import type { createLabels } from "./labels"
 import type { createViewed } from "./viewed"
@@ -22,7 +23,7 @@ export type ExplainAndPatchDeps = {
   deps: ChangesPanelDeps
   failureStart: () => { directory: string; at: number; state: FailureState | undefined }
   fileAskText: Accessor<string>
-  fixActions: (report: FailureReport) => { label: string; run: () => void }[]
+  showFailure: FailureNotice
   lineRangeOf: (sel: LineSelection) => { from: number; to: number; picked: DiffLine[]; label: string }
   listed: ReturnType<typeof createFileList>["listed"]
   load: (background?: boolean) => Promise<void>
@@ -58,7 +59,7 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     deps,
     failureStart,
     fileAskText,
-    fixActions,
+    showFailure,
     lineRangeOf,
     listed,
     load,
@@ -205,27 +206,22 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     const started = failureStart()
     const pr = pullRequest()
     const failed = (output: string) =>
-      ctx.toast.show({
-        variant: "error",
-        title: ctx.t("changes.prPostFailed"),
-        description: output,
-        actions: fixActions({
-          ...started,
-          action: `post the review comment below on ${file.path} in pull request ${target.repo}#${target.number}, at the lines given`,
-          source: `${PANEL_SOURCE}: Comment on PR`,
-          pr: {
-            repo: target.repo,
-            number: target.number,
-            title: pr?.title,
-            url: pr?.url,
-            branch: pr?.branch,
-            base: pr?.base,
-            headSha: target.commitId,
-          },
-          command: `gh api repos/${target.repo}/pulls/${target.number}/comments -f body=<comment> -f commit_id=${target.commitId} -f path=${file.path} -F line=${position.line} -f side=${position.side}${position.startLine !== undefined && position.startLine !== position.line ? ` -F start_line=${position.startLine} -f start_side=${position.startSide ?? position.side}` : ""}`,
-          details: [{ label: "Comment text", text }],
-          output,
-        }),
+      showFailure(ctx.t("changes.prPostFailed"), {
+        ...started,
+        action: `post the review comment below on ${file.path} in pull request ${target.repo}#${target.number}, at the lines given`,
+        source: `${PANEL_SOURCE}: Comment on PR`,
+        pr: {
+          repo: target.repo,
+          number: target.number,
+          title: pr?.title,
+          url: pr?.url,
+          branch: pr?.branch,
+          base: pr?.base,
+          headSha: target.commitId,
+        },
+        command: `gh api repos/${target.repo}/pulls/${target.number}/comments -f body=<comment> -f commit_id=${target.commitId} -f path=${file.path} -F line=${position.line} -f side=${position.side}${position.startLine !== undefined && position.startLine !== position.line ? ` -F start_line=${position.startLine} -f start_side=${position.startSide ?? position.side}` : ""}`,
+        details: [{ label: "Comment text", text }],
+        output,
       })
     try {
       const result = await rpc.githubCommentLines({
@@ -282,32 +278,27 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     let ok = false
     const started = failureStart()
     const failed = (output: string) =>
-      ctx.toast.show({
-        variant: "error",
-        title: ctx.t("changes.failed"),
-        description: output,
-        actions: fixActions({
-          ...started,
-          action:
-            target === "discard"
-              ? `discard the selected changes in ${file.path}, as the patch below shows them`
-              : `${target} only the selected changes in ${file.path}, as the patch below shows them`,
-          source: `${PANEL_SOURCE}: ${target === "stage" ? "Stage" : target === "unstage" ? "Unstage" : "Discard"} selected lines or hunk`,
-          command:
-            target === "stage"
-              ? "git apply --cached --recount --whitespace=nowarn - (patch on stdin)"
-              : target === "unstage"
-                ? "git apply --cached -R --recount --whitespace=nowarn - (patch on stdin)"
-                : "git apply -R --recount --whitespace=nowarn - (patch on stdin)",
-          details: [
-            ...(target === "discard"
-              ? [{ label: "Confirmed by me", text: "yes, in the discard dialog; the rest of the file was to stay" }]
-              : []),
-            { label: "File, as the panel showed it", text: fileList([file]) },
-            { label: "Patch", text: patch },
-          ],
-          output,
-        }),
+      showFailure(ctx.t("changes.failed"), {
+        ...started,
+        action:
+          target === "discard"
+            ? `discard the selected changes in ${file.path}, as the patch below shows them`
+            : `${target} only the selected changes in ${file.path}, as the patch below shows them`,
+        source: `${PANEL_SOURCE}: ${target === "stage" ? "Stage" : target === "unstage" ? "Unstage" : "Discard"} selected lines or hunk`,
+        command:
+          target === "stage"
+            ? "git apply --cached --recount --whitespace=nowarn - (patch on stdin)"
+            : target === "unstage"
+              ? "git apply --cached -R --recount --whitespace=nowarn - (patch on stdin)"
+              : "git apply -R --recount --whitespace=nowarn - (patch on stdin)",
+        details: [
+          ...(target === "discard"
+            ? [{ label: "Confirmed by me", text: "yes, in the discard dialog; the rest of the file was to stay" }]
+            : []),
+          { label: "File, as the panel showed it", text: fileList([file]) },
+          { label: "Patch", text: patch },
+        ],
+        output,
       })
     try {
       dropDiffCache(props.directory, [file.path])

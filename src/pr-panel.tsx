@@ -368,6 +368,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       setUpdatingBranch,
       updateMethod,
       updatingBranch,
+      watchRerun: (...args: Parameters<typeof watchRerun>) => watchRerun(...args),
     })
     const { canLoadEarlier, earlierLeft, earlierOf, freshIn, loadEarlier } = createEarlierComments({
       ctx,
@@ -426,13 +427,15 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       cancelledChecks,
       canRerun,
       canRerunJob,
+      checkItems,
       failingChecks,
       hasNonPassingChecks,
       passingChecks,
       rerunnableRuns,
       unsuccessfulCount,
       visibleChecks,
-    } = createChecks({ closedOrMerged, pr, showPassedChecks })
+      watchRerun,
+    } = createChecks({ closedOrMerged, load, pr, showPassedChecks })
     const {
       behindBase,
       behindLabel,
@@ -475,6 +478,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       canAsk,
       canRerun,
       canRerunJob,
+      checkItems,
       closedOrMerged,
       ctx,
       failingChecks,
@@ -606,6 +610,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     })
     const Tabs = createTabs({
       activeTab,
+      checkItems,
       conversation,
       ctx,
       deps,
@@ -627,6 +632,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       blockerSummary,
       canAsk,
       cancelledChecks,
+      checkItems,
       closedOrMerged,
       ctx,
       deps,

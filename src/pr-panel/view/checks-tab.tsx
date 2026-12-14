@@ -13,6 +13,7 @@ export type ChecksTabDeps = {
   canAsk: ReturnType<typeof createAskAgent>["canAsk"]
   canRerun: ReturnType<typeof createChecks>["canRerun"]
   canRerunJob: ReturnType<typeof createChecks>["canRerunJob"]
+  checkItems: ReturnType<typeof createChecks>["checkItems"]
   closedOrMerged: ReturnType<typeof createLoading>["closedOrMerged"]
   ctx: Context
   failingChecks: ReturnType<typeof createChecks>["failingChecks"]
@@ -34,6 +35,7 @@ export function createChecksTab(deps: ChecksTabDeps) {
     canAsk,
     canRerun,
     canRerunJob,
+    checkItems,
     closedOrMerged,
     ctx,
     failingChecks,
@@ -53,10 +55,7 @@ export function createChecksTab(deps: ChecksTabDeps) {
     const { currentPr } = lifted
     return (
       <Show when={activeTab() === "checks"}>
-        <Show
-          when={currentPr().checkItems.length > 0}
-          fallback={<p class="wpr-muted wpr-empty-tab">{ctx.t("pr.noChecks")}</p>}
-        >
+        <Show when={checkItems().length > 0} fallback={<p class="wpr-muted wpr-empty-tab">{ctx.t("pr.noChecks")}</p>}>
           <Show
             when={!closedOrMerged() && (failingChecks().length > 0 || (canRerun() && rerunnableRuns(false).length > 0))}
           >

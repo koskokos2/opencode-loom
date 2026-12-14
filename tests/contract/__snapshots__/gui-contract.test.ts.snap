@@ -3828,6 +3828,7 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.commit.drafting": "Drafting…",
     "changes.commit.expand": "Expand commit box",
     "changes.commit.failed": "Commit failed",
+    "changes.commit.hookFailed": "A Git hook rejected the commit",
     "changes.commit.needMessage": "Enter a commit message",
     "changes.commit.needStage": "Stage at least one file to commit",
     "changes.commit.nothingStaged": "Nothing staged",
@@ -5113,7 +5114,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 302317,
-  "sha256": "c7ea3369a40bb9f97af022efd929855ec1c2cd9c1a64fa428049e2631eccb39d",
+  "length": 302409,
+  "sha256": "e1dff66e54c0bd9f6154d7b96c44f12fe3fefab07008a5d732b8216a345e64fb",
 }
 `;
