@@ -14,7 +14,7 @@ import type { createBranchPrs } from "../prs/branch-prs"
 import type { createPrList } from "../prs/pr-list"
 import { PRS_REFRESH_MS } from "../prs/refresh"
 import type { createReviewFlow } from "../review/review-flow"
-import type { SessionRow } from "../session-types"
+import type { createInbox } from "./inbox"
 import type { createMoves } from "../sessions/moves"
 import type { createFilterState } from "../sidebar/filter-state"
 import type { createSidebarSearch } from "../sidebar/search"
@@ -29,12 +29,11 @@ import type { createNewSessionFlow } from "./new-session"
 const PAGE_ROWS = 8
 
 export type PopupDeps = {
-  ActiveList: (props: { onPick?: () => void; onTab: (tab: DialogTab) => void }) => JSX.Element
+  inbox: ReturnType<typeof createInbox>
   aliases: ReturnType<typeof createAliases>
   aliasFolder: ReturnType<typeof createNewSessionFlow>["aliasFolder"]
   aliasOpenedPopup: ReturnType<typeof createNewSessionFlow>["aliasOpenedPopup"]
   aliasSource: ReturnType<typeof createNewSessionFlow>["aliasSource"]
-  allActiveSessions: Accessor<SessionRow[]>
   backFromMoveStep: ReturnType<typeof createMoves>["backFromMoveStep"]
   backFromPrStep: ReturnType<typeof createReviewFlow>["backFromPrStep"]
   backFromReviewStep: ReturnType<typeof createReviewFlow>["backFromReviewStep"]
@@ -103,12 +102,11 @@ export function createPopup(deps: () => PopupDeps) {
   // `tab` opens on that tab regardless of the Opens on setting.
   const openDialog = (requestedTab?: DialogTab) => {
     const {
-      ActiveList,
+      inbox,
       aliases,
       aliasFolder,
       aliasOpenedPopup,
       aliasSource,
-      allActiveSessions,
       backFromMoveStep,
       backFromPrStep,
       backFromReviewStep,
@@ -181,11 +179,7 @@ export function createPopup(deps: () => PopupDeps) {
     refreshWorktrees()
     const start = stores.popupTab.value.open
     const preferred =
-      start === "last"
-        ? stores.popupLast.value.tab
-        : start === "active" && allActiveSessions().length
-          ? "active"
-          : "all"
+      start === "last" ? stores.popupLast.value.tab : start === "active" && inbox.visible().length ? "active" : "all"
     setDialogTabSignal(
       requestedTab
         ? { tab: requestedTab, direct: !visibleTabs().includes(requestedTab) }
@@ -584,7 +578,7 @@ export function createPopup(deps: () => PopupDeps) {
                                           onClick={() => setDialogTab(tab)}
                                         >
                                           {ctx.t(`dialog.${tab}`)}
-                                          <Show when={tab === "active" && allActiveSessions().length}>
+                                          <Show when={tab === "active" && inbox.count()}>
                                             {(count) => (
                                               <span
                                                 class="wts-tab-count"
@@ -622,7 +616,7 @@ export function createPopup(deps: () => PopupDeps) {
                                       <Tree flat onPick={handle.close} />
                                     </Match>
                                     <Match when={dialogTab() === "active"}>
-                                      <ActiveList onPick={handle.close} onTab={setDialogTab} />
+                                      <inbox.List onPick={handle.close} onTab={setDialogTab} />
                                     </Match>
                                     <Match when={dialogTab() === "new"}>
                                       <NewList onPick={handle.close} />

@@ -4,11 +4,12 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-14
 
+- **Inbox** replaces Active. Jump to blockers across sessions and PRs, snooze updates or choose **Sessions only** for the old list.
+
 - **Git activity** groups agent, terminal and Loom actions by day. Preview staged, unstaged and untracked changes separately before restoring a backup.
 - **Approve** and **Request changes** check the reviewed commit. If someone pushed, review the new changes and pick up your interrupted summary.
 - Loom keeps unsent text and sessions with unknown draft state loaded, even above the usual 45 tabs.
-- Install from `#stable` for verified builds or follow `#main` for development updates.
-- Check **Diagnostics** in settings for session counts, request delays and sidebar compatibility. Copy a report without names, paths or prompts.
+- Install verified builds from `#stable` or development updates from `#main`. **Diagnostics** reports session counts, request delays and compatibility without names, paths or prompts.
 - **Pull requests** groups sprint PRs by Linear ticket and shows ticket titles. **Hide idle folders** keeps folder groups together.
 - Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.
 

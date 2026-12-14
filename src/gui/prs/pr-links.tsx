@@ -366,6 +366,7 @@ export function createPrLinks(deps: PrLinksDeps) {
     linkItem,
     linkLoading,
     listedBranchPr,
+    openListed: (pr: PullRequest) => openPrInCurrent(pr) || openPrPanel(prFolder(pr), pr),
     openPr,
     openRequestedPr,
     pastedLink,

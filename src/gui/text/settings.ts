@@ -43,7 +43,7 @@ export const settingsText = {
   "settings.popupTabDescription": "Which tab the Sessions pop-up shows when it opens.",
   "settings.popupTab.last": "The last tab used",
   "settings.popupTab.all": "All",
-  "settings.popupTab.active": "Active, when anything is active",
+  "settings.popupTab.active": "Inbox, when there are items",
   "settings.shiftTab": "Shift+Tab opens the pop-up",
   "settings.shiftTabDescription":
     "Works in the message box and on the page, not in text fields, dialogs or menus. Shift+Tab then no longer moves focus backwards there.",

@@ -53,6 +53,26 @@ test.describe("Sessions dialog", () => {
     await expect(prs).toBeHidden()
   })
 
+  test("Inbox groups a PR once, snoozes it independently and opens the review", async ({ page, loom }) => {
+    await loom.open("ses_login_form")
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    const inbox = page.getByRole("tabpanel", { name: /Inbox/ })
+    const row = inbox.getByRole("option", { name: new RegExp(literal(loom.fixture.pr.title)) })
+    await expect(row).toBeVisible()
+    await inbox.getByRole("button", { name: "Sessions only" }).click()
+    await expect(row).toBeHidden()
+    await inbox.getByRole("button", { name: "All", exact: true }).click()
+    await row.click({ button: "right" })
+    await page.getByText("Until tomorrow", { exact: true }).click()
+    await expect(row).toBeHidden()
+    await inbox.getByRole("button", { name: "Snoozed", exact: true }).click()
+    await expect(row).toBeVisible()
+    await inbox.getByRole("button", { name: "Unsnooze" }).click()
+    await inbox.getByRole("button", { name: "All", exact: true }).click()
+    await row.click()
+    await expect(loom.sidePanel.getByRole("heading", { name: loom.fixture.pr.title })).toBeVisible()
+  })
+
   test("choosing a session opens it and closes the dialog", async ({ page, loom }) => {
     await loom.open("ses_login_form")
     await page.keyboard.press("ControlOrMeta+Shift+E")

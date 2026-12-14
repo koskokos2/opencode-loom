@@ -279,6 +279,12 @@ export const pluginStores = {
     go: "previous",
   }),
   perFolder: Store.global(Schema.Struct({ count: Schema.Number }), { count: 5 }),
+  snoozed: Store.global(
+    Schema.Struct({
+      list: Schema.Array(Schema.Struct({ key: Schema.String, version: Schema.String, until: Schema.Number })),
+    }),
+    { list: [] },
+  ),
   popupTab: Store.global(Schema.Struct({ open: Schema.Literals(["last", "all", "active"]) }), { open: "last" }),
   // Kept apart from popupTab so its saved value still decodes.
   popupLast: Store.global(Schema.Struct({ tab: Schema.Literals(DIALOG_TABS) }), { tab: "all" }),

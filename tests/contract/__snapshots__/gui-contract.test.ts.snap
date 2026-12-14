@@ -3266,6 +3266,60 @@ exports[`GUI plugin definition keeps every store's name, scope, schema and initi
     },
     "scope": "global",
   },
+  "snoozed": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "key": {
+                  "type": "string",
+                },
+                "until": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "version": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "key",
+                "version",
+                "until",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
   "sprintPrs": {
     "initial": {
       "shown": true,
@@ -3810,7 +3864,7 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "diagnostics.title": "Diagnostics",
     "diagnostics.unknown": "Unknown draft state",
     "diagnostics.wait": "Longest queue wait",
-    "dialog.active": "Active",
+    "dialog.active": "Inbox",
     "dialog.all": "All",
     "dialog.askAlias": "Choose model alias",
     "dialog.clearSearch": "Clear search",
@@ -3825,8 +3879,8 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "dialog.prs": "PRs",
     "dialog.searchFolders": "Search folders",
     "dialog.showAll": "Show all sessions",
-    "dialog.tabCount.active.one": "1 session needs a look",
-    "dialog.tabCount.active.other": "{{count}} sessions need a look",
+    "dialog.tabCount.active.one": "1 item needs you",
+    "dialog.tabCount.active.other": "{{count}} items need you",
     "dialog.tabVisibility": "Visible tabs",
     "dialog.tabVisibilityDescription": "Choose which tabs to show in Sessions. At least one tab stays visible.",
     "empty": "No sessions",
@@ -4060,6 +4114,25 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "hints.tabVisibility": "choose visible tabs",
     "hints.tabs": "switch tab",
     "hints.title": "Keyboard shortcuts",
+    "inbox.ci": "Until checks finish",
+    "inbox.clear": "Nothing needs your attention",
+    "inbox.later": "Snooze",
+    "inbox.needs": "Needs you",
+    "inbox.next": "Next item needing attention",
+    "inbox.open": "Open inbox",
+    "inbox.permission": "Permission needed",
+    "inbox.push": "{{count}} unpushed",
+    "inbox.question": "Question waiting",
+    "inbox.ready": "Ready",
+    "inbox.restore": "Unsnooze",
+    "inbox.review": "Review requested",
+    "inbox.running": "Running",
+    "inbox.search": "Search inbox",
+    "inbox.sessions": "Sessions only",
+    "inbox.snoozed": "Snoozed",
+    "inbox.tomorrow": "Until tomorrow",
+    "inbox.unread": "Unread session",
+    "inbox.update": "Until the next update",
     "left.failed": "Sessions sidebar couldn't load",
     "left.failedDescription": "The built-in sidebar is shown instead. The ⌘⇧E pop-up still works.",
     "linear.reconnect": "Reconnect",
@@ -4754,7 +4827,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "settings.polishDescription": "Show the writing shortcut in commit messages and PR review fields.",
     "settings.popup": "Sessions pop-up",
     "settings.popupTab": "Opens on",
-    "settings.popupTab.active": "Active, when anything is active",
+    "settings.popupTab.active": "Inbox, when there are items",
     "settings.popupTab.all": "All",
     "settings.popupTab.last": "The last tab used",
     "settings.popupTabDescription": "Which tab the Sessions pop-up shows when it opens.",
@@ -4832,7 +4905,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 297269,
-  "sha256": "70d22b7a043572203f8c88e7d89f53c2e16f0f8a3089d0d5b52a6540e73d3706",
+  "length": 299569,
+  "sha256": "c8b429e492ba84b6e5ade33a86216e06f5244a60fe32c78c45ed0d37b068beba",
 }
 `;

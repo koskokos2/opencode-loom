@@ -38,7 +38,9 @@ import { createBranchPrs } from "./gui/prs/branch-prs"
 import { createPrDetails } from "./gui/prs/pr-details"
 import { createSprintPolling } from "./gui/prs/sprint-polling"
 import { createReviewFlow } from "./gui/review/review-flow"
-import { setFolderFontSize, setMarqueeEnabled } from "./gui/scrolling-text"
+import { applyAppearance } from "./gui/sidebar/appearance"
+import { createInbox } from "./gui/dialog/inbox"
+import { createQueries } from "./gui/dialog/queries"
 import { createSessionStart } from "./gui/session-start"
 import type { SessionRow } from "./gui/session-types"
 import { createMoves } from "./gui/sessions/moves"
@@ -60,7 +62,6 @@ import { englishText } from "./gui/text/en"
 import { fillPrompt, type PromptKey, type PromptVars } from "./prompts"
 import type { PullRequests } from "./rpc/github-types"
 import type { SprintPullRequests } from "./rpc/linear-types"
-import type { SessionTextSearch } from "./rpc/session-types"
 import css from "./tree.css?inline"
 
 export default Plugin.define({
@@ -78,17 +79,7 @@ export default Plugin.define({
     const server = () => ctx.servers.get(SERVER)
     const [error, setError] = createSignal<unknown>()
     const [query, setQuery] = createSignal("")
-    // Each pop-up tab searches something different, so each keeps its own text; all of them clear when the pop-up opens.
-    const [dialogQuery, setDialogQuery] = createSignal("")
-    const [activeQuery, setActiveQuery] = createSignal("")
-    const [newQuery, setNewQuery] = createSignal("")
-    const [prQuery, setPrQuery] = createSignal("")
-    const [messagesQuery, setMessagesQuery] = createSignal("")
-    // Every project, the open session's project (`here`, which follows the session), or a project by ID.
-    const [messageScope, setMessageScope] = createSignal("all")
-    const [messageSort, setMessageSort] = createSignal<"best" | "newest">("best")
-    // History search answers by project choice and text, most recent last.
-    const messageCache = new Map<string, SessionTextSearch>()
+    const queries = createQueries()
     const {
       isDisposed,
       load,
@@ -242,18 +233,17 @@ export default Plugin.define({
       return task
     }
     const { currentDialog, openDialog } = createPopup(() => ({
-      ActiveList,
+      ...queries,
+      inbox,
       aliases,
       aliasFolder,
       aliasOpenedPopup,
       aliasSource,
-      allActiveSessions,
       backFromMoveStep,
       backFromPrStep,
       backFromReviewStep,
       branchPrsOff,
       ctx,
-      dialogQuery,
       dialogSelection,
       dialogTab,
       endPrStep,
@@ -284,22 +274,16 @@ export default Plugin.define({
       reviewStep,
       ReviewStep,
       SearchContext,
-      setActiveQuery,
       setAliasFolder,
       setAliasOpenedPopup,
       setAskAliasKey,
-      setDialogQuery,
       setDialogTab,
       setDialogTabSignal,
       setMenuFromKeyboard,
-      setMessageScope,
-      setMessagesQuery,
       setMoveOpenedPopup,
       setMoveStep,
-      setNewQuery,
       setNoCheckoutKey,
       setPrFilter,
-      setPrQuery,
       setPrStepOpenedPopup,
       setReviewOpenedPopup,
       stores,
@@ -644,16 +628,7 @@ export default Plugin.define({
     })
     const [limits, setLimits] = createStore<Record<string, number>>({})
     const sessionStep = () => stores.perFolder.value.count
-    createEffect(() => setMarqueeEnabled(stores.marquee.value.enabled))
-    createEffect(() => {
-      const px = stores.folderSize.value.px
-      setFolderFontSize(px)
-      const style = document.documentElement.style
-      style.setProperty("--wts-folder-size", `${px}px`)
-      style.setProperty("--wts-folder-tracking", px > 13 ? `${(-0.005 * (px - 13)).toFixed(3)}em` : "0")
-      style.setProperty("--wts-folder-icon-top", `${Math.max(0.5, (px * 1.25 - 14) / 2).toFixed(1)}px`)
-      style.setProperty("--wts-folder-line-height", `${Math.max(16, Math.round(px * 1.25))}px`)
-    })
+    applyAppearance(stores)
     const { cancelSearchClear, flatOf, makeSearch, openedFromSidebarSearch, sidebarProjects, sidebarSearch } =
       createSidebarSearch({
         folderGroups,
@@ -777,7 +752,7 @@ export default Plugin.define({
       if (!currentDialog()) openDialog("messages")
       else if (visibleTabs().includes("messages")) setDialogTab("messages")
       else setDialogTabSignal({ tab: "messages", direct: true })
-      if (text !== undefined) setMessagesQuery(text)
+      if (text !== undefined) queries.setMessagesQuery(text)
     }
     const Tree = createTree({
       isMac,
@@ -902,7 +877,7 @@ export default Plugin.define({
       openDialog,
       setDialogTab: (...args: Parameters<typeof setDialogTab>) => setDialogTab(...args),
       setDialogTabSignal: late(() => setDialogTabSignal),
-      setPrQuery,
+      setPrQuery: queries.setPrQuery,
       showMessageSearch,
       stores,
       visibleTabs: () => visibleTabs(),
@@ -918,7 +893,7 @@ export default Plugin.define({
       visibleTabs,
     } = createMessageSearch({
       activeID,
-      activeQuery,
+      ...queries,
       ClearSearch,
       ctx,
       EmptyState,
@@ -927,12 +902,7 @@ export default Plugin.define({
       isMac,
       labelNow,
       menu,
-      messageCache,
-      messageScope,
-      messageSort,
-      messagesQuery,
       needsAttention,
-      newQuery,
       openMenu,
       openSession,
       projects,
@@ -943,11 +913,7 @@ export default Plugin.define({
       sessionMenu,
       sessions,
       sessionsById,
-      setActiveQuery,
       setArchived,
-      setMessageScope,
-      setMessageSort,
-      setMessagesQuery,
       sidebarProjects,
       stores,
       ui,
@@ -989,7 +955,7 @@ export default Plugin.define({
       groupFor,
       labelNow,
       newFolders,
-      newQuery,
+      ...queries,
       newSession,
       openDialog,
       openModelPicker,
@@ -997,7 +963,6 @@ export default Plugin.define({
       server,
       sessions,
       setMoveStep,
-      setNewQuery,
       stores,
       ui,
       whenRouted,
@@ -1043,6 +1008,7 @@ export default Plugin.define({
       linkLoading,
       listedBranchPr,
       openPr,
+      openListed,
       openRequestedPr,
       pastedLink,
       prLink,
@@ -1061,7 +1027,7 @@ export default Plugin.define({
       prDetailsErrors,
       projects,
       prPanel,
-      prQuery,
+      prQuery: queries.prQuery,
       prs,
       prTargetOf,
       refreshPrDetails,
@@ -1071,6 +1037,28 @@ export default Plugin.define({
       sprint,
       whenRouted,
     })
+    const workspace = {
+      ctx,
+      stores,
+      currentDialog,
+      openDialog,
+      openMenu,
+      openSession,
+      openFolderPr,
+      openListed,
+      branchPr,
+      gitDirectories,
+      gitStates,
+      prs,
+      prFacts,
+      prReadiness,
+      listedBranchPr,
+      server,
+      showChanges,
+      stripKindOf,
+      labelNow,
+    }
+    const inbox = createInbox({ ...workspace, ...queries, ActiveList, allActiveSessions, sessionMenu })
     const PrList = createPrQueuePanel({
       ClearSearch,
       ctx,
@@ -1096,7 +1084,7 @@ export default Plugin.define({
       prLink,
       PrMark,
       prPanel,
-      prQuery,
+      ...queries,
       prReadiness,
       prs,
       prSegments,
@@ -1112,7 +1100,6 @@ export default Plugin.define({
       reviewLink,
       ReviewPrMark,
       setPrFilter,
-      setPrQuery,
       showPrTab,
       sprint,
       sprintLoadedAt,
@@ -1133,28 +1120,19 @@ export default Plugin.define({
       tabQuery,
       TabVisibility,
     } = createHints({
-      activeQuery,
+      ...queries,
       aliasFolder,
       aliasOpenedPopup,
       canAskAlias,
       ctx,
-      dialogQuery,
       isMac,
-      messagesQuery,
       moveOpenedPopup,
       moveStep,
-      newQuery,
-      prQuery,
       prSegments,
       prStep,
       prStepOpenedPopup,
       reviewOpenedPopup,
       reviewStep,
-      setActiveQuery,
-      setDialogQuery,
-      setMessagesQuery,
-      setNewQuery,
-      setPrQuery,
       stores,
       ui,
       visibleTabs,

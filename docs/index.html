@@ -4621,7 +4621,7 @@
         </div>
         <div class="keylist" data-present="keys" aria-label="Try a Sessions lookup">
           <button type="button" data-pop-example="pr"><b>Find the checkout for a PR</b><kbd>#481</kbd></button>
-          <button type="button" data-pop-example="active"><b>Put waiting agents first</b><kbd>Active</kbd></button>
+          <button type="button" data-pop-example="active"><b>Find what needs you</b><kbd>Inbox</kbd></button>
           <button type="button" data-pop-example="sprint">
             <b>See your sprint's pull requests</b><kbd>Sprint</kbd>
           </button>
@@ -4879,7 +4879,8 @@
               <h3><span class="rflow-n">4</span>Do something else meanwhile</h3>
               <p>
                 The sidebar shows it running, a <strong>!</strong> when it needs your permission or an answer, and a dot
-                when it’s done. The pop-up’s <strong>Active</strong> tab lists just those.
+                when it’s done. <strong>Inbox</strong> puts blockers first. Snooze updates or choose
+                <strong>Sessions only</strong>.
               </p>
             </li>
             <li>
@@ -9250,7 +9251,7 @@
           { ...PRS[2], ticket: "PAY-421", status: "In Progress", assignee: "Sam Rivera", state: "open" },
           { ...PRS[1], ticket: "WEB-207", status: "In Review", assignee: "Jo Park", state: "open" },
         ]
-        const TABS = ["All", "Active", "New", "PRs", "History"]
+        const TABS = ["All", "Inbox", "New", "PRs", "History"]
         const TAB_VISIBILITY_KEY = "loom-demo-hidden-tabs"
         let hiddenTabs = ""
         try {
@@ -9328,7 +9329,7 @@
                 if (s.status) out.push({ s, f, fi, si })
               })
           })
-          const rank = { waiting: 0, running: 1, unread: 2 }
+          const rank = { waiting: 0, unread: 1, running: 2 }
           return out.sort((a, b) => rank[a.s.status] - rank[b.s.status])
         }
         const newList = () => {
@@ -9378,12 +9379,30 @@
                       .map(([tab, label]) => `<button type="button" class="gbtn" data-gotab="${tab}">${label}</button>`)
                       .join(""),
                   )
-            return l
-              .map(
-                (x) =>
-                  `<div class="row sess flat ${x.s.status === "unread" ? "unread" : ""}" data-nav data-f="${x.fi}" data-s="${x.si}"><span class="ttl" data-mq="end">${esc(x.s.title)}</span>${archiveBtn()}<span class="fr ctx" data-tip="${esc(x.f.branch)}">${esc(x.f.name)}</span>${statusHTML(x.s, x.fi + ":" + x.si)}</div>`,
-              )
-              .join("")
+            return (
+              `<div class="wts-modes"><button data-inbox="all" aria-pressed="${!P.sessionsOnly}">All</button><button data-inbox="sessions" aria-pressed="${!!P.sessionsOnly}">Sessions only</button></div>` +
+              ["waiting", "unread", "running"]
+                .map((kind, i) => {
+                  const group = l.filter((x) => x.s.status === kind)
+                  const pr =
+                    i === 0 && !P.sessionsOnly && "integration checks failed #482".includes(q)
+                      ? `<button class="row" data-open-queue>#482 · Integration checks failed</button>`
+                      : ""
+                  return (
+                    (group.length || pr
+                      ? `<div class="wts-inbox-heading">${["Needs you", "Ready", "Running"][i]}</div>`
+                      : "") +
+                    pr +
+                    group
+                      .map(
+                        (x) =>
+                          `<div class="row sess flat ${x.s.status === "unread" ? "unread" : ""}" data-nav data-f="${x.fi}" data-s="${x.si}"><span class="ttl" data-mq="end">${esc(x.s.title)}</span>${archiveBtn()}<span class="fr ctx" data-tip="${esc(x.f.branch)}">${esc(x.f.name)}</span>${statusHTML(x.s, x.fi + ":" + x.si)}</div>`,
+                      )
+                      .join("")
+                  )
+                })
+                .join("")
+            )
           }
           if (P.tab === 2) {
             const l = newList().filter((f) => folderMatches(f, q))
@@ -9436,20 +9455,15 @@
           else if (item.bottom > bounds.bottom) list.scrollTop += (item.bottom - bounds.bottom) / scale
         }
         function paintPop(keepFocus) {
-          const n = activeList().length
+          const n = activeList().filter((x) => x.s.status === "waiting").length + 1
           const ph = P.step
             ? "Search aliases"
             : P.tab === 0 && P.msg
               ? "Search history"
-              : [
-                  "Search titles",
-                  "Search sessions",
-                  "Search folders",
-                  "Search pull requests",
-                  "Search session history",
-                ][P.tab]
-          const count = (i) =>
-            i === 1 && n ? `<span class="tcount" aria-label="${n} sessions need a look">${n}</span>` : ""
+              : ["Search titles", "Search inbox", "Search folders", "Search pull requests", "Search session history"][
+                  P.tab
+                ]
+          const count = (i) => (i === 1 && n ? `<span class="tcount" aria-label="${n} items need you">${n}</span>` : "")
           const head = P.step
             ? `<div class="step-h"><button type="button" class="ibtn" data-back data-tip="Back to folders">${ic("chev-left")}</button>New session in ${esc(P.step)}</div>`
             : `<div class="pop-tabs wts-tabs" role="tablist">${TABS.map((t, i) => (i === P.tab || visiblePopTabs().includes(i) ? `<button type="button" role="tab" aria-selected="${i === P.tab}" tabindex="${i === P.tab ? 0 : -1}" class="ptab wts-tab ${i === P.tab ? "on" : ""}" data-tab="${i}">${t}${count(i)}</button>` : "")).join("")}</div>`
@@ -9618,6 +9632,10 @@
           const t = q("[data-tab]")
           if (t) return popTab(+t.dataset.tab)
           const g = q("[data-gotab]")
+          if (q("[data-inbox]")) {
+            P.sessionsOnly = q("[data-inbox]").dataset.inbox === "sessions"
+            return paintPop(true)
+          }
           if (g) return popTab(+g.dataset.gotab)
           if (q("[data-open-queue]")) return launchReviewDemo("queue")
           const f = q("[data-prf]")
@@ -10006,7 +10024,7 @@
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Leave the mouse where it is.",
+            title: "Use Inbox to jump to blockers across sessions and pull requests.",
             parts: ["keys", "pop"],
             split: true,
           },
