@@ -1,0 +1,1440 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Loom · Phase 2 — Parallel work, in focus</title>
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url("fonts/inter-latin.woff2") format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      :root {
+        --ink: #f4f5ed;
+        --muted: #adb1ac;
+        --quiet: #969b96;
+        --line: #303332;
+        --lime: #c3f783;
+        --peach: #ffb084;
+        --violet: #b9a6ff;
+        --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        --edge: clamp(22px, 5vw, 100px);
+        background: #0d0f10;
+        color: var(--ink);
+        font:
+          16px/1.45 Inter,
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      body {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-height: 100svh;
+        max-width: 1740px;
+        margin: auto;
+        padding: 0 var(--edge);
+      }
+      button,
+      a {
+        font: inherit;
+        cursor: pointer;
+        color: inherit;
+        border: 0;
+        text-decoration: none;
+        padding: 0;
+        background: none;
+        transition:
+          color 0.18s,
+          background 0.18s,
+          border-color 0.18s;
+      }
+      :focus-visible {
+        outline: 2px solid var(--lime);
+        outline-offset: 4px;
+      }
+      svg {
+        flex: none;
+        display: block;
+      }
+      .icon {
+        width: 1.25em;
+        height: 1.25em;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.65;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      header,
+      footer,
+      .bar,
+      .row,
+      .brand,
+      .actions,
+      .tag,
+      button,
+      .cta,
+      .steps,
+      .steps span,
+      dialog a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header,
+      footer {
+        justify-content: space-between;
+        height: clamp(72px, 10vh, 104px);
+        font-size: 14px;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font-weight: 620;
+        font-size: 23px;
+        letter-spacing: -0.055em;
+        gap: 9px;
+      }
+      .brand svg {
+        width: 32px;
+        color: var(--lime);
+      }
+      .brand span {
+        color: var(--muted);
+        border-left: 1px solid #424542;
+        padding-left: 17px;
+        margin-left: 8px;
+        letter-spacing: -0.02em;
+        font-size: 15px;
+        font-weight: 460;
+      }
+      .actions {
+        gap: 10px;
+      }
+      .control,
+      .cta,
+      .demo {
+        border: 1px solid #3b3e3d;
+        border-radius: 10px;
+        justify-content: center;
+        font-weight: 520;
+        gap: 9px;
+      }
+      .control {
+        min-width: 40px;
+        height: 40px;
+        color: #d9dcda;
+      }
+      .control.wide {
+        padding: 0 15px;
+      }
+      .control:hover,
+      dialog a:hover {
+        background: #242725;
+        color: white;
+        border-color: #565b56;
+      }
+      .control:disabled {
+        opacity: 0.32;
+        cursor: default;
+        background: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      main {
+        min-width: 0;
+        align-self: center;
+      }
+      .slide {
+        padding: clamp(26px, 4vh, 62px) 0;
+        width: min(100%, 1320px);
+        margin: auto;
+      }
+      .slide:not(.current) {
+        display: none;
+      }
+      .cover {
+        width: 100%;
+        display: grid;
+        align-items: center;
+        grid-template-columns: 47% 53%;
+      }
+      .tag {
+        color: var(--lime);
+        font: 12px/1.3 var(--mono);
+        letter-spacing: 0.115em;
+        text-transform: uppercase;
+      }
+      .tag::before {
+        content: "";
+        display: block;
+        width: 32px;
+        height: 1px;
+        background: currentColor;
+      }
+      h1,
+      h2 {
+        font-weight: 520;
+        letter-spacing: -0.057em;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(54px, 6.8vw, 118px);
+        line-height: 1;
+        margin: 0.32em 0 0.28em;
+      }
+      em {
+        font-family: Georgia, "Times New Roman", serif;
+        font-weight: 400;
+        letter-spacing: -0.06em;
+        color: var(--lime);
+        font-size: 1.09em;
+      }
+      .lead {
+        font-size: clamp(17px, 1.48vw, 24px);
+        letter-spacing: -0.02em;
+        color: #b8bcb8;
+        max-width: 23em;
+        line-height: 1.55;
+        text-wrap: pretty;
+      }
+      .cta {
+        background: var(--lime);
+        border: none;
+        color: #17200e;
+        padding: 15px 21px;
+        gap: 24px;
+        width: fit-content;
+        margin-top: clamp(26px, 4.5vh, 54px);
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .cta:hover,
+      .demo:hover {
+        background: #d8ffab;
+      }
+      .art {
+        width: 105%;
+        margin-left: -2%;
+        max-height: 70svh;
+        overflow: visible;
+      }
+      .art text {
+        font-size: 16px;
+        fill: var(--ink);
+        font-weight: 500;
+      }
+      .intro {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 2em;
+        margin-bottom: clamp(24px, 4.5vh, 56px);
+      }
+      h2 {
+        font-size: clamp(38px, 4.2vw, 63px);
+        line-height: 1.1;
+        margin-top: 0.24em;
+      }
+      .intro p {
+        color: var(--muted);
+        max-width: 22em;
+        font-size: clamp(16px, 1.28vw, 22px);
+        letter-spacing: -0.015em;
+        text-wrap: pretty;
+        padding-bottom: 0.18em;
+      }
+      .compare {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: clamp(28px, 4.2vw, 74px);
+        position: relative;
+      }
+      .compare::after {
+        content: "→";
+        position: absolute;
+        left: 50%;
+        top: 60%;
+        transform: translate(-50%, -50%);
+        color: #777e77;
+        font-size: 24px;
+      }
+      figure {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 2;
+        min-width: 0;
+      }
+      figcaption {
+        margin-bottom: 1em;
+        color: #c2c6c2;
+        font-size: clamp(15px, 1.22vw, 20px);
+        letter-spacing: -0.015em;
+        text-wrap: pretty;
+      }
+      .label,
+      .subhead {
+        text-transform: uppercase;
+        font: 12px/1.4 var(--mono);
+        letter-spacing: 0.085em;
+        display: block;
+        color: var(--quiet);
+        margin-bottom: 7px;
+      }
+      .after .label,
+      .green,
+      .steps .icon {
+        color: var(--lime);
+      }
+      .orange {
+        color: var(--peach);
+      }
+      .purple {
+        color: var(--violet);
+      }
+      .blue {
+        color: #8aabff;
+      }
+      .red {
+        color: #ff928b;
+      }
+      .screen {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: clamp(292px, 37vh, 422px);
+        padding: clamp(16px, 2vw, 34px);
+        border-radius: 16px;
+        border: 1px solid #2c3030;
+        background:
+          radial-gradient(#393b3c77 0.8px, transparent 1px) center / 14px 14px,
+          #141617;
+        font-size: clamp(13px, 1.08vw, 17px);
+      }
+      .after .screen {
+        border-color: #3b4931;
+        background:
+          radial-gradient(#61785050 0.8px, transparent 1px) center / 14px 14px,
+          radial-gradient(ellipse at 50% 90%, #28371e, #161c16);
+      }
+      .ui {
+        width: min(100%, 30em);
+        border-radius: 12px;
+        background: #222324;
+        border: 1px solid #434445;
+        box-shadow: 0 10px 26px #0005;
+        padding: 0.8em;
+        color: #e4e6e6;
+        letter-spacing: -0.015em;
+      }
+      .before .ui {
+        background: #1c1d1e;
+        color: #c5c7c7;
+        border-color: #393b3d;
+      }
+      .row,
+      .bar {
+        min-height: 2.24em;
+        padding: 0.25em 0.55em;
+        gap: 0.7em;
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+      }
+      .bar {
+        margin-bottom: 0.4em;
+        padding-bottom: 0.58em;
+        border-bottom: 1px solid #383939;
+        border-radius: 0;
+        color: #f0f1ef;
+        font-weight: 560;
+      }
+      .subhead {
+        font-size: 0.78em;
+        margin: 0.9em 0.65em 0.25em;
+      }
+      .tail {
+        margin-left: auto;
+        text-align: right;
+        flex-shrink: 0;
+      }
+      .dim,
+      .ui small {
+        color: #a2a6a6;
+        font-weight: 420;
+      }
+      .ui small {
+        display: block;
+        font-size: 0.88em;
+      }
+      .ui strong {
+        color: #fafafa;
+        font-weight: 580;
+      }
+      .highlight {
+        background: #343637;
+      }
+      .indented {
+        padding-left: 2.55em;
+      }
+      .spin {
+        border: 2px solid #ffffff38;
+        border-top-color: currentColor;
+        width: 1em;
+        height: 1em;
+        border-radius: 100%;
+        display: inline-block;
+        vertical-align: -0.16em;
+        flex: none;
+      }
+      .dot {
+        width: 0.6em;
+        height: 0.6em;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .field {
+        background: #161718;
+        border: 1px solid #484949;
+        margin-bottom: 0.55em;
+        min-height: 2.55em;
+      }
+      .demo {
+        background: var(--lime);
+        color: #131c0a;
+        border-radius: 6px;
+        border: 0;
+        font-size: 0.9em;
+        padding: 0.52em 0.88em;
+        font-weight: 600;
+        min-height: 30px;
+      }
+      .demo.alt {
+        border: 1px solid #585e56;
+        color: #e0e2df;
+        background: #303331;
+      }
+      .demo.alt:hover {
+        background: #454a44;
+      }
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5em;
+        margin: 0.6em 0.4em 0.15em;
+      }
+      .steps {
+        margin-top: clamp(25px, 4vh, 52px);
+        justify-content: center;
+        gap: 2vw;
+        color: #d3d6d2;
+        font-size: clamp(14px, 1.1vw, 18px);
+      }
+      .steps span {
+        gap: 0.6em;
+      }
+      .steps i {
+        height: 1px;
+        width: min(6vw, 100px);
+        position: relative;
+        background: #555b53;
+      }
+      .steps i::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border: solid #81887e;
+        border-width: 1px 1px 0 0;
+        transform: rotate(45deg);
+        position: absolute;
+        right: 0;
+        top: -3px;
+      }
+      code,
+      .count,
+      .num {
+        font-family: var(--mono);
+        font-size: 0.94em;
+        letter-spacing: 0;
+      }
+      .diff {
+        background: #161917;
+        padding: 0.75em;
+        border-radius: 6px;
+        margin: 0.4em;
+        line-height: 1.8;
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      .progress {
+        display: flex;
+        gap: 4px;
+        margin: 0.55em;
+      }
+      .progress b {
+        height: 4px;
+        flex: 1;
+        border-radius: 2px;
+        background: #4b4d49;
+      }
+      .progress b:nth-child(-n + 3) {
+        background: var(--lime);
+      }
+      .overlap {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+        text-align: center;
+        margin: 0.8em 0 1em;
+      }
+      .overlap svg {
+        width: 100%;
+        height: 3.2em;
+        grid-column: span 2;
+        stroke-width: 1.5;
+        fill: none;
+      }
+      .overlap code {
+        grid-column: span 2;
+        justify-self: center;
+        color: var(--peach);
+        background: #3a3029;
+        border: 1px solid #745241;
+        border-radius: 6px;
+        padding: 0.4em 0.9em;
+      }
+      .route {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 1.6em;
+        margin: 4.5em 0;
+        font-size: clamp(15px, 1.2vw, 21px);
+      }
+      .route a {
+        position: relative;
+        border-top: 1px solid #495049;
+        padding-top: 2em;
+      }
+      .route a::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        position: absolute;
+        top: -6px;
+        background: var(--lime);
+        box-shadow: 0 0 0 6px #c3f78310;
+      }
+      .route a:not(:last-child)::after {
+        content: "→";
+        position: absolute;
+        right: -1.2em;
+        top: -0.8em;
+        color: #838b80;
+      }
+      .route strong {
+        display: block;
+        font-weight: 560;
+        font-size: 1.18em;
+        letter-spacing: -0.04em;
+        margin: 0.32em 0;
+      }
+      .route a:hover strong {
+        color: var(--lime);
+      }
+      .route p {
+        font-size: 0.95em;
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        position: relative;
+        color: var(--muted);
+      }
+      .count {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--quiet);
+      }
+      .count b {
+        font-weight: 500;
+        color: white;
+      }
+      #chapter {
+        font:
+          450 14px Inter,
+          system-ui,
+          sans-serif;
+        margin-left: 12px;
+        color: #d0d4cf;
+      }
+      #rail {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+      }
+      #rail a {
+        width: clamp(19px, 2.9vw, 52px);
+        padding: 17px 0;
+      }
+      #rail a::before {
+        content: "";
+        height: 3px;
+        border-radius: 3px;
+        background: #383d3c;
+        display: block;
+      }
+      #rail a:hover::before {
+        background: #777d76;
+      }
+      #rail a[aria-current]::before {
+        background: var(--lime);
+      }
+      footer .icon {
+        width: 21px;
+        height: 21px;
+      }
+      dialog {
+        width: min(440px, 94vw);
+        border: 1px solid #444844;
+        background: #191b1b;
+        padding: 18px;
+        border-radius: 18px;
+        color: inherit;
+      }
+      dialog::backdrop {
+        background: #030505bb;
+        backdrop-filter: blur(8px);
+      }
+      dialog a {
+        padding: 12px;
+        border-radius: 8px;
+        gap: 22px;
+      }
+      dialog a[aria-current] {
+        color: var(--lime);
+        background: #c3f7830e;
+      }
+      dialog .num {
+        color: var(--quiet);
+        font-size: 13px;
+      }
+      dialog p {
+        font-size: 13px;
+        padding: 14px 12px 0;
+        color: var(--muted);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .current {
+          animation: arrive 0.32s ease-out;
+        }
+        @keyframes arrive {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+        }
+        .pulse {
+          stroke-dasharray: 6 100;
+          animation: travel 6s linear infinite;
+        }
+        @keyframes travel {
+          to {
+            stroke-dashoffset: -106;
+          }
+        }
+      }
+      @media screen and (max-width: 1020px) {
+        :root {
+          --edge: 3.7vw;
+        }
+        .intro {
+          align-items: start;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .intro p {
+          max-width: none;
+        }
+        .screen {
+          padding: 12px;
+        }
+        .route {
+          gap: 1.3em;
+        }
+        .ui {
+          padding: 0.55em;
+        }
+      }
+      @media screen and (min-width: 761px) and (max-height: 810px) {
+        header,
+        footer {
+          height: 8.8vh;
+          min-height: 54px;
+        }
+        .slide {
+          padding: 2.6vh 0;
+        }
+        .intro {
+          margin-bottom: 3vh;
+        }
+        .steps {
+          margin-top: 3vh;
+        }
+        .screen {
+          padding-block: 14px;
+          min-height: 38vh;
+        }
+        .route {
+          margin: 7vh 0;
+        }
+      }
+      @media screen and (min-width: 761px) and (max-height: 690px) {
+        .intro,
+        .steps {
+          margin-block: 1.8vh;
+        }
+        .slide {
+          padding: 8px 0;
+        }
+        h2 {
+          font-size: 36px;
+        }
+        .screen {
+          font-size: 13px;
+          padding-block: 10px;
+        }
+        .intro p,
+        figcaption {
+          font-size: 14px;
+        }
+        .intro {
+          gap: 8px;
+        }
+        .route {
+          margin: 4vh 0;
+        }
+      }
+      @media screen and (max-width: 760px) {
+        :root {
+          --edge: 5vw;
+        }
+        .cover,
+        .compare {
+          grid-template-columns: 1fr;
+          row-gap: 28px;
+        }
+        .cover {
+          padding-top: 5svh;
+          gap: 14px;
+        }
+        h1 {
+          font-size: clamp(48px, 11.8vw, 76px);
+        }
+        h2 {
+          font-size: clamp(34px, 8vw, 52px);
+        }
+        .art {
+          width: 100%;
+          margin: 0;
+          max-height: 40svh;
+        }
+        .cta {
+          margin-top: 20px;
+          padding: 12px 17px;
+        }
+        .brand span {
+          font-size: 13px;
+          margin-left: 3px;
+          padding-left: 10px;
+        }
+        header,
+        footer {
+          height: 62px;
+          background: #0d0f10;
+        }
+        footer {
+          position: sticky;
+          bottom: 0;
+          z-index: 1;
+        }
+        #chapter,
+        .compare::after {
+          display: none;
+        }
+        .actions {
+          gap: 6px;
+        }
+        .control {
+          min-width: 36px;
+          height: 36px;
+        }
+        .control.wide {
+          padding: 0 10px;
+        }
+        #rail {
+          left: 45%;
+          gap: 4px;
+        }
+        #rail a {
+          width: 3.4vw;
+        }
+        .screen {
+          min-height: 0;
+          padding: 4vw;
+          font-size: 14px;
+        }
+        .steps,
+        .route {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 10px;
+        }
+        .steps i {
+          height: 16px;
+          width: 1px;
+          margin-left: 0.6em;
+        }
+        .steps i::after {
+          top: auto;
+          bottom: 0;
+          right: -3px;
+          transform: rotate(135deg);
+        }
+        .route {
+          margin: 2em 0;
+          gap: 0;
+        }
+        .route a {
+          border: none;
+          border-left: 1px solid #454e41;
+          padding: 0 0 1.8em 1.6em;
+        }
+        .route a:last-child {
+          border-color: transparent;
+          padding-bottom: 0;
+        }
+        .route a::before {
+          top: 4px;
+          left: -6px;
+        }
+        .route a::after {
+          display: none;
+        }
+      }
+      @media screen and (max-width: 420px) {
+        #open .icon {
+          display: none;
+        }
+        .screen {
+          font-size: 13px;
+          padding: 10px;
+        }
+        .row,
+        .bar {
+          gap: 0.5em;
+          padding-inline: 0.35em;
+        }
+        .indented {
+          padding-left: 1.7em;
+        }
+      }
+      @page {
+        size: 13.333in 7.5in;
+        margin: 0;
+      }
+      @media print {
+        html {
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+        body {
+          display: block;
+          padding: 0;
+        }
+        header,
+        footer,
+        dialog {
+          display: none !important;
+        }
+        .slide,
+        .slide:not(.current) {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          width: 100%;
+          height: 7.49in;
+          padding: 0.55in;
+          break-after: page;
+          animation: none;
+        }
+        .cover,
+        .cover:not(.current) {
+          display: grid;
+        }
+        .slide:last-child {
+          break-after: auto;
+        }
+        .screen {
+          min-height: 3.3in;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="weave" viewBox="0 0 40 40">
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="4.4"
+            d="M2 13C11 13 12 3 21 3S31 13 38 13M2 20C11 20 12 10 21 10S31 20 38 20M2 27C11 27 12 17 21 17S31 27 38 27M2 34C11 34 12 24 21 24S31 34 38 34"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <a class="brand" href="#overview" aria-label="Loom Phase 2 overview"
+        ><svg viewBox="0 0 40 40"><use href="#weave" /></svg>Loom <span>Phase 2</span></a
+      >
+      <div class="actions">
+        <button class="control wide" id="open" aria-haspopup="dialog"><span data-icon="grid"></span>Chapters</button>
+        <button class="control" id="full" aria-label="Enter fullscreen" title="Enter fullscreen">
+          <span data-icon="full"></span>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="slide cover" id="overview" data-title="Overview">
+        <div>
+          <div class="tag">Product proposal</div>
+          <h1>Parallel work,<br /><em>in focus.</em></h1>
+          <p class="lead">Five ways to follow your agents, review changes and spot conflicts across worktrees.</p>
+          <a class="cta" href="#inbox">Explore Phase 2 <span data-icon="next"></span></a>
+        </div>
+        <svg
+          class="art"
+          viewBox="0 0 680 554"
+          role="img"
+          aria-label="Three strands for agents, Git and pull requests weave through Loom into one stream of decisions."
+        >
+          <defs>
+            <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r="1.1" fill="#8a968b" opacity=".45" />
+            </pattern>
+            <radialGradient id="fade">
+              <stop offset=".34" stop-color="white" />
+              <stop offset="1" stop-color="white" stop-opacity="0" />
+            </radialGradient>
+            <mask id="falloff"><ellipse cx="340" cy="277" rx="402" ry="300" fill="url(#fade)" /></mask>
+            <linearGradient id="tile" x2=".45" y2="1">
+              <stop stop-color="#42483e" />
+              <stop offset=".35" stop-color="#242926" />
+              <stop offset="1" stop-color="#131615" />
+            </linearGradient>
+            <linearGradient id="bevel" x2=".35" y2="1">
+              <stop stop-color="#d2dcc6" />
+              <stop offset=".42" stop-color="#60665e" />
+              <stop offset="1" stop-color="#363b34" />
+            </linearGradient>
+            <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+              <feGaussianBlur stdDeviation="13" />
+            </filter>
+          </defs>
+          <rect width="680" height="554" fill="url(#grid)" mask="url(#falloff)" />
+          <g fill="none" stroke="#4a504c" stroke-width="1" stroke-dasharray="3 6">
+            <circle cx="390" cy="277" r="211" />
+            <circle cx="390" cy="277" r="155" />
+            <path d="M390 27V527" />
+          </g>
+          <path d="M384 66h12m-6 -6v12M384 488h12m-6 -6v12M173 277h12m408 0h12" stroke="#91a08f" />
+          <g id="threads" fill="none"></g>
+          <g transform="translate(390 277)">
+            <rect x="-61" y="-57" width="122" height="122" rx="32" fill="#050707" filter="url(#glow)" />
+            <rect x="-61" y="-59" width="122" height="124" rx="33" fill="#090b0a" stroke="#535953" />
+            <rect
+              x="-60"
+              y="-61"
+              width="120"
+              height="120"
+              rx="32"
+              fill="url(#tile)"
+              stroke="url(#bevel)"
+              stroke-width="1.6"
+            />
+            <rect x="-54" y="-55" width="108" height="108" rx="27" fill="none" stroke="#cfe4bf" stroke-opacity=".1" />
+            <use
+              href="#weave"
+              x="-32"
+              y="-32"
+              width="64"
+              height="64"
+              color="#c3f783"
+              filter="url(#glow)"
+              opacity=".35"
+            />
+            <use href="#weave" x="-32" y="-32" width="64" height="64" color="#c3f783" />
+          </g>
+          <g transform="translate(630 277)">
+            <circle r="24" fill="#bdfd76" opacity=".38" filter="url(#glow)" />
+            <circle r="32" stroke="#c3f783" stroke-opacity=".3" fill="none" />
+            <circle r="23" fill="#c3f783" />
+            <path
+              d="M-10 0l7 7 13-14"
+              fill="none"
+              stroke="#1e2718"
+              stroke-width="3.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </g>
+        </svg>
+      </section>
+      <section class="slide" id="walkthrough" data-title="The full workflow">
+        <div class="intro">
+          <div>
+            <div class="tag">Phase 2 · Walkthrough</div>
+            <h2>Back to the refund fix.</h2>
+          </div>
+          <p>Two agents are editing the checkout API. You’ve been away for 18 minutes.</p>
+        </div>
+        <p>
+          <span class="label">Before · Today</span>Check both sessions, piece together the Git history and open the PR
+          to see why CI failed.
+        </p>
+        <div class="route">
+          <a href="#inbox"
+            ><span class="tag">2A</span><strong>Find the blocker</strong>
+            <p>The inbox flags a failed check on PR #482.</p></a
+          >
+          <a href="#checkpoint"
+            ><span class="tag">2B</span><strong>Catch up</strong>
+            <p>Review just the two commits since you left.</p></a
+          >
+          <a href="#preview"
+            ><span class="tag">2C</span><strong>Check progress</strong>
+            <p>See that the refund agent is already rerunning tests.</p></a
+          >
+          <a href="#collision"
+            ><span class="tag">2D</span><strong>Separate edits</strong>
+            <p>Compare the overlap and move the other session.</p></a
+          >
+          <a href="#palette"
+            ><span class="tag">2E</span><strong>Follow up</strong>
+            <p>Search <code>pr:failed</code> across repos after the rerun.</p></a
+          >
+        </div>
+        <p>
+          <span class="label green">After · Proposed</span>Start with the failure, review what changed and keep the
+          agents from editing the same file again.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <div class="count" aria-live="polite"><b id="page"></b> / 07 <span id="chapter"></span></div>
+      <nav id="rail" aria-label="Jump to slide"></nav>
+      <div class="actions">
+        <button class="control" id="prev" title="Previous slide (←)" aria-label="Previous slide">
+          <span data-icon="prev"></span>
+        </button>
+        <button class="control" id="next" title="Next slide (→)" aria-label="Next slide">
+          <span data-icon="next"></span>
+        </button>
+      </div>
+    </footer>
+    <dialog aria-label="Chapters">
+      <div class="bar">
+        Chapters<button class="control tail" id="close" aria-label="Close chapters">
+          <span data-icon="close"></span>
+        </button>
+      </div>
+      <nav aria-label="Chapters"></nav>
+      <p>← → to navigate · Home / End to jump · Esc to close</p>
+    </dialog>
+    <script>
+      const $ = (selector) => document.querySelector(selector)
+      const paths = {
+        grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+        next: "M4 12h16m-7-7 7 7-7 7",
+        prev: "M20 12H4m7-7-7 7 7 7",
+        full: "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
+        exit: "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5",
+        close: "M5 5l14 14M19 5 5 19",
+        terminal: "M3 4h18v16H3zM7 9l3 3-3 3m6 0h4",
+        branch: "M6 3v12m12-6c0 6-12 3-12 8m3 1a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+        pr: "M5 8v8m13 0v-6q0-4-4-4h-2m3-3-3 3 3 3M8 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+        folder: "M2 5h7l2 3h11v12H2z",
+        alert: "M12 7v6m0 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
+        clock: "M12 6v6l4 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
+        check: "M4 12l5 5 11-11",
+        search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6",
+        file: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6",
+        inbox: "M2 13l4-9h12l4 9v7H2zM2 13h6l2 3h4l2-3h6",
+        diff: "M4 7h8M8 3v8m4 6h8",
+        command: "M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3Z",
+      }
+      const icon = (name, color = "") =>
+        `<svg class="icon ${color}" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`
+      document.querySelectorAll("[data-icon]").forEach((el) => (el.outerHTML = icon(el.dataset.icon)))
+
+      // Each strand has the same endpoints but different control points, like threads under tension.
+      function ribbon(color, curve) {
+        const threads = Array.from(
+          { length: 25 },
+          (_, i) => `<path d="${curve(i / 12 - 1)}" stroke-width=".95" opacity="${0.84 - Math.abs(i - 12) / 35}"/>`,
+        )
+        return `<g stroke="${color}"><path d="${curve(0)}" stroke-width="17" opacity=".2" filter="url(#glow)"/>
+          ${threads.join("")}<path d="${curve(0)}" class="pulse" stroke="#fff" stroke-width="1.7" pathLength="100"/></g>`
+      }
+      function source(x, y, w, name, label, color) {
+        return `<g transform="translate(${x} ${y})" color="${color}">
+          <rect y="-23" width="${w}" height="46" rx="12" fill="#191c1d" stroke="#424749"/>
+          <path class="icon" transform="translate(14 -10) scale(.875)" d="${paths[name]}"/><text x="45" y="5.5">${label}</text>
+          <circle cx="${w}" r="5" fill="currentColor" stroke="#131516" stroke-width="2"/></g>`
+      }
+      $("#threads").innerHTML =
+        ribbon("#ffab7e", (t) => `M159 111C291 ${111 + 135 * t} 232 ${258 - 85 * t} 390 277`) +
+        ribbon("#b39aff", (t) => `M185 443C296 ${443 - 144 * t} 227 ${303 + 96 * t} 390 277`) +
+        ribbon("#c3f783", (t) => `M95 277C207 ${277 + 166 * t} 254 ${277 - 172 * t} 390 277`) +
+        ribbon("#c3f783", (t) => `M390 277C500 ${277 - 196 * t} 546 ${277 + 175 * t} 630 277`) +
+        source(42, 111, 117, "terminal", "Agents", "#ffab7e") +
+        source(10, 277, 85, "branch", "Git", "#c3f783") +
+        source(27, 443, 158, "pr", "Pull requests", "#bba8ff")
+
+      const row = (content, style = "") => `<div class="row ${style}">${content}</div>`
+      const bar = (content) => `<div class="bar">${content}</div>`
+      const tail = (content, style = "dim") => `<span class="tail ${style}">${content}</span>`
+      const demo = (label, state = 1, secondary = false) =>
+        `<button class="demo ${secondary ? "alt" : ""}" data-state="${state}">${label}</button>`
+      const back = demo("Back", 0, true)
+      const spin = `<span class="spin"></span>`
+      const folder = row(`${icon("folder")}<strong>checkout-api</strong>${tail("↑ 2　✱ 5")}`)
+      const agents =
+        row(`Partial refunds ${tail("4m 32s　" + spin)}`, "indented highlight") +
+        row(`Refactor payments ${tail("2m 10s　" + spin)}`, "indented")
+      const tabs = bar(`All　 <span class="dim">Active　 New　 PRs　 History</span>`)
+      const file = "src/refunds.ts"
+      const features = [
+        {
+          id: "inbox",
+          title: "Unified attention inbox",
+          short: "Inbox",
+          why: "Handle blockers before routine updates. Resolved items leave the queue automatically.",
+          before: "Scan the activity strip, then open sessions and PRs to find out who needs you.",
+          after: "See decisions first. Jump to the question, check or thread, or snooze it until an update.",
+          today:
+            row(`${icon("search")}Search sessions`, "field dim") +
+            row(`${icon("alert", "orange")}${spin}${spin}<span class="dot blue"></span>${icon("pr", "red")}`) +
+            folder +
+            row(`Partial refunds ${tail(icon("alert", "orange"))}`, "indented highlight") +
+            row(`Refactor payments ${tail(spin)}`, "indented") +
+            row(`${icon("pr", "red")}feat/refunds ${tail("#482")}`),
+          views: [
+            bar(`${icon("inbox")}Inbox ${tail("4 items")}`) +
+              `<div class="subhead">Needs you · 2</div>` +
+              row(
+                `${icon("alert", "orange")}<span>Allow test run?<small>Partial refunds</small></span>${tail(demo("Open"), "")}`,
+                "highlight",
+              ) +
+              row(`${icon("close", "red")}#482 · Integration check failed ${tail("8m")}`) +
+              `<div class="subhead">Updates · 2</div>` +
+              row(`${icon("check", "green")}#465 · All checks passed ${tail("Ready")}`) +
+              row(`${spin} Refactor payments ${tail("Running")}`),
+            bar(`${icon("terminal")}Partial refunds ${tail(back, "")}`) +
+              row("Allow the agent to run the refund tests?") +
+              `<code class="diff">bun test refunds</code><div class="choices">${demo("Allow once", 2)}${demo("Snooze until tomorrow", 3, true)}</div>`,
+            bar(`${icon("check", "green")}Test run allowed ${tail(demo("Reset", 0, true), "")}`) +
+              row("The permission request has cleared.") +
+              row(`${icon("close", "red")}Next: #482 · Integration check failed`, "highlight"),
+            bar(`${icon("clock")}Snoozed until tomorrow ${tail(demo("Undo", 0, true), "")}`) +
+              row("The agent is still waiting for permission.") +
+              row(`${icon("close", "red")}Next: #482 · Integration check failed`, "highlight"),
+          ],
+          steps: [
+            ["grid", "Group related updates"],
+            ["inbox", "Prioritize decisions"],
+            ["check", "Clear resolved items"],
+          ],
+        },
+        {
+          id: "checkpoint",
+          title: "Since I last looked",
+          short: "Checkpoints",
+          why: "Pick up where you left off. Separate checkpoints keep each session, worktree and PR in context.",
+          before: "Compare the Git timeline, file list and PR discussion against what you remember.",
+          after: "Review only new edits, feedback and check results since your last visit.",
+          today:
+            bar(`${icon("branch")}Git activity ${tail("checkout-api")}`) +
+            row(`<span>Cover refund limits<small>Commit · b942f1e · Git reflog</small></span>${tail("11:28")}`) +
+            row(`<span>Cap partial refunds<small>Commit · 7ca34de · Git reflog</small></span>${tail("11:22")}`) +
+            row("Pull · feat/refunds" + tail("10:51")) +
+            row("Switch branch" + tail("10:42")),
+          views: [
+            bar(`${icon("clock")}Since you left ${tail("18 min ago")}`) +
+              row(`${icon("branch")}2 commits · 5 files ${tail("+84 −21", "green")}`) +
+              row(`${icon("check", "green")}12 local tests passed`) +
+              row(`${icon("pr", "purple")}#482 · 1 new comment`) +
+              row(`${icon("close", "red")}Integration CI ${tail("Passed → Failed", "red")}`) +
+              `<div class="choices">${demo("Review new changes")}${demo("Resume session", 2, true)}</div>`,
+            bar(`${icon("diff")}New changes ${tail(back, "")}`) +
+              row(`${icon("file")}${file} ${tail("1 of 5")}`) +
+              `<code class="diff"><span class="red">− return requested</span><br><span class="green">+ return Math.min(requested, paid)</span></code>` +
+              row("New comment: “What about earlier refunds?”"),
+            bar(`${icon("terminal")}Partial refunds ${tail(back, "")}`) +
+              row("The local tests passed. CI failed on a second refund.") +
+              row("Rerunning integration tests" + tail(spin), "highlight"),
+          ],
+          steps: [
+            ["clock", "Save a checkpoint"],
+            ["diff", "Compare on return"],
+            ["file", "Review the difference"],
+          ],
+        },
+        {
+          id: "preview",
+          title: "Agent activity previews",
+          short: "Agent previews",
+          why: "Tell a long test run from a stuck retry without leaving your current task.",
+          before: "A timer shows how long a session has run. Open the conversation to check its progress.",
+          after: "Preview the current step, recent edits and subtasks. Repeated failures stand out.",
+          today:
+            row(`${icon("search")}Search sessions`, "field dim") +
+            folder +
+            agents +
+            row(`Webhook retries ${tail("12m")}`, "indented") +
+            row(`Receipt formatting ${tail("1h")}`, "indented"),
+          views: [
+            bar(`${spin}Partial refunds ${tail("4m 32s")}`) +
+              row(`<strong>Running integration tests</strong>${tail("3 / 5")}`) +
+              `<div class="progress"><b></b><b></b><b></b><b></b><b></b></div>` +
+              row(`${icon("check", "green")}Capped refunds and added tests`) +
+              row(`${icon("file")}5 files changed ${tail("+84 −21", "green")}`) +
+              `<div class="choices">${demo("Run details")}${demo("Simulate retries", 2, true)}</div>`,
+            bar(`Run details ${tail(back, "")}`) +
+              row(`${icon("terminal")}1 subagent · Integration tests`) +
+              row("Model · Code (alias)" + tail("8.4k tokens")) +
+              row("Estimated cost" + tail("$0.06")) +
+              row("Usage and cost depend on available events and pricing.", "dim"),
+            bar(`${icon("alert", "orange")}Possible stall ${tail(back, "")}`) +
+              row("The same test failed three times in a row.") +
+              `<code class="diff red">refund.test.ts · repeated refund</code>` +
+              row("Last progress" + tail("6 min ago")),
+          ],
+          steps: [
+            ["terminal", "Read agent events"],
+            ["grid", "Summarize progress"],
+            ["alert", "Flag repeated failures"],
+          ],
+        },
+        {
+          id: "collision",
+          title: "Agent collision detection",
+          short: "Collisions",
+          why: "Catch overlapping edits while there’s still time to separate the work.",
+          before: "See two active sessions and one combined file list. Work out which edits overlap.",
+          after: "See both sessions and their shared file. Compare edits before choosing a new worktree.",
+          today:
+            folder +
+            agents +
+            `<div class="subhead">Changes · 5 files</div>` +
+            row(`${icon("file")}${file}${tail("M", "orange")}`) +
+            row(`${icon("file")}src/payments.ts${tail("M", "orange")}`) +
+            row("3 more files", "dim"),
+          views: [
+            bar(`${icon("alert", "orange")}Two agents editing ${tail("checkout-api")}`) +
+              `<div class="overlap"><span>Partial refunds</span><span>Refactor payments</span>
+                <svg viewBox="0 0 360 46" preserveAspectRatio="none" aria-hidden="true">
+                  <path stroke="#c3f783" d="M90 6C90 32 180 9 180 46"/><circle cx="90" cy="6" r="3" fill="#c3f783"/>
+                  <path stroke="#b9a6ff" d="M270 6C270 32 180 9 180 46"/><circle cx="270" cy="6" r="3" fill="#b9a6ff"/>
+                </svg><code>${file}</code></div>` +
+              `<div class="choices">${demo("Compare edits")}${demo("Move session", 2, true)}</div>`,
+            bar(`${icon("diff")}${file}${tail(back, "")}`) +
+              row(`Partial refunds ${tail("Lines 21–24")}`) +
+              row(`Refactor payments ${tail("Lines 23–32")}`) +
+              row(`${icon("alert", "orange")}Both touched lines 23–24.`, "highlight") +
+              `<div class="choices">${demo("Move session", 2)}</div>`,
+            bar(`Move “Refactor payments” ${tail(back, "")}`) +
+              row(`${icon("folder")}checkout-api ${icon("next")}payments-refactor`, "highlight") +
+              row("Continue in a separate worktree after this step. Existing edits stay here.") +
+              `<div class="choices">${demo("Confirm move", 3)}</div>`,
+            bar(`${icon("check", "green")}Move queued ${tail(demo("Reset", 0, true), "")}`) +
+              row("Partial refunds" + tail("checkout-api")) +
+              row("Refactor payments" + tail("payments-refactor")) +
+              row("Review the existing overlap before merging.", "dim"),
+          ],
+          steps: [
+            ["terminal", "Two active sessions"],
+            ["file", "One shared file"],
+            ["branch", "Separate future edits"],
+          ],
+        },
+        {
+          id: "palette",
+          title: "Universal command palette",
+          short: "Command palette",
+          why: "Find work by its state, even when you can’t remember the session or branch name.",
+          before: "Search names or PR numbers, switch tabs for history and use folder menus for actions.",
+          after: "Combine filters across repos, sessions, PRs and issues. Start with > to find a command.",
+          today:
+            tabs +
+            row(`${icon("search")}refund`, "field") +
+            folder +
+            row("feat/refunds", "indented dim") +
+            row("Partial refunds" + tail(spin), "indented highlight") +
+            row("Refund test plan" + tail("1d"), "indented"),
+          views: [
+            [
+              "repo:checkout pr:failed",
+              [
+                ["pr", "#482 · Partial refunds", "CI failed"],
+                ["pr", "#471 · Retry webhooks", "CI failed"],
+              ],
+            ],
+            [
+              "is:running",
+              [
+                ["terminal", "Partial refunds", "4m 32s"],
+                ["terminal", "Refactor payments", "2m 10s"],
+              ],
+            ],
+            [
+              "has:changes",
+              [
+                ["folder", "checkout-api", "5 files"],
+                ["folder", "web-app", "2 files"],
+              ],
+            ],
+            [
+              "> switch",
+              [
+                ["branch", "Switch branch", "checkout-api"],
+                ["terminal", "Switch session", "Sessions"],
+              ],
+            ],
+          ].map(
+            ([query, results], index) =>
+              row(`${icon("search")}<code class="green">${query}</code>`, "field") +
+              results
+                .map(([symbol, name, note], i) => row(`${icon(symbol)}${name}${tail(note)}`, i ? "" : "highlight"))
+                .join("") +
+              `<div class="subhead">Try another search</div><div class="choices">${["pr:failed", "is:running", "has:changes", "> switch"].map((label, n) => demo(label, n, n !== index)).join("")}</div>`,
+          ),
+          steps: [
+            ["search", "Describe what you need"],
+            ["grid", "Narrow the results"],
+            ["command", "Open or run"],
+          ],
+        },
+      ]
+
+      for (const [index, feature] of features.entries()) {
+        const side = (after, text, content) => `<figure class="${after ? "after" : "before"}">
+          <figcaption><span class="label">${after ? "After · Proposed" : "Before · Today"}</span>${text}</figcaption>
+          <div class="screen"><div class="ui">${content}</div></div></figure>`
+        const section = document.createElement("section")
+        section.className = "slide"
+        section.id = feature.id
+        section.dataset.title = feature.short
+        section.innerHTML = `
+          <div class="intro"><div><div class="tag">Phase 2${"ABCDE"[index]}</div><h2>${feature.title}</h2></div><p>${feature.why}</p></div>
+          <div class="compare">${side(false, feature.before, feature.today)}${side(true, feature.after, feature.views[0])}</div>
+          <div class="steps">${feature.steps.map(([symbol, text]) => `<span>${icon(symbol)}${text}</span>`).join("<i></i>")}</div>`
+        $("#walkthrough").before(section)
+        const preview = section.querySelector(".after .ui")
+        preview.setAttribute("aria-live", "polite")
+        preview.onclick = (event) => {
+          const button = event.target.closest("[data-state]")
+          if (!button) return
+          const state = button.dataset.state
+          preview.innerHTML = feature.views[state]
+          const focus = preview.querySelector(`[data-state="${state}"]`) || preview.querySelector("button")
+          focus.focus({ preventScroll: true })
+        }
+      }
+      const slides = Array.from(document.querySelectorAll(".slide"))
+      const chapters = $("dialog")
+      const number = (i) => String(i + 1).padStart(2, "0")
+      for (const [i, slide] of slides.entries()) {
+        const title = slide.querySelector("h2")?.textContent || slide.dataset.title
+        $("#rail").insertAdjacentHTML("beforeend", `<a href="#${slide.id}" title="${title}" aria-label="${title}"></a>`)
+        $("dialog nav").insertAdjacentHTML(
+          "beforeend",
+          `<a href="#${slide.id}"><span class="num">${number(i)}</span>${title}</a>`,
+        )
+      }
+      let active
+      function show() {
+        active = Math.max(
+          0,
+          slides.findIndex((slide) => slide.id === location.hash.slice(1)),
+        )
+        slides.forEach((slide, i) => slide.classList.toggle("current", i === active))
+        document.querySelectorAll("nav a").forEach((link) => {
+          if (link.hash === `#${slides[active].id}`) link.setAttribute("aria-current", "page")
+          else link.removeAttribute("aria-current")
+        })
+        $("#prev").disabled = active === 0
+        $("#next").disabled = active === slides.length - 1
+        $("#page").textContent = number(active)
+        $("#chapter").textContent = slides[active].dataset.title
+        window.scrollTo(0, 0)
+      }
+      const go = (index) => {
+        if (slides[index]) location.hash = slides[index].id
+      }
+      $("#prev").onclick = () => go(active - 1)
+      $("#next").onclick = () => go(active + 1)
+      $("#open").onclick = () => chapters.showModal()
+      $("#close").onclick = () => chapters.close()
+      chapters.onclick = (event) => {
+        if (event.target.closest("a") || event.target === chapters) chapters.close()
+      }
+      $("#full").hidden = !document.fullscreenEnabled
+      $("#full").onclick = async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen()
+          else await document.documentElement.requestFullscreen()
+        } catch {
+          $("#full").hidden = true
+        }
+      }
+      document.onfullscreenchange = () => {
+        const full = !!document.fullscreenElement
+        $("#full").innerHTML = icon(full ? "exit" : "full")
+        $("#full").title = full ? "Exit fullscreen" : "Enter fullscreen"
+        $("#full").setAttribute("aria-label", $("#full").title)
+      }
+      window.addEventListener("keydown", (event) => {
+        if (chapters.open || event.altKey || event.metaKey || event.ctrlKey) return
+        const target = { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: slides.length - 1 }[event.key]
+        if (target !== undefined) {
+          event.preventDefault()
+          go(target)
+        }
+      })
+      window.addEventListener("hashchange", show)
+      show()
+    </script>
+  </body>
+</html>
