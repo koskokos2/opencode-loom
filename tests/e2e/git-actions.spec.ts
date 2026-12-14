@@ -1,6 +1,51 @@
 import { expect, test } from "./support"
 
 test.describe("git actions", () => {
+  test("Git activity shows searchable local history before the first Loom action", async ({ page, loom }) => {
+    await loom.open("ses_timeout")
+    await loom.sidebar.getByRole("button", { name: /^api main/ }).click({ button: "right" })
+    const title = await loom.t("activity.title")
+    await page.getByText(title, { exact: true }).click()
+    const activity = page.getByRole("dialog", { name: title })
+    const search = activity.getByRole("searchbox")
+    const clone = activity.getByRole("button", { name: /Clone .*Git reflog/ })
+    await expect(clone).toBeVisible()
+    await search.fill("No such change")
+    await expect(activity.getByText(await loom.t("activity.empty"))).toBeVisible()
+    await search.fill("initial")
+    await clone.click()
+    await expect(activity.getByText("Initial commit", { exact: true })).toBeVisible()
+    await activity.getByRole("button", { name: await loom.t("activity.copySha") }).click()
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { loomHost: { outside: { copied: string[] } } }).loomHost.outside.copied,
+      ),
+    ).toEqual([await loom.git("api", "rev-parse", "HEAD")])
+  })
+
+  test("a backup can be opened from the filtered timeline and restored without leaving it", async ({ page, loom }) => {
+    await loom.open("ses_login_form")
+    const directory = loom.fixture.folders.login
+    const status = await loom.git("login", "status", "--porcelain")
+    const folder = loom.sidebar.getByRole("button", { name: /^web-login / })
+    await folder.click({ button: "right" })
+    const title = await loom.t("activity.title")
+    await page.getByText(title, { exact: true }).click()
+    const activity = page.getByRole("dialog", { name: title })
+    await activity.getByRole("button", { name: /Backups 0/ }).click()
+    await expect(activity.getByText(await loom.t("activity.noBackups"))).toBeVisible()
+    const discarded = await page.request.post("/__loom/rpc/gitDiscardAll", { data: { directory } })
+    expect(await discarded.json()).toMatchObject({ result: { ok: true } })
+    await activity.getByRole("button", { name: await loom.t("prs.refresh") }).click()
+    await activity.getByRole("button", { name: await loom.t("activity.inspect") }).click()
+    const preview = page.getByRole("dialog", { name: await loom.t("activity.restoreTitle") })
+    await expect(preview.getByRole("heading", { name: /Unstaged 1/ })).toBeVisible()
+    await expect(preview.getByRole("heading", { name: /Untracked 1/ })).toBeVisible()
+    await preview.getByRole("button", { name: await loom.t("activity.restore"), exact: true }).click()
+    await expect(activity.getByText(await loom.t("activity.applied"))).toBeVisible()
+    expect(await loom.git("login", "status", "--porcelain")).toBe(status)
+  })
+
   test("pulling a folder that is behind updates it and reports what changed", async ({ loom }) => {
     await loom.open("ses_timeout")
     const folder = loom.sidebar.getByRole("button", { name: /^api main/ })
@@ -20,9 +65,9 @@ test.describe("git actions", () => {
       .getByText(await loom.t("activity.title"), { exact: true })
       .click()
     const activity = loom.sidebar.page().getByRole("dialog", { name: await loom.t("activity.title") })
-    await expect(activity.getByText(/✓ Pull/)).toBeVisible()
+    await expect(activity.getByRole("button", { name: /^Pull / })).toHaveCount(1)
     await activity.getByRole("button", { name: "Failed" }).click()
-    await expect(activity.getByText(await loom.t("activity.empty"))).toBeVisible()
+    await expect(activity.getByText(await loom.t("activity.noFailures"))).toBeVisible()
   })
 
   test("a pull that stops on a conflict keeps its dialog open with git's output", async ({ page, loom }) => {

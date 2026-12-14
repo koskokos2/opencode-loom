@@ -83,6 +83,7 @@ export function createRequestChanges(input: RequestChangesDeps) {
             <>
               <ui.Button
                 variant="ghost"
+                disabled={requestingChanges()}
                 onClick={() => {
                   interrupted.delete(key)
                   handle.close()
@@ -113,6 +114,7 @@ export function createRequestChanges(input: RequestChangesDeps) {
                 class="wpr-review-input"
                 rows={5}
                 autofocus
+                disabled={requestingChanges()}
                 aria-label={ctx.t("pr.requestChanges")}
                 placeholder={ctx.t("pr.requestChangesPlaceholder")}
                 value={text()}

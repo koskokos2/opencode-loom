@@ -314,7 +314,13 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "reason": {
                   "type": "string",
                 },
+                "reflog": {
+                  "type": "boolean",
+                },
                 "restored": {
+                  "type": "string",
+                },
+                "subject": {
                   "type": "string",
                 },
                 "to": {
@@ -335,6 +341,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
               "type": "object",
             },
             "type": "array",
+          },
+          "temporary": {
+            "type": "boolean",
           },
         },
         "required": [
@@ -1168,19 +1177,40 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "blocked": {
             "type": "string",
           },
-          "files": {
+          "sections": {
             "items": {
-              "type": "string",
+              "additionalProperties": false,
+              "properties": {
+                "files": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "kind": {
+                  "enum": [
+                    "staged",
+                    "unstaged",
+                    "untracked",
+                  ],
+                  "type": "string",
+                },
+                "patch": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "kind",
+                "files",
+                "patch",
+              ],
+              "type": "object",
             },
             "type": "array",
           },
-          "patch": {
-            "type": "string",
-          },
         },
         "required": [
-          "files",
-          "patch",
+          "sections",
         ],
         "type": "object",
       },

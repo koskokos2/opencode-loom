@@ -1,6 +1,7 @@
 /* The sidebar, pop-up, pull request list and PR panel, in cascade order. */
 @import "./styles/tree/left-sidebar.css";
 @import "./styles/tree/git-dialogs.css";
+@import "./styles/tree/git-activity.css";
 @import "./styles/tree/popup.css";
 @import "./styles/tree/folder-rows.css";
 @import "./styles/tree/folder-groups.css";

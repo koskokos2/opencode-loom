@@ -4190,8 +4190,8 @@
           </li>
           <li>
             <span aria-hidden="true">?</span>What did the agent change? Right-click a folder for Changes, then hold ⌥
-            (Shift on Windows and Linux) to swap in Discard changes (inspect and restore its backup in Git activity),
-            Copy PR link, Copy path and Rebase.
+            (Shift on Windows and Linux) to swap in Discard changes, Copy PR link, Copy path and Rebase. Open Git
+            activity to search the daily timeline, filter failed actions and inspect a backup before restoring it.
           </li>
         </ul>
         <div class="app win sidebar-specimen" data-present="status-sidebar" style="justify-self: center"></div>
@@ -5252,6 +5252,7 @@
     <script src="desktop/icons.js"></script>
     <script src="desktop/strings.js"></script>
     <script src="desktop-preview.js"></script>
+    <script src="git-activity.js"></script>
     <script src="review-fixtures.js"></script>
     <script src="review-diff.js"></script>
     <script src="pr-review.js"></script>
@@ -6439,24 +6440,7 @@
               const fi = +row.dataset.f,
                 f = m.folders[fi]
               const app = openInApp()
-              const activity = () => {
-                const dialog = desktopPreview.open(row, {
-                  title: "Git activity",
-                  description: f.name,
-                  body: `<div class="wts-activity"><details open><summary>✓ Discard changes · Backup available</summary><pre class="wts-git-log">M   src/refunds.ts</pre></details><summary>✓ Pull · ${esc(f.branch)}</summary></div>`,
-                  footer: desktopPreview.button(
-                    f.changed ? "Restore in new worktree" : "Restore",
-                    "contrast",
-                    "data-restore",
-                  ),
-                })
-                $("[data-restore]", dialog).onclick = () => {
-                  dialog.close()
-                  if (!f.changed) f.changed = f.backupCount || 1
-                  rerender()
-                  toast("Changes restored · backup kept")
-                }
-              }
+              const activity = () => showGitActivity(row, f, rerender, toast)
               const discard = () => {
                 const n = f.changed
                 if (!n) return toast(`No changes to discard in ${esc(f.name)}`)
@@ -6468,6 +6452,7 @@
                   danger: true,
                   onConfirm: () => {
                     f.backupCount = n
+                    f.backupRestored = false
                     f.changed = 0
                     rerender()
                     toast(
@@ -10053,7 +10038,7 @@
             id: "tour-recovery",
             siteId: "recovery",
             chapter: "Recovery",
-            title: "Inspect Git activity. Restore a backup or hand a failure to an agent.",
+            title: "Filter the Git activity timeline. Check staged and unstaged changes before restoring.",
             parts: ["recovery"],
             w: 1180,
           },

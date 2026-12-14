@@ -5,8 +5,11 @@ import { capture } from "./run"
 import { operationInProgress } from "./working-copy"
 import type { GitResult } from "../rpc/git-types"
 
-export const backupIds = async (directory: string) =>
-  new Set((await capture(directory, ["stash", "list", "--format=%H"]))?.trim().split("\n"))
+export async function backupIds(directory: string) {
+  const list = await capture(directory, ["stash", "list", "--format=%H"])
+  if (list === undefined) throw new Error("Couldn't check Git backups. Try again.")
+  return new Set(list.split("\n").filter(Boolean))
+}
 
 export async function revision(directory: string) {
   const [head, branch] = await Promise.all([
@@ -35,19 +38,31 @@ async function blocked(directory: string, sha: string) {
 }
 
 export async function inspectBackup(directory: string, sha: string) {
-  const args = ["stash", "show", "--include-untracked", "--no-ext-diff", "--no-textconv", "--no-color"]
-  const [files, diff, reason] = await Promise.all([
-    git(directory, [...args, "--name-status", sha]),
-    git(directory, [...args, "-p", sha]),
+  // A working-tree edit can undo a staged edit. The net stash diff would hide both.
+  const section = async (kind: "staged" | "unstaged" | "untracked", revisions: string[]) => {
+    const command = kind === "untracked" ? ["stash", "show", "--only-untracked"] : ["diff"]
+    const args = [...command, "--no-ext-diff", "--no-textconv", "--no-color"]
+    const names = await git(directory, [...args, "--name-status", ...revisions])
+    if (names.code !== 0) throw new Error("Couldn't read the backup.")
+    const files = names.stdout.split("\n").filter(Boolean)
+    const diff = files.length ? await git(directory, [...args, "-p", ...revisions]) : undefined
+    return {
+      kind,
+      files,
+      patch:
+        !diff || diff.code !== 0
+          ? "Diff too large to display."
+          : diff.stdout.slice(0, 250000) + (diff.stdout.length > 250000 ? "\n…" : ""),
+    }
+  }
+  const [staged, unstaged, untracked, reason] = await Promise.all([
+    section("staged", [`${sha}^1`, `${sha}^2`, "--"]),
+    section("unstaged", [`${sha}^2`, sha, "--"]),
+    section("untracked", [sha]),
     blocked(directory, sha),
   ])
-  if (files.code !== 0) throw new Error("Couldn't read the backup.")
   return {
-    files: files.stdout.trimEnd().split("\n"),
-    patch:
-      diff.code === 0
-        ? diff.stdout.slice(0, 250000) + (diff.stdout.length > 250000 ? "\n…" : "")
-        : "Diff too large to display.",
+    sections: [staged, unstaged, untracked].filter((part) => part.files.length),
     ...(reason ? { blocked: reason } : {}),
   }
 }

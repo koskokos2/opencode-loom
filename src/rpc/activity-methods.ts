@@ -13,6 +13,7 @@ export const activityMethods = methods({
     output: {
       type: "object",
       properties: {
+        temporary: { type: "boolean" },
         entries: {
           type: "array",
           items: {
@@ -32,6 +33,8 @@ export const activityMethods = methods({
               destination: text,
               reason: text,
               available: { type: "boolean" },
+              reflog: { type: "boolean" },
+              subject: text,
             },
             required: ["directory", "action", "at", "duration", "ok", "before", "after", "from", "to"],
             additionalProperties: false,
@@ -46,8 +49,23 @@ export const activityMethods = methods({
     input: backup,
     output: {
       type: "object",
-      properties: { files: { type: "array", items: text }, patch: text, blocked: text },
-      required: ["files", "patch"],
+      properties: {
+        sections: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["staged", "unstaged", "untracked"] },
+              files: { type: "array", items: text },
+              patch: text,
+            },
+            required: ["kind", "files", "patch"],
+            additionalProperties: false,
+          },
+        },
+        blocked: text,
+      },
+      required: ["sections"],
       additionalProperties: false,
     },
   },

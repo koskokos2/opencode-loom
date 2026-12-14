@@ -1,20 +1,15 @@
 import { Command } from "@opencode/plugin/gui"
 import { createSignal, For, Show } from "solid-js"
+import { serverError } from "../format"
 import { basename } from "../paths"
 import { SERVER, type LoomClient } from "../plugin-context"
 import type { MergeAndDiscardDeps } from "./merge-discard"
+import { ActivityTimeline } from "./activity-timeline"
 
-type Entry = Awaited<ReturnType<LoomClient["gitActivity"]>>["entries"][number]
 type Preview = Awaited<ReturnType<LoomClient["gitInspectBackup"]>>
 
 export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: MergeAndDiscardDeps) {
   const ui = ctx.ui
-  const error = (cause: unknown) =>
-    ctx.toast.show({
-      variant: "error",
-      title: ctx.t("activity.failed"),
-      description: cause instanceof Error ? cause.message : String(cause),
-    })
   const inspect = (directory: string, sha: string, update?: () => void) => {
     const rpc = gitRpc()
     if (!rpc) return
@@ -25,7 +20,7 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
       void rpc
         .gitInspectBackup({ directory, sha })
         .then(setPreview)
-        .catch((cause: unknown) => setFailure(String(cause)))
+        .catch((cause: unknown) => setFailure(serverError(cause).message))
       const reason = () => preview()?.blocked || (runningInside(directory) ? ctx.t("activity.running") : "")
       const restore = async (separate: boolean) => {
         if (saving() || !preview() || (!separate && reason())) return
@@ -40,7 +35,7 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
           update?.()
           ctx.toast.show({ variant: "success", title: ctx.t("activity.restored"), description: response.output })
         } catch (cause) {
-          setFailure(String(cause))
+          setFailure(serverError(cause).message)
         } finally {
           setSaving(false)
         }
@@ -62,7 +57,7 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
             </>
           }
         >
-          <div class="wts-activity">
+          <div class="wts-backup">
             <Show when={failure()}>
               <p role="alert" class="wts-git-failed">
                 {failure()}
@@ -74,11 +69,21 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
                   <p>
                     {reason()} {ctx.t(reason() ? "activity.detached" : "activity.keep")}
                   </p>
-                  <pre class="wts-git-log">{value().files.join("\n")}</pre>
-                  <details>
-                    <summary>{ctx.t("activity.diff")}</summary>
-                    <pre class="wts-git-log">{value().patch}</pre>
-                  </details>
+                  <For each={value().sections}>
+                    {(section) => (
+                      <section>
+                        <h3>
+                          {ctx.t(section.kind === "untracked" ? "activity.untracked" : `changes.mode.${section.kind}`)}{" "}
+                          <span>{section.files.length}</span>
+                        </h3>
+                        <pre class="wts-backup-files">{section.files.join("\n")}</pre>
+                        <details>
+                          <summary>{ctx.t("activity.diff")}</summary>
+                          <pre class="wts-git-log">{section.patch}</pre>
+                        </details>
+                      </section>
+                    )}
+                  </For>
                 </>
               )}
             </Show>
@@ -90,124 +95,20 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
   const gitActivity = (directory: string) => {
     const rpc = gitRpc()
     if (!rpc) return
-    ctx.dialogs.open((handle) => {
-      const [entries, setEntries] = createSignal<Entry[]>()
-      const [query, setQuery] = createSignal("")
-      const [filter, setFilter] = createSignal("all")
-      const [failure, setFailure] = createSignal("")
-      const refresh = () => {
-        setFailure("")
-        void rpc
-          .gitActivity({ directory })
-          .then((data) => setEntries(data.entries))
-          .catch((cause: unknown) => setFailure(String(cause)))
-      }
-      refresh()
-      const title = (item: Entry) => ctx.t(`git.title.${item.action}`)
-      const details = (item: Entry) =>
-        [
-          `${title(item)} · ${new Date(item.at).toLocaleString()} · ${item.duration} ms`,
-          `${item.from} ${item.before.slice(0, 7)} → ${item.to} ${item.after.slice(0, 7)}`,
-          item.reason,
-          item.backup,
-          item.restored,
-          item.destination,
-        ]
-          .filter(Boolean)
-          .join("\n")
-      const matches = () =>
-        entries()?.filter(
-          (item) =>
-            (filter() === "all" || (filter() === "backups" ? item.backup : !item.ok)) &&
-            details(item).toLowerCase().includes(query().trim().toLowerCase()),
-        )
-      const state = (item: Entry) =>
-        !item.available
-          ? "activity.removed"
-          : entries()?.some((entry) => entry.restored === item.backup)
-            ? "activity.applied"
-            : item.action !== "discard" && item.ok
-              ? "activity.reapplied"
-              : "activity.backup"
-      const fix = (item: Entry) => {
-        handle.close()
-        void fixFailure({
-          action: title(item),
-          at: item.at,
-          source: ctx.t("activity.title"),
-          directory,
-          state: { branch: item.from, head: item.before },
-          output: details(item),
-        })
-      }
-      return (
-        <ui.Dialog title={ctx.t("activity.title")} description={basename(directory)}>
-          <div class="wts-activity">
-            <div class="wts-activity-tools">
-              <For each={["all", "backups", "failedOnly"]}>
-                {(key) => (
-                  <button type="button" aria-pressed={filter() === key} onClick={() => setFilter(key)}>
-                    {ctx.t(`activity.${key}`)}
-                  </button>
-                )}
-              </For>
-              <input
-                type="search"
-                aria-label={ctx.t("activity.search")}
-                placeholder={ctx.t("activity.search")}
-                onInput={(event) => setQuery(event.currentTarget.value)}
-              />
-            </div>
-            <Show when={failure()}>
-              <p role="alert">
-                {failure()} <button onClick={refresh}>{ctx.t("retry")}</button>
-              </p>
-            </Show>
-            <For each={matches()} fallback={!failure() && ctx.t(entries() ? "activity.empty" : "activity.loading")}>
-              {(item) => (
-                <details class="wts-activity-entry">
-                  <summary>
-                    <span classList={{ "wts-git-failed": !item.ok }}>
-                      {item.ok ? "✓" : "×"} {title(item)}
-                    </span>
-                    <time>{new Date(item.at).toLocaleString()}</time>
-                    <small>
-                      {[item.to, item.reason, item.backup && ctx.t(state(item))].filter(Boolean).join(" · ")}
-                    </small>
-                  </summary>
-                  <pre class="wts-git-log">{details(item)}</pre>
-                  <div class="wts-activity-tools">
-                    <Show when={item.available && item.backup}>
-                      {(sha) => (
-                        <ui.Button variant="ghost" onClick={() => inspect(directory, sha(), refresh)}>
-                          {ctx.t("activity.inspect")}
-                        </ui.Button>
-                      )}
-                    </Show>
-                    <Show when={!item.ok}>
-                      <ui.Button variant="ghost" onClick={() => fix(item)}>
-                        {ctx.t("git.fixInSession")}
-                      </ui.Button>
-                    </Show>
-                    <ui.Button
-                      variant="ghost"
-                      onClick={() =>
-                        void navigator.clipboard
-                          .writeText(details(item))
-                          .then(() => ctx.toast.show({ variant: "success", title: ctx.t("prs.copied") }))
-                          .catch(error)
-                      }
-                    >
-                      {ctx.t("activity.copy")}
-                    </ui.Button>
-                  </div>
-                </details>
-              )}
-            </For>
-          </div>
-        </ui.Dialog>
-      )
-    })
+    ctx.dialogs.open((handle) => (
+      <ui.Dialog title={ctx.t("activity.title")} description={basename(directory)}>
+        <ActivityTimeline
+          ctx={ctx}
+          directory={directory}
+          rpc={rpc}
+          inspect={(sha, refresh) => inspect(directory, sha, refresh)}
+          fix={(report) => {
+            handle.close()
+            void fixFailure(report)
+          }}
+        />
+      </ui.Dialog>
+    ))
   }
   ctx.add(Command, (): Command => {
     const session = ctx.sessions.current()

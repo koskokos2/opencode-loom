@@ -191,7 +191,9 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
         variant: "error",
         title: ctx.t("folder.discardFailed", { folder }),
         description: terminalText(result.output),
-        actions: [fixAction],
+        actions: backup
+          ? [{ label: ctx.t("activity.inspect"), run: () => inspect(directory, backup) }, fixAction]
+          : [fixAction],
       })
     return result.ok && !left
   }

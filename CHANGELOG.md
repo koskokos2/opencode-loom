@@ -4,7 +4,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-14
 
-- Open **Git activity** to inspect past actions, preview backups and restore discarded changes here or in a separate worktree.
+- **Git activity** groups agent, terminal and Loom actions by day. Preview staged, unstaged and untracked changes separately before restoring a backup.
 - **Approve** and **Request changes** check the reviewed commit. If someone pushed, review the new changes and pick up your interrupted summary.
 - Loom keeps unsent text and sessions with unknown draft state loaded, even above the usual 45 tabs.
 - Install from `#stable` for verified builds or follow `#main` for development updates.

@@ -77,11 +77,14 @@ export function createSessionTabs(deps: SessionTabsDeps) {
   const mounted = createMemo(
     () => {
       const screen = ctx.screen.current()
+      const session = ctx.sessions.current()
       const tab = ctx.tabs.list().find((item) => item.active)
-      if (screen && tab?.session?.server.id === SERVER) return { screen, key: tab.key, id: tab.session.id }
+      // The routed composer and active tab can change on different ticks.
+      if (screen && session?.server.id === SERVER && tab?.key === session.tab && tab.session?.id === session.id)
+        return { screen, key: session.id, visit: session.visit }
     },
     undefined,
-    { equals: (a, b) => a?.screen === b?.screen && a?.key === b?.key && a?.id === b?.id },
+    { equals: (a, b) => a?.screen === b?.screen && a?.visit === b?.visit && a?.key === b?.key },
   )
   createKeyed(mounted, (current) => {
     const { key, screen } = current
@@ -128,7 +131,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       ),
   )
   createEffect(() => {
-    const open = new Set(sessionTabs().map((tab) => tab.key))
+    const open = new Set(sessionTabs().map((tab) => tab.id))
     for (const key of drafts) if (!open.has(key)) drafts.delete(key)
     setCleared((before) =>
       [...before].every((key) => open.has(key)) ? before : new Set([...before].filter((key) => open.has(key))),
@@ -198,7 +201,10 @@ export function createSessionTabs(deps: SessionTabsDeps) {
   let closingKey: string | undefined
   createEffect(() => {
     // Until the route settles no tab is on screen, and the one about to be restored must stay.
-    if (!sessionsLive() || !ctx.tabs.list().some((tab) => tab.active)) return
+    if (!sessionsLive()) return
+    const active = ctx.tabs.list().find((tab) => tab.active)
+    const routed = ctx.sessions.current()
+    if (!active || (routed && routed.tab !== active.key)) return
     if (closingKey && sessionTabs().some((tab) => tab.key === closingKey)) return
     const archived = archivedIds()
     const rows = sessionsById()
@@ -208,7 +214,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       if (archived.has(tab.id)) return []
       const row = rows.get(tab.id)
       // Unread sessions aren't kept: closing a tab leaves the session unread, and one that just finished ranks as recent.
-      const kept = tab.active || !cleared().has(tab.key) || needsAttention(tab.id) || running(tab.id)
+      const kept = tab.active || !cleared().has(tab.id) || needsAttention(tab.id) || running(tab.id)
       if (row) return [{ tab, updated: row.updated, kept, pinned: pinnedSession(row) }]
       const updated = unlisted.get(tab.id)
       return updated === undefined ? [] : [{ tab, updated, kept, pinned: false }]
@@ -225,7 +231,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       .slice(Math.max(0, OPEN_SESSION_LIMIT - kept))
       .map(({ tab }) => tab)
     const next = [
-      ...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id) && cleared().has(tab.key)),
+      ...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id) && cleared().has(tab.id)),
       ...overflow,
     ].at(0)
     closingKey = next?.key
@@ -321,7 +327,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
     loaded: sessionTabs().length,
     limit: OPEN_SESSION_LIMIT,
     drafts: drafts.size,
-    unknown: sessionTabs().filter((tab) => !cleared().has(tab.key) && !drafts.has(tab.key)).length,
+    unknown: sessionTabs().filter((tab) => !cleared().has(tab.id) && !drafts.has(tab.id)).length,
   })
   return { markArchived, stripPrs, stripSessions, syncSpin, tabStats }
 }

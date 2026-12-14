@@ -4,6 +4,8 @@ import { Schema } from "effect"
 import { decode } from "../decode"
 import { backupIds, inspectBackup, restoreBackup, revision } from "../git/backups"
 import { commonDir } from "../git/fetch"
+import { mergeActivity, readReflog } from "../git/reflog"
+import { putLru } from "../lru"
 import { Activity, type ActivityEntry } from "../rpc/activity-types"
 import type { GitResult } from "../rpc/git-types"
 import type { ServerCore, TypedHandlers } from "./context"
@@ -23,10 +25,30 @@ export function createActivityHandlers({ ctx, queued, mutate, busy }: ServerCore
     if (!repo) throw new Error("Couldn't identify the repository.")
     return `activity:${createHash("sha256").update(repo).digest("hex")}`
   }
-  const read = async (key: string) => decode(history, await ctx.storage.get(key)) ?? []
-  const append = async (entry: ActivityEntry) => {
-    const key = await keyFor(entry.directory)
-    await queued(key, async () => ctx.storage.set(key, [entry, ...(await read(key))].slice(0, 100)))
+  const pending = new Map<string, ActivityEntry[]>()
+  const entriesFor = async (directory: string, append?: ActivityEntry) => {
+    const key = await keyFor(directory)
+    return queued(key, async () => {
+      const waiting = pending.get(key) ?? []
+      const unsaved = append ? [append, ...waiting].slice(0, 100) : waiting
+      let all = unsaved
+      let temporary = false
+      try {
+        const value = await ctx.storage.get(key)
+        const saved = decode(history, value ?? [])
+        if (!saved) throw new Error("Couldn't read saved Git activity.")
+        all = [...unsaved, ...saved].slice(0, 100)
+        if (unsaved.length) {
+          await ctx.storage.set(key, all)
+          pending.delete(key)
+        }
+      } catch {
+        // Retain only unpersisted entries. A failed read must never overwrite earlier history.
+        if (unsaved.length) putLru(pending, key, unsaved, 100)
+        temporary = true
+      }
+      return { entries: all.filter((entry) => entry.directory === directory), temporary }
+    })
   }
   // Acquire the folder lock before reading HEAD so history reads cannot reorder writes.
   const record = async <T extends GitResult>(
@@ -41,7 +63,7 @@ export function createActivityHandlers({ ctx, queued, mutate, busy }: ServerCore
     const result = await task()
     const after = await revision(directory)
     // Reporting a completed mutation as failed invites repeating it.
-    await append({
+    await entriesFor(directory, {
       directory,
       action,
       at,
@@ -58,17 +80,21 @@ export function createActivityHandlers({ ctx, queued, mutate, busy }: ServerCore
     }).catch(() => undefined)
     return result
   }
-  const entriesFor = async (directory: string) =>
-    (await read(await keyFor(directory))).filter((entry) => entry.directory === directory)
-  const available = async (directory: string, sha: string) =>
-    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha) &&
-    (await entriesFor(directory)).some((entry) => entry.backup === sha) &&
-    (await backupIds(directory)).has(sha)
+  const available = async (directory: string, sha: string) => {
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) return false
+    const { entries, temporary } = await entriesFor(directory)
+    if (entries.some((entry) => entry.backup === sha)) return (await backupIds(directory)).has(sha)
+    if (temporary) throw new Error("Couldn't check saved Git activity. Try again.")
+    return false
+  }
   const handlers = {
     gitActivity: async ({ directory }) => {
       if (!isAbsolute(directory)) throw new Error("Not an absolute path.")
-      const [entries, ids] = await Promise.all([entriesFor(directory), backupIds(directory)])
+      const [saved, recent] = await Promise.all([entriesFor(directory), readReflog(directory)])
+      const ids = saved.entries.some((entry) => entry.backup) ? await backupIds(directory) : new Set<string>()
+      const entries = mergeActivity(saved.entries, recent)
       return {
+        ...(saved.temporary ? { temporary: true } : {}),
         entries: entries.map((entry) => ({ ...entry, ...(entry.backup ? { available: ids.has(entry.backup) } : {}) })),
       }
     },

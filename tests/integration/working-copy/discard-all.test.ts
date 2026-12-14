@@ -44,7 +44,11 @@ test("linked worktrees share the stash stack but cannot inspect or apply one ano
   const { stashBackup: sha } = (await host.rpc.gitDiscardAll({ directory: repo.dir })) as GitResult
   if (!sha) throw new Error("Expected a backup")
   expect(openRepo(sibling).git("rev-parse", "stash")).toBe(sha)
-  expect(await host.rpc.gitActivity({ directory: sibling })).toEqual({ entries: [] })
+  const activity = await host.rpc.gitActivity({ directory: sibling })
+  expect(activity).toMatchObject({
+    entries: expect.arrayContaining([expect.objectContaining({ reflog: true, after: repo.head() })]),
+  })
+  expect(JSON.stringify(activity)).not.toContain(sha)
   await expect(host.rpc.gitInspectBackup({ directory: sibling, sha })).rejects.toThrow("Backup no longer available")
   expect(await host.rpc.gitRestoreBackup({ directory: sibling, sha, separate: false })).toMatchObject({ ok: false })
   expect(statusLines(sibling)).toEqual([])
@@ -69,14 +73,39 @@ test("activity survives restart and restores the original index, edits and untra
   if (!sha) throw new Error("Expected a backup")
   const next = await startPlugin({ storage: host.storage })
   const activity = await next.rpc.gitActivity({ directory })
-  expect(activity).toMatchObject({ entries: [{ action: "discard", backup: sha, available: true }] })
+  expect(activity).toMatchObject({
+    entries: expect.arrayContaining([expect.objectContaining({ action: "discard", backup: sha, available: true })]),
+  })
   expect(JSON.stringify(activity)).not.toContain("private contents")
-  expect(await next.rpc.gitInspectBackup({ directory, sha })).toMatchObject({ files: ["M\tREADME.md", "A\tnew.txt"] })
+  expect(await next.rpc.gitInspectBackup({ directory, sha })).toMatchObject({
+    sections: [
+      { kind: "staged", files: ["M\tREADME.md"], patch: expect.stringContaining("+staged") },
+      { kind: "unstaged", files: ["M\tREADME.md"], patch: expect.stringContaining("+unstaged") },
+      { kind: "untracked", files: ["A\tnew.txt"], patch: expect.stringContaining("+private contents") },
+    ],
+  })
   expect(await next.rpc.gitRestoreBackup({ directory, sha, separate: false })).toMatchObject({ ok: true })
   expect(repo.git("show", ":README.md")).toBe("staged")
   expect(repo.read("README.md")).toBe("unstaged\n")
   expect(repo.read("new.txt")).toBe("private contents\n")
   expect(repo.git("rev-parse", "stash")).toBe(sha)
+})
+
+test("preview shows both sides of an edit undone only in the working tree", async () => {
+  const repo = createRepo()
+  const original = repo.read("README.md")
+  repo.write("README.md", "staged version\n").git("add", "README.md")
+  repo.write("README.md", original).write("other.txt", "keep\n")
+  const directory = repo.dir
+  const { stashBackup: sha } = (await host.rpc.gitDiscardAll({ directory })) as GitResult
+  if (!sha) throw new Error("Expected a backup")
+  expect(await host.rpc.gitInspectBackup({ directory, sha })).toMatchObject({
+    sections: [
+      { kind: "staged", patch: expect.stringContaining("+staged version") },
+      { kind: "unstaged", patch: expect.stringContaining("-staged version") },
+      { kind: "untracked", files: ["A\tother.txt"] },
+    ],
+  })
 })
 
 test("rechecks dirty state and stash membership at restore time and can recover separately", async () => {
