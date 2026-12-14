@@ -8,5 +8,5 @@ const desktopText = {
   "changes.revertDescription": "The file goes back to its last staged or committed version. This can't be undone.",
   "prompts.context": "The code, threads or checks the action is about are always attached; an empty prompt uses the default.",
   "prompts.resetDescription": "Your edited version is discarded and the built-in prompt is used from now on.",
-  "changelog.updated": "December 13, 2026"
+  "changelog.updated": "December 14, 2026"
 }

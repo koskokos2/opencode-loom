@@ -244,10 +244,11 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
   function mountQueue() {
     const session = workspace("queue", "web-app")
     const panel = session.panel
+    const refundsTicket = ["PAY-412", "Let merchants refund part of a charge"]
     const rows = [
-      ["refunds", "Changes requested", "bad", ["Mine", "Sprint", "Activity"]],
-      ["flags", "Review requested", "new", ["Review requested", "Sprint"]],
-      ["ready", "Ready to merge", "good", ["Mine", "Activity"]],
+      ["refunds", "Changes requested", "bad", ["Mine", "Sprint", "Activity"], refundsTicket],
+      ["flags", "Review requested", "new", ["Review requested", "Sprint"], ["WEB-207", "Speed up feature flag reads"]],
+      ["ready", "Ready to merge", "good", ["Mine", "Sprint", "Activity"], refundsTicket],
       ["draft", "Draft", "neutral", ["Mine"]],
     ]
     panel.innerHTML = `<div class="wpq">
@@ -316,9 +317,9 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       } catch {}
     }
     function paint() {
-      const matches = rows.filter(([key]) => {
+      const matches = rows.filter(([key, , , , ticket = []]) => {
         const pr = reviewFixtures[key]
-        return `${pr.repo} #${pr.number} ${pr.title} ${pr.branch} ${pr.author}`
+        return `${pr.repo} #${pr.number} ${pr.title} ${pr.branch} ${pr.author} ${ticket.join(" ")}`
           .toLowerCase()
           .includes(input.value.toLowerCase())
       })
@@ -330,13 +331,26 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
         .join("")
       if (sort.value !== "Priority")
         matches.sort(([a], [b]) => (newest.indexOf(a) - newest.indexOf(b)) * (sort.value === "Newest" ? 1 : -1))
+      // PRs that share a ticket move up to the first of them and hang off one rail.
+      const clusters = []
+      for (const row of matches.filter((row) => row[3].some((name) => sources.has(name)))) {
+        const cluster = row[4] && clusters.find((c) => c.ticket === row[4])
+        if (cluster) cluster.rows.push(row)
+        else clusters.push({ ticket: row[4], rows: [row] })
+      }
+      const ticketLine = ([id, title]) =>
+        `<span class="wpq-ticket" title="${id} ${esc(title)}"><span class="wpq-ticket-id">${id}</span> ${esc(title)}</span>`
+      const card = ([key, status, tone, , ticket], grouped) => {
+        const pr = reviewFixtures[key]
+        return `<button class="wpq-card" data-sample="${key}" aria-pressed="${selected === key}"><span class="wpq-line">${ic("pr")} ${esc(pr.repo.split("/").pop())} #${pr.number}</span><span class="wpq-title">${esc(pr.title)}</span>${ticket && !grouped ? ticketLine(ticket) : ""}<span class="wpq-meta">@${esc(pr.author)} · ${esc(pr.branch)}</span><span class="wpq-facts"><span data-tone="${tone}">${status}</span></span></button>`
+      }
       list.innerHTML =
-        matches
-          .filter((row) => row[3].some((name) => sources.has(name)))
-          .map(([key, status, tone]) => {
-            const pr = reviewFixtures[key]
-            return `<button class="wpq-card" data-sample="${key}" aria-pressed="${selected === key}"><span class="wpq-line">${ic("pr")} ${esc(pr.repo.split("/").pop())} #${pr.number}</span><span class="wpq-title">${esc(pr.title)}</span><span class="wpq-meta">@${esc(pr.author)} · ${esc(pr.branch)}</span><span class="wpq-facts"><span data-tone="${tone}">${status}</span></span></button>`
-          })
+        clusters
+          .map(({ ticket, rows: cards }) =>
+            ticket && cards.length > 1
+              ? `<div class="wpq-ticket-group" role="group" aria-label="${ticket[0]} ${esc(ticket[1])}">${ticketLine(ticket)}${cards.map((row) => card(row, true)).join("")}</div>`
+              : card(cards[0], false),
+          )
           .join("") || "No matching pull requests"
       save()
     }

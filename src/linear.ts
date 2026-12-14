@@ -53,6 +53,8 @@ const NO_LINKS_TTL_MS = 10 * 60_000
 // How long a learned "this team's cycle lists that sub-team's tickets" holds before the sub-team is queried again.
 const SUBTEAMS_TTL_MS = 6 * 60 * 60_000
 const CALLS_IN_FLIGHT = 4
+// A Linear call that never answers would hold a call slot, and keep the Sprint list refreshing, for good.
+const CALL_TIMEOUT_MS = 30_000
 const ISSUE_PAGE = 250
 const MAX_ISSUE_PAGES = 4
 // A result this recent is returned as it is, without starting a refresh.
@@ -356,11 +358,12 @@ const caller = (tools: Tools, sessionID: string) => {
   let calls = 0
   return (name: ToolName, input: Record<string, unknown>) =>
     limit(() =>
-      runTool({ id: tools.ids[name], execute: tools.run[name] }, input, {
-        session: sessionID,
-        message: "msg_loomlinear",
-        call: `call_loomlinear${(calls++).toString(36)}`,
-      }),
+      runTool(
+        { id: tools.ids[name], execute: tools.run[name] },
+        input,
+        { session: sessionID, message: "msg_loomlinear", call: `call_loomlinear${(calls++).toString(36)}` },
+        CALL_TIMEOUT_MS,
+      ),
     )
 }
 

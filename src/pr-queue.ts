@@ -64,6 +64,33 @@ export function prQueue(
   return [...rows.values()].sort((a, b) => b.updated - a.updated)
 }
 
+/** PRs listed together under one ticket; a PR without a ticket is a cluster of its own. */
+export type QueueCluster = { key: string; ticket?: SprintTicket; rows: QueueItem[] }
+
+/**
+ * Pulls PRs that share a ticket up to where the first of them is listed, keeping the list's order otherwise. A PR
+ * linked to several tickets joins its first one.
+ */
+export function clusterByTicket(rows: readonly QueueItem[]): QueueCluster[] {
+  const clusters: QueueCluster[] = []
+  const byTicket = new Map<string, QueueCluster>()
+  for (const row of rows) {
+    const ticket = row.tickets.at(0)
+    if (!ticket) {
+      clusters.push({ key: row.key, rows: [row] })
+      continue
+    }
+    let cluster = byTicket.get(ticket.id)
+    if (!cluster) {
+      cluster = { key: `ticket:${ticket.id}`, ticket, rows: [] }
+      byTicket.set(ticket.id, cluster)
+      clusters.push(cluster)
+    }
+    cluster.rows.push(row)
+  }
+  return clusters
+}
+
 export function matchesQueue(row: QueueItem, query: string) {
   const { pr, author, tickets } = row
   return (

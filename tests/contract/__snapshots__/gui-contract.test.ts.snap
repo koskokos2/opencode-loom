@@ -3785,10 +3785,10 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "filter.idleAfterHint.21": "Idle after 3 weeks without activity",
     "filter.idleAfterHint.3": "Idle after 3 days without activity",
     "filter.idleAfterHint.7": "Idle after a week without activity",
-    "filter.idleFoldersHint": "No shown sessions, changes, commits to push or open PR",
-    "filter.idleFoldersHint.ignoreAhead": "No shown sessions, changes or open PR",
-    "filter.idleFoldersHint.ignoreBoth": "No shown sessions or open PR",
-    "filter.idleFoldersHint.ignoreChanges": "No shown sessions, commits to push or open PR",
+    "filter.idleFoldersHint": "Ungrouped, with no shown sessions, changes, commits to push or open PR",
+    "filter.idleFoldersHint.ignoreAhead": "Ungrouped, with no shown sessions, changes or open PR",
+    "filter.idleFoldersHint.ignoreBoth": "Ungrouped, with no shown sessions or open PR",
+    "filter.idleFoldersHint.ignoreChanges": "Ungrouped, with no shown sessions, commits to push or open PR",
     "filter.idleSessionsHint": "Not open, pinned, waiting, running or unread",
     "filter.ignoreAhead": "Ignore commits to push",
     "filter.ignoreChanges": "Ignore uncommitted changes",
@@ -4753,7 +4753,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 288025,
-  "sha256": "5792e9645de4db4dcb0a22d67de405a8266dd1416efd72d90d1770887df33be4",
+  "length": 288951,
+  "sha256": "605ee5002f77e99ead35a7346f6ded1fa6aa8b691209e617d9fed25c36408643",
 }
 `;

@@ -204,6 +204,37 @@
   overflow: hidden;
 }
 
+.wpq-ticket {
+  font-size: 12px;
+  color: var(--wpq-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.wpq-ticket-id {
+  font-weight: 550;
+  color: var(--v2-text-text-base, currentColor);
+}
+
+/* PRs for one ticket hang off a shared rail under the ticket's name. */
+.wpq-ticket-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 7px 2px;
+  padding: 2px 0 0 8px;
+  border-left: 2px solid color-mix(in srgb, var(--wcp-check-blue, #4f94f4) 55%, transparent);
+}
+
+.wpq-ticket-group > .wpq-ticket {
+  padding: 0 2px;
+}
+
+.wpq-ticket-group > .wpq-card {
+  margin-bottom: 0;
+}
+
 .wpq-facts:empty {
   display: none;
 }

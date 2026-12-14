@@ -45,7 +45,7 @@ A collapsed folder shows its most urgent mark. The strip under the search lists 
 
 ## Every shade of pull request
 
-Choose **Pull requests** from the session’s panel menu, or click **Open pull requests panel** in the pop-up’s **PRs** tab. New sessions start with **Sprint** selected when available, otherwise **Mine**. Combine these sources with **Review requested** and **Activity** (PRs on your local branches). Each PR appears once.
+Choose **Pull requests** from the session’s panel menu, or click **Open pull requests panel** in the pop-up’s **PRs** tab. New sessions start with **Sprint** selected when available, otherwise **Mine**. Combine these sources with **Review requested** and **Activity** (PRs on your local branches). Each PR appears once. Cards show the Linear ticket a sprint PR is linked to, and PRs for the same ticket are listed together on one rail, under the ticket's ID and title, where the first of them would appear. With **Priority**, they're gathered within each group.
 
 The **Sort by** menu opens just below its icon next to **Refresh**. A checkmark marks the current choice. The toolbar shows the same icon: a list with an exclamation mark for **Priority**, a clock with a down arrow for **Newest** or a clock with an up arrow for **Oldest**. **Priority** groups PRs by what needs you, what’s ready to merge, what’s waiting and what’s still a draft.
 

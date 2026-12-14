@@ -29,26 +29,42 @@ const outputOf = (result: { output?: unknown; content?: unknown }): unknown => {
  * Runs a registered tool's `execute` directly, outside any turn, and returns its output read as JSON: the structured
  * output, or the text parsed; undefined when the text isn't JSON. The call's permission check runs against `ids.session`
  * with that session's own agent. The tool can't call other tools, since a direct call has no host to route one through.
+ * With `timeoutMs`, the call is aborted and rejects once that time passes, even if the tool ignores the abort.
  */
 export const runTool = async (
   tool: { id: string; execute: ToolInfo["execute"] },
   input: Record<string, unknown>,
   ids: { session: string; message: string; call: string },
+  timeoutMs?: number,
 ): Promise<unknown> => {
-  const result = await tool.execute(input, {
-    sessionID: SessionID.make(ids.session),
-    // Left unset so the permission check uses the session's own agent.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the context type requires an agent
-    agent: undefined as never,
-    messageID: MessageID.make(ids.message),
-    id: CallID.make(ids.call),
-    signal: new AbortController().signal,
-    progress: async () => {},
-    tool: {
-      call: (nested) => {
-        throw new Error(`${tool.id} cannot call ${nested} when called directly`)
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const running = tool.execute(input, {
+      sessionID: SessionID.make(ids.session),
+      // Left unset so the permission check uses the session's own agent.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the context type requires an agent
+      agent: undefined as never,
+      messageID: MessageID.make(ids.message),
+      id: CallID.make(ids.call),
+      signal: controller.signal,
+      progress: async () => {},
+      tool: {
+        call: (nested) => {
+          throw new Error(`${tool.id} cannot call ${nested} when called directly`)
+        },
       },
-    },
-  })
-  return outputOf(result)
+    })
+    if (timeoutMs === undefined) return outputOf(await running)
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error(`${tool.id} timed out after ${Math.round(timeoutMs / 1000)}s`)
+        controller.abort(error)
+        reject(error)
+      }, timeoutMs)
+    })
+    return outputOf(await Promise.race([running, expired]))
+  } finally {
+    clearTimeout(timer)
+  }
 }

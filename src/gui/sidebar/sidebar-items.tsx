@@ -452,7 +452,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                     fallback={
                       <>
                         <ui.Icon
-                          name={folded() || sessions().length === 0 ? "folder" : ctx.icons.folderOpen}
+                          name={folded() ? "folder" : ctx.icons.folderOpen}
                           size="small"
                           class="wts-folder-icon"
                         />

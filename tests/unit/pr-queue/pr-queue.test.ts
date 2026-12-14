@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { matchesQueue, prQueue } from "../../support/seams"
+import { clusterByTicket, matchesQueue, prQueue } from "../../support/seams"
 import type { PullRequests, SprintPullRequest, SprintTicket } from "../../support/seams"
 
 const pr: SprintPullRequest = {
@@ -75,4 +75,20 @@ test("repo and number identify a PR, and closed and merged links stay out of the
   ])
   expect(rows[0].pr.byOthers).toBe(true)
   expect(rows[1].pr.byOthers).toBe(false)
+})
+
+test("PRs sharing a ticket are listed together where the first of them appears", () => {
+  const at = (number: number, updated: number) => ({ ...pr, number, updated })
+  const rows = prQueue(
+    lists({ prs: [at(1, 500), at(2, 400)] }),
+    [],
+    [ticket("WEB-1", [at(3, 300), at(4, 100)]), ticket("WEB-2", [at(5, 200)]), ticket("WEB-9", [at(4, 100)])],
+  )
+  const clusters = clusterByTicket(rows)
+  expect(clusters.map((cluster) => [cluster.ticket?.id, cluster.rows.map((row) => row.pr.number)])).toEqual([
+    [undefined, [1]],
+    [undefined, [2]],
+    ["WEB-1", [3, 4]],
+    ["WEB-2", [5]],
+  ])
 })

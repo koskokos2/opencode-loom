@@ -2,6 +2,12 @@
 
 Loom installs from `main`, so there are no version numbers. Changes are listed by the day they landed, newest first.
 
+## 2026-12-14
+
+- The **Pull requests** panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.
+- **Hide idle folders** now keeps grouped folders in the sidebar, so a group stays complete while the filter is on.
+- Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.
+
 ## 2026-12-13
 
 - Code in **Git changes** and PR review threads now uses OpenCode's own highlighter and colours, matching the app's diffs. JSX, TSX and over 190 languages are highlighted.

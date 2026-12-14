@@ -11,6 +11,7 @@ import type { SprintPullRequests, SprintTicket } from "../../rpc/linear-types"
 import type { MenuEntry } from "../menu-types"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { PrFact, PrReadiness, PrView, QueueView } from "../pr-types"
+import { createQueueCards } from "./queue-card"
 
 export type PrQueueDeps = {
   ctx: GuiContext
@@ -79,6 +80,7 @@ export function createPrQueue(deps: PrQueueDeps) {
     ui,
     watchPrLists,
   } = deps
+  const QueueCards = createQueueCards({ ctx, openMenu, prFacts, PrMark, PrUpdated, ui })
   const PrQueue = (props: { sessionID: string; directory: string }) => {
     const sessionID = props.sessionID
     const saved = queueViews.get(sessionID)
@@ -247,61 +249,9 @@ export function createPrQueue(deps: PrQueueDeps) {
       if (sort() === "oldest") items.sort((a, b) => (a.updated || Infinity) - (b.updated || Infinity))
       return items
     })
-    const Card = (card: { row: QueueItem }) => {
-      const { pr, directory, author, tickets, sources: rowSources, updated } = card.row
-      const facts = createMemo(() => prFacts(pr, directory))
-      return (
-        <button
-          type="button"
-          class="wpq-card"
-          aria-pressed={selectedKey() === card.row.key}
-          onClick={() => preview(pr)}
-          onContextMenu={(event) =>
-            openMenu(event, [
-              { label: ctx.t("prs.openTab"), run: () => open(pr) },
-              { label: ctx.t("agentPr.github"), run: () => ctx.system.openExternal(pr.url) },
-              ...tickets.map((ticket) => ({
-                label: ctx.t("prs.openTicket", { id: ticket.id }),
-                run: () => ctx.system.openExternal(ticket.url),
-              })),
-            ])
-          }
-        >
-          <span class="wpq-line">
-            <span class={`wts-pr-lead wts-branch-pr-${pr.state}`}>
-              <PrMark pr={pr} reviewOnly={pr.byOthers} />
-            </span>
-            <span class="wpq-repo" title={pr.repo}>
-              {pr.repo.split("/").pop()} #{pr.number}
-            </span>
-            <Show when={directory}>
-              <ui.Icon name="folder" size="small" />
-            </Show>
-            <span class="wts-spacer" />
-            <PrUpdated updated={updated} />
-          </span>
-          <span class="wpq-title">{pr.title}</span>
-          <span class="wpq-meta">
-            {[
-              author ? `@${author}` : rowSources.has("mine") ? ctx.t("prs.mine") : "",
-              ...tickets.map((ticket) => ticket.id),
-              pr.branch,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          <span class="wpq-facts">
-            <Show when={rowSources.has("requested")}>
-              <span data-tone="new">{ctx.t("prs.requested")}</span>
-            </Show>
-            <Show when={pr.state === "draft"}>
-              <span>{ctx.t("prs.draft")}</span>
-            </Show>
-            <For each={facts()}>{(fact) => <span data-tone={fact.tone}>{fact.label}</span>}</For>
-          </span>
-        </button>
-      )
-    }
+    const Cards = (cardsProps: { rows: readonly QueueItem[] }) => (
+      <QueueCards rows={cardsProps.rows} selectedKey={selectedKey()} preview={preview} open={open} />
+    )
     const Group = (groupProps: { name: (typeof groups)[number] }) => {
       const items = createMemo(() => listed().filter((item) => lane(item) === groupProps.name))
       return (
@@ -319,7 +269,7 @@ export function createPrQueue(deps: PrQueueDeps) {
             <summary>
               {groupLabel()[groupProps.name]} · {items().length}
             </summary>
-            <For each={items()}>{(row) => <Card row={row} />}</For>
+            <Cards rows={items()} />
           </details>
         </Show>
       )
@@ -527,10 +477,7 @@ export function createPrQueue(deps: PrQueueDeps) {
                       </Show>
                     }
                   >
-                    <Show
-                      when={sort() === "priority"}
-                      fallback={<For each={listed()}>{(row) => <Card row={row} />}</For>}
-                    >
+                    <Show when={sort() === "priority"} fallback={<Cards rows={listed()} />}>
                       <For each={groups}>{(name) => <Group name={name} />}</For>
                     </Show>
                   </Show>

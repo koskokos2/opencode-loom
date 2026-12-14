@@ -70,6 +70,8 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
         sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
       if (sprint()?.status === "ok" && result.status === "error") {
         setSprintRefreshError(result.message?.split("\n")[0] ?? "")
+        // The list kept on screen came from a refresh that is no longer being followed.
+        setSprint((current) => (current?.status === "ok" ? { ...current, refreshing: false } : current))
         return
       }
       setSprintRefreshError(undefined)

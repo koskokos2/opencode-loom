@@ -5026,7 +5026,8 @@
               <strong>Sort by</strong> icon next to <strong>Refresh</strong> to change the order. The menu opens just
               below the icon and shows each icon and checks the current order. A list marks <strong>Priority</strong>, a
               clock with a down arrow marks <strong>Newest</strong> and an up arrow marks <strong>Oldest</strong>.
-              Combine the source chips, select a PR to review it, then choose <strong>Open in tab</strong> to keep it in
+              Combine the source chips. Cards show their Linear ticket, and PRs for the same ticket sit together on
+              one rail. Select a PR to review it, then choose <strong>Open in tab</strong> to keep it in
               this session without switching branches. Drag the divider to resize the list, or double-click to reset it.
               Each session remembers the width, search, filters, sort order, collapsed groups, scroll position and
               selected PR. On a narrow panel, <strong>Back to list</strong> clears the selection.
@@ -5751,7 +5752,7 @@
         // Mirrors the plugin's sidebar filter: session states (reset each run) and folder options, behind a funnel.
         const SF_LABEL = { waiting: "Waiting for you", running: "Running", unread: "Unread", other: "Other" }
         // Idle folder: no sessions, changes, commits to push or open/draft PR (merged PRs and pulls don't count). The
-        // filter can be told to ignore changes and commits to push.
+        // filter can be told to ignore changes and commits to push. Grouped folders never hide.
         // While idle sessions are hidden, only the sessions still shown keep a folder active.
         // Demo times are "now", "5h", "2d" or "1w"; a session is idle once it's closed, read, unpinned and older than the
         // chosen days.
@@ -5778,7 +5779,7 @@
           (!f.up || flt.ignoreAhead) &&
           !(f.pr && f.pr !== "merged")
         const idleFoldersHint = (flt) =>
-          `No shown sessions${flt.ignoreChanges ? "" : ", changes"}${flt.ignoreAhead ? "" : ", commits to push"} or open PR`
+          `Ungrouped, with no shown sessions${flt.ignoreChanges ? "" : ", changes"}${flt.ignoreAhead ? "" : ", commits to push"} or open PR`
         function filterMenu(flt) {
           const active = flt.hideIdle || flt.hideIdleFolders || !!flt.only
           const row = (attr, k, on, label) =>
@@ -5963,7 +5964,7 @@
             if (f.hidden) return
             let list = sortedSessions(f, c.sessionOrder === "status")
             if (flt) {
-              if (flt.hideIdleFolders && !q && idleFolder(f, flt)) return
+              if (flt.hideIdleFolders && !q && !groupOf(f) && idleFolder(f, flt)) return
               list = list.filter(([s]) => matches(s))
               if (flt.only && !list.length) return
             }
@@ -5985,7 +5986,7 @@
             const meta = `${c.branch || c.counts ? prIcon(f) : ""}${dot}${c.branch && f.branch ? `<span class="wts-branch-line"><span class="br wts-branch" data-mq="mid">${esc(f.branch)}</span></span>` : ""}${git ? `<span class="counts wts-git">${git}</span>` : ""}`
             rows += `<div class="fgroup wts-worktree wts-flat ${collapsed || !list.length ? "wts-collapsed" : ""}">`
             rows += `<div class="row wts-row wts-worktree-row fold ${collapsed && hasActive ? "active" : ""} ${empty ? "empty" : ""}" data-f="${fi}"${nav} data-tip="~/dev/${esc(f.name)}">
-      <span class="ficon wts-folder-icon">${ic(collapsed || empty ? "folder" : "folder-open")}</span>
+      <span class="ficon wts-folder-icon">${ic(collapsed ? "folder" : "folder-open")}</span>
       <div class="fstack wts-stack"><span class="fname" data-mq="mid">${esc(f.name)}</span><div class="meta wts-meta">${meta}</div></div>
       <span class="wts-actions"><button type="button" class="wts-add" data-act="new" aria-label="New session in this worktree" data-tip="New session in this worktree">${ic("plus")}</button></span>
       <span class="fstat wts-folder-status">${st}</span>

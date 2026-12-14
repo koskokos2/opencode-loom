@@ -77,10 +77,13 @@ export function createFilterState(deps: FilterStateDeps) {
           .map((row) => row.directory),
       ),
   )
-  // Idle: no shown sessions, uncommitted changes, commits to push or open/draft PR. Merged PRs and commits to pull
-  // don't count as activity, and changes or commits to push stop counting when the filter is told to ignore them.
+  const grouped = (directory: string) =>
+    stores.folderGroups.value.list.some((group) => group.members.includes(directory))
+  // Idle: outside any group, with no shown sessions, uncommitted changes, commits to push or open/draft PR. Grouped
+  // folders were placed on purpose, so they always stay. Merged PRs and commits to pull don't count as activity, and
+  // changes or commits to push stop counting when the filter is told to ignore them.
   const idleFolder = (directory: string) => {
-    if (foldersWithSessions().has(directory)) return false
+    if (grouped(directory) || foldersWithSessions().has(directory)) return false
     const git = gitStates()[directory]
     const ignore = stores.idleFolderIgnore.value
     if ((git?.changes && !ignore.changes) || (git?.ahead && !ignore.ahead)) return false
