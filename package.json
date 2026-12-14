@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "files": [
+    "src",
+    "dist/gui-experimental.cjs",
+    "CHANGELOG.md"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./gui-experimental": "./dist/gui-experimental.cjs"
@@ -17,6 +22,7 @@
     "test:coverage": "bun test --coverage",
     "test:parallel": "bun scripts/test-parallel.ts",
     "bench": "bun tests/performance/search.ts && playwright test --config tests/e2e/playwright.config.ts -g 'interaction budgets'",
+    "test:package": "bun --conditions=browser scripts/smoke-package.mjs",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts"
   },
   "devDependencies": {

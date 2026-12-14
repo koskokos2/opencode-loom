@@ -9,7 +9,7 @@ Loom replaces OpenCode Desktop's flat session list with one folder per git workt
 **[Take the interactive tour →](https://koskokos2.github.io/opencode-loom/)** Every demo on the site runs locally, and nothing is sent to GitHub.
 
 ```sh
-opencode plugin add github:koskokos2/opencode-loom#main
+opencode plugin add github:koskokos2/opencode-loom#stable
 ```
 
 ## Somewhere in here is an unpushed commit
@@ -148,15 +148,17 @@ Each PR has its own changes tab beside its **#123 PR** tab, so a session with tw
 
 ## Install
 
-With the [OpenCode V2 CLI](https://opencode.ai/docs/#cli), run:
+For the latest verified build, run this with the [OpenCode V2 CLI](https://opencode.ai/docs/#cli):
 
 ```sh
-opencode plugin add github:koskokos2/opencode-loom#main
+opencode plugin add github:koskokos2/opencode-loom#stable
 ```
 
 OpenCode picks it up without a restart. Press <kbd>Shift+Tab</kbd> in the message box to open Sessions. If you're switching from a local checkout, first remove its path from `plugins` in your global `opencode.json(c)`.
 
-Because the command follows `main`, OpenCode checks for a new version on startup and every 24 hours, then installs and reloads it. If an update fails to load, the previous version keeps running. Installed Loom without `#main`? Then it stays on that version until you run `opencode plugin update`. To get automatic updates, run `opencode plugin remove github:koskokos2/opencode-loom` and add it again with the command above.
+**Stable** (`#stable`) follows builds that passed the automated checks, including the frame-by-frame diff suite. **Development** (`#main`) follows each merge immediately. OpenCode checks both branches on startup and every 24 hours. If an update fails to load, the previous version keeps running.
+
+To switch channels, change the suffix on the existing entry in your global `opencode.json(c)`. Installing without a suffix requires `opencode plugin update`. To roll back and pin a build, choose a [stable tag](https://github.com/koskokos2/opencode-loom/tags) and replace `stable` with its full commit hash. Switch back to `#stable` to resume automatic updates.
 
 | Requirement                  | Status       | Notes                                                                                                                                                        |
 | ---------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -181,6 +183,7 @@ Because the command follows `main`, OpenCode checks for a new version on startup
 
 - Run `bun install` before working on the plugin. To use a development checkout, add its absolute path to `plugins` in your global `opencode.json(c)`.
 - The built desktop part, `dist/gui-experimental.cjs`, is committed because Git installs don't run build steps. Run `bun run build` and commit it with your changes. Local builds match CI's byte for byte, so CI, which rebuilds it after each push to `main`, only adds a commit when a rebuild was missed. Run `bun run dev` to rebuild on every save.
+- The **Test** workflow checks the packed plugin on Linux, macOS and Windows. Nightly runs and manual runs with **Advance stable after verification on main** promote the tested `main` commit only if it's still current and all checks pass. Each promotion creates a `stable-YYYYMMDD-<short SHA>` tag with the SDK version, desktop bundle checksum and verification link.
 - Run `bun run test:parallel` for the unit, integration and contract tests, and `bun run test:e2e` for the Playwright smoke tests (run `bunx playwright install chromium` once first). CI runs both on every push and pull request. [`tests/README.md`](tests/README.md) explains the layout and how to check a refactor against the suite.
 - The plugin's internal id is still `opencode-worktree-sidebar`, its original name. OpenCode stores pins, unread marks and settings under that id, so changing it would reset them. It also appears in the RPC routes, such as `/api/rpc/opencode-worktree-sidebar/<method>`.
 - `bunfig.toml` limits installs to package versions at least a week old, for networks whose npm registry rejects very recent ones.

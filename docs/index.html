@@ -497,6 +497,26 @@
         padding-top: 28px;
         border-top: 1px solid var(--g5);
       }
+      .install-channel {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px 22px;
+        margin-bottom: 16px;
+        color: var(--g10);
+        font-size: 15px;
+      }
+      .install-channel label {
+        cursor: pointer;
+      }
+      .install-channel input {
+        margin-right: 6px;
+        accent-color: var(--g11);
+      }
+      .install-channel span {
+        color: var(--g8);
+        font-size: 14px;
+      }
       .step {
         padding: 28px 28px 0 0;
       }
@@ -5097,17 +5117,24 @@
               <h2>Install Loom in one command.</h2>
               <p class="lede">
                 The <a href="https://opencode.ai/docs/#cli">OpenCode V2 CLI</a> installs Loom from GitHub and adds it to
-                your global config.
+                your global config. Stable follows verified builds. Development follows the latest changes on main.
               </p>
             </div>
           </div>
 
           <div class="install-command">
+            <div class="install-channel" role="radiogroup" aria-label="Update channel">
+              <label><input type="radio" name="install-channel" value="stable" checked />Stable</label>
+              <label><input type="radio" name="install-channel" value="main" />Development</label>
+              <span id="channel-description" aria-live="polite"
+                >Nightly after all checks pass, including frame-by-frame diff tests.</span
+              >
+            </div>
             <div class="code">
-              <button class="copy" data-copy="opencode plugin add github:koskokos2/opencode-loom#main">
+              <button class="copy" data-copy="opencode plugin add github:koskokos2/opencode-loom#stable">
                 <svg class="ic"><use href="#i-copy" /></svg>Copy
               </button>
-              <pre><span class="p">$ </span>opencode plugin add github:koskokos2/opencode-loom#main</pre>
+              <pre><span class="p">$ </span><span id="install-line">opencode plugin add github:koskokos2/opencode-loom#stable</span></pre>
             </div>
           </div>
           <div class="after">
@@ -9918,6 +9945,18 @@
         })
 
         /* ---------- copy buttons ---------- */
+        function installChannel() {
+          const branch = $('input[name="install-channel"]:checked').value
+          const line = $("#install-line")
+          line.textContent = line.textContent.split("#")[0] + "#" + branch
+          $(".install-command .copy").dataset.copy = line.textContent
+          $("#channel-description").textContent =
+            branch === "stable"
+              ? "Nightly after all checks pass, including frame-by-frame diff tests."
+              : "Each new commit on main, before stable verification."
+        }
+        $$('input[name="install-channel"]').forEach((input) => input.addEventListener("change", installChannel))
+        installChannel()
         $$("[data-copy]").forEach((b) =>
           b.addEventListener("click", async () => {
             try {
@@ -10042,7 +10081,7 @@
             chapter: "End of tour",
             siteChapter: "Loom",
             title: "Make Loom your first stop.|Review theirs. Merge yours.",
-            lede: "See which PR needs you. Click its line count to read the diff, ask the agent about the part that looks off, and leave your review in the same window. Choose Installation for the one-command setup.",
+            lede: "Read the diff, ask the agent about the part that looks off, and leave your review in the same window. Choose Installation for verified Stable builds or the latest Development changes.",
           },
         ]
         const {

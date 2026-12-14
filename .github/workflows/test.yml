@@ -4,13 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
+    inputs:
+      promote:
+        description: Advance stable after verification on main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,12 +26,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+      - run: node scripts/check-conflicts.mjs
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
+      - run: bun run build
+      - name: Check committed desktop bundle and demo assets
+        run: git diff --exit-code --stat -- dist docs
+      - run: bun tests/performance/search.ts
       # In CI, Bun fails on a missing snapshot instead of writing it, so contract snapshots can't be created silently.
       # The integration tests mostly wait on git, so more folders run at once than the runner has cores.
-      - run: bun scripts/test-parallel.ts --jobs 4
+      - run: bun scripts/test-parallel.ts --jobs 4 --timeout 20000
 
   e2e:
     runs-on: ubuntu-latest
@@ -42,3 +54,67 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  package:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Install the packed plugin in an empty consumer
+        shell: bash
+        run: |
+          bun pm pack --ignore-scripts --quiet --filename loom.tgz
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/consumer" "$GITHUB_WORKSPACE/loom.tgz"
+          bun run test:package "$RUNNER_TEMP/consumer"
+
+  frames:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - name: Verify every diff frame
+        run: |
+          export LOOM_CHROMIUM="$(bun -e 'import { chromium } from "@playwright/test"; console.log(chromium.executablePath())')"
+          bun tests/session-switch/run.ts --workers 2
+
+  promote:
+    needs: [checks, e2e, package, frames]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.promote)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: loom-stable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Promote the verified revision and record release metadata
+        run: |
+          latest="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "A newer main revision is waiting for verification."
+            exit 0
+          fi
+          if [ "$(git rev-parse --verify -q origin/stable || true)" = "$GITHUB_SHA" ]; then
+            echo "Stable is already current."
+            exit 0
+          fi
+          tag="stable-$(date -u +%Y%m%d)-${GITHUB_SHA:0:12}"
+          sdk="$(node -p "require('./package.json').dependencies['@opencode/plugin']")"
+          digest="$(sha256sum dist/gui-experimental.cjs | cut -d' ' -f1)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" "$GITHUB_SHA" -m "Loom stable $GITHUB_SHA" \
+            -m "OpenCode plugin SDK: $sdk" -m "Desktop SHA-256: $digest" \
+            -m "Verified: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git push --atomic origin "$GITHUB_SHA:refs/heads/stable" "refs/tags/$tag"
+          echo "Promoted $tag (SDK $sdk, desktop SHA-256 $digest)" >> "$GITHUB_STEP_SUMMARY"
