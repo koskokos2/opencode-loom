@@ -4276,6 +4276,7 @@ Loom installs from \`main\`, so there are no version numbers. Changes are listed
 - **Hide idle folders** now keeps grouped folders in the sidebar, so a group stays complete while the filter is on.
 - Fixed a failed commit with long hook output stretching its toast. **Git changes** failures now show one line, with **Show details** opening the scrollable output, **Copy** and **Fix in new session**.
 - Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.
+- Fixed re-run PR checks briefly showing as all passed. They show as running until GitHub lists the new jobs.
 
 ## 2026-12-13
 
