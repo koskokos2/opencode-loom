@@ -7,6 +7,7 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 - Open **Git activity** to inspect past actions, preview backups and restore discarded changes here or in a separate worktree.
 - **Approve** and **Request changes** check the reviewed commit. If someone pushed, review the new changes and pick up your interrupted summary.
 - Loom keeps unsent text and sessions whose draft state is unknown loaded, even above the usual 45 tabs.
+- Check **Diagnostics** in settings for session counts, request delays and sidebar compatibility. Copy a report without names, paths or prompts.
 - The **Pull requests** panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.
 - **Hide idle folders** now keeps grouped folders in the sidebar, so a group stays complete while the filter is on.
 - Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.

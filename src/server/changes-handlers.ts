@@ -12,7 +12,7 @@ import type { PrFetch } from "../rpc/git-types"
 import type { TypedHandlers, Server } from "./context"
 
 /** The Loom RPC's methods for the Changes panel: changed files, commits and diffs, staging, and committing. */
-export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =>
+export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }: Server) =>
   ({
     gitChanges: (input, context) => {
       const { directory, since } = input
@@ -81,7 +81,14 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
       const { directory } = input
       return mutate(directory, async () => {
         if (busy.has(directory)) return { ok: false, output: "Another git action is still running here." }
-        return discardAll(directory, `Loom discard in ${basename(directory)} (${randomUUID()})`)
+        busy.add(directory)
+        try {
+          return await activity.record(directory, "discard", () =>
+            discardAll(directory, `Loom discard in ${basename(directory)} (${randomUUID()})`),
+          )
+        } finally {
+          busy.delete(directory)
+        }
       })
     },
 
@@ -93,7 +100,9 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events }: Server) =
     gitCommit: async (input) => {
       const { directory, message, push } = input
       if (!isAbsolute(directory)) return { ok: false, committed: false, pushed: false, output: "Not an absolute path." }
-      const res = await queued(directory, () => commitChanges(directory, message, !!push))
+      const res = await queued(directory, () =>
+        activity.record(directory, push ? "commitPush" : "commit", () => commitChanges(directory, message, !!push)),
+      )
       void noteWarnings(directory, res.output)
       if (res.committed) void events.emit("changed", { directory })
       if (res.pushed) await resumeFetching(directory, false)

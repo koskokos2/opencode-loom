@@ -41,8 +41,8 @@ export function createGrouping(deps: GroupingDeps) {
     !!groupFor(directory)?.name.toLowerCase().includes(needle) ||
     (stores.branchLine.value.shown && (branch(directory) ?? "").toLowerCase().includes(needle)) ||
     (/^#\d+$/.test(needle) && branchPr(directory)?.number === Number(needle.slice(1)))
-  const sessionMatches = (session: SessionRow, needle: string) =>
-    !needle || session.title.toLowerCase().includes(needle) || folderMatches(session.directory, needle)
+  const sessionMatches = (session: SessionRow, needle: string, matches = folderMatches) =>
+    !needle || session.title.toLowerCase().includes(needle) || matches(session.directory, needle)
 
   // The sidebar filter: `session` keeps matching sessions, `folder` keeps matching folders. `focus` (a strip group)
   // also drops folders left without sessions and opens collapsed ones. `all` lifts the per-folder session limit so
@@ -65,6 +65,14 @@ export function createGrouping(deps: GroupingDeps) {
     const keep = narrow?.session
     const rows = sessions()
     if (!rows) return undefined
+    const matchedFolders = new Map<string, boolean>()
+    const matches = (directory: string) => {
+      const cached = matchedFolders.get(directory)
+      if (cached !== undefined) return cached
+      const matched = folderMatches(directory, needle)
+      matchedFolders.set(directory, matched)
+      return matched
+    }
     const groups = new Map<string, ProjectGroup>()
     const worktrees = new Map<string, WorktreeGroup>()
     const worktreeOf = (project: ProjectGroup, directory: string) => {
@@ -91,7 +99,7 @@ export function createGrouping(deps: GroupingDeps) {
     }
 
     for (const row of rows) {
-      if (!sessionMatches(row, needle) || (keep && !keep(row))) continue
+      if (!sessionMatches(row, needle, matches) || (keep && !keep(row))) continue
       let project = groups.get(row.projectID)
       if (!project) {
         project = {
@@ -120,7 +128,7 @@ export function createGrouping(deps: GroupingDeps) {
     if (needle) {
       for (const project of list) {
         project.worktrees = project.worktrees.filter(
-          (worktree) => worktree.sessions.length > 0 || folderMatches(worktree.directory, needle),
+          (worktree) => worktree.sessions.length > 0 || matches(worktree.directory),
         )
       }
       list = list.filter((project) => project.worktrees.length > 0 || project.name.toLowerCase().includes(needle))

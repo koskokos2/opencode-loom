@@ -19,10 +19,13 @@ bun run test:parallel         # the same, one process per folder: several times 
 bun test tests/unit/diff      # one folder (run from the repository root, where bunfig.toml is)
 bun test --coverage           # with line coverage per source file
 bun run test:e2e              # Playwright smoke tests
+bun run bench                 # session search and browser interaction budgets
 bun test -u                   # rewrite snapshots after an intended contract change
 ```
 
 Bun type-checks nothing on its own: `bun run typecheck` also checks the tests.
+
+`bun run bench` checks p95 grouping and search on 5,000 synthetic sessions across 100 folders (<30 ms). In Chromium it times ten warm interactions from dispatch to visible layout: opening Sessions (<50 ms median) and switching between two cached sessions (<100 ms median). The separate `session-switch` suite checks every frame for incorrect diffs. Set `LOOM_CHROMIUM` to use an existing browser executable for the Playwright tests.
 
 ## Writing tests
 

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test"
 import { basename } from "node:path"
 import type { GitResult } from "../../support/seams"
-import { createRepo, openRepo } from "../../support/git-fixture"
+import { createRepo, openRepo, tempDir } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import { startConflict, statusLines } from "../changes/helpers"
 
@@ -34,6 +34,20 @@ test("two discards make two distinct backups", async () => {
   repo.write("README.md", "two\n")
   const second = (await host.rpc.gitDiscardAll({ directory: repo.dir })) as GitResult
   expect(repo.git("stash", "list", "--format=%H").split("\n")).toEqual([second.stashBackup!, first.stashBackup!])
+})
+
+test("linked worktrees share the stash stack but cannot inspect or apply one another's backups", async () => {
+  const repo = createRepo()
+  const sibling = tempDir()
+  repo.git("worktree", "add", "--detach", sibling, "HEAD")
+  repo.write("README.md", "from main\n")
+  const { stashBackup: sha } = (await host.rpc.gitDiscardAll({ directory: repo.dir })) as GitResult
+  if (!sha) throw new Error("Expected a backup")
+  expect(openRepo(sibling).git("rev-parse", "stash")).toBe(sha)
+  expect(await host.rpc.gitActivity({ directory: sibling })).toEqual({ entries: [] })
+  await expect(host.rpc.gitInspectBackup({ directory: sibling, sha })).rejects.toThrow("Backup no longer available")
+  expect(await host.rpc.gitRestoreBackup({ directory: sibling, sha, separate: false })).toMatchObject({ ok: false })
+  expect(statusLines(sibling)).toEqual([])
 })
 
 test("discarding during a merge is refused", async () => {

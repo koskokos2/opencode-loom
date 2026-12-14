@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import type { Schema } from "effect"
+import { Schema } from "effect"
 import { decodeJson } from "../decode"
 import type { GitResult } from "../rpc/git-types"
 
@@ -34,3 +34,12 @@ export const ghResult = (output: Output, fallback: string): GitResult =>
     : { ok: false, output: `${output.stderr}\n${output.stdout}`.trim() || fallback }
 
 export const COMMIT_SHA = /^[0-9a-f]{40}$/
+
+export async function rateLimit(): Promise<{ rate?: { remaining: number; limit: number } }> {
+  const result = await run("gh", ["api", "rate_limit", "--jq", ".resources.core"])
+  const rate =
+    result.code === 0
+      ? parseOutput(Schema.Struct({ remaining: Schema.Number, limit: Schema.Number }), result.stdout)
+      : undefined
+  return rate ? { rate } : {}
+}

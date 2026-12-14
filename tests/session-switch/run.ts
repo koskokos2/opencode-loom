@@ -21,7 +21,10 @@ const option = (name: string, fallback: string) => {
   return index === -1 ? fallback : args.splice(index, 2)[1]
 }
 const url = option("url", "http://localhost:5198/")
-const chromePath = option("chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+const chromePath = option(
+  "chrome",
+  process.env.LOOM_CHROMIUM ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+)
 // --eval runs an expression in the page once it's ready and prints the result, for investigating a failure.
 const script = option("eval", "")
 const requested = option("workers", "")
@@ -52,7 +55,14 @@ const reachable = (at: string) =>
 
 /** Starts the suite's server for `fixture` at `at`, stopped with the run, and fails the run if it stops answering. */
 async function startServer(at: string, fixture: string, port?: number) {
-  let server: ChildProcess | undefined = spawn("bunx", ["vite", "--config", join(import.meta.dir, "vite.config.ts")], {
+  // Workers intentionally serve the same project with distinct ports and fixtures.
+  const viteArgs = [
+    "vite",
+    ...(workers > 1 ? ["--bypass-lock"] : []),
+    "--config",
+    join(import.meta.dir, "vite.config.ts"),
+  ]
+  let server: ChildProcess | undefined = spawn("bunx", viteArgs, {
     stdio: "ignore",
     env: {
       ...process.env,

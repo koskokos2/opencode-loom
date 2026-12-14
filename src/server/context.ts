@@ -3,6 +3,7 @@ import type { Plugin } from "@opencode/plugin"
 import type { Loom } from "../rpc"
 import type { GitResult } from "../rpc/git-types"
 import type { SchemaType } from "../rpc/schema-type"
+import { createActivityHandlers } from "./activity-handlers"
 
 declare const register: Plugin.Context["rpc"]["register"]
 type Registration = Awaited<ReturnType<typeof register<typeof Loom>>>
@@ -29,8 +30,14 @@ export type Events = Registration["events"]
 
 /** What the plugin's handlers share. */
 export type Server = ReturnType<typeof createServer>
+export type ServerCore = ReturnType<typeof createCore>
 
 export function createServer(ctx: Plugin.Context, registration: () => Registration) {
+  const core = createCore(ctx, registration)
+  return { ...core, activity: createActivityHandlers(core) }
+}
+
+function createCore(ctx: Plugin.Context, registration: () => Registration) {
   const events: Events = { emit: (...args) => registration().events.emit(...args) }
   const busy = new Set<string>()
   // Staging changes for one folder run in click order, so quick toggles never race for git's index lock.

@@ -42,7 +42,7 @@ const MAX_REMOTE_BRANCHES = 2_000
  * and pull, push, switch and merge.
  */
 export const folderHandlers = (
-  { busy, queued, mutate, events }: Server,
+  { busy, queued, mutate, events, activity }: Server,
   { run, switchArgs, switchStashed, pullStashed, mergeBase }: RepoOperations,
 ) =>
   ({
@@ -236,7 +236,9 @@ export const folderHandlers = (
           const repo = await commonDir(directory)
           if (!repo) return { ok: false, output: "error: Couldn't identify the repository." }
           // Stash selectors are shared by linked worktrees.
-          return await queued(`stash:${repo}`, () => pullStashed(directory, runID))
+          return await queued(`stash:${repo}`, () =>
+            activity.record(directory, "pull", () => pullStashed(directory, runID)),
+          )
         } finally {
           busy.delete(directory)
         }
@@ -247,7 +249,7 @@ export const folderHandlers = (
 
     gitPush: async (input) => {
       const { directory, runID } = input
-      const result = await run(directory, runID, [...(await pushArgs(directory)), "--progress"])
+      const result = await run(directory, runID, [...(await pushArgs(directory)), "--progress"], "push")
       void events.emit("changed", { directory })
       if (result.ok) await resumeFetching(directory, false)
       return result
@@ -256,7 +258,7 @@ export const folderHandlers = (
     gitSwitch: async (input) => {
       const { directory, runID, branch, remote, stash } = input
       if (!stash) {
-        const result = await run(directory, runID, await switchArgs(directory, branch, remote))
+        const result = await run(directory, runID, await switchArgs(directory, branch, remote), "switch")
         void events.emit("changed", { directory })
         return result
       }
@@ -267,7 +269,9 @@ export const folderHandlers = (
           const repo = await commonDir(directory)
           if (!repo) return { ok: false, output: "error: Couldn't identify the repository." }
           // Stash selectors are shared by linked worktrees.
-          return await queued(`stash:${repo}`, () => switchStashed(directory, runID, branch, remote))
+          return await queued(`stash:${repo}`, () =>
+            activity.record(directory, "switch", () => switchStashed(directory, runID, branch, remote)),
+          )
         } finally {
           busy.delete(directory)
         }
@@ -283,7 +287,11 @@ export const folderHandlers = (
           const repo = await commonDir(directory)
           if (!repo) return { ok: false, output: "error: Couldn't identify the repository." }
           // Stash selectors are shared by linked worktrees.
-          return await queued(`stash:${repo}`, () => mergeBase(directory, runID, branch, base, stash, !!rebase))
+          return await queued(`stash:${repo}`, () =>
+            activity.record(directory, rebase ? "rebase" : "merge", () =>
+              mergeBase(directory, runID, branch, base, stash, !!rebase),
+            ),
+          )
         } finally {
           busy.delete(directory)
         }

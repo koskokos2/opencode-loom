@@ -10,6 +10,12 @@ export function createSettingsEntries(deps: SettingsEntriesDeps) {
 
   const settingsEntries = [
     {
+      id: "diagnostics",
+      title: ctx.t("diagnostics.title"),
+      description: ctx.t("diagnostics.description"),
+      keywords: "diagnostics performance requests queue status sidebar compatibility",
+    },
+    {
       id: "changelog",
       title: ctx.t("settings.changelog"),
       description: changelogUpdated(),

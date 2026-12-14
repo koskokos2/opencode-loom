@@ -103,6 +103,8 @@ Chips above the review threads choose what they list: **Waiting for you**, **Wai
 
 Start a session in the ticket's worktree and paste the ticket ID. While the agent works, the sidebar tells you when it needs you. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. When the agent opens the PR, it appears in the side panel.
 
+**Settings › Loom › About › View diagnostics** shows session and draft counts, queued requests, Git fetch and PR read times, GitHub API quota and sidebar compatibility. **Refresh** takes another snapshot. **Copy diagnostics** copies only the displayed metrics and status, without session names, paths, drafts or credentials. If the sidebar layout is incompatible, Loom leaves the built-in list visible and offers **Diagnostics**. The Sessions pop-up still works.
+
 ## When Git fails, the agent picks it up
 
 Right-click a folder or use **Git activity** from the command palette. See this folder's pulls, pushes, switches, merges, rebases, review checkouts, commits, folder discards and restores. Search by branch or commit, filter **Backups** or **Failed**, and expand a row for details or **Fix in new session**. Loom stores metadata for the last 100 operations per repository locally, without file contents or terminal logs.

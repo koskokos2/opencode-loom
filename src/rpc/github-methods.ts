@@ -2,6 +2,21 @@ import { AGENT_PR, directory, methods, pullRequestsInput, pullRequestsOutput, re
 
 /** The Loom RPC's GitHub methods: pull request lists, details, reviews and actions, and the PRs agents offer. */
 export const githubMethods = methods({
+  githubRateLimit: {
+    input: { type: "object", properties: {}, additionalProperties: false },
+    output: {
+      type: "object",
+      properties: {
+        rate: {
+          type: "object",
+          properties: { remaining: { type: "number" }, limit: { type: "number" } },
+          required: ["remaining", "limit"],
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    },
+  },
   githubOlderConversation: {
     input: {
       type: "object",

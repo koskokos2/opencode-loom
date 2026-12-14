@@ -27,7 +27,9 @@ const findParts = (host: HTMLElement): SidebarParts | undefined => {
     .slice(0, index)
     .filter(
       (child) =>
-        (child.classList.contains("shrink-0") && child.classList.contains("flex-col") && !!child.querySelector("button")) ||
+        (child.classList.contains("shrink-0") &&
+          child.classList.contains("flex-col") &&
+          !!child.querySelector("button")) ||
         child.getAttribute("aria-hidden") === "true",
     )
   return { list: children[index], nav }
@@ -64,6 +66,7 @@ export function LeftSidebarTree(props: {
     document.head.append(guard)
   }
   const guardTimer = setTimeout(dropGuard, STARTUP_GUARD_MS)
+  let missing: ReturnType<typeof setTimeout> | undefined
 
   const mark = (elements: HTMLElement[]) => {
     for (const element of marked) if (!elements.includes(element)) element.removeAttribute(NAV_ATTR)
@@ -79,7 +82,21 @@ export function LeftSidebarTree(props: {
 
   const sync = () => {
     const parts = props.mode === "off" ? undefined : findParts(host)
-    if (!parts) return detach()
+    if (!parts) {
+      // Closed drawers can unmount the entire sidebar. Only flag a present, incompatible host.
+      if (props.mode === "off" || !document.querySelector(MOUNT_SELECTOR)?.firstElementChild) {
+        clearTimeout(missing)
+        missing = undefined
+      } else if (!missing) {
+        missing = setTimeout(() => {
+          if (props.mode !== "off" && document.querySelector(MOUNT_SELECTOR)?.firstElementChild && !findParts(host))
+            props.onError(new Error("Unsupported sidebar layout"))
+        }, STARTUP_GUARD_MS)
+      }
+      return detach()
+    }
+    clearTimeout(missing)
+    missing = undefined
     if (host.nextElementSibling !== parts.list) parts.list.before(host)
     host.dataset.mode = props.mode
     host.dataset.nav = props.hideNav ? "hidden" : "shown"
@@ -114,6 +131,7 @@ export function LeftSidebarTree(props: {
     observer.disconnect()
     cancelAnimationFrame(frame)
     clearTimeout(guardTimer)
+    clearTimeout(missing)
     dropGuard()
     detach()
   })

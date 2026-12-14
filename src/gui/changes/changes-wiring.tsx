@@ -9,7 +9,7 @@ import type { FailurePr, FailureReport, FailureState } from "../../git-recovery"
 import { createPolishField } from "../../polish"
 import type { PrPreview, PrTabView } from "../../pr-panel/types"
 import type { PromptKey, PromptVars } from "../../prompts"
-import type { Lane, SchedulerStats } from "../../requests"
+import type { Scheduler } from "../../requests"
 import type { GitState } from "../../rpc/git-types"
 import type { BranchPullRequest, PullRequestDetails } from "../../rpc/github-types"
 import type { GuiContext, GuiStores, LoomClient } from "../plugin-context"
@@ -42,12 +42,7 @@ export type ChangesWiringDeps = {
   prompt: (key: PromptKey, vars?: PromptVars) => string
   refreshGitFor: (directories: string[]) => Promise<void>
   refreshPrDetails: (pr: PrRef, options?: { unlessFresh?: boolean }) => Promise<PullRequestDetails["pr"]>
-  requests: {
-    schedule: <T>(lane: Lane, task: () => Promise<T>, options?: { signal?: AbortSignal; label?: string }) => Promise<T>
-    wrap<T extends object>(target: T, lane: Lane): T
-    stats: () => SchedulerStats
-    dispose(): void
-  }
+  requests: Scheduler
   savedMemory: <V extends object>(store: {
     readonly value: { readonly list: readonly (V & { readonly key: string })[] }
     set(value: { list: (V & { key: string })[] }): void

@@ -6,7 +6,7 @@ import { backupIds, inspectBackup, restoreBackup, revision } from "../git/backup
 import { commonDir } from "../git/fetch"
 import { Activity, type ActivityEntry } from "../rpc/activity-types"
 import type { GitResult } from "../rpc/git-types"
-import type { Server, TypedHandlers } from "./context"
+import type { ServerCore, TypedHandlers } from "./context"
 
 const history = Schema.Array(Activity)
 const reasonFor = (output: string) => {
@@ -17,7 +17,7 @@ const reasonFor = (output: string) => {
   return "Git action failed"
 }
 
-export function createActivityHandlers({ ctx, queued, mutate, busy }: Server) {
+export function createActivityHandlers({ ctx, queued, mutate, busy }: ServerCore) {
   const keyFor = async (directory: string) => {
     const repo = isAbsolute(directory) ? await commonDir(directory) : undefined
     if (!repo) throw new Error("Couldn't identify the repository.")
@@ -28,6 +28,7 @@ export function createActivityHandlers({ ctx, queued, mutate, busy }: Server) {
     const key = await keyFor(entry.directory)
     await queued(key, async () => ctx.storage.set(key, [entry, ...(await read(key))].slice(0, 100)))
   }
+  // Acquire the folder lock before reading HEAD so history reads cannot reorder writes.
   const record = async <T extends GitResult>(
     directory: string,
     action: string,

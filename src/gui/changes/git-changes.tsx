@@ -7,7 +7,7 @@ import type { ScrollSpot } from "../../changes-panel/scroll-spot"
 import type { FailurePr, FailureReport, FailureState } from "../../git-recovery"
 import type { PolishField } from "../../polish"
 import type { PromptKey, PromptVars } from "../../prompts"
-import type { Lane, SchedulerStats } from "../../requests"
+import type { Scheduler } from "../../requests"
 import type { BranchPullRequest, PullRequestDetails } from "../../rpc/github-types"
 import type { GuiContext, GuiStores, LoomClient } from "../plugin-context"
 import { CHANGES_VIEWS_KEPT } from "../stores"
@@ -40,12 +40,7 @@ export type GitChangesDeps = {
   prompt: (key: PromptKey, vars?: PromptVars) => string
   refreshGitFor: (directories: string[]) => Promise<void>
   refreshPrDetails: (pr: PrRef, options?: { unlessFresh?: boolean }) => Promise<PullRequestDetails["pr"]>
-  requests: {
-    schedule: <T>(lane: Lane, task: () => Promise<T>, options?: { signal?: AbortSignal; label?: string }) => Promise<T>
-    wrap<T extends object>(target: T, lane: Lane): T
-    stats: () => SchedulerStats
-    dispose(): void
-  }
+  requests: Scheduler
   revealFile: Accessor<{ sessionID: string; path: string; seq: number; pr?: string } | undefined>
   scheduleBranchPrs: (force?: boolean) => void
   server: () => ServerRef | undefined

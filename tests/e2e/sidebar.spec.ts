@@ -1,6 +1,76 @@
 import { expect, literal, test } from "./support"
 
 test.describe("sidebar", () => {
+  test("above the tab target only a session whose composer was cleared can unload", async ({ page, loom }) => {
+    const extras = Array.from({ length: 45 }, (_, i) => ({
+      ...loom.fixture.sessions[0],
+      id: `ses_extra_${i}`,
+      title: `Older session ${i}`,
+      minutesAgo: 500 + i,
+    }))
+    await page.route("**/__loom/fixture", (route) =>
+      route.fulfill({ json: { ...loom.fixture, sessions: [...loom.fixture.sessions, ...extras] } }),
+    )
+    await loom.open("ses_timeout")
+    const composer = page.getByRole("textbox", { name: "Message", exact: true })
+    await composer.fill("unsent")
+    await page.evaluate(
+      (ids) => {
+        const host = (window as unknown as { loomHost: { openSession: (id: string, focus: boolean) => void } }).loomHost
+        for (const id of ids) host.openSession(id, false)
+      },
+      extras.map((row) => row.id),
+    )
+    await loom.sidebar.getByRole("button", { name: "Update the readme", exact: true }).click()
+    const tabs = () =>
+      page.evaluate(() => (window as unknown as { loomHost: { openTabs: () => string[] } }).loomHost.openTabs())
+    expect(await tabs()).toHaveLength(47)
+    await composer.fill("temporary")
+    await composer.clear()
+    await loom.sidebar.getByRole("button", { name: "Investigate request timeouts", exact: true }).click()
+    await expect.poll(tabs).toEqual(["ses_timeout", ...extras.map((row) => row.id)])
+  })
+
+  test("an incompatible list falls back to the host, keeps search available and recovers on remount", async ({
+    page,
+    loom,
+  }) => {
+    await loom.open("ses_timeout")
+    const builtin = loom.sidebar.locator(".host-builtin-list")
+    const remount = (compatible: boolean) =>
+      builtin.evaluate((node, ok) => {
+        const replacement = node.cloneNode(true) as HTMLElement
+        replacement.classList.toggle("min-h-0", ok)
+        node.replaceWith(replacement)
+      }, compatible)
+    await page.getByRole("textbox", { name: "Message", exact: true }).fill("private draft")
+    await remount(false)
+    await expect(builtin).toBeVisible()
+    await expect(loom.sidebar.locator(".wts-left")).toHaveCount(0)
+    await loom.notifications.getByRole("button", { name: await loom.t("diagnostics.title") }).click()
+    const report = page.getByRole("dialog", { name: await loom.t("diagnostics.title") })
+    await expect(report).toContainText(await loom.t("diagnostics.detached"))
+    await report.getByRole("button", { name: await loom.t("diagnostics.copy") }).click()
+    const text = await page.evaluate(() =>
+      (window as unknown as { loomHost: { outside: { copied: string[] } } }).loomHost.outside.copied.at(-1),
+    )
+    expect(text).toContain(`${await loom.t("diagnostics.drafts")}: 1`)
+    for (const secret of [
+      "private draft",
+      loom.fixture.root,
+      loom.fixture.sessions[0].title,
+      "ses_timeout",
+      loom.fixture.pr.repo,
+    ])
+      expect(text).not.toContain(secret)
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("ControlOrMeta+Shift+E")
+    await expect(page.getByRole("dialog", { name: await loom.t("title") })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await remount(true)
+    await expect(loom.sidebar.locator(".wts-left[data-ready]")).toHaveCount(1)
+    await expect(builtin).toBeHidden()
+  })
   test("lists each folder with its sessions, newest first", async ({ loom }) => {
     await loom.open()
     await expect(loom.sidebar).toMatchAriaSnapshot(`

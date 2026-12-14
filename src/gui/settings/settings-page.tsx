@@ -45,6 +45,7 @@ export type addSettingsPageDeps = {
   setStripFilter: (kind?: StripKind) => Record<ShowKind, boolean>
   settingsEntries: { id: string; title: string; description: string; keywords: string }[]
   showChangelog: () => DialogHandle
+  showDiagnostics: () => void
   showGitWatcherSetup: () => DialogHandle
   stores: GuiStores
   ui: Ui
@@ -216,6 +217,15 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
           <ui.SettingsRow id="changelog" title={ctx.t("settings.changelog")} description={changelogUpdated()}>
             <ui.Button size="small" variant="ghost" onClick={showChangelog}>
               {ctx.t("settings.changelogOpen")}
+            </ui.Button>
+          </ui.SettingsRow>
+          <ui.SettingsRow
+            id="diagnostics"
+            title={ctx.t("diagnostics.title")}
+            description={ctx.t("diagnostics.description")}
+          >
+            <ui.Button size="small" variant="ghost" onClick={deps.showDiagnostics}>
+              {ctx.t("diagnostics.open")}
             </ui.Button>
           </ui.SettingsRow>
         </ui.SettingsSection>

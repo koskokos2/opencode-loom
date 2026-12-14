@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path"
 import { branchPullRequests } from "../github/branch-prs"
+import { rateLimit } from "../github/gh"
 import {
   commentPullRequest,
   commentPullRequestLines,
@@ -31,8 +32,9 @@ import { MAX_DIRECTORIES } from "./limits"
 import type { RepoOperations } from "./repo-operations"
 
 /** The Loom RPC's GitHub methods: pull request lists, details, reviews and actions. */
-export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperations) =>
+export const githubHandlers = ({ busy, activity }: Server, { reviewCheckout }: RepoOperations) =>
   ({
+    githubRateLimit: rateLimit,
     githubOlderConversation: (input) => {
       const { repo, number, cursors } = input
       return olderConversation(repo, number, cursors)
@@ -167,7 +169,7 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
       }
       busy.add(directory)
       try {
-        return await reviewCheckout(directory, runID, repo, number)
+        return await activity.record(directory, "review", () => reviewCheckout(directory, runID, repo, number))
       } finally {
         busy.delete(directory)
       }

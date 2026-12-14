@@ -115,6 +115,7 @@ export default Plugin.define({
     })
     const {
       applyGit,
+      lastFetch,
       gitActivity,
       gitCheckFailed,
       gitChecks,
@@ -748,7 +749,7 @@ export default Plugin.define({
         unread,
       },
     )
-    const { markArchived, stripPrs, stripSessions, syncSpin } = createSessionTabs({
+    const { markArchived, stripPrs, stripSessions, syncSpin, tabStats } = createSessionTabs({
       activeID,
       allActiveSessions: () => allActiveSessions(),
       branchPr,
@@ -1160,14 +1161,13 @@ export default Plugin.define({
     })
 
     ctx.add(Slot, { at: "window.bottom", render: () => <ContextMenu /> })
-    const {
-      changelogUpdated,
-      gitWatcherSummary,
-      LinearAccountRow,
-      LinearTeamsRow,
-      showChangelog,
-      showGitWatcherSetup,
-    } = createSettingsHelpers({
+    const settings = createSettingsHelpers({
+      lastFetch,
+      requests,
+      tabStats,
+      busyRoots,
+      sessions,
+      projects,
       ctx,
       gitActivity,
       gitCheckFailed,
@@ -1188,25 +1188,22 @@ export default Plugin.define({
       stores,
       ui,
     })
-    const settingsEntries = createSettingsEntries({ changelogUpdated, ctx })
+    const settingsEntries = createSettingsEntries({ changelogUpdated: settings.changelogUpdated, ctx })
     addSettingsPage({
+      ...settings,
       aliases,
       automaticOpenApp,
       availableOpenApps,
       cancelSearchClear,
-      changelogUpdated,
       cleanUpRepo,
       ctx,
       customPrompt,
       defaultChanged,
       defaultPrompt,
       gitRpc,
-      gitWatcherSummary,
       healthSummary,
       hiddenFolders,
       installedApps,
-      LinearAccountRow,
-      LinearTeamsRow,
       rememberedChoice,
       repoHealth,
       repoName,
@@ -1217,11 +1214,9 @@ export default Plugin.define({
       setPrompt,
       setStripFilter,
       settingsEntries,
-      showChangelog,
-      showGitWatcherSetup,
       stores,
       ui,
     })
-    addWindowSlots({ ctx, expandedPanels, load, openDialog, refreshWorktrees, stores, Tree, ui })
+    addWindowSlots({ ctx, expandedPanels, load, openDialog, refreshWorktrees, stores, Tree, ui, settings })
   },
 })

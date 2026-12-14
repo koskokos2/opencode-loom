@@ -4284,6 +4284,24 @@
                       View changelog
                     </a>
                   </div>
+                  <div class="set-row">
+                    <div class="lab">
+                      <b>Diagnostics</b
+                      ><span
+                        >Check session counts, request delays and sidebar compatibility. Copy a report without names,
+                        paths or prompts.</span
+                      >
+                    </div>
+                    <button
+                      type="button"
+                      id="view-diagnostics"
+                      data-component="button-v2"
+                      data-size="small"
+                      data-variant="ghost"
+                    >
+                      View diagnostics
+                    </button>
+                  </div>
                 </div>
                 <div class="set-sec-t"><span>Left sidebar</span></div>
                 <div class="set-card">
@@ -8754,6 +8772,32 @@
           return { reset, show: () => resize(root.clientWidth) }
         }
         /* ---------- settings demo ---------- */
+        $("#view-diagnostics").onclick = ({ currentTarget }) => {
+          const rows = [
+            ["Session tabs / target", "12 / 45"],
+            ["Protected text drafts", "2"],
+            ["Running sessions", "3"],
+            ["Active reads / limit", "1 / 3"],
+            ["Longest queue wait", "18 ms"],
+            ["GitHub API remaining / limit", "4590 / 5000"],
+            ["Sidebar integration", "Connected"],
+          ]
+          const dialog = desktopPreview.open(currentTarget, {
+            title: "Diagnostics",
+            description: "Example report · no names, paths or prompts",
+            body: `<dl class="wts-diagnostics">${rows.map(([key, value]) => `<dt>${key}</dt><dd>${value}</dd>`).join("")}</dl>`,
+            footer: desktopPreview.button("Copy diagnostics", "contrast", "data-copy-report"),
+          })
+          const button = $("[data-copy-report]", dialog)
+          button.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(rows.map((row) => row.join(": ")).join("\n"))
+              button.textContent = "Diagnostics copied"
+            } catch {
+              button.textContent = "Couldn't copy"
+            }
+          }
+        }
         if (desktopText["changelog.updated"])
           $("#changelog-updated").textContent = `Last updated ${desktopText["changelog.updated"]}`
         const setCfg = {
@@ -9931,7 +9975,7 @@
             id: "tour-settings",
             siteId: "settings",
             chapter: "Settings",
-            title: "Make it your own.",
+            title: "Adjust the sidebar and check window health in Diagnostics.",
             parts: ["settings"],
           },
           {

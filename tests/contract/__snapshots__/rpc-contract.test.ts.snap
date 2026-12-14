@@ -3019,6 +3019,35 @@ exports[`RPC contract keeps every method's input and output schema and every eve
         "type": "object",
       },
     },
+    "githubRateLimit": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "rate": {
+            "additionalProperties": false,
+            "properties": {
+              "limit": {
+                "type": "number",
+              },
+              "remaining": {
+                "type": "number",
+              },
+            },
+            "required": [
+              "remaining",
+              "limit",
+            ],
+            "type": "object",
+          },
+        },
+        "type": "object",
+      },
+    },
     "githubReplyThread": {
       "input": {
         "additionalProperties": false,

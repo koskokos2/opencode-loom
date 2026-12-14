@@ -73,28 +73,35 @@ export function createSessionTabs(deps: SessionTabsDeps) {
   // Empty text also means "not loaded". Only a nonempty → empty transition on the same mounted
   // screen proves a draft was cleared. Never infer that a background tab is safe on startup.
   const [cleared, setCleared] = createSignal<ReadonlySet<string>>(new Set())
-  createKeyed(
-    () => ctx.screen.current(),
-    (screen) => {
-      const tab = untrack(() => ctx.tabs.list().find((item) => item.active))
-      if (!tab?.session || tab.session.server.id !== SERVER) return
-      const key = tab.key
-      let typed = false
-      createEffect(() => {
-        if (ctx.screen.current() !== screen || !ctx.tabs.list().some((item) => item.active && item.key === key)) return
-        const empty = !screen.composer.text()
-        if (!empty) typed = true
-        if (!typed) return
-        setCleared((before) => {
-          if (before.has(key) === empty) return before
-          const next = new Set(before)
-          if (empty) next.add(key)
-          else next.delete(key)
-          return next
-        })
-      })
+  const drafts = new Set<string>()
+  const mounted = createMemo(
+    () => {
+      const screen = ctx.screen.current()
+      const tab = ctx.tabs.list().find((item) => item.active)
+      if (screen && tab?.session?.server.id === SERVER) return { screen, key: tab.key, id: tab.session.id }
     },
+    undefined,
+    { equals: (a, b) => a?.screen === b?.screen && a?.key === b?.key && a?.id === b?.id },
   )
+  createKeyed(mounted, (current) => {
+    const { key, screen } = current
+    let typed = false
+    createEffect(() => {
+      if (mounted() !== current) return
+      const empty = !screen.composer.text()
+      if (!empty) typed = true
+      if (!typed) return
+      if (empty) drafts.delete(key)
+      else drafts.add(key)
+      setCleared((before) => {
+        if (before.has(key) === empty) return before
+        const next = new Set(before)
+        if (empty) next.add(key)
+        else next.delete(key)
+        return next
+      })
+    })
+  })
   const [archivedIds, setArchivedIds] = createSignal<ReadonlySet<string>>(new Set())
   const markArchived = (id: string, archived: boolean) =>
     setArchivedIds((ids) => {
@@ -122,6 +129,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
   )
   createEffect(() => {
     const open = new Set(sessionTabs().map((tab) => tab.key))
+    for (const key of drafts) if (!open.has(key)) drafts.delete(key)
     setCleared((before) =>
       [...before].every((key) => open.has(key)) ? before : new Set([...before].filter((key) => open.has(key))),
     )
@@ -309,5 +317,11 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       for (const animation of element.getAnimations()) animation.startTime = 0
     })
   }
-  return { markArchived, stripPrs, stripSessions, syncSpin }
+  const tabStats = () => ({
+    loaded: sessionTabs().length,
+    limit: OPEN_SESSION_LIMIT,
+    drafts: drafts.size,
+    unknown: sessionTabs().filter((tab) => !cleared().has(tab.key) && !drafts.has(tab.key)).length,
+  })
+  return { markArchived, stripPrs, stripSessions, syncSpin, tabStats }
 }

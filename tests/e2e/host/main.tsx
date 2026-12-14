@@ -28,6 +28,8 @@ Object.assign(window, {
     t: host.ctx.t,
     plural: host.ctx.plural,
     outside: host.outside,
+    openTabs: host.openTabs,
+    openSession: host.openSession,
     rpcInFlight,
   },
 })

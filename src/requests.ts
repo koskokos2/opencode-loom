@@ -85,6 +85,8 @@ export function createScheduler(options?: {
   let total = 0
   let started = 0
   let longestWaitMs = 0
+  let slow = 0
+  let githubAt = 0
   let nextId = 0
   let disposed = false
 
@@ -131,11 +133,13 @@ export function createScheduler(options?: {
           const id = nextId++
           const waited = now() - job.at
           longestWaitMs = Math.max(longestWaitMs, waited)
-          if (waited >= warnMs)
+          if (waited >= warnMs) {
+            slow++
             onWait(
               `${label} (${lane}) waited ${waited}ms behind ${[...labels.values()].join(", ") || "nothing"}; ` +
                 `${queue.length} more queued`,
             )
+          }
           running[lane]++
           total++
           started++
@@ -146,12 +150,24 @@ export function createScheduler(options?: {
           } catch (cause) {
             result = Promise.reject(cause)
           }
-          result.then(resolve, reject).finally(() => {
-            labels.delete(id)
-            running[lane]--
-            total--
-            pump()
-          })
+          result
+            .then((value) => {
+              if (
+                label.startsWith("github") &&
+                value &&
+                typeof value === "object" &&
+                "status" in value &&
+                value.status === "ok"
+              )
+                githubAt = now()
+              resolve(value)
+            }, reject)
+            .finally(() => {
+              labels.delete(id)
+              running[lane]--
+              total--
+              pump()
+            })
         },
         drop: () => {
           signal?.removeEventListener("abort", onAbort)
@@ -179,6 +195,12 @@ export function createScheduler(options?: {
       })
     },
     stats: (): SchedulerStats => ({ running: { ...running }, queued: queue.length, started, longestWaitMs }),
+    diagnostics: () => ({
+      slow,
+      githubAt,
+      limit,
+      github: [...labels.values()].filter((label) => label.startsWith("github")).length,
+    }),
     /** Rejects every queued request; requests already running finish. Later requests reject at once. */
     dispose() {
       disposed = true

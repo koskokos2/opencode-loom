@@ -16,6 +16,7 @@
     "test": "bun test",
     "test:coverage": "bun test --coverage",
     "test:parallel": "bun scripts/test-parallel.ts",
+    "bench": "bun tests/performance/search.ts && playwright test --config tests/e2e/playwright.config.ts -g 'interaction budgets'",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts"
   },
   "devDependencies": {

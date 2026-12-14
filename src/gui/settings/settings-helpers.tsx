@@ -11,8 +11,9 @@ import type { GuiContext, GuiStores, LoomClient } from "../plugin-context"
 import type { createActivity } from "../sidebar/activity"
 import { createGitWatcherSetup } from "./git-watcher-setup"
 import { createLinearSettings } from "./linear-settings"
+import { createDiagnostics, type DiagnosticsDeps } from "./diagnostics"
 
-export type SettingsHelpersDeps = {
+export type SettingsHelpersDeps = DiagnosticsDeps & {
   ctx: GuiContext
   gitActivity: ReturnType<typeof createGitState>["gitActivity"]
   gitCheckFailed: ReturnType<typeof createGitState>["gitCheckFailed"]
@@ -171,5 +172,13 @@ export function createSettingsHelpers(deps: SettingsHelpersDeps) {
     ui,
     WatcherState,
   })
-  return { changelogUpdated, gitWatcherSummary, LinearAccountRow, LinearTeamsRow, showChangelog, showGitWatcherSetup }
+  return {
+    changelogUpdated,
+    gitWatcherSummary,
+    LinearAccountRow,
+    LinearTeamsRow,
+    showChangelog,
+    showGitWatcherSetup,
+    showDiagnostics: createDiagnostics(deps),
+  }
 }

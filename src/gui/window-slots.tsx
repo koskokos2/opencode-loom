@@ -14,6 +14,7 @@ export type addWindowSlotsDeps = {
   openDialog: ReturnType<typeof createPopup>["openDialog"]
   refreshWorktrees: ReturnType<typeof createSessionList>["refreshWorktrees"]
   stores: GuiStores
+  settings: { showDiagnostics: () => void }
   Tree: ReturnType<typeof createTree>
   ui: Ui
 }
@@ -33,6 +34,7 @@ export function addWindowSlots(deps: addWindowSlotsDeps) {
       variant: "error",
       title: ctx.t("left.failed"),
       description: ctx.t("left.failedDescription"),
+      actions: [{ label: ctx.t("diagnostics.title"), run: () => void deps.settings.showDiagnostics() }],
     })
   }
 

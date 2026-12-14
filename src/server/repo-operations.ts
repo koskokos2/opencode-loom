@@ -18,7 +18,7 @@ const samePath = async (a: string, b: string) => {
 }
 
 /** Git actions that stream their output to a run's progress dialog, one at a time per folder. */
-export function createRepoOperations({ busy, events }: Server) {
+export function createRepoOperations({ busy, events, activity }: Server) {
   const emit = (runID: string, text: string) => void events.emit("output", { runID, text })
 
   // Runs a command in `directory`, streaming its output to the run's progress dialog.
@@ -53,12 +53,17 @@ export function createRepoOperations({ busy, events }: Server) {
       child.on("close", (code, signal) => finish(code === 0, signal ? `\nStopped (${signal}).` : undefined))
     })
 
-  const run = async (directory: string, runID: string, args: string[]): Promise<GitResult> => {
+  const run = async (
+    directory: string,
+    runID: string,
+    args: string[],
+    action: "pull" | "push" | "switch" = "pull",
+  ): Promise<GitResult> => {
     if (!isAbsolute(directory)) return { ok: false, output: "Not an absolute path." }
     if (busy.has(directory)) return { ok: false, output: "Another git action is still running here." }
     busy.add(directory)
     try {
-      return await stream(directory, runID, "git", args)
+      return await activity.record(directory, action, () => stream(directory, runID, "git", args))
     } finally {
       busy.delete(directory)
     }

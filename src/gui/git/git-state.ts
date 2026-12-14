@@ -406,6 +406,7 @@ export function createGitState(deps: GitStateDeps) {
       )
     },
   )
+  let fetchedAt = 0
   // Git actions from any window report their folder.
   createEffect(() => {
     const ref = server()
@@ -413,10 +414,16 @@ export function createGitState(deps: GitStateDeps) {
     const rpc = loomRpc(ref.client)
     onCleanup(rpc.events.on("changed", (event) => void refreshGitFor([event.data.directory])))
     // A fetch moves remote refs, which every worktree of the repository shares.
-    onCleanup(rpc.events.on("fetched", (event) => void refreshGitFor(withSiblingWorktrees(event.data.directories))))
+    onCleanup(
+      rpc.events.on("fetched", (event) => {
+        fetchedAt = Date.now()
+        void refreshGitFor(withSiblingWorktrees(event.data.directories))
+      }),
+    )
   })
   return {
     applyGit,
+    lastFetch: () => fetchedAt,
     gitActivity,
     gitCheckFailed,
     gitChecks,
