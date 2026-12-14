@@ -28,7 +28,7 @@ export function reported<T extends object>(target: T, path: string): T {
   })
 }
 
-type Handler = (event: { type: string; data: Record<string, unknown> }) => void
+type Handler = (event: { type: string; created: number; data: Record<string, unknown> }) => void
 
 export function createServer(fixture: Fixture) {
   const info = (session: FixtureSession): SessionInfo => {
@@ -42,10 +42,11 @@ export function createServer(fixture: Fixture) {
     }
   }
   const [sessions, setSessions] = createSignal(fixture.sessions.map(info))
+  const [active, setActive] = createSignal<string[]>([])
   const find = (id: string) => sessions().find((session) => session.id === id)
   const handlers = new Map<string, Set<Handler>>()
   const emit = (type: string, data: Record<string, unknown>) => {
-    for (const handler of handlers.get(type) ?? []) handler({ type, data })
+    for (const handler of handlers.get(type) ?? []) handler({ type, data, created: Date.now() })
   }
   const unsupported = (name: string) => async () => Promise.reject(new Error(`${name} isn't part of the stand-in host`))
   const done = async () => {}
@@ -141,7 +142,7 @@ export function createServer(fixture: Fixture) {
         {
           get: (id: string) => find(id),
           root: (id: string) => id,
-          active: none,
+          active,
           form: reported({ sessions: none, sync: done }, "data.session.form"),
           permission: reported({ sessions: none, list: none, sync: done }, "data.session.permission"),
           pending: reported({ list: none }, "data.session.pending"),
@@ -175,7 +176,7 @@ export function createServer(fixture: Fixture) {
     compatible: true,
     connected: true,
   }
-  return { ref, sessions, find, emit }
+  return { ref, sessions, find, emit, setActive }
 }
 
 export type StandInServer = ReturnType<typeof createServer>

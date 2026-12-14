@@ -4879,7 +4879,8 @@
               <h3><span class="rflow-n">4</span>Do something else meanwhile</h3>
               <p>
                 The sidebar shows it running, a <strong>!</strong> when it needs your permission or an answer, and a dot
-                when it’s done. <strong>Inbox</strong> puts blockers first. Compare commits and CI with
+                when it’s done. Hover for <strong>Agent activity</strong> or click the timer to pin it.
+                <strong>Inbox</strong> puts blockers first. Compare commits and CI with
                 <strong>Since I last looked</strong>, snooze updates or choose <strong>Sessions only</strong>.
               </p>
             </li>
@@ -5697,10 +5698,24 @@
         function statusHTML(s, key) {
           if (s.status === "waiting") return `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
           if (s.status === "running")
-            return `<span class="tm" data-run="${key}">${fmtElapsed(s.elapsed)}</span><span class="spin" data-tip="Running"></span>`
+            return `<span class="tm" data-run="${key}" data-tip-raw="Running · shell<br>3 tasks complete · 2 files reported<br>Click to pin the preview">${fmtElapsed(s.elapsed)}</span><span class="spin" data-tip="Running"></span>`
           if (s.status === "unread") return `<span class="udot wts-dot wts-dot-unread" data-tip="Unread"></span>`
           return `<span class="tm">${s.time || "now"}</span>`
         }
+        document.addEventListener(
+          "click",
+          (event) => {
+            const timer = event.target.closest(".sess [data-run]")
+            if (!timer) return
+            event.stopPropagation()
+            desktopPreview.open(timer, {
+              title: "Agent activity",
+              description: "Running · shell",
+              body: `<div class="wts-backup"><progress max="5" value="3"></progress><p>✓ Update refund calculation</p><p>✓ Add unit tests</p><p>Running integration tests</p><details><summary>Files reported this run · 2</summary>src/refunds.ts<br>tests/refunds.ts</details></div>`,
+            })
+          },
+          true,
+        )
         function rollup(f) {
           const ss = f.sessions
           if (ss.some((s) => s.status === "waiting"))
@@ -10005,7 +10020,7 @@
             id: "tour-status",
             siteId: "sidebar",
             chapter: "Session status",
-            title: "The exclamation mark survives the fold.",
+            title: "Preview agent activity without leaving your session. Click the timer to pin it.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

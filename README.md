@@ -43,6 +43,10 @@ A new group is named after the shared branch without its `feat/` prefix. You can
 
 A collapsed folder shows its most urgent mark. The strip under the search lists everything waiting, running or unread, plus your open PRs. Set **Activity strip** under **Settings › Loom** to **Counts** for one icon and a number per state instead of a mark per session, or to **Off** to hide it.
 
+Hover a session for **Agent activity** without switching. Click its timer or status mark to pin the preview, or right-click → **Agent activity**. Click outside or press <kbd>Esc</kbd> to dismiss. Clicking the title still opens the conversation. Choose **Hover and click**, **Click only** or **Off** in **Settings › Loom › Agent activity previews**.
+
+Previews summarize events observed in this window: tools, reported files, tasks, active subagents, model, token usage and cost when available. Open a waiting request, a subagent or the worktree’s **Changes** from the preview. Repeated tool failures and five minutes without observed progress are hints to investigate. **Since I last looked** also summarizes recognized test commands from the latest observed run; tool status is not an individual test count.
+
 ## Every shade of pull request
 
 Choose **Pull requests** from the session’s panel menu, or click **Open pull requests panel** in the pop-up’s **PRs** tab. New sessions start with **Sprint** selected when available, otherwise **Mine**. Combine these sources with **Review requested** and **Activity** (PRs on your local branches). Each PR appears once. Cards show the Linear ticket a sprint PR is linked to, and PRs for the same ticket are listed together on one rail, under the ticket's ID and title, where the first of them would appear. With **Priority**, they're gathered within each group.

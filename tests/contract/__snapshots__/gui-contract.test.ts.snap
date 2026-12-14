@@ -100,6 +100,33 @@ exports[`GUI plugin definition keeps every store's name, scope, schema and initi
     },
     "scope": "global",
   },
+  "agentPreview": {
+    "initial": {
+      "mode": "hover",
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "mode": {
+            "enum": [
+              "hover",
+              "click",
+              "off",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "mode",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
   "agentPrs": {
     "initial": {
       "mode": "open",
@@ -3708,6 +3735,23 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "activity.untracked": "Untracked",
     "activity.view": "View",
     "activity.when": "When",
+    "agent.child": "Subagent",
+    "agent.click": "Click only",
+    "agent.close": "Close preview",
+    "agent.description": "Hover a session to preview progress. Click a status mark or use the session menu to pin the preview.",
+    "agent.failed": "{{tool}} failed {{count}} times in a row",
+    "agent.files": "Files reported this run · {{count}}",
+    "agent.hover": "Hover and click",
+    "agent.idle": "Idle",
+    "agent.last": "Last activity · {{time}} ago",
+    "agent.off": "Off",
+    "agent.open": "Open session",
+    "agent.request": "Open request",
+    "agent.setting": "Agent activity previews",
+    "agent.stall": "Possible stall · no recent tool or step events",
+    "agent.tests": "Test commands · {{count}} observed, {{failed}} failed",
+    "agent.title": "Agent activity",
+    "agent.tokens": "{{count}} input/output tokens",
     "agentPr.dismiss": "Dismiss",
     "agentPr.github": "Open on GitHub",
     "agentPr.label": "PR #{{number}}",
@@ -5049,7 +5093,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 300009,
-  "sha256": "f1d36ae5ed3c93b708706d35a760cb342974acc25766b792b52652088f518ff3",
+  "length": 301757,
+  "sha256": "98a5b0b8cdb823cdd38215163a7dad529541c0796fe950e05f67481af3cbf067",
 }
 `;

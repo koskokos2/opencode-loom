@@ -317,6 +317,14 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
               onChange={(shown) => stores.activityTime.set({ shown })}
             />
           </ui.SettingsRow>
+          <ui.SettingsRow id="agent-preview" title={ctx.t("agent.setting")} description={ctx.t("agent.description")}>
+            <ui.Select
+              label={ctx.t("agent.setting")}
+              options={(["hover", "click", "off"] as const).map((value) => ({ value, label: ctx.t(`agent.${value}`) }))}
+              value={stores.agentPreview.value.mode}
+              onChange={(mode) => stores.agentPreview.set({ mode })}
+            />
+          </ui.SettingsRow>
           <ui.SettingsRow
             id="strip-style"
             title={ctx.t("settings.stripStyle")}

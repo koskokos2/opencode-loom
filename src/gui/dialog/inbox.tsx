@@ -9,6 +9,7 @@ import type { createPrActions } from "../prs/pr-actions"
 import { basename } from "../paths"
 import { createCheckpoints } from "./checkpoints"
 import type { SessionRow, StripKind } from "../session-types"
+import type { createAgentRuns } from "../sidebar/agent-runs"
 import type { DialogTab } from "./dialog-types"
 import type { createMessageSearch, MessageSearchDeps } from "./message-search"
 
@@ -25,6 +26,7 @@ export type Workspace = Pick<
     gitStates: ReturnType<typeof createGitState>["gitStates"]
     stripKindOf: (session: SessionRow) => StripKind | undefined
     prs: Accessor<PullRequests | undefined>
+    runs: ReturnType<typeof createAgentRuns>
   }
 type InboxDeps = Workspace &
   Pick<MessageSearchDeps, "activeQuery" | "setActiveQuery" | "sessionMenu"> &

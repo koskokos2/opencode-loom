@@ -12,8 +12,9 @@ import "./host.css"
 
 const fixture = (await (await fetch("/__loom/fixture")).json()) as Fixture
 // The window and the plugin live as long as the page.
+const server = createServer(fixture)
 const host = createRoot(() => {
-  const created = createHost(definition, createServer(fixture), fixture)
+  const created = createHost(definition, server, fixture)
   const session = new URLSearchParams(location.search).get("session")
   if (session) created.openSession(session)
   definition.setup?.(created.ctx as never)
@@ -25,6 +26,8 @@ render(() => <Shell host={host} />, document.getElementById("root")!)
 // and whether RPC calls are still running.
 Object.assign(window, {
   loomHost: {
+    emit: server.emit,
+    setActive: server.setActive,
     t: host.ctx.t,
     plural: host.ctx.plural,
     outside: host.outside,

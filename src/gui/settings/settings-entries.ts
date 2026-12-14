@@ -140,6 +140,12 @@ export function createSettingsEntries(deps: SettingsEntriesDeps) {
       keywords: "sidebar search clear reset filter query delay seconds keep loom",
     },
     {
+      id: "agent-preview",
+      title: ctx.t("agent.setting"),
+      description: ctx.t("agent.description"),
+      keywords: "agent activity hover preview session progress loom",
+    },
+    {
       id: "activity-time",
       title: ctx.t("settings.activityTime"),
       description: ctx.t("settings.activityTimeDescription"),

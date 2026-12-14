@@ -674,8 +674,8 @@ export default Plugin.define({
       stores,
       stripKindOf,
     })
-    const { BranchPrIcon, GroupBlock, listDragHandlers, PinnedSection, SessionItem, WorktreeNode } = createSidebarItems(
-      {
+    const { BranchPrIcon, GroupBlock, listDragHandlers, PinnedSection, SessionItem, WorktreeNode, runs } =
+      createSidebarItems({
         activeID,
         archive,
         baseState,
@@ -722,8 +722,7 @@ export default Plugin.define({
         toggleCollapsed,
         ui,
         unread,
-      },
-    )
+      })
     const { markArchived, stripPrs, stripSessions, syncSpin, tabStats } = createSessionTabs({
       activeID,
       allActiveSessions: () => allActiveSessions(),
@@ -1038,6 +1037,7 @@ export default Plugin.define({
       whenRouted,
     })
     const workspace = {
+      runs,
       ctx,
       stores,
       currentDialog,
@@ -1060,33 +1060,26 @@ export default Plugin.define({
     }
     const inbox = createInbox({ ...workspace, ...queries, ActiveList, allActiveSessions, sessionMenu })
     const PrList = createPrQueuePanel({
+      ...workspace,
       ClearSearch,
-      ctx,
-      currentDialog,
       EmptyState,
       gitRpc,
       hiddenTeamKeys,
       isPr,
-      labelNow,
       linearSignIn,
       LinearSignInControl,
       linkBusy,
       linkItem,
       linkLoading,
-      listedBranchPr,
       loadPrs,
       loadSprint,
-      openMenu,
       openPr,
       openRequestedPr,
       pastedLink,
-      prFacts,
       prLink,
       PrMark,
       prPanel,
       ...queries,
-      prReadiness,
-      prs,
       prSegments,
       prsLoadedAt,
       prsLoading,
@@ -1105,7 +1098,6 @@ export default Plugin.define({
       sprintLoadedAt,
       sprintLoading,
       sprintRefreshError,
-      stores,
       stripPrs,
       ui,
       watchPrLists,

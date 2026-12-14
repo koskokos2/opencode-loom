@@ -28,6 +28,8 @@ function snapshot(d: Workspace, visit: Visit, state: GitState): Point {
 function changes(d: Workspace, a: Point, b: Point) {
   const out: string[] = []
   const { ctx } = d
+  const tests = d.runs[b.id]?.tests.filter((test) => test.at > a.at && test.at <= b.at)
+  if (tests?.length) out.push(ctx.t("agent.tests", { count: tests.length, failed: tests.filter((t) => !t.ok).length }))
   const delta = (label: string, from: string | number, to: string | number) => {
     if (from !== to) out.push(`${label} · ${from || "—"} → ${to || "—"}`)
   }

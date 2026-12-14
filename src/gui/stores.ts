@@ -229,6 +229,7 @@ export const pluginStores = {
   branchLine: Store.global(Schema.Struct({ shown: Schema.Boolean }), { shown: true }),
   gitLine: Store.global(Schema.Struct({ shown: Schema.Boolean }), { shown: true }),
   activityTime: Store.global(Schema.Struct({ shown: Schema.Boolean }), { shown: false }),
+  agentPreview: Store.global(Schema.Struct({ mode: Schema.Literals(["hover", "click", "off"]) }), { mode: "hover" }),
   activityStrip: Store.global(Schema.Struct({ shown: Schema.Boolean }), { shown: true }),
   stripStyle: Store.global(Schema.Struct({ by: Schema.Literals(["marks", "counts"]) }), { by: "marks" }),
   // "Hide idle sessions" in the sidebar filter.
