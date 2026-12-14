@@ -51,7 +51,7 @@ export type ReviewFlowDeps = {
   PrTooltip: ReturnType<typeof createBranchPrs>["PrTooltip"]
   readGitBatches: ReturnType<typeof createGitState>["readGitBatches"]
   reviewReadiness: (pr: BranchPullRequest) => PrReadiness | undefined
-  runGit: ReturnType<typeof createRunGit>
+  runGit: ReturnType<typeof createRunGit>["runGit"]
   running: ReturnType<typeof createActivity>["running"]
   runningInside: (directory: string) => boolean
   scheduleLoad: (withProjects: boolean) => void

@@ -10,6 +10,9 @@ import { addOwnWaiting } from "./thread-turns"
 const MAX_PRS = 50
 // Asking for comments here, beyond their count, would multiply the list's cost; addWaiting looks them up instead.
 const LIST_THREAD_FIELDS = "reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }"
+// Only handles for palette matching, not the full reviewer cards.
+const PALETTE_FIELDS = `headRefOid latestReviews(first: 20) { nodes { author { login } } }
+  reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { combinedSlug } } } }`
 
 const PR_LIST_FIELDS = `nodes {
       ... on PullRequest {
@@ -26,6 +29,7 @@ const PR_LIST_FIELDS = `nodes {
         repository { nameWithOwner }
         comments { totalCount }
         ${LIST_THREAD_FIELDS}
+        ${PALETTE_FIELDS}
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }`
@@ -37,6 +41,9 @@ const QUERY = `query($q: String!, $r: String!, $n: Int!) {
 }`
 
 const Count = Schema.Struct({ totalCount: Schema.Number })
+const Handle = Schema.NullOr(
+  Schema.Struct({ login: Schema.optional(Schema.String), combinedSlug: Schema.optional(Schema.String) }),
+)
 const Commits = Schema.Struct({
   nodes: Schema.Array(
     Schema.Struct({
@@ -53,11 +60,18 @@ const Node = Schema.Struct({
   isDraft: Schema.Boolean,
   updatedAt: Schema.String,
   headRefName: Schema.String,
+  headRefOid: Schema.optional(Schema.String),
   baseRefName: Schema.String,
   isCrossRepository: Schema.Boolean,
   state: Schema.optional(Schema.String),
   reviewDecision: Schema.optional(Schema.NullOr(Schema.String)),
   author: Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
+  latestReviews: Schema.optional(
+    Schema.NullOr(Schema.Struct({ nodes: Schema.Array(Schema.NullOr(Schema.Struct({ author: Handle }))) })),
+  ),
+  reviewRequests: Schema.optional(
+    Schema.NullOr(Schema.Struct({ nodes: Schema.Array(Schema.NullOr(Schema.Struct({ requestedReviewer: Handle }))) })),
+  ),
   repository: Schema.Struct({ nameWithOwner: Schema.String }),
   comments: Count,
   reviewThreads: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ isResolved: Schema.Boolean, comments: Count })) }),
@@ -99,7 +113,19 @@ const toPullRequests = (nodes: readonly unknown[] | undefined): PullRequest[] =>
 
 const toPullRequest = (node: Node): PullRequest => {
   const threads = node.reviewThreads.nodes
+  const reviewers = [
+    ...new Set(
+      [
+        ...(node.latestReviews?.nodes ?? []).map((r) => r?.author?.login),
+        ...(node.reviewRequests?.nodes ?? []).map(
+          (r) => r?.requestedReviewer?.login ?? r?.requestedReviewer?.combinedSlug,
+        ),
+      ].filter((name): name is string => !!name),
+    ),
+  ]
   return {
+    ...(reviewers.length ? { reviewers } : {}),
+    ...(node.headRefOid ? { headSha: node.headRefOid } : {}),
     repo: node.repository.nameWithOwner,
     number: node.number,
     title: node.title,
@@ -188,6 +214,7 @@ const PR_LIST_LIGHT_FIELDS = `nodes {
         repository { nameWithOwner }
         comments { totalCount }
         ${LIST_THREAD_FIELDS}
+        ${PALETTE_FIELDS}
       }
     }`
 
@@ -286,7 +313,7 @@ export async function pullRequestStatuses(ids: readonly string[], merge = false)
 const REF_BATCH = 25
 const REF_FIELDS = `id number title url isDraft updatedAt headRefName baseRefName isCrossRepository
   author { login } repository { nameWithOwner } comments { totalCount }
-  ${LIST_THREAD_FIELDS}`
+  ${LIST_THREAD_FIELDS} ${PALETTE_FIELDS}`
 // Merged and closed PRs no longer change, so they're looked up once per process.
 const settledPrs = new Map<string, SprintPullRequest>()
 const SETTLED_KEPT = 500

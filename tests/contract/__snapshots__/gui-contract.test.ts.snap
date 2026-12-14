@@ -4410,6 +4410,15 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "newSession.failed": "Couldn't create session",
     "openIn.failed": "Couldn't open in {{app}}",
     "openIn.menu": "Open in {{app}}",
+    "palette.commands": "Loom commands",
+    "palette.filters": "Try is:waiting, repo:checkout, pr:failed, has:changes, #482 or > pull",
+    "palette.folders": "Worktrees",
+    "palette.hint": "Search everything · > commands",
+    "palette.jump": "Search history for “{{text}}”",
+    "palette.linear": "Linear issues",
+    "palette.sessions": "Sessions",
+    "palette.switchSession": "Switch session",
+    "palette.title": "Search Loom",
     "panel.exitFullWidth": "Exit full width",
     "panel.fullWidth": "Full width",
     "pin": "Pin",
@@ -5047,8 +5056,10 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "settings.title": "Loom",
     "showLess": "Show less",
     "showMore": "Show more",
+    "since.agentFiles": "Files reported by this agent · {{files}}",
     "since.changed": "Head changed",
     "since.ci": "Checks",
+    "since.comments": "New comments · {{count}}",
     "since.commits": "New commits",
     "since.empty": "Open a session in a Git worktree to start tracking changes.",
     "since.feedback": "New feedback",
@@ -5102,7 +5113,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 302031,
-  "sha256": "ad5a82343109b3090288ceceba9c7fed0266ea2f5ceec4f55e3642618c254366",
+  "length": 302317,
+  "sha256": "c7ea3369a40bb9f97af022efd929855ec1c2cd9c1a64fa428049e2631eccb39d",
 }
 `;

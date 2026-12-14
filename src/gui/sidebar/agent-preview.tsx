@@ -141,10 +141,10 @@ export function createAgentPreview(d: SidebarItemsDeps) {
             )}
           </For>
         </Show>
-        <Show when={run()?.files.length}>
+        <Show when={run()?.reported.length}>
           <details>
-            <summary>{ctx.t("agent.files", { count: run()?.files.length ?? 0 })}</summary>
-            <For each={run()?.files}>{(file) => <div>{file}</div>}</For>
+            <summary>{ctx.t("agent.files", { count: run()?.reported.length ?? 0 })}</summary>
+            <For each={run()?.reported}>{(file) => <div>{file.path}</div>}</For>
           </details>
         </Show>
         <Show when={run()?.tests.length}>

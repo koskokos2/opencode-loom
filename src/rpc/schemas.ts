@@ -57,6 +57,8 @@ const pullRequestSchema = {
     unresolved: { type: "number" },
     waiting: { type: "number" },
     author: { type: "string" },
+    reviewers: { type: "array", items: { type: "string" } },
+    headSha: { type: "string" },
     base: { type: "string" },
     fork: { type: "boolean" },
     id: { type: "string" },

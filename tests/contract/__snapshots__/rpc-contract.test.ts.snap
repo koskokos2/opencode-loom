@@ -2648,6 +2648,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "fork": {
                   "type": "boolean",
                 },
+                "headSha": {
+                  "type": "string",
+                },
                 "id": {
                   "type": "string",
                 },
@@ -2659,6 +2662,12 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "review": {
                   "type": "string",
+                },
+                "reviewers": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "title": {
                   "type": "string",
@@ -2724,6 +2733,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "fork": {
                   "type": "boolean",
                 },
+                "headSha": {
+                  "type": "string",
+                },
                 "id": {
                   "type": "string",
                 },
@@ -2735,6 +2747,12 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "review": {
                   "type": "string",
+                },
+                "reviewers": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "title": {
                   "type": "string",
@@ -2909,6 +2927,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "fork": {
                   "type": "boolean",
                 },
+                "headSha": {
+                  "type": "string",
+                },
                 "id": {
                   "type": "string",
                 },
@@ -2920,6 +2941,12 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "review": {
                   "type": "string",
+                },
+                "reviewers": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "title": {
                   "type": "string",
@@ -2985,6 +3012,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "fork": {
                   "type": "boolean",
                 },
+                "headSha": {
+                  "type": "string",
+                },
                 "id": {
                   "type": "string",
                 },
@@ -2996,6 +3026,12 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "review": {
                   "type": "string",
+                },
+                "reviewers": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "title": {
                   "type": "string",
@@ -3975,6 +4011,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                       "fork": {
                         "type": "boolean",
                       },
+                      "headSha": {
+                        "type": "string",
+                      },
                       "id": {
                         "type": "string",
                       },
@@ -3986,6 +4025,12 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                       },
                       "review": {
                         "type": "string",
+                      },
+                      "reviewers": {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
                       },
                       "state": {
                         "enum": [

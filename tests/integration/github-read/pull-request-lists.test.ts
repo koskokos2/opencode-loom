@@ -70,6 +70,15 @@ describe("pullRequests", () => {
     })
     const newer = listNode(repo, 2, {
       updatedAt: "2026-03-02T10:00:00Z",
+      headRefOid: "a".repeat(40),
+      latestReviews: { nodes: [{ author: { login: "reviewer" } }, { author: null }] },
+      reviewRequests: {
+        nodes: [
+          { requestedReviewer: { login: "reviewer" } },
+          { requestedReviewer: { combinedSlug: "group/frontend" } },
+          { requestedReviewer: null },
+        ],
+      },
       reviewDecision: "APPROVED",
       commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
     })
@@ -90,6 +99,8 @@ describe("pullRequests", () => {
         url: `https://github.com/${repo}/pull/2`,
         draft: false,
         branch: "feature-2",
+        headSha: "a".repeat(40),
+        reviewers: ["reviewer", "group/frontend"],
         base: "main",
         fork: false,
         updated: time("2026-03-02T10:00:00Z"),

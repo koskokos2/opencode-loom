@@ -19,7 +19,7 @@
   border-radius: 12px;
   box-shadow: 0 8px 28px #0004;
   color: var(--v2-text-text-strong, currentColor);
-  background: var(--v2-surface-surface-raised-base, Canvas);
+  background: var(--v2-background-bg-layer-01, Canvas);
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   font-size: 13px;
   line-height: 1.5;

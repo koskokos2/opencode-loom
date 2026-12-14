@@ -112,5 +112,8 @@ test.describe("git actions", () => {
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
     expect(await loom.git("docs", "status", "--porcelain")).toBe("UU guide.md")
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    await page.getByRole("option", { name: /docs · Pull/ }).click()
+    await expect(dialog.getByText(/Automatic merge failed/)).toBeVisible()
   })
 })

@@ -81,8 +81,8 @@ Hover the icon for the full summary, and click it to open the PR beside the sess
 
 Press <kbd>Shift+Tab</kbd> in the message box to open Sessions (<kbd>⌘⇧E</kbd> or <kbd>Ctrl+Shift+E</kbd> works from anywhere):
 
-- **All:** the same list as the sidebar
-- **Inbox:** questions, permissions, review requests and failing PRs under **Needs you**; unread sessions, unpushed work and mergeable PRs under **Ready**; live sessions and checks under **Running**. **Sessions only** keeps the former Active view.
+- **All:** the sidebar list until you type, then a palette of matching sessions, worktrees, PRs, Linear sprint issues and indexed history
+- **Inbox:** questions, permissions, review requests, failing PRs and recent failed Git actions under **Needs you**; unread sessions, unpushed work and mergeable PRs under **Ready**; live sessions and checks under **Running**. Open a Git failure to inspect its output. **Sessions only** keeps the former Active view.
 - **New:** start a session in any folder
 - **PRs:** your PRs, PRs waiting on your review and, with a Linear MCP server connected, the current sprint's tickets with open PRs
 - **History:** find a session by what was said in it, in every project
@@ -97,11 +97,19 @@ History searches your prompts, the agent's replies and compaction summaries, but
 
 History uses OpenCode's experimental full-text index, which is off by default. Add `"experimental": { "sqlite_fts": true }` to `~/.config/opencode/opencode.json` (or `.jsonc`) and restart OpenCode, or set `OPENCODE_FLAGS=sqlite_fts`. OpenCode then builds the index in the background, newest sessions first, so older sessions appear once it finishes.
 
+### Search Loom
+
+Type on **All**, or assign a shortcut to **Search Loom** or **Loom commands** in OpenCode. Combine filters, for example `repo:checkout pr:failed` or `is:running branch:refund`. Arrow keys select a result, <kbd>Enter</kbd> opens it and <kbd>⌘.</kbd> (<kbd>Ctrl+.</kbd>) or right-click shows its actions.
+
+- `is:waiting`, `is:running`, `is:unread` find sessions. `has:changes` and `has:unpushed` find worktrees.
+- `pr:failed`, `pr:ready`, `#482` and `@reviewer` find PRs by checks, readiness, number, author or reviewer. `@` also matches issue assignees.
+- Plain text includes message excerpts when indexing is on and tickets from enabled Linear sprint teams. Start with `>` for actions like `> pull repo:checkout` or `> switch`. Each Git action names its target folder.
+
 ### Since I last looked
 
-In **Inbox** or the command palette, choose **Since I last looked**. Loom saves the last known Git and branch PR status when you leave a session. Use **Save checkpoint** to start or reset the comparison yourself. The last 100 session and worktree checkpoints stay local.
+In **Inbox** or the command palette, choose **Since I last looked**. Loom saves the last known Git and branch PR status when you leave a session. Right-click a session, worktree or PR search result for a separate comparison. Use **Save checkpoint** to start or reset it. The last 100 checkpoints stay local.
 
-Expand files to read the committed diff between snapshots, including after a history rewrite. The working-copy count opens current changes separately. Check for new feedback, CI and review changes, compare another visited worktree or **Resume session**.
+Expand files to read the committed diff when both revisions are available locally, including after a history rewrite. Session comparisons list files reported by the agent since your visit. The working-copy count opens current changes separately. Check for new feedback, CI and review changes, compare another visited worktree or **Resume session**.
 
 ## Review their code. Keep your place.
 

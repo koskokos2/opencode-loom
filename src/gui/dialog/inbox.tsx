@@ -1,5 +1,6 @@
 import { Command } from "@opencode/plugin/gui"
-import { createMemo, createSignal, For, Show, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show, type Accessor } from "solid-js"
+import type { createRunGit } from "../git/run-git"
 import type { BranchPullRequest, PullRequests } from "../../rpc/github-types"
 import type { createChangesWiring } from "../changes/changes-wiring"
 import type { createGitState } from "../git/git-state"
@@ -30,6 +31,7 @@ export type Workspace = Pick<
     collisions: Accessor<Notice[]>
   }
 type InboxDeps = Workspace &
+  Pick<ReturnType<typeof createRunGit>, "gitFailures"> &
   Pick<MessageSearchDeps, "activeQuery" | "setActiveQuery" | "sessionMenu"> &
   Pick<ReturnType<typeof createMessageSearch>, "ActiveList" | "allActiveSessions">
 export type Notice = {
@@ -46,6 +48,16 @@ export type Notice = {
 function collect(d: InboxDeps) {
   const { ctx } = d
   const items = d.collisions()
+  for (const failure of d.gitFailures()) {
+    items.push({
+      key: `failure:${failure.directory}:${failure.action}`,
+      version: failure.runID,
+      group: "needs",
+      title: `${basename(failure.directory)} · ${ctx.t(`git.title.${failure.action}`)}`,
+      detail: ctx.t("git.failedGeneric"),
+      open: failure.reveal,
+    })
+  }
   const data = d.server()?.data.session
   for (const session of d.allActiveSessions()) {
     const state = d.stripKindOf(session)
@@ -143,6 +155,19 @@ export function createInbox(d: InboxDeps) {
     )
   })
   const visible = createMemo(() => items().filter((item) => !sleeping().has(item.key)))
+  // Once a snooze wakes, an identical later update (or the next CI run) must not put it back to sleep.
+  createEffect(() => {
+    if (!stores.snoozed.ready()) return
+    const saved = stores.snoozed.value.list
+    if (!saved.length) return
+    const live = new Map(items().map((item) => [item.key, item]))
+    const list = saved.filter((rule) => {
+      if (rule.until > 0) return rule.until > d.labelNow()
+      const item = live.get(rule.key)
+      return !item || sleeping().has(rule.key)
+    })
+    if (list.length !== saved.length) stores.snoozed.set({ list })
+  })
   const needs = createMemo(() => visible().filter((item) => item.group === "needs"))
   const count = () => needs().length
   const run = (item: Notice) => {
@@ -277,5 +302,5 @@ export function createInbox(d: InboxDeps) {
       </div>
     )
   }
-  return { List, count, visible, next }
+  return { List, count, visible, next, checkpoints }
 }

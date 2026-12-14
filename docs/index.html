@@ -4620,6 +4620,8 @@
           </div>
         </div>
         <div class="keylist" data-present="keys" aria-label="Try a Sessions lookup">
+          <button type="button" data-pop-example="palette"><b>Find running agents</b><kbd>is:running</kbd></button>
+          <button type="button" data-pop-example="command"><b>Find a Git action</b><kbd>&gt; pull</kbd></button>
           <button type="button" data-pop-example="pr"><b>Find the checkout for a PR</b><kbd>#481</kbd></button>
           <button type="button" data-pop-example="active"><b>Find what needs you</b><kbd>Inbox</kbd></button>
           <button type="button" data-pop-example="sprint">
@@ -4643,7 +4645,11 @@
             <strong>Don’t ask again</strong>, <kbd data-keys="alt">⌥</kbd><kbd>↵</kbd> on the <strong>New</strong> tab,
             or holding the sidebar’s +, still asks.
           </p>
-          <p>Use the eye beside the keyboard icon to choose which tabs to show. Sessions remembers your choices.</p>
+          <p>
+            <strong>Search Loom</strong> on <strong>All</strong> across sessions, worktrees, PRs, Linear issues and
+            history. Try <code>repo:checkout has:changes</code>, <code>pr:ready</code> or <code>@reviewer</code>. Use
+            the eye to choose visible tabs.
+          </p>
           <p>
             With a Linear MCP server connected, <strong>Sprint</strong> lists the tickets in your teams’ current cycles
             that have an open pull request linked.
@@ -9357,6 +9363,71 @@
           ]
           return order.map((n) => popM.folders.find((f) => f.name === n)).filter((f) => f && !f.hidden)
         }
+        function paletteDemo(query) {
+          const command = query.startsWith(">")
+          const tokens = query.replace(/^>/, "").trim().split(/\s+/)
+          const results = []
+          function add(label, attrs, meta = {}) {
+            const text = [label, meta.repo, meta.branch, meta.extra].join(" ").toLowerCase()
+            if (
+              !tokens.every((token) => {
+                const [key, value] = token.split(":")
+                if (key === "is" && value) return meta.status === value
+                if (key === "has" && value) return !!meta[value]
+                if (key === "pr" && value) return meta.pr === value
+                if (["branch", "repo"].includes(key) && value) return meta[key]?.toLowerCase().includes(value)
+                if (token.startsWith("@")) return meta.who?.toLowerCase().includes(token.slice(1))
+                if (/^#\d+$/.test(token)) return meta.number === Number(token.slice(1))
+                return text.includes(token)
+              })
+            )
+              return
+            results.push(
+              `<div class="row choice" data-nav ${attrs}><span class="ttl">${esc(label)}</span><span class="fr ctx">${esc(meta.hint || "")}</span></div>`,
+            )
+          }
+          popM.folders.forEach((folder, fi) => {
+            if (folder.hidden) return
+            const meta = { repo: folder.name, branch: folder.branch, hint: folder.branch }
+            if (command) {
+              for (const action of ["Pull", "Switch branch", "Changes", "Git activity", ...(folder.up ? ["Push"] : [])])
+                add(`${action} · ${folder.name}`, `data-action="${action}" data-f="${fi}"`, meta)
+              return
+            }
+            folder.sessions.forEach((session, si) =>
+              add(session.title, `data-f="${fi}" data-s="${si}"`, {
+                ...meta,
+                hint: folder.name,
+                status: session.status,
+              }),
+            )
+            add(folder.name, `data-action="Changes" data-f="${fi}"`, {
+              ...meta,
+              changes: folder.changed,
+              unpushed: folder.up,
+            })
+          })
+          if (command) add("Switch session", `data-action="Switch session"`)
+          else {
+            for (const p of [...PRS, ...REQ])
+              add(`#${p.n} · ${p.t}`, `data-prn="${p.n}"`, {
+                repo: p.repo,
+                hint: p.repo,
+                who: `reviewer ${p.by}`,
+                number: p.n,
+                branch: popM.folders.find((f) => f.prn === p.n)?.branch,
+                pr: p.checks === "bad" ? "failed" : p.merge === "CLEAN" ? "ready" : "",
+              })
+            if (setCfg.sprint)
+              for (const p of SPRINT)
+                if (setCfg[`team${p.ticket.split("-")[0]}`])
+                  add(`${p.ticket} · ${p.t}`, `data-prn="${p.n}"`, { hint: p.status, who: p.assignee, repo: p.repo })
+            MESSAGE_HITS.forEach((hit, i) =>
+              add(hit.title, `data-msg="${i}"`, { extra: hit.snippets.map((s) => s[2]).join(" "), hint: "History" }),
+            )
+          }
+          return results.join("") || emptyHTML("No matches", clearBtn)
+        }
         function popBody() {
           const q = popQuery().toLowerCase()
           if (P.step) {
@@ -9376,13 +9447,16 @@
           }
           if (P.tab === 0) {
             if (P.msg) return messagesHTML(popQuery().trim(), clearBtn)
+            if (q.trim()) return paletteDemo(q.trim())
             return renderTree(popM, { nav: true, q, cfg: { ...setCfg, time: true } })
           }
           if (P.tab === 4) return messagesHTML(popQuery().trim(), clearBtn)
           if (P.tab === 1) {
             const l = activeList().filter((x) => x.s.title.toLowerCase().includes(q) || folderMatches(x.f, q))
             const collision = !P.sessionsOnly && "agents edited src/refunds.ts".includes(q)
-            if (!l.length && !collision && (P.sessionsOnly || !"integration checks failed #482".includes(q)))
+            const failed =
+              !P.sessionsOnly && `integration checks failed #${REQ[0].n} ${REQ[0].t}`.toLowerCase().includes(q)
+            if (!l.length && !collision && !failed)
               return q
                 ? emptyHTML("No sessions", clearBtn)
                 : emptyHTML(
@@ -9401,8 +9475,8 @@
                 .map((kind, i) => {
                   const group = l.filter((x) => x.s.status === kind)
                   const pr =
-                    i === 0 && !P.sessionsOnly && "integration checks failed #482".includes(q)
-                      ? `<button class="row" data-open-queue>#482 · Integration checks failed</button>`
+                    i === 0 && failed
+                      ? `<button class="row" data-nav data-prn="${REQ[0].n}">#${REQ[0].n} · Integration checks failed</button>`
                       : ""
                   return (
                     (group.length || pr || (!i && collision)
@@ -9474,14 +9548,18 @@
           else if (item.bottom > bounds.bottom) list.scrollTop += (item.bottom - bounds.bottom) / scale
         }
         function paintPop(keepFocus) {
-          const n = activeList().filter((x) => x.s.status === "waiting").length + 1
+          const n = activeList().filter((x) => x.s.status === "waiting").length + 2
           const ph = P.step
             ? "Search aliases"
             : P.tab === 0 && P.msg
               ? "Search history"
-              : ["Search titles", "Search inbox", "Search folders", "Search pull requests", "Search session history"][
-                  P.tab
-                ]
+              : [
+                  "Search everything · > commands",
+                  "Search inbox",
+                  "Search folders",
+                  "Search pull requests",
+                  "Search session history",
+                ][P.tab]
           const count = (i) => (i === 1 && n ? `<span class="tcount" aria-label="${n} items need you">${n}</span>` : "")
           const head = P.step
             ? `<div class="step-h"><button type="button" class="ibtn" data-back data-tip="Back to folders">${ic("chev-left")}</button>New session in ${esc(P.step)}</div>`
@@ -9557,6 +9635,16 @@
         // `ask` (⌥↵ or ⌥-click) shows the alias step even after "Don't ask again", with the box still ticked.
         function popActivate(row, ask = false) {
           if (!row) return
+          if (row.dataset.action) {
+            if (row.dataset.action === "Switch session") {
+              P.qs[0] = ""
+              return popTab(0)
+            }
+            const folder = popM.folders[+row.dataset.f]
+            if (row.dataset.action === "Pull") folder.down = 0
+            if (row.dataset.action === "Push") folder.up = 0
+            return toast(`${esc(row.dataset.action)} · ${esc(folder.name)}`)
+          }
           if (row.dataset.alias) return startWithAlias(P.step, row.dataset.alias)
           if (row.dataset.newf) {
             if (P.remembered && !ask) return startWithAlias(row.dataset.newf, P.remembered)
@@ -9757,11 +9845,20 @@
         $$("[data-pop-example]").forEach((button) =>
           button.addEventListener("click", () => {
             const example = button.dataset.popExample
-            const tab = { pr: 3, sprint: 3, active: 1, alias: 2, messages: 4 }[example]
+            const tab = { palette: 0, command: 0, pr: 3, sprint: 3, active: 1, alias: 2, messages: 4 }[example]
+            if (tab === 0) P.msg = false
             if (example === "pr") P.prf = "mine"
             if (example === "sprint") P.prf = "sprint"
             P.qs[tab] =
-              example === "pr" ? `#${reviewFixtures.refunds.number}` : example === "messages" ? "webhook retry" : ""
+              example === "palette"
+                ? "is:running"
+                : example === "command"
+                  ? "> pull"
+                  : example === "pr"
+                    ? `#${reviewFixtures.refunds.number}`
+                    : example === "messages"
+                      ? "webhook retry"
+                      : ""
             P.step = example === "alias" ? newList()[0]?.name : null
             P.aq = ""
             popTab(tab)
@@ -10055,7 +10152,7 @@
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Open Inbox to find blockers, compare overlapping edits or catch up since your last visit.",
+            title: "Search across projects or type > for commands. Open Inbox to compare edits and catch up.",
             parts: ["keys", "pop"],
             split: true,
           },

@@ -15,7 +15,7 @@ export type MergeAndDiscardDeps = {
   freshGitState: ReturnType<typeof createBaseState>["freshGitState"]
   gitRpc: () => LoomClient | undefined
   prepareGit: (directory: string, steps: () => Promise<void>) => Promise<void>
-  runGit: ReturnType<typeof createRunGit>
+  runGit: ReturnType<typeof createRunGit>["runGit"]
   runningInside: (directory: string) => boolean
   stateSnapshot: (directory: string) => FailureState | undefined
   terminalText: (raw: string) => string

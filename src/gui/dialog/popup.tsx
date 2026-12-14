@@ -29,6 +29,7 @@ import type { createNewSessionFlow } from "./new-session"
 const PAGE_ROWS = 8
 
 export type PopupDeps = {
+  Palette: () => JSX.Element
   inbox: ReturnType<typeof createInbox>
   aliases: ReturnType<typeof createAliases>
   aliasFolder: ReturnType<typeof createNewSessionFlow>["aliasFolder"]
@@ -103,6 +104,7 @@ export function createPopup(deps: () => PopupDeps) {
   const openDialog = (requestedTab?: DialogTab) => {
     const {
       inbox,
+      Palette,
       aliases,
       aliasFolder,
       aliasOpenedPopup,
@@ -613,7 +615,7 @@ export function createPopup(deps: () => PopupDeps) {
                                 >
                                   <Switch>
                                     <Match when={dialogTab() === "all"}>
-                                      <Tree flat onPick={handle.close} />
+                                      <Tree flat onPick={handle.close} Results={Palette} />
                                     </Match>
                                     <Match when={dialogTab() === "active"}>
                                       <inbox.List onPick={handle.close} onTab={setDialogTab} />

@@ -20,7 +20,7 @@ export type BranchActionsDeps = {
   gitStates: ReturnType<typeof createGitState>["gitStates"]
   prepareGit: ReturnType<typeof createGitSummary>["prepareGit"]
   projects: Accessor<ProjectRow[]>
-  runGit: ReturnType<typeof createRunGit>
+  runGit: ReturnType<typeof createRunGit>["runGit"]
   running: ReturnType<typeof createActivity>["running"]
   scheduleBranchPrs: ReturnType<typeof createBranchPrs>["scheduleBranchPrs"]
   sessions: Accessor<SessionRow[] | undefined>

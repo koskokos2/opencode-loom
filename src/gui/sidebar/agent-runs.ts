@@ -16,7 +16,7 @@ type Run = {
   failed?: string
   tasks?: Task[]
   tests: { at: number; ok: boolean }[]
-  files: string[]
+  reported: { path: string; at: number }[]
 }
 
 function tasks(input: unknown): Task[] | undefined {
@@ -42,7 +42,7 @@ export function createAgentRuns(server: () => ServerRef | undefined) {
       const start = loadedSession(data, root)?.time.busy
       const previous = runs[root]
       const fresh = !previous || (start !== undefined && start !== busy.get(root))
-      const run: Run = fresh ? { at, cost: 0, tokens: 0, files: [], tests: [], errors: 0 } : previous
+      const run: Run = fresh ? { at, cost: 0, tokens: 0, reported: [], tests: [], errors: 0 } : previous
       busy.set(root, start)
       order.delete(root)
       order.add(root)
@@ -93,13 +93,27 @@ export function createAgentRuns(server: () => ServerRef | undefined) {
         tests: tool.test ? [...run.tests, { at, ok }].slice(-20) : run.tests,
       }))
     }
-    onCleanup(data.on("session.tool.success", (e) => finish(e.data.sessionID, e.data.id, e.created, true)))
+    onCleanup(
+      data.on("session.tool.success", (e) => {
+        const exit = e.data.metadata?.exit ?? e.data.metadata?.exitCode
+        finish(e.data.sessionID, e.data.id, e.created, typeof exit !== "number" || exit === 0)
+      }),
+    )
     onCleanup(data.on("session.tool.failed", (e) => finish(e.data.sessionID, e.data.id, e.created, false)))
     onCleanup(
       data.on("session.step.ended", (e) => {
         const { sessionID, files, tokens, cost } = e.data
         update(sessionID, e.created, (run) => ({
-          files: files?.length ? [...new Set([...run.files, ...files])].slice(0, 200) : run.files,
+          reported: files?.length
+            ? [
+                ...new Map(
+                  [...run.reported, ...files.slice(0, 200).map((path) => ({ path, at: e.created }))].map((item) => [
+                    item.path,
+                    item,
+                  ]),
+                ).values(),
+              ].slice(-200)
+            : run.reported,
           tokens: run.tokens + tokens.input + tokens.output,
           cost: run.cost + cost,
         }))

@@ -304,6 +304,7 @@ function setGhRules(head: string, base: string) {
     isCrossRepository: false,
     reviewDecision: "APPROVED",
     author: { login: "alice" },
+    reviewRequests: { nodes: [{ requestedReviewer: { login: "reviewer" } }] },
     repository: { nameWithOwner: PR.repo },
     comments: { totalCount: 1 },
     reviewThreads: { nodes: [] },

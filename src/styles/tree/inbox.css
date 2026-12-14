@@ -30,6 +30,17 @@
   font-weight: 550;
   margin-top: 6px;
 }
+.wts-palette .wts-palette-row {
+  height: auto;
+  min-height: 32px;
+  padding: 6px 12px;
+  gap: 8px;
+  width: 100%;
+}
+.wts-palette .wts-muted {
+  padding: 12px;
+  font-size: 13px;
+}
 .wts-notice .wts-row {
   flex: 1;
   min-width: 0;

@@ -2,6 +2,7 @@ import { Command } from "@opencode/plugin/gui"
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
 import { loomRpc } from "../../rpc-client"
 import type { ChangedFile, GitState } from "../../rpc/git-types"
+import type { BranchPullRequest } from "../../rpc/github-types"
 import { basename } from "../paths"
 import { SERVER, type GuiStores, type LoomClient } from "../plugin-context"
 import { serverError } from "../format"
@@ -9,6 +10,22 @@ import type { Workspace } from "./inbox"
 
 type Point = GuiStores["checkpoints"]["value"]["list"][number]
 type Visit = Pick<Point, "id" | "directory">
+type Review = { pr: BranchPullRequest; open: () => void; count?: number }
+function reviewPoint(visit: Visit, { pr, count }: Review): Point {
+  return {
+    ...visit,
+    at: Date.now(),
+    head: pr.headSha ?? "",
+    branch: pr.branch,
+    changes: 0,
+    pr: `${pr.repo}#${pr.number}`,
+    revision: pr.headSha ?? "",
+    checks: pr.checks ?? "",
+    review: pr.review ?? "",
+    comments: count ?? -1,
+    waiting: pr.waiting ?? 0,
+  }
+}
 function snapshot(d: Workspace, visit: Visit, state: GitState): Point {
   const pr = state.branch === d.gitStates()[visit.directory]?.branch ? d.branchPr(visit.directory) : undefined
   return {
@@ -29,6 +46,8 @@ function changes(d: Workspace, a: Point, b: Point) {
   const out: string[] = []
   const { ctx } = d
   const tests = d.runs[b.id]?.tests.filter((test) => test.at > a.at && test.at <= b.at)
+  const edits = d.runs[b.id]?.reported.filter((file) => file.at > a.at && file.at <= b.at)
+  if (edits?.length) out.push(ctx.t("since.agentFiles", { files: edits.map((file) => file.path).join(", ") }))
   if (tests?.length) out.push(ctx.t("agent.tests", { count: tests.length, failed: tests.filter((t) => !t.ok).length }))
   const delta = (label: string, from: string | number, to: string | number) => {
     if (from !== to) out.push(`${label} · ${from || "—"} → ${to || "—"}`)
@@ -40,7 +59,10 @@ function changes(d: Workspace, a: Point, b: Point) {
     delta(ctx.t("since.ci"), a.checks, b.checks)
     delta(ctx.t("since.review"), a.review, b.review)
     delta(ctx.t("since.threads"), a.waiting, b.waiting)
-    if (b.comments > Math.max(a.comments, a.at)) out.push(ctx.t("since.feedback"))
+    if (b.id.startsWith("pr:")) {
+      if (a.comments >= 0 && b.comments > a.comments)
+        out.push(ctx.t("since.comments", { count: b.comments - a.comments }))
+    } else if (b.comments > Math.max(a.comments, a.at)) out.push(ctx.t("since.feedback"))
   } else if (b.pr) out.push(b.pr)
   return out
 }
@@ -63,7 +85,9 @@ export function createCheckpoints(d: Workspace) {
   }
   function save(point: Point) {
     if (!store.ready()) return
-    const rest = store.value.list.filter((p) => p.id !== point.id || p.directory !== point.directory)
+    const rest = store.value.list.filter(
+      (p) => p.id !== point.id || (!point.id.startsWith("pr:") && p.directory !== point.directory),
+    )
     store.set({ list: [point, ...rest].slice(0, 100) })
   }
   // A switch must never wait for Git or capture a later edit in the previous worktree.
@@ -77,7 +101,7 @@ export function createCheckpoints(d: Workspace) {
       },
     ),
   )
-  const open = (visit = current()) => {
+  const open = (visit = current(), review?: Review) => {
     d.currentDialog()?.close()
     ctx.dialogs.open((handle) => {
       const rpc = loomRpc(d.server()?.client)
@@ -90,24 +114,30 @@ export function createCheckpoints(d: Workspace) {
       const saved = store.value.list
       const old =
         visit &&
-        (saved.find((p) => p.directory === visit.directory && p.id === visit.id) ??
-          saved.find((p) => p.directory === visit.directory))
+        (review
+          ? saved.find((p) => p.id === visit.id)
+          : (saved.find((p) => p.directory === visit.directory && p.id === visit.id) ??
+            saved.find((p) => !p.id.startsWith("pr:") && p.directory === visit.directory)))
       const seen = new Set([visit?.directory])
       const others = saved.filter((p) => {
-        if (seen.has(p.directory) || !d.gitStates()[p.directory]) return false
+        if (p.id.startsWith("pr:") || seen.has(p.directory) || !d.gitStates()[p.directory]) return false
         seen.add(p.directory)
         return true
       })
       const load = async () => {
         if (!visit) return
         const { directory } = visit
-        const state = (await rpc?.gitState({ directories: [directory], fresh: true }, { signal }))?.states[0]
-        if (!rpc || !state) throw new Error(ctx.t("since.empty"))
-        const point = snapshot(d, visit, state)
+        const state = review
+          ? undefined
+          : (await rpc?.gitState({ directories: [directory], fresh: true }, { signal }))?.states[0]
+        const point = review ? reviewPoint(visit, review) : state && snapshot(d, visit, state)
+        if (!point) throw new Error(ctx.t("since.empty"))
         if (signal.aborted) return
         setNext(point)
-        if (old?.head && point.head && old.head !== point.head)
+        if (old?.head && point.head && old.head !== point.head) {
+          if (!rpc || !directory) throw new Error(ctx.t("since.unavailable"))
           setResult(await compare(rpc, old.head, point.head, directory, signal))
+        }
       }
       void load().catch((cause) => {
         if (!signal.aborted) setError(next() ? ctx.t("since.unavailable") : serverError(cause).message)
@@ -154,14 +184,19 @@ export function createCheckpoints(d: Workspace) {
           title={ctx.t("since.title")}
           description={
             visit
-              ? [basename(visit.directory), old && new Date(old.at).toLocaleString()].filter(Boolean).join(" · ")
+              ? [
+                  review ? `${review.pr.repo} #${review.pr.number}` : basename(visit.directory),
+                  old && new Date(old.at).toLocaleString(),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : undefined
           }
           footer={
             <Show when={next()}>
               {(point) => (
                 <>
-                  <Show when={point().id}>
+                  <Show when={point().id && !review}>
                     <ui.Button
                       variant="ghost"
                       onClick={() => {
@@ -198,12 +233,14 @@ export function createCheckpoints(d: Workspace) {
                   <Show when={old} fallback={<p>{ctx.t("since.first")}</p>}>
                     {(prior) => (
                       <>
-                        <p>
-                          {prior().head.slice(0, 8)} → {point().head.slice(0, 8)}
-                        </p>
+                        <Show when={prior().head && point().head}>
+                          <p>
+                            {prior().head.slice(0, 8)} → {point().head.slice(0, 8)}
+                          </p>
+                        </Show>
                         <Show
                           when={prior().head !== point().head && prior().head && point().head}
-                          fallback={ctx.t("since.same")}
+                          fallback={ctx.t(prior().head && point().head ? "since.same" : "since.unavailable")}
                         >
                           <Show when={result()} fallback={!error() && ctx.t("activity.loading")}>
                             {(diff) => (
@@ -242,12 +279,13 @@ export function createCheckpoints(d: Workspace) {
                       </>
                     )}
                   </Show>
-                  <Show when={d.branchPr(point().directory)}>
+                  <Show when={review?.pr ?? d.branchPr(point().directory)}>
                     {(pr) => (
                       <ui.Button
                         variant="ghost"
                         onClick={() => {
                           handle.close()
+                          if (review) return review.open()
                           void d.openFolderPr(point().directory, pr())
                         }}
                       >
@@ -255,15 +293,17 @@ export function createCheckpoints(d: Workspace) {
                       </ui.Button>
                     )}
                   </Show>
-                  <ui.Button
-                    variant="ghost"
-                    onClick={() => {
-                      handle.close()
-                      void d.showChanges({ directory: point().directory, working: true })
-                    }}
-                  >
-                    {ctx.t("since.working", { before: old?.changes ?? point().changes, after: point().changes })}
-                  </ui.Button>
+                  <Show when={!review}>
+                    <ui.Button
+                      variant="ghost"
+                      onClick={() => {
+                        handle.close()
+                        void d.showChanges({ directory: point().directory, working: true })
+                      }}
+                    >
+                      {ctx.t("since.working", { before: old?.changes ?? point().changes, after: point().changes })}
+                    </ui.Button>
+                  </Show>
                 </>
               )}
             </Show>
@@ -285,7 +325,7 @@ export function createCheckpoints(d: Workspace) {
                       variant="ghost"
                       onClick={() => {
                         handle.close()
-                        open({ directory: p.directory, id: "" })
+                        open({ directory: p.directory, id: p.id })
                       }}
                     >
                       {basename(p.directory)} · {summary.join(" · ") || new Date(p.at).toLocaleString()}
@@ -306,5 +346,7 @@ export function createCheckpoints(d: Workspace) {
     section: "navigation",
     run: () => open(),
   }))
-  return { open }
+  const openReview = (directory: string, review: Review) =>
+    open({ directory, id: `pr:${review.pr.repo.toLowerCase()}#${review.pr.number}` }, review)
+  return { open, openReview }
 }

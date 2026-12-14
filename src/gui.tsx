@@ -16,6 +16,7 @@ import { createContextMenu } from "./gui/context-menu"
 import { createHints } from "./gui/dialog/hints"
 import { createMessageSearch } from "./gui/dialog/message-search"
 import { createNewSessionFlow } from "./gui/dialog/new-session"
+import { createPalette } from "./gui/dialog/palette"
 import { createPopup } from "./gui/dialog/popup"
 import { createBaseState } from "./gui/git/base-state"
 import { createBranchActions } from "./gui/git/branch-actions"
@@ -235,6 +236,7 @@ export default Plugin.define({
     const { currentDialog, openDialog } = createPopup(() => ({
       ...queries,
       inbox,
+      Palette,
       aliases,
       aliasFolder,
       aliasOpenedPopup,
@@ -365,7 +367,7 @@ export default Plugin.define({
 
     const ui = ctx.ui
     const isMac = ctx.desktop?.os === "macos" || (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
-    const runGit = createRunGit({
+    const { runGit, gitFailures } = createRunGit({
       branch,
       checkRepoHealth,
       ctx,
@@ -508,6 +510,7 @@ export default Plugin.define({
         deletingWorktrees.delete(directory)
       }
     }
+    const gitCommands = { pull, push, switchBranch }
     const { dismissGroupSuggestion, folderMenu, GroupIconSvg, groupMenu, openGroupDialog, suggestedGroups } =
       createFolderMenu({
         baseState,
@@ -524,8 +527,7 @@ export default Plugin.define({
         linkedWorktree,
         openInApp,
         projects,
-        pull,
-        push,
+        ...gitCommands,
         reviewPr,
         selectedOpenApp,
         sessions,
@@ -533,7 +535,6 @@ export default Plugin.define({
         setHidden,
         showChanges: (...args: Parameters<typeof showChanges>) => showChanges(...args),
         stores,
-        switchBranch,
         ui,
       })
     const { sendToNewSession, sessionCreating, startNewSession } = createSessionStart({
@@ -675,6 +676,12 @@ export default Plugin.define({
       stripKindOf,
     })
     const navigation = {
+      projects,
+      gitDirectories,
+      server,
+      folderMenu,
+      ...gitCommands,
+      sessionMenu,
       ctx,
       stores,
       openMenu,
@@ -698,7 +705,6 @@ export default Plugin.define({
         collapsed,
         elapsed,
         folderGroups,
-        folderMenu,
         groupFor,
         GroupIconSvg,
         groupMenu,
@@ -713,11 +719,8 @@ export default Plugin.define({
         PrMark,
         prSummary,
         PrTooltip,
-        pull,
-        push,
         running,
         SearchContext,
-        sessionMenu,
         sessionStep,
         setFolderGroups,
         setLimits,
@@ -895,30 +898,21 @@ export default Plugin.define({
       openModelPicker,
       visibleTabs,
     } = createMessageSearch({
+      ...navigation,
       activeID,
       ...queries,
       ClearSearch,
-      ctx,
       EmptyState,
       folderMatches,
-      gitDirectories,
       isMac,
-      labelNow,
       menu,
       needsAttention,
-      openMenu,
-      openSession,
-      projects,
       running,
-      server,
       SessionItem,
       sessionMatches,
-      sessionMenu,
       sessions,
-      sessionsById,
       setArchived,
       sidebarProjects,
-      stores,
       ui,
       unread,
       whenRouted,
@@ -942,31 +936,26 @@ export default Plugin.define({
       setAliasFolder,
       setAliasOpenedPopup,
     } = createNewSessionFlow({
+      ...navigation,
       askAliasKey,
       backFromMoveStep,
       branch,
       BranchPrIcon,
       ClearSearch,
-      ctx,
       currentDialog,
       EmptyState,
       endReviewStep,
       finishMove,
       folderActivity,
       folderMatches,
-      gitDirectories,
       groupFor,
-      labelNow,
       newFolders,
       ...queries,
       newSession,
       openDialog,
       openModelPicker,
-      projects,
-      server,
       sessions,
       setMoveStep,
-      stores,
       ui,
       whenRouted,
     })
@@ -981,8 +970,7 @@ export default Plugin.define({
     // A server from before Review requested existed sends no `requested`; the switch stays hidden until it does.
     const prsHaveRequested = () => prs()?.status === "ok" && !!prs()?.repos.length && prs()?.requested !== undefined
 
-    // Tickets in the user's current Linear cycles with linked PRs, read through their Linear MCP server. Only loaded
-    // while the Sprint list is shown; the server caches Linear's side, so a refresh mostly re-reads GitHub.
+    // The Sprint list and palette share the user's current Linear cycles.
     const [sprint, setSprint] = createSignal<SprintPullRequests>()
     const [sprintLoading, setSprintLoading] = createSignal(false)
     const [sprintLoadedAt, setSprintLoadedAt] = createSignal(0)
@@ -1018,17 +1006,13 @@ export default Plugin.define({
       RemoteLinkRow,
       reviewLink,
     } = createPrLinks({
-      branchPr,
-      ctx,
+      ...navigation,
       currentDialog,
-      gitDirectories,
       gitRpc,
-      gitStates,
       newSession,
       openReview,
       prChangesKey,
       prDetailsErrors,
-      projects,
       prPanel,
       prQuery: queries.prQuery,
       prs,
@@ -1041,26 +1025,35 @@ export default Plugin.define({
       whenRouted,
     })
     const workspace = {
+      ...queries,
       ...navigation,
       ...agents,
+      hiddenTeamKeys,
+      loadSprint,
+      prSegments,
+      sprint,
       gitRpc,
       currentDialog,
       openDialog,
       openListed,
-      gitDirectories,
       prs,
       prFacts,
       prReadiness,
       listedBranchPr,
-      server,
       stripKindOf,
     }
-    const inbox = createInbox({ ...workspace, ...queries, ActiveList, allActiveSessions, sessionMenu })
+    const inbox = createInbox({ ...workspace, ActiveList, allActiveSessions, gitFailures })
+    const Palette = createPalette({
+      ...workspace,
+      inbox,
+      showMessageSearch,
+      checkLinear,
+      gitActivity: folderActions.gitActivity,
+    })
     const PrList = createPrQueuePanel({
       ...workspace,
       ClearSearch,
       EmptyState,
-      hiddenTeamKeys,
       isPr,
       linearSignIn,
       LinearSignInControl,
@@ -1068,15 +1061,12 @@ export default Plugin.define({
       linkItem,
       linkLoading,
       loadPrs,
-      loadSprint,
       openPr,
       openRequestedPr,
       pastedLink,
       prLink,
       PrMark,
       prPanel,
-      ...queries,
-      prSegments,
       prsLoadedAt,
       prsLoading,
       prsRefreshError,
@@ -1090,7 +1080,6 @@ export default Plugin.define({
       ReviewPrMark,
       setPrFilter,
       showPrTab,
-      sprint,
       sprintLoadedAt,
       sprintLoading,
       sprintRefreshError,

@@ -18,6 +18,8 @@ export type PullRequest = {
   unresolved: number
   waiting?: number
   author?: string
+  reviewers?: string[]
+  headSha?: string
   base?: string
   /** The head branch lives in a fork. */
   fork?: boolean

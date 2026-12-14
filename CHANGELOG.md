@@ -5,13 +5,12 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 ## 2026-12-14
 
 - **Inbox** replaces Active. Snooze updates or jump to blockers. **Since I last looked** compares commits, files and PR status across visits.
-
+- **Search Loom** finds sessions, worktrees, PRs, Linear tickets and history. Combine filters or type `>` for commands. **Pull requests** groups sprint PRs by ticket.
+- Preview **Agent activity**, compare overlapping edits and **Move** a session to a new worktree. Drafts and sessions with unknown draft state stay loaded.
 - **Git activity** groups agent, terminal and Loom actions by day. Preview staged, unstaged and untracked changes separately before restoring a backup.
-- **Approve** and **Request changes** check the reviewed commit. If someone pushed, review the new changes and pick up your interrupted summary.
-- Preview **Agent activity**, compare overlapping edits and **Move** a session to a new worktree. Loom keeps drafts and sessions with unknown draft state loaded.
+- **Approve** and **Request changes** verify the reviewed commit and preserve interrupted summaries. **Hide idle folders** keeps folder groups together.
 - Install verified builds from `#stable` or development updates from `#main`. **Diagnostics** reports session counts, request delays and compatibility without names, paths or prompts.
-- **Pull requests** groups sprint PRs by Linear ticket and shows ticket titles. **Hide idle folders** keeps folder groups together.
-- Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.
+- Fixed **Sprint** refreshing indefinitely when Linear stopped answering. Calls time out after 30 seconds.
 
 ## 2026-12-13
 

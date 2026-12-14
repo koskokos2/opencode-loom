@@ -345,7 +345,7 @@ export function createTree(deps: TreeDeps) {
     )
   }
 
-  const Tree = (props: { flat?: boolean; onPick?: () => void }) => {
+  const Tree = (props: { flat?: boolean; onPick?: () => void; Results?: () => JSX.Element }) => {
     const search = useContext(SearchContext)
     let scrollTimer: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => clearTimeout(scrollTimer))
@@ -527,7 +527,11 @@ export function createTree(deps: TreeDeps) {
             <ui.TextInput
               type="search"
               label={search.messages() ? ctx.t("messages.searchShort") : ctx.t("search.titles")}
-              placeholder={search.messages() ? ctx.t("messages.searchShort") : ctx.t("search.titles")}
+              placeholder={
+                search.messages()
+                  ? ctx.t("messages.searchShort")
+                  : ctx.t(props.Results ? "palette.hint" : "search.titles")
+              }
               value={search.query()}
               onInput={search.set}
             />
@@ -606,74 +610,76 @@ export function createTree(deps: TreeDeps) {
             />
           }
         >
-          <Show
-            when={search.groups()}
-            fallback={
-              <Show
-                when={error()}
-                fallback={
-                  <EmptyState>
-                    <ui.Loader size="small" /> {ctx.t("loading")}
-                  </EmptyState>
-                }
-              >
-                <EmptyState
-                  actions={
-                    <ui.Button size="small" variant="ghost" onClick={() => void load(true)}>
-                      {ctx.t("retry")}
-                    </ui.Button>
+          <Show when={!props.Results || !search.query().trim()} fallback={props.Results && <props.Results />}>
+            <Show
+              when={search.groups()}
+              fallback={
+                <Show
+                  when={error()}
+                  fallback={
+                    <EmptyState>
+                      <ui.Loader size="small" /> {ctx.t("loading")}
+                    </EmptyState>
                   }
                 >
-                  {ctx.t("failed")}
-                </EmptyState>
-              </Show>
-            }
-          >
-            {(items) => (
-              <Show
-                when={items().length > 0 || (search.sidebar && sessionFilterOn())}
-                fallback={
                   <EmptyState
                     actions={
-                      <Show when={search.query().trim()}>
-                        {search.sidebar ? (
-                          <SearchHistory text={search.query().trim()} />
-                        ) : (
-                          <ClearSearch set={search.set} />
-                        )}
-                      </Show>
+                      <ui.Button size="small" variant="ghost" onClick={() => void load(true)}>
+                        {ctx.t("retry")}
+                      </ui.Button>
                     }
                   >
-                    {search.sidebar && search.query().trim() ? (
-                      <span class="wts-empty-search">{ctx.t("empty.search")}</span>
-                    ) : (
-                      ctx.t("empty")
-                    )}
+                    {ctx.t("failed")}
                   </EmptyState>
-                }
-              >
-                <div class="wts-list-frame">
-                  <div class="wts-list" ref={bindList} onScroll={onScroll} {...listDragHandlers}>
-                    <Show
-                      when={!(search.sidebar && sidebarFiltered())}
-                      fallback={<StripFilteredList flat={props.flat} onPick={props.onPick} />}
+                </Show>
+              }
+            >
+              {(items) => (
+                <Show
+                  when={items().length > 0 || (search.sidebar && sessionFilterOn())}
+                  fallback={
+                    <EmptyState
+                      actions={
+                        <Show when={search.query().trim()}>
+                          {search.sidebar ? (
+                            <SearchHistory text={search.query().trim()} />
+                          ) : (
+                            <ClearSearch set={search.set} />
+                          )}
+                        </Show>
+                      }
                     >
-                      <SidebarRows flat={props.flat} onPick={props.onPick} />
-                    </Show>
+                      {search.sidebar && search.query().trim() ? (
+                        <span class="wts-empty-search">{ctx.t("empty.search")}</span>
+                      ) : (
+                        ctx.t("empty")
+                      )}
+                    </EmptyState>
+                  }
+                >
+                  <div class="wts-list-frame">
+                    <div class="wts-list" ref={bindList} onScroll={onScroll} {...listDragHandlers}>
+                      <Show
+                        when={!(search.sidebar && sidebarFiltered())}
+                        fallback={<StripFilteredList flat={props.flat} onPick={props.onPick} />}
+                      >
+                        <SidebarRows flat={props.flat} onPick={props.onPick} />
+                      </Show>
+                    </div>
+                    <div
+                      class="wts-scroll-thumb"
+                      ref={thumb}
+                      data-idle=""
+                      aria-hidden="true"
+                      onPointerDown={onThumbDown}
+                      onPointerMove={onThumbMove}
+                      onPointerUp={onThumbUp}
+                      onPointerCancel={onThumbUp}
+                    />
                   </div>
-                  <div
-                    class="wts-scroll-thumb"
-                    ref={thumb}
-                    data-idle=""
-                    aria-hidden="true"
-                    onPointerDown={onThumbDown}
-                    onPointerMove={onThumbMove}
-                    onPointerUp={onThumbUp}
-                    onPointerCancel={onThumbUp}
-                  />
-                </div>
-              </Show>
-            )}
+                </Show>
+              )}
+            </Show>
           </Show>
         </Show>
       </div>
