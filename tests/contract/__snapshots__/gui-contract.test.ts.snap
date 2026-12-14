@@ -819,6 +819,132 @@ exports[`GUI plugin definition keeps every store's name, scope, schema and initi
     },
     "scope": "global",
   },
+  "checkpoints": {
+    "initial": {
+      "list": [],
+    },
+    "schema": {
+      "definitions": {},
+      "dialect": "draft-2020-12",
+      "schema": {
+        "additionalProperties": true,
+        "properties": {
+          "list": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "branch": {
+                  "type": "string",
+                },
+                "changes": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "checks": {
+                  "type": "string",
+                },
+                "comments": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+                "directory": {
+                  "type": "string",
+                },
+                "head": {
+                  "type": "string",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "pr": {
+                  "type": "string",
+                },
+                "review": {
+                  "type": "string",
+                },
+                "revision": {
+                  "type": "string",
+                },
+                "waiting": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN",
+                      ],
+                      "type": "string",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "id",
+                "directory",
+                "at",
+                "head",
+                "branch",
+                "changes",
+                "pr",
+                "revision",
+                "checks",
+                "review",
+                "comments",
+                "waiting",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "list",
+        ],
+        "type": "object",
+      },
+    },
+    "scope": "global",
+  },
   "closedPanels": {
     "initial": {
       "list": [],
@@ -4868,6 +4994,24 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "settings.title": "Loom",
     "showLess": "Show less",
     "showMore": "Show more",
+    "since.changed": "Head changed",
+    "since.ci": "Checks",
+    "since.commits": "New commits",
+    "since.empty": "Open a session in a Git worktree to start tracking changes.",
+    "since.feedback": "New feedback",
+    "since.files": "{{count}} files in the committed diff",
+    "since.first": "Save a starting point to compare against next time.",
+    "since.history": "History diverged · comparing the two snapshots",
+    "since.noDiff": "No text diff available.",
+    "since.other": "Other worktrees",
+    "since.resume": "Resume session",
+    "since.review": "Review",
+    "since.same": "No new commits",
+    "since.save": "Save checkpoint",
+    "since.threads": "Threads awaiting you",
+    "since.title": "Since I last looked",
+    "since.unavailable": "The saved revision isn’t available in this checkout.",
+    "since.working": "Working copy · {{before}} → {{after}} changed files",
     "strip.running.one": "1 running",
     "strip.running.other": "{{count}} running",
     "strip.showAll": "Show all",
@@ -4905,7 +5049,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 299569,
-  "sha256": "c8b429e492ba84b6e5ade33a86216e06f5244a60fe32c78c45ed0d37b068beba",
+  "length": 300009,
+  "sha256": "f1d36ae5ed3c93b708706d35a760cb342974acc25766b792b52652088f518ff3",
 }
 `;

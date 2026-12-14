@@ -2982,6 +2982,24 @@
 .wts-inbox > .wts {
   min-height: 0;
 }
+.wts-since {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+.wts-since details {
+  width: 100%;
+}
+.wts-since h3 {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.wts-since button {
+  white-space: normal;
+  max-width: 100%;
+  height: auto;
+}
 
 /* Pull requests: keep the list mounted when a narrow panel drills into a review. */
 .wpq {

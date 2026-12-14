@@ -4,7 +4,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-14
 
-- **Inbox** replaces Active. Jump to blockers across sessions and PRs, snooze updates or choose **Sessions only** for the old list.
+- **Inbox** replaces Active. Snooze updates or jump to blockers. **Since I last looked** compares commits, files and PR status across visits.
 
 - **Git activity** groups agent, terminal and Loom actions by day. Preview staged, unstaged and untracked changes separately before restoring a backup.
 - **Approve** and **Request changes** check the reviewed commit. If someone pushed, review the new changes and pick up your interrupted summary.

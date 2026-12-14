@@ -87,6 +87,12 @@ History searches your prompts, the agent's replies and compaction summaries, but
 
 History uses OpenCode's experimental full-text index, which is off by default. Add `"experimental": { "sqlite_fts": true }` to `~/.config/opencode/opencode.json` (or `.jsonc`) and restart OpenCode, or set `OPENCODE_FLAGS=sqlite_fts`. OpenCode then builds the index in the background, newest sessions first, so older sessions appear once it finishes.
 
+### Since I last looked
+
+In **Inbox** or the command palette, choose **Since I last looked**. Loom saves the last known Git and branch PR status when you leave a session. Use **Save checkpoint** to start or reset the comparison yourself. The last 100 session and worktree checkpoints stay local.
+
+Expand files to read the committed diff between snapshots, including after a history rewrite. The working-copy count opens current changes separately. Check for new feedback, CI and review changes, compare another visited worktree or **Resume session**.
+
 ## Review their code. Keep your place.
 
 Copy a PR link, press <kbd>Shift+Tab</kbd> in the message box to open Sessions, press <kbd>Tab</kbd> until you reach **PRs** and paste it. Loom checks it out in a review worktree, so your own work stays on its branch, and opens the PR panel beside a new session. If none of your folders has the PR's repo, Enter opens it in the current session instead, with its changes read from GitHub's diff and nothing checked out. Select lines to ask the agent or comment on the PR, tick **Viewed** as you go, then approve or request changes.

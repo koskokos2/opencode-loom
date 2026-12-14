@@ -4879,8 +4879,8 @@
               <h3><span class="rflow-n">4</span>Do something else meanwhile</h3>
               <p>
                 The sidebar shows it running, a <strong>!</strong> when it needs your permission or an answer, and a dot
-                when it’s done. <strong>Inbox</strong> puts blockers first. Snooze updates or choose
-                <strong>Sessions only</strong>.
+                when it’s done. <strong>Inbox</strong> puts blockers first. Compare commits and CI with
+                <strong>Since I last looked</strong>, snooze updates or choose <strong>Sessions only</strong>.
               </p>
             </li>
             <li>
@@ -9380,7 +9380,7 @@
                       .join(""),
                   )
             return (
-              `<div class="wts-modes"><button data-inbox="all" aria-pressed="${!P.sessionsOnly}">All</button><button data-inbox="sessions" aria-pressed="${!!P.sessionsOnly}">Sessions only</button></div>` +
+              `<div class="wts-modes"><button data-inbox="all" aria-pressed="${!P.sessionsOnly}">All</button><button data-inbox="sessions" aria-pressed="${!!P.sessionsOnly}">Sessions only</button><button data-since>Since I last looked</button></div>` +
               ["waiting", "unread", "running"]
                 .map((kind, i) => {
                   const group = l.filter((x) => x.s.status === kind)
@@ -9632,6 +9632,12 @@
           const t = q("[data-tab]")
           if (t) return popTab(+t.dataset.tab)
           const g = q("[data-gotab]")
+          if (q("[data-since]"))
+            return desktopPreview.open(q("[data-since]"), {
+              title: "Since I last looked",
+              description: "checkout-api · 18 min ago",
+              body: `<div class="wts-backup"><p>54cb1ac → 7ca34de</p><h3>New commits · 1</h3><p>Cap partial refunds</p><details><summary>src/refunds.ts　+1 −1</summary><pre class="wts-git-log">- return amount\n+ return Math.min(amount, paid)</pre></details><p>Checks · FAILURE → SUCCESS</p></div>`,
+            })
           if (q("[data-inbox]")) {
             P.sessionsOnly = q("[data-inbox]").dataset.inbox === "sessions"
             return paintPop(true)
@@ -10024,7 +10030,7 @@
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Use Inbox to jump to blockers across sessions and pull requests.",
+            title: "Open Inbox to find blockers or compare changes since your last visit.",
             parts: ["keys", "pop"],
             split: true,
           },
