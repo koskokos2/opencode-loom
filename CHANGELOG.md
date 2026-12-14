@@ -5,6 +5,8 @@ Loom installs from `main`, so there are no version numbers. Changes are listed b
 ## 2026-12-14
 
 - The **Pull requests** panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.
+- Hover a spinning **Refresh** in the PR lists to see what's done and what it's still waiting on, such as reviews and checks or Linear's ticket lookups.
+- Toggle the side panel's **Full width** with <kbd>⌘⇧↵</kbd> from anywhere, including while reading diffs.
 - **Hide idle folders** now keeps grouped folders in the sidebar, so a group stays complete while the filter is on.
 - Fixed a failed commit with long hook output stretching its toast. **Git changes** failures now show one line, with **Show details** opening the scrollable output, **Copy** and **Fix in new session**.
 - Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.

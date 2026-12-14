@@ -40,6 +40,9 @@ export type SprintTicket = {
   prs: SprintPullRequest[]
 }
 
+/** How far a running Linear refresh has got: reading the cycles' tickets, then looking up `total` tickets' links. */
+export type SprintProgress = { step: "tickets" } | { step: "links"; done: number; total: number }
+
 /**
  * The current cycle's tickets with linked pull requests, across the user's Linear teams. `unavailable`: no Linear MCP
  * server is connected; the `gh` statuses are as in PullRequests.
@@ -55,6 +58,8 @@ export type SprintPullRequests = {
   at?: number
   /** A refresh is under way; asking again with `poll` soon returns newer data. */
   refreshing?: boolean
+  /** While `refreshing`, how far Linear's side has got. */
+  progress?: SprintProgress
   /** The last refresh failed; this is the result from before it. */
   refreshError?: string
 }

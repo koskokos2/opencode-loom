@@ -4456,6 +4456,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "prs.priority": "Priority",
     "prs.refresh": "Refresh",
     "prs.refreshFailed": "Refresh failed: {{message}}",
+    "prs.refreshing": "Refreshing…",
     "prs.repos.one": "{{count}} GitHub repo",
     "prs.repos.other": "{{count}} GitHub repos",
     "prs.requested": "Review requested",
@@ -4471,6 +4472,15 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "prs.sprintNoCycles": "None of your Linear teams has a current cycle.",
     "prs.sprintNone": "No tickets in your teams' current cycles have an open pull request linked.",
     "prs.sprintUnavailable": "Connect a Linear MCP server in OpenCode to see your sprint's pull requests here.",
+    "prs.step.linear": "Refreshing tickets from Linear",
+    "prs.step.linearLinks": "Looking up linked PRs: {{done}} of {{total}} tickets",
+    "prs.step.linearTickets": "Reading current cycles from Linear",
+    "prs.step.mine": "Your pull requests",
+    "prs.step.requested": "Review requests",
+    "prs.step.sprint": "Sprint tickets and their PRs",
+    "prs.step.statuses": "Reviews and checks",
+    "prs.step.statusesOf.one": "Reviews and checks of {{count}} PR",
+    "prs.step.statusesOf.other": "Reviews and checks of {{count}} PRs",
     "prs.unreadComments.one": "{{count}} unread conversation comment",
     "prs.unreadComments.other": "{{count}} unread conversation comments",
     "prs.updated": "updated {{time}} ago",
@@ -4754,7 +4764,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 289043,
-  "sha256": "cd41a307f5357492c27e6321916cb56706c2cb75ac3b2cc40cedced5de11e23f",
+  "length": 289703,
+  "sha256": "f30e2c07c9aed14d4d5ce8cdfbaf2858239aeb3bf9859a52924f41a230bc8faf",
 }
 `;

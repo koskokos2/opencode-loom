@@ -14,6 +14,8 @@ import type { LoadedPr, PrReadiness } from "../pr-types"
 import type { createMoves } from "../sessions/moves"
 import type { createBranchPrs } from "./branch-prs"
 import type { createPrDetails } from "./pr-details"
+import type { PrLoads } from "./pr-loads"
+import type { LoadStep, PrsLoad } from "./refresh-rows"
 
 export type PrActionsDeps = {
   branchPr: ReturnType<typeof createBranchPrs>["branchPr"]
@@ -22,17 +24,16 @@ export type PrActionsDeps = {
   gitDirectories: ReturnType<typeof createGitState>["gitDirectories"]
   gitRpc: () => LoomClient | undefined
   isPr: ReturnType<typeof createPrDetails>["isPr"]
+  loads: PrLoads
   newSession: (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => Promise<string | undefined>
   prChangesKey: ReturnType<typeof createChangesWiring>["prChangesKey"]
   prPanel: ReturnType<typeof createPanels>["prPanel"]
   prs: Accessor<PullRequests | undefined>
-  prsLoading: Accessor<boolean>
   requests: Scheduler
   savePrDetails: ReturnType<typeof createPrDetails>["savePrDetails"]
   scheduleBranchPrs: ReturnType<typeof createBranchPrs>["scheduleBranchPrs"]
   setPrs: Setter<PullRequests | undefined>
   setPrsLoadedAt: Setter<number>
-  setPrsLoading: Setter<boolean>
   setPrsRefreshError: Setter<string | undefined>
   setPrTarget: ReturnType<typeof createPanels>["setPrTarget"]
   setSprint: Setter<SprintPullRequests | undefined>
@@ -46,19 +47,21 @@ export function createPrActions(deps: () => PrActionsDeps) {
     const {
       gitDirectories,
       gitRpc,
+      loads,
       prs,
-      prsLoading,
       requests,
       scheduleBranchPrs,
       setPrs,
       setPrsLoadedAt,
-      setPrsLoading,
       setPrsRefreshError,
     } = deps()
     const direct = gitRpc()
-    if (!direct || prsLoading()) return
+    if (!direct || loads.prsLoading()) return
     const rpc = requests.wrap(direct, lane)
-    setPrsLoading(true)
+    loads.setPrsLoad({ mine: "running", requested: "running", statuses: "waiting", count: 0 })
+    const step = (change: (load: PrsLoad) => Partial<PrsLoad>) =>
+      loads.setPrsLoad((load) => load && { ...load, ...change(load) })
+    const listed = (result: PullRequests | undefined): LoadStep => (result?.status === "ok" ? "done" : "failed")
     const failed = (result: PullRequests) => {
       if (prs()?.status === "ok" && result.status === "error") {
         setPrsRefreshError(result.message?.split("\n")[0] ?? "")
@@ -73,7 +76,12 @@ export function createPrActions(deps: () => PrActionsDeps) {
       // slowest fields) after, so Mine's rows show as soon as their own search returns.
       const listOf = (only: "mine" | "requested") => rpc.githubPullRequestList({ directories, only })
       const mineList = listOf("mine")
-      const requestedList = listOf("requested").catch(() => undefined)
+      const requestedList = listOf("requested")
+        .catch(() => undefined)
+        .then((result) => {
+          step(() => ({ requested: listed(result) }))
+          return result
+        })
       // Until the statuses arrive, a PR that was already listed keeps the ones it had, so a refresh doesn't flicker.
       const known = new Map(
         [...(prs()?.prs ?? []), ...(prs()?.requested ?? [])].map((pr) => [`${pr.repo}#${pr.number}`, pr]),
@@ -87,11 +95,17 @@ export function createPrActions(deps: () => PrActionsDeps) {
       const fillStatuses = async (list: PullRequest[], merge = false) => {
         const ids = list.flatMap((pr) => (pr.id ? [pr.id] : []))
         if (ids.length === 0) return
+        // `count` is the PRs whose statuses are still on their way.
+        step((load) => ({ statuses: "running", count: load.count + ids.length }))
         // A server from before `merge` refuses it; review decisions and checks still come without it.
         const statuses = await rpc
           .githubPullRequestStatuses(merge ? { ids, merge } : { ids })
           .catch(() => (merge ? rpc.githubPullRequestStatuses({ ids }) : undefined))
           .catch(() => undefined)
+        step((load) => {
+          const count = load.count - ids.length
+          return { count, statuses: count > 0 ? "running" : statuses ? "done" : "failed" }
+        })
         if (!statuses) return
         const fill = (items: PullRequest[]) =>
           items.map((pr) => {
@@ -106,6 +120,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
       }
 
       const mine = await mineList.catch(() => undefined)
+      if (mine) step(() => ({ mine: listed(mine) }))
       if (!mine) {
         // A server from before the split only offers the full list.
         const full = await rpc.githubPullRequests({ directories })
@@ -134,7 +149,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
     } catch (cause) {
       failed({ status: "error", message: String(cause), repos: [], folders: {}, prs: [] })
     } finally {
-      setPrsLoading(false)
+      loads.setPrsLoad(undefined)
     }
   }
   const failurePr = (directory: string): FailurePr | undefined => {

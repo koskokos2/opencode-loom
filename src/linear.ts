@@ -21,7 +21,7 @@ import {
   TeamRow,
   UserReply,
 } from "./linear-schema"
-import type { LinearAuth, LinearSignIn, LinearTeamInfo } from "./rpc/linear-types"
+import type { LinearAuth, LinearSignIn, LinearTeamInfo, SprintProgress } from "./rpc/linear-types"
 
 // The sprint list reads Linear through the user's own Linear MCP server, so it needs no API key of its own. Plugins
 // can't call another server's tools directly, but the registered tools in `ctx.tool.list()` carry their `execute`, and
@@ -76,7 +76,7 @@ export type LinearTicket = {
 export type LinearCycle = { team: string; name: string; endsAt: number }
 /**
  * `at`: when Linear's side was read. `refreshing`: a refresh is under way, so asking again soon returns newer data.
- * `refreshError`: the last refresh failed and this is the result from before it.
+ * `progress`: how far that refresh has got. `refreshError`: the last refresh failed and this is the result from before it.
  */
 export type LinearSprint =
   | {
@@ -85,6 +85,7 @@ export type LinearSprint =
       tickets: LinearTicket[]
       at: number
       refreshing?: boolean
+      progress?: SprintProgress
       refreshError?: string
     }
   | { status: "unavailable" | "needs-auth" | "error"; message?: string }
@@ -111,7 +112,7 @@ let cache: Cache | undefined
 let loading: Promise<Cache> | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 // Keyed by the hidden teams, so each choice of teams has its own refresh and result.
-const refreshes = new Map<string, { first: Promise<LinearSprint> }>()
+const refreshes = new Map<string, { first: Promise<LinearSprint>; progress: SprintProgress }>()
 const last = new Map<string, LinearSprint>()
 const refreshErrors = new Map<string, string>()
 const toolCache = new WeakMap<Context, { at: number; epoch: number; tools?: Tools }>()
@@ -502,6 +503,7 @@ const missing = async (ctx: Context) => {
 const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: boolean) => {
   let resolveFirst!: (value: LinearSprint) => void
   const first = new Promise<LinearSprint>((resolve) => (resolveFirst = resolve))
+  const running: { first: Promise<LinearSprint>; progress: SprintProgress } = { first, progress: { step: "tickets" } }
   const run = async () => {
     const linear = await connect(ctx)
     if (!linear) {
@@ -576,6 +578,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
 
     let pending = stale.length
     const publish = (): SprintResult => {
+      running.progress = { step: "links", done: stale.length - pending, total: stale.length }
       const value: SprintResult = {
         status: "ok",
         cycles: cycles.map(({ team, cycle }) => ({ team: team.key, name: cycle.name, endsAt: cycle.endsAt })),
@@ -628,7 +631,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
       resolveFirst(result)
     })
     .finally(() => refreshes.delete(key))
-  refreshes.set(key, { first })
+  refreshes.set(key, running)
   void done
   return first
 }
@@ -651,7 +654,13 @@ export const linearSprint = async (
   const shown = (value: LinearSprint, refreshing: boolean): LinearSprint => {
     if (value.status !== "ok") return value
     const refreshError = refreshErrors.get(key)
-    return { ...value, refreshing: refreshing || !!value.refreshing, ...(refreshError ? { refreshError } : {}) }
+    const progress = refreshes.get(key)?.progress
+    return {
+      ...value,
+      refreshing: refreshing || !!value.refreshing,
+      ...(progress ? { progress } : {}),
+      ...(refreshError ? { refreshError } : {}),
+    }
   }
   const running = refreshes.get(key)
   if (running) return known ? shown(known, true) : running.first

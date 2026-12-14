@@ -49,6 +49,8 @@ Choose **Pull requests** from the session’s panel menu, or click **Open pull r
 
 The **Sort by** menu opens just below its icon next to **Refresh**. A checkmark marks the current choice. The toolbar shows the same icon: a list with an exclamation mark for **Priority**, a clock with a down arrow for **Newest** or a clock with an up arrow for **Oldest**. **Priority** groups PRs by what needs you, what’s ready to merge, what’s waiting and what’s still a draft.
 
+While a refresh runs, hover **Refresh** to see what it has finished and what it's still waiting on. For example, the reviews and checks of a few PRs, or Linear looking up linked PRs for 12 of 40 tickets. The sidebar pop-up's **PRs** tab shows the same.
+
 Select a card or paste a PR link and select the result to use the PR panel beside the list. Drag the divider to resize the list or double-click it to reset. With the divider focused, use <kbd>←</kbd> and <kbd>→</kbd> to resize or <kbd>Enter</kbd> to reset. Each session remembers the list width, search, source chips, sort order, collapsed groups, scroll position and selected PR across restarts.
 
 On narrow panels, **Back to list** clears the selection. **Open in tab** opens or selects the PR’s own tab in this session, even if another folder has its branch checked out. Opening it doesn’t switch branches or create a worktree.
@@ -125,6 +127,8 @@ Git changes shows:
 - Select lines to **Explain**, **Ask agent** or **Comment on PR**
 
 The line you're reading stays at the top while diffs load and when you change wrapping, layout, context or whitespace, open a gap, or the agent edits the file. Each view keeps its own place, so switching between unstaged, staged, a commit or the branch's commits and back returns you to where you were in each. A file that leaves the list, for example when you stage it, gives the top to the next file, and so does ticking **Viewed** on the file you're reading.
+
+**Full width** in the side panel's header hides the conversation so any tab, diffs included, gets the whole window. Press <kbd>⌘⇧↵</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) to toggle it wherever the cursor is, or change the key under **Settings › Shortcuts › Full width**.
 
 ## From checkout to merge
 

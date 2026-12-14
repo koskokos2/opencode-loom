@@ -19,7 +19,9 @@ import type { createBranchPrs } from "./branch-prs"
 import type { createPrDetails } from "./pr-details"
 import type { createPrLinks } from "./pr-links"
 import { createPrList } from "./pr-list"
+import type { PrLoads } from "./pr-loads"
 import { createPrQueue } from "./pr-queue"
+import { createRefreshButton } from "./refresh-button"
 import type { createSprintPolling } from "./sprint-polling"
 
 export type PrQueuePanelDeps = {
@@ -38,6 +40,7 @@ export type PrQueuePanelDeps = {
   linkLoading: ReturnType<typeof createPrLinks>["linkLoading"]
   listedBranchPr: ReturnType<typeof createPrLinks>["listedBranchPr"]
   loadPrs: (lane?: Lane) => Promise<void>
+  loads: PrLoads
   loadSprint: ReturnType<typeof createSprintPolling>["loadSprint"]
   openMenu: ReturnType<typeof createContextMenu>["openMenu"]
   openPr: ReturnType<typeof createPrLinks>["openPr"]
@@ -52,7 +55,6 @@ export type PrQueuePanelDeps = {
   prs: Accessor<PullRequests | undefined>
   prSegments: ReturnType<typeof createLinearAccount>["prSegments"]
   prsLoadedAt: Accessor<number>
-  prsLoading: Accessor<boolean>
   prsRefreshError: Accessor<string | undefined>
   prSummary: ReturnType<typeof createBranchPrs>["prSummary"]
   PrTooltip: ReturnType<typeof createBranchPrs>["PrTooltip"]
@@ -67,7 +69,6 @@ export type PrQueuePanelDeps = {
   showPrTab: ReturnType<typeof createPanels>["showPrTab"]
   sprint: Accessor<SprintPullRequests | undefined>
   sprintLoadedAt: Accessor<number>
-  sprintLoading: Accessor<boolean>
   sprintRefreshError: Accessor<string | undefined>
   stores: GuiStores
   stripPrs: ReturnType<typeof createSessionTabs>["stripPrs"]
@@ -92,6 +93,7 @@ export function createPrQueuePanel(deps: PrQueuePanelDeps) {
     linkLoading,
     listedBranchPr,
     loadPrs,
+    loads,
     loadSprint,
     openMenu,
     openPr,
@@ -106,7 +108,6 @@ export function createPrQueuePanel(deps: PrQueuePanelDeps) {
     prs,
     prSegments,
     prsLoadedAt,
-    prsLoading,
     prsRefreshError,
     prSummary,
     PrTooltip,
@@ -121,13 +122,14 @@ export function createPrQueuePanel(deps: PrQueuePanelDeps) {
     showPrTab,
     sprint,
     sprintLoadedAt,
-    sprintLoading,
     sprintRefreshError,
     stores,
     stripPrs,
     ui,
     watchPrLists,
   } = deps
+  const { prsLoading, sprintLoading } = loads
+  const RefreshButton = createRefreshButton({ ctx, loads, sprint, ui })
   const sprintTickets = createMemo(() => {
     const loaded = sprint()
     return (loaded?.status === "ok" ? loaded.tickets : []).filter((ticket) => !hiddenTeamKeys().has(ticket.team))
@@ -177,6 +179,7 @@ export function createPrQueuePanel(deps: PrQueuePanelDeps) {
     prsRefreshError,
     PrUpdated,
     queueKey,
+    RefreshButton,
     queueViews,
     showPrTab,
     sprint,
@@ -227,6 +230,7 @@ export function createPrQueuePanel(deps: PrQueuePanelDeps) {
     PrTooltip,
     PrUpdated,
     prView,
+    RefreshButton,
     RemoteLinkRow,
     reviewLink,
     ReviewPrMark,
