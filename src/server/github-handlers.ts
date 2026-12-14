@@ -95,8 +95,8 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
     },
 
     githubRequestChanges: (input) => {
-      const { repo, number, body } = input
-      return requestChanges(repo, number, body)
+      const { repo, number, body, sha } = input
+      return requestChanges(repo, number, body, sha)
     },
 
     githubSetPullRequestState: (input) => {
@@ -105,8 +105,8 @@ export const githubHandlers = ({ busy }: Server, { reviewCheckout }: RepoOperati
     },
 
     githubApprovePullRequest: (input) => {
-      const { repo, number } = input
-      return approvePullRequest(repo, number)
+      const { repo, number, sha } = input
+      return approvePullRequest(repo, number, sha)
     },
 
     githubCommentPullRequest: (input) => {

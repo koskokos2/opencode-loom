@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { decodeJson } from "../decode"
+import { STALE_REVIEW } from "../review-revision"
 import type { GitResult } from "../rpc/git-types"
 import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
 
@@ -160,13 +161,59 @@ export async function setPullRequestState(
   return ghResult(output, state === "closed" ? "Couldn't close pull request" : "Couldn't reopen pull request")
 }
 
-/** Approves the pull request as the `gh` user, with no review comment. */
-export async function approvePullRequest(repo: string, number: number): Promise<GitResult> {
+const reviewTarget = Schema.Struct({
+  data: Schema.Struct({
+    repository: Schema.Struct({
+      pullRequest: Schema.Struct({
+        headRefOid: Schema.String,
+        reviews: Schema.Struct({
+          nodes: Schema.Array(
+            Schema.Struct({
+              viewerDidAuthor: Schema.Boolean,
+              databaseId: Schema.Number,
+              commit: Schema.NullOr(Schema.Struct({ oid: Schema.String })),
+            }),
+          ),
+        }),
+      }),
+    }),
+  }),
+})
+
+async function submitReview(repo: string, number: number, sha: string, body?: string): Promise<GitResult> {
   if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
     return { ok: false, output: "Invalid pull request" }
-  const output = await run("gh", ["pr", "review", String(number), "--approve", "--repo", repo])
-  return ghResult(output, "Couldn't approve pull request")
+  if (!COMMIT_SHA.test(sha)) return { ok: false, output: "Invalid review revision" }
+  const [owner, name] = repo.split("/")
+  const checked = await run("gh", [
+    "api",
+    "graphql",
+    "-f",
+    `query=query {repository(owner:"${owner}",name:"${name}") {pullRequest(number:${number}) {headRefOid reviews(first:100,states:[PENDING]) {nodes {viewerDidAuthor databaseId commit {oid}}}}}}`,
+  ])
+  if (checked.code !== 0) return ghResult(checked, "Couldn't check the pull request revision")
+  const pr = decodeJson(reviewTarget, checked.stdout)?.data.repository.pullRequest
+  if (!pr) return { ok: false, output: "Couldn't check the pull request revision" }
+  if (pr.headRefOid !== sha) return { ok: false, output: STALE_REVIEW }
+  const pending = pr.reviews.nodes.find((review) => review.viewerDidAuthor)
+  if (pending && pending.commit?.oid !== sha)
+    return { ok: false, output: "Your pending review is on a different revision. Finish it on GitHub." }
+  // A push can race the preflight. Pin the write itself, or submit only the existing review bound to that revision.
+  const endpoint = `repos/${repo}/pulls/${number}/reviews`
+  const output = await run("gh", [
+    "api",
+    "-X",
+    "POST",
+    pending ? `${endpoint}/${pending.databaseId}/events` : endpoint,
+    ...(pending ? [] : ["-f", `commit_id=${sha}`]),
+    "-f",
+    `event=${body ? "REQUEST_CHANGES" : "APPROVE"}`,
+    ...(body ? ["-f", `body=${body}`] : []),
+  ])
+  return ghResult(output, body ? "Couldn't request changes" : "Couldn't approve pull request")
 }
+
+export const approvePullRequest = (repo: string, number: number, sha: string) => submitReview(repo, number, sha)
 
 /**
  * Merges the pull request through the REST API. `sha` is the head commit the user saw: GitHub refuses the merge if
@@ -275,20 +322,8 @@ async function mergeAsync(
 }
 
 /** Submits a "changes requested" review as the `gh` user; GitHub requires the summary `body`. */
-export async function requestChanges(repo: string, number: number, body: string): Promise<GitResult> {
-  if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
-    return { ok: false, output: "Invalid pull request" }
+export async function requestChanges(repo: string, number: number, body: string, sha: string): Promise<GitResult> {
   const trimmed = body.trim()
   if (!trimmed) return { ok: false, output: "Say what needs to change" }
-  const output = await run("gh", [
-    "pr",
-    "review",
-    String(number),
-    "--request-changes",
-    "--body",
-    trimmed,
-    "--repo",
-    repo,
-  ])
-  return ghResult(output, "Couldn't request changes")
+  return submitReview(repo, number, sha, trimmed)
 }

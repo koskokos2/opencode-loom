@@ -55,7 +55,10 @@ export const prPanelText = {
   "pr.approving": "Approving…",
   "pr.approveTitle": "Approve #{{number}}?",
   "pr.approveDescription":
-    "This submits an approving review on GitHub as you and notifies the author. If you have a pending review with comments on GitHub, they're submitted with it.",
+    "Approve commit {{sha}} on GitHub and notify the author. Pending comments on this revision are submitted with your review.",
+  "pr.changed": "The pull request has changed",
+  "pr.changedDescription": "Review the new commits. Your review wasn't submitted.",
+  "pr.reviewChanges": "Review changes",
   "pr.approvedToast": "Approved #{{number}}",
   "pr.merge": "Merge",
   "pr.merging": "Merging…",
@@ -86,7 +89,7 @@ export const prPanelText = {
   "pr.requestingChanges": "Requesting…",
   "pr.requestChangesTitle": "Request changes on #{{number}}",
   "pr.requestChangesDescription":
-    "This submits a review on GitHub as you that blocks the PR until you approve it. If you have a pending review with comments on GitHub, they're submitted with it.",
+    "Request changes on commit {{sha}} on GitHub. Pending comments on this revision are submitted with your review.",
   "pr.requestChangesPlaceholder": "What needs to change before this can be approved?",
   "pr.requestedChangesToast": "Requested changes on #{{number}}",
   "pr.blocker.unpulled": "New commits",

@@ -1227,7 +1227,7 @@ window.mountPrReview = function ({
     if (d.requestChanges !== undefined) {
       const dialog = desktopPreview.open(b, {
         title: `Request changes on #${pr.number}`,
-        body: `<div class="wpr-review-editor"><p class="wpr-review-note">${esc(desktopText["pr.requestChangesDescription"])}</p><textarea class="wpr-review-input" rows="5" aria-label="Request changes" placeholder="What needs to change before this can be approved?" autofocus></textarea></div>`,
+        body: `<div class="wpr-review-editor"><p class="wpr-review-note">${esc(desktopText["pr.requestChangesDescription"].replace("{{sha}}", "a7c42e1"))}</p><textarea class="wpr-review-input" rows="5" aria-label="Request changes" placeholder="What needs to change before this can be approved?" autofocus></textarea></div>`,
         footer:
           desktopPreview.button("Cancel", "ghost", "data-dialog-dismiss") +
           desktopPreview.button("Request changes", "submit", "data-confirm disabled"),

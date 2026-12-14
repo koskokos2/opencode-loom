@@ -3,6 +3,8 @@ import type { Accessor, Setter } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import type { createFailure } from "./failure"
+import { reviewRevision, STALE_REVIEW } from "../../review-revision"
+import { staleReview } from "./stale-review"
 
 export type ReviewDeps = {
   approving: Accessor<boolean>
@@ -76,9 +78,11 @@ export function createReview(input: ReviewDeps) {
   const approve = async (currentPr: Details) => {
     const rpc = deps.rpc()
     if (!rpc || approving()) return
+    const sha = reviewRevision(currentPr)
+    if (!sha || sha !== currentPr.headSha) return staleReview(ctx, deps, currentPr, load)
     const ok = await ctx.dialogs.confirm({
       title: ctx.t("pr.approveTitle", { number: currentPr.number }),
-      description: ctx.t("pr.approveDescription"),
+      description: ctx.t("pr.approveDescription", { sha: sha.slice(0, 7) }),
       confirm: ctx.t("pr.approve"),
     })
     if (!ok) return
@@ -86,15 +90,17 @@ export function createReview(input: ReviewDeps) {
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `approve ${prName(currentPr)}, with no review comment`,
       source: "Loom's pull request panel: Approve",
-      command: `gh pr review ${currentPr.number} --approve --repo ${currentPr.repo}`,
+      command: `GitHub review APPROVE on ${sha}, only if it is still the head`,
       details: [{ label: "My review before", text: currentPr.viewerReview || "none" }],
     })
     try {
       const result = await rpc.githubApprovePullRequest({
+        sha,
         repo: currentPr.repo,
         number: currentPr.number,
       })
       if (!result.ok) {
+        if (result.output === STALE_REVIEW) return staleReview(ctx, deps, currentPr, load)
         fail(result.output)
         return
       }

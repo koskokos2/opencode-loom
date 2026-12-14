@@ -301,8 +301,13 @@ export const githubMethods = methods({
   githubRequestChanges: {
     input: {
       type: "object",
-      properties: { repo: { type: "string" }, number: { type: "number" }, body: { type: "string" } },
-      required: ["repo", "number", "body"],
+      properties: {
+        repo: { type: "string" },
+        number: { type: "number" },
+        body: { type: "string" },
+        sha: { type: "string" },
+      },
+      required: ["repo", "number", "body", "sha"],
       additionalProperties: false,
     },
     output: result,
@@ -326,8 +331,8 @@ export const githubMethods = methods({
   githubApprovePullRequest: {
     input: {
       type: "object",
-      properties: { repo: { type: "string" }, number: { type: "number" } },
-      required: ["repo", "number"],
+      properties: { repo: { type: "string" }, number: { type: "number" }, sha: { type: "string" } },
+      required: ["repo", "number", "sha"],
       additionalProperties: false,
     },
     output: result,

@@ -70,9 +70,31 @@ export function createSessionTabs(deps: SessionTabsDeps) {
     stripFilter,
     stripKindOf,
   } = deps
-  // OpenCode closes a session's tab only when its own UI archives the session, and never closes tabs of sessions left
-  // behind, so the strip keeps every session ever opened, and each one slows startup. Loom closes archived ones once
-  // they're off screen and keeps the rest to OPEN_SESSION_LIMIT; the sidebar still lists every unarchived session.
+  // Empty text also means "not loaded". Only a nonempty → empty transition on the same mounted
+  // screen proves a draft was cleared. Never infer that a background tab is safe on startup.
+  const [cleared, setCleared] = createSignal<ReadonlySet<string>>(new Set())
+  createKeyed(
+    () => ctx.screen.current(),
+    (screen) => {
+      const tab = untrack(() => ctx.tabs.list().find((item) => item.active))
+      if (!tab?.session || tab.session.server.id !== SERVER) return
+      const key = tab.key
+      let typed = false
+      createEffect(() => {
+        if (ctx.screen.current() !== screen || !ctx.tabs.list().some((item) => item.active && item.key === key)) return
+        const empty = !screen.composer.text()
+        if (!empty) typed = true
+        if (!typed) return
+        setCleared((before) => {
+          if (before.has(key) === empty) return before
+          const next = new Set(before)
+          if (empty) next.add(key)
+          else next.delete(key)
+          return next
+        })
+      })
+    },
+  )
   const [archivedIds, setArchivedIds] = createSignal<ReadonlySet<string>>(new Set())
   const markArchived = (id: string, archived: boolean) =>
     setArchivedIds((ids) => {
@@ -98,6 +120,12 @@ export function createSessionTabs(deps: SessionTabsDeps) {
           : [],
       ),
   )
+  createEffect(() => {
+    const open = new Set(sessionTabs().map((tab) => tab.key))
+    setCleared((before) =>
+      [...before].every((key) => open.has(key)) ? before : new Set([...before].filter((key) => open.has(key))),
+    )
+  })
   // A tab whose session isn't listed (another folder, or older than the list reaches) is asked about once, to learn
   // whether it was archived and, if not, how recent it is. A failed lookup is asked again after UNLISTED_RETRY_MS.
   const UNLISTED_RETRY_MS = 60_000
@@ -172,8 +200,7 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       if (archived.has(tab.id)) return []
       const row = rows.get(tab.id)
       // Unread sessions aren't kept: closing a tab leaves the session unread, and one that just finished ranks as recent.
-      // Nor are ones with an unsent message: a session just left ranks as recent, and an old draft isn't worth a tab.
-      const kept = tab.active || needsAttention(tab.id) || running(tab.id)
+      const kept = tab.active || !cleared().has(tab.key) || needsAttention(tab.id) || running(tab.id)
       if (row) return [{ tab, updated: row.updated, kept, pinned: pinnedSession(row) }]
       const updated = unlisted.get(tab.id)
       return updated === undefined ? [] : [{ tab, updated, kept, pinned: false }]
@@ -189,7 +216,10 @@ export function createSessionTabs(deps: SessionTabsDeps) {
       .sort((a, b) => rank(b) - rank(a) || recent(b) - recent(a))
       .slice(Math.max(0, OPEN_SESSION_LIMIT - kept))
       .map(({ tab }) => tab)
-    const next = [...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id)), ...overflow].at(0)
+    const next = [
+      ...sessionTabs().filter((tab) => !tab.active && archived.has(tab.id) && cleared().has(tab.key)),
+      ...overflow,
+    ].at(0)
     closingKey = next?.key
     untrack(() => {
       if (next) ctx.tabs.close(next.key)

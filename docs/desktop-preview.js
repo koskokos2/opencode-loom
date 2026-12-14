@@ -174,7 +174,11 @@ const desktopPreview = (() => {
     return dialog
   }
   function approval(number) {
-    return { title: `Approve #${number}?`, label: "Approve", description: desktopText["pr.approveDescription"] }
+    return {
+      title: `Approve #${number}?`,
+      label: "Approve",
+      description: desktopText["pr.approveDescription"].replace("{{sha}}", "a7c42e1"),
+    }
   }
   function rename(trigger, value, save) {
     const d = open(trigger, {

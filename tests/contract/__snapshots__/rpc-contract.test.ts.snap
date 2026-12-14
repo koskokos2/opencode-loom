@@ -1641,10 +1641,14 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "repo": {
             "type": "string",
           },
+          "sha": {
+            "type": "string",
+          },
         },
         "required": [
           "repo",
           "number",
+          "sha",
         ],
         "type": "object",
       },
@@ -2907,11 +2911,15 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "repo": {
             "type": "string",
           },
+          "sha": {
+            "type": "string",
+          },
         },
         "required": [
           "repo",
           "number",
           "body",
+          "sha",
         ],
         "type": "object",
       },

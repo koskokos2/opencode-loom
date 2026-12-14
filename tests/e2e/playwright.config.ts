@@ -14,6 +14,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
+    launchOptions: { executablePath: process.env.LOOM_CHROMIUM },
     baseURL: `http://localhost:${port}`,
     viewport: { width: 1500, height: 900 },
     trace: "on-first-retry",

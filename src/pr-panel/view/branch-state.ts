@@ -1,4 +1,5 @@
 import type { Context } from "@opencode/plugin/gui"
+import { rememberRevision } from "../../review-revision"
 import type { Accessor } from "solid-js"
 import { createEffect, createMemo, createSignal, untrack } from "solid-js"
 import type { PrCheck, PrConversationComment, ReviewThread } from "../../rpc/github-types"
@@ -87,7 +88,10 @@ export function createBranchState(input: BranchStateDeps) {
   })
   createEffect(() => {
     const value = pr()
-    if (value) untrack(() => deps.refreshDetails?.(snapshotOf(value)))
+    if (value) {
+      rememberRevision(value)
+      untrack(() => deps.refreshDetails?.(snapshotOf(value)))
+    }
   })
 
   // A branch whose remote is a URL (as `gh pr checkout` sets up for forks) has no upstream, so git status reports no

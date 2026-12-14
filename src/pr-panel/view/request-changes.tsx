@@ -4,6 +4,11 @@ import { createSignal } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import type { createFailure } from "./failure"
+import { reviewRevision, STALE_REVIEW } from "../../review-revision"
+import { staleReview } from "./stale-review"
+import { prKey } from "../../pr-queue"
+
+const interrupted = new Map<string, string>()
 
 export type RequestChangesDeps = {
   ctx: Context
@@ -22,8 +27,11 @@ export function createRequestChanges(input: RequestChangesDeps) {
 
   // GitHub needs a summary to request changes, so this asks for one before submitting.
   const requestChangesOn = (currentPr: Details) => {
+    const key = prKey(currentPr)
+    const sha = reviewRevision(currentPr)
+    if (!sha || sha !== currentPr.headSha) return staleReview(ctx, deps, currentPr, load)
     const [polishing, setPolishing] = createSignal(false)
-    const [text, setText] = createSignal("")
+    const [text, setText] = createSignal(interrupted.get(key) ?? "")
     ctx.dialogs.open((handle) => {
       const submit = async () => {
         const rpc = deps.rpc()
@@ -32,7 +40,7 @@ export function createRequestChanges(input: RequestChangesDeps) {
         const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
           action: `request changes on ${prName(currentPr)}, with the review summary below`,
           source: "Loom's pull request panel: Request changes",
-          command: `gh pr review ${currentPr.number} --request-changes --body <summary> --repo ${currentPr.repo}`,
+          command: `GitHub review REQUEST_CHANGES on ${sha}, only if it is still the head`,
           details: [
             { label: "My review before", text: currentPr.viewerReview || "none" },
             { label: "Review summary", text: text() },
@@ -40,14 +48,21 @@ export function createRequestChanges(input: RequestChangesDeps) {
         })
         try {
           const result = await rpc.githubRequestChanges({
+            sha,
             repo: currentPr.repo,
             number: currentPr.number,
             body: text(),
           })
           if (!result.ok) {
+            if (result.output === STALE_REVIEW) {
+              interrupted.set(key, text())
+              handle.close()
+              return staleReview(ctx, deps, currentPr, load)
+            }
             fail(result.output)
             return
           }
+          interrupted.delete(key)
           handle.close()
           ctx.toast.show({
             variant: "success",
@@ -66,7 +81,13 @@ export function createRequestChanges(input: RequestChangesDeps) {
           title={ctx.t("pr.requestChangesTitle", { number: currentPr.number })}
           footer={
             <>
-              <ui.Button variant="ghost" onClick={handle.close}>
+              <ui.Button
+                variant="ghost"
+                onClick={() => {
+                  interrupted.delete(key)
+                  handle.close()
+                }}
+              >
                 {ctx.t("pr.cancel")}
               </ui.Button>
               <ui.Button
@@ -81,7 +102,7 @@ export function createRequestChanges(input: RequestChangesDeps) {
           }
         >
           <div class="wpr-review-editor">
-            <p class="wpr-review-note">{ctx.t("pr.requestChangesDescription")}</p>
+            <p class="wpr-review-note">{ctx.t("pr.requestChangesDescription", { sha: sha.slice(0, 7) })}</p>
             <deps.PolishField
               target={`${currentPr.repo}#${currentPr.number}`}
               value={text()}

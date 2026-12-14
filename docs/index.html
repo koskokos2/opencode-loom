@@ -4723,8 +4723,8 @@
               <div class="journey-scene" data-scene="approval"></div>
               <h3><span class="rflow-n">7</span>Approve, or request changes</h3>
               <p>
-                Approve asks for confirmation. Request changes opens an editor where you explain what needs to change
-                before submitting the review.
+                Approve and Request changes show the commit under review. If it changes, review the new diff first. Loom
+                keeps your interrupted summary in this window. Sessions with unsent text stay loaded.
               </p>
             </li>
           </ol>
@@ -5026,11 +5026,11 @@
               <strong>Sort by</strong> icon next to <strong>Refresh</strong> to change the order. The menu opens just
               below the icon and shows each icon and checks the current order. A list marks <strong>Priority</strong>, a
               clock with a down arrow marks <strong>Newest</strong> and an up arrow marks <strong>Oldest</strong>.
-              Combine the source chips. Cards show their Linear ticket, and PRs for the same ticket sit together on
-              one rail. Select a PR to review it, then choose <strong>Open in tab</strong> to keep it in
-              this session without switching branches. Drag the divider to resize the list, or double-click to reset it.
-              Each session remembers the width, search, filters, sort order, collapsed groups, scroll position and
-              selected PR. On a narrow panel, <strong>Back to list</strong> clears the selection.
+              Combine the source chips. Cards show their Linear ticket, and PRs for the same ticket sit together on one
+              rail. Select a PR to review it, then choose <strong>Open in tab</strong> to keep it in this session
+              without switching branches. Drag the divider to resize the list, or double-click to reset it. Each session
+              remembers the width, search, filters, sort order, collapsed groups, scroll position and selected PR. On a
+              narrow panel, <strong>Back to list</strong> clears the selection.
             </p>
             <div class="stage" data-review-workspace="queue"><div class="flow-panel"></div></div>
           </div>
@@ -9926,7 +9926,7 @@
             id: "tour-review-flow",
             siteId: "review",
             chapter: "Review flow",
-            title: "Review their code. Keep your place.",
+            title: "Keep your draft. Review the right commit.",
             parts: ["review-flow"],
             w: 1180,
           },

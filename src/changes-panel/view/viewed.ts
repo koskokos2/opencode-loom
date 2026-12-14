@@ -1,4 +1,5 @@
 import { putLru } from "../../lru"
+import { rememberRevision } from "../../review-revision"
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js"
@@ -81,6 +82,10 @@ export function createViewed(input: ViewedDeps) {
     const state = prCommentState()
     return state && !state.reason ? state : undefined
   }
+  createEffect(() => {
+    const target = prCommentTarget()
+    if (visible() && target) rememberRevision({ ...target, headSha: target.commitId }, true)
+  })
 
   // Files marked viewed on the PR, in the same view Comment on PR uses. GitHub un-marks a file itself when a later
   // push changes it (DISMISSED), so this only reads and writes the state. It's re-read when the PR's head commit
