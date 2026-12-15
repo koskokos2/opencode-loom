@@ -4,6 +4,8 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-15
 
+- Fixed the rocket pushing edits staged while it drafted. It now checks the branch, revision and staged snapshot and asks before shipping overlapping agent edits.
+
 - The failing-checks row at the top of a pull request now offers **Re-run failed** and **Re-run all** next to **Fix CI**.
 - Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.
 - Fixed terminal windows flashing on Windows each time Loom ran `git` or `gh` in the background.

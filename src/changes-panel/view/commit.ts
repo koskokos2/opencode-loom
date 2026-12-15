@@ -74,16 +74,17 @@ export function createCommit(input: CommitDeps) {
   })
   const showFailure = createFailureNotice({ ctx, deps })
 
-  // Resolves true once the drafted message is in the box.
-  const draftCommitMessage = async () => {
+  const draftCommitMessage = async (shipping = false) => {
     const rpc = deps.rpc()
     if (!rpc || drafting() || committing() || polishingCommit()) return false
     setDrafting(true)
     const directory = props.directory
+    const previous = commitMsg()
     try {
       const instructions = deps.commitInstructions()
       const res = await rpc.gitDraftCommit({
         directory,
+        ...(shipping ? { shipping: true } : {}),
         ...(instructions ? { instructions } : {}),
       })
       // The panel moved to another folder meanwhile; the message waits in the folder it describes.
@@ -91,21 +92,22 @@ export function createCommit(input: CommitDeps) {
         commitDrafts.set(directory, res.message)
         return false
       }
-      if (!res.ok) {
+      if (!res.ok || (shipping && !res.snapshot)) {
         ctx.toast.show({
           variant: "error",
           title: ctx.t("changes.commit.draftFailed"),
-          description: res.output,
+          description: res.output || ctx.t("changes.commit.snapshotRequired"),
         })
         return false
       }
+      if (commitMsg() !== previous) return false
       updateCommitMsg(res.message)
       queueMicrotask(() => {
         const textarea = commitInput()
         textarea?.focus()
         if (textarea) textarea.selectionStart = textarea.selectionEnd = res.message.length
       })
-      return true
+      return res.snapshot
     } catch (cause) {
       ctx.toast.show({
         variant: "error",
@@ -118,7 +120,7 @@ export function createCommit(input: CommitDeps) {
     }
   }
 
-  const submitCommit = async (push: boolean) => {
+  const submitCommit = async (push: boolean, snapshot?: string, restart?: () => void) => {
     const rpc = deps.rpc()
     const message = commitMsg().trim()
     if (!rpc || !canCommit()) return
@@ -147,9 +149,31 @@ export function createCommit(input: CommitDeps) {
     }
     setCommitting(push ? "push" : "commit")
     try {
-      const res = await rpc.gitCommit({ directory, message, push })
+      const res = await rpc.gitCommit({ directory, message, push, ...(snapshot ? { snapshot } : {}) })
+      if ("changed" in res && res.changed) {
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("changes.commit.changed"),
+          description: res.output,
+          actions: [
+            { label: ctx.t("changes.commit.review"), run: () => void load() },
+            ...(restart
+              ? [
+                  {
+                    label: ctx.t("changes.commit.restart"),
+                    run: () => {
+                      if (props.directory === directory) restart()
+                    },
+                  },
+                ]
+              : []),
+          ],
+        })
+        return
+      }
       if (res.committed) {
-        updateCommitMsg("")
+        if (props.directory === directory) updateCommitMsg("")
+        else if (commitDrafts.get(directory)?.trim() === message) commitDrafts.delete(directory)
         await load()
         void loadCommits({ fresh: true })
         if (res.pushed) deps.pushed?.()

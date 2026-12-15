@@ -15,6 +15,7 @@ type Rpc = LoomClient
 export type ChangesPanelDeps = {
   PolishField: PolishField
   rpc: () => Rpc | undefined
+  hasOverlap: (directory: string) => boolean
   /** Schedules the panel's reads alongside the window's other automatic ones; without it they run at once. */
   scheduler?: Scheduler
   switchBranch: (directory: string) => void

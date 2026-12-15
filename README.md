@@ -127,7 +127,7 @@ Chips above the review threads choose what they list: **Waiting for you**, **Wai
 
 ## Turn a ticket into a pull request
 
-Start a session in the ticket's worktree and paste the ticket ID. While the agent works, the sidebar tells you when it needs you. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. The rocket beside **Draft** does all three in order: it stages every file, drafts the message and commits and pushes, stopping at the first step that fails. When the agent opens the PR, it appears in the side panel.
+Start a session in the ticket's worktree and paste the ticket ID. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. The rocket beside **Draft** stages everything, asks first for known overlapping agent edits, and drafts from the staged snapshot. If the branch, HEAD, staged content or push destination changes, it stops and keeps the message. Choose **Review changes** or **Start again**. The rocket requires a tracked branch with one unambiguous push destination.
 
 **Settings › Loom › About › View diagnostics** shows session and draft counts, queued requests, Git fetch and PR read times, GitHub API quota and sidebar compatibility. **Refresh** takes another snapshot. **Copy diagnostics** copies only the displayed metrics and status, without session names, paths, drafts or credentials. If the sidebar layout is incompatible, Loom leaves the built-in list visible and offers **Diagnostics**. The Sessions pop-up still works.
 

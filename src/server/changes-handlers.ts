@@ -5,6 +5,7 @@ import { resumeFetching } from "../git/fetch"
 import { fileDiff, fileImage } from "../git/file-diff"
 import { noteWarnings } from "../git/health"
 import { capture } from "../git/run"
+import { shippingSnapshot, shipSnapshot } from "../git/shipping"
 import { applyPatch, discardAll, listChanges, revert, stage, unstage } from "../git/working-copy"
 import { remotesOf, repoOf } from "../github/repos"
 import { DEFAULT_COMMIT_INSTRUCTIONS } from "../prompts"
@@ -100,9 +101,26 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
     gitCommit: async (input) => {
       const { directory, message, push } = input
       if (!isAbsolute(directory)) return { ok: false, committed: false, pushed: false, output: "Not an absolute path." }
-      const res = await queued(directory, () =>
-        activity.record(directory, push ? "commitPush" : "commit", () => commitChanges(directory, message, !!push)),
-      )
+      const res = await queued(directory, async () => {
+        if (!input.snapshot)
+          return activity.record(directory, push ? "commitPush" : "commit", () =>
+            commitChanges(directory, message, !!push),
+          )
+        if (!push || busy.has(directory))
+          return {
+            ok: false,
+            committed: false,
+            pushed: false,
+            output: "Cannot ship while another Git action is running.",
+          }
+        busy.add(directory)
+        try {
+          const token = input.snapshot
+          return await activity.record(directory, "commitPush", () => shipSnapshot(directory, message, token))
+        } finally {
+          busy.delete(directory)
+        }
+      })
       void noteWarnings(directory, res.output)
       if (res.committed) void events.emit("changed", { directory })
       if (res.pushed) await resumeFetching(directory, false)
@@ -112,7 +130,15 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
     gitDraftCommit: async (input, context) => {
       const { directory, instructions } = input
       if (!isAbsolute(directory)) return { ok: false, message: "", output: "Not an absolute path." }
-      const info = await commitPromptContext(directory, context.signal)
+      const snapshot = input.shipping ? await queued(directory, () => shippingSnapshot(directory)) : undefined
+      if (input.shipping && !snapshot)
+        return {
+          ok: false,
+          message: "",
+          output:
+            "The rocket needs a checked-out branch with a single tracked push destination. Use Commit and Push separately.",
+        }
+      const info = await commitPromptContext(directory, context.signal, snapshot)
       if (!info) return { ok: false, message: "", output: "No changes to summarize." }
       const prompt = [
         instructions?.trim() || DEFAULT_COMMIT_INSTRUCTIONS,
@@ -132,7 +158,7 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
           .replace(/^["'`]+|["'`]+$/g, "")
           .trim()
         if (!cleaned) return { ok: false, message: "", output: "Model returned an empty commit message." }
-        return { ok: true, message: cleaned, output: "" }
+        return { ok: true, message: cleaned, output: "", ...(snapshot ? { snapshot: snapshot.token } : {}) }
       } catch (cause: unknown) {
         return {
           ok: false,

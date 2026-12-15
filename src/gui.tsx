@@ -600,6 +600,7 @@ export default Plugin.define({
       showChanges,
       showPrChanges,
     } = createChangesWiring({
+      hasOverlap: (directory): boolean => agents.hasOverlap(directory),
       branchPr,
       commitBase,
       ctx,
@@ -1041,13 +1042,8 @@ export default Plugin.define({
       stripKindOf,
     }
     const inbox = createInbox({ ...workspace, ActiveList, allActiveSessions, gitFailures })
-    const Palette = createPalette({
-      ...workspace,
-      inbox,
-      showMessageSearch,
-      checkLinear,
-      gitActivity: folderActions.gitActivity,
-    })
+    const commands = { inbox, showMessageSearch, checkLinear, gitActivity: folderActions.gitActivity }
+    const Palette = createPalette({ ...workspace, ...commands })
     const PrList = createPrQueuePanel({
       ...workspace,
       ClearSearch,

@@ -204,6 +204,9 @@
         <p>Changes are listed by the day they land on <code>main</code>, newest first. The <code>stable</code> branch follows verified builds.</p>
         <h2 id="2026-12-15"><time datetime="2026-12-15">December 15, 2026</time></h2>
         <ul>
+          <li>Fixed the rocket pushing edits staged while it drafted. It now checks the branch, revision and staged snapshot and asks before shipping overlapping agent edits.</li>
+        </ul>
+        <ul>
           <li>The failing-checks row at the top of a pull request now offers <strong>Re-run failed</strong> and <strong>Re-run all</strong> next to <strong>Fix CI</strong>.</li>
           <li>Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.</li>
           <li>Fixed terminal windows flashing on Windows each time Loom ran <code>git</code> or <code>gh</code> in the background.</li>

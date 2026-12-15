@@ -10,12 +10,18 @@ export const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCK
 
 type Output = { code: number; stdout: string; stderr: string }
 
-export const git = (directory: string, args: string[], signal?: AbortSignal, timeout = TIMEOUT_MS) =>
+export const git = (
+  directory: string,
+  args: string[],
+  signal?: AbortSignal,
+  timeout = TIMEOUT_MS,
+  env: NodeJS.ProcessEnv = ENV,
+) =>
   new Promise<Output>((resolve) => {
     execFile(
       "git",
       ["-C", directory, ...args],
-      { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env: ENV, windowsHide: true },
+      { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env, windowsHide: true },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : -1) : 0
         resolve({ code, stdout, stderr: stderr || (error && code === -1 ? error.message : "") })

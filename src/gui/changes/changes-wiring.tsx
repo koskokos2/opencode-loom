@@ -23,6 +23,7 @@ import { createGitChanges } from "./git-changes"
 const SCROLL_VIEWS_KEPT = 5
 
 export type ChangesWiringDeps = {
+  hasOverlap: (directory: string) => boolean
   branchPr: (directory: string) => BranchPullRequest | undefined
   commitBase: (directory: string) => string | undefined
   ctx: GuiContext
@@ -165,6 +166,7 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
       ),
   })
   const gitChanges = createGitChanges({
+    hasOverlap: deps.hasOverlap,
     branchPr,
     changesScroll,
     commitBase,

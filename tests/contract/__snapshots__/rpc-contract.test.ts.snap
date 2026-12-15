@@ -552,6 +552,11 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "push": {
             "type": "boolean",
           },
+          "snapshot": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string",
+          },
         },
         "required": [
           "directory",
@@ -562,6 +567,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
       "output": {
         "additionalProperties": false,
         "properties": {
+          "changed": {
+            "type": "boolean",
+          },
           "committed": {
             "type": "boolean",
           },
@@ -746,6 +754,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
             "maxLength": 8000,
             "type": "string",
           },
+          "shipping": {
+            "type": "boolean",
+          },
         },
         "required": [
           "directory",
@@ -762,6 +773,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
             "type": "boolean",
           },
           "output": {
+            "type": "string",
+          },
+          "snapshot": {
             "type": "string",
           },
         },

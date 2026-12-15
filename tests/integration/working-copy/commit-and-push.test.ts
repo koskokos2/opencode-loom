@@ -33,6 +33,41 @@ test("a commit can be pushed to the tracked branch", async () => {
   expect(git(remote, "log", "-1", "--format=%s", "main")).toBe("Ship it")
 })
 
+test("the rocket refuses a different staged tree, branch or HEAD and preserves late edits", async () => {
+  const { local, remote } = createRemotePair()
+  const original = local.git("rev-parse", "HEAD")
+  const model = await startPlugin({ generateText: async () => ({ text: "Reviewed" }) })
+  const directory = local.dir
+  local.write("README.md", "reviewed\n").git("add", "README.md")
+  const draft = (await model.rpc.gitDraftCommit({ directory, shipping: true }, model.signal())) as { snapshot: string }
+  expect(draft.snapshot).toHaveLength(64)
+  const ship = () => model.rpc.gitCommit({ directory, message: "Reviewed", push: true, snapshot: draft.snapshot })
+  local.write("late.txt", "late\n").git("add", "late.txt")
+  await expect(ship()).resolves.toMatchObject({ changed: true, committed: false, pushed: false })
+  expect(local.git("show", ":late.txt")).toBe("late")
+  local.git("restore", "--staged", "late.txt")
+  local.git("switch", "-c", "other", "--track", "origin/main")
+  await expect(ship()).resolves.toMatchObject({ changed: true })
+  local.git("switch", "main")
+  local.git("commit", "--allow-empty", "--only", "-m", "Intervening commit")
+  await expect(ship()).resolves.toMatchObject({ changed: true })
+  expect(git(remote, "rev-parse", "main")).toBe(original)
+})
+
+test("rocket hooks run on an isolated index and cannot silently add content", async () => {
+  const { local, remote } = createRemotePair()
+  const model = await startPlugin({ generateText: async () => ({ text: "Reviewed" }) })
+  const directory = local.dir
+  local.write("README.md", "reviewed\n").git("add", "README.md")
+  const draft = (await model.rpc.gitDraftCommit({ directory, shipping: true }, model.signal())) as { snapshot: string }
+  expect(draft.snapshot).toHaveLength(64)
+  installHook(local, "pre-commit", "echo late >late.txt\ngit add late.txt")
+  const result = await model.rpc.gitCommit({ directory, message: "Reviewed", push: true, snapshot: draft.snapshot })
+  expect(result).toMatchObject({ changed: true, committed: false, pushed: false })
+  expect(local.git("diff", "--cached", "--name-only")).toBe("README.md")
+  expect(local.git("rev-parse", "HEAD")).toBe(git(remote, "rev-parse", "main"))
+})
+
 test("a rejected push reports the commit and still announces it", async () => {
   const { local, upstream } = createRemotePair()
   upstream.commit("Elsewhere", { "other.txt": "x\n" })

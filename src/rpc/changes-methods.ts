@@ -179,7 +179,12 @@ export const changesMethods = methods({
   gitCommit: {
     input: {
       type: "object",
-      properties: { directory, message: { type: "string" }, push: { type: "boolean" } },
+      properties: {
+        directory,
+        message: { type: "string" },
+        push: { type: "boolean" },
+        snapshot: { type: "string", minLength: 64, maxLength: 64 },
+      },
       required: ["directory", "message"],
       additionalProperties: false,
     },
@@ -189,6 +194,7 @@ export const changesMethods = methods({
         ok: { type: "boolean" },
         committed: { type: "boolean" },
         pushed: { type: "boolean" },
+        changed: { type: "boolean" },
         output: { type: "string" },
       },
       required: ["ok", "committed", "pushed", "output"],
@@ -200,7 +206,7 @@ export const changesMethods = methods({
     input: {
       type: "object",
       // `instructions` replaces the built-in guidance for the message; the changes are appended either way.
-      properties: { directory, instructions: { type: "string", maxLength: 8000 } },
+      properties: { directory, instructions: { type: "string", maxLength: 8000 }, shipping: { type: "boolean" } },
       required: ["directory"],
       additionalProperties: false,
     },
@@ -209,6 +215,7 @@ export const changesMethods = methods({
       properties: {
         ok: { type: "boolean" },
         message: { type: "string" },
+        snapshot: { type: "string" },
         output: { type: "string" },
       },
       required: ["ok", "message", "output"],

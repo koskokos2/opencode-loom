@@ -84,8 +84,8 @@ export type GitResult = {
   /** Paths a discard left in place because git can't stash them, such as nested repositories. */
   remaining?: string[]
 }
-export type CommitResult = { ok: boolean; committed: boolean; pushed: boolean; output: string }
-export type DraftCommitResult = { ok: boolean; message: string; output: string }
+export type CommitResult = { ok: boolean; committed: boolean; pushed: boolean; output: string; changed?: boolean }
+export type DraftCommitResult = { ok: boolean; message: string; output: string; snapshot?: string }
 
 /** A changed file. Status letters follow git: M modified, A added, D deleted, R renamed, C copied, U conflicted. */
 export type ChangedFile = {

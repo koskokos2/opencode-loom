@@ -167,5 +167,5 @@ export function createCollisions(d: SidebarItemsDeps) {
       </Show>
     )
   }
-  return { Warning, notices }
+  return { Warning, notices, hasOverlap: (directory: string) => active().some((item) => item.directory === directory) }
 }

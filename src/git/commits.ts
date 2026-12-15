@@ -260,11 +260,16 @@ export async function commitChanges(directory: string, message: string, push = f
 const DRAFT_DIFF_CHARS = 16_000
 
 /** Collects staged (or working-copy) diff context and recent commit subjects for AI commit message drafting. */
-export async function commitPromptContext(directory: string, signal?: AbortSignal) {
+export async function commitPromptContext(
+  directory: string,
+  signal?: AbortSignal,
+  snapshot?: { head: string; tree: string },
+) {
+  const staged = snapshot ? [snapshot.head, snapshot.tree] : ["--cached"]
   const [recent, stagedStat, stagedDiff] = await Promise.all([
-    git(directory, ["log", "-n", "5", "--format=%s"], signal),
-    git(directory, ["diff", "--cached", "--stat", "--no-color"], signal),
-    git(directory, ["diff", "--cached", "--no-color", "--no-ext-diff", "-U3"], signal),
+    git(directory, ["log", "-n", "5", "--format=%s", snapshot?.head ?? "HEAD"], signal),
+    git(directory, ["diff", ...staged, "--stat", "--no-color"], signal),
+    git(directory, ["diff", ...staged, "--no-color", "--no-ext-diff", "-U3"], signal),
   ])
   if (stagedStat.stdout.trim() || stagedDiff.stdout.trim()) {
     return {
@@ -274,6 +279,7 @@ export async function commitPromptContext(directory: string, signal?: AbortSigna
       diff: stagedDiff.stdout.slice(0, DRAFT_DIFF_CHARS),
     }
   }
+  if (snapshot) return
   const [workStat, workDiff, untracked] = await Promise.all([
     git(directory, ["diff", "--stat", "--no-color"], signal),
     git(directory, ["diff", "--no-color", "--no-ext-diff", "-U3"], signal),

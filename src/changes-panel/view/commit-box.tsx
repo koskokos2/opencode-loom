@@ -80,10 +80,22 @@ export function createCommitBox(input: CommitBoxDeps) {
     const directory = props.directory
     const moved = () => props.directory !== directory
     try {
+      if (
+        deps.hasOverlap(directory) &&
+        !(await ctx.dialogs.confirm({
+          title: ctx.t("changes.commit.ship"),
+          description: ctx.t("changes.commit.overlap"),
+          confirm: ctx.t("git.continue"),
+        }))
+      )
+        return
+      if (moved()) return
       const unstaged = unstagedFiles()
       if (unstaged.length > 0 && !(await new Promise<boolean>((done) => toggle(unstaged, done)))) return
-      if (moved() || stagedCount() === 0 || !(await draftCommitMessage()) || moved()) return
-      await submitCommit(true)
+      if (moved() || stagedCount() === 0) return
+      const snapshot = await draftCommitMessage(true)
+      if (!snapshot || moved()) return
+      await submitCommit(true, snapshot, () => void ship())
     } finally {
       setShipping(false)
     }
@@ -209,7 +221,7 @@ export function createCommitBox(input: CommitBoxDeps) {
             rows={3}
             value={commitMsg()}
             placeholder={ctx.t("changes.commit.placeholder")}
-            disabled={!!committing()}
+            disabled={!!committing() || shipping()}
             onInput={(event) => updateCommitMsg(event.currentTarget.value)}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {

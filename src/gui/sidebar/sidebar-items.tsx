@@ -719,6 +719,6 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
     PinnedSection,
     SessionItem,
     WorktreeNode,
-    agents: { runs: preview.runs, collisions: collisions.notices },
+    agents: { runs: preview.runs, collisions: collisions.notices, hasOverlap: collisions.hasOverlap },
   }
 }

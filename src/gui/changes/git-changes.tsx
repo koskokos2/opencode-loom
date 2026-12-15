@@ -17,6 +17,7 @@ import { CHANGES_VIEWS_KEPT } from "../stores"
 const TURN_CONTEXT = 20
 
 export type GitChangesDeps = {
+  hasOverlap: (directory: string) => boolean
   branchPr: (directory: string) => BranchPullRequest | undefined
   changesScroll: {
     get: (key: string, view: string) => ScrollSpot | undefined
@@ -78,6 +79,7 @@ export function createGitChanges(deps: GitChangesDeps) {
     workingTarget,
   } = deps
   const gitChanges = createChangesPanel(ctx, {
+    hasOverlap: deps.hasOverlap,
     PolishField,
     rpc: gitRpc,
     scheduler: requests,
