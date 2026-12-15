@@ -4274,6 +4274,7 @@ Loom installs from \`main\`, so there are no version numbers. Changes are listed
 
 - The failing-checks row at the top of a pull request now offers **Re-run failed** and **Re-run all** next to **Fix CI**.
 - Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.
+- Fixed terminal windows flashing on Windows each time Loom ran \`git\` or \`gh\` in the background.
 - Fixed **Resolve** and **Unresolve** looking idle while they ran. They now spin until GitHub confirms, then the thread updates without waiting for a full reload.
 - Fixed **Merge** failing with "unexpected end of JSON input" when GitHub's merge API errors. Loom now retries through \`gh pr merge\`, still only at the commit you saw.
 

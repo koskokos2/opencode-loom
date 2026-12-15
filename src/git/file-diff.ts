@@ -148,7 +148,7 @@ const gitBytes = (directory: string, args: string[], signal?: AbortSignal) =>
     execFile(
       "git",
       ["-C", directory, ...args],
-      { timeout: TIMEOUT_MS, maxBuffer: MAX_IMAGE_BYTES + 1, signal, env: ENV, encoding: "buffer" },
+      { timeout: TIMEOUT_MS, maxBuffer: MAX_IMAGE_BYTES + 1, signal, env: ENV, encoding: "buffer", windowsHide: true },
       (error, stdout) => resolve(error ? undefined : stdout),
     )
   })

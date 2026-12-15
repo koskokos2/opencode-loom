@@ -15,7 +15,7 @@ export const git = (directory: string, args: string[], signal?: AbortSignal, tim
     execFile(
       "git",
       ["-C", directory, ...args],
-      { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env: ENV },
+      { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env: ENV, windowsHide: true },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : -1) : 0
         resolve({ code, stdout, stderr: stderr || (error && code === -1 ? error.message : "") })
@@ -74,7 +74,7 @@ export const FULL_SHA = /^[0-9a-f]{40}$/
 
 export const gitStdin = (directory: string, args: string[], input: string) =>
   new Promise<Output>((resolve) => {
-    const child = spawn("git", ["-C", directory, ...args], { env: ENV })
+    const child = spawn("git", ["-C", directory, ...args], { env: ENV, windowsHide: true })
     let stdout = ""
     let stderr = ""
     let done = false
