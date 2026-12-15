@@ -74,23 +74,30 @@ export function createCommit(input: CommitDeps) {
   })
   const showFailure = createFailureNotice({ ctx, deps })
 
+  // Resolves true once the drafted message is in the box.
   const draftCommitMessage = async () => {
     const rpc = deps.rpc()
-    if (!rpc || drafting() || committing() || polishingCommit()) return
+    if (!rpc || drafting() || committing() || polishingCommit()) return false
     setDrafting(true)
+    const directory = props.directory
     try {
       const instructions = deps.commitInstructions()
       const res = await rpc.gitDraftCommit({
-        directory: props.directory,
+        directory,
         ...(instructions ? { instructions } : {}),
       })
+      // The panel moved to another folder meanwhile; the message waits in the folder it describes.
+      if (res.ok && props.directory !== directory) {
+        commitDrafts.set(directory, res.message)
+        return false
+      }
       if (!res.ok) {
         ctx.toast.show({
           variant: "error",
           title: ctx.t("changes.commit.draftFailed"),
           description: res.output,
         })
-        return
+        return false
       }
       updateCommitMsg(res.message)
       queueMicrotask(() => {
@@ -98,12 +105,14 @@ export function createCommit(input: CommitDeps) {
         textarea?.focus()
         if (textarea) textarea.selectionStart = textarea.selectionEnd = res.message.length
       })
+      return true
     } catch (cause) {
       ctx.toast.show({
         variant: "error",
         title: ctx.t("changes.commit.draftFailed"),
         description: cause instanceof Error ? cause.message : String(cause),
       })
+      return false
     } finally {
       setDrafting(false)
     }

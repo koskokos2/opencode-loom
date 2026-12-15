@@ -10,10 +10,15 @@ export type Output = { code: number | string; stdout: string; stderr: string }
 
 export const run = (command: string, args: string[], maxBuffer = 8 * 1024 * 1024) =>
   new Promise<Output>((resolve) => {
-    execFile(command, args, { timeout: TIMEOUT_MS, maxBuffer, env: ENV }, (error, stdout, stderr) => {
-      const code = error ? (error.code ?? 1) : 0
-      resolve({ code, stdout, stderr })
-    })
+    execFile(
+      command,
+      args,
+      { timeout: TIMEOUT_MS, maxBuffer, env: ENV, windowsHide: true },
+      (error, stdout, stderr) => {
+        const code = error ? (error.code ?? 1) : 0
+        resolve({ code, stdout, stderr })
+      },
+    )
   })
 
 export const UNEXPECTED_OUTPUT = "Unexpected response from GitHub CLI"

@@ -7,6 +7,7 @@ import type { SprintPullRequest, SprintPullRequests } from "../../rpc/linear-typ
 import type { createGitState } from "../git/git-state"
 import type { createLinearAccount } from "../linear/linear-account"
 import type { GuiStores, LoomClient } from "../plugin-context"
+import type { PrLoads } from "./pr-loads"
 import { PRS_REFRESH_MS } from "./refresh"
 
 const PRS_STALE_MS = 60_000
@@ -20,17 +21,16 @@ export type SprintPollingDeps = {
   gitRpc: () => LoomClient | undefined
   hiddenTeamsKey: ReturnType<typeof createLinearAccount>["hiddenTeamsKey"]
   loadPrs: (lane?: Lane) => Promise<void>
+  loads: PrLoads
   prs: Accessor<PullRequests | undefined>
   prsLoadedAt: Accessor<number>
   requests: Scheduler
   setLinearReady: ReturnType<typeof createLinearAccount>["setLinearReady"]
   setSprint: Setter<SprintPullRequests | undefined>
   setSprintLoadedAt: Setter<number>
-  setSprintLoading: Setter<boolean>
   setSprintRefreshError: Setter<string | undefined>
   setSprintTriedAt: Setter<number>
   sprint: Accessor<SprintPullRequests | undefined>
-  sprintLoading: Accessor<boolean>
   sprintTriedAt: Accessor<number>
   stores: GuiStores
 }
@@ -41,23 +41,22 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       gitDirectories,
       gitRpc,
       hiddenTeamsKey,
+      loads,
       prs,
       requests,
       setLinearReady,
       setSprint,
       setSprintLoadedAt,
-      setSprintLoading,
       setSprintRefreshError,
       setSprintTriedAt,
       sprint,
-      sprintLoading,
       stores,
     } = deps()
     const direct = gitRpc()
-    if (!direct || sprintLoading()) return
+    if (!direct || loads.sprintLoading()) return
     const rpc = requests.wrap(direct, lane)
     clearTimeout(sprintPoll)
-    setSprintLoading(true)
+    loads.setSprintLoad({ ...(poll ? {} : { list: "running" as const }), statuses: "waiting", count: 0 })
     if (!poll) {
       setSprintTriedAt(Date.now())
       statusAsked = new Set()
@@ -71,7 +70,9 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       if (sprint()?.status === "ok" && result.status === "error") {
         setSprintRefreshError(result.message?.split("\n")[0] ?? "")
         // The list kept on screen came from a refresh that is no longer being followed.
-        setSprint((current) => (current?.status === "ok" ? { ...current, refreshing: false } : current))
+        setSprint((current) =>
+          current?.status === "ok" ? { ...current, refreshing: false, progress: undefined } : current,
+        )
         return
       }
       setSprintRefreshError(undefined)
@@ -84,6 +85,8 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
         hiddenTeams: [...stores.sprintTeams.value.hidden],
         poll,
       })
+      const listed = result.status === "ok" ? "done" : "failed"
+      loads.setSprintLoad((load) => load && { ...load, ...(load.list ? { list: listed } : {}) })
       if (result.status !== "ok") return failed(result)
       // Review decisions and checks already known, from the last load or the other lists, show until fresh ones
       // arrive, so a refresh doesn't flicker.
@@ -104,6 +107,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       ].filter((id) => !statusAsked.has(id))
       if (ids.length === 0) return
       for (const id of ids) statusAsked.add(id)
+      loads.setSprintLoad((load) => load && { ...load, statuses: "running", count: ids.length })
       const statuses = await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)
       if (!statuses) return
       setSprint((current) =>
@@ -123,7 +127,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
     } catch (cause) {
       failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
     } finally {
-      setSprintLoading(false)
+      loads.setSprintLoad(undefined)
       // Teams changed while this load ran: it's out of date already.
       if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
     }
@@ -138,7 +142,8 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
   let statusAsked = new Set<string>()
 
   const watchPrLists = (showSprint: () => boolean) => {
-    const { checkLinear, loadPrs, prsLoadedAt, sprint, sprintLoading, sprintTriedAt } = deps()
+    const { checkLinear, loadPrs, loads, prsLoadedAt, sprint, sprintTriedAt } = deps()
+    const { sprintLoading } = loads
     const start = setTimeout(() => {
       if (Date.now() - prsLoadedAt() > PRS_STALE_MS) void loadPrs()
     }, PRS_TAB_DELAY_MS)

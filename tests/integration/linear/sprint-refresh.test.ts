@@ -36,7 +36,7 @@ describe("when the sprint list refreshes", () => {
     linear.attachments["WEB-2"] = [prUrl("acme/web", 9)]
     linear.issues["team-web"] = [{ issues: [issue("WEB-2", { teamId: "team-web", updatedAt: "2026-02-01" })] }]
     clock.advance(16_000)
-    expect(await linearSprint(ctx)).toEqual({ ...result, refreshing: true })
+    expect(await linearSprint(ctx)).toEqual({ ...result, refreshing: true, progress: { step: "tickets" } })
     const fresh = await settled(ctx)
     expect(count("list_issues")).toBe(4)
     expect(ticketIds(fresh)).toEqual(["WEB-2", "API-1"])
@@ -68,6 +68,23 @@ describe("when the sprint list refreshes", () => {
     const { ctx } = linearHost({ linear })
     expect(await linearSprint(ctx, false, [], true)).toMatchObject({ status: "ok", refreshing: true })
     await settled(ctx)
+  })
+
+  test("a running refresh reports how far it has got, and the settled result doesn't", async () => {
+    const { ctx, linear } = await loaded()
+    linear.delayMs = 5
+    expect(await linearSprint(ctx, true)).toMatchObject({ refreshing: true, progress: { step: "tickets" } })
+    const seen: unknown[] = []
+    for (;;) {
+      const result = await linearSprint(ctx, false, [], true)
+      if (result.status !== "ok" || !result.refreshing) {
+        expect(result).not.toHaveProperty("progress")
+        break
+      }
+      seen.push(result.progress)
+      await Bun.sleep(1)
+    }
+    expect(seen).toContainEqual({ step: "links", done: 0, total: 1 })
   })
 
   test("force refreshes a fresh result", async () => {
@@ -147,7 +164,7 @@ describe("when a refresh fails", () => {
     const pages = linear.issues["team-web"]
     linear.issues["team-web"] = new Error("Rate limited")
     clock.advance(16_000)
-    expect(await linearSprint(ctx)).toEqual({ ...result, refreshing: true })
+    expect(await linearSprint(ctx)).toEqual({ ...result, refreshing: true, progress: { step: "tickets" } })
     expect(await settled(ctx)).toEqual({ ...result, refreshing: false, refreshError: "Rate limited" })
 
     linear.issues["team-web"] = pages

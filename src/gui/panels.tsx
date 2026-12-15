@@ -311,7 +311,6 @@ export function createPanels(deps: PanelsDeps) {
     refreshDetails: (pr) => prDetailsOf(pr) && savePrDetails(pr),
     openIn: openInAction,
     icons: {
-      fold: ctx.icons.collapseV,
       pr: ctx.icons.pr,
       prClosed: ctx.icons.prClosed,
       prMerged: ctx.icons.prMerged,

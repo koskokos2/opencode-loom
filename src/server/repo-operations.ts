@@ -27,8 +27,12 @@ export function createRepoOperations({ busy, events, activity }: Server) {
       let output = ""
       const child =
         command === "git"
-          ? spawn("git", ["-C", directory, ...args], { env: GIT_ENV })
-          : spawn("gh", args, { cwd: directory, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } })
+          ? spawn("git", ["-C", directory, ...args], { env: GIT_ENV, windowsHide: true })
+          : spawn("gh", args, {
+              cwd: directory,
+              env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
+              windowsHide: true,
+            })
       const timer = setTimeout(() => child.kill(), NETWORK_TIMEOUT_MS)
       const onData = (chunk: Buffer) => {
         const text = chunk.toString()

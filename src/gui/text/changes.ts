@@ -73,6 +73,7 @@ export const changesText = {
   "changes.commit.drafting": "Drafting…",
   "changes.commit.draftHint": "Generate a commit message from your changes",
   "changes.commit.draftFailed": "Couldn't draft commit message",
+  "changes.commit.ship": "Stage all, draft a message, then Commit & Push",
   "changes.commit.commit": "Commit",
   "changes.commit.committing": "Committing…",
   "changes.commit.commitAndPush": "Commit & Push",

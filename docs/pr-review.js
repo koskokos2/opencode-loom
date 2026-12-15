@@ -265,8 +265,12 @@ window.mountPrReview = function ({
   function setCommentRead(c, read) {
     c.read = read
     c.readRevision = read ? c.revision : undefined
-    c.open = false
+    c.open = undefined
   }
+  // Read comments and resolved threads start collapsed until you expand them.
+  const commentFolded = (c) => !!isRead(c) && !c.open
+  const threadFolded = (t) => t.collapsed ?? !!t.done
+  const firstLine = (body) => body.split("\n").find((line) => line.trim()) || ""
   function avatar(login) {
     let hash = 0
     for (const char of login) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
@@ -348,7 +352,7 @@ window.mountPrReview = function ({
     el.dataset.file = t.file
     el.innerHTML = `<div class="wpr-thread-head">${iconButton(`data-fold="${t.id}"`, "chev-down", "Collapse thread")}
       <span class="wpr-file-badge" style="color:${t.path.endsWith(".test.ts") ? "#e37933" : "#519aba"}">TS</span><button class="wpr-path-link wpr-mono wpr-path-rtl" data-pr-file="${t.file}" title="Reveal ${esc(t.path)} in the PR's changes"><bdi><span class="wpr-path-dir">${esc(t.path.slice(0, t.path.lastIndexOf("/") + 1))}</span><span class="wpr-path-file">${esc(t.path.split("/").at(-1))}</span></bdi></button>
-      ${iconButton(`data-copy-thread="${t.id}"`, "copy", "Copy file path")}<button type="button" class="ibtn" data-open-file="${esc(t.path)}"></button><span data-thread-status></span></div>
+      ${iconButton(`data-copy-thread="${t.id}"`, "copy", "Copy file path")}<button type="button" class="ibtn" data-open-file="${esc(t.path)}"></button><span data-thread-status></span><span class="wpr-collapsed-meta" data-thread-meta hidden></span><span class="wpr-collapsed-preview" data-thread-preview hidden></span></div>
       <div class="wpr-subthread" data-thread-body>${desktopPreview.hunk(t.hunk)}
       <div data-comments></div>
       <form class="wpr-reply-box" data-reply-form="${t.id}" hidden><textarea class="wpr-reply-input" aria-label="Reply to thread on line ${t.line}" placeholder="Write a reply on GitHub…"></textarea>
@@ -441,14 +445,21 @@ window.mountPrReview = function ({
       })
       el.hidden = !matches(t)
       el.classList.toggle("wpr-thread-resolved", !!t.done)
-      el.classList.toggle("wpr-thread-collapsed", !!t.collapsed)
+      const folded = threadFolded(t)
+      el.classList.toggle("wpr-thread-collapsed", folded)
       el.querySelector("[data-thread-status]").innerHTML = threadStatus(t)
+      const meta = el.querySelector("[data-thread-meta]")
+      meta.hidden = !folded
+      meta.textContent = `@${t.comments[0].who} · ${t.comments.length} comment${t.comments.length === 1 ? "" : "s"}`
+      const preview = el.querySelector("[data-thread-preview]")
+      preview.hidden = !folded
+      preview.textContent = firstLine(t.comments[0].body)
       const fold = el.querySelector("[data-fold]")
-      fold.setAttribute("aria-expanded", String(!t.collapsed))
-      fold.setAttribute("aria-label", t.collapsed ? "Expand thread" : "Collapse thread")
+      fold.setAttribute("aria-expanded", String(!folded))
+      fold.setAttribute("aria-label", folded ? "Expand thread" : "Collapse thread")
       fold.dataset.tip = fold.getAttribute("aria-label")
-      fold.innerHTML = ic(t.collapsed ? "chev-right" : "chev-down")
-      el.querySelector("[data-thread-body]").hidden = !!t.collapsed
+      fold.innerHTML = ic(folded ? "chev-right" : "chev-down")
+      el.querySelector("[data-thread-body]").hidden = folded
       resolveButton(el.querySelector("[data-resolve]"), t)
       el.querySelector("[data-pr-fix]").hidden = !!t.done || !!pr.merged
       el.querySelector("[data-reply]").hidden = !!t.done
@@ -657,29 +668,29 @@ window.mountPrReview = function ({
       convo.innerHTML = '<p class="wpr-muted wpr-empty-tab">No conversation comments yet.</p>'
     pr.conversation.forEach((c, i) => {
       const read = isRead(c)
-      if (read && !c.open) {
-        const row = document.createElement("button")
-        row.type = "button"
-        row.className = "wpr-convo-row"
-        row.dataset.convoOpen = i
-        row.title = "Show the whole comment"
-        row.innerHTML = `${avatar(c.who)}<span class="wpr-author">${esc(c.who)}</span>${c.bot ? '<span class="wpr-role-tag" data-kind="bot">Bot</span>' : ""}${c.role ? `<span class="wpr-role-tag">${esc(c.role)}</span>` : ""}<span class="wpr-convo-row-text">${esc(c.body.split("\n")[0])}</span><span class="wpr-convo-row-age">${c.age || "now"}</span>`
-        return convo.append(row)
-      }
+      const folded = commentFolded(c)
       const el = commentNode(c)
       el.className = "wpr-convo-item"
       el.classList.toggle("wpr-convo-unread", !read)
       el.classList.toggle("wpr-convo-warning", isWarning(c))
+      el.classList.toggle("wpr-convo-folded", folded)
+      const head = el.querySelector(".wpr-comment-head")
+      head.classList.add("wpr-convo-head")
+      head.dataset.convoHead = i
+      head.insertAdjacentHTML(
+        "afterbegin",
+        `<button type="button" class="ibtn wpr-thread-collapse" data-convo-toggle="${i}" aria-expanded="${!folded}" aria-label="${folded ? "Expand" : "Collapse"}">${ic(folded ? "chev-right" : "chev-down")}</button>`,
+      )
+      if (folded) {
+        el.querySelector(".wpr-markdown").remove()
+        head.insertAdjacentHTML("beforeend", `<span class="wpr-collapsed-preview">${esc(firstLine(c.body))}</span>`)
+        return convo.append(el)
+      }
       const mark = read
         ? ownComment(c)
           ? ""
           : action("Mark unread", `data-convo-unread="${i}"`)
         : action("Mark read", `data-convo-read="${i}"`, "check")
-      if (read)
-        el.querySelector(".wpr-comment-head").insertAdjacentHTML(
-          "beforeend",
-          `<span class="wpr-convo-read">${iconButton(`data-convo-fold="${i}"`, "collapse-h", "Collapse comment")}</span>`,
-        )
       el.insertAdjacentHTML(
         "beforeend",
         `<div class="wpr-convo-foot">${mark}${c.bot || pr.merged ? "" : action("Fix", `data-convo-fix="${i}"`, "edit")}${action("Ask", `data-convo-ask="${i}"`, "comment")}${action("Attach", `data-attach-comment="${i}"`, "quote")}</div>`,
@@ -986,7 +997,16 @@ window.mountPrReview = function ({
         `The author pushed <b>${esc(commit.title)}</b>. Open #${pr.number} and pull to review it.`,
       )
     }
+  function toggleComment(i) {
+    const c = pr.conversation[i]
+    if (commentFolded(c)) c.open = true
+    else if (!isRead(c)) setCommentRead(c, true)
+    else c.open = undefined
+    paint()
+  }
   root.addEventListener("click", async (e) => {
+    const convoHead = e.target.closest("[data-convo-head]")
+    if (convoHead && !e.target.closest("button, a")) return toggleComment(Number(convoHead.dataset.convoHead))
     const summary = e.target.closest("[data-revs-summary]")
     if (summary) return toggleReviewers(summary.getAttribute("aria-expanded") !== "true")
     if (!e.target.closest(".wpr-revs-menu")) toggleReviewers(false)
@@ -1117,10 +1137,7 @@ window.mountPrReview = function ({
       return paint()
     }
     if (d.prRefresh !== undefined) return receive()
-    if (d.convoOpen !== undefined || d.convoFold !== undefined) {
-      pr.conversation[Number(d.convoOpen ?? d.convoFold)].open = d.convoOpen !== undefined
-      return paint()
-    }
+    if (d.convoToggle !== undefined) return toggleComment(Number(d.convoToggle))
     if (d.convoRead !== undefined || d.convoUnread !== undefined) {
       const comment = pr.conversation[Number(d.convoRead ?? d.convoUnread)]
       setCommentRead(comment, d.convoRead !== undefined)
@@ -1149,8 +1166,9 @@ window.mountPrReview = function ({
     }
     if (d.fold) {
       const thread = pr.threads.find((t) => t.id === Number(d.fold))
-      if (!thread.collapsed) markSeen([thread])
-      thread.collapsed = !thread.collapsed
+      const folded = threadFolded(thread)
+      if (!folded) markSeen([thread])
+      thread.collapsed = !folded
       return paint()
     }
     if (d.jump) return jumpToGroup(d.jump)

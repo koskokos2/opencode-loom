@@ -3835,6 +3835,7 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.commit.placeholder": "Commit message",
     "changes.commit.pushFailed": "Committed, but push failed",
     "changes.commit.pushing": "Pushing…",
+    "changes.commit.ship": "Stage all, draft a message, then Commit & Push",
     "changes.commit.stageAll": "Stage all",
     "changes.commit.staged.one": "1 staged",
     "changes.commit.staged.other": "{{count}} staged",
@@ -4492,7 +4493,6 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "pr.closed": "Closed",
     "pr.closedToast": "Closed #{{number}}",
     "pr.closing": "Closing…",
-    "pr.collapseComment": "Fold to one line",
     "pr.commentPlaceholder": "Comment on pull request…",
     "pr.commentsCount.one": "1 comment",
     "pr.commentsCount.other": "{{count}} comments",
@@ -4517,7 +4517,6 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "pr.edited": "Edited",
     "pr.editedHint": "Edited {{age}} ago, after you read it",
     "pr.editedJustNow": "Edited just now, after you read it",
-    "pr.expandComment": "Show the whole comment",
     "pr.failed": "Couldn't load this pull request: {{message}}",
     "pr.files.one": "1 file",
     "pr.files.other": "{{count}} files",
@@ -4796,6 +4795,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "prs.priority": "Priority",
     "prs.refresh": "Refresh",
     "prs.refreshFailed": "Refresh failed: {{message}}",
+    "prs.refreshing": "Refreshing…",
     "prs.repos.one": "{{count}} GitHub repo",
     "prs.repos.other": "{{count}} GitHub repos",
     "prs.requested": "Review requested",
@@ -4811,6 +4811,15 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "prs.sprintNoCycles": "None of your Linear teams has a current cycle.",
     "prs.sprintNone": "No tickets in your teams' current cycles have an open pull request linked.",
     "prs.sprintUnavailable": "Connect a Linear MCP server in OpenCode to see your sprint's pull requests here.",
+    "prs.step.linear": "Refreshing tickets from Linear",
+    "prs.step.linearLinks": "Looking up linked PRs: {{done}} of {{total}} tickets",
+    "prs.step.linearTickets": "Reading current cycles from Linear",
+    "prs.step.mine": "Your pull requests",
+    "prs.step.requested": "Review requests",
+    "prs.step.sprint": "Sprint tickets and their PRs",
+    "prs.step.statuses": "Reviews and checks",
+    "prs.step.statusesOf.one": "Reviews and checks of {{count}} PR",
+    "prs.step.statusesOf.other": "Reviews and checks of {{count}} PRs",
     "prs.unreadComments.one": "{{count}} unread conversation comment",
     "prs.unreadComments.other": "{{count}} unread conversation comments",
     "prs.updated": "updated {{time}} ago",
@@ -5114,7 +5123,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 302409,
-  "sha256": "e1dff66e54c0bd9f6154d7b96c44f12fe3fefab07008a5d732b8216a345e64fb",
+  "length": 302899,
+  "sha256": "cb8c509c0d0b8c1cf2d60379961c5bf7d6b7cebd4879ea77bcffbab33711e523",
 }
 `;

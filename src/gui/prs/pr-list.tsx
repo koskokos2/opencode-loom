@@ -11,6 +11,7 @@ import type { MenuEntry } from "../menu-types"
 import type { GuiContext } from "../plugin-context"
 import type { PrView } from "../pr-types"
 import { ScrollingText } from "../scrolling-text"
+import type { createRefreshButton } from "./refresh-button"
 
 export type PrListDeps = {
   ClearSearch: (props: { set: (value: string) => void }) => JSX.Element
@@ -42,6 +43,7 @@ export type PrListDeps = {
   PrTooltip: (props: { pr: BranchPullRequest; directory?: string; showRepo?: boolean }) => JSX.Element
   PrUpdated: (props: { updated: number }) => JSX.Element
   prView: () => PrView
+  RefreshButton: ReturnType<typeof createRefreshButton>
   RemoteLinkRow: (props: { link: { repo: string; number: number; url: string } }) => JSX.Element
   reviewLink: (link: { repo: string; number: number; url: string }) => Promise<void>
   ReviewPrMark: (props: {
@@ -91,6 +93,7 @@ export function createPrList(deps: PrListDeps) {
     PrTooltip,
     PrUpdated,
     prView,
+    RefreshButton,
     RemoteLinkRow,
     reviewLink,
     ReviewPrMark,
@@ -367,16 +370,12 @@ export function createPrList(deps: PrListDeps) {
             >
               {updated()}
             </span>
-            <ui.Tooltip value={ctx.t("prs.refresh")}>
-              <ui.IconButton
-                icon="refresh"
-                size="small"
-                variant="ghost-muted"
-                busy={refreshing()}
-                label={ctx.t("prs.refresh")}
-                onClick={() => void refresh()}
-              />
-            </ui.Tooltip>
+            <RefreshButton
+              github={filter() !== "sprint"}
+              sprint={filter() === "sprint"}
+              busy={refreshing()}
+              onClick={() => void refresh()}
+            />
           </div>
         </Show>
         <Show when={refreshError() !== undefined && prs()?.status === "ok"}>

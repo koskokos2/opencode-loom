@@ -146,6 +146,16 @@ export const sprintPullRequestsOutput = {
     folders: { type: "object", additionalProperties: { type: "array", items: { type: "string" } } },
     at: { type: "number" },
     refreshing: { type: "boolean" },
+    progress: {
+      type: "object",
+      properties: {
+        step: { type: "string", enum: ["tickets", "links"] },
+        done: { type: "number" },
+        total: { type: "number" },
+      },
+      required: ["step"],
+      additionalProperties: false,
+    },
     refreshError: { type: "string" },
   },
   required: ["status", "cycles", "tickets", "folders"],

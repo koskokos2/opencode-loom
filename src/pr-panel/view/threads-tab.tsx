@@ -7,7 +7,7 @@ import { Avatar } from "../avatar"
 import type { PrPanelDeps } from "../deps"
 import { badgeOf, splitPath } from "../file-badges"
 import { relative } from "../format"
-import type { Details, PrTarget } from "../types"
+import type { Details, PrTarget, ThreadBusy } from "../types"
 import type { createAskAgent } from "./ask-agent"
 import type { createBranchState } from "./branch-state"
 import type { createCommentEditing } from "./comment-editing"
@@ -24,7 +24,7 @@ export type ThreadsTabDeps = {
   activeTab: Accessor<"threads" | "conversation" | "checks" | "description">
   ask: ReturnType<typeof createAskAgent>["ask"]
   attachThread: ReturnType<typeof createAskAgent>["attachThread"]
-  busyThreads: Partial<Record<string, boolean>>
+  busyThreads: Partial<Record<string, ThreadBusy>>
   canAsk: ReturnType<typeof createAskAgent>["canAsk"]
   canAttach: ReturnType<typeof createAskAgent>["canAttach"]
   canLoadEarlier: ReturnType<typeof createEarlierComments>["canLoadEarlier"]
@@ -40,6 +40,7 @@ export type ThreadsTabDeps = {
   earlierLeft: ReturnType<typeof createEarlierComments>["earlierLeft"]
   earlierOf: ReturnType<typeof createEarlierComments>["earlierOf"]
   editing: Accessor<{ id: string; original: string } | undefined>
+  firstLine: ReturnType<typeof createAskAgent>["firstLine"]
   flashId: Accessor<string | undefined>
   fresh: ReturnType<typeof createLoading>["fresh"]
   freshIn: ReturnType<typeof createEarlierComments>["freshIn"]
@@ -54,7 +55,6 @@ export type ThreadsTabDeps = {
   props: { sessionID: string; directory: string; pr?: PrTarget; tabKey?: string }
   replyBody: Accessor<string>
   replyingId: Accessor<string | undefined>
-  replySending: Accessor<"post" | "resolve" | undefined>
   setActiveFile: Setter<string | undefined>
   setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingReply: Setter<boolean>
@@ -94,6 +94,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
     earlierLeft,
     earlierOf,
     editing,
+    firstLine,
     flashId,
     fresh,
     freshIn,
@@ -108,7 +109,6 @@ export function createThreadsTab(input: ThreadsTabDeps) {
     props,
     replyBody,
     replyingId,
-    replySending,
     setActiveFile,
     setCollapsedThreads,
     setPolishingReply,
@@ -138,7 +138,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
               const path = thread.path
               const badge = badgeOf(path)
               const parts = splitPath(path)
-              const collapsed = () => !!collapsedThreads[id]
+              const collapsed = () => collapsedThreads[id] ?? thread.resolved
               const toggleCollapsed = () => {
                 if (!collapsed()) markThreadsSeen([thread])
                 setCollapsedThreads(id, !collapsed())
@@ -275,7 +275,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                               type="button"
                               class="wpr-reply-btn"
                               disabled={busy() || polishingReply() || !replyBody().trim()}
-                              aria-busy={replySending() === "resolve" && busy()}
+                              aria-busy={busyThreads[thread.id] === "reply-resolve"}
                               onClick={() => void submitReply(currentPr(), thread, true)}
                             >
                               {ctx.t("pr.replyAndResolve")}
@@ -285,7 +285,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                             type="button"
                             class="wpr-reply-btn wpr-reply-primary"
                             disabled={busy() || polishingReply() || !replyBody().trim()}
-                            aria-busy={replySending() === "post" && busy()}
+                            aria-busy={busyThreads[thread.id] === "reply"}
                             onClick={() => void submitReply(currentPr(), thread, false)}
                           >
                             {ctx.t("pr.postReply")}
@@ -320,6 +320,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                           size="small"
                           variant="ghost"
                           icon="check"
+                          busy={busyThreads[thread.id] === "resolve"}
                           disabled={busy()}
                           onClick={() => void toggleResolve(thread)}
                         >
@@ -333,6 +334,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                           size="small"
                           variant="ghost"
                           icon="arrow-undo-down"
+                          busy={busyThreads[thread.id] === "resolve"}
                           disabled={busy()}
                           onClick={() => void toggleResolve(thread)}
                         >
@@ -482,10 +484,15 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                       </span>
                     </Show>
                     <Show when={collapsed() && thread.comments[0]}>
-                      <span class="wpr-collapsed-meta">
-                        @{thread.comments[0].author} ·{" "}
-                        {ctx.plural("pr.commentsCount", thread.comments.length + (thread.earlier?.count ?? 0))}
-                      </span>
+                      {(first) => (
+                        <>
+                          <span class="wpr-collapsed-meta">
+                            @{first().author} ·{" "}
+                            {ctx.plural("pr.commentsCount", thread.comments.length + (thread.earlier?.count ?? 0))}
+                          </span>
+                          <span class="wpr-collapsed-preview">{firstLine(first().body)}</span>
+                        </>
+                      )}
                     </Show>
                   </div>
 

@@ -42,7 +42,7 @@ export const fetchRepo = async (directory: string) => {
     execFile(
       "git",
       ["-C", directory, ...args],
-      { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV },
+      { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV, windowsHide: true },
       (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
     )
   })

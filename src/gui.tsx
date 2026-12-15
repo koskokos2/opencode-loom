@@ -1,6 +1,7 @@
 import { loomRpc } from "./rpc-client"
 import { createSessionList } from "./gui/sessions/session-list"
 import { createPrActions } from "./gui/prs/pr-actions"
+import { createPrLoads } from "./gui/prs/pr-loads"
 import { addCommands } from "./gui/commands"
 import { addWindowSlots } from "./gui/window-slots"
 import { createPrQueuePanel } from "./gui/prs/pr-queue-panel"
@@ -140,17 +141,16 @@ export default Plugin.define({
         gitDirectories,
         gitRpc,
         isPr,
+        loads,
         newSession,
         prChangesKey,
         prPanel,
         prs,
-        prsLoading,
         requests,
         savePrDetails,
         scheduleBranchPrs,
         setPrs,
         setPrsLoadedAt,
-        setPrsLoading,
         setPrsRefreshError,
         setPrTarget,
         setSprint,
@@ -820,17 +820,16 @@ export default Plugin.define({
       gitRpc,
       hiddenTeamsKey,
       loadPrs,
+      loads,
       prs,
       prsLoadedAt,
       requests,
       setLinearReady,
       setSprint,
       setSprintLoadedAt,
-      setSprintLoading,
       setSprintRefreshError,
       setSprintTriedAt,
       sprint,
-      sprintLoading,
       sprintTriedAt,
       stores,
     }))
@@ -962,7 +961,7 @@ export default Plugin.define({
 
     // The user's open and draft pull requests in the GitHub repos behind the listed folders, through the `gh` CLI.
     const [prs, setPrs] = createSignal<PullRequests>()
-    const [prsLoading, setPrsLoading] = createSignal(false)
+    const loads = createPrLoads()
     const [prsLoadedAt, setPrsLoadedAt] = createSignal(0)
     // A failed refresh keeps the last good list and reports here instead.
     const [prsRefreshError, setPrsRefreshError] = createSignal<string>()
@@ -972,7 +971,6 @@ export default Plugin.define({
 
     // The Sprint list and palette share the user's current Linear cycles.
     const [sprint, setSprint] = createSignal<SprintPullRequests>()
-    const [sprintLoading, setSprintLoading] = createSignal(false)
     const [sprintLoadedAt, setSprintLoadedAt] = createSignal(0)
     // When a load last started, successful or not; 0 makes the list due.
     const [sprintTriedAt, setSprintTriedAt] = createSignal(0)
@@ -1061,6 +1059,7 @@ export default Plugin.define({
       linkItem,
       linkLoading,
       loadPrs,
+      loads,
       openPr,
       openRequestedPr,
       pastedLink,
@@ -1068,7 +1067,6 @@ export default Plugin.define({
       PrMark,
       prPanel,
       prsLoadedAt,
-      prsLoading,
       prsRefreshError,
       prSummary,
       PrTooltip,
@@ -1081,7 +1079,6 @@ export default Plugin.define({
       setPrFilter,
       showPrTab,
       sprintLoadedAt,
-      sprintLoading,
       sprintRefreshError,
       stripPrs,
       ui,

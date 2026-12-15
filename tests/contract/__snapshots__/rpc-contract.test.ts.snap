@@ -3959,6 +3959,28 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "message": {
             "type": "string",
           },
+          "progress": {
+            "additionalProperties": false,
+            "properties": {
+              "done": {
+                "type": "number",
+              },
+              "step": {
+                "enum": [
+                  "tickets",
+                  "links",
+                ],
+                "type": "string",
+              },
+              "total": {
+                "type": "number",
+              },
+            },
+            "required": [
+              "step",
+            ],
+            "type": "object",
+          },
           "refreshError": {
             "type": "string",
           },

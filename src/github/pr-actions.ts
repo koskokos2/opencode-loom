@@ -217,7 +217,8 @@ export const approvePullRequest = (repo: string, number: number, sha: string) =>
 
 /**
  * Merges the pull request through the REST API. `sha` is the head commit the user saw: GitHub refuses the merge if
- * the PR moved since, so nothing unreviewed gets merged. `deleteBranch` then deletes the head branch on GitHub
+ * the PR moved since, so nothing unreviewed gets merged. A server error from that endpoint is retried through
+ * `gh pr merge` with the same guard. `deleteBranch` then deletes the head branch on GitHub
  * (callers only offer it for branches in the same repo); local branches are never touched.
  */
 export async function mergePullRequest(input: {
@@ -248,9 +249,13 @@ export async function mergePullRequest(input: {
   if (method !== "rebase" && input.title?.trim()) commit.push("-f", `commit_title=${input.title.trim()}`)
   const merged = await run("gh", [...args, ...commit])
   if (merged.code !== 0) {
-    if (!/asynchronous merge endpoint/i.test(`${merged.stderr}\n${merged.stdout}`))
+    const text = `${merged.stderr}\n${merged.stdout}`
+    const serverError = GITHUB_SERVER_ERROR.test(text)
+    if (!serverError && !/asynchronous merge endpoint/i.test(text))
       return ghResult(merged, "Couldn't merge pull request")
-    const result = await mergeAsync(repo, number, sha, method, commit)
+    const result = serverError
+      ? await mergeAfterServerError(repo, number, sha, method, input.title, text)
+      : await mergeAsync(repo, number, sha, method, commit)
     if (result) return result
   }
   if (input.deleteBranch && input.branch && /^(?!-)(?!.*\.\.)[\w./-]+$/.test(input.branch)) {
@@ -263,6 +268,62 @@ export async function mergePullRequest(input: {
       }
   }
   return { ok: true, output: "" }
+}
+
+// `gh api` reports a 5xx reply with no body only as a JSON parse error.
+const GITHUB_SERVER_ERROR = /HTTP 5\d\d\b|unexpected end of JSON input/i
+
+const PullRequestState = Schema.Struct({
+  state: Schema.optional(Schema.String),
+  autoMergeRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
+})
+
+const pullRequestState = async (repo: string, number: number) => {
+  const read = await run("gh", ["pr", "view", String(number), "--repo", repo, "--json", "state,autoMergeRequest"])
+  return read.code === 0 ? decodeJson(PullRequestState, read.stdout) : undefined
+}
+
+/**
+ * Retries a merge that the REST endpoint failed with a server error through `gh pr merge`, which uses GraphQL and keeps
+ * the head-commit guard. A 5xx can still hide a merge that landed, so the PR's state decides the outcome either way.
+ * Returns undefined once the PR is merged; otherwise the result, and callers must not delete the head branch then,
+ * since a merge GitHub only queued would be closed by it.
+ */
+async function mergeAfterServerError(
+  repo: string,
+  number: number,
+  sha: string,
+  method: string,
+  title: string | undefined,
+  restOutput: string,
+): Promise<GitResult | undefined> {
+  const subject = method !== "rebase" && title?.trim() ? [`--subject=${title.trim()}`] : []
+  const retried = await run("gh", [
+    "pr",
+    "merge",
+    String(number),
+    "--repo",
+    repo,
+    `--${method}`,
+    "--match-head-commit",
+    sha,
+    ...subject,
+  ])
+  const after = await pullRequestState(repo, number)
+  if (after?.state === "MERGED") return undefined
+  // On a branch with a merge queue, `gh pr merge` turns on auto-merge or queues the PR instead of merging it.
+  if (retried.code === 0)
+    return {
+      ok: true,
+      output: after?.autoMergeRequest
+        ? "Auto-merge is on: GitHub merges the pull request once its requirements are met."
+        : "GitHub accepted the merge but hasn't finished it. Refresh in a moment to see the result.",
+    }
+  const rest = /unexpected end of JSON input/i.test(restOutput)
+    ? "GitHub's merge API returned a server error with no details"
+    : `GitHub's merge API failed: ${restOutput.trim()}`
+  const detail = `${retried.stderr}\n${retried.stdout}`.trim() || "no details"
+  return { ok: false, output: `${rest}. Retrying with gh pr merge also failed: ${detail}` }
 }
 
 const ASYNC_MERGE_POLL_MS = 1_000

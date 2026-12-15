@@ -2,6 +2,14 @@
 
 Changes are listed by the day they land on `main`, newest first. The `stable` branch follows verified builds.
 
+## 2026-12-15
+
+- The failing-checks row at the top of a pull request now offers **Re-run failed** and **Re-run all** next to **Fix CI**.
+- Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.
+- Fixed terminal windows flashing on Windows each time Loom ran `git` or `gh` in the background.
+- Fixed **Resolve** and **Unresolve** looking idle while they ran. They now spin until GitHub confirms, then the thread updates without waiting for a full reload.
+- Fixed **Merge** failing with "unexpected end of JSON input" when GitHub's merge API errors. Loom now retries through `gh pr merge`, still only at the commit you saw.
+
 ## 2026-12-14
 
 - **Inbox** replaces Active. Snooze updates or jump to blockers. **Since I last looked** compares commits, files and PR status across visits.
@@ -11,7 +19,12 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 - **Git activity** groups agent, terminal and Loom actions by day. Preview staged, unstaged and untracked changes separately before restoring a backup.
 - **Approve** and **Request changes** verify the reviewed commit and preserve interrupted summaries. **Git changes** failures show one line, with **Show details** for the full output.
 - Install verified builds from `#stable` or development updates from `#main`. **Diagnostics** reports session counts, request delays and compatibility without names, paths or prompts.
-- Fixed **Sprint** refreshing indefinitely when Linear stopped answering, and re-run PR checks briefly showing as passed.
+- The rocket beside **Draft** in **Git changes** stages everything, drafts a message, then commits and pushes.
+- Hover a spinning **Refresh** in the PR lists to see what it's still waiting on, such as checks or Linear lookups.
+- Toggle the side panel's **Full width** with <kbd>⌘⇧↵</kbd> from anywhere, including while reading diffs.
+- Fixed the **Sprint** list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.
+- Fixed re-run PR checks briefly showing as all passed. They show as running until GitHub lists the new jobs.
+- Fixed worktree base branches that track the default branch, such as `worktree/alpha`, prompting to group their folders.
 
 ## 2026-12-13
 

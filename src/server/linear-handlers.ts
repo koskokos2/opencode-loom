@@ -67,6 +67,7 @@ export const linearHandlers = ({ ctx }: Server) =>
           folders,
           at: sprint.at,
           ...(sprint.refreshing ? { refreshing: true } : {}),
+          ...(sprint.progress ? { progress: sprint.progress } : {}),
         }
       const byKey = new Map(found.prs.map((pr) => [`${pr.repo.toLowerCase()}#${pr.number}`, pr]))
       const tickets: SprintTicket[] = sprint.tickets.flatMap((ticket) => {
@@ -84,6 +85,7 @@ export const linearHandlers = ({ ctx }: Server) =>
         folders,
         at: sprint.at,
         ...(sprint.refreshing ? { refreshing: true } : {}),
+        ...(sprint.progress ? { progress: sprint.progress } : {}),
         ...(sprint.refreshError ? { refreshError: sprint.refreshError } : {}),
       }
     },

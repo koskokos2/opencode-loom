@@ -254,5 +254,5 @@ export function createCommentEditing(input: CommentEditingDeps) {
       </div>
     </div>
   )
-  return { canEditComment, CommentEditor, CommentTools, startEdit }
+  return { CommentEditor, CommentTools }
 }

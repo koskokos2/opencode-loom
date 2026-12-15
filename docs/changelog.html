@@ -202,6 +202,14 @@
         <!-- changelog:start -->
         <h1>Changelog</h1>
         <p>Changes are listed by the day they land on <code>main</code>, newest first. The <code>stable</code> branch follows verified builds.</p>
+        <h2 id="2026-12-15"><time datetime="2026-12-15">December 15, 2026</time></h2>
+        <ul>
+          <li>The failing-checks row at the top of a pull request now offers <strong>Re-run failed</strong> and <strong>Re-run all</strong> next to <strong>Fix CI</strong>.</li>
+          <li>Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.</li>
+          <li>Fixed terminal windows flashing on Windows each time Loom ran <code>git</code> or <code>gh</code> in the background.</li>
+          <li>Fixed <strong>Resolve</strong> and <strong>Unresolve</strong> looking idle while they ran. They now spin until GitHub confirms, then the thread updates without waiting for a full reload.</li>
+          <li>Fixed <strong>Merge</strong> failing with "unexpected end of JSON input" when GitHub's merge API errors. Loom now retries through <code>gh pr merge</code>, still only at the commit you saw.</li>
+        </ul>
         <h2 id="2026-12-14"><time datetime="2026-12-14">December 14, 2026</time></h2>
         <ul>
           <li><strong>Inbox</strong> replaces Active. Snooze updates or jump to blockers. <strong>Since I last looked</strong> compares commits, files and PR status across visits.</li>
@@ -211,7 +219,12 @@
           <li><strong>Git activity</strong> groups agent, terminal and Loom actions by day. Preview staged, unstaged and untracked changes separately before restoring a backup.</li>
           <li><strong>Approve</strong> and <strong>Request changes</strong> verify the reviewed commit and preserve interrupted summaries. <strong>Git changes</strong> failures show one line, with <strong>Show details</strong> for the full output.</li>
           <li>Install verified builds from <code>#stable</code> or development updates from <code>#main</code>. <strong>Diagnostics</strong> reports session counts, request delays and compatibility without names, paths or prompts.</li>
-          <li>Fixed <strong>Sprint</strong> refreshing indefinitely when Linear stopped answering, and re-run PR checks briefly showing as passed.</li>
+          <li>The rocket beside <strong>Draft</strong> in <strong>Git changes</strong> stages everything, drafts a message, then commits and pushes.</li>
+          <li>Hover a spinning <strong>Refresh</strong> in the PR lists to see what it's still waiting on, such as checks or Linear lookups.</li>
+          <li>Toggle the side panel's <strong>Full width</strong> with <kbd>⌘⇧↵</kbd> from anywhere, including while reading diffs.</li>
+          <li>Fixed the <strong>Sprint</strong> list's refresh spinning forever when a Linear call stopped answering. Calls now time out after 30 seconds.</li>
+          <li>Fixed re-run PR checks briefly showing as all passed. They show as running until GitHub lists the new jobs.</li>
+          <li>Fixed worktree base branches that track the default branch, such as <code>worktree/alpha</code>, prompting to group their folders.</li>
         </ul>
         <h2 id="2026-12-13"><time datetime="2026-12-13">December 13, 2026</time></h2>
         <ul>

@@ -12,6 +12,7 @@ import type { MenuEntry } from "../menu-types"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { PrFact, PrReadiness, PrView, QueueView } from "../pr-types"
 import { createQueueCards } from "./queue-card"
+import type { createRefreshButton } from "./refresh-button"
 
 export type PrQueueDeps = {
   ctx: GuiContext
@@ -35,6 +36,7 @@ export type PrQueueDeps = {
   prsRefreshError: Accessor<string | undefined>
   PrUpdated: (props: { updated: number }) => JSX.Element
   queueKey: string
+  RefreshButton: ReturnType<typeof createRefreshButton>
   queueViews: {
     flush: () => void
     get: (key: string) => QueueView | undefined
@@ -71,6 +73,7 @@ export function createPrQueue(deps: PrQueueDeps) {
     PrUpdated,
     queueKey,
     queueViews,
+    RefreshButton,
     showPrTab,
     sprint,
     sprintLoading,
@@ -394,14 +397,7 @@ export function createPrQueue(deps: PrQueueDeps) {
                   </div>
                 </Show>
               </div>
-              <ui.IconButton
-                icon="refresh"
-                size="small"
-                variant="ghost-muted"
-                busy={busy()}
-                label={ctx.t("prs.refresh")}
-                onClick={refresh}
-              />
+              <RefreshButton github sprint={includeSprint()} busy={busy()} onClick={refresh} />
             </div>
             <div class="wpq-chips">
               <For each={available()}>

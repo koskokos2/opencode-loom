@@ -49,7 +49,7 @@ describe("after a restart", () => {
       { v: 1, cycles: {}, links: {}, lastResult: { key: "", value: storedResult } },
       true,
     )
-    expect(first).toEqual({ ...storedResult, refreshing: true } as LinearSprint)
+    expect(first).toEqual({ ...storedResult, refreshing: true, progress: { step: "tickets" } } as LinearSprint)
     expect(ids(final)).toEqual(["WEB-1", "WEB-4", "API-1"])
     expect(saved).toMatchObject({
       v: 1,

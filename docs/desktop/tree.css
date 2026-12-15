@@ -5118,6 +5118,17 @@
   white-space: nowrap;
 }
 
+/* The first line of a collapsed thread or comment. A zero basis lets it use only the room the path and tags leave. */
+.wpr-collapsed-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--v2-text-text-weak, color-mix(in srgb, currentColor 62%, transparent));
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .wpr-foot-sep {
   flex-shrink: 0;
   width: 1px;
@@ -5530,26 +5541,68 @@
   border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
 }
 
+/* The collapse chevron and the avatar sit in the gutter, so the name lines up with the text below it. */
 .wpr-convo-item {
   position: relative;
-  padding: 10px 16px 9px 44px;
+  padding: 10px 16px 9px 58px;
+}
+
+.wpr-convo-item > .wpr-comment-head > .wpr-avatar {
+  left: 30px;
+}
+
+.wpr-convo-head {
+  cursor: pointer;
+}
+
+.wpr-convo-head > .wpr-thread-collapse {
+  position: absolute;
+  top: 10px;
+  left: 8px;
+}
+
+.wpr-convo-head > .wpr-link-muted {
+  flex-shrink: 0;
+}
+
+.wpr-convo-tools {
+  display: contents;
+}
+
+/* A collapsed comment keeps its head on one line, with the first line of the comment after the tags. */
+.wpr-convo-folded {
+  padding-block: 7px;
+}
+
+.wpr-convo-folded:hover {
+  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 3%, transparent));
+}
+
+.wpr-convo-folded > .wpr-comment-head {
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+}
+
+.wpr-convo-folded > .wpr-comment-head > .wpr-avatar {
+  top: 6px;
+}
+
+.wpr-convo-folded > .wpr-convo-head > .wpr-thread-collapse {
+  top: 7px;
+}
+
+.wpr-convo-folded .wpr-author {
+  flex-shrink: 0;
+  color: var(--v2-text-text-weak, color-mix(in srgb, currentColor 62%, transparent));
 }
 
 /* Each conversation comment stands alone, like a review thread, so they're split by the same tinted band. */
-.wpr-convo-section > :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold) {
-  position: relative;
-}
-
-.wpr-convo-section
-  > :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold)
-  + :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold) {
+.wpr-convo-section > .wpr-convo-item + .wpr-convo-item {
   margin-top: 10px;
   border-top: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
 }
 
-.wpr-convo-section
-  > :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold)
-  + :is(.wpr-convo-item, .wpr-convo-row, .wpr-convo-fold)::before {
+.wpr-convo-section > .wpr-convo-item + .wpr-convo-item::before {
   content: "";
   position: absolute;
   top: -11px;
@@ -5612,82 +5665,6 @@
   border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
 }
 
-.wpr-convo-read {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-
-/* A read comment folded to one line; clicking it opens the full comment. */
-.wpr-convo-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  padding: 6px 16px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* The text is dimmed rather than the row, so the band above a folded comment is tinted like every other band. */
-.wpr-convo-row > :is(.wpr-author, .wpr-convo-row-text, .wpr-convo-row-age) {
-  color: var(--v2-text-text-weak, color-mix(in srgb, currentColor 62%, transparent));
-}
-
-.wpr-convo-row:hover {
-  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 5%, transparent));
-}
-
-.wpr-convo-row .wpr-author {
-  flex-shrink: 0;
-}
-
-/* Keeps a folded comment's name in line with the names of open comments above and below it. */
-.wpr-convo-row .wpr-avatar {
-  margin-right: 2px;
-}
-
-.wpr-convo-row-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wpr-convo-row-age {
-  flex-shrink: 0;
-  font-size: 11px;
-  opacity: 0.7;
-}
-
-/* A folded comment of your own, with an edit button beside the row. */
-.wpr-convo-fold {
-  display: flex;
-  align-items: center;
-  padding-right: 16px;
-}
-
-.wpr-convo-fold:hover {
-  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 5%, transparent));
-}
-
-.wpr-convo-fold > .wpr-convo-row {
-  flex: 1;
-  padding-right: 6px;
-}
-
-.wpr-convo-fold > .wpr-convo-row:hover {
-  background: none;
-}
-
 /* Edit and delete on your own comments. The negative margin keeps the buttons from making the head taller than the
    heads of comments without them, which would push the name out of line with its avatar. */
 .wpr-comment-tools {
@@ -5696,11 +5673,6 @@
   gap: 2px;
   margin-block: -4px;
   margin-left: auto;
-}
-
-/* Collapse joins the edit and delete buttons as one group. */
-.wpr-comment-tools + .wpr-convo-read {
-  margin-left: -4px;
 }
 
 .wpr-edit-box {
@@ -6186,8 +6158,8 @@
   animation: wts-spin 0.8s linear infinite;
 }
 
-.wpr button[aria-busy="true"]:not([data-component]) > svg,
-.wcp button[aria-busy="true"]:not([data-component]) > svg {
+.wpr button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"]),
+.wcp button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"]) {
   display: none;
 }
 
@@ -6205,6 +6177,36 @@
 }
 
 .wts-pr-tip-glyph .wts-spinner {
+  width: 9px;
+  height: 9px;
+  margin: 0;
+}
+
+/* The PR lists' refresh button tooltip: one line per step of the refresh under way. */
+.wts-refresh-status {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+
+.wts-refresh-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wts-refresh-step:not([data-state="running"]) {
+  opacity: 0.7;
+}
+
+.wts-refresh-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 10px;
+}
+
+.wts-refresh-mark .wts-spinner {
   width: 9px;
   height: 9px;
   margin: 0;

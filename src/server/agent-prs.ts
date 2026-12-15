@@ -49,7 +49,12 @@ export const currentBranchPr = (directory: string) =>
     execFile(
       "gh",
       ["pr", "view", "--json", "url,createdAt,state"],
-      { cwd: directory, timeout: STATUS_TIMEOUT_MS, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
+      {
+        cwd: directory,
+        timeout: STATUS_TIMEOUT_MS,
+        env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
+        windowsHide: true,
+      },
       (error, stdout) => {
         if (error) return done(undefined)
         const view = decodeJson(PrView, stdout)
@@ -80,7 +85,7 @@ export const prExists = (pr: { repo: string; number: number }) =>
         "-F",
         `number=${pr.number}`,
       ],
-      { timeout: STATUS_TIMEOUT_MS, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
+      { timeout: STATUS_TIMEOUT_MS, env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" }, windowsHide: true },
       (error, stdout, stderr) => {
         if (!error) return done(true)
         done(/Could not resolve to a (PullRequest|Repository)/i.test(`${stderr}${stdout}`) ? false : undefined)

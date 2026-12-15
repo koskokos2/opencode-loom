@@ -53,4 +53,17 @@ test.describe("Changes panel", () => {
     expect(await loom.git("login", "status", "--porcelain")).toBe("?? src/session.ts")
     await expect(files.getByText(await loom.t("changes.commit.nothingStaged"), { exact: true })).toBeVisible()
   })
+
+  test("the rocket stages everything, drafts a message, then commits and pushes", async ({ loom }) => {
+    const files = await openChanges(loom)
+    await files.getByRole("button", { name: await loom.t("changes.commit.ship") }).click()
+
+    await expect(
+      loom.notifications.getByRole("status").filter({ hasText: await loom.t("changes.commit.committedAndPushed") }),
+    ).toBeVisible()
+    expect(await loom.git("login", "log", "-1", "--format=%s")).toBe("Draft from the e2e model")
+    expect(await loom.git("login", "diff", "--name-only", "HEAD~1", "HEAD")).toBe("src/app.ts\nsrc/session.ts")
+    expect(await loom.git("login", "status", "--porcelain")).toBe("")
+    expect(await loom.git("login", "rev-parse", "@{upstream}")).toBe(await loom.git("login", "rev-parse", "HEAD"))
+  })
 })

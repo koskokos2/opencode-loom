@@ -37,25 +37,32 @@ export function createFileActions(input: FileActionsDeps) {
   // the last write made stale.
   const mutating = () => busy() || !!committing()
   type FailureIntent = Pick<FailureReport, "action" | "source" | "command" | "details">
+  // Resolves once the refreshed status is in, true when the write succeeded.
   const run = async (action: () => Promise<GitResult> | undefined, intent: FailureIntent) => {
-    if (mutating()) return
+    if (mutating()) return false
     setBusy(true)
     const started = failureStart()
     const failed = (output: string) => showFailure(ctx.t("changes.failed"), { ...started, ...intent, output })
     try {
       const result = await action()
       if (result && !result.ok) failed(result.output)
+      return !!result?.ok
     } catch (cause) {
       failed(String(cause))
+      return false
     } finally {
       await load()
       setBusy(false)
     }
   }
 
-  const toggle = (group: readonly ChangedFile[]) => {
+  // `done` hears whether the write succeeded, once the refreshed status is in.
+  const toggle = (group: readonly ChangedFile[], done?: (ok: boolean) => void) => {
     const rpc = deps.rpc()
-    if (!rpc || group.length === 0 || readOnly() || mutating()) return
+    if (!rpc || group.length === 0 || readOnly() || mutating()) {
+      done?.(false)
+      return
+    }
     const paths = group.map((file) => file.path)
     dropDiffCache(props.directory, paths)
     const unstage = stageStateOf(group) === "all"
@@ -73,7 +80,7 @@ export function createFileActions(input: FileActionsDeps) {
           : "git add -A -- <files>",
         details: [{ label: "Files, as the panel showed them", text: fileList(group) }],
       },
-    )
+    ).then((ok) => done?.(ok))
   }
 
   // Discarding only touches unstaged changes, so it's offered in the views that show them.

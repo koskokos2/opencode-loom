@@ -38,6 +38,7 @@ export const runGitRead = (args: string[], signal?: AbortSignal, diagnostic = fa
         maxBuffer: 16 * 1024 * 1024,
         signal,
         env: diagnostic ? { ...GIT_ENV, LC_ALL: "C" } : GIT_ENV,
+        windowsHide: true,
       },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : undefined) : 0

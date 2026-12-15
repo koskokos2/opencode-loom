@@ -162,6 +162,7 @@ export function createFolderMenu(deps: FolderMenuDeps) {
         repo: repoOf(directory),
         branch: branch(directory),
         base: gitStates()[directory]?.base,
+        upstream: gitStates()[directory]?.upstream,
       })),
       folderGroups(),
       dismissed,

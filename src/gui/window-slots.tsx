@@ -60,6 +60,24 @@ export function addWindowSlots(deps: addWindowSlotsDeps) {
     },
   })
 
+  // The header button keeps focus after a click, so without this only Enter on that button toggles it again.
+  ctx.add(Command, (): Command => {
+    const session = ctx.sessions.current()
+    const opened = !!session && ctx.layout.side.opened(session)
+    const expanded = opened && expandedPanels.get(session.id)
+    return {
+      id: "full-width",
+      title: ctx.t(expanded ? "panel.exitFullWidth" : "panel.fullWidth"),
+      group: ctx.t("title"),
+      section: "session",
+      bind: "mod+shift+enter",
+      enabled: opened,
+      run: () => {
+        if (session) expandedPanels.set(session.id, !expanded)
+      },
+    }
+  })
+
   ctx.add(Slot, {
     at: "window.bottom",
     render: () => (

@@ -36,7 +36,7 @@ import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
 import type { PrPanelDeps } from "./pr-panel/deps"
 import { badgeOf, splitPath } from "./pr-panel/file-badges"
 import { QUIET_MENU_WIDTH, REVIEWERS_MENU_WIDTH } from "./pr-panel/layout"
-import type { Details, LoadError, PrTab, PrTarget, ThreadGroup, UpdateMethod } from "./pr-panel/types"
+import type { Details, LoadError, PrTab, PrTarget, ThreadBusy, ThreadGroup, UpdateMethod } from "./pr-panel/types"
 import type { ConversationCursors, PrConversationComment } from "./rpc/github-types"
 
 export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
@@ -81,7 +81,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     // Earlier replies loaded into long threads, by thread. `base` is the thread's cursor when they loaded; once a new
     // reply moves it, they no longer join up with the latest page and are dropped.
     const [earlier, setEarlier] = createStore<EarlierComments>({})
-    const [busyThreads, setBusyThreads] = createStore<Partial<Record<string, boolean>>>({})
+    const [busyThreads, setBusyThreads] = createStore<Partial<Record<string, ThreadBusy>>>({})
     const [replyingId, setReplyingId] = createSignal<string>()
     const [replyBody, setReplyBody] = createSignal("")
     const [polishingReply, setPolishingReply] = createSignal(false)
@@ -112,8 +112,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     const [approving, setApproving] = createSignal(false)
     const [changingState, setChangingState] = createSignal(false)
     const [requestingChanges, setRequestingChanges] = createSignal(false)
-    // Which reply button is in flight, so that one shows a spinner.
-    const [replySending, setReplySending] = createSignal<"post" | "resolve">()
     const [now, setNow] = createSignal(Date.now())
     const [wide, setWide] = createSignal(false)
     const [stackedActions, setStackedActions] = createSignal(false)
@@ -277,7 +275,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       setBusyThreads,
       setReplyBody,
       setReplyingId,
-      setReplySending,
+      setPrStore,
     })
     const { suggestionContext, toggleTask } = createSuggestions({
       ask,
@@ -287,7 +285,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       load,
       markThreadsSeen,
     })
-    const { canEditComment, CommentEditor, CommentTools, startEdit } = createCommentEditing({
+    const { CommentEditor, CommentTools } = createCommentEditing({
       cacheOlder,
       ctx,
       deletingId,
@@ -473,7 +471,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       reviewerText,
       summaryLabel,
     } = createReviewers({ ctx, now, ui })
-    const ChecksTab = createChecksTab({
+    const { ChecksTab, CheckActions } = createChecksTab({
       activeTab,
       canAsk,
       canRerun,
@@ -513,6 +511,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       earlierLeft,
       earlierOf,
       editing,
+      firstLine,
       flashId,
       fresh,
       freshIn,
@@ -527,7 +526,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       props,
       replyBody,
       replyingId,
-      replySending,
       setActiveFile,
       setCollapsedThreads,
       setPolishingReply,
@@ -551,7 +549,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       attachConversation,
       canAsk,
       canAttach,
-      canEditComment,
       closedOrMerged,
       CommentBody,
       CommentEditor,
@@ -580,7 +577,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       setOpenRead,
       setPolishingConvo,
       setRead,
-      startEdit,
       SubmitKeys,
       submitPrComment,
       toggleTask,
@@ -637,8 +633,8 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       ctx,
       deps,
       errorMessage,
+      CheckActions,
       failingChecks,
-      fixCi,
       fixConflicts,
       load,
       loadError,
