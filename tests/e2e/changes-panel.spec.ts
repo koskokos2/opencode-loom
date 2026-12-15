@@ -11,6 +11,20 @@ async function openChanges(loom: Loom) {
 }
 
 test.describe("Changes panel", () => {
+  test("Full width in the commit field leaves staged changes and HEAD alone", async ({ loom, page }) => {
+    const files = await openChanges(loom)
+    const before = await loom.git("login", "rev-parse", "HEAD")
+    await files.getByRole("checkbox", { name: "src/app.ts" }).click()
+    await expect(files.getByText(await loom.plural("changes.commit.staged", 1), { exact: true })).toBeVisible()
+    const field = files.getByRole("textbox", { name: await loom.t("changes.commit.placeholder") })
+    await field.fill("Keyboard commit")
+    await field.press("ControlOrMeta+Alt+f")
+    await expect(page.getByRole("button", { name: await loom.t("panel.exitFullWidth") })).toBeVisible()
+    expect(await loom.git("login", "rev-parse", "HEAD")).toBe(before)
+    expect(await loom.git("login", "diff", "--cached", "--name-only")).toBe("src/app.ts")
+    await field.press("ControlOrMeta+Shift+Enter")
+    await expect.poll(() => loom.git("login", "log", "-1", "--format=%s", "@{upstream}")).toBe("Keyboard commit")
+  })
   test("lists the working copy's changed files and shows their diff", async ({ loom }) => {
     const files = await openChanges(loom)
     await expect(files.getByRole("checkbox", { name: "src/app.ts" })).toBeVisible()

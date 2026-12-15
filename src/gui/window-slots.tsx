@@ -70,7 +70,7 @@ export function addWindowSlots(deps: addWindowSlotsDeps) {
       title: ctx.t(expanded ? "panel.exitFullWidth" : "panel.fullWidth"),
       group: ctx.t("title"),
       section: "session",
-      bind: "mod+shift+enter",
+      bind: "mod+alt+f",
       enabled: opened,
       run: () => {
         if (session) expandedPanels.set(session.id, !expanded)
