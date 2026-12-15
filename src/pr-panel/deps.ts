@@ -87,7 +87,6 @@ export type PrPanelDeps = {
   /** Offers a failed action to the agent in a fresh session in the folder. */
   fixFailure: (report: FailureReport) => void
   icons: {
-    fold: IconName
     pr: IconName
     prClosed: IconName
     prMerged: IconName

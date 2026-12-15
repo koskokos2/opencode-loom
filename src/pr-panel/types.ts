@@ -3,6 +3,8 @@ import type { BranchPullRequest, PullRequestDetails } from "../rpc/github-types"
 
 export type Rpc = LoomClient
 export type Details = NonNullable<PullRequestDetails["pr"]>
+/** What a review thread is waiting on, so only that button shows a spinner. */
+export type ThreadBusy = "resolve" | "reply" | "reply-resolve"
 export type ThreadGroup = "you" | "others" | "resolved"
 export const THREAD_GROUPS: readonly ThreadGroup[] = ["you", "others", "resolved"]
 export type LoadError = { status: "missing" | "logged-out" | "error"; message?: string }

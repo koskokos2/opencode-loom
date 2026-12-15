@@ -51,6 +51,55 @@ export function createChecksTab(deps: ChecksTabDeps) {
     visibleChecks,
   } = deps
 
+  const CheckActions = (lifted: { currentPr: Accessor<Details> }) => {
+    const { currentPr } = lifted
+    return (
+      <>
+        <Show when={failingChecks().length > 0}>
+          <ui.Tooltip value={ctx.t("pr.fixCiHint")}>
+            <ui.Button
+              size="small"
+              variant="ghost"
+              icon="edit"
+              disabled={!canAsk()}
+              onClick={() => fixCi(currentPr(), failingChecks())}
+            >
+              {ctx.t("pr.fixCi")}
+            </ui.Button>
+          </ui.Tooltip>
+        </Show>
+        <Show when={canRerun() && rerunnableRuns(true).length > 0}>
+          <ui.Tooltip value={ctx.t("pr.rerunFailedHint")}>
+            <ui.Button
+              size="small"
+              variant="ghost"
+              icon="refresh"
+              busy={rerunning() === "failed"}
+              disabled={rerunning() !== undefined}
+              onClick={() => void rerun(currentPr(), "failed")}
+            >
+              {ctx.t("pr.rerunFailedChecks")}
+            </ui.Button>
+          </ui.Tooltip>
+        </Show>
+        <Show when={canRerun() && rerunnableRuns(false).length > 0}>
+          <ui.Tooltip value={ctx.t("pr.rerunAllHint")}>
+            <ui.Button
+              size="small"
+              variant="ghost"
+              icon="refresh"
+              busy={rerunning() === "all"}
+              disabled={rerunning() !== undefined}
+              onClick={() => void rerun(currentPr(), "all")}
+            >
+              {ctx.t("pr.rerunAll")}
+            </ui.Button>
+          </ui.Tooltip>
+        </Show>
+      </>
+    )
+  }
+
   const ChecksTab = (lifted: { currentPr: Accessor<Details> }) => {
     const { currentPr } = lifted
     return (
@@ -60,47 +109,7 @@ export function createChecksTab(deps: ChecksTabDeps) {
             when={!closedOrMerged() && (failingChecks().length > 0 || (canRerun() && rerunnableRuns(false).length > 0))}
           >
             <div class="wpr-tab-head">
-              <Show when={failingChecks().length > 0}>
-                <ui.Tooltip value={ctx.t("pr.fixCiHint")}>
-                  <ui.Button
-                    size="small"
-                    variant="ghost"
-                    icon="edit"
-                    disabled={!canAsk()}
-                    onClick={() => fixCi(currentPr(), failingChecks())}
-                  >
-                    {ctx.t("pr.fixCi")}
-                  </ui.Button>
-                </ui.Tooltip>
-              </Show>
-              <Show when={canRerun() && rerunnableRuns(true).length > 0}>
-                <ui.Tooltip value={ctx.t("pr.rerunFailedHint")}>
-                  <ui.Button
-                    size="small"
-                    variant="ghost"
-                    icon="refresh"
-                    busy={rerunning() === "failed"}
-                    disabled={rerunning() !== undefined}
-                    onClick={() => void rerun(currentPr(), "failed")}
-                  >
-                    {ctx.t("pr.rerunFailedChecks")}
-                  </ui.Button>
-                </ui.Tooltip>
-              </Show>
-              <Show when={canRerun() && rerunnableRuns(false).length > 0}>
-                <ui.Tooltip value={ctx.t("pr.rerunAllHint")}>
-                  <ui.Button
-                    size="small"
-                    variant="ghost"
-                    icon="refresh"
-                    busy={rerunning() === "all"}
-                    disabled={rerunning() !== undefined}
-                    onClick={() => void rerun(currentPr(), "all")}
-                  >
-                    {ctx.t("pr.rerunAll")}
-                  </ui.Button>
-                </ui.Tooltip>
-              </Show>
+              <CheckActions currentPr={currentPr} />
             </div>
           </Show>
           <div class="wpr-checks-list">
@@ -176,5 +185,5 @@ export function createChecksTab(deps: ChecksTabDeps) {
       </Show>
     )
   }
-  return ChecksTab
+  return { ChecksTab, CheckActions }
 }

@@ -202,6 +202,13 @@
         <!-- changelog:start -->
         <h1>Changelog</h1>
         <p>Loom installs from <code>main</code>, so there are no version numbers. Changes are listed by the day they landed, newest first.</p>
+        <h2 id="2026-12-15"><time datetime="2026-12-15">December 15, 2026</time></h2>
+        <ul>
+          <li>The failing-checks row at the top of a pull request now offers <strong>Re-run failed</strong> and <strong>Re-run all</strong> next to <strong>Fix CI</strong>.</li>
+          <li>Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.</li>
+          <li>Fixed <strong>Resolve</strong> and <strong>Unresolve</strong> looking idle while they ran. They now spin until GitHub confirms, then the thread updates without waiting for a full reload.</li>
+          <li>Fixed <strong>Merge</strong> failing with "unexpected end of JSON input" when GitHub's merge API errors. Loom now retries through <code>gh pr merge</code>, still only at the commit you saw.</li>
+        </ul>
         <h2 id="2026-12-14"><time datetime="2026-12-14">December 14, 2026</time></h2>
         <ul>
           <li>The <strong>Pull requests</strong> panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.</li>

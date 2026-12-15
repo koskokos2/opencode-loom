@@ -3,11 +3,11 @@ import type { Accessor, Setter } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
-import type { Details } from "../types"
+import type { Details, ThreadBusy } from "../types"
 import type { createFailure } from "./failure"
 
 export type ThreadActionsDeps = {
-  busyThreads: Partial<Record<string, boolean>>
+  busyThreads: Partial<Record<string, ThreadBusy>>
   ctx: Context
   deps: PrPanelDeps
   failure: ReturnType<typeof createFailure>
@@ -17,10 +17,10 @@ export type ThreadActionsDeps = {
   pr: () => Details | undefined
   replyBody: Accessor<string>
   replyingId: Accessor<string | undefined>
-  setBusyThreads: SetStoreFunction<Partial<Record<string, boolean>>>
+  setBusyThreads: SetStoreFunction<Partial<Record<string, ThreadBusy>>>
+  setPrStore: SetStoreFunction<{ data?: Details }>
   setReplyBody: Setter<string>
   setReplyingId: Setter<string | undefined>
-  setReplySending: Setter<"post" | "resolve" | undefined>
 }
 
 export function createThreadActions(input: ThreadActionsDeps) {
@@ -36,9 +36,9 @@ export function createThreadActions(input: ThreadActionsDeps) {
     replyBody,
     replyingId,
     setBusyThreads,
+    setPrStore,
     setReplyBody,
     setReplyingId,
-    setReplySending,
   } = input
   const prName = (currentPr: Details) => `pull request ${currentPr.repo}#${currentPr.number}`
   const threadPlace = (thread: ReviewThread) => `${thread.path}:${thread.line}${thread.outdated ? " (outdated)" : ""}`
@@ -46,13 +46,16 @@ export function createThreadActions(input: ThreadActionsDeps) {
     const first = thread.comments.at(0)
     return first ? `@${first.author} (${first.url}):\n${first.body.trim()}` : ""
   }
+  // GitHub has confirmed the change, so it shows now rather than after the reload that follows.
+  const showResolved = (threadId: string, resolved: boolean) =>
+    setPrStore("data", "threads", (thread) => thread.id === threadId, "resolved", resolved)
 
   const toggleResolve = async (thread: ReviewThread) => {
     const rpc = deps.rpc()
     const currentPr = pr()
     if (!rpc || !currentPr || busyThreads[thread.id]) return
     markThreadsSeen([thread])
-    setBusyThreads(thread.id, true)
+    setBusyThreads(thread.id, "resolve")
     const verb = thread.resolved ? "unresolve" : "resolve"
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `${verb} the review thread at ${threadPlace(thread)} in ${prName(currentPr)}`,
@@ -69,11 +72,12 @@ export function createThreadActions(input: ThreadActionsDeps) {
         fail(result.output)
         return
       }
-      await load()
+      showResolved(thread.id, !thread.resolved)
+      void load()
     } catch (cause) {
       fail(String(cause))
     } finally {
-      setBusyThreads(thread.id, false)
+      setBusyThreads(thread.id, undefined)
     }
   }
 
@@ -81,9 +85,8 @@ export function createThreadActions(input: ThreadActionsDeps) {
     const rpc = deps.rpc()
     const body = replyBody().trim()
     if (!rpc || !body || !thread.replyTo || busyThreads[thread.id] || polishingReply()) return
-    setBusyThreads(thread.id, true)
-    setReplySending(resolveAfter ? "resolve" : "post")
     const thenResolve = resolveAfter && !thread.resolved
+    setBusyThreads(thread.id, thenResolve ? "reply-resolve" : "reply")
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `post the reply below on the review thread at ${threadPlace(thread)} in ${prName(currentPr)}${thenResolve ? ", then resolve the thread" : ""}`,
       source: `Loom's pull request panel: ${thenResolve ? "Reply and resolve" : "Reply"}`,
@@ -116,7 +119,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
               { label: "My reply", text: body },
             ],
           })(resolved.output)
-        }
+        } else showResolved(thread.id, true)
       }
       // The reply box may have moved to another thread while this one was posting; that draft stays.
       if (replyingId() === thread.id) {
@@ -127,8 +130,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
     } catch (cause) {
       fail(String(cause))
     } finally {
-      setBusyThreads(thread.id, false)
-      setReplySending(undefined)
+      setBusyThreads(thread.id, undefined)
     }
   }
   return { prName, submitReply, toggleResolve }

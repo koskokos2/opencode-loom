@@ -4154,7 +4154,6 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "pr.closed": "Closed",
     "pr.closedToast": "Closed #{{number}}",
     "pr.closing": "Closing…",
-    "pr.collapseComment": "Fold to one line",
     "pr.commentPlaceholder": "Comment on pull request…",
     "pr.commentsCount.one": "1 comment",
     "pr.commentsCount.other": "{{count}} comments",
@@ -4179,7 +4178,6 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "pr.edited": "Edited",
     "pr.editedHint": "Edited {{age}} ago, after you read it",
     "pr.editedJustNow": "Edited just now, after you read it",
-    "pr.expandComment": "Show the whole comment",
     "pr.failed": "Couldn't load this pull request: {{message}}",
     "pr.files.one": "1 file",
     "pr.files.other": "{{count}} files",
@@ -4765,7 +4763,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 290337,
-  "sha256": "58399f1f213319e4216d34176f32e2abfcc50fab6d17d58b303f616a158e6ba6",
+  "length": 289533,
+  "sha256": "008ff5dfa0c773bf9e210e1305c23f1463b9ee2c203c34a0de086aaf20ce52cc",
 }
 `;

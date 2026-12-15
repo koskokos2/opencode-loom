@@ -21,7 +21,6 @@ export type ConversationTabDeps = {
   attachConversation: ReturnType<typeof createAskAgent>["attachConversation"]
   canAsk: ReturnType<typeof createAskAgent>["canAsk"]
   canAttach: ReturnType<typeof createAskAgent>["canAttach"]
-  canEditComment: ReturnType<typeof createCommentEditing>["canEditComment"]
   closedOrMerged: ReturnType<typeof createLoading>["closedOrMerged"]
   CommentBody: ReturnType<typeof createMarkdown>["CommentBody"]
   CommentEditor: ReturnType<typeof createCommentEditing>["CommentEditor"]
@@ -50,7 +49,6 @@ export type ConversationTabDeps = {
   setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingConvo: Setter<boolean>
   setRead: ReturnType<typeof createConversationRead>["setRead"]
-  startEdit: ReturnType<typeof createCommentEditing>["startEdit"]
   SubmitKeys: () => JSX.Element
   submitPrComment: ReturnType<typeof createReview>["submitPrComment"]
   toggleTask: ReturnType<typeof createSuggestions>["toggleTask"]
@@ -65,7 +63,6 @@ export function createConversationTab(input: ConversationTabDeps) {
     attachConversation,
     canAsk,
     canAttach,
-    canEditComment,
     closedOrMerged,
     CommentBody,
     CommentEditor,
@@ -94,7 +91,6 @@ export function createConversationTab(input: ConversationTabDeps) {
     setOpenRead,
     setPolishingConvo,
     setRead,
-    startEdit,
     SubmitKeys,
     submitPrComment,
     toggleTask,
@@ -196,119 +192,90 @@ export function createConversationTab(input: ConversationTabDeps) {
               {(comment) => {
                 const state = () => readState(comment)
                 const isEditing = () => editing()?.id === comment.id
-                const folded = () => state() === "read" && !openRead[comment.id] && !isEditing()
+                // Read comments are folded unless expanded. Folding marks a comment read rather than pinning it shut,
+                // so an edit after that still opens it.
+                const folded = () => !isEditing() && state() === "read" && !openRead[comment.id]
+                const toggleFolded = () => {
+                  if (isEditing()) return
+                  if (folded()) return setOpenRead(comment.id, true)
+                  if (state() !== "read") setRead(comment, true)
+                  setOpenRead(comment.id, undefined)
+                }
                 const warning = () => !!warningKind(comment.body, comment.isBot)
-                const foldedRow = (ref?: (el: HTMLElement) => void) => (
-                  <button
-                    type="button"
-                    ref={ref}
-                    class="wpr-convo-row"
-                    title={ctx.t("pr.expandComment")}
-                    onClick={() => setOpenRead(comment.id, true)}
-                  >
-                    <Avatar login={comment.author} url={comment.avatarUrl} />
-                    <span class="wpr-author">{comment.author}</span>
-                    <Show when={comment.isBot}>
-                      <span class="wpr-role-tag" data-kind="bot">
-                        {ctx.t("pr.bot")}
-                      </span>
-                    </Show>
-                    <Show when={comment.role}>{(role) => <span class="wpr-role-tag">{role()}</span>}</Show>
-                    <Show when={warning()}>
-                      <span class="wpr-tag" data-kind="warning">
-                        {ctx.t("pr.warning")}
-                      </span>
-                    </Show>
-                    <span class="wpr-convo-row-text">{firstLine(comment.body)}</span>
-                    <span class="wpr-convo-row-age">{relative(comment.created, now())}</span>
-                  </button>
-                )
                 return (
-                  <Show
-                    when={!folded()}
-                    fallback={
-                      <Show when={canEditComment(comment)} fallback={foldedRow((el) => convoItems.set(comment.id, el))}>
-                        {/* A sibling of the row, since a button can't hold another button. */}
-                        <div ref={(el) => convoItems.set(comment.id, el)} class="wpr-convo-fold">
-                          {foldedRow()}
-                          <ui.Tooltip value={ctx.t("pr.editComment")}>
-                            <ui.IconButton
-                              icon="pencil-line"
-                              size="small"
-                              variant="ghost-muted"
-                              label={ctx.t("pr.editComment")}
-                              onClick={() => void startEdit(comment)}
-                            />
-                          </ui.Tooltip>
-                        </div>
-                      </Show>
-                    }
+                  <article
+                    ref={(el) => convoItems.set(comment.id, el)}
+                    class="wpr-convo-item"
+                    classList={{
+                      "wpr-convo-unread": state() !== "read",
+                      "wpr-convo-warning": warning(),
+                      "wpr-convo-folded": folded(),
+                      "wpr-flash": flashId() === comment.id,
+                    }}
                   >
-                    <article
-                      ref={(el) => convoItems.set(comment.id, el)}
-                      class="wpr-convo-item"
-                      classList={{
-                        "wpr-convo-unread": state() !== "read",
-                        "wpr-convo-warning": warning(),
-                        "wpr-flash": flashId() === comment.id,
-                      }}
-                    >
-                      <div class="wpr-comment-head">
-                        <Avatar login={comment.author} url={comment.avatarUrl} />
-                        <span class="wpr-author">{comment.author}</span>
-                        <Show when={comment.author === currentPr().author}>
-                          <span class="wpr-role-tag">{ctx.t("pr.author")}</span>
-                        </Show>
-                        <Show when={comment.isBot}>
-                          <span class="wpr-role-tag" data-kind="bot">
-                            {ctx.t("pr.bot")}
-                          </span>
-                        </Show>
-                        <Show when={comment.role}>{(role) => <span class="wpr-role-tag">{role()}</span>}</Show>
-                        <a
-                          href={comment.url}
-                          class="wpr-link-muted"
-                          title={ctx.t("pr.openCommentOnGitHub")}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            ctx.system.openExternal(comment.url)
-                          }}
+                    <div class="wpr-comment-head wpr-convo-head" onClick={toggleFolded}>
+                      <button
+                        type="button"
+                        class="wpr-thread-collapse"
+                        aria-label={ctx.t(folded() ? "changes.expand" : "changes.collapse")}
+                        aria-expanded={!folded()}
+                        disabled={isEditing()}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          toggleFolded()
+                        }}
+                      >
+                        <ui.Icon name={folded() ? "chevron-right" : "chevron-down"} size="small" />
+                      </button>
+                      <Avatar login={comment.author} url={comment.avatarUrl} />
+                      <span class="wpr-author">{comment.author}</span>
+                      <Show when={comment.author === currentPr().author}>
+                        <span class="wpr-role-tag">{ctx.t("pr.author")}</span>
+                      </Show>
+                      <Show when={comment.isBot}>
+                        <span class="wpr-role-tag" data-kind="bot">
+                          {ctx.t("pr.bot")}
+                        </span>
+                      </Show>
+                      <Show when={comment.role}>{(role) => <span class="wpr-role-tag">{role()}</span>}</Show>
+                      <a
+                        href={comment.url}
+                        class="wpr-link-muted"
+                        title={ctx.t("pr.openCommentOnGitHub")}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          ctx.system.openExternal(comment.url)
+                        }}
+                      >
+                        {relative(comment.created, now())} ↗
+                      </a>
+                      <Show when={warning()}>
+                        <span class="wpr-tag" data-kind="warning">
+                          {ctx.t("pr.warning")}
+                        </span>
+                      </Show>
+                      <Show when={state() === "edited"}>
+                        <ui.Tooltip
+                          value={
+                            relative(comment.edited ?? 0, now()) === "now"
+                              ? ctx.t("pr.editedJustNow")
+                              : ctx.t("pr.editedHint", { age: relative(comment.edited ?? 0, now()) })
+                          }
                         >
-                          {relative(comment.created, now())} ↗
-                        </a>
-                        <Show when={warningKind(comment.body, comment.isBot)}>
-                          <span class="wpr-tag" data-kind="warning">
-                            {ctx.t("pr.warning")}
+                          <span class="wpr-tag" data-kind="new">
+                            {ctx.t("pr.edited")}
                           </span>
-                        </Show>
-                        <Show when={state() === "edited"}>
-                          <ui.Tooltip
-                            value={
-                              relative(comment.edited ?? 0, now()) === "now"
-                                ? ctx.t("pr.editedJustNow")
-                                : ctx.t("pr.editedHint", { age: relative(comment.edited ?? 0, now()) })
-                            }
-                          >
-                            <span class="wpr-tag" data-kind="new">
-                              {ctx.t("pr.edited")}
-                            </span>
-                          </ui.Tooltip>
-                        </Show>
+                        </ui.Tooltip>
+                      </Show>
+                      <Show when={folded()}>
+                        <span class="wpr-collapsed-preview">{firstLine(comment.body)}</span>
+                      </Show>
+                      <span class="wpr-convo-tools" onClick={(event) => event.stopPropagation()}>
                         <CommentTools pr={currentPr()} comment={comment} />
-                        <Show when={state() === "read" && !isEditing()}>
-                          <span class="wpr-convo-read">
-                            <ui.Tooltip value={ctx.t("pr.collapseComment")}>
-                              <ui.IconButton
-                                icon={deps.icons.fold}
-                                size="small"
-                                variant="ghost-muted"
-                                label={ctx.t("pr.collapseComment")}
-                                onClick={() => setOpenRead(comment.id, false)}
-                              />
-                            </ui.Tooltip>
-                          </span>
-                        </Show>
-                      </div>
+                      </span>
+                    </div>
+                    <Show when={!folded()}>
                       <Show when={!isEditing()} fallback={<CommentEditor pr={currentPr()} comment={comment} />}>
                         <CommentBody
                           id={`c:${comment.id}`}
@@ -384,8 +351,8 @@ export function createConversationTab(input: ConversationTabDeps) {
                           </ui.Tooltip>
                         </div>
                       </Show>
-                    </article>
-                  </Show>
+                    </Show>
+                  </article>
                 )
               }}
             </For>

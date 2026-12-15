@@ -73,7 +73,7 @@ export function createMerge(input: MergeDeps) {
         const fail = failure(ctx.t("pr.mergeFailed"), currentPr, {
           action: `merge ${prName(currentPr)} into ${currentPr.base} using ${method() === "squash" ? "squash and merge" : method() === "rebase" ? "rebase and merge" : "a merge commit"}, only if its head is still ${currentPr.headSha}${deleting ? `, then delete the ${currentPr.branch} branch on GitHub` : ""}`,
           source: "Loom's pull request panel: Merge",
-          command: `gh api -X PUT repos/${currentPr.repo}/pulls/${currentPr.number}/merge -f merge_method=${method()} -f sha=${currentPr.headSha}${method() !== "rebase" && title().trim() ? " -f commit_title=<title below>" : ""} (merge-async when GitHub requires it)`,
+          command: `gh api -X PUT repos/${currentPr.repo}/pulls/${currentPr.number}/merge -f merge_method=${method()} -f sha=${currentPr.headSha}${method() !== "rebase" && title().trim() ? " -f commit_title=<title below>" : ""} (merge-async when GitHub requires it; gh pr merge --match-head-commit after a server error)`,
           details: [
             ...(method() !== "rebase" && title().trim() ? [{ label: "Commit title", text: title().trim() }] : []),
             {

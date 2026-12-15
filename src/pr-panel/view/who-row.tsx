@@ -151,7 +151,7 @@ export function createWhoRow(deps: WhoRowDeps) {
                   aria-busy={approving()}
                   onClick={() => void approve(currentPr())}
                 >
-                  <span aria-hidden="true">✓</span>
+                  {!approving() && <span aria-hidden="true">✓</span>}
                   {ctx.t(approving() ? "pr.approving" : "pr.approve")}
                 </button>
               </Show>

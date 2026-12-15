@@ -125,6 +125,103 @@ describe("merging a pull request", () => {
   })
 })
 
+describe("retrying after a server error", () => {
+  const serverError: GhRule = { args: [MERGE], code: 1, stderr: "unexpected end of JSON input\n" }
+  const state = (value: string, autoMergeRequest: unknown = null): GhRule => ({
+    args: ["pr", "view"],
+    json: { state: value, autoMergeRequest },
+  })
+  const retry = () => ghCalls().find((c) => c.args[0] === "pr" && c.args[1] === "merge")?.args
+
+  test("retries with gh pr merge at the same commit and title, then deletes the branch", async () => {
+    fakeGh([serverError, { args: ["pr", "merge"], stdout: "" }, state("MERGED"), { args: ["DELETE"], stdout: "" }])
+    expect(
+      await mergePullRequest({ ...request, title: " Add login (#7) ", branch: "feature/login", deleteBranch: true }),
+    ).toEqual({ ok: true, output: "" })
+    expect(retry()).toEqual([
+      "pr",
+      "merge",
+      "7",
+      "--repo",
+      "acme/web",
+      "--squash",
+      "--match-head-commit",
+      SHA,
+      "--subject=Add login (#7)",
+    ])
+    expect(ghCalls().at(-1)?.args).toEqual(["api", "-X", "DELETE", DELETE])
+  })
+
+  test("leaves the title out of a rebase retry", async () => {
+    fakeGh([
+      { args: [MERGE], code: 1, stderr: "gh: Server Error (HTTP 502)" },
+      { args: ["pr", "merge"], stdout: "" },
+      state("MERGED"),
+    ])
+    expect(await mergePullRequest({ ...request, method: "rebase", title: "Ignored" })).toEqual({ ok: true, output: "" })
+    expect(retry()).toEqual(["pr", "merge", "7", "--repo", "acme/web", "--rebase", "--match-head-commit", SHA])
+  })
+
+  test("counts a merge that landed despite the error", async () => {
+    fakeGh([
+      serverError,
+      { args: ["pr", "merge"], code: 1, stderr: "Pull request acme/web#7 was already merged" },
+      state("MERGED"),
+      { args: ["DELETE"], stdout: "" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "",
+    })
+    expect(ghCalls().at(-1)?.args).toEqual(["api", "-X", "DELETE", DELETE])
+  })
+
+  test("keeps the branch while GitHub hasn't finished the retried merge", async () => {
+    fakeGh([serverError, { args: ["pr", "merge"], stdout: "" }, state("OPEN"), { args: ["DELETE"], stdout: "" }])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "GitHub accepted the merge but hasn't finished it. Refresh in a moment to see the result.",
+    })
+    expect(urls()).not.toContain(DELETE)
+  })
+
+  test("says so when the retry turned on auto-merge, and keeps the branch", async () => {
+    fakeGh([
+      serverError,
+      { args: ["pr", "merge"], stdout: "" },
+      state("OPEN", { mergeMethod: "SQUASH" }),
+      { args: ["DELETE"], stdout: "" },
+    ])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
+      ok: true,
+      output: "Auto-merge is on: GitHub merges the pull request once its requirements are met.",
+    })
+    expect(urls()).not.toContain(DELETE)
+  })
+
+  test("explains an empty server error when the retry fails too", async () => {
+    fakeGh([serverError, { args: ["pr", "merge"], code: 1, stderr: "Pull request is not mergeable\n" }, state("OPEN")])
+    expect(await mergePullRequest(request)).toEqual({
+      ok: false,
+      output:
+        "GitHub's merge API returned a server error with no details. Retrying with gh pr merge also failed: Pull request is not mergeable",
+    })
+  })
+
+  test("keeps GitHub's server error text when it sent one", async () => {
+    fakeGh([
+      { args: [MERGE], code: 1, stderr: "gh: Server Error (HTTP 500)\n" },
+      { args: ["pr", "merge"], code: 1 },
+      { args: ["pr", "view"], code: 1 },
+    ])
+    expect(await mergePullRequest(request)).toEqual({
+      ok: false,
+      output:
+        "GitHub's merge API failed: gh: Server Error (HTTP 500). Retrying with gh pr merge also failed: no details",
+    })
+  })
+})
+
 describe("merging through the asynchronous endpoint", () => {
   const realSetTimeout = globalThis.setTimeout
   const realNow = Date.now

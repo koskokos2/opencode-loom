@@ -2,6 +2,13 @@
 
 Loom installs from `main`, so there are no version numbers. Changes are listed by the day they landed, newest first.
 
+## 2026-12-15
+
+- The failing-checks row at the top of a pull request now offers **Re-run failed** and **Re-run all** next to **Fix CI**.
+- Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.
+- Fixed **Resolve** and **Unresolve** looking idle while they ran. They now spin until GitHub confirms, then the thread updates without waiting for a full reload.
+- Fixed **Merge** failing with "unexpected end of JSON input" when GitHub's merge API errors. Loom now retries through `gh pr merge`, still only at the commit you saw.
+
 ## 2026-12-14
 
 - The **Pull requests** panel shows each sprint PR's Linear ticket title, and lists PRs for the same ticket together on one rail.

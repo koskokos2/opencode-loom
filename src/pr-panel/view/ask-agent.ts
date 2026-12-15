@@ -18,7 +18,7 @@ export type AskAgentDeps = {
 
 export function createAskAgent(input: AskAgentDeps) {
   const { copiedPath, ctx, deps, markThreadsSeen, props, setCopiedBranch, setCopiedPath } = input
-  // A one-line preview for folded read comments: the first line with text, without Markdown markers.
+  // A one-line preview for collapsed comments and threads: the first line with text, without Markdown markers.
   const firstLine = (body: string) =>
     (
       body

@@ -14,8 +14,8 @@
   animation: wts-spin 0.8s linear infinite;
 }
 
-.wpr button[aria-busy="true"]:not([data-component]) > svg,
-.wcp button[aria-busy="true"]:not([data-component]) > svg {
+.wpr button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"]),
+.wcp button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"]) {
   display: none;
 }
 

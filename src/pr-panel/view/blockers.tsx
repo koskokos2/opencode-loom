@@ -8,6 +8,7 @@ import type { createAskAgent } from "./ask-agent"
 import type { createBranchActions } from "./branch-actions"
 import type { createBranchState } from "./branch-state"
 import type { createChecks } from "./checks"
+import type { createChecksTab } from "./checks-tab"
 import type { createLoading } from "./loading"
 import type { createPrState } from "./pr-state"
 import type { createStatusLabels } from "./status-labels"
@@ -23,8 +24,8 @@ export type BlockersDeps = {
   ctx: Context
   deps: PrPanelDeps
   errorMessage: ReturnType<typeof createStatusLabels>["errorMessage"]
+  CheckActions: ReturnType<typeof createChecksTab>["CheckActions"]
   failingChecks: ReturnType<typeof createChecks>["failingChecks"]
-  fixCi: ReturnType<typeof createAskAgent>["fixCi"]
   fixConflicts: ReturnType<typeof createAskAgent>["fixConflicts"]
   load: ReturnType<typeof createLoading>["load"]
   loadError: Accessor<LoadError | undefined>
@@ -62,8 +63,8 @@ export function createBlockers(input: BlockersDeps) {
     ctx,
     deps,
     errorMessage,
+    CheckActions,
     failingChecks,
-    fixCi,
     fixConflicts,
     load,
     loadError,
@@ -293,19 +294,7 @@ export function createBlockers(input: BlockersDeps) {
                         total: checkItems().length,
                       })}
                 </button>
-                <Show when={failingChecks().length > 0}>
-                  <ui.Tooltip value={ctx.t("pr.fixCiHint")}>
-                    <ui.Button
-                      size="small"
-                      variant="ghost"
-                      icon="edit"
-                      disabled={!canAsk()}
-                      onClick={() => fixCi(currentPr(), failingChecks())}
-                    >
-                      {ctx.t("pr.fixCi")}
-                    </ui.Button>
-                  </ui.Tooltip>
-                </Show>
+                <CheckActions currentPr={currentPr} />
               </div>
             </Show>
             <Show when={currentPr().draft && !closedOrMerged()}>

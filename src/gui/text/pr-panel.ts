@@ -205,8 +205,6 @@ export const prPanelText = {
   "pr.loadEarlierReplies.one": "Load {{count}} earlier reply",
   "pr.loadEarlierReplies.other": "Load {{count}} earlier replies",
   "pr.newThreadComments": "New comments since you marked threads seen",
-  "pr.expandComment": "Show the whole comment",
-  "pr.collapseComment": "Fold to one line",
   "pr.yourTurn": "Waiting for you",
   "pr.yourTurnHint": "Someone else had the last word in this thread. Reply or resolve it to clear this.",
   "pr.none": "Pick a pull request in the Sessions pop-up's PRs tab.",
