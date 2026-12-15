@@ -11,6 +11,26 @@ async function openChanges(loom: Loom) {
 }
 
 test.describe("Changes panel", () => {
+  test("Inbox retries a failed rocket draft without committing and clears the failure", async ({ loom, page }) => {
+    const files = await openChanges(loom)
+    await page.route(
+      "**/__loom/rpc/gitDraftCommit",
+      (route) => route.fulfill({ json: { result: { ok: false, message: "", output: "Generation failed" } } }),
+      { times: 1 },
+    )
+    await files.getByRole("button", { name: await loom.t("changes.commit.ship") }).click()
+    await expect(loom.notifications.getByText(await loom.t("changes.commit.draftFailed"))).toBeVisible()
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    const row = page.getByRole("tabpanel", { name: /Inbox/ }).getByText(await loom.t("changes.retryDraft"))
+    await row.click()
+    await expect(files.getByRole("textbox", { name: await loom.t("changes.commit.placeholder") })).toHaveValue(
+      "Draft from the e2e model",
+    )
+    expect(await loom.git("login", "diff", "--cached", "--name-only")).toBe("src/app.ts\nsrc/session.ts")
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    await expect(page.getByRole("tabpanel", { name: /Inbox/ })).toBeVisible()
+    await expect(row).toHaveCount(0)
+  })
   test("Full width in the commit field leaves staged changes and HEAD alone", async ({ loom, page }) => {
     const files = await openChanges(loom)
     const before = await loom.git("login", "rev-parse", "HEAD")

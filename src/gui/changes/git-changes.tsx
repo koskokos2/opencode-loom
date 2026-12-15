@@ -17,6 +17,8 @@ import { CHANGES_VIEWS_KEPT } from "../stores"
 const TURN_CONTEXT = 20
 
 export type GitChangesDeps = {
+  retryPush: (directory: string) => void
+  reviewChanges: (directory: string, draft?: boolean) => void
   hasOverlap: (directory: string) => boolean
   branchPr: (directory: string) => BranchPullRequest | undefined
   changesScroll: {
@@ -48,7 +50,7 @@ export type GitChangesDeps = {
   stateSnapshot: (directory: string) => FailureState | undefined
   stores: GuiStores
   switchBranch: (directory: string) => Promise<void>
-  workingTarget: Accessor<{ sessionID: string; seq: number; mode: WorkMode } | undefined>
+  workingTarget: Accessor<{ sessionID: string; seq: number; mode: WorkMode; draft?: () => boolean } | undefined>
 }
 
 export function createGitChanges(deps: GitChangesDeps) {
@@ -79,6 +81,8 @@ export function createGitChanges(deps: GitChangesDeps) {
     workingTarget,
   } = deps
   const gitChanges = createChangesPanel(ctx, {
+    retryPush: deps.retryPush,
+    reviewChanges: deps.reviewChanges,
     hasOverlap: deps.hasOverlap,
     PolishField,
     rpc: gitRpc,

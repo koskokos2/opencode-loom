@@ -3,7 +3,7 @@ import { createSignal } from "solid-js"
 import { failureHeadline, type FailureReport, plainGitOutput } from "../../git-recovery"
 import type { ChangesPanelDeps } from "../deps"
 
-export type FailureNotice = (title: string, report: FailureReport, summary?: string) => void
+export type FailureNotice = (title: string, report: FailureReport, summary?: string) => () => void
 
 /**
  * Reports a failed action with a one-line toast. Its full output, which a commit hook or gh can make hundreds of lines
@@ -58,6 +58,7 @@ export function createFailureNotice(input: { ctx: Context; deps: Pick<ChangesPan
         { label: ctx.t("git.fixInSession"), run: () => deps.fixFailure(report) },
       ],
     })
+    return () => showDetails(title, report)
   }
   return showFailure
 }

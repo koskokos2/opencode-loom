@@ -41,6 +41,8 @@ export const sidebarText = {
   "activity.inspect": "View backup",
   "activity.copy": "Copy details",
   "git.title.discard": "Discard changes",
+  "git.title.stage": "Stage changes",
+  "git.title.unstage": "Unstage changes",
   "git.title.commit": "Commit",
   "git.title.amend": "Amend commit",
   "git.title.cherryPick": "Cherry-pick",

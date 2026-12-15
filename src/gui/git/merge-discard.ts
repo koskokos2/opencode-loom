@@ -5,6 +5,7 @@ import type { GuiContext, LoomClient } from "../plugin-context"
 import type { createBaseState } from "./base-state"
 import type { createRunGit } from "./run-git"
 import { createGitActivity } from "./activity"
+import { failures } from "./failures"
 
 export type MergeAndDiscardDeps = {
   baseState: ReturnType<typeof createBaseState>["baseState"]
@@ -156,6 +157,23 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
           output: terminalText(result.output),
         }),
     }
+    failures(ctx).report(
+      directory,
+      "discard",
+      result.ok && !left
+        ? undefined
+        : {
+            title: ctx.t("folder.discardFailed", { folder }),
+            detail: ctx.t("git.details"),
+            reveal: () =>
+              ctx.toast.show({
+                variant: "error",
+                title: ctx.t("folder.discardFailed", { folder }),
+                description: left || terminalText(result.output),
+                actions: [fixAction],
+              }),
+          },
+    )
     // git stashes nothing, and reports success, when the changes it counted are all outside this folder or are
     // things it can't stash, like nested repositories.
     if (result.ok && !/^Saved working directory/m.test(result.output))

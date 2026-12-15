@@ -600,6 +600,7 @@ export default Plugin.define({
       showChanges,
       showPrChanges,
     } = createChangesWiring({
+      push,
       hasOverlap: (directory): boolean => agents.hasOverlap(directory),
       branchPr,
       commitBase,
@@ -960,11 +961,9 @@ export default Plugin.define({
       whenRouted,
     })
 
-    // The user's open and draft pull requests in the GitHub repos behind the listed folders, through the `gh` CLI.
     const [prs, setPrs] = createSignal<PullRequests>()
     const loads = createPrLoads()
     const [prsLoadedAt, setPrsLoadedAt] = createSignal(0)
-    // A failed refresh keeps the last good list and reports here instead.
     const [prsRefreshError, setPrsRefreshError] = createSignal<string>()
     const [prFilter, setPrFilter] = createSignal<PrView>("mine")
     // A server from before Review requested existed sends no `requested`; the switch stays hidden until it does.

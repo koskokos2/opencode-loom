@@ -6,6 +6,7 @@ import { dropDiffCache } from "../caches"
 import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
 import { stageStateOf } from "../file-state"
 import { basename } from "../file-tree"
+import { failures } from "../../gui/git/failures"
 import { MIN_DIFF_WIDTH, MIN_TREE_WIDTH } from "../layout"
 import type { PrRef } from "../pr-ref"
 import type { FailureNotice } from "./failure-notice"
@@ -38,14 +39,26 @@ export function createFileActions(input: FileActionsDeps) {
   const mutating = () => busy() || !!committing()
   type FailureIntent = Pick<FailureReport, "action" | "source" | "command" | "details">
   // Resolves once the refreshed status is in, true when the write succeeded.
-  const run = async (action: () => Promise<GitResult> | undefined, intent: FailureIntent) => {
+  const run = async (
+    kind: "stage" | "unstage" | "discard",
+    action: () => Promise<GitResult> | undefined,
+    intent: FailureIntent,
+  ) => {
     if (mutating()) return false
     setBusy(true)
     const started = failureStart()
-    const failed = (output: string) => showFailure(ctx.t("changes.failed"), { ...started, ...intent, output })
+    const failed = (output: string) => {
+      failures(ctx).report(started.directory, kind, {
+        title: ctx.t(`git.title.${kind}`),
+        detail: ctx.t("changes.commit.review"),
+        reveal: () => deps.reviewChanges(started.directory),
+      })
+      showFailure(ctx.t("changes.failed"), { ...started, ...intent, output })
+    }
     try {
       const result = await action()
       if (result && !result.ok) failed(result.output)
+      if (result?.ok) failures(ctx).report(started.directory, kind)
       return !!result?.ok
     } catch (cause) {
       failed(String(cause))
@@ -68,6 +81,7 @@ export function createFileActions(input: FileActionsDeps) {
     const unstage = stageStateOf(group) === "all"
     const verb = unstage ? "unstage" : "stage"
     void run(
+      verb,
       () =>
         unstage
           ? rpc.gitUnstage({ directory: props.directory, paths })
@@ -104,7 +118,7 @@ export function createFileActions(input: FileActionsDeps) {
     })
     if (!ok || mutating()) return
     dropDiffCache(props.directory, [...tracked, ...untracked])
-    void run(() => rpc.gitRevert({ directory: props.directory, tracked, untracked }), {
+    void run("discard", () => rpc.gitRevert({ directory: props.directory, tracked, untracked }), {
       action:
         targets.length === 1
           ? `discard the unstaged changes to ${targets[0].path}${untracked.length ? ", deleting it since it's untracked" : ""}`

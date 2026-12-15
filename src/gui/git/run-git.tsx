@@ -6,6 +6,7 @@ import type { GitResult } from "../../rpc/git-types"
 import { basename } from "../paths"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { GitAction } from "../pr-types"
+import { failures } from "./failures"
 
 export type RunGitDeps = {
   branch: (directory: string) => string | undefined
@@ -26,10 +27,7 @@ export type RunGitDeps = {
 }
 
 export function createRunGit(deps: RunGitDeps) {
-  // Keep failed actions available for inspection in this window only, bounded because a dialog owns Git output.
-  const [gitFailures, setFailures] = createSignal<
-    { directory: string; action: GitAction; runID: string; reveal: () => void }[]
-  >([])
+  const { list: gitFailures, report } = failures(deps.ctx)
   const {
     branch,
     checkRepoHealth,
@@ -203,15 +201,11 @@ export function createRunGit(deps: RunGitDeps) {
           void refreshGitFor(withSiblingWorktrees([input.directory]).filter((item) => item !== input.directory))
         else if (input.action === "review") void refreshGitFor([input.directory])
         const summary = summarize(done)
-        setFailures((list) => {
-          const rest = list.filter((item) => item.directory !== input.directory || item.action !== input.action)
-          if (done.ok) return rest
-          const reveal = () => {
-            setFailures((items) => items.filter((item) => item.runID !== runID))
-            entry.reveal()
-          }
-          return [{ directory: input.directory, action: input.action, runID, reveal }, ...rest].slice(0, 10)
-        })
+        report(
+          input.directory,
+          input.action,
+          done.ok ? undefined : { title: ctx.t(`git.title.${input.action}`), detail: summary, reveal: entry.reveal },
+        )
         if (done.ok) {
           scheduleBranchPrs(true)
           handle?.close()

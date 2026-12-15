@@ -1,4 +1,5 @@
 import type { OpenCodeClient } from "@opencode/client"
+import { failures } from "./failures"
 import type { Accessor } from "solid-js"
 import type { FailureReport, FailureState } from "../../git-recovery"
 import type { GitState } from "../../rpc/git-types"
@@ -103,38 +104,46 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
     }
     if (failure) {
       const message = failure.message
-      ctx.toast.show({
-        variant: "error",
+      const reveal = () =>
+        ctx.toast.show({
+          variant: "error",
+          title: ctx.t("worktree.deleteFailed", { folder }),
+          description: message,
+          actions: [
+            {
+              label: ctx.t("git.fixInSession"),
+              // The worktree may be half gone, so the session starts in the project's main folder.
+              run: () =>
+                void fixFailure(
+                  {
+                    action: `remove the linked worktree at ${directory}${forcedRun ? ", discarding its uncommitted changes as I confirmed" : ""}`,
+                    source: "Loom's Delete worktree",
+                    directory,
+                    at,
+                    state: git ? toFailureState(git) : undefined,
+                    details: [
+                      { label: "Main folder of the project", text: canonical },
+                      {
+                        label: "How Loom runs it",
+                        text: `asks OpenCode to remove the worktree${forcedRun ? " with force" : ""}, which runs git worktree remove and unregisters it from OpenCode. The branch is kept. Afterwards Loom archives the worktree's ${inFolder.length} sessions.`,
+                      },
+                    ],
+                    output: message,
+                  },
+                  { in: canonical },
+                ),
+            },
+          ],
+        })
+      failures(ctx).report(directory, "remove", {
         title: ctx.t("worktree.deleteFailed", { folder }),
-        description: message,
-        actions: [
-          {
-            label: ctx.t("git.fixInSession"),
-            // The worktree may be half gone, so the session starts in the project's main folder.
-            run: () =>
-              void fixFailure(
-                {
-                  action: `remove the linked worktree at ${directory}${forcedRun ? ", discarding its uncommitted changes as I confirmed" : ""}`,
-                  source: "Loom's Delete worktree",
-                  directory,
-                  at,
-                  state: git ? toFailureState(git) : undefined,
-                  details: [
-                    { label: "Main folder of the project", text: canonical },
-                    {
-                      label: "How Loom runs it",
-                      text: `asks OpenCode to remove the worktree${forcedRun ? " with force" : ""}, which runs git worktree remove and unregisters it from OpenCode. The branch is kept. Afterwards Loom archives the worktree's ${inFolder.length} sessions.`,
-                    },
-                  ],
-                  output: message,
-                },
-                { in: canonical },
-              ),
-          },
-        ],
+        detail: ctx.t("git.details"),
+        reveal,
       })
+      reveal()
       return
     }
+    failures(ctx).report(directory, "remove")
     const wasOpen = inFolder.some((session) => session.id === activeID())
     // The archive event would otherwise move on to a neighbour in the deleted folder.
     for (const session of inFolder) archivingHere.add(session.id)

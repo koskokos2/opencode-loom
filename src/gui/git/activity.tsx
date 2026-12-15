@@ -5,6 +5,7 @@ import { basename } from "../paths"
 import { SERVER, type LoomClient } from "../plugin-context"
 import type { MergeAndDiscardDeps } from "./merge-discard"
 import { ActivityTimeline } from "./activity-timeline"
+import { failures } from "./failures"
 
 type Preview = Awaited<ReturnType<LoomClient["gitInspectBackup"]>>
 
@@ -25,16 +26,24 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
       const restore = async (separate: boolean) => {
         if (saving() || !preview() || (!separate && reason())) return
         setSaving(true)
+        const recovery = {
+          title: ctx.t("activity.restoreTitle"),
+          detail: ctx.t("git.details"),
+          reveal: () => inspect(directory, sha),
+        }
         try {
           const response = await rpc.gitRestoreBackup({ directory, sha, separate })
           if (!response.ok) {
+            failures(ctx).report(directory, "restore", recovery)
             setFailure(response.output)
             return
           }
+          failures(ctx).report(directory, "restore")
           handle.close()
           update?.()
           ctx.toast.show({ variant: "success", title: ctx.t("activity.restored"), description: response.output })
         } catch (cause) {
+          failures(ctx).report(directory, "restore", recovery)
           setFailure(serverError(cause).message)
         } finally {
           setSaving(false)

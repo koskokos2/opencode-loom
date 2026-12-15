@@ -53,8 +53,8 @@ function collect(d: InboxDeps) {
       key: `failure:${failure.directory}:${failure.action}`,
       version: failure.runID,
       group: "needs",
-      title: `${basename(failure.directory)} · ${ctx.t(`git.title.${failure.action}`)}`,
-      detail: ctx.t("git.failedGeneric"),
+      title: `${basename(failure.directory)} · ${failure.title}`,
+      detail: failure.detail,
       open: failure.reveal,
     })
   }

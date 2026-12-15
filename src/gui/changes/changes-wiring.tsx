@@ -23,6 +23,7 @@ import { createGitChanges } from "./git-changes"
 const SCROLL_VIEWS_KEPT = 5
 
 export type ChangesWiringDeps = {
+  push: (directory: string) => void
   hasOverlap: (directory: string) => boolean
   branchPr: (directory: string) => BranchPullRequest | undefined
   commitBase: (directory: string) => string | undefined
@@ -89,7 +90,12 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
   } = deps
   const [revealFile, setRevealFile] = createSignal<{ sessionID: string; path: string; seq: number; pr?: string }>()
   let revealSeq = 0
-  const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
+  const [workingTarget, setWorkingTarget] = createSignal<{
+    sessionID: string
+    seq: number
+    mode: WorkMode
+    draft?: () => boolean
+  }>()
   let workingSeq = 0
   const prViews = savedMemory<PrTabView>(stores.prTabViews)
   const queueViews = savedMemory<QueueView>(stores.prQueueViews)
@@ -166,6 +172,8 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
       ),
   })
   const gitChanges = createGitChanges({
+    retryPush: deps.push,
+    reviewChanges: (directory, draft) => void showChanges({ directory, working: true, draft }),
     hasOverlap: deps.hasOverlap,
     branchPr,
     changesScroll,
@@ -197,6 +205,7 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
       path?: string
       /** Shows the working copy as it is now: no commit view or agent turn, and a fresh listing. */
       working?: boolean
+      draft?: boolean
     },
   ) => {
     const current = ctx.sessions.current()
@@ -220,7 +229,17 @@ export function createChangesWiring(deps: ChangesWiringDeps) {
         if (draft.list.length > CHANGES_VIEWS_KEPT) draft.list.splice(0, draft.list.length - CHANGES_VIEWS_KEPT)
         return undefined
       })
-      setWorkingTarget({ sessionID, seq: ++workingSeq, mode })
+      let pending = target.draft
+      setWorkingTarget({
+        sessionID,
+        seq: ++workingSeq,
+        mode,
+        draft: () => {
+          if (!pending) return false
+          pending = false
+          return true
+        },
+      })
     }
     if (target.path) setRevealFile({ sessionID, path: target.path, seq: ++revealSeq })
     if (ctx.sessions.current()?.id !== sessionID) ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })

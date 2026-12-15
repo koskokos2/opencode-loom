@@ -4,6 +4,8 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-15
 
+- **Inbox** now groups Git failures by folder and action. Review staging, retry drafting, inspect commit errors or retry just the push.
+
 - The failing-checks row at the top of a pull request now offers **Re-run failed** and **Re-run all** next to **Fix CI**.
 - Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.
 - Fixed the rocket pushing edits staged while it drafted. It now checks the branch, revision and staged snapshot and asks before shipping overlapping agent edits.

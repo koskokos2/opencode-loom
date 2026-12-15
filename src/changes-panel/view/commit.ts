@@ -1,6 +1,7 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
-import { createMemo, createSignal, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, untrack } from "solid-js"
+import { failures } from "../../gui/git/failures"
 import { createStore } from "solid-js/store"
 import { commitHookFailed, PUSH_COMMAND } from "../../git-recovery"
 import { isMacPlatform, keysLabel, submitKeys } from "../../key-hint"
@@ -73,6 +74,7 @@ export function createCommit(input: CommitDeps) {
     state: deps.snapshot(props.directory),
   })
   const showFailure = createFailureNotice({ ctx, deps })
+  const { report } = failures(ctx)
 
   const draftCommitMessage = async (shipping = false) => {
     const rpc = deps.rpc()
@@ -80,6 +82,12 @@ export function createCommit(input: CommitDeps) {
     setDrafting(true)
     const directory = props.directory
     const previous = commitMsg()
+    const failed = () =>
+      report(directory, "draft", {
+        title: ctx.t("changes.commit.draftFailed"),
+        detail: ctx.t("changes.retryDraft"),
+        reveal: () => deps.reviewChanges(directory, true),
+      })
     try {
       const instructions = deps.commitInstructions()
       const res = await rpc.gitDraftCommit({
@@ -87,6 +95,8 @@ export function createCommit(input: CommitDeps) {
         ...(shipping ? { shipping: true } : {}),
         ...(instructions ? { instructions } : {}),
       })
+      if (res.ok && (!shipping || res.snapshot)) report(directory, "draft")
+      else failed()
       // The panel moved to another folder meanwhile; the message waits in the folder it describes.
       if (res.ok && props.directory !== directory) {
         commitDrafts.set(directory, res.message)
@@ -109,6 +119,7 @@ export function createCommit(input: CommitDeps) {
       })
       return res.snapshot
     } catch (cause) {
+      failed()
       ctx.toast.show({
         variant: "error",
         title: ctx.t("changes.commit.draftFailed"),
@@ -120,6 +131,10 @@ export function createCommit(input: CommitDeps) {
     }
   }
 
+  createEffect(() => {
+    const req = deps.workingTarget?.()
+    if (!props.pr && req?.sessionID === props.sessionID && req.draft?.()) untrack(() => void draftCommitMessage())
+  })
   const submitCommit = async (push: boolean, snapshot?: string, restart?: () => void) => {
     const rpc = deps.rpc()
     const message = commitMsg().trim()
@@ -130,7 +145,7 @@ export function createCommit(input: CommitDeps) {
     const staged = changes.files.filter((file) => file.staged)
     const showCommitFailure = (output: string) => {
       const hookFailed = commitHookFailed(output)
-      showFailure(
+      const reveal = showFailure(
         ctx.t("changes.commit.failed"),
         {
           ...started,
@@ -146,17 +161,24 @@ export function createCommit(input: CommitDeps) {
         },
         hookFailed ? ctx.t("changes.commit.hookFailed") : undefined,
       )
+      report(directory, "commit", { title: ctx.t("changes.commit.failed"), detail: ctx.t("git.details"), reveal })
     }
     setCommitting(push ? "push" : "commit")
     try {
       const res = await rpc.gitCommit({ directory, message, push, ...(snapshot ? { snapshot } : {}) })
       if ("changed" in res && res.changed) {
+        const review = () => deps.reviewChanges(directory)
+        report(directory, "commit", {
+          title: ctx.t("changes.commit.changed"),
+          detail: ctx.t("changes.commit.review"),
+          reveal: review,
+        })
         ctx.toast.show({
           variant: "error",
           title: ctx.t("changes.commit.changed"),
           description: res.output,
           actions: [
-            { label: ctx.t("changes.commit.review"), run: () => void load() },
+            { label: ctx.t("changes.commit.review"), run: review },
             ...(restart
               ? [
                   {
@@ -172,6 +194,8 @@ export function createCommit(input: CommitDeps) {
         return
       }
       if (res.committed) {
+        report(directory, "commit")
+        if (res.pushed) report(directory, "push")
         if (props.directory === directory) updateCommitMsg("")
         else if (commitDrafts.get(directory)?.trim() === message) commitDrafts.delete(directory)
         await load()
@@ -183,6 +207,21 @@ export function createCommit(input: CommitDeps) {
           title: ctx.t(res.pushed ? "changes.commit.committedAndPushed" : "changes.commit.committed"),
         })
       } else if (res.committed) {
+        report(directory, "push", {
+          title: ctx.t("changes.commit.pushFailed"),
+          detail: ctx.t("changes.retryPush"),
+          reveal: () => {
+            void ctx.dialogs
+              .confirm({
+                title: ctx.t("changes.retryPush"),
+                description: ctx.t("changes.pushOnly", { directory }),
+                confirm: ctx.t("git.push"),
+              })
+              .then((ok) => {
+                if (ok) deps.retryPush(directory)
+              })
+          },
+        })
         showFailure(ctx.t("changes.commit.pushFailed"), {
           ...started,
           action: branch ? `push ${branch}` : "push the checked-out branch",

@@ -16,6 +16,8 @@ export type ChangesPanelDeps = {
   PolishField: PolishField
   rpc: () => Rpc | undefined
   hasOverlap: (directory: string) => boolean
+  retryPush: (directory: string) => void
+  reviewChanges: (directory: string, draft?: boolean) => void
   /** Schedules the panel's reads alongside the window's other automatic ones; without it they run at once. */
   scheduler?: Scheduler
   switchBranch: (directory: string) => void
@@ -94,7 +96,7 @@ export type ChangesPanelDeps = {
    * Asks the session's panel to show the working copy as it is now, as the sidebar's change count promises, in `mode`
    * until the fresh listing says another mode lists every file.
    */
-  workingTarget?: () => { sessionID: string; seq: number; mode: WorkMode } | undefined
+  workingTarget?: () => { sessionID: string; seq: number; mode: WorkMode; draft?: () => boolean } | undefined
   /** The branch the folder's commits compare with, such as its PR's base; undefined uses the default branch. */
   commitBase?: (directory: string) => string | undefined
   /** The open or draft PR for the folder's checked-out branch, with its head and base commits on GitHub. */

@@ -8,6 +8,7 @@ import type { ChangedFile, GitResult } from "../../rpc/git-types"
 import type { BranchPullRequest } from "../../rpc/github-types"
 import { dropDiffCache } from "../caches"
 import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
+import { failures } from "../../gui/git/failures"
 import { basename } from "../file-tree"
 import type { LineSelection } from "../line-selection"
 import type { PrRef } from "../pr-ref"
@@ -310,6 +311,17 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     } finally {
       // The diff on screen refetches after this, so its selection would name lines the patch already moved.
       if (ok) clearLineSelection(file.path)
+      failures(ctx).report(
+        started.directory,
+        target,
+        ok
+          ? undefined
+          : {
+              title: ctx.t(`git.title.${target}`),
+              detail: ctx.t("changes.commit.review"),
+              reveal: () => deps.reviewChanges(started.directory),
+            },
+      )
       await load()
       setBusy(false)
     }

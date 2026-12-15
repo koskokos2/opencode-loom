@@ -20,6 +20,10 @@ export const changesText = {
   "changes.viewOnGitHub": "View on GitHub",
   "changes.skipped": "{{count}} unmodified lines not in this diff",
   "changes.retry": "Retry",
+  "changes.retryDraft": "Retry drafting",
+  "changes.retryPush": "Retry push only",
+  "changes.pushOnly":
+    "Push the current branch in {{directory}}? This includes all outgoing commits. No new commit will be created.",
   "changes.cloneOffer": "{{folder}} has this repo. Read the PR from it for commits, full context and images.",
   "changes.cloneUse": "Use local clone",
   "changes.refreshFailed": "Couldn't refresh #{{number}} from GitHub. Showing what was loaded before.",
