@@ -242,7 +242,10 @@ export const githubMethods = methods({
       required: ["repo", "number", "sha", "method"],
       additionalProperties: false,
     },
-    output: result,
+    output: {
+      ...result,
+      properties: { ...result.properties, pending: { type: "string", enum: ["queued", "auto", "pending"] } },
+    },
   },
 
   githubViewedFiles: {

@@ -5,6 +5,7 @@ import { Schema } from "effect"
 import { decodeJson } from "../decode"
 import { STALE_REVIEW } from "../review-revision"
 import type { GitResult } from "../rpc/git-types"
+import type { PendingMerge } from "../rpc/github-types"
 import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
 
 const ContentsFile = Schema.Struct({
@@ -215,6 +216,9 @@ async function submitReview(repo: string, number: number, sha: string, body?: st
 
 export const approvePullRequest = (repo: string, number: number, sha: string) => submitReview(repo, number, sha)
 
+type MergeResult = GitResult & { pending?: PendingMerge }
+const confirmation = Schema.Struct({ merged: Schema.Boolean })
+const awaitingMerge = (output: string): MergeResult => ({ ok: true, pending: "pending", output })
 /**
  * Merges the pull request through the REST API. `sha` is the head commit the user saw: GitHub refuses the merge if
  * the PR moved since, so nothing unreviewed gets merged. A server error from that endpoint is retried through
@@ -229,7 +233,7 @@ export async function mergePullRequest(input: {
   title?: string
   branch?: string
   deleteBranch?: boolean
-}): Promise<GitResult> {
+}): Promise<MergeResult> {
   const { repo, number, sha, method } = input
   if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
     return { ok: false, output: "Invalid pull request" }
@@ -248,6 +252,11 @@ export async function mergePullRequest(input: {
   const commit: string[] = []
   if (method !== "rebase" && input.title?.trim()) commit.push("-f", `commit_title=${input.title.trim()}`)
   const merged = await run("gh", [...args, ...commit])
+  if (merged.code === 0) {
+    const confirmed = decodeJson(confirmation, merged.stdout)
+    if (!confirmed) return awaitingMerge("Awaiting confirmation from GitHub.")
+    if (!confirmed.merged) return { ok: false, output: "GitHub did not merge the pull request." }
+  }
   if (merged.code !== 0) {
     const text = `${merged.stderr}\n${merged.stdout}`
     const serverError = GITHUB_SERVER_ERROR.test(text)
@@ -275,12 +284,23 @@ const GITHUB_SERVER_ERROR = /HTTP 5\d\d\b|unexpected end of JSON input/i
 
 const PullRequestState = Schema.Struct({
   state: Schema.optional(Schema.String),
+  headRefOid: Schema.String,
+  isInMergeQueue: Schema.optional(Schema.Boolean),
   autoMergeRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
 })
 
 const pullRequestState = async (repo: string, number: number) => {
-  const read = await run("gh", ["pr", "view", String(number), "--repo", repo, "--json", "state,autoMergeRequest"])
-  return read.code === 0 ? decodeJson(PullRequestState, read.stdout) : undefined
+  const [owner, name] = repo.split("/")
+  const read = await run("gh", [
+    "api",
+    "graphql",
+    "-f",
+    `query=query {repository(owner:"${owner}",name:"${name}") {pullRequest(number:${number}) {state headRefOid isInMergeQueue autoMergeRequest {enabledAt}}}}`,
+  ])
+  const response = Schema.Struct({
+    data: Schema.Struct({ repository: Schema.Struct({ pullRequest: PullRequestState }) }),
+  })
+  return read.code === 0 ? decodeJson(response, read.stdout)?.data.repository.pullRequest : undefined
 }
 
 /**
@@ -296,7 +316,7 @@ async function mergeAfterServerError(
   method: string,
   title: string | undefined,
   restOutput: string,
-): Promise<GitResult | undefined> {
+): Promise<MergeResult | undefined> {
   const subject = method !== "rebase" && title?.trim() ? [`--subject=${title.trim()}`] : []
   const retried = await run("gh", [
     "pr",
@@ -310,11 +330,16 @@ async function mergeAfterServerError(
     ...subject,
   ])
   const after = await pullRequestState(repo, number)
+  if (after && after.headRefOid !== sha)
+    return { ok: false, output: "The pull request revision changed. Review it again." }
   if (after?.state === "MERGED") return undefined
+  if (after?.state === "CLOSED") return { ok: false, output: "The pull request was closed without merging." }
+  if (after?.isInMergeQueue) return { ok: true, pending: "queued", output: "Added to the merge queue." }
   // On a branch with a merge queue, `gh pr merge` turns on auto-merge or queues the PR instead of merging it.
-  if (retried.code === 0)
+  if (retried.code === 0 || after?.autoMergeRequest)
     return {
       ok: true,
+      pending: after?.autoMergeRequest ? "auto" : "pending",
       output: after?.autoMergeRequest
         ? "Auto-merge is on: GitHub merges the pull request once its requirements are met."
         : "GitHub accepted the merge but hasn't finished it. Refresh in a moment to see the result.",
@@ -350,7 +375,7 @@ async function mergeAsync(
   sha: string,
   method: string,
   commit: string[],
-): Promise<GitResult | undefined> {
+): Promise<MergeResult | undefined> {
   const started = await run("gh", [
     "api",
     "-X",
@@ -371,15 +396,16 @@ async function mergeAsync(
   const deadline = Date.now() + ASYNC_MERGE_WAIT_MS
   while (state?.status === "pending") {
     if (!uuid || Date.now() > deadline)
-      return { ok: true, output: "GitHub is still merging in the background. Refresh in a moment to see the result." }
+      return awaitingMerge("GitHub is still merging in the background. Refresh in a moment to see the result.")
     await new Promise((resolve) => setTimeout(resolve, ASYNC_MERGE_POLL_MS))
     const polled = await run("gh", ["api", `repos/${repo}/pulls/${number}/merge-async/${uuid}`])
-    if (polled.code !== 0) return ghResult(polled, "Couldn't check the merge result")
+    if (polled.code !== 0) return awaitingMerge(ghResult(polled, "Couldn't check the merge result").output)
     state = parseAsyncMerge(polled.stdout)
   }
   if (state?.status === "merged") return undefined
-  if (state?.status === "enqueued") return { ok: true, output: "Added to the merge queue." }
-  return { ok: false, output: state?.details?.message || "Couldn't merge pull request" }
+  if (state?.status === "enqueued") return { ok: true, pending: "queued", output: "Added to the merge queue." }
+  if (!state?.status) return awaitingMerge("Awaiting confirmation from GitHub.")
+  return { ok: false, output: state.details?.message || "Couldn't merge pull request" }
 }
 
 /** Submits a "changes requested" review as the `gh` user; GitHub requires the summary `body`. */

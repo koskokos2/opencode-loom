@@ -39,7 +39,7 @@ describe("merging a pull request", () => {
 
   test("deletes the head branch on GitHub after merging", async () => {
     fakeGh([
-      { args: [MERGE], json: {} },
+      { args: [MERGE], json: { merged: true } },
       { args: ["DELETE", DELETE], stdout: "" },
     ])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
@@ -63,7 +63,7 @@ describe("merging a pull request", () => {
 
   test("counts a branch that's already gone as deleted", async () => {
     fakeGh([
-      { args: [MERGE], json: {} },
+      { args: [MERGE], json: { merged: true } },
       { args: ["DELETE"], code: 1, stderr: "gh: Reference does not exist (HTTP 422)" },
     ])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
@@ -74,7 +74,7 @@ describe("merging a pull request", () => {
 
   test("reports a merged PR whose branch couldn't be deleted", async () => {
     fakeGh([
-      { args: [MERGE], json: {} },
+      { args: [MERGE], json: { merged: true } },
       { args: ["DELETE"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)\n" },
     ])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
@@ -85,7 +85,7 @@ describe("merging a pull request", () => {
 
   test("uses stdout to explain a failed delete when stderr is empty", async () => {
     fakeGh([
-      { args: [MERGE], json: {} },
+      { args: [MERGE], json: { merged: true } },
       { args: ["DELETE"], code: 1, stdout: '{"message":"Branch is protected"}' },
     ])
     expect((await mergePullRequest({ ...request, branch: "main", deleteBranch: true })).output).toBe(
@@ -127,9 +127,35 @@ describe("merging a pull request", () => {
 
 describe("retrying after a server error", () => {
   const serverError: GhRule = { args: [MERGE], code: 1, stderr: "unexpected end of JSON input\n" }
-  const state = (value: string, autoMergeRequest: unknown = null): GhRule => ({
-    args: ["pr", "view"],
-    json: { state: value, autoMergeRequest },
+  const state = (
+    value: string,
+    autoMergeRequest: unknown = null,
+    isInMergeQueue = false,
+    headRefOid = SHA,
+  ): GhRule => ({
+    args: ["api", "graphql"],
+    json: { data: { repository: { pullRequest: { state: value, autoMergeRequest, isInMergeQueue, headRefOid } } } },
+  })
+  test("a successful transport without confirmation cannot trigger branch deletion", async () => {
+    fakeGh([{ args: [MERGE], json: {} }])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toMatchObject({
+      pending: "pending",
+    })
+    expect(urls()).toEqual([MERGE])
+  })
+  test("a queue entry takes priority over auto-merge and preserves the branch", async () => {
+    fakeGh([serverError, { args: ["pr", "merge"], stdout: "" }, state("OPEN", {}, true)])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toMatchObject({
+      pending: "queued",
+    })
+    expect(urls()).not.toContain(DELETE)
+  })
+  test("confirmation for a different revision never deletes the branch", async () => {
+    fakeGh([serverError, { args: ["pr", "merge"], stdout: "" }, state("MERGED", null, false, "b".repeat(40))])
+    expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toMatchObject({
+      ok: false,
+    })
+    expect(urls()).not.toContain(DELETE)
   })
   const retry = () => ghCalls().find((c) => c.args[0] === "pr" && c.args[1] === "merge")?.args
 
@@ -180,6 +206,7 @@ describe("retrying after a server error", () => {
     fakeGh([serverError, { args: ["pr", "merge"], stdout: "" }, state("OPEN"), { args: ["DELETE"], stdout: "" }])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
+      pending: "pending",
       output: "GitHub accepted the merge but hasn't finished it. Refresh in a moment to see the result.",
     })
     expect(urls()).not.toContain(DELETE)
@@ -194,6 +221,7 @@ describe("retrying after a server error", () => {
     ])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
+      pending: "auto",
       output: "Auto-merge is on: GitHub merges the pull request once its requirements are met.",
     })
     expect(urls()).not.toContain(DELETE)
@@ -212,7 +240,7 @@ describe("retrying after a server error", () => {
     fakeGh([
       { args: [MERGE], code: 1, stderr: "gh: Server Error (HTTP 500)\n" },
       { args: ["pr", "merge"], code: 1 },
-      { args: ["pr", "view"], code: 1 },
+      { args: ["api", "graphql"], code: 1 },
     ])
     expect(await mergePullRequest(request)).toEqual({
       ok: false,
@@ -277,6 +305,7 @@ describe("merging through the asynchronous endpoint", () => {
     fakeGh([asyncRequired, { args: [ASYNC], json: { status: "enqueued" } }, { args: ["DELETE"], stdout: "" }])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
+      pending: "queued",
       output: "Added to the merge queue.",
     })
     expect(urls()).toEqual([MERGE, ASYNC])
@@ -286,6 +315,7 @@ describe("merging through the asynchronous endpoint", () => {
     fakeGh([asyncRequired, { args: [ASYNC], json: { status: "pending" } }])
     expect(await mergePullRequest(request)).toEqual({
       ok: true,
+      pending: "pending",
       output: "GitHub is still merging in the background. Refresh in a moment to see the result.",
     })
   })
@@ -301,6 +331,7 @@ describe("merging through the asynchronous endpoint", () => {
     ])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
+      pending: "pending",
       output: "GitHub is still merging in the background. Refresh in a moment to see the result.",
     })
     expect(urls()).toEqual([MERGE, ASYNC])
@@ -323,7 +354,7 @@ describe("merging through the asynchronous endpoint", () => {
       { args: [POLL], code: 1, stderr: "HTTP 502: Bad gateway" },
       { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
     ])
-    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "HTTP 502: Bad gateway" })
+    expect(await mergePullRequest(request)).toEqual({ ok: true, pending: "pending", output: "HTTP 502: Bad gateway" })
   })
 
   test("falls back to a generic message when a poll fails silently", async () => {
@@ -333,7 +364,11 @@ describe("merging through the asynchronous endpoint", () => {
       { args: [POLL], code: 1 },
       { args: [ASYNC], json: { status: "pending", details: { uuid: "merge-1" } } },
     ])
-    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Couldn't check the merge result" })
+    expect(await mergePullRequest(request)).toEqual({
+      ok: true,
+      pending: "pending",
+      output: "Couldn't check the merge result",
+    })
   })
 
   test("reports the asynchronous endpoint's refusal", async () => {
@@ -352,8 +387,8 @@ describe("merging through the asynchronous endpoint", () => {
   test.each([
     ["isn't JSON", { stdout: "ok" }],
     ["has no status", { json: {} }],
-  ])("reports a generic failure when the reply %s", async (_name, reply) => {
+  ])("awaits confirmation when the reply %s", async (_name, reply) => {
     fakeGh([asyncRequired, { args: [ASYNC], ...reply }])
-    expect(await mergePullRequest(request)).toEqual({ ok: false, output: "Couldn't merge pull request" })
+    expect(await mergePullRequest(request)).toMatchObject({ ok: true, pending: "pending" })
   })
 })

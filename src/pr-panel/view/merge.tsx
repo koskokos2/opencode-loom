@@ -1,6 +1,7 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
 import { createSignal, For, Show } from "solid-js"
 import { focusLeft } from "../../focus"
+import { mergeLabel as outcomeLabel, merges } from "../../gui/prs/merge-tracking"
 import type { PrPanelDeps } from "../deps"
 import type { Details, MergeMethod } from "../types"
 import type { createFailure } from "./failure"
@@ -22,6 +23,9 @@ export function createMerge(input: MergeDeps) {
     const merge = currentPr.merge
     if (!merge?.canMerge || merge.methods.length === 0 || currentPr.draft || currentPr.state !== "OPEN")
       return undefined
+    const tracked = merges(ctx).find(currentPr)
+    if (tracked && tracked.headSha === currentPr.headSha && tracked.state !== "failed" && tracked.state !== "pending")
+      return { reason: outcomeLabel(ctx, tracked.state, currentPr.number) }
     if (merge.queue) return { reason: ctx.t("pr.mergeQueue") }
     if (currentPr.mergeable === "CONFLICTING" || currentPr.mergeState === "DIRTY")
       return { reason: ctx.t("pr.mergeConflicts") }
@@ -92,22 +96,27 @@ export function createMerge(input: MergeDeps) {
             ...(deleting ? { deleteBranch: true, branch: currentPr.branch } : {}),
           })
           if (!result.ok) {
+            merges(ctx).record(currentPr, "failed")
             fail(result.output)
             return
           }
+          const outcome = result.pending ?? "merged"
+          merges(ctx).record(currentPr, outcome)
           deps.setMergeMethod(currentPr.repo, method())
           handle.close()
           ctx.toast.show({
-            variant: "success",
-            title: ctx.t("pr.mergedToast", { number: currentPr.number }),
+            variant: result.pending ? "default" : "success",
+            title: outcomeLabel(ctx, outcome, currentPr.number),
             ...(result.output ? { description: result.output } : {}),
           })
-          await load()
-        } catch (cause) {
-          fail(String(cause))
+        } catch {
+          merges(ctx).record(currentPr, "pending")
+          handle.close()
+          ctx.toast.show({ title: outcomeLabel(ctx, "pending", currentPr.number) })
         } finally {
           setMerging(false)
         }
+        await load()
       }
       return (
         <ui.Dialog

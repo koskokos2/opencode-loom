@@ -2405,6 +2405,14 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "output": {
             "type": "string",
           },
+          "pending": {
+            "enum": [
+              "queued",
+              "auto",
+              "pending",
+            ],
+            "type": "string",
+          },
         },
         "required": [
           "ok",

@@ -15,6 +15,7 @@ import type { createMoves } from "../sessions/moves"
 import type { createBranchPrs } from "./branch-prs"
 import type { createPrDetails } from "./pr-details"
 import type { PrLoads } from "./pr-loads"
+import { merges } from "./merge-tracking"
 import type { LoadStep, PrsLoad } from "./refresh-rows"
 
 export type PrActionsDeps = {
@@ -58,6 +59,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
     const direct = gitRpc()
     if (!direct || loads.prsLoading()) return
     const rpc = requests.wrap(direct, lane)
+    void merges(deps().ctx).refresh(rpc)
     loads.setPrsLoad({ mine: "running", requested: "running", statuses: "waiting", count: 0 })
     const step = (change: (load: PrsLoad) => Partial<PrsLoad>) =>
       loads.setPrsLoad((load) => load && { ...load, ...change(load) })
@@ -227,6 +229,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
   }
   // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
   const setListedPrStatus = (target: LoadedPr, waiting: number) => {
+    merges(deps().ctx).observe(target)
     const { isPr, prs, setPrs, setSprint, sprint } = deps()
     const { review, checks, mergeState, draft, updated, title } = target
     const closed = target.state === "CLOSED" || target.state === "MERGED"

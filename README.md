@@ -29,6 +29,8 @@ Each worktree gets a folder with its branch and ↓ ↑ ✱ counts. The counts a
 
 **Inbox → Needs you** keeps recent Git failures by folder and action. Review staging changes, retry just the draft, or inspect commit output and choose **Fix in new session**. If a commit succeeded locally, **Retry push only** asks before pushing the current branch without creating another commit. Successful retries clear the item.
 
+**Merge** reports success only after GitHub confirms it. Queued merges, auto-merge waiting on requirements and unconfirmed requests appear under **Inbox → Running** in this window. PR refreshes check the reviewed revision. Failures appear under **Needs you**. Loom only requests branch deletion for a merge confirmed during submission; pending requests leave the branch in place.
+
 ## One feature, three repos
 
 When one piece of work spans several repos, group their folders so they sit together at the top of the sidebar and the pop-up's **All** tab. Right-click a folder and choose **Add to group**, which lists folders on the same branch first, or drag one folder onto another. Drop a folder onto a group's folders, or onto a collapsed group, to add it. When folders from different repos are on the same branch, other than `main`, `master`, the repo's default branch or a worktree's base branch that tracks it, Loom offers to group them under the search; **Not now** stops the offer for that branch, and **Suggest folder groups** under **Settings › Loom** turns it off.

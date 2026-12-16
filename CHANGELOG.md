@@ -4,15 +4,13 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-15
 
-- **Inbox** now groups Git failures by folder and action. Review staging, retry drafting, inspect commit errors or retry just the push.
-
-- The failing-checks row at the top of a pull request now offers **Re-run failed** and **Re-run all** next to **Fix CI**.
-- Resolved review threads and read conversation comments start collapsed to one line with a preview. Click the header or chevron to expand or collapse either.
+- **Inbox** groups Git failures by folder and action. Review staging, retry drafting, inspect commit errors or retry just the push.
+- **Merge** retries GitHub server errors at the reviewed revision. **Inbox** tracks queued, automatic and unconfirmed merges until GitHub confirms the result.
+- Choose **Re-run failed** or **Re-run all** beside **Fix CI** on a pull request.
+- Resolved threads and read comments start collapsed with a preview. **Resolve** and **Unresolve** now show progress and update immediately after GitHub confirms.
 - Fixed the rocket pushing edits staged while it drafted. It now checks the branch, revision and staged snapshot and asks before shipping overlapping agent edits.
 - Fixed **Full width** sharing a shortcut with **Commit & Push**. Use <kbd>⌘⌥F</kbd> or <kbd>Ctrl+Alt+F</kbd> to expand the panel.
 - Fixed terminal windows flashing on Windows each time Loom ran `git` or `gh` in the background.
-- Fixed **Resolve** and **Unresolve** looking idle while they ran. They now spin until GitHub confirms, then the thread updates without waiting for a full reload.
-- Fixed **Merge** failing with "unexpected end of JSON input" when GitHub's merge API errors. Loom now retries through `gh pr merge`, still only at the commit you saw.
 
 ## 2026-12-14
 

@@ -16,6 +16,40 @@ async function openPr(loom: Loom) {
 }
 
 test.describe("PR panel", () => {
+  test("a queued merge replaces the ready Inbox row until refresh confirms it", async ({ page, loom }) => {
+    const panel = await openPr(loom)
+    const { number, title } = loom.fixture.pr
+    await page.route("**/__loom/rpc/githubMergePullRequest", (route) =>
+      route.fulfill({ json: { result: { ok: true, pending: "queued", output: "" } } }),
+    )
+    await panel.getByRole("button", { name: await loom.t("pr.merge"), exact: true }).click()
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: await loom.t("pr.squashMerge"), exact: true })
+      .click()
+    const queued = await loom.t("pr.merge.queued", { number })
+    await expect(loom.notifications.getByText(queued)).toBeVisible()
+    await expect(loom.notifications.getByText(await loom.t("pr.mergedToast", { number }))).toHaveCount(0)
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    const inbox = page.getByRole("tabpanel", { name: /Inbox/ })
+    await expect(inbox.getByText(queued)).toBeVisible()
+    await expect(inbox.getByRole("option", { name: new RegExp(literal(title)) })).toHaveCount(1)
+    await page.keyboard.press("Escape")
+    await page.route("**/__loom/rpc/githubPullRequest", async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.result.pr.state = "MERGED"
+      await route.fulfill({ json })
+    })
+    await panel
+      .getByRole("button", { name: /Refresh/ })
+      .first()
+      .click()
+    await expect(loom.notifications.getByText(await loom.t("pr.mergedToast", { number }))).toBeVisible()
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    await expect(inbox).toBeVisible()
+    await expect(inbox.getByRole("option", { name: new RegExp(literal(title)) })).toHaveCount(0)
+  })
   test("shows the pull request's title, branch, readiness and reviewer", async ({ loom }) => {
     const panel = await openPr(loom)
     const { pr } = loom.fixture

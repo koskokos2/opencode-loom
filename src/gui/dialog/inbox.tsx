@@ -7,6 +7,7 @@ import type { createGitState } from "../git/git-state"
 import type { createPrLinks } from "../prs/pr-links"
 import type { createBranchPrs } from "../prs/branch-prs"
 import type { createPrActions } from "../prs/pr-actions"
+import { mergeLabel, merges } from "../prs/merge-tracking"
 import { basename } from "../paths"
 import { createCheckpoints } from "./checkpoints"
 import type { SessionRow, StripKind } from "../session-types"
@@ -87,6 +88,21 @@ function collect(d: InboxDeps) {
   const list = d.prs()
   const requested = new Set(list?.requested?.map((pr) => `${pr.repo.toLowerCase()}#${pr.number}`))
   const seen = new Set<string>()
+  for (const item of merges(ctx).list()) {
+    seen.add(item.key)
+    if (item.state === "merged") continue
+    const row = [...(list?.prs ?? []), ...(list?.requested ?? [])].find(
+      (pr) => `${pr.repo.toLowerCase()}#${pr.number}` === item.key,
+    )
+    items.push({
+      key: `pr:${item.key}`,
+      title: `${item.repo} #${item.number} · ${item.title}`,
+      version: `${item.headSha}:${item.state}:${item.at}`,
+      detail: mergeLabel(ctx, item.state, item.number),
+      group: item.state === "failed" ? "needs" : "running",
+      open: () => (row ? void d.openListed(row) : ctx.system.openExternal(item.url)),
+    })
+  }
   function add(pr: BranchPullRequest, open: () => void, updated?: number) {
     const key = `${pr.repo.toLowerCase()}#${pr.number}`
     if (seen.has(key) || pr.state !== "open") return

@@ -339,6 +339,7 @@ export type PullRequestDetails = {
       /** The repo deletes head branches itself once their PR merges. */
       deleteBranch: boolean
       queue: boolean
+      pending?: PendingMerge
     }
     checks: string
     checkItems: PrCheck[]
@@ -355,3 +356,4 @@ export type PullRequestDetails = {
  * the agent asking to show it. `at`: when, in epoch ms.
  */
 export type AgentPr = { repo: string; number: number; auto: boolean; at: number }
+export type PendingMerge = "queued" | "auto" | "pending"

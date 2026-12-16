@@ -26,6 +26,8 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
     deleteBranchOnMerge
     pullRequest(number: $number) {
       isMergeQueueEnabled
+      isInMergeQueue
+      autoMergeRequest { enabledAt }
       id
       number
       title
@@ -177,6 +179,8 @@ const PrNode = Schema.Struct({
   mergeable: NullableString,
   mergeStateStatus: NullableString,
   isMergeQueueEnabled: Flag,
+  isInMergeQueue: Flag,
+  autoMergeRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
   viewerDidAuthor: Flag,
   viewerCanUpdateBranch: Flag,
   viewerCanUpdate: Flag,
@@ -586,6 +590,11 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
         defaultMethod: (repoNode.viewerDefaultMergeMethod ?? "MERGE").toLowerCase(),
         deleteBranch: !!repoNode.deleteBranchOnMerge,
         queue: !!pr.isMergeQueueEnabled,
+        ...(pr.isInMergeQueue
+          ? { pending: "queued" as const }
+          : pr.autoMergeRequest
+            ? { pending: "auto" as const }
+            : {}),
       },
       checks: rollup?.state ?? "",
       checkItems,

@@ -4860,7 +4860,9 @@
               <h3><span class="rflow-n">7</span>Approved? Merge it</h3>
               <p>
                 With approval and passing required checks, Merge lets you choose a method, edit the title, and
-                optionally delete the remote branch. Not landing it after all? The closed-PR button next to the PR
+                optionally delete the remote branch on confirmation. Queued, automatic and unconfirmed merges stay
+                in <strong>Inbox → Running</strong> until a PR refresh confirms the result. Failures move to
+                <strong>Needs you</strong>. Not landing it after all? The closed-PR button next to the PR
                 number closes it with an optional comment, and reopens it later.
                 <button class="rflow-link" data-try-merge>Try the merge dialog →</button>
                 <span data-merge-result role="status"></span>
@@ -10198,7 +10200,7 @@
             id: "tour-author-flow",
             siteId: "your-pr",
             chapter: "Your PR",
-            title: "Resolve the threads. Land your PR.",
+            title: "Resolve threads and follow queued merges in Inbox until GitHub confirms.",
             parts: ["author-flow"],
             w: 1180,
           },
