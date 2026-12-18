@@ -78,6 +78,21 @@ name = "gitLine"
 name = "fetch"
 
 [[stores]]
+name = "openIn"
+
+[[stores]]
+name = "prompts"
+
+[[stores]]
+name = "maintenance"
+
+[[stores]]
+name = "maintenanceMuted"
+
+[[stores]]
+name = "maintenanceShown"
+
+[[stores]]
 name = "afterArchive"
 
 [[stores]]

@@ -4210,7 +4210,9 @@
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
           edits in the original folder. PR cards open GitHub while native review tools are in development. Click ↓ to
           pull or ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree or delete a
-          linked checkout. Confirm the target, follow Git’s output and reopen failures in <strong>Inbox</strong>.
+          linked checkout. Confirm the target, follow Git’s output and reopen failures in <strong>Inbox</strong>. In
+          <strong>Git activity</strong>, inspect staged, unstaged and untracked changes before restoring a backup.
+          <strong>Fix in new session</strong> prepares a draft for you to review.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -9069,7 +9071,7 @@
             return toast("Finish sign-in in your browser. Loom reloads teams and Sprint for the connected account.")
           if (e.target.closest("[data-maintenance-clean]"))
             return toast(
-              "In Loom this starts a session in checkout-api with the findings attached. The agent tidies git's storage and asks before deleting any branch or stash.",
+              "Loom opens a cleanup draft in checkout-api with the findings attached. Review it before sending.",
             )
           const mute = e.target.closest("[data-maintenance-mute]")
           if (mute) {
@@ -10351,7 +10353,7 @@
             siteId: "recovery",
             chapter: "Recovery",
             title:
-              "Confirm the checkout before pulling or pushing. Follow Git’s output and reopen failures from Inbox.",
+              "Review failures from Inbox. Inspect a backup in Git activity, then restore it here or in a new worktree.",
             parts: ["recovery"],
             w: 1180,
           },

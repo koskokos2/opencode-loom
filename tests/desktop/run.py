@@ -33,6 +33,9 @@ parser.add_argument("--sidebar", action="store_true", help="Test sidebar search 
 parser.add_argument("--search", action="store_true", help="Exercise combined search and indexed messages")
 parser.add_argument("--git", action="store_true", help="Test native Git actions using only file remotes")
 parser.add_argument(
+    "--recovery", action="store_true", help="Test named Git backups and restore in an isolated checkout"
+)
+parser.add_argument(
     "--inbox", action="store_true", help="Test Inbox and saved checkpoints in a disposable repository"
 )
 parser.add_argument("--moves", action="store_true", help="Move a session while a local model is responding")
@@ -74,6 +77,7 @@ live_case = any(
         args.search,
         args.inbox,
         args.git,
+        args.recovery,
     )
 )
 if live_case and not args.cli:
@@ -385,7 +389,7 @@ def check_live(cli):
             shutil.copytree(ROOT / entry, plugin_root / entry)
         (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
     settings = {"plugins": [str(plugin_root)], "mcp": {"servers": servers}}
-    if args.moves or args.activity or args.git:
+    if args.moves or args.activity or args.git or args.recovery:
         from moves import check_moves, model
 
         provider = model(settings)
@@ -401,7 +405,7 @@ def check_live(cli):
         subprocess.run(["git", *argv], cwd=repo, env=env, check=True, capture_output=True)
 
     git("init", "-b", "main")
-    if args.git:
+    if args.git or args.recovery:
         env["GIT_ALLOW_PROTOCOL"] = "file"
         git("config", "user.name", "Test")
         git("config", "user.email", "test@example.invalid")
@@ -458,6 +462,10 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.recovery:
+                from recovery import check_recovery
+
+                return check_recovery(out, run, tap, key, git, env, request, url, repo, MANIFEST.parent)
             if args.git:
                 from git_actions import check_git
 
@@ -785,7 +793,7 @@ def check_live(cli):
             assert not any("Could not refresh" in e.get("text", "") for e in tree["elements"])
             disconnect(out, run, menu, tap, url, sessions[0], proc)
         finally:
-            if args.moves or args.activity or args.git:
+            if args.moves or args.activity or args.git or args.recovery:
                 provider.shutdown()
                 provider.server_close()
             proc.terminate()

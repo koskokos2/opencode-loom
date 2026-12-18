@@ -9,10 +9,11 @@ const { actions, labels } = require("./git-model")
  * {kind:"session",group:Folder,item:Item,unread:boolean} |
  * {kind:"folder"|"new",group:Folder} |
  * {kind:"git",action:import("./git-model").GitAction,group:Folder} |
+ * {kind:"activity",group:Folder} |
  * {kind:"tab",tab:string,query?:string} |
  * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string} |
  * {kind:"history",id:string} |
- * {kind:"refresh"|"next"|"since"})} Result */
+ * {kind:"refresh"|"next"|"since"|"maintenance"})} Result */
 
 /** @param {BranchPr} pr */
 function githubLink(pr) {
@@ -54,6 +55,9 @@ function results(text, data, lists, sprint, history, current) {
     const next = "Next item needing attention"
     if (query.matches({ title: next })) rows.push({ kind: "next", key: "next", title: next, section: "Commands" })
     const since = "Since I last looked"
+    const maintenance = "Repository maintenance"
+    if (query.matches({ title: maintenance }))
+      rows.push({ kind: "maintenance", key: "maintenance", title: maintenance, section: "Commands" })
     if (query.matches({ title: since })) rows.push({ kind: "since", key: "since", title: since, section: "Commands" })
     visible.sort((a, b) => Number(b.path === current) - Number(a.path === current))
   }
@@ -77,6 +81,16 @@ function results(text, data, lists, sprint, history, current) {
         section: query.commands ? "Commands" : "Folders",
       })
     if (query.commands) {
+      const activity = "Git activity · " + group.name
+      if (state && query.matches({ title: activity, repo, branch, changes, unpushed }))
+        folders.push({
+          kind: "activity",
+          key: "activity-" + group.path,
+          title: activity,
+          group,
+          detail,
+          section: "Commands",
+        })
       if (state)
         for (const action of actions(state)) {
           const label = labels[action] + " · " + group.name

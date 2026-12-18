@@ -82,16 +82,20 @@ test("Git maintenance pauses on blur, skips hidden folders and honors disabled f
   ctx.services.Sessions.Routed = () => ({ serverId: "local", directory: "/repo" })
   const requests = []
   const polls = []
-  installRefresh(ctx, {
-    git: new Map([
-      ["/repo", {}],
-      ["/hidden", {}],
-    ]),
-    prefs: { options: () => ({ hidden: new Set(["/hidden"]) }) },
-    index: { list: () => [{ directory: "/other", busy: true }] },
-    rpc: async (method, input) => requests.push({ method, input }),
-    pollGit: (paths) => polls.push(paths),
-  })
+  installRefresh(
+    ctx,
+    {
+      git: new Map([
+        ["/repo", {}],
+        ["/hidden", {}],
+      ]),
+      prefs: { options: () => ({ hidden: new Set(["/hidden"]) }) },
+      index: { list: () => [{ directory: "/other", busy: true }] },
+      rpc: async (method, input) => requests.push({ method, input }),
+      pollGit: (paths) => polls.push(paths),
+    },
+    async () => {},
+  )
   expect(jobs.size).toBe(0)
   ctx.FocusChanged.Fire(true)
   await tick()

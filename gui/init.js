@@ -8,8 +8,8 @@ const { installRefresh } = require("./git-refresh")
 
 module.exports = plugin.defineWindow((ctx) => {
   const data = createData(ctx)
-  installRefresh(ctx, data)
   const tree = createTree(ctx, data)
+  installRefresh(ctx, data, tree.git.maintenance.check)
   const prs = installPrs(ctx, data)
   const open = installPicker(ctx, data, tree, prs)
   installLayout(ctx, tree, data, prs.openPanel, open)

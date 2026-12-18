@@ -1,8 +1,8 @@
 const { savedValue } = require("./stores")
 const { priorities } = require("./git-model")
 
-/** @param {WindowContext} ctx @param {TreeData} data */
-function installRefresh(ctx, data) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {()=>Promise<void>} health */
+function installRefresh(ctx, data, health) {
   const { Server, Store, System, Sessions } = ctx.services
   const fetch = savedValue(Store, "fetch", { minutes: 3 })
   const choices = [0, 1, 3, 10]
@@ -58,14 +58,20 @@ function installRefresh(ctx, data) {
         if (!tick) data.pollGit()
         else if (tick % 2 === 0) data.pollGit(Array.from(priorities(data.index.list(), current, System.Now()).keys()))
         else if (current) data.pollGit([current])
-        if (tick % 3 === 0) void fetchDue()
+        if (tick % 3 === 0) {
+          void fetchDue()
+          void health()
+        }
       }
       schedule()
     })
   }
   ctx.FocusChanged.Connect((value) => {
     focused = value
-    if (focused) void fetchDue()
+    if (focused) {
+      void fetchDue()
+      void health()
+    }
     schedule()
   })
   fetch.Changed.Connect(() => void fetchDue())

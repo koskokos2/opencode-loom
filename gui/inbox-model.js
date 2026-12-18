@@ -1,6 +1,7 @@
 const { status } = require("./model")
 const { prQueue, readiness, prKey } = require("./generated/pr-queue")
 const { githubLink } = require("./palette-model")
+const { failureHeadline } = require("./generated/git-recovery")
 
 /** @typedef {{key:string,version:string,until:number}} Rule */
 /** @typedef {{key:string,version:string,title:string,detail:string,priority:"needs"|"ready"|"running",checking?:boolean} & (
@@ -29,7 +30,7 @@ function notices(data, lists, failures = []) {
       version: run.runID,
       run,
       title: `${folder.name} · ${run.title} failed`,
-      detail: run.output.trim().split("\n").at(-1) || "Show Git output",
+      detail: failureHeadline(run.output) || "Show Git output",
     })
   }
   for (const conflict of data.agents.conflicts()) {

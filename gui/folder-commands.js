@@ -17,11 +17,12 @@ function folderCommands(ctx, git, directory, state, event) {
   const items = [
     ...(active
       ? [{ id: "output", title: "Show Git output" }]
-      : commands.map((action) => ({ id: action, title: labels[action] }))),
+      : commands.map((action) => ({ id: action, title: labels[action], danger: action === "discard" }))),
+    ...(state ? [{ id: "activity", title: "Git activity" }] : []),
     { kind: "separator" },
     ...git.trees.items(directory),
     { id: "watcher", title: "Git status and setup" },
-    { id: "open-in", title: "Open in editor" },
+    ...(git.openIn.enabled() ? [{ id: "open-in", title: "Open in editor" }] : []),
     ...(alternate ? paths.reverse() : paths),
   ]
   /** @param {string} id */
@@ -29,8 +30,9 @@ function folderCommands(ctx, git, directory, state, event) {
     const command = commands.find((action) => action === id)
     if (command) void git.request(command, directory)
     if (id === "output" && active) git.show(active)
-    if (id === "open-in") void git.openIn(directory)
+    if (id === "open-in") void git.openIn.open(directory)
     if (id === "watcher") git.watcher(directory)
+    if (id === "activity") git.backups.timeline(directory)
     if (id === "worktree-create" || id === "worktree-remove") void git.trees.run(id, directory)
     if (id === "reveal") System.Reveal(directory)
     if (id === "copy") System.CopyText(directory)

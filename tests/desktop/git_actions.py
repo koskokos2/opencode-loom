@@ -67,7 +67,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     cancelled = launch("cancel-push", push + [key("Escape", 2.6)])
     assert "loom-git-status" not in cancelled
     assert command(remote, "rev-parse", "main") == original
-    sent = launch("push", push + [key("Enter", 2.9)])
+    sent = launch("push", push + [key("Enter", 2.9), key("Enter", 2.96)])
     assert sent["loom-git-status"]["text"] == "Push main · Completed"
     assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "main")
     assert "loom-push-" + str(repo) not in sent
@@ -126,6 +126,13 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     )
     assert "loom-git-stash" in reopened
     assert "Failed" in reopened["loom-git-status"]["text"]
+    retry = pull + [tap("loom-git-stash", 4.3), key("Enter", 5.25)]
+    conflict = launch("reapply", retry, 7.3)
+    assert "loom-git-backup" in conflict and "loom-git-stash" not in conflict
+    assert "Failed" in conflict["loom-git-status"]["text"]
+    assert command(repo, "rev-parse", "HEAD") == command(remote, "rev-parse", "main")
+    assert command(repo, "show", "stash:two.txt") == "local"
+    assert "UU two.txt" in command(repo, "status", "--porcelain")
 
 
 def check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text):

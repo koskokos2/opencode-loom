@@ -8,6 +8,14 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "prompts")
+    return (
+      record(row) &&
+      typeof row.key === "string" &&
+      typeof row.text === "string" &&
+      (row.base === undefined || typeof row.base === "string")
+    )
+  if (name === "maintenanceShown") return record(row) && typeof row.repo === "string" && Number.isFinite(row.at)
   if (name === "snoozed")
     return (
       record(row) &&

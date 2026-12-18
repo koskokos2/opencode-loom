@@ -1,17 +1,23 @@
 const ui = require("@opencode/ui")
 const { installWatcher } = require("./git-watcher")
+const { installOpenFolder } = require("./open-folder")
 const { worktrees } = require("./worktrees")
+const { installBackup } = require("./git-backup")
+const { recovery } = require("./recovery")
+const { installMaintenance } = require("./maintenance")
+const { plainGitOutput } = require("./generated/git-recovery")
 const { actions, labels, busyInside, branchOptions, sameCheckout, canStash } = require("./git-model")
 
 /** @typedef {import("./git-model").Plan} Plan */
 /** @typedef {import("./git-model").GitAction} GitAction */
-/** @typedef {{plan:Plan,runID:string,title:string,output:string,done?:RpcResults["gitPull"]}} Run */
+/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"]}} Run */
 
 /** @param {Rpc} rpc @param {Plan} plan @param {string} runID */
 async function execute(rpc, plan, runID) {
   const { action, directory, target, stash = false, base, branch } = plan
   if (action === "pull") return rpc("gitPull", { directory, runID, stash })
   if (action === "push") return rpc("gitPush", { directory, runID })
+  if (action === "discard") return rpc("gitDiscardAll", { directory })
   if (action === "switch" && target)
     return rpc("gitSwitch", { directory, runID, branch: target.name, remote: target.remote, stash })
   if ((action === "merge" || action === "rebase") && base && branch)
@@ -22,7 +28,10 @@ async function execute(rpc, plan, runID) {
 function installGit(ctx, data) {
   const { Dialog, Server, System, Toast } = ctx.services
   const changed = ctx.CreateSignal()
+  /** @type {Set<string>} */
   const preparing = new Set()
+  const reports = recovery(ctx)
+  const backups = installBackup(ctx, data, reports, busy, preparing)
   const trees = worktrees(ctx, data, (directory) => preparing.has(directory))
   /** @type {Map<string,Run>} */
   const running = new Map()
@@ -53,11 +62,11 @@ function installGit(ctx, data) {
     Dialog.Open("git-output")
     changed.Fire()
   }
-  /** @param {Plan} plan @param {string} title */
-  async function start(plan, title) {
+  /** @param {Plan} plan @param {string} title @param {GitState} initial */
+  async function start(plan, title, initial) {
     const { directory, action } = plan
     /** @type {Run} */
-    const run = { plan, title, runID: System.RandomId(), output: "" }
+    const run = { plan, title, runID: System.RandomId(), output: "", state: initial, at: System.Now() }
     running.set(directory, run)
     data.invalidate()
     show(run)
@@ -73,7 +82,11 @@ function installGit(ctx, data) {
     running.delete(directory)
     const key = JSON.stringify([directory, action])
     failures.delete(key)
-    run.output = run.done.output.slice(-60000)
+    if (run.done.remaining?.length) {
+      run.done.ok = false
+      run.done.output += "\nLeft in place: " + run.done.remaining.join(", ")
+    }
+    run.output = plainGitOutput(run.done.output).slice(-60000)
     run.done.output = run.output
     if (!run.done.ok) {
       failures.set(key, run)
@@ -154,15 +167,19 @@ function installGit(ctx, data) {
     try {
       const git = await state(directory)
       if (disposed || Dialog.AnyOpen()) return
-      if (!actions(git).includes(action)) throw new Error("This action requires a checked-out branch.")
+      if (!actions(git).includes(action))
+        throw new Error(action === "discard" ? "No changes to discard." : "This action requires a checked-out branch.")
       const plan = retry ? { ...retry, stash: true } : await prepare(git, action)
       if (!plan || isDisposed() || Dialog.AnyOpen()) return
       if (!sameCheckout(plan, git)) throw new Error("The checkout changed. Reopen the folder menu.")
-      const title = plan.base
-        ? `${labels[action]} ${action === "rebase" ? "onto " : ""}origin/${plan.base}`
-        : plan.target
-          ? `Switch to ${plan.target.name}`
-          : `${labels[action]} ${plan.branch}`
+      const title =
+        action === "discard"
+          ? "Discard changes"
+          : plan.base
+            ? `${labels[action]} ${action === "rebase" ? "onto " : ""}origin/${plan.base}`
+            : plan.target
+              ? `Switch to ${plan.target.name}`
+              : `${labels[action]} ${plan.branch}`
       const agents = busy(directory)
       const confirmed = await Dialog.ConfirmAsync({
         title: title + "?",
@@ -172,23 +189,28 @@ function installGit(ctx, data) {
           plan.upstream && `Upstream: ${plan.upstream}`,
           action === "push" && "Git will push using the remote and refspec configured for this checkout.",
           action === "rebase" && "Rebasing rewrites local commits.",
+          action === "discard" &&
+            "Move staged, unstaged and untracked changes under this folder into a named stash. Ignored files and nested repositories stay in place.",
           plan.stash
             ? "Stash all changes including untracked files, reapply them afterward and keep the stash as a backup."
             : git.changes
-              ? `${git.changes} files have local changes.`
+              ? git.changes === 1
+                ? "1 file has local changes."
+                : `${git.changes} files have local changes.`
               : "",
           agents && "An agent is still active in this checkout. Its work may be affected.",
         ]
           .filter(Boolean)
           .join("\n"),
         confirmLabel: labels[action],
+        destructive: action === "discard",
       })
       if (!confirmed || isDisposed()) return
       const fresh = await state(directory)
       if (isDisposed()) return
       if (!sameCheckout(plan, fresh) || git.changes !== fresh.changes || (!agents && busy(directory)))
         throw new Error("The checkout or agent activity changed. Review the folder and try again.")
-      await start(plan, title)
+      await start(plan, title, fresh)
     } catch (error) {
       if (!disposed) Toast.Error(error instanceof Error ? error.message : "Could not start Git action.")
     } finally {
@@ -222,6 +244,42 @@ function installGit(ctx, data) {
           variant: "neutral",
           onPress: close,
         }),
+        ...(done?.stashBackup
+          ? [
+              ui.button({
+                key: "loom-git-backup",
+                text: "View backup",
+                size: "small",
+                variant: "neutral",
+                onPress: () => {
+                  if (done.stashBackup) backups.inspect(plan.directory, done.stashBackup)
+                },
+              }),
+            ]
+          : []),
+        ...(done && !done.ok
+          ? [
+              ui.button({
+                key: "loom-git-fix",
+                text: "Fix in new session",
+                size: "small",
+                variant: "ghost",
+                onPress: () =>
+                  reports.fix(
+                    {
+                      action: title,
+                      source: "Loom's " + labels[plan.action],
+                      directory: plan.directory,
+                      at: run.at,
+                      state: run.state,
+                      output,
+                      ...(done.stashBackup ? { details: [{ label: "Backup", text: done.stashBackup }] } : {}),
+                    },
+                    done,
+                  ),
+              }),
+            ]
+          : []),
         ...(retry
           ? [
               ui.button({
@@ -253,27 +311,16 @@ function installGit(ctx, data) {
       current = undefined
     },
   })
-  /** @param {string} directory */
-  async function openIn(directory) {
-    if (Dialog.IsOpen("switcher")) Dialog.Close()
-    const { Workspace } = ctx.services
-    try {
-      const apps = Workspace.OpenInApps()
-      const id = await Dialog.SelectAsync({
-        title: "Open in editor",
-        body: directory,
-        options: [
-          ...apps.map((app) => ({ value: app.id, label: app.name })),
-          { value: "copy-path", label: "Copy path" },
-        ],
-      })
-      if (!id || disposed) return
-      if (id === "copy-path") System.CopyText(directory)
-      else if (apps.some((app) => app.id === id)) Workspace.OpenIn(id, directory)
-    } catch {
-      if (!disposed) Toast.Error("Could not open this folder. Try Reveal or Copy path.")
-    }
+  return {
+    request,
+    show,
+    failures,
+    running,
+    openIn: installOpenFolder(ctx, isDisposed),
+    watcher: installWatcher(ctx, data),
+    trees,
+    backups,
+    maintenance: installMaintenance(ctx, data, reports.maintain),
   }
-  return { request, show, failures, running, openIn, watcher: installWatcher(ctx, data), trees }
 }
 module.exports = { installGit }

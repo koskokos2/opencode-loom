@@ -4275,7 +4275,7 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 ## 2026-12-18
 
 - The local preview targets Desktop 2.6.4. **Fit Sidebar** restores the tree and keyboard navigation after resizing. **Search sidebar** opens Desktop’s search when hidden.
-- Create, group or remove worktrees. Confirm Git actions, follow their output and inspect failures in **Inbox**. **Git status and setup** shows watcher details.
+- Create, group or remove worktrees. Confirm Git actions, inspect failures in **Inbox** and restore backups from **Git activity**. Review cleanup drafts in **Repository maintenance**.
 - Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.
 - Combine filters in **All** or type \`>\` for **Loom commands**. Carry your search into **History**, filter by project and reference a match in your draft.
 - Save models and reasoning levels in **Model aliases**. Remember separate choices for the sidebar and **New** or override either for one draft.

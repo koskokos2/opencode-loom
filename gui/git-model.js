@@ -1,13 +1,22 @@
-/** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"} GitAction */
+/** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"|"discard"} GitAction */
 /** @typedef {import("../src/rpc/git-types").GitBranch} Branch */
 /** @typedef {{current?:string,defaultBranch?:string,home?:string,branches:Branch[]}} Branches */
 /** @typedef {{action:GitAction,directory:string,branch?:string,head?:string,upstream?:string,target?:Branch,base?:string,stash?:boolean}} Plan */
 
 /** @type {Record<GitAction,string>} */
-const labels = { pull: "Pull", push: "Push", switch: "Switch branch", merge: "Merge", rebase: "Rebase" }
+const labels = {
+  pull: "Pull",
+  push: "Push",
+  switch: "Switch branch",
+  merge: "Merge",
+  rebase: "Rebase",
+  discard: "Discard changes",
+}
 /** @param {GitState} state @returns {GitAction[]} */
 function actions(state) {
-  return state.branch ? ["pull", "push", "switch", "merge", "rebase"] : ["switch"]
+  const choices = /** @type {GitAction[]} */ (state.branch ? ["pull", "push", "switch", "merge", "rebase"] : ["switch"])
+  if (state.changes) choices.push("discard")
+  return choices
 }
 /** @param {string} path */
 function normalize(path) {

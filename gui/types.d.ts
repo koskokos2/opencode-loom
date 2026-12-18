@@ -16,6 +16,21 @@ type RpcResults = {
   gitState: { states: GitState[]; checks?: import("../src/rpc/git-types").GitCheck[] }
   gitInfo: import("../src/rpc/git-types").GitInfo
   gitFetch: { fetched: string[] }
+  gitHealth: { repos: import("../src/rpc/git-types").RepoHealth[] }
+  gitDiscardAll: import("../src/rpc/git-types").GitResult
+  gitActivity: {
+    temporary?: boolean
+    entries: (import("../src/rpc/activity-types").ActivityEntry & {
+      available?: boolean
+      reflog?: boolean
+      subject?: string
+    })[]
+  }
+  gitInspectBackup: {
+    blocked?: string
+    sections: { kind: "staged" | "unstaged" | "untracked"; files: string[]; patch: string }[]
+  }
+  gitRestoreBackup: import("../src/rpc/git-types").GitResult
   gitBranches: import("./git-model").Branches
   gitPull: import("../src/rpc/git-types").GitResult
   gitPush: import("../src/rpc/git-types").GitResult
