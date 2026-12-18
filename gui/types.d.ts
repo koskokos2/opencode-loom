@@ -45,6 +45,8 @@ type RpcResults = {
   githubPullRequestStatuses: import("../src/rpc/github-types").PullRequestStatuses
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
+  githubOlderConversation: import("../src/rpc/github-types").OlderConversation
+  githubEarlierThreadComments: import("../src/rpc/github-types").EarlierThreadComments
   githubPrFiles: import("../src/rpc/github-types").PrFilePatches
   githubFolderRepos: { repos: Record<string, string>; remotes?: Record<string, string[]> }
   githubSearchReviewPrs: import("../src/rpc/github-types").ReviewPrSearch

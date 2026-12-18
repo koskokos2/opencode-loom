@@ -3,10 +3,45 @@ const { prKey } = require("./generated/pr-queue")
 const { panelRoute, diffInstance } = require("./panel-history")
 const { valid, instance } = require("./pr-dashboard-model")
 const { conversations } = require("./pr-conversations")
+const { historyPages } = require("./pr-history")
+const { readingViews, tabs } = require("./pr-reading")
+const { threads, more } = require("./pr-threads")
 
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
-/** @typedef {{loading:boolean,at:number,error:string,pr?:Detail}} Page */
+/** @typedef {{loading:boolean,at:number,error:string,pr?:Detail,history:ReturnType<typeof historyPages>}} Page */
+/** @param {string} key @param {Map<string,Page>} pages @param {Rpc} rpc @param {(pr:Detail)=>void} notify */
+function createPage(key, pages, rpc, notify) {
+  /** @type {Page} */
+  const page = {
+    loading: false,
+    at: 0,
+    error: "",
+    history: historyPages(
+      rpc,
+      () => pages.get(key) === page && !!page.pr,
+      (pr) => {
+        page.pr = pr
+        notify(pr)
+      },
+    ),
+  }
+  return page
+}
+/** @param {WindowContext["services"]["System"]} system */
+function markdownRenderer(system) {
+  /** @param {string} source */
+  return function markdown(source) {
+    return ui.markdown({
+      source: source.slice(0, 64000),
+      w: "full",
+      size: "normal",
+      onLink: (e) => {
+        if (e.href && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/[^\s\\]+$/i.test(e.href)) system.OpenExternal(e.href)
+      },
+    })
+  }
+}
 /** @param {string} id */
 function identity(id) {
   const route = panelRoute(id)
@@ -29,8 +64,7 @@ function installReader(ctx, data, panels, review) {
   const comments = conversations(ctx, data.invalidate)
   /** @type {Map<string,Page>} */
   const pages = new Map()
-  /** @type {Map<string,string>} */
-  const sections = new Map()
+  const viewOf = readingViews(ctx)
   /** @type {TaskHandle|undefined} */
   let timer
   let disposed = false
@@ -40,7 +74,14 @@ function installReader(ctx, data, panels, review) {
     const key = prKey(ref)
     const old = pages.get(key)
     if (old && (old.loading || (!force && System.Now() - old.at < 30000))) return
-    const page = { loading: true, at: System.Now(), error: "", pr: old?.pr }
+    const page =
+      old ||
+      createPage(key, pages, data.rpc, (pr) => {
+        comments.observed(pr)
+        changed.Fire()
+      })
+    page.loading = true
+    page.error = ""
     pages.delete(key)
     pages.set(key, page)
     if (pages.size > 20) pages.delete(pages.keys().next().value || "")
@@ -49,10 +90,13 @@ function installReader(ctx, data, panels, review) {
       const result = await data.rpc("githubPullRequest", { repo: ref.repo, number: ref.number })
       if (pages.get(key) !== page) return
       if (result.status === "ok" && result.pr && prKey(result.pr) === key) {
-        page.pr = result.pr
+        page.pr = page.history.refresh(result.pr)
         comments.observed(page.pr)
       } else {
-        if (result.status === "logged-out" || result.status === "missing") page.pr = undefined
+        if (result.status === "logged-out" || result.status === "missing") {
+          page.pr = undefined
+          page.history.clear()
+        }
         page.error =
           result.status === "logged-out"
             ? "Sign in to the GitHub CLI."
@@ -82,21 +126,12 @@ function installReader(ctx, data, panels, review) {
   function github(ref) {
     if (valid(ref)) System.OpenExternal(`https://github.com/${ref.repo}/pull/${ref.number}`)
   }
-  /** @param {string} source */
-  function markdown(source) {
-    return ui.markdown({
-      source: source.slice(0, 64000),
-      w: "full",
-      size: "normal",
-      onLink: (e) => {
-        if (e.href && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/[^\s\\]+$/i.test(e.href)) System.OpenExternal(e.href)
-      },
-    })
-  }
+  const markdown = markdownRenderer(System)
   /** @param {string} title */
   const heading = (title) => ui.text(title, { size: 13, weight: "semibold", wrap: true, w: "full", mt: 6 })
-  /** @param {Detail} pr @param {string} tab */
-  function body(pr, tab) {
+  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history */
+  function body(pr, view, history) {
+    const { tab } = view
     if (tab === "Checks")
       return pr.checkItems.length
         ? pr.checkItems.map((c) =>
@@ -110,42 +145,39 @@ function installReader(ctx, data, panels, review) {
         : [heading("No checks reported")]
     if (tab === "Conversation") {
       const unread = comments.unread(pr)
-      return pr.conversation.length
-        ? pr.conversation.flatMap((c) => [
-            ui.row({ w: "full", align: "center", gap: 6 }, [
-              ui.text((unread.has(c.id) ? "● " : "") + "@" + c.author, {
-                grow: 1,
-                minW: 0,
-                truncate: true,
-                size: 13,
-                weight: "semibold",
-              }),
-              ...(pr.viewer === c.author
-                ? []
-                : [
-                    ui.button({
-                      key: "loom-comment-" + c.id,
-                      size: "small",
-                      variant: "ghost-muted",
-                      text: unread.has(c.id) ? "Mark read" : "Mark unread",
-                      onPress: () => {
-                        comments.mark(pr, c, unread.has(c.id))
-                        changed.Fire()
-                      },
-                    }),
-                  ]),
-            ]),
-            markdown(c.body),
-          ])
-        : [heading("No conversation yet")]
+      return [
+        ...(pr.conversationMore ? more(history, "", "Older comments") : []),
+        ...(pr.conversation.length
+          ? pr.conversation.flatMap((c) => [
+              ui.row({ w: "full", align: "center", gap: 6 }, [
+                ui.text((unread.has(c.id) ? "● " : "") + "@" + c.author, {
+                  grow: 1,
+                  minW: 0,
+                  truncate: true,
+                  size: 13,
+                  weight: "semibold",
+                }),
+                ...(pr.viewer === c.author
+                  ? []
+                  : [
+                      ui.button({
+                        key: "loom-comment-" + c.id,
+                        size: "small",
+                        variant: "ghost-muted",
+                        text: unread.has(c.id) ? "Mark read" : "Mark unread",
+                        onPress: () => {
+                          comments.mark(pr, c, unread.has(c.id))
+                          changed.Fire()
+                        },
+                      }),
+                    ]),
+              ]),
+              markdown(c.body),
+            ])
+          : [heading("No conversation yet")]),
+      ]
     }
-    if (tab === "Threads")
-      return pr.threads.length
-        ? pr.threads.flatMap((t) => [
-            heading(`${t.path}:${t.line}${t.resolved ? " · Resolved" : ""}${t.outdated ? " · Outdated" : ""}`),
-            ...t.comments.flatMap((c) => [heading("@" + c.author), markdown(c.body)]),
-          ])
-        : [heading("No review threads")]
+    if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire())
     return [markdown(pr.description || "No description provided.")]
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] */
@@ -155,7 +187,8 @@ function installReader(ctx, data, panels, review) {
     const pr = page?.pr
     const prefix = surface === "queue" ? "loom-preview-" : "loom-detail-"
     const key = [Sessions.Routed()?.id, surface, prKey(ref)].join(":")
-    const tab = sections.get(key) || "Description"
+    const view = viewOf(Sessions.Routed()?.id || "", surface, prKey(ref))
+    const { tab } = view
     const content = [
       ui.row({ w: "full", align: "center", gap: 5 }, [
         ...(back
@@ -248,7 +281,7 @@ function installReader(ctx, data, panels, review) {
         ),
         ui.row(
           { w: "full", gap: 4, wrap: true },
-          ["Threads", "Conversation", "Checks", "Description"].map((name) =>
+          tabs.map((name) =>
             ui.button({
               key: prefix + name.toLowerCase(),
               text: name,
@@ -256,14 +289,13 @@ function installReader(ctx, data, panels, review) {
               variant: tab === name ? "neutral" : "ghost-muted",
               pressed: tab === name,
               onPress: () => {
-                if (sections.size >= 100) sections.delete(sections.keys().next().value || "")
-                sections.set(key, name)
+                view.select(name)
                 changed.Fire()
               },
             }),
           ),
         ),
-        ...body(pr, tab),
+        ...body(pr, view, page.history),
       ]
       content.push(
         ui.col({ key: key + ":" + tab, w: "full", grow: 1, minH: 0, gap: 8, scrollY: true, clip: true }, details),

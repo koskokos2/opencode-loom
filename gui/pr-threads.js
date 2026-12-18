@@ -1,0 +1,91 @@
+const ui = require("@opencode/ui")
+/** @typedef {ReturnType<typeof import("./pr-history").historyPages>} History */
+/** @param {History} history @param {string} id @param {string} label */
+function more(history, id, label) {
+  const state = history.requests.get(id)
+  return [
+    ...(state?.error ? [ui.text(state.error, { size: 12, color: "status-danger", wrap: true, w: "full" })] : []),
+    ui.button({
+      key: "loom-older-" + (id || "conversation"),
+      text: state?.loading ? "Loading…" : state?.error ? "Retry" : label,
+      size: "small",
+      disabled: !!state?.loading,
+      onPress: () => void history.older(id),
+    }),
+  ]
+}
+/** @param {import("./pr-history").Detail} pr @param {History} history
+ * @param {ReturnType<typeof import("./pr-reading").threadState>} view
+ * @param {(source:string)=>ReturnType<typeof ui.markdown>} markdown @param {()=>void} change */
+function threads(pr, history, view, markdown, change) {
+  const { visible, counts, groups, toggle } = view.rows(pr)
+  const labels = /** @type {const} */ ([
+    ["you", "Waiting for you"],
+    ["others", "Waiting on others"],
+    ["resolved", "Resolved"],
+  ])
+  const controls = ui.row(
+    { gap: 4, w: "full", wrap: true },
+    labels.map(([id, label]) =>
+      ui.button({
+        key: "loom-threads-" + id,
+        text: `${label} · ${counts[id]}`,
+        size: "small",
+        pressed: groups.has(id),
+        variant: groups.has(id) ? "neutral" : "ghost-muted",
+        onPress: () => {
+          toggle(id)
+          change()
+        },
+      }),
+    ),
+  )
+  if (!visible.length)
+    return [
+      controls,
+      ui.text(pr.threads.length ? "No threads match these filters." : "No review threads", { size: 13 }),
+    ]
+  return [
+    controls,
+    ...visible.flatMap((t) => {
+      const folded = view.folded.has(t.id)
+      const location = `${t.path}:${t.startLine ? t.startLine + "–" : ""}${t.line}`
+      return [
+        ui.row({ w: "full", gap: 5, align: "center", mt: 6 }, [
+          ui.button({
+            key: "loom-fold-" + t.id,
+            text: folded ? "Expand" : "Collapse",
+            size: "small",
+            variant: "ghost-muted",
+            onPress: () => {
+              if (!view.folded.delete(t.id)) view.folded.add(t.id)
+              change()
+            },
+          }),
+          ui.text(location + (t.outdated ? " · Outdated" : "") + (t.resolved ? " · Resolved" : ""), {
+            size: 13,
+            grow: 1,
+            minW: 0,
+            wrap: true,
+            weight: "semibold",
+          }),
+        ]),
+        ...(folded
+          ? [
+              ui.text(t.comments[0]?.body.split("\n")[0] || "", {
+                size: 12,
+                color: "text-muted",
+                w: "full",
+                truncate: true,
+              }),
+            ]
+          : t.comments.flatMap((c, i) => [
+              ui.text("@" + c.author + (c.pending ? " · Pending" : ""), { size: 13, weight: "medium" }),
+              markdown(c.body),
+              ...(i === 0 && t.earlier ? more(history, t.id, `Earlier replies · ${t.earlier.count}`) : []),
+            ])),
+      ]
+    }),
+  ]
+}
+module.exports = { threads, more }

@@ -24,6 +24,14 @@ function validRow(name, field, row) {
       row.read.every((item) => record(item) && typeof item.id === "string" && Number.isFinite(item.at))
     )
   }
+  if (name === "prTabViews")
+    return (
+      record(row) &&
+      typeof row.key === "string" &&
+      typeof row.pr === "string" &&
+      typeof row.tab === "string" &&
+      Array.isArray(row.spots)
+    )
   if (name === "prQueueViews")
     return (
       record(row) &&

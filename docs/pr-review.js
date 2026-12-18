@@ -664,6 +664,18 @@ window.mountPrReview = function ({
     $("[data-compose]").hidden = !!pr.merged
     const convo = $("[data-convo-list]")
     convo.replaceChildren()
+    if (pr.older?.length) {
+      const older = document.createElement("button")
+      older.type = "button"
+      older.className = "wpr-text-link"
+      older.textContent = "Older comments"
+      older.onclick = () => {
+        pr.conversation.unshift(...pr.older)
+        pr.older = []
+        paint()
+      }
+      convo.append(older)
+    }
     if (!pr.conversation.length)
       convo.innerHTML = '<p class="wpr-muted wpr-empty-tab">No conversation comments yet.</p>'
     pr.conversation.forEach((c, i) => {

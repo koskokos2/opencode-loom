@@ -1,6 +1,7 @@
 import { waitingForViewer } from "../review-threads"
-import type { ReviewThread } from "../rpc/github-types"
-import type { Details } from "./types"
+import type { PullRequestDetails, ReviewThread } from "../rpc/github-types"
+
+type Details = NonNullable<PullRequestDetails["pr"]>
 
 // GitHub's clock and this machine's can disagree by a little.
 export const STARTED_SKEW_MS = 60_000

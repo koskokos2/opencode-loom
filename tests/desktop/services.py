@@ -96,6 +96,26 @@ if sys.argv[1] == "gh":
         print("GitHub unavailable", file=sys.stderr)
         sys.exit(1)
     query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
+
+    def comment(index, author="reviewer"):
+        return {
+            "id": f"reply{index}",
+            "databaseId": index,
+            "author": {"login": author},
+            "createdAt": f"2026-09-01T00:00:0{index}Z",
+            "body": f"Discussion item {index}.",
+            "url": f"https://github.com/example/demo/pull/17#discussion_r{index}",
+        }
+
+    if "comments=older" in sys.argv:
+        if (Path.home() / "fail-page").exists():
+            (Path.home() / "fail-page").unlink()
+            sys.exit("API rate limit exceeded")
+        print(json.dumps({"data": {"repository": {"pullRequest": {"comments": {"nodes": [comment(1)]}}}}}))
+        sys.exit()
+    if "before=earlier" in sys.argv:
+        print(json.dumps({"data": {"node": {"comments": {"nodes": [comment(2, "test"), comment(3)]}}}}))
+        sys.exit()
     branches = re.findall(r'(b\d+): pullRequests\(headRefName: "feat/refunds"', query)
     lists = "search(query: $q," in query
     statuses = "nodes(ids: $ids)" in query
@@ -167,6 +187,29 @@ if sys.argv[1] == "gh":
             },
             reviews={"nodes": []},
         )
+        if (Path.home() / "dashboard").exists() and name == "demo" and number == 17:
+            pr["comments"]["pageInfo"] = {"hasPreviousPage": True, "startCursor": "older"}
+
+            def thread(index, resolved):
+                first = comment(index, "test")
+                return {
+                    "id": f"thread{index}",
+                    "path": "cache.ts",
+                    "line": index,
+                    "originalLine": index,
+                    "startLine": None,
+                    "originalStartLine": None,
+                    "isOutdated": False,
+                    "isResolved": resolved,
+                    "head": {"nodes": [first]},
+                    "comments": {
+                        "nodes": [comment(index + 2)],
+                        "totalCount": 2 if resolved else 3,
+                        "pageInfo": {"startCursor": "earlier"},
+                    },
+                }
+
+            pr["reviewThreads"]["nodes"] = [thread(2, False), thread(5, True)]
         with (Path.home() / "detail-reads").open("a") as log:
             print(number, file=log)
         print(

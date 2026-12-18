@@ -147,6 +147,9 @@ name = "closedPanels"
 name = "prQueueViews"
 
 [[stores]]
+name = "prTabViews"
+
+[[stores]]
 name = "convoRead"
 
 [[stores]]

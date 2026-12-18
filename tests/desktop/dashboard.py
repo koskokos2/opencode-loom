@@ -111,4 +111,16 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert retry["loom-detail-title"]["text"] == "Second repository"
     local = launch("local", [tap("loom-branch-pr-" + str(out / "refunds"), 2.4)], 5)
     assert local["loom-detail-title"]["text"] == "Demo PR"
+    assert local["loom-comment-sample"]["label"] == "Mark unread"
+    (out / "fail-page").touch()
+    older = "loom-older-conversation"
+    retried = launch("older", [tap(older, 2.6), tap(older, 3.8), tap("loom-comment-reply1", 5)], 6)
+    assert retried["loom-comment-reply1"]["label"] == "Mark unread" and older not in retried
+    reopened = launch("older-again", [tap(older, 2.6), tap("loom-detail-refresh", 4)], 5.5)
+    assert reopened["loom-comment-reply1"]["label"] == "Mark unread"
+    threads = launch("threads", [tap("loom-detail-threads", 2.5), tap("loom-older-thread2", 3.4)], 5)
+    assert "loom-older-thread2" not in threads and "loom-fold-thread5" not in threads
+    assert "Discussion item 3." in texts("threads")
+    resolved = launch("resolved", [tap("loom-fold-thread2", 2.6), tap("loom-threads-resolved", 3.2)], 5)
+    assert "loom-fold-thread5" in resolved and resolved["loom-fold-thread2"]["label"] == "Expand"
     assert checkout() == before

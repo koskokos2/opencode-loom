@@ -1,0 +1,123 @@
+import { expect, test } from "bun:test"
+import { historyPages } from "../../gui/pr-history"
+import { readingViews, threadState } from "../../gui/pr-reading"
+
+const comment = (id, created, author = "other") => ({ id, created, author, body: id })
+const thread = (id) => ({
+  id,
+  comments: [comment("first", 1, "viewer"), comment("last", 3)],
+  earlier: { count: 1, cursor: id },
+})
+const pr = {
+  id: "pr",
+  repo: "example/demo",
+  number: 17,
+  viewer: "viewer",
+  viewerIsAuthor: false,
+  conversation: [comment("new", 4)],
+  conversationMore: { comments: "start", reviews: "review" },
+  threads: [thread("a"), thread("b")],
+}
+function fixture() {
+  const pending = []
+  const seen = []
+  const pages = historyPages(
+    (method, input) => {
+      const request = Promise.withResolvers()
+      pending.push({ method, input, ...request })
+      return request.promise
+    },
+    () => true,
+    (next) => seen.push(next),
+  )
+  pages.refresh(pr)
+  return { pages, pending, seen }
+}
+test("older PR comments survive same-cursor refreshes, keep edits and merge by time", async () => {
+  const { pages, pending, seen } = fixture()
+  const first = pages.older()
+  await pages.older()
+  expect(pending).toHaveLength(1)
+  expect(pending[0].input).toEqual({ repo: pr.repo, number: 17, cursors: pr.conversationMore })
+  const next = { ...pr, conversation: [{ ...comment("new", 4), body: "edited" }] }
+  pages.refresh(next)
+  pending[0].resolve({ status: "ok", conversation: [comment("new", 4), comment("middle", 3), comment("old", 2)] })
+  await first
+  expect(seen.at(-1).conversation.map((c) => c.body)).toEqual(["old", "middle", "edited"])
+  expect(pages.refresh(next).conversation).toEqual(seen.at(-1).conversation)
+  expect(pages.refresh({ ...next, viewer: "another" }).conversation).toEqual(next.conversation)
+})
+test("thread pages arriving out of order keep the first and latest comments, and discard stale cursors", async () => {
+  const { pages, pending, seen } = fixture()
+  const a = pages.older("a")
+  const b = pages.older("b")
+  const reply = { status: "ok", comments: [comment("first", 1), comment("middle", 2), comment("middle", 2)] }
+  pending[1].resolve(reply)
+  await b
+  const next = { ...pr, threads: [{ ...thread("a"), earlier: { count: 2, cursor: "changed" } }, thread("b")] }
+  const updated = pages.refresh(next)
+  const length = seen.length
+  pending[0].resolve(reply)
+  await a
+  expect(seen).toHaveLength(length)
+  expect(updated.threads[0]).toEqual(next.threads[0])
+  expect(updated.threads[1].comments.map((c) => c.id)).toEqual(["first", "middle", "last"])
+  expect(updated.threads[1].earlier).toBeUndefined()
+})
+test("failed pages allow retry, repeated cursors stop and logout cancels late results", async () => {
+  const { pages, pending, seen } = fixture()
+  const failed = pages.older()
+  pending[0].reject(new Error("offline"))
+  await failed
+  expect(pages.requests.get("").error).toBe("offline")
+  const retry = pages.older()
+  pending[1].resolve({ status: "ok", more: pr.conversationMore })
+  await retry
+  expect(pages.requests.get("").error).toContain("same page")
+  const late = pages.older()
+  pages.clear()
+  pages.refresh(pr)
+  const length = seen.length
+  pending[2].resolve({ status: "ok", conversation: [comment("late", 1)] })
+  await late
+  expect(seen).toHaveLength(length)
+})
+test("thread filters use authorship and published replies and stay visible until a filter changes", () => {
+  const others = { id: "other", comments: [comment("one", 1), { ...comment("pending", 2, "viewer"), pending: true }] }
+  const data = { ...pr, threads: [thread("a"), others, { ...thread("b"), resolved: true }] }
+  const view = threadState(0)
+  const rows = view.rows(data)
+  expect(rows.counts).toEqual({ you: 1, others: 1, resolved: 1 })
+  expect(rows.visible).toHaveLength(2)
+  const author = threadState(0).rows({ ...data, viewerIsAuthor: true })
+  expect([...author.groups]).toEqual(["you"])
+  rows.toggle("others")
+  expect(view.rows(data).visible.map((t) => t.id)).toEqual(["a"])
+  const changed = { ...data, threads: [{ ...thread("a"), resolved: true }] }
+  expect(view.rows(changed).visible).toHaveLength(1)
+  view.rows(changed).toggle("others")
+  expect(view.rows(changed).visible).toHaveLength(0)
+})
+test("saved reading tabs keep legacy anchors and isolate dashboard, session and repository", () => {
+  const spots = [{ tab: "threads", top: 42, offset: 1, anchor: "a" }]
+  let state = { list: [null, { key: "one\nloom:pr/example/demo/17", pr: "Example/Demo#17", tab: "threads", spots }] }
+  let version = 0
+  const store = {
+    Get: () => state,
+    Set: (value) => {
+      state = value
+      version++
+    },
+    Version: () => version,
+  }
+  const ctx = { id: "loom", services: { System: { Now: () => 1 }, Store: { Value: () => store } } }
+  const view = readingViews(ctx)
+  const args = ["one", "pr/example/demo/17", "example/demo#17"]
+  expect(view(...args).tab).toBe("Threads")
+  view(...args).select("Conversation")
+  expect(state.list[0].spots).toEqual(spots)
+  expect(readingViews(ctx)(...args).tab).toBe("Conversation")
+  expect(view("two", args[1], args[2]).tab).toBe("Description")
+  expect(view("one", "queue", args[2]).tab).toBe("Description")
+  expect(view("one", "pr/example/second/17", "example/second#17").tab).toBe("Description")
+})

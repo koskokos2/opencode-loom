@@ -290,6 +290,7 @@ const reviewFixtures = {
       },
     ],
     update: { thread: 1, who: "reviewer", body: "The expiry test reproduces it: expected false, received true." },
+    older: [{ who: "reviewer", age: "1d", body: "What happens when a cached flag expires between requests?" }],
     conversation: [
       {
         who: "preview-bot",
