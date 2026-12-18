@@ -4,6 +4,8 @@ const { sessionActions } = require("./session-actions")
 const { createStrip, status, mark, summary } = require("./activity")
 const { searchHistory } = require("./preferences")
 const { createFolders } = require("./folders")
+const { installAliases } = require("./aliases")
+const { pickerKeys } = require("./picker-keys")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createSearch(ctx, data) {
@@ -18,6 +20,7 @@ function createSearch(ctx, data) {
     cursor.set(editor, state)
     editor.KeyPressed.Connect((key) => {
       if (key === "Escape") return editor.SetText("")
+      if (key !== "ArrowUp" && key !== "ArrowDown") return
       if (editor === search && !editor.Text() && key === "ArrowUp") return history.recall()
       if (state.count) state.index = (state.index + (key === "ArrowUp" ? -1 : 1) + state.count) % state.count
       changed.Fire()
@@ -32,6 +35,7 @@ function createTree(ctx, data) {
   const { search, popup, history, cursor, changed } = createSearch(ctx, data)
   const strip = createStrip(ctx, data, select)
   const { expand, choose, header: groupHeader } = createFolders(ctx, data)
+  const aliases = installAliases(ctx)
   const sessionMenu = sessionActions(ctx, data, expand)
   /** @type {Map<string,number>} */
   const limits = new Map()
@@ -80,6 +84,11 @@ function createTree(ctx, data) {
     const start = index < 0 && step < 0 ? 0 : index
     select(rows[sessions[(start + step + sessions.length) % sessions.length]], false)
   }
+  /** @param {Folder} group @param {boolean} dialog @param {boolean} [ask] */
+  function draft(group, dialog, ask) {
+    expand(group, true)
+    aliases.start(group, dialog, ask)
+  }
   /** @param {TreeRow} row @param {boolean} dialog @param {Set<string>} unread */
   function folderRow(row, dialog, unread) {
     const { group, open: expanded } = row
@@ -102,11 +111,6 @@ function createTree(ctx, data) {
       for (const [symbol, count] of counts) {
         if (count) details.push(ui.text(`${symbol}${count}`, { size: 11.5, color: "text-weak" }))
       }
-    }
-    const draft = () => {
-      if (dialog) Dialog.Close()
-      expand(group, true)
-      Tabs.Open({ directory: group.path, server: "local" })
     }
     return ui.col({ w: "full", pt: 7 }, [
       ui.frame(
@@ -137,7 +141,7 @@ function createTree(ctx, data) {
                 { id: "refresh", title: "Refresh Git status" },
               ],
             }).then((id) => {
-              if (id === "new") draft()
+              if (id === "new") draft(group, dialog, true)
               if (id === "toggle") expand(group)
               if (id === "group") void choose(group, dialog, e)
               if (id === "hide") data.prefs.hide(group.path)
@@ -168,7 +172,7 @@ function createTree(ctx, data) {
             label: "New session in " + group.name,
             size: "small",
             variant: "ghost-muted",
-            onPress: draft,
+            onPress: (e) => draft(group, dialog, e.alt),
           }),
         ],
       ),
@@ -189,7 +193,7 @@ function createTree(ctx, data) {
       }),
     ]
     if (row.flat) contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
-    if (item.pinned) contents.push(ui.icon("pin", { size: 12, color: "icon-base" }))
+    if (item.pinned) contents.push(ui.icon("loom-pin", { size: 12, color: "icon-base" }))
     if (kind) contents.push(mark(kind))
     return ui.frame(
       {
@@ -243,7 +247,10 @@ function createTree(ctx, data) {
         grow: 1,
         minW: 0,
         clearable: !!filter,
-        keys: filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"],
+        keys: [
+          ...(dialog ? pickerKeys : []),
+          ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
+        ],
         focusDown: filter ? undefined : prefix + "tree",
         onSubmit: (e) => select(rows[filter ? (selected ?? -1) : sessions[0]], dialog, e.shift),
       }),
@@ -311,7 +318,7 @@ function createTree(ctx, data) {
     if (footer) children.push(footer)
     return ui.col({ key: dialog ? "loom-popup" : "loom", w: "full", h, clip: true }, children)
   }
-  return { render, move, search, popup, currentMenu, select, sessionMenu }
+  return { render, move, search, popup, currentMenu, select, sessionMenu, draft, aliases }
 }
 
 module.exports = { createTree }

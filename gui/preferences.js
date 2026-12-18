@@ -1,26 +1,27 @@
 const ui = require("@opencode/ui")
+const { savedValue } = require("./stores")
 
 /** @param {WindowContext} ctx @param {()=>void} invalidate */
 function preferences(ctx, invalidate) {
   const { Store, Menu } = ctx.services
-  const folderOrder = Store.Value("folderOrder", { by: "name" })
-  const sessionOrder = Store.Value("sessionOrder", { by: "recent" })
-  const layout = Store.Value("layout", { by: "folders" })
-  const perFolder = Store.Value("perFolder", { count: 5 })
-  const folderSize = Store.Value("folderSize", { px: 14 })
-  const branch = Store.Value("branchLine", { shown: true })
-  const counts = Store.Value("gitLine", { shown: true })
-  const afterArchive = Store.Value("afterArchive", { go: "previous" })
-  const idle = Store.Value("idleSessions", { hide: false })
-  const idleAfter = Store.Value("idleAfter", { days: 0 })
-  const empty = Store.Value("idleFolders", { hide: false })
-  const ignore = Store.Value("idleFolderIgnore", { changes: false, ahead: false })
+  const folderOrder = savedValue(Store, "folderOrder", { by: "name" })
+  const sessionOrder = savedValue(Store, "sessionOrder", { by: "recent" })
+  const layout = savedValue(Store, "layout", { by: "folders" })
+  const perFolder = savedValue(Store, "perFolder", { count: 5 })
+  const folderSize = savedValue(Store, "folderSize", { px: 14 })
+  const branch = savedValue(Store, "branchLine", { shown: true })
+  const counts = savedValue(Store, "gitLine", { shown: true })
+  const afterArchive = savedValue(Store, "afterArchive", { go: "previous" })
+  const idle = savedValue(Store, "idleSessions", { hide: false })
+  const idleAfter = savedValue(Store, "idleAfter", { days: 0 })
+  const empty = savedValue(Store, "idleFolders", { hide: false })
+  const ignore = savedValue(Store, "idleFolderIgnore", { changes: false, ahead: false })
   let only = ""
-  const clear = Store.Value("sidebarSearchClear", { after: "open" })
+  const clear = savedValue(Store, "sidebarSearchClear", { after: "open" })
   /** @type {StoreValue<{hidden:string[]}>} */
-  const folders = Store.Value("folders", { hidden: [] })
+  const folders = savedValue(Store, "folders", { hidden: [] })
   /** @type {StoreValue<{list:FolderGroup[]}>} */
-  const groups = Store.Value("folderGroups", { list: [] })
+  const groups = savedValue(Store, "folderGroups", { list: [] })
   for (const store of [
     folderOrder,
     sessionOrder,
@@ -235,7 +236,7 @@ function preferences(ctx, invalidate) {
 /** @param {WindowContext} ctx @param {Editor} search @param {TreeData} data */
 function searchHistory(ctx, search, data) {
   /** @type {StoreValue<{queries:string[]}>} */
-  const history = ctx.services.Store.Value("sidebarSearchHistory", { queries: [] })
+  const history = savedValue(ctx.services.Store, "sidebarSearchHistory", { queries: [] })
   /** @type {TaskHandle|undefined} */
   let timer
   function cancel() {

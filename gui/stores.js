@@ -1,0 +1,82 @@
+// Desktop returns the JSON saved by the previous plugin version without
+// validating it. Read known fields independently. Never write defaults back
+// just because a value is incomplete or a newer version added a field.
+/** @param {unknown} value @returns {value is Record<string,unknown>} */
+function record(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+/** @param {string} name @param {string} field @param {unknown} row */
+function validRow(name, field, row) {
+  if (name !== "aliases" && name !== "folderGroups" && name !== "snapshot") return typeof row === "string"
+  if (!record(row)) return false
+  /** @param {string[]} keys */
+  const strings = (...keys) => keys.every((key) => typeof row[key] === "string")
+  if (name === "aliases")
+    return strings("id", "name", "providerID", "modelID", "variant") && !!row.id && !!row.providerID && !!row.modelID
+  if (name === "folderGroups")
+    return (
+      strings("id", "name", "color") &&
+      Number.isFinite(row.created) &&
+      Array.isArray(row.members) &&
+      row.members.every((member) => typeof member === "string")
+    )
+  if (field === "projects")
+    return (
+      strings("id", "name", "canonical") &&
+      Array.isArray(row.directories) &&
+      row.directories.every((directory) => typeof directory === "string")
+    )
+  if (field === "sessions")
+    return (
+      strings("id", "title", "projectID", "directory") &&
+      Number.isFinite(row.updated) &&
+      ["busy", "idle", "viewed"].every((key) => row[key] === undefined || Number.isFinite(row[key]))
+    )
+  if (field === "git")
+    return (
+      strings("directory") &&
+      ["branch", "head", "base", "upstream"].every((key) => row[key] === undefined || strings(key)) &&
+      ["changes", "ahead", "behind"].every((key) => row[key] === undefined || Number.isFinite(row[key]))
+    )
+  return true
+}
+
+/** @template {Record<string,unknown>} T @param {string} name @param {T} defaults @param {unknown} raw @returns {T} */
+function decodeStore(name, defaults, raw) {
+  if (!record(raw)) return defaults
+  const result = { ...defaults }
+  for (const key in defaults) {
+    const field = defaults[key]
+    const value = raw[key]
+    if (Array.isArray(field)) {
+      if (Array.isArray(value)) Object.assign(result, { [key]: value.filter((row) => validRow(name, key, row)) })
+    } else if (typeof value === typeof field) {
+      if (typeof value === "number" && !Number.isFinite(value)) continue
+      if (name === "folderSize" && (Number(value) < 10 || Number(value) > 24)) continue
+      Object.assign(result, { [key]: value })
+    }
+  }
+  return result
+}
+
+/** @template {Record<string,unknown>} T @param {StoreService} store @param {string} name @param {T} defaults @returns {StoreValue<T>} */
+function savedValue(store, name, defaults) {
+  const value = store.Value(name, defaults)
+  let revision = -1
+  let saved = defaults
+  return {
+    Changed: value.Changed,
+    Version: () => value.Version(),
+    Get: () => {
+      const next = value.Version()
+      if (next !== revision) {
+        saved = decodeStore(name, defaults, value.Get())
+        revision = next
+      }
+      return saved
+    },
+    Set: (update) => value.Set(update),
+  }
+}
+module.exports = { savedValue, decodeStore }

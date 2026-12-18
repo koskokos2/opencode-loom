@@ -3312,20 +3312,16 @@
       .newrow.hl .nmeta {
         display: none;
       }
-      .nask {
-        display: none;
+      .newrow [data-ask-alias] {
         flex: none;
-        margin-left: auto;
+        margin-left: 8px;
         font-size: 12px;
-        opacity: 0.5;
-      }
-      .pop[data-ask] .newrow:hover .nask,
-      .pop[data-ask] .newrow.hl .nask {
-        display: inline;
-      }
-      .pop[data-ask] .newrow:hover .nplus,
-      .pop[data-ask] .newrow.hl .nplus {
-        display: none;
+        padding: 3px 6px;
+        border-radius: 5px;
+        background: transparent;
+        color: inherit;
+        border: 1px solid currentColor;
+        cursor: pointer;
       }
       .pop-empty-act {
         display: flex;
@@ -4199,9 +4195,9 @@
           The demos show Loom for Desktop 2.5. In the local 2.6 preview, choose <strong>Sidebar</strong> in Desktop,
           then <strong>Fit Sidebar</strong> beside Loom search. Open the three-dot menu for New session, Search
           sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
-          plugin footers. The preview also supports folder groups, activity filters, session moves, an Inbox for
-          sessions, indexed History and a shared PR list. PR cards open GitHub while native review tools are in
-          development.
+          plugin footers. On 2.6.0, Search opens Loom’s All tab and Automations needs Enter to confirm. The preview also
+          supports folder groups, activity filters, session moves, an Inbox for sessions, indexed History and a shared
+          PR list. PR cards open GitHub while native review tools are in development.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -4683,9 +4679,10 @@
             search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100.
           </p>
           <p>
-            Loom asks for an alias by default once you’ve added one. With no aliases, the session opens directly. After
-            <strong>Don’t ask again</strong>, <kbd data-keys="alt">⌥</kbd><kbd>↵</kbd> on the <strong>New</strong> tab,
-            or holding the sidebar’s +, still asks.
+            In the 2.6 preview, use <strong>Model aliases</strong> to save the composer’s model and reasoning level.
+            <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
+            Override with the folder menu’s <strong>New session</strong>, or use <strong>Choose alias</strong> or
+            <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>.
           </p>
           <p>
             <strong>Search Loom</strong> on <strong>All</strong> across sessions, worktrees, PRs, Linear issues and
@@ -8923,7 +8920,7 @@
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
             "Keep the OpenCode list and its footer below Loom.",
-            "Choose Sidebar in Desktop. Search comes first, with four navigation actions in the three-dot menu.",
+            "Search comes first. On 2.6.0, choose Automations in the three-dot menu, then press Enter. On 2.6.4 it opens directly.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
             "Restore native navigation. The Sessions picker stays available.",
@@ -9575,7 +9572,7 @@
               l
                 .map(
                   (f) =>
-                    `<div class="row newrow" data-nav data-newf="${esc(f.name)}" data-tip="~/dev/${esc(f.name)}">${ic("folder")}<div class="fstack"><span class="nname" data-mq="mid">${esc(f.name)}</span><span class="br" data-mq="mid">${esc(f.branch)}</span></div><span class="nmeta">${meta(f)}</span><span class="nplus">${ic("plus")}</span><span class="nask">Choose model alias</span></div>`,
+                    `<div class="row newrow" data-nav data-newf="${esc(f.name)}" data-tip="~/dev/${esc(f.name)}">${ic("folder")}<div class="fstack"><span class="nname" data-mq="mid">${esc(f.name)}</span><span class="br" data-mq="mid">${esc(f.branch)}</span></div><span class="nmeta">${meta(f)}</span>${P.remembered ? '<button type="button" data-ask-alias>Choose alias</button>' : `<span class="nplus">${ic("plus")}</span>`}</div>`,
                 )
                 .join("") +
               `</div>`
@@ -9901,7 +9898,7 @@
           const row = q("[data-nav]")
           if (row) {
             P.hl = $$("[data-nav]", pop).indexOf(row)
-            popActivate(row, e.altKey)
+            popActivate(row, e.altKey || !!q("[data-ask-alias]"))
             return
           }
           pop.focus({ preventScroll: true })
@@ -9960,11 +9957,6 @@
           P.typed = false
           P.src = "pointer"
         })
-        // Holding ⌥ on the New tab previews that the row will ask for a model alias over the remembered one.
-        const markAsk = (e) => pop.toggleAttribute("data-ask", e.altKey && P.tab === 2 && !P.step && !!P.remembered)
-        document.addEventListener("keydown", markAsk)
-        document.addEventListener("keyup", markAsk)
-        addEventListener("blur", () => pop.removeAttribute("data-ask"))
         pop.addEventListener("keydown", (e) => {
           const inInput = e.target.matches("input")
           const rows = $$("[data-nav]", pop)
@@ -10073,7 +10065,7 @@
           if (e.key === "Enter" || (e.key === " " && P.hl >= 0 && !P.typed && !(inInput && e.target.value))) {
             if (e.target.matches("[data-tab-visibility]")) return
             e.preventDefault()
-            if (P.hl >= 0) popActivate(rows[P.hl], e.altKey)
+            if (P.hl >= 0) popActivate(rows[P.hl], e.altKey || (P.tab === 2 && e.shiftKey))
             return
           }
           if (e.key === "Escape") {
@@ -10228,7 +10220,7 @@
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Choose your Sessions tabs. Check Inbox, start a draft in New or search indexed History.",
+            title: "Cycle through Sessions tabs. Remember a model alias for New and a different one for the sidebar.",
             parts: ["keys", "pop"],
             split: true,
           },

@@ -2,15 +2,28 @@ const ui = require("@opencode/ui")
 
 // 2.6 measures sidebar.section before its shrinkable native list. Only an
 // explicit fit may use that space: the host does not expose its tab layout.
-/** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data @param {()=>void} openPanel @param {()=>void} open */
+/** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data @param {()=>void} openPanel @param {(id?:string)=>void} open */
 function installLayout(ctx, tree, data, openPanel, open) {
   const { Store, App, Layout, Menu, Commands, Sessions, Tabs, Composer, Dialog } = ctx.services
   const layout = Store.Value("sidebar-layout", "split")
   const changed = ctx.CreateSignal()
   let height = 0
-  const fit = () => height >= 430 && (layout.Get() === "side" || layout.Get() === "sessions")
+  let reveal = false
+  /** @type {TaskHandle|undefined} */
+  let focus
+  /** @type {ToastHandle|undefined} */
+  let instruction
+  function stopReveal() {
+    reveal = false
+    focus?.cancel()
+    instruction?.Dismiss()
+    instruction = undefined
+  }
+  ctx.Disposing.Connect(stopReveal)
+  const fit = () => !reveal && height >= 430 && (layout.Get() === "side" || layout.Get() === "sessions")
   /** @param {string} value */
   const set = (value) => {
+    stopReveal()
     layout.Set(value)
     changed.Fire()
   }
@@ -47,6 +60,36 @@ function installLayout(ctx, tree, data, openPanel, open) {
     { id: "automations", title: "Automations", icon: "clock", command: "automations.open" },
     { id: "settings", title: "Settings", icon: "settings-gear", command: "settings" },
   ]
+  /** @param {typeof commands[number]} action */
+  function navigate(action) {
+    try {
+      if (Commands.Run(action.command)) return
+    } catch {
+      // Some hosts restrict commands to the calling plugin.
+    }
+    if (action.id === "settings") return Layout.OpenSettings()
+    if (action.id === "new") {
+      const active = Tabs.List().find((tab) => tab.active)
+      Tabs.Open(active ? { server: active.server, directory: active.directory } : {})
+      return
+    }
+    if (action.id === "search") return open("all")
+    // Automations has no plugin API. Show the actual control and hand it
+    // focus without changing the saved fit or sending synthetic input.
+    reveal = true
+    changed.Fire()
+    focus = task.delay(0.08, () => {
+      if (!reveal) return
+      Layout.Focus("nav-automations")
+      instruction = ctx.services.Toast.Show({ title: "Press Enter to open Automations" })
+    })
+  }
+  Sessions.RoutedChanged.Connect(() => {
+    if (!reveal) return
+    stopReveal()
+    changed.Fire()
+    Layout.Focus("loom-options")
+  })
   async function options() {
     /** @type {MenuEntry[]} */
     const items = []
@@ -56,13 +99,15 @@ function installLayout(ctx, tree, data, openPanel, open) {
     }
     if (Sessions.Routed()?.serverId === "local") items.push({ id: "session", title: "Session actions" })
     if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests" })
+    items.push({ id: "aliases", title: "Model aliases" })
     if (data.prefs.options().hidden.size) items.push({ id: "hidden", title: "Hidden folders" })
     items.push({ id: "refresh", title: "Refresh Git status" }, { kind: "separator" })
     for (const mode of modes) items.push({ ...mode, checked: layout.Get() === mode.id })
     const choice = await Menu.OpenAsync({ anchorKey: "loom-options", items })
     const action = commands.find((c) => c.id === choice)
-    if (action) Commands.Run(action.command)
+    if (action) navigate(action)
     if (choice === "prs") openPanel()
+    if (choice === "aliases") tree.aliases.show()
     if (choice === "session") tree.currentMenu()
     if (choice === "hidden") await data.prefs.restore(true)
     if (choice === "refresh") await data.refresh()
@@ -144,11 +189,13 @@ function installLayout(ctx, tree, data, openPanel, open) {
     const available = height - header - 10 - (layout.Get() === "sessions" && fit() ? 0 : 147)
     const h = fit() ? Math.ceil(available) + 1 : Math.min(available - 105, Math.floor(available * 0.68))
     if (h < 92) return null
-    const footer = fit()
-      ? afterTree()
-      : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
-          ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
-        ])
+    const footer = reveal
+      ? ui.button({ key: "loom-refit", text: "Fit Sidebar", size: "small", onPress: () => set("sessions") })
+      : fit()
+        ? afterTree()
+        : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
+            ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
+          ])
     return tree.render(false, h, button(), footer)
   }
   ctx.AddSlot({
@@ -183,7 +230,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("left-sidebar", "Switch between worktrees and OpenCode list", restore, "mod+alt+l")
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
-  command("toggle", "Sessions", open, "mod+shift+e")
+  command("toggle", "Sessions", () => open(), "mod+shift+e")
   command("next-session", "Next session in tree", () => tree.move(1))
   command("previous-session", "Previous session in tree", () => tree.move(-1))
   const shiftTab = Store.Value("shiftTab", { enabled: true })
@@ -203,7 +250,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     bind: "shift+tab",
     editable: true,
     enabled: () => shiftTab.Get().enabled && Composer.Focused() && !Composer.Picker() && !Dialog.AnyOpen(),
-    run: open,
+    run: () => open(),
   })
 }
 

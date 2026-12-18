@@ -2,19 +2,20 @@ const { groupSessions } = require("./model")
 const { loomRpc } = require("./rpc")
 const { sessionIndex } = require("./sessions")
 const { preferences } = require("./preferences")
+const { savedValue } = require("./stores")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
   const { Server, Store, Tabs, Sessions } = ctx.services
   const changed = ctx.CreateSignal()
   /** @type {StoreValue<Pins>} */
-  const pins = Store.Value("pins", { local: [], global: [] })
+  const pins = savedValue(Store, "pins", { local: [], global: [] })
   /** @type {StoreValue<{unread:string[]}>} */
-  const marks = Store.Value("marks", { unread: [] })
+  const marks = savedValue(Store, "marks", { unread: [] })
   /** @type {StoreValue<{collapsed:string[]}>} */
-  const tree = Store.Value("tree", { collapsed: [] })
+  const tree = savedValue(Store, "tree", { collapsed: [] })
   /** @type {StoreValue<Snapshot>} */
-  const snapshot = Store.Value("snapshot", { sessions: [], projects: [], git: [], prs: [] })
+  const snapshot = savedValue(Store, "snapshot", { sessions: [], projects: [], git: [], prs: [] })
   /** @type {Map<string,GitState>} */
   const git = new Map()
   /** @type {Project[]} */
@@ -37,9 +38,9 @@ function createData(ctx) {
   const rpc = loomRpc(Server)
   if (Server.IsLive()) {
     const previous = snapshot.Get()
-    if (Array.isArray(previous.git)) for (const entry of previous.git) git.set(entry.directory, entry)
-    if (Array.isArray(previous.projects)) projects = previous.projects
-    if (Array.isArray(previous.sessions)) cached = previous.sessions
+    for (const entry of previous.git) git.set(entry.directory, entry)
+    projects = previous.projects
+    cached = previous.sessions
   }
 
   const index = sessionIndex(ctx, cached, invalidate)

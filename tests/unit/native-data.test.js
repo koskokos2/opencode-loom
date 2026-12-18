@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from "bun:test"
 import { sessionIndex } from "../../gui/sessions"
 import { createPrData } from "../../gui/pr-data"
+import { createDraftOpener, decode } from "../../gui/draft-model"
+import { decodeStore } from "../../gui/stores"
 
 const original = globalThis.task
 afterEach(() => {
@@ -66,6 +68,89 @@ function fixture() {
   }
   return { ctx, jobs, tick, events }
 }
+test("remembered choices ignore deleted aliases and disconnected providers", () => {
+  const alias = { id: "review", providerID: "local", modelID: "a", variant: "high" }
+  const models = [{ providerId: "local", modelId: "a" }]
+  expect(decode("alias:review", [alias], models)).toBe(alias)
+  expect(decode("alias:review", [], models)).toBeUndefined()
+  expect(decode("alias:review", [alias], [{ providerId: "other", modelId: "a" }])).toBeUndefined()
+  expect(decode("picker", [], [])).toBe("picker")
+  expect(decode("default", [], [])).toBe("default")
+})
+
+test("draft model selection requires the exact active tab and survives a delayed catalog", async () => {
+  const { ctx, jobs, tick } = fixture()
+  const alias = { providerID: "local", modelID: "a", variant: "high" }
+  const tab = { id: "new", server: "local", directory: "/work", kind: "draft", active: true }
+  const models = []
+  const changes = []
+  const commands = []
+  let picker
+  let model
+  Object.assign(ctx.services, {
+    Tabs: { Open: () => "new", List: () => [tab] },
+    Composer: {
+      Active: () => true,
+      Directory: () => "/work",
+      Model: () => model,
+      SetModel: (providerId, modelId, variant) => {
+        model = { providerId, modelId, variant }
+        changes.push(model)
+      },
+    },
+    Commands: { Run: (id) => commands.push(id) },
+    Models: { List: () => models },
+  })
+  const open = createDraftOpener(ctx, (active) => {
+    picker = active
+  })
+  open("/work", alias)
+  await tick()
+  expect(changes).toHaveLength(0)
+  models.push({ providerId: "local", modelId: "a" })
+  tab.id = "another"
+  await tick()
+  expect(jobs.size).toBe(0)
+  expect(changes).toHaveLength(0)
+  tab.id = "new"
+  open("/work", alias)
+  await tick()
+  await tick()
+  expect(changes).toEqual([{ providerId: "local", modelId: "a", variant: "high" }])
+  expect(jobs.size).toBe(0)
+  open("/work", "picker")
+  await tick()
+  expect(commands).toEqual(["model"])
+  ctx.services.Commands.Run = () => {
+    throw new Error("Only the plugin's own commands can run")
+  }
+  open("/work", "picker")
+  await tick()
+  expect(picker()).toBe(true)
+  tab.id = "different"
+  expect(picker()).toBe(false)
+  open("/work", alias)
+  ctx.Disposing.Fire()
+  expect(jobs.size).toBe(0)
+})
+
+test("malformed legacy fields leave valid siblings intact without modifying stored values", () => {
+  const pins = { local: ["kept", null], global: 42 }
+  expect(decodeStore("pins", { local: [], global: [] }, pins)).toEqual({ local: ["kept"], global: [] })
+  expect(pins).toEqual({ local: ["kept", null], global: 42 })
+  const defaults = { git: [], projects: [], sessions: [], prs: [] }
+  const project = { id: "one", name: "One", canonical: "/one", directories: ["/one"] }
+  expect(
+    decodeStore("snapshot", defaults, {
+      git: [null, { directory: "/one", branch: 1 }],
+      projects: [project, { ...project, directories: {} }],
+      sessions: [{ id: "missing" }],
+    }),
+  ).toEqual({ ...defaults, projects: [project] })
+  expect(decodeStore("aliases", { list: [] }, { list: [null, { name: "Broken" }] })).toEqual({ list: [] })
+  expect(decodeStore("folderSize", { px: 14 }, { px: 700 })).toEqual({ px: 14 })
+})
+
 const session = (id, directory = "/work") => ({
   id,
   title: id,

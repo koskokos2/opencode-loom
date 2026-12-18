@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { pickerKeys } = require("./picker-keys")
 
 /** @typedef {import("../src/rpc/session-types").SessionTextResult} Match */
 /** @param {Match} row */
@@ -157,6 +158,7 @@ function createHistory(ctx, data) {
   editor.Changed.Connect(search)
   editor.KeyPressed.Connect((key) => {
     if (key === "Escape") return editor.SetText("")
+    if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (rows.length) cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + rows.length) % rows.length
     changed.Fire()
   })
@@ -229,7 +231,7 @@ function createHistory(ctx, data) {
         clearable: !!query,
         placeholder: "Search history",
         icon: "magnifying-glass",
-        keys: ["ArrowUp", "ArrowDown", ...(query ? ["Escape"] : [])],
+        keys: [...pickerKeys, "ArrowUp", "ArrowDown", ...(query ? ["Escape"] : [])],
         onSubmit: () => {
           if (rows[cursor]) open(rows[cursor])
         },

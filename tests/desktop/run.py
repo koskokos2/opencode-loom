@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 import os
+import plistlib
 import secrets
 import shlex
 import shutil
@@ -27,6 +28,14 @@ parser.add_argument(
     "--cli", type=Path, help="Also run live Git and session checks with this server executable"
 )
 parser.add_argument("--live-only", action="store_true", help="Skip fixture checks")
+parser.add_argument(
+    "--aliases", action="store_true", help="Test saving, choosing and remembering draft models"
+)
+parser.add_argument(
+    "--installed",
+    action="store_true",
+    help="Discover the checkout through a disposable server and restart Desktop",
+)
 parser.add_argument("--navigate", action="store_true", help="Open every live session in the worktree fixture")
 parser.add_argument(
     "--stress", action="store_true", help="Run the layout boundaries and large session fixture only"
@@ -40,9 +49,12 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
-if (args.live_only or args.cold or args.actions or args.navigate) and not args.cli:
-    parser.error("--live-only, --navigate, --actions and --cold need --cli")
+if (args.live_only or args.cold or args.actions or args.navigate or args.installed) and not args.cli:
+    parser.error("--live-only, --navigate, --installed, --actions and --cold need --cli")
 app = args.app.resolve()
+info = app.parent.parent / "Info.plist"
+desktop_version = plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] if info.exists() else ""
+print("Desktop:", desktop_version or app.name, flush=True)
 fixture = args.checkout.resolve() / "packages/desktop/apps/desktop/assets/fixture.json"
 out = Path(tempfile.mkdtemp(prefix="loom-desktop-")).resolve()
 print("Captures:", out, flush=True)
@@ -93,7 +105,14 @@ def run(
         "--tree",
         tree,
     ]
-    if plugin:
+    profile = case / "rune"
+    if live and args.installed:
+        assert live[0].startswith("http://127.0.0.1:")
+        profile = out / "isolated-profile"
+        cmd += ["--harness-writes"]
+        if isinstance(plugin, Path):
+            cmd += ["--plugin-dir", plugin]
+    elif plugin:
         cmd += ["--plugin-dir", MANIFEST.parent if plugin is True else plugin]
     if live:
         cmd += ["--live", "--server", live[0], "--session", live[1], "--realtime", "--at", str(at)]
@@ -114,7 +133,7 @@ def run(
     result = subprocess.run(
         cmd,
         check=False,
-        env={**env, "RUNE_DIRS_ROOT": str(case / "rune")},
+        env={**env, "RUNE_DIRS_ROOT": str(profile)},
         cwd=case,
         capture_output=True,
         text=True,
@@ -128,6 +147,66 @@ def run(
     return {e.get("key"): e for e in elements}
 
 
+def check_aliases():
+    data = json.loads(fixture.read_text())
+    directory = data["sessions"][0]["location"]["directory"]
+    plus = "loom-add-" + directory
+    saved = run(
+        "saved",
+        menu("aliases")
+        + [tap("loom-save-model", 1.1), key("Enter", 1.5), key("Escape", 1.85), tap(plus, 2.1)],
+    )
+    assert any(k and k.startswith("loom-alias-") for k in saved)
+
+    # Seed a 2.5 alias using another model and effort than the active one.
+    model = data["models"][1]
+    alias = {
+        "id": "sample",
+        "providerID": model["provider"],
+        "modelID": model["id"],
+        "name": "Review",
+        "variant": model["variants"][0],
+    }
+    plugin = out / "seeded"
+    shutil.copytree(MANIFEST.parent, plugin)
+    init = plugin / "init.js"
+    seed = 'ctx.services.Store.Value("aliases",{list:[]}).Set(' + json.dumps({"list": [alias]}) + ")"
+    init.write_text(init.read_text().replace("const data =", seed + "\n  const data ="))
+    start = [tap(plus, 0.45)]
+    pick = start + [tap("loom-remember", 0.8), tap("loom-alias-sample", 1.1)]
+    new = [key("e", 1.7, cmd=True, shift=True), tap("loom-popup-new", 2.1), key("Enter", 2.55)]
+    for name, events in [
+        ("selected", pick),
+        ("remembered", pick + [tap(plus, 1.75)]),
+        ("popup-alias", new + [tap("loom-alias-sample", 2.95)]),
+    ]:
+        rows = run(name, events, plugin=plugin)
+        assert "loom-remember" not in rows and rows["model-name"]["text"] == model["name"]
+        elements = json.loads((out / name / "tree.json").read_text())["elements"]
+        assert alias["variant"] in rows["model"]["label"].lower() or any(
+            "effort" in e["path"] and e.get("text", "").lower() == alias["variant"] for e in elements
+        )
+    assert "loom-remember" in run("independent", pick + new, plugin=plugin)
+    picker = run("picker", start + [tap("loom-other-model", 1.1)], plugin=plugin)
+    assert "model-presets-search" in picker or "picker-search" in picker
+    remembered = new + [
+        tap("loom-remember", 2.9),
+        tap("loom-default-model", 3.3),
+        key("e", 3.9, cmd=True, shift=True),
+        tap("loom-popup-new", 4.25),
+    ]
+    buttons = run("ask-buttons", remembered, plugin=plugin)
+    ask = next(k for k in buttons if k and k.startswith("loom-ask-"))
+    for name, event in [("ask-click", tap(ask, 4.7)), ("ask-key", key("Enter", 4.7, shift=True))]:
+        assert "loom-remember" in run(name, remembered + [event], plugin=plugin)
+    start = [key("e", cmd=True, shift=True)]
+    assert "loom-history-filter" in run("reverse", start + [key("Tab", 0.9, shift=True)])
+    assert "loom-choice-filter" in run("forward", start + [key("Tab", 0.9)])
+    hidden = start + [tap("loom-tabs", 0.8), tap("popup-item-active", 1.2), key("Tab", 1.6)]
+    rows = run("skip-inbox", hidden)
+    assert "loom-choice-filter" in rows and "loom-popup-active" not in rows
+
+
 def check_focus():
     # Four activity marks, six folder buttons and the roving selection
     # precede the first displaced host action in this fixture.
@@ -135,8 +214,14 @@ def check_focus():
     forward = fitted + [key("Tab", 1.1 + i * 0.1) for i in range(12)]
     assert run("forward", forward, "sessions")["location-trigger"]["focused"]
     back = forward + [key("Tab", 2.45, shift=True)]
-    assert run("back", back, "sessions")["loom-options"]["focused"]
-    assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 2.7)], "sessions")
+    previous = run("back", back, "sessions")
+    # 2.6.0 has an extra visible review button immediately before the header.
+    if previous.get("side-toggle", {}).get("focused"):
+        assert 0 <= previous["side-toggle"]["rect"][1] < 800
+        back.append(key("Tab", 2.65, shift=True))
+        previous = run("back-from-review", back, "sessions")
+    assert previous["loom-options"]["focused"]
+    assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 2.95)], "sessions")
     draft = fitted + [
         tap("loom-options", 1.12),
         tap("popup-item-new", 1.4),
@@ -239,9 +324,12 @@ def check_layout():
         ("settings", "Back to app"),
     ]:
         name = action + "-action"
-        run(
+        rows = run(
             name, menu("sessions") + [tap("loom-options", 1.35), tap("popup-item-" + action, 1.9)], "sessions"
         )
+        if action == "search":
+            assert "switcher-input" in rows or "search-input" in rows
+            continue
         elements = json.loads((out / name / "tree.json").read_text())["elements"]
         assert any(e.get("text") == expected and e["rect"][0] > 250 for e in elements)
     restored = run("native", menu("side") + [key("l", 1.35, cmd=True, alt=True)])
@@ -302,11 +390,24 @@ def check_live(cli):
     mcp = {"type": "local", "command": [*helper, "mcp", str(out)]}
     if args.cold == "disabled":
         mcp["disabled"] = True
-    if args.actions:
+    if args.actions or args.installed:
         env["OPENCODE_FLAGS"] = "sqlite_fts"
         (out / "ready").touch()
     servers = {} if args.cold == "missing" else {"linear": mcp}
-    (config / "opencode.json").write_text(json.dumps({"plugins": [str(ROOT)], "mcp": {"servers": servers}}))
+    plugin_root = ROOT
+    if args.installed:
+        # A GUI edit invalidates Desktop's per-content trust record. Take a
+        # stable snapshot using the same file set as the distributable.
+        plugin_root = out / "plugin"
+        plugin_root.mkdir()
+        for entry in ("package.json", "CHANGELOG.md"):
+            shutil.copy2(ROOT / entry, plugin_root / entry)
+        for entry in ("src", "gui"):
+            shutil.copytree(ROOT / entry, plugin_root / entry)
+        (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
+    (config / "opencode.json").write_text(
+        json.dumps({"plugins": [str(plugin_root)], "mcp": {"servers": servers}})
+    )
     if args.cold == "github":
         (out / "github-failure").touch()
     (out / "gh").write_text("#!/bin/sh\nexec " + shlex.join(helper) + ' gh "$@"\n')
@@ -365,6 +466,24 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.installed:
+                from installed import check_install
+
+                session = request(
+                    "session", {"title": "Test navigation", "location": {"directory": str(repo)}}
+                )["data"]
+                other = request(
+                    "session", {"title": "Other session", "location": {"directory": str(directories[1])}}
+                )["data"]
+
+                def launch(name, events=(), at=4, plugin=True):
+                    return run(name, events, "sessions", live=(url, session["id"]), at=at, plugin=plugin)
+
+                version = subprocess.check_output([cli, "--version"], text=True, env=env).strip()
+                print(version, flush=True)
+                if desktop_version:
+                    assert version.endswith(desktop_version), "Use the matching bundled CLI"
+                return check_install(out, launch, tap, key, session, other, version.endswith("2.6.0"))
             if args.actions:
                 session = request(
                     "session", {"title": "Current checkout", "location": {"directory": str(repo)}}
@@ -635,9 +754,11 @@ def check_live(cli):
             proc.wait(timeout=10)
 
 
-if args.stress:
+if args.aliases:
+    check_aliases()
+elif args.stress:
     check_stress()
-elif not args.live_only and not args.cold and not args.actions and not args.navigate:
+elif not args.live_only and not args.cold and not args.actions and not args.navigate and not args.installed:
     check_layout()
 if args.cli:
     check_live(args.cli.resolve())

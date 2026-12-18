@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { pickerKeys } = require("./picker-keys")
 const { prQueue, matchesQueue, clusterByTicket } = require("./generated/pr-queue")
 const { createPrData } = require("./pr-data")
 const { installLinear } = require("./linear")
@@ -117,6 +118,7 @@ function installPrs(ctx, data) {
       ui.row({ align: "center", gap: 5, w: "full" }, [
         ui.field({
           editor: view.editor,
+          keys: view === popup ? pickerKeys : [],
           grow: 1,
           minW: 0,
           placeholder: "Search pull requests",

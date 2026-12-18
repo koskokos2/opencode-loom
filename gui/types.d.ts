@@ -1,4 +1,5 @@
 type GitState = import("../src/rpc/git-types").GitState
+type ModelAlias = { id: string; name: string; providerID: string; modelID: string; variant: string }
 type Sprint = import("../src/rpc/linear-types").SprintPullRequests
 type PullRequests = import("../src/rpc/github-types").PullRequests
 type QueueItem = import("../src/pr-queue").QueueItem

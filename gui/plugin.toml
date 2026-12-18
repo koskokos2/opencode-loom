@@ -91,3 +91,15 @@ name = "idleFolders"
 
 [[stores]]
 name = "idleFolderIgnore"
+
+[[stores]]
+name = "aliases"
+
+[[stores]]
+name = "rememberAlias"
+
+[[stores]]
+name = "settings"
+
+[[stores]]
+name = "afterCreate"

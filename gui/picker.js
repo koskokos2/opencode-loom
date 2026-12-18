@@ -1,6 +1,8 @@
 const ui = require("@opencode/ui")
 const { status, mark } = require("./activity")
 const { createHistory } = require("./history")
+const { pickerKeys } = require("./picker-keys")
+const { savedValue } = require("./stores")
 
 const tabs = [
   { id: "all", label: "All" },
@@ -12,7 +14,6 @@ const tabs = [
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree */
 function createChoices(ctx, data, tree) {
-  const { Tabs, Dialog } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
   let cursor = 0
@@ -20,16 +21,14 @@ function createChoices(ctx, data, tree) {
   editor.Changed.Connect(() => {
     cursor = 0
   })
+  /** @type {(()=>void)|undefined} */
+  let override
   editor.KeyPressed.Connect((key) => {
     if (key === "Escape") return editor.SetText("")
+    if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (count) cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + count) % count
     changed.Fire()
   })
-  /** @param {Folder} group */
-  function draft(group) {
-    Dialog.Close()
-    Tabs.Open({ directory: group.path, server: "local" })
-  }
   /** @param {boolean} inbox */
   function render(inbox) {
     changed.Version()
@@ -64,15 +63,17 @@ function createChoices(ctx, data, tree) {
           choices.push({ group, label: group.name, detail, key: group.path })
       }
     count = choices.length
+    const canAsk = !inbox && tree.aliases.remembered()
     if (cursor >= count) cursor = 0
-    /** @param {number} i */
-    function pick(i) {
+    /** @param {number} i @param {boolean} [ask] */
+    function pick(i, ask) {
       if (i < 0 || i >= choices.length) return
       const row = choices[i]
       if (row.item) tree.select(row, true)
-      else draft(row.group)
+      else tree.draft(row.group, true, ask)
     }
     const selected = cursor
+    override = inbox ? undefined : () => pick(selected, true)
     return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
       ui.field({
         key: "loom-choice-filter",
@@ -81,8 +82,14 @@ function createChoices(ctx, data, tree) {
         clearable: !!filter,
         icon: "magnifying-glass",
         placeholder: inbox ? "Search Inbox" : "Find a folder or branch",
-        keys: ["ArrowUp", "ArrowDown", ...(filter ? ["Escape"] : [])],
-        onSubmit: () => pick(selected),
+        keys: [
+          ...pickerKeys,
+          "ArrowUp",
+          "ArrowDown",
+          ...(filter ? ["Escape"] : []),
+          ...(!inbox ? ["alt+Enter", "Shift+Enter"] : []),
+        ],
+        onSubmit: (e) => pick(selected, e.alt),
       }),
       choices.length
         ? ui.virtualList({
@@ -92,7 +99,7 @@ function createChoices(ctx, data, tree) {
             minH: 0,
             w: "full",
             estimatedRowHeight: 49,
-            version: JSON.stringify([inbox, filter, selected, data.generation()]),
+            version: JSON.stringify([inbox, filter, selected, data.generation(), canAsk]),
             scrollToIndex: selected,
             rowKey: (i) => "choice-" + choices[i].key,
             renderRow: (i) => {
@@ -112,7 +119,7 @@ function createChoices(ctx, data, tree) {
                   label,
                   selected: i === selected,
                   hover: "surface-hover",
-                  onPress: () => pick(i),
+                  onPress: (e) => pick(i, e.alt),
                   onContextMenu: item
                     ? (e) => void tree.sessionMenu(e, item, group, unread.has(item.id), true)
                     : undefined,
@@ -123,6 +130,17 @@ function createChoices(ctx, data, tree) {
                     ui.text(label, { size: 14, weight: "medium", truncate: true }),
                     ui.text(detail, { size: 12, truncate: true, color: "text-muted", help: detail }),
                   ]),
+                  ...(canAsk
+                    ? [
+                        ui.button({
+                          key: "loom-ask-" + group.path,
+                          text: "Choose alias",
+                          size: "small",
+                          variant: "ghost-muted",
+                          onPress: () => pick(i, true),
+                        }),
+                      ]
+                    : []),
                 ],
               )
             },
@@ -136,6 +154,7 @@ function createChoices(ctx, data, tree) {
   return {
     editor,
     render,
+    ask: () => override?.(),
     reset: () => {
       cursor = 0
       editor.SetText("")
@@ -147,10 +166,10 @@ function createChoices(ctx, data, tree) {
 function installPicker(ctx, data, tree, prs) {
   const { Store, Dialog, Menu, Sessions } = ctx.services
   const changed = ctx.CreateSignal()
-  const initial = Store.Value("popupTab", { open: "last" })
-  const last = Store.Value("popupLast", { tab: "all" })
+  const initial = savedValue(Store, "popupTab", { open: "last" })
+  const last = savedValue(Store, "popupLast", { tab: "all" })
   /** @type {StoreValue<{hidden:string[]}>} */
-  const visibility = Store.Value("popupTabVisibility", { hidden: [] })
+  const visibility = savedValue(Store, "popupTabVisibility", { hidden: [] })
   const choices = createChoices(ctx, data, tree)
   const history = createHistory(ctx, data)
   let selected = "all"
@@ -214,6 +233,24 @@ function installPicker(ctx, data, tree, prs) {
     if (hidden.has(selected)) choose(visible()[0].id)
     changed.Fire()
   }
+  /** @param {string} keyName */
+  function shortcut(keyName) {
+    if (!Dialog.IsOpen("switcher")) return
+    if (keyName === "mod+w") return Dialog.Close()
+    if ((keyName === "alt+Enter" || keyName === "Shift+Enter") && selected === "new") return choices.ask()
+    if (keyName.startsWith("mod+")) {
+      const tab = tabs.at(Number(keyName.slice(4)) - 1)
+      if (tab) choose(tab.id)
+      return
+    }
+    if (keyName !== "Tab" && keyName !== "Shift+Tab") return
+    const shown = visible()
+    const i = shown.findIndex((tab) => tab.id === selected)
+    const reverse = keyName === "Shift+Tab"
+    const from = i < 0 && reverse ? 0 : i
+    choose(shown[(from + (reverse ? -1 : 1) + shown.length) % shown.length].id)
+  }
+  for (const editor of new Set(editors.values())) editor.KeyPressed.Connect(shortcut)
   ctx.AddSetting({
     id: "popup-tab",
     title: "Open Sessions on",
@@ -241,49 +278,61 @@ function installPicker(ctx, data, tree, prs) {
     render: () => {
       changed.Version()
       const showing = tabs.filter((t) => t.id === selected || visible().includes(t))
-      return ui.col({ w: "full", h: "full", gap: 8, pad: 10 }, [
-        ui.row({ w: "full", gap: 2, align: "center" }, [
-          ...showing.map(({ id, label }) =>
-            ui.button({
-              text: label,
-              key: id === "all" ? "loom-all" : "loom-popup-" + id,
+      return ui.frame(
+        {
+          w: "full",
+          h: "full",
+          gap: 8,
+          pad: 10,
+          keys: pickerKeys,
+          onKey: ({ keyName }) => {
+            if (keyName) shortcut(keyName)
+          },
+        },
+        [
+          ui.row({ w: "full", gap: 2, align: "center" }, [
+            ...showing.map(({ id, label }) =>
+              ui.button({
+                text: label,
+                key: id === "all" ? "loom-all" : "loom-popup-" + id,
+                size: "small",
+                variant: selected === id ? "neutral" : "ghost",
+                pressed: selected === id,
+                onPress: () => choose(id),
+              }),
+            ),
+            ui.iconButton({
+              key: "loom-tabs",
+              icon: "settings-gear",
+              label: "Visible tabs",
               size: "small",
-              variant: selected === id ? "neutral" : "ghost",
-              pressed: selected === id,
-              onPress: () => choose(id),
+              variant: "ghost-muted",
+              onPress: () => void customize(),
             }),
-          ),
-          ui.iconButton({
-            key: "loom-tabs",
-            icon: "settings-gear",
-            label: "Visible tabs",
-            size: "small",
-            variant: "ghost-muted",
-            onPress: () => void customize(),
-          }),
-          ...(selected === "prs" && Sessions.Routed()
-            ? [
-                ui.button({
-                  key: "loom-panel-open",
-                  text: "Open in panel",
-                  variant: "ghost-muted",
-                  size: "small",
-                  onPress: prs.openPanel,
-                }),
-              ]
-            : []),
-        ]),
-        selected === "all"
-          ? ui.col({ grow: 1, minH: 0, w: "full" }, [tree.render(true, "full")])
-          : selected === "prs"
-            ? prs.render()
-            : selected === "messages"
-              ? history.render()
-              : choices.render(selected === "active"),
-      ])
+            ...(selected === "prs" && Sessions.Routed()
+              ? [
+                  ui.button({
+                    key: "loom-panel-open",
+                    text: "Open in panel",
+                    variant: "ghost-muted",
+                    size: "small",
+                    onPress: prs.openPanel,
+                  }),
+                ]
+              : []),
+          ]),
+          selected === "all"
+            ? ui.col({ grow: 1, minH: 0, w: "full" }, [tree.render(true, "full")])
+            : selected === "prs"
+              ? prs.render()
+              : selected === "messages"
+                ? history.render()
+                : choices.render(selected === "active"),
+        ],
+      )
     },
   })
   ctx.Disposing.Connect(close)
-  return () => open()
+  return open
 }
 module.exports = { installPicker }
