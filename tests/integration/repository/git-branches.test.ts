@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { realpathSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { createRepo, openRepo, tempDir } from "../../support/git-fixture"
@@ -23,12 +24,14 @@ test("lists local branches newest first, then remote branches, with the current 
   local.git("fetch", "-q")
   local.git("switch", "-q", "-c", "older")
   local.git("switch", "-q", "-c", "newer")
-  process.env.GIT_COMMITTER_DATE = "2099-01-01T00:00:00+0000"
-  try {
-    local.commit("Newest")
-  } finally {
-    delete process.env.GIT_COMMITTER_DATE
-  }
+  // Git orders these refs at second precision. Set the child process's date
+  // explicitly so rapid commits cannot tie or affect other fixtures.
+  const newer = Number(local.git("log", "-1", "--format=%ct")) + 60
+  execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "Newest"], {
+    cwd: local.dir,
+    env: { ...process.env, GIT_COMMITTER_DATE: `@${newer} +0000` },
+  })
+  expect(local.git("log", "-1", "--format=%ct")).toBe(String(newer))
   const result = await branchesOf(local.dir)
   expect(result.current).toBe("newer")
   expect(result.defaultBranch).toBe("main")
