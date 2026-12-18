@@ -90,7 +90,7 @@ export function createViewState(input: ViewStateDeps) {
   }
   const mode = (): DiffMode => (turnView() ? "turn" : commitView() ? "range" : workMode())
   // Commit views and the agent turn show changes that can't be staged, discarded or committed from here.
-  const readOnly = () => turnView() || !!commitView()
+  const readOnly = () => !!deps.inspectOnly || turnView() || !!commitView()
   const [commits, setCommits] = createSignal<BranchCommits>()
   const rangeView = () => `${props.directory}\n${commitView()}`
   const [rangeFiles, setRangeFiles] = createStore<{

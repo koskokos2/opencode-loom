@@ -188,6 +188,7 @@ function createTree(ctx, data) {
         : { anchorKey: dialog ? "loom-popup-actions" : "loom-options" }),
       items: [
         { id: "new", title: "New session" },
+        { id: "changes", title: "Changes" },
         { id: "since", title: "Since I last looked" },
         ...commands.items,
         { kind: "separator" },
@@ -198,6 +199,7 @@ function createTree(ctx, data) {
       ],
     })
     if (id === "new") draft(group, dialog, true)
+    if (id === "changes") void data.changes.working(group.path)
     if (id) commands.run(id)
     if (id === "since") since({ directory: group.path, id: "" })
     if (id === "toggle") expand(group)

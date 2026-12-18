@@ -28,7 +28,7 @@ function fixture() {
   const received = []
   const bindings = []
   let count = 0
-  let visible = true
+  let panel = "visible"
   const Embeds = {
     Changed: signal(),
     Message: signal(),
@@ -49,7 +49,7 @@ function fixture() {
       Embeds,
       System: { Now: () => 0 },
       Sessions: { Routed: () => routed, RoutedChanged: signal() },
-      Layout: { PanelState: () => (visible ? "visible" : "closed") },
+      Layout: { PanelState: () => panel },
     },
   }
   const page = createChangesEmbed(ctx, () => "true", {
@@ -80,8 +80,8 @@ function fixture() {
     ctx,
     Embeds,
     count: () => count,
-    hide: () => {
-      visible = false
+    hide: (next = "closed") => {
+      panel = next
     },
   }
 }
@@ -137,6 +137,73 @@ test("closing the panel during a transfer cancels the retry without a renderer e
   hide()
   for (const job of [...jobs]) job()
   expect(errors).toHaveLength(0)
-  expect(frames).toHaveLength(2)
+  expect(frames.map((m) => m.kind)).toEqual(["bind", "part", "unbind"])
   expect(jobs.size).toBe(0)
+})
+
+test("a listed tab keeps its scope, pauses retries and cannot trigger hidden actions", async () => {
+  const { page, binding, ready, hide, Embeds, frames, jobs, errors, received } = fixture()
+  page.bind(binding)
+  const owner = await ready()
+  page.send(owner, "pending")
+  const { scope } = frames[0]
+  hide("listed")
+  for (let pass = 0; pass < 6; pass++) {
+    for (const job of [...jobs]) {
+      jobs.delete(job)
+      await job()
+    }
+  }
+  const packet = { v: 1, kind: "part", scope, seq: 1, part: 0, text: "1", last: true }
+  Embeds.Message.Fire("1", packet)
+  Embeds.Message.Fire("1", { v: 1, kind: "ack", scope, seq: 1, part: 0 })
+  hide("visible")
+  page.bind(binding)
+  Embeds.Message.Fire("1", packet)
+  Embeds.Message.Fire("1", { ...packet, seq: 2, text: "2" })
+  expect(received).toEqual([2])
+  expect(errors).toEqual([])
+  expect(frames.filter((f) => f.kind === "visibility").map((f) => f.visible)).toEqual([false, true])
+  expect(frames.filter((f) => f.kind === "part")).toHaveLength(1)
+  expect(page.send(owner, "next")).toBe(true)
+})
+
+test("a reload missed by the host state snapshot closes the page, but a stale probe cannot close a new binding", async () => {
+  const { page, binding, ready, Embeds, jobs, errors, closed } = fixture()
+  page.bind(binding)
+  await ready()
+  const slow = Promise.withResolvers()
+  Embeds.EvalAsync = () => slow.promise
+  const [run] = jobs
+  jobs.delete(run)
+  const probe = run()
+  page.unbind()
+  page.bind(binding)
+  await ready()
+  slow.resolve(false)
+  await probe
+  expect(errors).toEqual([])
+  Embeds.EvalAsync = async () => false
+  await [...jobs][0]()
+  expect(closed).toEqual(["1"])
+  expect(errors).toHaveLength(1)
+})
+
+test("switching sessions discards partial inbound and outbound patches", async () => {
+  const { page, binding, ready, Embeds, jobs, errors, frames, routed, ctx, received } = fixture()
+  page.bind(binding)
+  const first = await ready()
+  const part = { v: 1, scope: frames[0].scope, kind: "part", seq: 1, part: 0, last: false, text: '"start' }
+  Embeds.Message.Fire("1", part)
+  page.send(first, "a".repeat(300000))
+  routed.id = "next"
+  ctx.services.Sessions.RoutedChanged.Fire()
+  expect(jobs.size).toBe(0)
+  page.bind({ ...binding, sessionId: "next" })
+  await ready()
+  Embeds.Message.Fire("1", { ...part, part: 1, last: true, text: 'end"' })
+  Embeds.Message.Fire("1", { ...part, kind: "offline" })
+  expect(errors).toEqual([])
+  expect(received).toEqual([])
+  expect(page.send(first, "stale")).toBe(false)
 })

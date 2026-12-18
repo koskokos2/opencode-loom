@@ -56,6 +56,9 @@ parser.add_argument(
 parser.add_argument("--navigate", action="store_true", help="Open every live session in the worktree fixture")
 parser.add_argument("--embed", action="store_true", help="Launch an isolated macOS window with real Chromium")
 parser.add_argument(
+    "--changes", action="store_true", help="Exercise the packaged Git changes viewer with Chromium"
+)
+parser.add_argument(
     "--panels", action="store_true", help="Exercise installed panel expansion and restoration"
 )
 parser.add_argument(
@@ -70,7 +73,7 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
-if args.panels or args.embed:
+if args.panels or args.embed or args.changes:
     args.installed = True
 live_case = any(
     (
@@ -521,6 +524,10 @@ def check_live(cli):
                     from embed import check_embed
 
                     return check_embed(out, app, env, url, repo, request, launch, tap, run, key)
+                if args.changes:
+                    from changes import check_changes
+
+                    return check_changes(out, env, repo, git, launch, tap, key, session, directories)
                 if args.panels:
                     from panels import check_panels
 

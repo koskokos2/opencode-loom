@@ -89,6 +89,17 @@ function installComparison(ctx, data, move) {
         wrap: true,
         w: "full",
       }),
+      ui.button({
+        key: "loom-compare-changes",
+        text: "Changes",
+        size: "small",
+        variant: "ghost",
+        onPress: () => {
+          clear()
+          Dialog.Close()
+          void data.changes.working(current.directory)
+        },
+      }),
     ]
     for (const { id } of current.rows.slice(0, 10)) {
       const item =

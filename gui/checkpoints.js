@@ -220,9 +220,17 @@ function installCheckpoints(ctx, data) {
     if (point) {
       if (!review)
         rows.push(
-          line(
-            `Working copy · ${old?.changes ?? point.changes} → ${point.changes} changed ${point.changes === 1 ? "file" : "files"}`,
-          ),
+          ui.button({
+            key: "loom-since-working",
+            text: `Working copy · ${old?.changes ?? point.changes} → ${point.changes} changed ${point.changes === 1 ? "file" : "files"}`,
+            size: "small",
+            variant: "ghost",
+            onPress: () => {
+              clear()
+              Dialog.Close()
+              void data.changes.working(point.directory)
+            },
+          }),
         )
       if (old) for (const text of changes(old, point, data.agents.observed().run(point.id))) rows.push(line(text))
       if (pr && githubLink(pr))

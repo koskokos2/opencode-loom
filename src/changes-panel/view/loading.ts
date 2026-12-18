@@ -269,7 +269,8 @@ export function createLoading(input: LoadingDeps) {
         bumpFiles()
       })
     const cached = getLru(rangeFilesCache, key)
-    if (cached) return show(cached)
+    // The embedded host authorizes paths against a fresh list for this binding.
+    if (cached && !deps.inspectOnly) return show(cached)
     const rpc = deps.rpc()
     if (!rpc) return
     let cancelled = false

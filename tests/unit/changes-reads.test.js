@@ -65,6 +65,36 @@ test("only scoped reads can cross from Changes; file metadata comes from Git", a
   ])
 })
 
+test("only branch ranges and their own listed files can be read, and rewritten commits expire", async () => {
+  let head = "b".repeat(40)
+  const from = "a".repeat(40)
+  const { receive, called } = setup((method) =>
+    method === "gitCommits" ? { head, from, commits: [{ sha: head }] } : latest,
+  )
+  const range = { from, to: head }
+  const file = { ...range, mode: "range", path: "new" }
+  await receive(read(1, "gitRangeFiles", range))
+  await receive(read(2, "gitCommits", { head: "arbitrary" }))
+  await receive(read(3, "gitFileDiff", file))
+  await receive(read(4, "gitRangeFiles", { ...range, from: "other" }))
+  await receive(read(5, "gitRangeFiles", range))
+  await receive(read(6, "gitFileDiff", file))
+  await receive(read(7, "gitFileImage", { ...file, path: "secret" }))
+  await receive(read(8, "gitRangeFiles", { ...range, from: head + "^" }))
+  head = "c".repeat(40)
+  await receive(read(9, "gitCommits"))
+  await receive(read(10, "gitFileDiff", file))
+  expect(called.map((c) => c.method)).toEqual([
+    "gitCommits",
+    "gitRangeFiles",
+    "gitFileDiff",
+    "gitRangeFiles",
+    "gitCommits",
+  ])
+  expect(called[0].input).toEqual({ directory: "/repo" })
+  expect(called[2].input).toMatchObject({ ...file, oldPath: "old" })
+})
+
 test("cancelled or closed requests cannot return stale data or authorize other reads", async () => {
   const slow = Promise.withResolvers()
   const { receive, close, sent, called } = setup(() => slow.promise)

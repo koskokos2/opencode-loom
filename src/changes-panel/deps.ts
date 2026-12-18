@@ -13,6 +13,8 @@ import type { ScrollSpot } from "./scroll-spot"
 type Rpc = LoomClient
 
 export type ChangesPanelDeps = {
+  /** Hosts which only expose file and commit reads must omit all Git write controls. */
+  inspectOnly?: boolean
   PolishField: PolishField
   rpc: () => Rpc | undefined
   hasOverlap: (directory: string) => boolean

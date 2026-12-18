@@ -6,6 +6,7 @@ import type { GapState, MinimapMark } from "./rows"
 import type { LineAnchor, SpotLine } from "./scroll-spot"
 
 export type DiffBodyProps = {
+  readOnly?: boolean
   directory: string
   file: ChangedFile
   mode: DiffMode

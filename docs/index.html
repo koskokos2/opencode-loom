@@ -4208,7 +4208,9 @@
           <strong>Since I last looked</strong> to compare commits with your last visit.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
-          edits in the original folder. <strong>Pull requests</strong> remembers each session’s search and source. Press
+          edits in the original folder. Click ✱ to inspect local edits in <strong>Git changes</strong>. The read-only
+          preview uses Desktop’s embedded browser. Choose <strong>Commits</strong> to compare branch revisions.
+          <strong>Pull requests</strong> remembers each session’s search and source. In either panel, press
           <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. PR cards open GitHub while native
           review tools are in development. Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches,
           merge, rebase, create a worktree or delete a linked checkout. Confirm the target, follow Git’s output and
@@ -5034,7 +5036,8 @@
         </div>
         <div class="changes-gallery" id="diff-workspace" data-present="changes">
           <div class="demo-picker" id="changes-picker" role="group" aria-label="Choose a live Git changes demo">
-            <button type="button" aria-controls="diff-words" aria-pressed="true">Spot the real change</button>
+            <button type="button" aria-controls="diff-preview" aria-pressed="true">2.6.4 preview</button>
+            <button type="button" aria-controls="diff-words" aria-pressed="false">Spot the real change</button>
             <button type="button" aria-controls="diff-move" aria-pressed="false">Follow moved code</button>
             <button type="button" aria-controls="diff-ask" aria-pressed="false">Ask about lines</button>
             <button type="button" aria-controls="diff-context" aria-pressed="false">Adjust diff context</button>
@@ -5043,6 +5046,13 @@
             <button type="button" aria-controls="diff-files" aria-pressed="false">Stage file by file</button>
             <button type="button" aria-controls="diff-compare" aria-pressed="false">Compare commits</button>
             <button type="button" aria-controls="diff-image" aria-pressed="false">Compare images</button>
+          </div>
+          <div id="diff-preview">
+            <p class="try">
+              Click ✱ in Loom to open this read-only view. Choose <strong>Uncommitted</strong> to switch between
+              <strong>Staged</strong>, <strong>Unstaged</strong> and <strong>Commits</strong>. Try split view in a wide
+              window. The other demos show the full 2.5 workflows.
+            </p>
           </div>
           <div id="diff-compare" hidden>
             <p class="try">
@@ -5056,7 +5066,7 @@
               diff, or Show all unmodified lines to read the whole test. In a narrow panel, use More options.
             </p>
           </div>
-          <div id="diff-words">
+          <div id="diff-words" hidden>
             <p class="try">
               The refund check was reindented. Turn on <strong>Ignore whitespace</strong> in More options. Which amount
               actually limits the refund?
@@ -7687,7 +7697,7 @@
           const isTest = (f) => /\.(test|spec)\.[jt]sx?$/.test(f.name)
           const isGen = (f) => f.name.endsWith(".lock") || f.name.endsWith("lock.json")
           const hasFilter = () => !S.filters.deleted || !S.filters.tests || !S.filters.generated
-          const readOnly = () => S.view === "commits" || S.view === "turn"
+          const readOnly = () => opt.inspectOnly || S.view === "commits" || S.view === "turn"
           const canDiscard = () => !readOnly() && S.view !== "staged"
           const inMode = (f) => S.view === "commits" || changesOf(f).some((l) => inWorkView(l, S.view))
           const inView = (f) => {
@@ -7843,7 +7853,7 @@
               row("unstaged", "file", "Unstaged", t("unstaged")) +
               row("staged", "checklist", "Staged", t("staged")) +
               row("uncommitted", "sessions", "Uncommitted", t("uncommitted")) +
-              row("turn", "edit", "Last agent turn", t("turn"))
+              (opt.inspectOnly ? "" : row("turn", "edit", "Last agent turn", t("turn")))
             h += `<div style="position:relative">${row("commits", "commit", "Commits", null, true)}`
             if (S.menu === "commits") {
               const [added, deleted] = sumStats(history, "commits")
@@ -8203,6 +8213,12 @@
       </div>
        `
             syncOpenButtons(root)
+            if (opt.inspectOnly) {
+              for (const action of root.querySelectorAll(
+                ".expl-split, [data-open-in], [data-open-file], [data-icom-open], [data-explain], [data-attach]",
+              ))
+                action.remove()
+            }
             const dock = root.querySelector(".wcp-commit-dock")
             root.querySelector(".cp-dwrap")?.style.setProperty("--wcp-dock-h", `${dock?.offsetHeight ?? 0}px`)
             paintOverview()
@@ -9285,6 +9301,15 @@
         }
         const changesCases = {
           ...diffReadingCases(esc),
+          "diff-preview": {
+            view: "uncommitted",
+            inspectOnly: true,
+            openTree: true,
+            files: [
+              { ...firstHunk("limits.ts"), stage: "on" },
+              { ...capTest, stage: "none" },
+            ],
+          },
           "diff-compare": {
             view: "commits",
             commit: "a1c9e2f",
@@ -10365,7 +10390,7 @@
             id: "tour-lines",
             siteId: "changes",
             chapter: "Git changes live demos",
-            title: "Read diffs at Full width with ⌘⌥F or Ctrl+Alt+F.",
+            title: "Click ✱ for read-only Git changes on 2.6.4. Compare staged edits or branch commits at Full width.",
             parts: ["changes"],
             fit: false,
           },

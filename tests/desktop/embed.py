@@ -10,15 +10,17 @@ from pathlib import Path
 def prepare_embed(out, gui, repo):
     assert sys.platform == "darwin" and gui.resolve().is_relative_to(out)
     root = Path(__file__).parent
-    subprocess.run(["bun", root / "build-embed.mjs", gui / "probe-page.js"], check=True)
+    subprocess.run(
+        ["bun", root.parents[1] / "scripts/build-changes.mjs", gui / "generated/changes-page.js"], check=True
+    )
     (gui / "probe-directory.js").write_text("module.exports=" + json.dumps(str(repo)))
     shutil.copy2(root / "embed-probe.js", gui)
     init = gui / "init.js"
     init.write_text(
-        init.read_text().replace("  const prs =", '  require("./embed-probe")(ctx, panels)\n  const prs =')
+        init.read_text().replace(
+            "  installChanges(ctx, data, tree, panels)", '  require("./embed-probe")(ctx, panels)'
+        )
     )
-    manifest = gui / "plugin.toml"
-    manifest.write_text(manifest.read_text().replace('["server-write",', '["embeds", "server-write",'))
     (repo / "a-<sample>.txt").write_text("🌲 safe <em>plain text</em>\n" * 150)
     for index in range(12):
         (repo / f"sample-{index}-世界.txt").write_text(
@@ -84,8 +86,16 @@ def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
     try:
         run("browser-input", events, live=(url, session["id"]), at=8)
+        title = request("session/" + session["id"])["data"]["title"]
+        print("Input:", title, flush=True)
+        assert title.startswith("Input verified")
+        reload_session = request(
+            "session", {"title": "Check Changes reload", "location": {"directory": str(repo)}}
+        )["data"]
+        rows = run("browser-reload", [tap("loom-retry-embed", 10.0)], live=(url, reload_session["id"]), at=14)
+        assert "loom-retry-embed" not in rows
+        result = request("session/" + reload_session["id"])["data"]["title"]
+        print("Reload:", result, flush=True)
+        assert result.startswith("Recovered")
     finally:
         del env["OPENCODE_BROWSER_LIVE_TEST"]
-    title = request("session/" + session["id"])["data"]["title"]
-    print("Input:", title, flush=True)
-    assert title.startswith("Input verified")

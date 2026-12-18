@@ -137,7 +137,7 @@ function createInbox(ctx, data, tree, records, open) {
     if (!item || item.version !== row.version) return
     if (item.kind === "collision") return tree.compare(item.conflict)
     if (item.kind === "failure") return tree.git.show(item.run)
-    if (item.kind === "git") return void tree.folderMenu(item.folder, true)
+    if (item.kind === "git") return void data.changes.restore(item.folder.path)
     if (item.kind === "session" && !item.request)
       return tree.select({ key: item.key, group: item.folder, item: item.item }, Dialog.IsOpen("switcher"))
     if (Dialog.IsOpen("switcher")) Dialog.Close()

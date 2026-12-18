@@ -79,7 +79,7 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
     (repo / "dirty.txt").write_text("Uncommitted only\n")
     changed = launch("committed", since + [tap("loom-since-file-tracked.txt", 3.45)], at=4.6)
     assert "loom-since-patch" in changed
-    assert "Working copy · 0 → 1 changed file" in texts("committed")
+    assert changed["loom-since-working"]["label"] == "Working copy · 0 → 1 changed file"
     assert any("Implement checkout" in text for text in texts("committed"))
     assert "loom-since-file-dirty.txt" not in changed
     notices = launch("notices", start)

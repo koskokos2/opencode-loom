@@ -7,6 +7,7 @@ const { savedValue } = require("./stores")
 const { branchPrs } = require("./branch-prs")
 const { priorities, statusInput } = require("./git-model")
 const { pruneGroups } = require("./generated/folder-groups")
+const { changesRoute } = require("./changes-route")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
@@ -325,6 +326,7 @@ function createData(ctx) {
     },
     invalidate,
     index,
+    changes: changesRoute(ctx, index.unused),
     agents,
     unread,
     prefs,

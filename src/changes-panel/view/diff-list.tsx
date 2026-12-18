@@ -464,6 +464,7 @@ export function createDiffList(input: DiffListDeps) {
                 </Show>
                 <Show when={!collapsedFiles[file.path]}>
                   <DiffBody
+                    readOnly={readOnly()}
                     directory={props.directory}
                     file={file}
                     mode={mode()}

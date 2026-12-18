@@ -1,12 +1,13 @@
 import { listenForChanges, type PageSession } from "../../src/changes-panel/page-channel"
 import { pageReads } from "../../src/changes-panel/page-reads"
-import { mount } from "./embed-render"
+import { mount } from "../../src/changes-panel/page-render"
+import { isPageState } from "../../src/changes-panel/page-state"
 
 let session: PageSession
 let sequence = 0
 const identify = () => ({ sequence: ++sequence, width: window.innerWidth })
 let reads: ReturnType<typeof pageReads> | undefined
-let dispose: (() => void) | undefined
+let panel: ReturnType<typeof mount> | undefined
 function report() {
   const diff = document.querySelector(".wcp-lines")
   if (!diff?.textContent.includes("safe <em>plain text</em>")) return false
@@ -40,16 +41,21 @@ function report() {
 }
 listenForChanges(
   (next) => {
-    dispose?.()
+    panel?.dispose()
     reads?.close()
     session = next
     reads = pageReads(session)
   },
   (data) => {
     if (!reads || reads.receive(data)) return
-    if (data === "render") {
+    if (data === "reload") {
+      window.location.reload()
+      return
+    }
+    if (data && typeof data === "object" && "initial" in data) {
       try {
-        dispose = mount(session, reads)
+        if (!isPageState(data.initial)) throw new Error("Invalid renderer settings")
+        panel = mount(session, reads, data.initial)
         const observer = new MutationObserver(() => {
           if (report()) observer.disconnect()
         })
@@ -65,4 +71,5 @@ listenForChanges(
   (message) => {
     document.body.textContent = message
   },
+  (active) => panel?.visibility(active),
 )

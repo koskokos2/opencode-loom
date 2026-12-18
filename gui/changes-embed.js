@@ -1,12 +1,7 @@
 const { createChannel } = require("./generated/channel")
 
 /** @typedef {{sessionId:string,directory:string,tab:string}} Binding */
-/** @typedef {{ready:(binding:Binding)=>void,receive:(binding:Binding,message:unknown)=>void,failed:(error:string)=>void}} Handlers */
-/** @param {number} ms @param {()=>void} callback */
-function delay(ms, callback) {
-  const handle = task.delay(ms / 1000, callback)
-  return () => handle.cancel()
-}
+/** @typedef {{ready:(binding:Binding)=>void,receive:(binding:Binding,message:unknown)=>void,failed?:(error:string)=>void,unbound?:()=>void}} Handlers */
 
 // The browser belongs to this window. Changing the session or tab replaces
 // its transport, while moving the same tab to full width only moves ui.embed.
@@ -24,25 +19,58 @@ function createChangesEmbed(ctx, bundle, handlers) {
   let starting = false
   let installed = false
   let disposed = false
+  let paused = false
   let error = ""
   /** @type {TaskHandle|undefined} */
   let handshake
-  function active() {
+  /** @type {TaskHandle|undefined} */
+  let monitor
+  function routed() {
     const session = Sessions.Routed()
     return (
       !!current &&
       session?.serverId === "local" &&
       session.id === current.sessionId &&
-      session.directory === current.directory &&
-      Layout.PanelState(current.tab, current.sessionId) === "visible"
+      session.directory === current.directory
     )
   }
+  function active() {
+    return !!current && routed() && Layout.PanelState(current.tab, current.sessionId) === "visible"
+  }
+  function retained() {
+    return !!current && routed() && Layout.PanelState(current.tab, current.sessionId) !== "closed"
+  }
+  // Desktop stops draining replies for an unmounted page. Neither end
+  // should exhaust the retry budget while another tab owns the pane.
+  /** @param {number} ms @param {()=>void} callback */
+  function delay(ms, callback) {
+    const token = scope
+    function resume() {
+      if (token !== scope) return
+      if (!retained()) return unbind()
+      if (active()) callback()
+      else handle = task.delay(ms / 1000, resume)
+    }
+    let handle = task.delay(ms / 1000, resume)
+    return () => handle.cancel()
+  }
+  function visibility() {
+    const visible = active()
+    if (!channel || paused !== visible || !safe()) return
+    if (Embeds.PostMessage(id, { v: 1, kind: "visibility", scope, visible })) paused = !visible
+  }
   function unbind() {
+    // Release the old Solid root and its Git poll even when no other
+    // Changes tab is opened. This control contains no workspace data.
+    if (!disposed && !error && id && channel) Embeds.PostMessage(id, { v: 1, kind: "unbind", scope })
     scope++
     handshake?.cancel()
+    monitor?.cancel()
     channel?.close()
     channel = undefined
+    paused = false
     current = undefined
+    handlers.unbound?.()
     if (!disposed) changed.Fire()
   }
   function close() {
@@ -59,7 +87,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
     error = message
     close()
     changed.Fire()
-    handlers.failed(message)
+    handlers.failed?.(message)
   }
   // Never continue on an unexpected page, even if its scripts send a
   // plausible handshake. The local renderer needs no network or links.
@@ -73,9 +101,55 @@ function createChangesEmbed(ctx, bundle, handlers) {
   Embeds.Changed.Connect((key) => {
     if (key === id && installed) safe()
   })
+  // A fast reload of about:blank can start and finish between two host
+  // snapshots. Check the document itself while the panel is visible.
+  function watch() {
+    const token = scope
+    monitor = task.delay(5, async () => {
+      if (token !== scope || !current) return
+      if (!retained()) return unbind()
+      visibility()
+      if (token !== scope) return
+      if (!active()) return watch()
+      if (!safe()) return
+      const lost = () => {
+        if (scope === token) fail("The Changes renderer stopped responding.")
+      }
+      monitor = task.delay(8, lost)
+      try {
+        /** @type {unknown} */
+        const alive = await Embeds.EvalAsync(id, "window.__loomChangesReady === true")
+        if (token !== scope) return
+        monitor.cancel()
+        if (alive !== true) return lost()
+        watch()
+      } catch {
+        lost()
+      }
+    })
+  }
   Embeds.Message.Connect((key, /** @type {unknown} */ message) => {
-    if (key !== id || !installed || !current || !active() || !safe()) return
-    if (channel) return channel.receive(message)
+    if (key !== id || !installed || !current) return
+    // Leaving the tab can overlap the final acknowledgement of a message.
+    // Keep this page and its sequence numbers while it stays in the strip.
+    if (!retained()) return unbind()
+    if (!safe()) return
+    if (channel) {
+      const peer = channel
+      visibility()
+      if (
+        message &&
+        typeof message === "object" &&
+        "v" in message &&
+        message.v === 1 &&
+        "scope" in message &&
+        message.scope === scope &&
+        "kind" in message &&
+        message.kind === "offline"
+      )
+        return fail("The Changes renderer closed or reloaded.")
+      return peer.receive(message)
+    }
     if (
       !message ||
       typeof message !== "object" ||
@@ -92,16 +166,19 @@ function createChangesEmbed(ctx, bundle, handlers) {
     channel = createChannel(scope, {
       delay,
       post: (packet) => {
-        if (!active()) {
+        if (!retained()) {
           unbind()
           return false
         }
         return safe() && Embeds.PostMessage(id, packet)
       },
-      receive: (body) => handlers.receive(binding, body),
+      receive: (body) => {
+        if (active()) handlers.receive(binding, body)
+      },
       fail,
     })
     changed.Fire()
+    watch()
     handlers.ready(binding)
   })
   function connect() {
@@ -154,10 +231,11 @@ function createChangesEmbed(ctx, bundle, handlers) {
             if(location.href!=="about:blank" || window.top!==window)return false;
             const policy=document.createElement("meta");
             policy.httpEquiv="Content-Security-Policy";
-            policy.content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+            policy.content="default-src 'none'; script-src 'wasm-unsafe-eval'; img-src data: blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
             document.head.append(policy);
             document.addEventListener("click",e=>{if(e.target.closest?.("a"))e.preventDefault()},true);
             ${source}
+            window.__loomChangesReady = true;
             return true
           })()`,
           )
@@ -188,7 +266,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
       current.tab === binding.tab &&
       current.directory === binding.directory
     )
-      return
+      return visibility()
     unbind()
     // Replies compare the binding by identity, even if a tab is reopened
     // with exactly the same session, directory and tab key.
@@ -200,7 +278,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
     else if (!starting) void start()
   }
   Sessions.RoutedChanged.Connect(() => {
-    if (current && !active()) unbind()
+    if (current && !retained()) unbind()
   })
   ctx.Disposing.Connect(() => {
     disposed = true
@@ -208,7 +286,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
   })
   /** @param {Binding} binding @param {unknown} value */
   function send(binding, value) {
-    return binding === current && active() && !!channel?.send(value)
+    return binding === current && retained() && !!channel?.send(value)
   }
   /** @param {Binding} binding */
   function render(binding) {
@@ -217,7 +295,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
     if (error)
       return ui.col({ pad: 16, gap: 10 }, [
         ui.text(error, { wrap: true }),
-        ui.button({ text: "Retry", onPress: () => bind(binding) }),
+        ui.button({ key: "loom-retry-embed", text: "Retry", onPress: () => bind(binding) }),
       ])
     const ready =
       channel &&
@@ -235,6 +313,6 @@ function createChangesEmbed(ctx, bundle, handlers) {
       ])
     return ui.embed({ key: "loom-changes-embed", embed: id, w: "full", h: "full" })
   }
-  return { bind, unbind, render, send }
+  return { bind, unbind, render, send, fail }
 }
 module.exports = { createChangesEmbed }

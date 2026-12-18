@@ -1,0 +1,138 @@
+const { savedValue } = require("./stores")
+
+/** @typedef {import("../src/changes-panel/page-state").PageSpot} Spot */
+/** @typedef {import("../src/changes-panel/page-state").PagePrefs} Prefs */
+/** @typedef {import("../src/changes-panel/page-state").PageView} Mode */
+/** @typedef {import("./changes-embed").Binding} Binding */
+/** @param {unknown} value @returns {value is Record<string,unknown>} */
+function record(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+/** @param {unknown} value @returns {value is Mode["mode"]} */
+function work(value) {
+  return value === "all" || value === "staged" || value === "unstaged"
+}
+/** @param {unknown} value */
+function commit(value) {
+  return typeof value === "string" && /^(?:all|[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)
+}
+/** @param {unknown} value @returns {Mode|undefined} */
+function mode(value) {
+  if (!record(value) || !work(value.mode)) return
+  return {
+    mode: value.mode,
+    commit: typeof value.commit === "string" && commit(value.commit) ? value.commit : undefined,
+  }
+}
+/** @param {unknown} value @returns {Spot|undefined} */
+function spot(value) {
+  if (!record(value)) return
+  const { view, top, offset, path, line, lineOffset } = value
+  if (
+    typeof view !== "string" ||
+    !(work(view) || view === "commits" || (view.startsWith("commit:") && commit(view.slice(7))))
+  )
+    return
+  if (
+    typeof top !== "number" ||
+    typeof offset !== "number" ||
+    !Number.isFinite(top) ||
+    !Number.isFinite(offset) ||
+    top < 0
+  )
+    return
+  /** @type {Spot} */
+  const result = { view, top, offset }
+  if (typeof path === "string" && path.length <= 4096) result.path = path
+  if (
+    record(line) &&
+    typeof lineOffset === "number" &&
+    Number.isFinite(lineOffset) &&
+    (line.kind === "add" || line.kind === "del" || line.kind === "context") &&
+    typeof line.hash === "number" &&
+    Number.isInteger(line.hash)
+  ) {
+    result.lineOffset = lineOffset
+    result.line = { kind: line.kind, hash: line.hash }
+    if (typeof line.old === "number" && Number.isSafeInteger(line.old)) result.line.old = line.old
+    if (typeof line.new === "number" && Number.isSafeInteger(line.new)) result.line.new = line.new
+  }
+  return result
+}
+/** @param {WindowContext} ctx */
+function changesState(ctx) {
+  const { Store } = ctx.services
+  const prefs = savedValue(Store, "changesPrefs", { layout: "unified", wrap: false, ignoreWhitespace: false })
+  const context = savedValue(Store, "changesContext", { lines: 3 })
+  const files = savedValue(Store, "changesView", { files: true })
+  const width = savedValue(Store, "changesTree", { width: 0 })
+  const image = savedValue(Store, "changesImage", { mode: "side" })
+  const modes = Store.Value("changesModes", { list: /** @type {Record<string,unknown>[]} */ ([]) })
+  const scroll = Store.Value("changesScroll", { list: /** @type {Record<string,unknown>[]} */ ([]) })
+  /** @param {typeof modes} store */
+  function list(store) {
+    /** @type {unknown} */
+    const raw = store.Get()
+    return record(raw) && Array.isArray(raw.list) ? raw.list.filter(record) : []
+  }
+  /** @param {Binding} binding */
+  const key = ({ sessionId, directory }) => sessionId + "\n" + directory
+  /** @param {unknown} value */
+  const lines = (value) => typeof value === "number" && [0, 1, 3, 6, 12, 25, 50].includes(value)
+  /** @param {unknown} value */
+  const size = (value) =>
+    typeof value === "number" && Number.isInteger(value) && (value === 0 || (value >= 200 && value <= 10000))
+  /** @returns {Prefs} */
+  function settings() {
+    const { layout, wrap, ignoreWhitespace } = prefs.Get()
+    const picture = image.Get().mode
+    return {
+      layout: layout === "split" ? "split" : "unified",
+      wrap,
+      ignoreWhitespace,
+      files: files.Get().files,
+      width: size(width.Get().width) ? width.Get().width : 0,
+      lines: lines(context.Get().lines) ? context.Get().lines : 3,
+      image: picture === "onion" || picture === "swipe" ? picture : "side",
+    }
+  }
+  /** @param {Binding} binding */
+  function initial(binding) {
+    const row = list(scroll).find((r) => r.key === key(binding))
+    const view = mode(list(modes).find((r) => r.session === binding.sessionId))
+    const spots = Array.isArray(row?.views) ? row.views.flatMap((v) => spot(v) ?? []) : []
+    return { prefs: settings(), spots, view }
+  }
+  /** @param {Binding} binding @param {Record<string,unknown>} message */
+  function update(binding, message) {
+    const { field, value } = message
+    if (field === "view") {
+      const next = mode(value)
+      if (!next) return
+      const session = binding.sessionId
+      const rows = list(modes).filter((r) => r.session !== session)
+      modes.Set({ list: [...rows, { session, mode: next.mode, commit: next.commit || "" }].slice(-100) })
+    } else if (field === "scroll") {
+      const next = spot(value)
+      if (!next) return
+      const id = key(binding)
+      const rows = list(scroll)
+      const saved = rows.find((r) => r.key === id)?.views
+      const views = Array.isArray(saved) ? saved.filter((r) => record(r) && r.view !== next.view) : []
+      views.push(next)
+      const { view, ...position } = next
+      const row = { key: id, ...position, views: views.slice(-32) }
+      scroll.Set({ list: [...rows.filter((r) => r.key !== id), row].slice(-100) })
+    } else if (field === "files" && typeof value === "boolean") files.Set({ files: value })
+    else if (field === "width" && typeof value === "number" && size(value)) width.Set({ width: value })
+    else if (field === "lines" && typeof value === "number" && lines(value)) context.Set({ lines: value })
+    else if (field === "image" && (value === "swipe" || value === "side" || value === "onion"))
+      image.Set({ mode: value })
+    else if (field === "layout" && (value === "unified" || value === "split"))
+      prefs.Set({ ...prefs.Get(), layout: value })
+    else if ((field === "wrap" || field === "ignoreWhitespace") && typeof value === "boolean")
+      prefs.Set({ ...prefs.Get(), [field]: value })
+  }
+  return { initial, update }
+}
+module.exports = { changesState }

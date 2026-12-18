@@ -44,7 +44,6 @@ export function createModePicker(input: ModePickerDeps) {
     ModeButton,
     ModeLabel,
     prKey,
-    readOnly,
     setCommitsOpen,
     setCommitView,
     setMenuOpen,
@@ -72,7 +71,7 @@ export function createModePicker(input: ModePickerDeps) {
                 <button
                   type="button"
                   role="menuitemradio"
-                  aria-checked={!readOnly() && workMode() === value}
+                  aria-checked={!turnView() && !commitView() && workMode() === value}
                   class="wcp-mode-option"
                   onPointerEnter={() => setCommitsOpen(false)}
                   onClick={() => {
@@ -84,7 +83,7 @@ export function createModePicker(input: ModePickerDeps) {
                 >
                   <ModeLabel value={value} />
                   <span class="wcp-spacer" />
-                  <Show when={!readOnly() && workMode() === value}>
+                  <Show when={!turnView() && !commitView() && workMode() === value}>
                     <ui.Icon name="check-small" size="small" />
                   </Show>
                 </button>
@@ -119,8 +118,10 @@ export function createModePicker(input: ModePickerDeps) {
                 aria-expanded={commitsOpen()}
                 class="wcp-mode-option"
                 classList={{ "wcp-open": commitsOpen() }}
-                onPointerEnter={() => setCommitsOpen(true)}
-                onClick={() => setCommitsOpen(!commitsOpen())}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") setCommitsOpen(true)
+                }}
+                onClick={(event) => setCommitsOpen(event.detail > 0 || !commitsOpen())}
               >
                 <ui.Icon name={deps.icons.commit} size="small" class="wcp-mode-icon" />
                 <span class="wcp-mode-name">{ctx.t("changes.commits")}</span>

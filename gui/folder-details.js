@@ -13,36 +13,35 @@ function folderDetails(data, path, git, dialog) {
     )
   }
   if (state && data.prefs.counts.Get().shown) {
-    /** @type {[string,number | undefined,import("./git-model").GitAction?][]} */
+    /** @type {[string,number | undefined,"pull"|"push"|"merge"|"changes",string][]} */
     const counts = [
-      ["↓", state.behind, "pull"],
-      ["↑", state.ahead, "push"],
-      ["↙", state.baseBehind, "merge"],
-      ["✱ ", state.changes],
+      ["↓", state.behind, "pull", "Pull"],
+      ["↑", state.ahead, "push", "Push"],
+      ["↙", state.baseBehind, "merge", `Merge origin/${state.base}`],
+      ["✱ ", state.changes, "changes", "Changes"],
     ]
-    for (const [symbol, count, action] of counts) {
+    for (const [symbol, count, action, label] of counts) {
       if (!count) continue
       const text = ui.text(`${symbol}${count}`, { size: 11.5, color: "text-weak" })
-      if (!action) details.push(text)
-      else {
-        const label = action === "merge" ? `Merge origin/${state.base}` : action === "pull" ? "Pull" : "Push"
-        details.push(
-          ui.frame(
-            {
-              key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
-              role: "button",
-              label,
-              help: `${label} · ${path}`,
-              focusable: true,
-              hover: "surface-hover",
-              radius: 4,
-              px: 2,
-              onPress: (e) => void git.request(action === "merge" && (e.alt || e.shift) ? "rebase" : action, path),
+      details.push(
+        ui.frame(
+          {
+            key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
+            role: "button",
+            label,
+            help: `${label} · ${path}`,
+            focusable: true,
+            hover: "surface-hover",
+            radius: 4,
+            px: 2,
+            onPress: (e) => {
+              if (action === "changes") return void data.changes.working(path)
+              void git.request(action === "merge" && (e.alt || e.shift) ? "rebase" : action, path)
             },
-            [text],
-          ),
-        )
-      }
+          },
+          [text],
+        ),
+      )
     }
   }
   if (pr)

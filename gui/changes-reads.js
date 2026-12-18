@@ -15,6 +15,10 @@ function changesReads(rpc, binding, send) {
   const { directory, sessionId } = binding
   /** @type {Map<string,import("../src/rpc/git-types").ChangedFile>} */
   let files = new Map()
+  /** @type {Map<string, typeof files>} */
+  const ranges = new Map()
+  let allowed = new Set()
+  let commitsRequest = 0
   let version = ""
   let latest = 0
   let last = 0
@@ -36,15 +40,39 @@ function changesReads(rpc, binding, send) {
       }
       return result
     }
-    if (method === "gitCommits") return rpc("gitCommits", { directory })
+    if (method === "gitCommits") {
+      commitsRequest = id
+      const result = await rpc("gitCommits", { directory })
+      if (!closed && commitsRequest === id && !cancelled.has(id)) {
+        allowed = new Set(result.commits.map(({ sha }) => `${sha}^\n${sha}`))
+        if (result.from && result.head) allowed.add(`${result.from}\n${result.head}`)
+        for (const key of ranges.keys()) if (!allowed.has(key)) ranges.delete(key)
+      }
+      return result
+    }
+    const { path, mode, from, to } = input
+    const key =
+      typeof from === "string" && typeof to === "string" && !from.includes("\n") && !to.includes("\n")
+        ? `${from}\n${to}`
+        : ""
+    const range = typeof from === "string" && typeof to === "string" && allowed.has(key) ? { from, to } : undefined
+    if (method === "gitRangeFiles") {
+      if (!range) throw new Error("Unlisted commits")
+      const result = await rpc("gitRangeFiles", { directory, ...range })
+      if (!closed && !cancelled.has(id) && allowed.has(key)) {
+        if (ranges.size >= 8) ranges.delete(ranges.keys().next().value || "")
+        ranges.set(key, new Map(result.files.map((file) => [file.path, file])))
+      }
+      return result
+    }
     if (method !== "gitFileDiff" && method !== "gitFileImage") throw new Error("Unsupported read")
-    const { path, mode } = input
-    const file = typeof path === "string" && files.get(path)
+    const list = mode === "range" ? ranges.get(key) : files
+    const file = typeof path === "string" && list?.get(path)
     if (
       !file ||
       !relative(file.path) ||
       (file.oldPath && !relative(file.oldPath)) ||
-      (mode !== "unstaged" && mode !== "staged" && mode !== "all")
+      (mode !== "unstaged" && mode !== "staged" && mode !== "all" && mode !== "range")
     )
       throw new Error("Unlisted change")
     /** @type {RpcInput<"gitFileImage">} */
@@ -52,7 +80,8 @@ function changesReads(rpc, binding, send) {
       directory,
       path: file.path,
       mode,
-      untracked: file.unstaged === "?" && mode !== "staged",
+      untracked: file.unstaged === "?" && (mode === "unstaged" || mode === "all"),
+      ...(mode === "range" ? range : {}),
       ...(file.oldPath ? { oldPath: file.oldPath } : {}),
     }
     if (method === "gitFileImage") return rpc("gitFileImage", args)
@@ -91,6 +120,8 @@ function changesReads(rpc, binding, send) {
     close() {
       closed = true
       files.clear()
+      ranges.clear()
+      allowed.clear()
     },
   }
 }

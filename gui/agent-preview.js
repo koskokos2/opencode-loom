@@ -162,6 +162,13 @@ function installPreview(ctx, data) {
           onPress: () => open(waiting?.id || item.id),
         }),
         ui.button({
+          key: "loom-agent-changes",
+          text: "Changes",
+          size: "small",
+          variant: "ghost",
+          onPress: () => void data.changes.working(group.path, item.id),
+        }),
+        ui.button({
           key: "loom-agent-close",
           text: "Close",
           size: "small",

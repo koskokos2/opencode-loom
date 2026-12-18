@@ -2,7 +2,7 @@ const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { installPanelHistory } = require("./panel-history")
 
-/** @typedef {{id:string,title:string,render:(props:PanelProps)=>UiNode,focus?: (props:PanelProps)=>void, list?:PanelSpec["list"]}} Panel */
+/** @typedef {{id:string,title:string,render:(props:PanelProps)=>UiNode,focus?: (props:PanelProps)=>void, close?:PanelSpec["onClose"], list?:PanelSpec["list"]}} Panel */
 /** @typedef {{panel:Panel,props:PanelProps}} Owner */
 /** @param {WindowContext} ctx */
 function installPanels(ctx) {
@@ -161,6 +161,7 @@ function installPanels(ctx) {
       list: panel.list,
       onFocus: (props) => activate(props.instance || panel.id),
       onClose: (props) => {
+        panel.close?.(props)
         history.changed(props.sessionId)
         const id = props.instance || panel.id
         if (full && key(full) === id && props.sessionId === full.props.sessionId) exit()
@@ -173,7 +174,11 @@ function installPanels(ctx) {
         if (props.active && props.placement === "side" && props.sessionId === Sessions.Routed()?.id) {
           const previous = owners.get(id)
           owners.set(id, { panel, props })
-          if (previous?.props.sessionId !== props.sessionId || previous.props.pane !== props.pane) {
+          if (
+            previous?.props.sessionId !== props.sessionId ||
+            previous.props.pane !== props.pane ||
+            previous.props.directory !== props.directory
+          ) {
             activate(id)
             changed.Fire()
           }

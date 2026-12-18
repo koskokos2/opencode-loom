@@ -107,6 +107,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (row.kind === "maintenance") return tree.git.maintenance.open()
     if (row.kind === "git") return void tree.git.request(row.action, row.group.path)
     if (row.kind === "activity") return tree.git.backups.timeline(row.group.path)
+    if (row.kind === "changes") return void data.changes.working(row.group.path)
     if (row.kind === "session") return tree.select(row, true)
     if (row.kind === "new") return tree.draft(row.group, true)
     Dialog.Close()

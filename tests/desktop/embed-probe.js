@@ -8,8 +8,19 @@ module.exports = function probe(ctx, panels) {
   let created = 0
   let reads
   let input = false
+  let reload = false
+  let interrupted = false
+  let cycles = 0
   let readyAt = 0
   let echoedAt = 0
+  const initial = () => ({
+    kind: "render",
+    initial: {
+      ...require("./changes-state").changesState(ctx).initial(owner),
+      theme: require("./changes").appearance(ctx.services.Theme),
+      platform: ctx.services.App.Platform,
+    },
+  })
   const identify = (props) => ({ sessionId: props.sessionId, tab: "changes", directory: props.directory })
   function log(message) {
     if (!owner) return
@@ -24,10 +35,14 @@ module.exports = function probe(ctx, panels) {
     ctx,
     () => {
       created++
-      return require("./probe-page")
+      return require("./generated/changes-page")
     },
     {
-      failed: log,
+      failed: (message) => {
+        reads?.close()
+        if (reload && created === 1) interrupted = true
+        log(message)
+      },
       ready: async (binding) => {
         readyAt = System.Now() - began
         log("Renderer ready")
@@ -35,7 +50,7 @@ module.exports = function probe(ctx, panels) {
           const rpc = require("./rpc").loomRpc(Server)
           reads?.close()
           reads = require("./changes-reads").changesReads(rpc, binding, (message) => embed.send(binding, message))
-          if (input) return embed.send(binding, "render")
+          if (input || reload) return embed.send(binding, initial())
           const directory = binding.directory
           const result = await rpc("gitChanges", { directory })
           const files = []
@@ -58,7 +73,16 @@ module.exports = function probe(ctx, panels) {
       receive(binding, message) {
         const { data, sequence, width, kind } = message
         if (kind === "read" || kind === "cancel") return void reads.receive(message)
+        if (kind === "settings") return
         if (kind === "failure") return log(message.message)
+        if (reload) {
+          if (kind !== "rendered") return
+          if (created === 1) {
+            log("Reload")
+            embed.send(binding, "reload")
+          } else if (interrupted && created === 2) log("Recovered")
+          return
+        }
         if (input) {
           if (kind === "rendered") return log("Mounted")
           if (kind === "input")
@@ -79,23 +103,36 @@ module.exports = function probe(ctx, panels) {
           payload = undefined
           echoedAt = System.Now() - began
           log("Mounting Changes")
-          embed.send(binding, "render")
+          embed.send(binding, initial())
         } else if (kind === "rendered" && sequence === 2 && message.top === 240) {
           firstWidth = width
           log("Rendered")
           panels.toggle()
           task.delay(0.8, () => embed.send(binding, "expanded"))
-        } else if (sequence === 3 && data === "expanded" && width > firstWidth && message.top > 0) {
+        } else if (sequence === 3 + cycles * 3 && data === "expanded" && width > firstWidth && message.top > 0) {
           panels.toggle()
           task.delay(0.8, () => embed.send(binding, "collapsed"))
         } else if (
-          sequence === 4 &&
+          sequence === 4 + cycles * 3 &&
           data === "collapsed" &&
           width === firstWidth &&
           message.top === 240 &&
           created === 1
         ) {
-          log(`Verified · ready ${readyAt} ms · echoed ${echoedAt} ms`)
+          Layout.OpenPanel("prs")
+          const pause = cycles === 2 ? 12 : 0.4
+          task.delay(pause, () => Layout.OpenPanel("changes"))
+          task.delay(pause + 0.6, () => embed.send(binding, "returned"))
+        } else if (
+          sequence === 5 + cycles * 3 &&
+          data === "returned" &&
+          width === firstWidth &&
+          message.top === 240 &&
+          created === 1
+        ) {
+          if (++cycles === 5) return log(`Verified · ready ${readyAt} ms · echoed ${echoedAt} ms`)
+          panels.toggle()
+          task.delay(0.6, () => embed.send(binding, "expanded"))
         } else log(`Unexpected ${sequence}, ${width}, ${firstWidth}, ${created}, ${message.top}`)
       },
     },
@@ -115,9 +152,10 @@ module.exports = function probe(ctx, panels) {
   task.delay(1, () => {
     const session = Sessions.Routed()
     input = session?.title === "Check Changes input"
+    reload = session?.title === "Check Changes reload"
     if (
       !session ||
-      (!input && session.title !== "Check Changes transport") ||
+      (!input && !reload && session.title !== "Check Changes transport") ||
       session.directory !== require("./probe-directory")
     )
       return

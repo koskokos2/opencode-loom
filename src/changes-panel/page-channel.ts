@@ -9,8 +9,11 @@ export function listenForChanges(
   onBind: (session: PageSession) => void,
   receive: (data: unknown) => void,
   fail: (message: string) => void,
+  visibility?: (visible: boolean) => void,
+  unbind?: () => void,
 ) {
   let scope = 0
+  let paused = false
   let peer: Peer | undefined
   function post(data: unknown) {
     const host = (window as Page).opencode
@@ -18,10 +21,30 @@ export function listenForChanges(
     host.postMessage(data)
     return true
   }
+  function offline() {
+    if (scope) post({ v: 1, kind: "offline", scope })
+  }
   function listen(event: Event) {
     if (!(event instanceof CustomEvent)) return
     const msg: unknown = event.detail
     if (!msg || typeof msg !== "object" || !("v" in msg) || msg.v !== 1 || !("kind" in msg)) return
+    if (msg.kind === "unbind" && "scope" in msg && msg.scope === scope && peer) {
+      peer.close()
+      peer = undefined
+      unbind?.()
+      return
+    }
+    if (
+      msg.kind === "visibility" &&
+      "scope" in msg &&
+      msg.scope === scope &&
+      "visible" in msg &&
+      typeof msg.visible === "boolean"
+    ) {
+      paused = !msg.visible
+      visibility?.(msg.visible)
+      return
+    }
     if (msg.kind !== "bind") return peer?.receive(msg)
     if (
       !("scope" in msg) ||
@@ -37,22 +60,36 @@ export function listenForChanges(
       typeof msg.tab !== "string"
     )
       return
-    if (!post({ v: 1, kind: "ready", scope: msg.scope }) || msg.scope === scope) return
+    if (msg.scope === scope) {
+      if (peer) post({ v: 1, kind: "ready", scope })
+      return
+    }
     scope = msg.scope
+    paused = false
     peer?.close()
     peer = createChannel(scope, {
       post,
       receive,
-      fail,
+      fail: (error) => {
+        offline()
+        fail(error)
+      },
       delay: (ms, fn) => {
-        const timer = window.setTimeout(fn, ms)
+        const tick = () => {
+          if (paused) timer = window.setTimeout(tick, ms)
+          else fn()
+        }
+        let timer = window.setTimeout(tick, ms)
         return () => window.clearTimeout(timer)
       },
     })
     onBind({ sessionId: msg.sessionId, tab: msg.tab, directory: msg.directory, send: peer.send })
+    post({ v: 1, kind: "ready", scope })
   }
   window.addEventListener("opencode:message", listen)
+  window.addEventListener("pagehide", offline)
   return () => {
+    window.removeEventListener("pagehide", offline)
     window.removeEventListener("opencode:message", listen)
     peer?.close()
   }

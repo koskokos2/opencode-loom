@@ -9,7 +9,7 @@ const { actions, labels } = require("./git-model")
  * {kind:"session",group:Folder,item:Item,unread:boolean} |
  * {kind:"folder"|"new",group:Folder} |
  * {kind:"git",action:import("./git-model").GitAction,group:Folder} |
- * {kind:"activity",group:Folder} |
+ * {kind:"activity"|"changes",group:Folder} |
  * {kind:"tab",tab:string,query?:string} |
  * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string} |
  * {kind:"history",id:string} |
@@ -81,6 +81,16 @@ function results(text, data, lists, sprint, history, current) {
         section: query.commands ? "Commands" : "Folders",
       })
     if (query.commands) {
+      const compare = "Git changes · " + group.name
+      if (state && query.matches({ title: compare, repo, branch, changes, unpushed }))
+        folders.push({
+          kind: "changes",
+          key: "changes-" + group.path,
+          title: compare,
+          group,
+          detail,
+          section: "Commands",
+        })
       const activity = "Git activity · " + group.name
       if (state && query.matches({ title: activity, repo, branch, changes, unpushed }))
         folders.push({

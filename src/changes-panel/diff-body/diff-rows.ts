@@ -23,7 +23,8 @@ export function createDiffRows(deps: DiffRowsDeps) {
   // Partial staging applies to modified tracked files, and unstaging also to newly added ones, without `-w`
   // (whitespace-ignored patches don't match real file bytes).
   const partialCaps = createMemo((): { stage?: "stage" | "unstage"; discard: boolean; newFile?: boolean } => {
-    if (props.mode === "range" || props.mode === "turn" || props.ignoreWhitespace) return { discard: false }
+    if (props.readOnly || props.mode === "range" || props.mode === "turn" || props.ignoreWhitespace)
+      return { discard: false }
     const unstageable = props.file.staged === "M" || props.file.staged === "A"
     const unstage = { stage: "unstage", discard: false, newFile: props.file.staged === "A" } as const
     if (props.mode === "unstaged") {

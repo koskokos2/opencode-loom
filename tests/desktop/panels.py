@@ -111,7 +111,7 @@ def check_ownership(out, launch, session, other):
         task.delay(1.9,()=>panels.toggle())
         task.delay(2.6,()=>{if(Dialog.IsOpen("full-width")){ACTION}})
         """.replace("ACTION", action)
-        init.write_text(init.read_text().replace("  const prs =", script + "\n  const prs ="))
+        init.write_text(init.read_text().replace("  installChanges(ctx, data, tree, panels)", script))
         return launch(name, at=4.2, plugin=directory)
 
     display = probe("two-tabs", "")

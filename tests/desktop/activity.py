@@ -177,6 +177,11 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
     result, a, b = journey("preview", lambda a, b: [tap("loom-agent-" + b, 4.25)])
     assert "loom-agent-open" in result
     assert any(e.get("text") == "Last tool: write" for e in elements(out, "preview"))
+    result, a, b = journey(
+        "preview-changes", lambda a, b: [tap("loom-agent-" + b, 4.25), tap("loom-agent-changes", 5.3)]
+    )
+    assert "loom-agent-open" not in result
+    assert "side-tab-opencode-worktree-sidebar-changes" in result
 
     held = session("Queued follow-up")
     path = "session/" + held

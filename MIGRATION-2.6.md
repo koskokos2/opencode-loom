@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** Next: **07b** production wiring and lifecycle testing. The read-only Changes test passed in ordinary cold and warm package launches. **04c**, **05a–c** and **06** still have downstream integration checks, including PR detail, merge, working copy and commit recovery. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** The package now includes read-only **Git changes**. Next: **08b** dashboard and review entry, then PR detail and PR-specific Changes tabs. **05a–c**, **06** and **07** retain integration checks, including merge, panel ownership, write recovery and commit failures. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -138,20 +138,20 @@ The displaced list still exists. Full fit can shrink other footers and leave hid
 
 **04c — Activity strip, previews and overlapping edits**
 
-- [ ] Implement: waiting, running timers, unread marks and PR indicators; aggregate urgency, counts and filters. Port hover/pinned previews, tools, files, tasks, subagents, cost, stalled-run hints and links. Detect shared-file edits and offer comparison and move.
+- [x] Implement: waiting, running timers, unread marks and PR indicators; aggregate urgency, counts and filters. Port hover/pinned previews, tools, files, tasks, subagents, cost, stalled-run hints and links. Detect shared-file edits and offer comparison and move.
 - [x] Verify: run queued prompts and handoffs. Answer a subagent permission, pin/dismiss a preview and compare two successful edits within ten minutes. Check a single warning and Inbox event.
 - [x] Hunt: try duplicate/out-of-order events, failed edits, reads, different worktrees, time boundaries, missing usage and a session ending under a pinned preview.
 - [x] Retest: confirm correct timer lifetime, no duplicate warning, collapsed urgency, preserved local edits and cleanup after closing the window.
 
-**04c remaining:** the preview opens sessions and active child requests. Its working-copy **Changes** link depends on **10a**. Summaries and edit warnings cover events observed in this window. On restart Desktop recovers a running child’s permission request, but an idle child’s synthetic request was absent from Desktop’s session status.
+**04c:** the preview opens sessions, active child requests and the working copy of the selected session. Summaries and edit warnings cover events observed in this window. On restart Desktop recovers a running child’s permission request, but an idle child’s synthetic request was absent from Desktop’s session status.
 
-- [ ] **04 Done** — session management, groups and live activity survive restarts and remain responsive during updates.
+- [x] **04 Done** — session management, groups and live activity survive restarts and remain responsive during updates.
 
 ## 05 · Sessions, search and Inbox
 
 **05a — Popup, keyboard and command palette**
 
-The native picker reuses `paletteQuery` and PR readiness. Folder results open the folder menu; PRs and tickets open externally. Scoped pull, push, switch, merge and rebase commands are in **06a**. Add native PR detail in **09** and direct Changes in **10a**. Test actual IME composition in **11b**. Desktop 2.6.4's editor key parser skips F6; use **Visible tabs** or Mod+Shift+period.
+The native picker reuses `paletteQuery` and PR readiness. Folder results open the folder menu; PRs and tickets open externally. Scoped Git commands include `> changes`. Add native PR detail in **09**. Test actual IME composition in **11b**. Desktop 2.6.4's editor key parser skips F6; use **Visible tabs** or Mod+Shift+period.
 
 - [ ] Implement: titlebar and command entry, composer Shift+Tab, configurable shortcut, visible/default/last tabs, cycling, hints, **All**, **New**, **Inbox**, **PRs** and **History**. Share rows, actions and filters with the tree. Add typed queries, `>` actions and context menus.
 - [x] Verify: invoke from composer, global shortcut and titlebar. Combine `repo:`, `branch:`, `is:`, `has:`, `pr:`, `#` and `@`. Check action targets, Escape and focus return. Bind PR and ticket results to **08**.
@@ -167,7 +167,7 @@ The native picker reuses `paletteQuery` and PR readiness. Folder results open th
 
 **05c — Inbox and checkpoints**
 
-**06b** owns Git failures. **09** owns merge state and native PR detail. **10a** replaces the unpushed folder menu and working-copy count with direct Changes links. Recheck all three in **10c**. Agent summaries cover the latest observed run in this window.
+**06b** owns Git failures. **09** owns merge state and native PR detail. Unpushed work opens the folder’s Changes view. The checkpoint count opens the current working copy. Recheck these in **10c**. Agent summaries cover the latest observed run in this window.
 
 - [x] Implement: **Needs you**, **Ready**, **Running**, **Sessions only**, badge, next attention, snooze/undo and wake conditions. Port **Since I last looked**, automatic and manual checkpoints, comparisons and resume.
 - [x] Verify: feed sessions, Git failures, unpushed work, checks and PR events. Check badge scope, row destinations, 100-checkpoint retention and separate committed versus current changes.
@@ -180,9 +180,9 @@ The native picker reuses `paletteQuery` and PR readiness. Folder results open th
 
 **06a — Folder actions and background status**
 
-The host reports modifiers when a menu opens. Both commands stay available, with the alternate first if held. **10a** owns the changed-file count. The app picker uses `Workspace.OpenInApps` and `Workspace.OpenIn`, requiring `workspace-write`. Still verify launching external applications and initial window focus interactively. Background Git checks and fetch wait for Desktop to report focus. Server-side push follows the repository’s configured remotes.
+The host reports modifiers when a menu opens. Both commands stay available, with the alternate first if held. The changed-file count opens **Git changes**. The app picker uses `Workspace.OpenInApps` and `Workspace.OpenIn`, requiring `workspace-write`. Still verify launching external applications and initial window focus interactively. Background Git checks and fetch wait for Desktop to report focus. Server-side push follows the repository’s configured remotes.
 
-- [ ] Implement: clickable counts, context menus, alternate modifiers, reveal/copy/open in editor, fetch, pull, push, branch switch, merge/rebase, worktree creation/removal and streamed progress. Preserve busy-agent warnings, focus-aware fetch, watcher setup and request prioritization.
+- [x] Implement: clickable counts, context menus, alternate modifiers, reveal/copy/open in editor, fetch, pull, push, branch switch, merge/rebase, worktree creation/removal and streamed progress. Preserve busy-agent warnings, focus-aware fetch, watcher setup and request prioritization.
 - [x] Verify: operate against disposable local remotes. Check upstream/base selection and final Git state, cancellation, nested checkout scope and no automatic pull, push or prune.
 - [ ] Hunt: simulate offline remotes, locked indexes, conflicts, dirty switches, interrupted operations, double clicks and user actions behind slow refreshes.
 - [x] Retest: verify one mutation per action, live counts, useful output and responsive foreground actions.
@@ -211,7 +211,7 @@ Use a fullscreen dialog for a visible Loom panel. The side pane releases its con
 
 **07b — Persistent Chromium and RPC bridge**
 
-- [ ] Implement: lazy local bundle, explicit ready handshake, versioned message validation, request/session IDs, allowlisted operations, cancellation, acknowledged byte-sized chunks below the observed 1 MiB limit and bounded queues. Reject unexpected navigation and stale replies.
+- [x] Implement: lazy local bundle, explicit ready handshake, versioned message validation, request/session IDs, allowlisted operations, cancellation, acknowledged byte-sized chunks below the observed 1 MiB limit and bounded queues. Reject unexpected navigation and stale replies.
 - [x] Verify: launch from a clean installed package with no test flags. Mount real Changes, exercise wheel and keyboard, round-trip a multi-file payload over 4 MB with non-ASCII text and compare contents. Instrument readiness, idle memory and embed count.
 - [ ] Hunt: drop, repeat or delay a chunk, switch mid-transfer, crash the renderer, send malformed messages and reload mid-action. Try HTML in filenames and links. Verify no arbitrary host access or automatic replay of writes.
 - [ ] Retest: recover without stale content, duplicated mutations or memory growth across repeated hide/show and expand cycles. Treat a requirement for test-only browser flags as a release blocker.
@@ -220,7 +220,7 @@ Trial notes: `OPENCODE_BROWSER_LIVE_TEST=1`, isolated `rune2`, `about:blank` plu
 
 Normal startup: both a linked GUI and the package alone returned a Chromium message without a browser flag or `--plugin-dir`. `Embeds.Available()` and a ready `about:blank` alone are insufficient: wait for an actual reply. The offscreen input check separately opts into the live browser. Recheck discovery at release because the earlier **S26** miss remains unexplained.
 
-The [native embed](gui/changes-embed.js) and [page channel](src/changes-panel/page-channel.ts) share a [bounded transport](src/changes-panel/channel.ts). The [read adapter](gui/changes-reads.js) pins the checkout and accepts only working-copy listings, commit lists, and diffs or images for listed paths. Cancelling a read drops the reply; the underlying server call can still finish. The test GUI alone requests `embeds`. Production integration, host controls, renderer crash recovery, long-running memory checks and write handling remain open.
+The package requests `embeds` and loads the [bundled page](scripts/build-changes.mjs) on first use. The [native embed](gui/changes-embed.js) and [page channel](src/changes-panel/page-channel.ts) share a [bounded transport](src/changes-panel/channel.ts). The [read adapter](gui/changes-reads.js) pins the checkout and accepts only working-copy listings, branch commit lists, ranges derived from those commits and diffs or images for listed paths. Cancelling a read drops the reply; the underlying server call can still finish. The page can save view settings, copy text and request the native branch chooser. No Git mutation RPC crosses this boundary. Recheck interrupted writes with **10b** and prolonged memory use in **11**.
 
 **2026-12-18 · `--embed`, macOS Desktop and CLI 2.6.4.** Checked **Package** in the trust prompt. A regular window with a fresh engine reached the handshake 7.90 s after plugin startup, returned 13 identical Unicode patches by 13.37 s and completed a single-page expand/collapse by 15.70 s. These totals include the one-second test delay, Git reads and engine download. The two Chromium renderer processes used 64 and 137 MiB RSS at 45 s. A warm package run reached the same milestones at 4.59, 10.29 and 12.47 s. The input screenshot showed the literal `<em>` text and lines 43–70 after scrolling.
 
@@ -279,6 +279,8 @@ The [native embed](gui/changes-embed.js) and [page channel](src/changes-panel/pa
 ## 10 · Changes parity and integrated journeys
 
 **10a — Local and PR diffs**
+
+The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.tsx) with Desktop theme colours, isolated access to saved preferences, file search, working modes and branch comparisons. The count, activity and folder actions recheck Git to pick the mode. The panel launcher restores a session’s view. Last-turn data, PR comparisons and the rest of the matrix below are pending.
 
 - [ ] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
 - [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
@@ -378,6 +380,9 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S26 | 01b, 07b | High: an early ordinary launch made no observed GUI package request.                                                                                                | Could not reproduce with the committed harness. Package-only cold and warm launches and restoring a session with a PR panel passed. Recheck before release.                 |
 | S27 | 07b      | High: waiting for a page reply before mounting `ui.embed` always timed out. Desktop drains only mounted surfaces.                                                   | Mount while binding, conceal old content and reveal only after the new scope is acknowledged. Verified an ordinary linked launch and a full Unicode round trip.             |
 | S28 | 07b      | High: the real diff had DOM rows and a scroll offset but rendered at zero width in a flex container. Keyboard input worked, wheel input missed.                     | Use a block parent. Verified the viewport dimensions, legible screenshot, wheel movement and ArrowDown in Desktop.                                                          |
+| S29 | 07b      | High: a late receipt could destroy the page while switching to another panel.                                                                                       | Retain the binding for listed tabs and pause retries. Five round trips including a 12 s absence kept the same renderer and scroll offset.                                   |
+| S30 | 07b      | High: reloading the blank document between host snapshots left an empty panel with no recovery.                                                                     | Watch document lifetime and check the marker while visible. **Retry** restored real diffs after a page reload and after terminating the isolated renderer process.          |
+| S31 | 10a      | Medium: the branch button wrapped and code appeared monochrome. Clicking **Commits** closed the submenu opened by pointer entry.                                    | Align the branch in one row, allow the bundled WebAssembly highlighter and map syntax colours. Pointer clicks keep the submenu open.                                        |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -446,6 +451,9 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 07b              | macOS Desktop 2.6.4 ordinary window, isolated `serve --service --port 0`                       | Linked a trusted GUI copy into the isolated user plugin directory. Verified one incremented value returned from Chromium via the test session title. Package-only and linked installs need separate coverage.                                                                                                                    |
 | 2026-12-18           | 07b              | `bun test tests/unit/changes-{channel.test.ts,embed.test.js,reads.test.js}`                    | Lost and repeated packets, malformed frames, missing receipts, delayed reads, queue saturation, wrong sessions and folders, unlisted paths, navigation, cancellation and disposal. No mutating RPC is available through this adapter.                                                                                            |
 | 2026-12-18           | 07a–b            | Desktop 2.6.4 [embed journey](tests/desktop/embed.py), linked GUI and warm engine              | One page returned over 4 MB of Unicode patches for 13 files, mounted Solid Changes with fixture controls, treated markup as text and restored a 240 px offset after expansion. At 32 and 45 s the two renderer processes reported 85/219 and 68/147 MiB RSS. Scripted input verified scrolling and ArrowDown.                    |
+| 2026-12-18           | 04c, 07a, 10a    | Desktop 2.6.4 `--activity`, `--panels`, `--inbox`, `--installed`                               | The activity journey routed to the second editor. A repeat with live Chromium showed the actual second edit in the dark theme. Rechecked PR restoration, panel ownership, checkpoint comparisons, plugin permissions and host navigation.                                                                                        |
+| 2026-12-18           | 07b              | `--embed` with production controls; separate renderer interruption                             | Verified five cycles and 240 px scroll restoration. Renderer RSS at 32/45 s was 67/190 and 67/148 MiB. After stopping the isolated 153 MiB renderer, pressing **Retry** restored the patch. Longer memory testing remains.                                                                                                       |
+| 2026-12-18           | 06a, 07a–b, 10a  | Desktop 2.6.4 `--changes`, unmodified installed viewer                                         | Tested mixed edits, full width, split, staged-only, an individual branch commit and returning to the working copy. Checked the saved SHA and scroll entry, inspected light-theme diffs and switched to another worktree. Git status stayed unchanged.                                                                            |
 
 ## After migration
 

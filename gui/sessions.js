@@ -184,6 +184,8 @@ function sessionIndex(ctx, saved, invalidate) {
     update,
     error: () => error,
     complete: () => ready && !more && !error && !full && !pending && !dirty.size,
+    unused: (/** @type {string} */ directory) =>
+      ready ? Array.from(rows.values()).find((s) => s.directory === directory && s.empty)?.id : undefined,
     snapshot: () => (ready ? Array.from(rows.values()).slice(0, 200) : undefined),
   }
 }

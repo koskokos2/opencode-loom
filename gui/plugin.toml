@@ -3,7 +3,7 @@ name = "Loom"
 version = "0.1.0"
 contract = "1.22"
 description = "Browse local sessions by worktree and branch."
-capabilities = ["server-write", "workspace-write"]
+capabilities = ["server-write", "workspace-write", "embeds"]
 
 [[stores]]
 name = "sidebar-layout"
@@ -145,3 +145,24 @@ name = "closedPanels"
 
 [[stores]]
 name = "prQueueViews"
+
+[[stores]]
+name = "changesView"
+
+[[stores]]
+name = "changesTree"
+
+[[stores]]
+name = "changesPrefs"
+
+[[stores]]
+name = "changesContext"
+
+[[stores]]
+name = "changesImage"
+
+[[stores]]
+name = "changesModes"
+
+[[stores]]
+name = "changesScroll"
