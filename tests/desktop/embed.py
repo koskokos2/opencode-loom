@@ -1,0 +1,91 @@
+"""Start an actual isolated macOS window. No mock browser or forced live browser flags."""
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def prepare_embed(out, gui, repo):
+    assert sys.platform == "darwin" and gui.resolve().is_relative_to(out)
+    root = Path(__file__).parent
+    subprocess.run(["bun", root / "build-embed.mjs", gui / "probe-page.js"], check=True)
+    (gui / "probe-directory.js").write_text("module.exports=" + json.dumps(str(repo)))
+    shutil.copy2(root / "embed-probe.js", gui)
+    init = gui / "init.js"
+    init.write_text(
+        init.read_text().replace("  const prs =", '  require("./embed-probe")(ctx, panels)\n  const prs =')
+    )
+    manifest = gui / "plugin.toml"
+    manifest.write_text(manifest.read_text().replace('["server-write",', '["embeds", "server-write",'))
+    (repo / "a-<sample>.txt").write_text("🌲 safe <em>plain text</em>\n" * 150)
+    for index in range(12):
+        (repo / f"sample-{index}-世界.txt").write_text(
+            (f'{index}: 🌲 review "example" <file> ' + "x" * 88 + "\n") * 3300
+        )
+
+
+def memory(pid):
+    rows = [
+        line.split(None, 3)
+        for line in subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss=,comm="], text=True).splitlines()
+    ]
+    children = {str(pid)}
+    for _ in range(6):
+        children.update(row[0] for row in rows if row[1] in children)
+    return [(Path(name).name, int(size) // 1024) for process, _, size, name in rows if process in children]
+
+
+def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
+    assert "plugin-trust-cap-embeds" in launch("embed-trust")
+    trust = json.loads((out / "embed-trust/tree.json").read_text())["elements"]
+    assert any(item.get("text") == "Package" for item in trust)
+    accepted = launch("embed-accept", [tap("plugin-trust-enable", 1.5)])
+    assert "plugin-trust-enable" not in accepted
+    session = request("session", {"title": "Check Changes transport", "location": {"directory": str(repo)}})[
+        "data"
+    ]
+    assert url.startswith("http://127.0.0.1:") and repo.resolve().is_relative_to(out)
+    profile = out / "isolated-profile"
+    with (out / "window.log").open("w") as logs:
+        child = subprocess.Popen(
+            [app, "--server", url, "--session", session["id"]],
+            cwd=out,
+            env={**env, "RUNE_DIRS_ROOT": str(profile)},
+            stdout=logs,
+            stderr=logs,
+        )
+        try:
+            child.wait(timeout=32)
+        except subprocess.TimeoutExpired:
+            print("RSS MiB:", memory(child.pid), flush=True)
+            try:
+                child.wait(timeout=13)
+            except subprocess.TimeoutExpired:
+                print("Idle RSS MiB:", memory(child.pid), flush=True)
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                child.wait(timeout=10)
+    title = request("session/" + session["id"])["data"]["title"]
+    print("Chromium:", title, flush=True)
+    assert title.startswith("Verified · ")
+    # Now drive input separately. Desktop mocks its browser offscreen by
+    # default; only the scripted capture uses the live-browser override.
+    session = request("session", {"title": "Check Changes input", "location": {"directory": str(repo)}})[
+        "data"
+    ]
+    events = [
+        {"type": "tap", "x": 1040, "y": 405, "t": 4.5},
+        {"type": "scroll", "x": 1040, "y": 405, "dy": -680, "t": 5, "dur": 0.6},
+        key("ArrowDown", 6.25),
+    ]
+    env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
+    try:
+        run("browser-input", events, live=(url, session["id"]), at=8)
+    finally:
+        del env["OPENCODE_BROWSER_LIVE_TEST"]
+    title = request("session/" + session["id"])["data"]["title"]
+    print("Input:", title, flush=True)
+    assert title.startswith("Input verified")

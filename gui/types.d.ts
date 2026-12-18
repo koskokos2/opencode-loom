@@ -39,6 +39,8 @@ type RpcResults = {
   gitCommits: import("../src/rpc/git-types").BranchCommits
   gitRangeFiles: { files: import("../src/rpc/git-types").ChangedFile[]; total: number }
   gitFileDiff: import("../src/rpc/git-types").FileDiff
+  gitFileImage: import("../src/rpc/git-types").FileImage
+  gitChanges: import("../src/rpc/git-types").Changes
   githubPullRequests: PullRequests
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails

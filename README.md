@@ -6,7 +6,7 @@
 
 The [native migration](MIGRATION-2.6.md) targets Desktop **2.6.4** (GUI contract **1.22**). Add the checkout directory to `plugins` in your global OpenCode config, removing any other Loom entry first. Desktop reads `gui/plugin.toml` and the CommonJS files beside it directly. Use the frozen `opencode-2.5` branch for Desktop 2.5.
 
-If Desktop starts without Loom, keep the server entry and link the checkout’s `gui` folder as `plugins/loom` under Desktop’s data directory. This worked in a separate macOS profile where package discovery failed. Only link a checkout you trust. Desktop can ask again when its contents change.
+Desktop can ask for permission again when the checkout changes. The package entry alone worked in cold and warm macOS tests. If Desktop skips the GUI, a fallback is to keep the server entry and link the trusted checkout’s `gui` folder as `plugins/loom` under Desktop’s data directory.
 
 - Choose **Sidebar** in Desktop navigation, then **Fit Sidebar** in the three-dot menu beside Loom search. The menu now holds **New session**, **Search sessions**, **Automations** and **Settings**. With **Tabs → Side**, choose **Fit side tabs** instead.
 - In a very short window, Loom makes room for native navigation. Enlarge the window to restore your fitted tree and search. Keyboard focus can move to the three-dot menu when the native list disappears.

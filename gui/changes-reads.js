@@ -1,0 +1,97 @@
+/** @param {unknown} value @returns {value is Record<string,unknown>} */
+function object(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+/** @param {string} path */
+function relative(path) {
+  return !/^(?:[\\/]|[a-z]:)/i.test(path) && !path.includes("\0") && !path.split(/[\\/]/).includes("..")
+}
+
+// The page cannot choose a checkout, an arbitrary file, a server, or a
+// mutation. Resolve file metadata from this binding's most recent Git list.
+/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send */
+function changesReads(rpc, binding, send) {
+  const { directory, sessionId } = binding
+  /** @type {Map<string,import("../src/rpc/git-types").ChangedFile>} */
+  let files = new Map()
+  let version = ""
+  let latest = 0
+  let last = 0
+  let closed = false
+  /** @type {Set<number>} */
+  const pending = new Set()
+  /** @type {Set<number>} */
+  const cancelled = new Set()
+  /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
+  async function read(id, method, input) {
+    if (input.directory !== directory) throw new Error("Wrong checkout")
+    if (method === "gitChanges") {
+      latest = id
+      const since = version && input.since === version ? version : undefined
+      const result = await rpc("gitChanges", since ? { directory, since } : { directory })
+      if (!closed && latest === id && !cancelled.has(id) && !result.unchanged) {
+        version = result.version || ""
+        files = new Map(result.files.map((file) => [file.path, file]))
+      }
+      return result
+    }
+    if (method === "gitCommits") return rpc("gitCommits", { directory })
+    if (method !== "gitFileDiff" && method !== "gitFileImage") throw new Error("Unsupported read")
+    const { path, mode } = input
+    const file = typeof path === "string" && files.get(path)
+    if (
+      !file ||
+      !relative(file.path) ||
+      (file.oldPath && !relative(file.oldPath)) ||
+      (mode !== "unstaged" && mode !== "staged" && mode !== "all")
+    )
+      throw new Error("Unlisted change")
+    /** @type {RpcInput<"gitFileImage">} */
+    const args = {
+      directory,
+      path: file.path,
+      mode,
+      untracked: file.unstaged === "?" && mode !== "staged",
+      ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+    }
+    if (method === "gitFileImage") return rpc("gitFileImage", args)
+    return rpc("gitFileDiff", { ...args, ignoreWhitespace: input.ignoreWhitespace === true })
+  }
+  /** @param {unknown} message */
+  async function receive(message) {
+    if (closed || !object(message) || message.sessionId !== sessionId) return
+    const { id, kind, method, input } = message
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return
+    if (kind === "cancel") {
+      if (pending.has(id)) cancelled.add(id)
+      return
+    }
+    if (kind !== "read" || !object(input) || id <= last) return
+    last = id
+    const reply = { kind: "result", sessionId, id }
+    if (pending.size >= 12) {
+      send({ ...reply, error: "Too many pending reads." })
+      return
+    }
+    pending.add(id)
+    const active = () => !closed && !cancelled.has(id)
+    try {
+      const value = await read(id, method, input)
+      if (active() && !send({ ...reply, value })) send({ ...reply, error: "The response is too large." })
+    } catch {
+      if (active()) send({ ...reply, error: "Could not read this change." })
+    } finally {
+      pending.delete(id)
+      cancelled.delete(id)
+    }
+  }
+  return {
+    receive,
+    close() {
+      closed = true
+      files.clear()
+    },
+  }
+}
+module.exports = { changesReads }

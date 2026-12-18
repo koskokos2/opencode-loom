@@ -54,6 +54,7 @@ parser.add_argument(
     help="Discover the checkout through a disposable server and restart Desktop",
 )
 parser.add_argument("--navigate", action="store_true", help="Open every live session in the worktree fixture")
+parser.add_argument("--embed", action="store_true", help="Launch an isolated macOS window with real Chromium")
 parser.add_argument(
     "--panels", action="store_true", help="Exercise installed panel expansion and restoration"
 )
@@ -69,7 +70,7 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
-if args.panels:
+if args.panels or args.embed:
     args.installed = True
 live_case = any(
     (
@@ -393,6 +394,10 @@ def check_live(cli):
         for entry in ("src", "gui"):
             shutil.copytree(ROOT / entry, plugin_root / entry)
         (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
+        if args.embed:
+            from embed import prepare_embed
+
+            prepare_embed(out, plugin_root / "gui", repo)
     settings = {"plugins": [str(plugin_root)], "mcp": {"servers": servers}}
     if args.moves or args.activity or args.git or args.recovery:
         from moves import check_moves, model
@@ -512,6 +517,10 @@ def check_live(cli):
                 def launch(name, events=(), at=4, plugin=True):
                     return run(name, events, "sessions", live=(url, session["id"]), at=at, plugin=plugin)
 
+                if args.embed:
+                    from embed import check_embed
+
+                    return check_embed(out, app, env, url, repo, request, launch, tap, run, key)
                 if args.panels:
                     from panels import check_panels
 
