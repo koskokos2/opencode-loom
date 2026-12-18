@@ -1,0 +1,99 @@
+"""Exercise real Git writes only under the isolated test directory."""
+
+import subprocess
+
+
+def check_diff_write(out, env, repo, git, launch, tap, key):
+    assert repo.resolve().is_relative_to(out) and env["GIT_ALLOW_PROTOCOL"] == "file"
+    env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
+    remote = out / "local.git"
+    git("init", "--bare", str(remote))
+    git("remote", "set-url", "origin", str(remote))
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("push", "-u", "origin", "main")
+
+    def read(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, env=env, text=True).strip()
+
+    file = repo / "size.ts"
+    file.write_text("export const size = 10\n")
+    git("add", "size.ts")
+    git("commit", "-m", "Add size")
+    file.write_text("export const size = 20\n")
+    assert "plugin-trust-cap-embeds" in launch("discover")
+    launch(
+        "trust",
+        [
+            tap("plugin-trust-enable", 1.5),
+            key(",", 2, cmd=True),
+            tap("new-nav-mode-sessions", 2.5),
+            key("Escape", 3),
+        ],
+    )
+    launch(
+        "ticket",
+        [tap("loom-options", 2), tap("popup-item-prs", 2.5), tap("loom-ticket-DEMO-1-example/demo#17", 5)],
+        7,
+    )
+    assert "DEMO-1 · Check checkout\\n" in (out / "ticket/tree.json").read_text()
+    launch("diff", [tap("loom-changes-" + str(repo), 2.5)], 13)
+    assert read("status", "--porcelain") == "M size.ts"
+
+    def click(x, y, t):
+        return {"type": "tap", "x": x, "y": y, "t": t}
+
+    stage = [click(741, 112, 5)]
+    launch("cancel", stage + [key("Escape", 6)], 8)
+    assert read("diff", "--cached", "--name-only") == ""
+    launch("stage", stage + [key("Enter", 6)], 9)
+    assert read("diff", "--cached", "--name-only") == "size.ts"
+    assert read("show", ":size.ts") == "export const size = 20"
+    hooks = out / "test-hooks"
+    hooks.mkdir()
+    git("config", "core.hooksPath", str(hooks))
+    hook = hooks / "pre-commit"
+    hook.write_text("#!/bin/sh\necho 'Check size failed' >&2\nexit 1\n")
+    hook.chmod(0o700)
+    start = read("rev-parse", "HEAD")
+    message = "DEMO-1 Increase size"
+    write = [click(800, 693, 5), {"type": "type", "text": message, "t": 5.4, "every": 0.02}]
+    submit = write + [key("Enter", 6.2, cmd=True), key("Enter", 7.4)]
+
+    def recovery(action):
+        return [
+            click(420, 400, 8.9),
+            key("i", 9.4, cmd=True, alt=True),
+            tap("loom-choice-failure:" + str(repo) + ":" + action, 10.4),
+        ]
+
+    failed = launch("hook", submit + recovery("commit"), 12)
+    assert read("rev-parse", "HEAD") == start
+    assert "Check size failed" in (out / "hook/tree.json").read_text()
+    assert failed["loom-recover-change"]["label"] == "Review changes"
+    hook.unlink()
+    reject = remote / "hooks/pre-receive"
+    reject.write_text(
+        "#!/bin/sh\nif test -e rejected; then exit 0; fi\ntouch rejected\necho 'Reject test push' >&2\nexit 1\n"
+    )
+    reject.chmod(0o700)
+    push = write + [key("Enter", 6.2, cmd=True, shift=True), key("Enter", 7.4)]
+    rejected = launch("rejected", push + recovery("push"), 12)
+    assert rejected["loom-recover-change"]["label"] == "Retry push"
+    assert read("log", "-1", "--format=%s") == message
+    assert read("rev-parse", "HEAD") != read("--git-dir", str(remote), "rev-parse", "main")
+    reject.unlink()
+    git("reset", "--soft", start)
+    reject.write_text(
+        "#!/bin/sh\nif test -e retried; then exit 0; fi\ntouch retried\necho 'Reject once' >&2\nexit 1\n"
+    )
+    reject.chmod(0o700)
+    launch("push", push + recovery("push") + [tap("loom-recover-change", 11.5), key("Enter", 12.8)], 16)
+    assert (remote / "retried").exists()
+    assert read("rev-list", "--count", start + "..HEAD") == "1"
+    assert read("log", "-1", "--format=%s") == message
+    assert read("rev-parse", "HEAD") == read("--git-dir", str(remote), "rev-parse", "main")
+    assert not read("status", "--porcelain")
+    (out / "diff-head").write_text(read("rev-parse", "HEAD"))
+    launch("linked", [tap("side-tab-opencode-worktree-sidebar-prs", 3), tap("loom-pr-example/demo#17", 5)], 7)
+    assert read("rev-parse", "--short=8", "HEAD") in (out / "linked/tree.json").read_text()

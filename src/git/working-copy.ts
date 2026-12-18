@@ -165,6 +165,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
   let branch: string | undefined
   const files: ChangedFile[] = []
   const untrackedIndices: number[] = []
+  const workStamps: string[] = []
   const indexHashes = new Map<number, string>()
   // Entries past MAX_FILES are only counted, so the panel can say how many it isn't listing.
   let total = 0
@@ -230,6 +231,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
     for (let i = 0; i < untrackedIndices.length; i++) {
       const file = files[untrackedIndices[i]]
       const info = counted[i]
+      workStamps[untrackedIndices[i]] = info.stamp ?? ""
       if (!file.binary) file.unstagedAdded = info.added
       if (info.binary) file.binary = true
       if (info.stamp && (file.binary || imageMime(file.path))) file.stamp = `:${info.stamp}`
@@ -237,17 +239,21 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
   }
   const stamped: number[] = []
   for (let i = 0; i < files.length; i++)
-    if (files[i].unstaged !== "?" && (files[i].binary || imageMime(files[i].path))) stamped.push(i)
+    if (files[i].unstaged !== "?" && (files[i].unstaged || files[i].binary || imageMime(files[i].path))) stamped.push(i)
   if (stamped.length > 0) {
     const stamps = await mapLimited(stamped, COUNT_CONCURRENCY, async (fileIndex) => {
       const file = files[fileIndex]
-      const info = file.unstaged ? await stat(join(top, file.path)).catch(() => undefined) : undefined
-      return `${indexHashes.get(fileIndex) ?? ""}:${info ? `${info.mtimeMs}:${info.size}` : ""}`
+      const info = file.unstaged ? await lstat(join(top, file.path)).catch(() => undefined) : undefined
+      workStamps[fileIndex] = info ? `${info.mtimeMs}:${info.ctimeMs}:${info.size}` : ""
+      return file.binary || imageMime(file.path)
+        ? `${indexHashes.get(fileIndex) ?? ""}:${info ? `${info.mtimeMs}:${info.size}` : ""}`
+        : undefined
     })
-    for (let i = 0; i < stamped.length; i++) files[stamped[i]].stamp = stamps[i]
+    for (let i = 0; i < stamped.length; i++) if (stamps[i] !== undefined) files[stamped[i]].stamp = stamps[i]
   }
   const result = { ...(branch ? { branch } : {}), files, total, truncated: total > files.length }
-  const version = fingerprint(JSON.stringify(result))
+  // Equal line counts can hide a changed index, HEAD or working file during confirmation.
+  const version = fingerprint(JSON.stringify([result, status.stdout, workStamps]))
   if (since === version)
     return { ...(branch ? { branch } : {}), files: [], total, truncated: result.truncated, version, unchanged: true }
   return { ...result, version }
@@ -255,7 +261,7 @@ export async function listChanges(directory: string, signal?: AbortSignal, since
 
 const batched = async (directory: string, paths: string[], build: (batch: string[]) => string[]) => {
   for (let index = 0; index < paths.length; index += BATCH) {
-    const output = await git(directory, build(paths.slice(index, index + BATCH)))
+    const output = await git(directory, ["--literal-pathspecs", ...build(paths.slice(index, index + BATCH))])
     if (output.code !== 0) return fail(output, "git failed")
   }
   return { ok: true, output: "" }

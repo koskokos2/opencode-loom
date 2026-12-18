@@ -4208,26 +4208,28 @@
           <strong>Since I last looked</strong> to compare commits with your last visit.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
-          edits in the original folder. Click ✱ to inspect local edits in <strong>Git changes</strong>. The read-only
-          preview uses Desktop’s embedded browser. Choose <strong>Last agent turn</strong> for the session’s latest
-          edits or <strong>Commits</strong> to compare branch revisions. In <strong>Pull requests</strong>, combine
-          sources, collapse priority groups or paste a GitHub PR link. Expand <strong>Reviewers</strong> to see
-          dismissed approvals and outstanding code owner reviews. Read the threads waiting for you, load earlier replies
-          and compare suggested changes inline. Choose <strong>Reply</strong> to post on GitHub,
-          <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare an editable
-          agent draft. Under <strong>Actions</strong>, submit a review or merge. Track pending merges in
-          <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
-          <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
-          <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
-          count to read GitHub’s diff, or <strong>View diff</strong> to jump from a thread. Choose a local clone under
-          <strong>Source</strong> to inspect individual commits. Choose <strong>Review PR</strong> for a new worktree or
-          <strong>No checkout</strong>. The shortcut <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard
-          for a PR link. Agent-created PRs can open automatically or appear above the composer. Press
-          <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. Click ↓ to pull or ↑ to push. The
-          folder menu also lets you switch branches, merge, rebase, create a worktree or delete a linked checkout.
-          Confirm the target, follow Git’s output and reopen failures in <strong>Inbox</strong>. In
-          <strong>Git activity</strong>, inspect staged, unstaged and untracked changes before restoring a backup.
-          <strong>Fix in new session</strong> prepares a draft for you to review.
+          edits in the original folder. Click ✱ to stage files or lines, draft a message and confirm
+          <strong>Commit &amp; Push</strong>. Select lines for an editable agent question or a GitHub review comment.
+          Choose <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare
+          branch revisions. In <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a
+          GitHub PR link. Expand <strong>Reviewers</strong> to see dismissed approvals and outstanding code owner
+          reviews. Read the threads waiting for you, load earlier replies and compare suggested changes inline. Choose
+          <strong>Reply</strong> to post on GitHub, <strong>Commit suggestion</strong> to apply matching lines, or
+          <strong>Fix</strong> to prepare an editable agent draft. Under <strong>Actions</strong>, submit a review or
+          merge. Track pending merges in <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply
+          indicators. <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each
+          discussion. <strong>Open in tab</strong> keeps the PR beside your local session without switching branches.
+          Click the file count to read GitHub’s diff, or <strong>View diff</strong> to jump from a thread. Choose a
+          local clone under <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this
+          session. <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose
+          <strong>Review PR</strong> for a new worktree or <strong>No checkout</strong>. The shortcut
+          <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. Agent-created PRs can open
+          automatically or appear above the composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle
+          <strong>Full width</strong>. Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches,
+          merge, rebase, create a worktree or delete a linked checkout. Confirm the target, follow Git’s output and
+          reopen failures in <strong>Inbox</strong>. In <strong>Git activity</strong>, inspect staged, unstaged and
+          untracked changes before restoring a backup. <strong>Fix in new session</strong> prepares a draft for you to
+          review.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -5060,9 +5062,9 @@
           </div>
           <div id="diff-preview">
             <p class="try">
-              Click ✱ in Loom to open this read-only view. Choose <strong>Uncommitted</strong> to switch between
-              <strong>Staged</strong>, <strong>Unstaged</strong>, <strong>Last agent turn</strong> and
-              <strong>Commits</strong>. Try split view in a wide window. The other demos show the full 2.5 workflows.
+              Click ✱ in Loom to open <strong>Git changes</strong>. Choose <strong>Uncommitted</strong> to switch
+              between <strong>Staged</strong>, <strong>Unstaged</strong>, <strong>Last agent turn</strong> and
+              <strong>Commits</strong>. Try staging a file and drafting a message. Desktop asks before changing Git.
             </p>
           </div>
           <div id="diff-compare" hidden>
@@ -9313,7 +9315,6 @@
           ...diffReadingCases(esc),
           "diff-preview": {
             view: "uncommitted",
-            inspectOnly: true,
             openTree: true,
             files: [
               { ...firstHunk("limits.ts"), stage: "on" },
@@ -10367,8 +10368,7 @@
             id: "tour-review-flow",
             siteId: "review",
             chapter: "Review flow",
-            title:
-              "Reply, commit suggestions or prepare a Fix draft. Review the latest commit and track merges in Inbox.",
+            title: "Add a Sprint ticket to the composer, review the latest commit and track merges in Inbox.",
             parts: ["review-flow"],
             w: 1180,
           },
@@ -10402,7 +10402,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Compare the last agent turn or staged edits. Jump from a PR thread to a diff and choose a local clone.",
+              "Inspect the last agent turn, stage selected lines and confirm a commit. Jump from a thread to mark files viewed.",
             parts: ["changes"],
             fit: false,
           },

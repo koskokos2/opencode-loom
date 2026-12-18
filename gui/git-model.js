@@ -1,10 +1,14 @@
-/** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"|"discard"} GitAction */
+/** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"|"discard"|"commit"|"draft"|"stage"|"unstage"} GitAction */
 /** @typedef {import("../src/rpc/git-types").GitBranch} Branch */
 /** @typedef {{current?:string,defaultBranch?:string,home?:string,branches:Branch[]}} Branches */
 /** @typedef {{action:GitAction,directory:string,branch?:string,head?:string,upstream?:string,target?:Branch,base?:string,stash?:boolean}} Plan */
 
 /** @type {Record<GitAction,string>} */
 const labels = {
+  stage: "Stage changes",
+  unstage: "Unstage changes",
+  commit: "Commit",
+  draft: "Draft commit message",
   pull: "Pull",
   push: "Push",
   switch: "Switch branch",

@@ -83,7 +83,13 @@ parser.add_argument(
 parser.add_argument(
     "--decisions", action="store_true", help="Test reviews, checks and merges against simulated GitHub"
 )
+parser.add_argument("--diff-review", action="store_true", help="Exercise review actions in the embedded diff")
+parser.add_argument(
+    "--diff-write", action="store_true", help="Exercise embedded staging and commits in a disposable checkout"
+)
 args = parser.parse_args()
+if args.diff_review or args.diff_write:
+    args.changes = True
 if args.reader or args.comments or args.decisions:
     args.dashboard = True
 if args.panels or args.embed or args.changes or args.dashboard or args.review:
@@ -555,6 +561,14 @@ def check_live(cli):
 
                     return check_embed(out, app, env, url, repo, request, launch, tap, run, key)
                 if args.changes:
+                    if args.diff_write:
+                        from diff_write import check_diff_write
+
+                        return check_diff_write(out, env, repo, git, launch, tap, key)
+                    if args.diff_review:
+                        from diff_review import check_diff_review
+
+                        return check_diff_review(out, env, launch, tap, key)
                     from changes import check_changes
 
                     return check_changes(out, env, repo, git, launch, tap, key, session, directories)

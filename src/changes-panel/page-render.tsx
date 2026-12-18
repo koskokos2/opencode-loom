@@ -2,7 +2,8 @@ import { createSignal, Show } from "solid-js"
 import { render } from "solid-js/web"
 import type { Context } from "@opencode/plugin/gui"
 import { createChangesPanel } from "../changes-panel"
-import { changesCache, commitsCache, remoteCache } from "./caches"
+import { createPolishField } from "../polish"
+import { changesCache, commitsCache, remoteCache, viewedMemory, viewedWrites } from "./caches"
 import { prOfChangesTab } from "./pr-ref"
 import type { ChangesPanelDeps } from "./deps"
 import { controls, theme, translate } from "./page-controls"
@@ -17,6 +18,8 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const comparison = pr ? initial.comparison : undefined
   const directory = comparison?.directory ?? session.directory
   remoteCache.clear()
+  viewedMemory.clear()
+  viewedWrites.clear()
   theme(initial.theme)
   // Reacquire the native path and commit lists before requesting any file.
   changesCache.delete(directory)
@@ -26,8 +29,8 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const [prefs, setPrefs] = createSignal(initial.prefs)
   const [feedback, setFeedback] = createSignal("")
   let timer: number | undefined
-  function show({ title }: { title: string }) {
-    setFeedback(title)
+  function show({ title, description }: { title: string; description?: string }) {
+    setFeedback(description ? `${title} · ${description.slice(0, 240)}` : title)
     window.clearTimeout(timer)
     timer = window.setTimeout(() => setFeedback(""), 1800)
   }
@@ -47,18 +50,31 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     setPrefs((prev) => ({ ...prev, [field]: value }))
     save(field, value, field === "width" ? field : undefined)
   }
+  const composer = {
+    delivery: visible,
+    quotable: visible,
+    attach({ text, comment }: { text: string; comment: string }) {
+      if (!send({ kind: "quote", text, comment })) show({ title: "Could not attach this change." })
+    },
+    // The native host inserts the quote and focuses the unsent draft.
+    send() {},
+    focus() {},
+  }
   const host = {
     id: "opencode-worktree-sidebar",
     ui: controls,
     t: translate,
     plural: (key: string, n: number) => translate(`${key}.${n === 1 ? "one" : "other"}`, { count: n }),
     sessions: { current: () => ({ id, directory }) },
-    screen: { current: () => undefined },
+    screen: { current: () => ({ composer }) },
     layout: { state: () => (visible() ? "visible" : "listed") },
     desktop: { os: initial.platform },
     appearance: { font: () => "var(--loom-mono)" },
     toast: { show },
+    // The native write handler confirms the actual targets immediately before execution.
+    dialogs: { confirm: async () => true },
     system: {
+      openExternal: () => send({ kind: "openFiles" }),
       copy: async (text: string) => {
         if (text.length > 1024 * 1024 || !send({ kind: "copy", text })) {
           show({ title: "Could not copy the selection." })
@@ -70,8 +86,17 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   let onChange: ((event: { data: { directory: string } }) => void) | undefined
   let turnChanged: (() => void) | undefined
   const rpc = {
+    gitStage: (input: unknown) => reads.request("gitStage", input),
+    gitUnstage: (input: unknown) => reads.request("gitUnstage", input),
+    gitRevert: (input: unknown) => reads.request("gitRevert", input),
+    gitApplyPatch: (input: unknown) => reads.request("gitApplyPatch", input),
+    gitDraftCommit: (input: unknown) => reads.request("gitDraftCommit", input),
+    gitCommit: (input: unknown) => reads.request("gitCommit", input),
     gitChanges: (input: unknown) => reads.request("gitChanges", input),
     githubPrFiles: (input: unknown) => reads.request("githubPrFiles", input),
+    githubViewedFiles: (input: unknown) => reads.request("githubViewedFiles", input),
+    githubSetViewed: (input: unknown) => reads.request("githubSetViewed", input),
+    githubCommentLines: (input: unknown) => reads.request("githubCommentLines", input),
     gitFetchPr: async () => ({ ok: !!comparison, head: comparison?.headSha }),
     gitCommits: (input: unknown) => reads.request("gitCommits", input),
     gitRangeFiles: (input: unknown) => reads.request("gitRangeFiles", input),
@@ -88,13 +113,10 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   }
   const spots = new Map(initial.spots.map((spot) => [spot.view, spot]))
   let view = initial.view
-  const unavailable = (): never => {
-    throw new Error("This action is unavailable in the read-only Changes view.")
-  }
-  // The shared renderer uses a subset of the 2.5 host. Keep unsupported
-  // actions out of the page's RPC object, even if a control regresses.
+  // Native confirmation, repository identity and failure recovery stay outside the page.
   const deps: ChangesPanelDeps = {
-    inspectOnly: true,
+    inspectOnly: !!pr && !initial.review,
+    embedded: true,
     lastTurn: pr
       ? undefined
       : {
@@ -118,7 +140,8 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
             branch: initial.branch || pr.repo,
             base: comparison?.base ?? "",
             baseSha: comparison?.baseSha,
-            headSha: comparison?.headSha,
+            id: initial.review?.id,
+            headSha: initial.review?.headSha ?? comparison?.headSha,
             title: "",
             url: `https://github.com/${pr.repo}/pull/${pr.number}`,
             state: "open",
@@ -126,14 +149,27 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
           refresh: () => {},
         }
       : undefined,
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the reads permitted for this binding and the change listener
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the embedded bridge provides the scoped subset used by Changes
     rpc: () => rpc as unknown as ReturnType<ChangesPanelDeps["rpc"]>,
-    PolishField: unavailable,
-    retryPush: unavailable,
-    reviewChanges: unavailable,
-    fixFailure: unavailable,
-    prompt: unavailable,
-    commitInstructions: unavailable,
+    PolishField: createPolishField({
+      t: translate,
+      showButton: () => prefs().polish !== false,
+      generate: async (text, kind, signal) => {
+        const value = await reads.request(
+          "polishText",
+          { text, kind, instructions: initial.polishPrompt?.trim() || translate("text.polishPrompt") },
+          signal,
+        )
+        if (typeof value !== "string" || !value.trim()) throw Error("Could not polish text")
+        return value
+      },
+      notify: (error) => show({ title: translate(error ? "polish.failed" : "polish.unchanged") }),
+    }),
+    retryPush: () => send({ kind: "retryPush" }),
+    reviewChanges: () => setWorking((seq) => seq + 1),
+    fixFailure: () => show({ title: "Open Inbox for Git output and recovery options." }),
+    prompt: (key) => (key === "changes.explainPrompt" && initial.explain?.trim() ? initial.explain : translate(key)),
+    commitInstructions: () => "",
     hasOverlap: () => false,
     snapshot: () => undefined,
     switchBranch: () => send({ kind: "switch" }),
@@ -158,8 +194,8 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
       setContextLines: (value) => set("lines", value),
       imageMode: () => prefs().image,
       setImageMode: (value) => set("image", value),
-      commitOpen: () => false,
-      setCommitOpen: unavailable,
+      commitOpen: (place) => !!prefs()[place],
+      setCommitOpen: (place, value) => set(place, value),
     },
     fileList: {
       shown: () => prefs().files,
@@ -183,7 +219,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
       },
     },
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this local adapter implements only the host services used by read-only Changes
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this local adapter implements only the host services used by embedded Changes
   const panel = createChangesPanel(host as unknown as Context, deps)
   const dispose = render(
     () => (

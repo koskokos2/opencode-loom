@@ -80,7 +80,18 @@ def check_decisions(out, launch, tap, key):
         assert ("--job" in calls()[-1][1]) == (run == "34")
     scenario.write_text("uncertain")
     options = [tap("loom-method-squash", 3.9), tap("loom-delete-branch", 4.4)]
-    action("uncertain", "merge", options)
+    pending = launch(
+        "uncertain",
+        [
+            tap("loom-preview-actions", 2.7),
+            tap("popup-item-merge", 3.2),
+            *options,
+            tap(confirm, 5),
+            key("i", 6.8, cmd=True, alt=True),
+        ],
+        9,
+    )
+    assert "loom-choice-pr:example/demo#17" in pending
     assert "Awaiting merge confirmation" in (out / "uncertain/tree.json").read_text()
     assert calls()[-1][0] == "merge" and "merge_method=squash" in calls()[-1][1]
     scenario.write_text("merge")

@@ -90,9 +90,9 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert revision[:8] in (out / "clone/tree.json").read_text()
     assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 2
     (out / "diff-head").write_text("f" * 40)
-    launch("fallback", [tap("loom-diff-source", 4), tap("popup-item-clone-0", 5)], 10)
+    launch("fallback", [], 10)
     assert "local comparison unavailable" in (out / "fallback/tree.json").read_text()
-    assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 4
+    assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 3
     local = launch("local-again", [tap("side-tab-opencode-worktree-sidebar-changes", 3)], 8)
     assert "loom-retry-embed" not in local and mode()["mode"] == "all"
     assert before == status()

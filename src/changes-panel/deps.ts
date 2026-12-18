@@ -15,6 +15,8 @@ type Rpc = LoomClient
 export type ChangesPanelDeps = {
   /** Hosts which only expose file and commit reads must omit all Git write controls. */
   inspectOnly?: boolean
+  /** A new embed binding must authorize ranges and paths before diff reads. */
+  embedded?: boolean
   PolishField: PolishField
   rpc: () => Rpc | undefined
   hasOverlap: (directory: string) => boolean

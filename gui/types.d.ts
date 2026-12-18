@@ -12,6 +12,13 @@ type RpcMethods = typeof import("../src/rpc").Loom.methods
 type GithubWrite = { ok: boolean; output: string }
 type RpcInput<K extends keyof RpcMethods> = import("../src/rpc/schema-type").SchemaType<RpcMethods[K]["input"]>
 type RpcResults = {
+  polishText: string
+  gitStage: GithubWrite
+  gitUnstage: GithubWrite
+  gitRevert: GithubWrite
+  gitApplyPatch: GithubWrite
+  gitCommit: import("../src/rpc/git-types").CommitResult
+  gitDraftCommit: { ok: boolean; output: string; message: string; snapshot?: string }
   sessionTextSearch: import("../src/rpc/session-types").SessionTextSearch
   sessionTextRead: import("../src/rpc/session-types").SessionTextPreview
   gitState: { states: GitState[]; checks?: import("../src/rpc/git-types").GitCheck[] }
@@ -64,6 +71,9 @@ type RpcResults = {
   githubOlderConversation: import("../src/rpc/github-types").OlderConversation
   githubEarlierThreadComments: import("../src/rpc/github-types").EarlierThreadComments
   githubPrFiles: import("../src/rpc/github-types").PrFilePatches
+  githubViewedFiles: GithubWrite & { files: Record<string, "VIEWED" | "UNVIEWED" | "DISMISSED"> }
+  githubSetViewed: GithubWrite
+  githubCommentLines: GithubWrite & { url?: string }
   githubFolderRepos: { repos: Record<string, string>; remotes?: Record<string, string[]> }
   githubSearchReviewPrs: import("../src/rpc/github-types").ReviewPrSearch
   githubReviewCheckout: import("../src/rpc/github-types").ReviewCheckout

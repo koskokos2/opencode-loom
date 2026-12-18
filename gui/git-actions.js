@@ -10,7 +10,7 @@ const { actions, labels, busyInside, branchOptions, sameCheckout, canStash } = r
 
 /** @typedef {import("./git-model").Plan} Plan */
 /** @typedef {import("./git-model").GitAction} GitAction */
-/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"]}} Run */
+/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"],recovery?:"push"|"changes"}} Run */
 
 /** @param {Rpc} rpc @param {Plan} plan @param {string} runID */
 async function execute(rpc, plan, runID) {
@@ -280,6 +280,7 @@ function installGit(ctx, data) {
               }),
             ]
           : []),
+        ...recoveryAction(run, close, data, request),
         ...(retry
           ? [
               ui.button({
@@ -330,5 +331,23 @@ function installGit(ctx, data) {
     backups,
     maintenance: installMaintenance(ctx, data, reports.maintain),
   }
+}
+/** @param {Run} run @param {()=>void} close @param {TreeData} data @param {(action:GitAction,directory:string)=>Promise<void>} request */
+function recoveryAction(run, close, data, request) {
+  if (!run.recovery) return []
+  const directory = run.plan.directory
+  return [
+    ui.button({
+      key: "loom-recover-change",
+      text: run.recovery === "push" ? "Retry push" : "Review changes",
+      onPress: () => {
+        close()
+        task.defer(() => {
+          if (run.recovery === "push") void request("push", directory)
+          else void data.changes.working(directory)
+        })
+      },
+    }),
+  ]
 }
 module.exports = { installGit }

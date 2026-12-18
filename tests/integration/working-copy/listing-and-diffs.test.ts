@@ -26,6 +26,18 @@ describe("listing changes over RPC", () => {
   test("a relative folder is refused", async () => {
     expect(() => host.rpc.gitChanges({ directory: "relative/repo" }, host.signal())).toThrow("Not an absolute path.")
   })
+  test("equal line counts cannot hide a different staged blob, and wildcard filenames stage literally", async () => {
+    const repo = createRepo()
+    repo.write("a*.txt", "first\n").write("also.txt", "other\n")
+    const directory = repo.dir
+    await host.rpc.gitStage({ directory, paths: ["a*.txt"] }, host.signal())
+    const initial = (await host.rpc.gitChanges({ directory }, host.signal())) as Changes
+    expect(initial.files.filter((f) => f.staged).map((f) => f.path)).toEqual(["a*.txt"])
+    repo.write("a*.txt", "second\n")
+    await host.rpc.gitStage({ directory, paths: ["a*.txt"] }, host.signal())
+    const next = (await host.rpc.gitChanges({ directory, since: initial.version }, host.signal())) as Changes
+    expect(next.version).not.toBe(initial.version)
+  })
 
   test("listing doesn't announce a change", async () => {
     const repo = createRepo()

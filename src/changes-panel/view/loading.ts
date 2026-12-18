@@ -143,10 +143,20 @@ export function createLoading(input: LoadingDeps) {
   // One refresh runs at a time: a status of a very large change can take seconds, and overlapping ones only slow
   // each other down. Requests meanwhile share a single follow-up, which resolves once it has the newer state.
   let running: Promise<void> | undefined
-  const isRunning = () => running
+  let startedFor: number | undefined
+  // A poll begun before a sidebar click can still return a previous session's list.
+  // Only share a read that started with this particular working request.
+  const loadWorking = (seq: number) => {
+    // On a same-folder route the working effect can run before the folder
+    // effect. Do not let that later effect restore the list we just hid.
+    changesCache.delete(props.directory)
+    return running && startedFor === seq ? running : startLoad()
+  }
   let rerun: Promise<void> | undefined
   let lastLoadMs = 0
   const startLoad = (background = false) => {
+    const target = untrack(() => deps.workingTarget?.())
+    startedFor = target?.sessionID === untrack(() => props.sessionID) ? target.seq : undefined
     const started = performance.now()
     const task: Promise<void> = fetchChanges(background).finally(() => {
       lastLoadMs = performance.now() - started
@@ -270,7 +280,7 @@ export function createLoading(input: LoadingDeps) {
       })
     const cached = getLru(rangeFilesCache, key)
     // The embedded host authorizes paths against a fresh list for this binding.
-    if (cached && !deps.inspectOnly) return show(cached)
+    if (cached && !deps.inspectOnly && !deps.embedded) return show(cached)
     const rpc = deps.rpc()
     if (!rpc) return
     let cancelled = false
@@ -478,7 +488,7 @@ export function createLoading(input: LoadingDeps) {
   })
   return {
     commitBase,
-    isRunning,
+    loadWorking,
     load,
     loadCommits,
     loadTurn,

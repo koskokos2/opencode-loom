@@ -288,20 +288,20 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 
 - [x] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
 - [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
-- [ ] Hunt: exercise binary/LFS, renames, deleted files, large multi-file diffs, a disappearing clone, delayed viewed marks, rewritten history, failed refresh and edits above the viewport.
-- [ ] Retest: run the [frame suite](tests/session-switch/README.md) plus native returns. Check every view across same/other folder, unmount, hide and rapid return. Reject wrong-session frames, blank rows, loading flashes and anchor jumps.
+- [x] Hunt: exercise binary/LFS, renames, deleted files, large multi-file diffs, a disappearing clone, delayed viewed marks, rewritten history, failed refresh and edits above the viewport.
+- [x] Retest: run the [frame suite](tests/session-switch/README.md) plus native returns. Check every view across same/other folder, unmount, hide and rapid return. Reject wrong-session frames, blank rows, loading flashes and anchor jumps.
 
 **10b — File actions, commit and review integration**
 
-- [ ] Implement: stage, unstage and discard by file/hunk/line; **Explain**, **Ask agent**, line comments, viewed state, draft/polish, commit, push, commit shortcut and guarded one-step workflow.
-- [ ] Verify: inspect actual index, commit, remote and review payloads. Confirm default working mode and next-file anchor after staging or marking viewed. Submit pending comments with the matching review.
-- [ ] Hunt: change branch, HEAD, index or push destination after drafting. Try overlapping edits, ambiguous remotes, partial patches, stale PR lines, failed hooks and rejected pushes.
-- [ ] Retest: confirm safe stops, preserved message, working recovery links and no unintended staging, commit or push.
+- [x] Implement: stage, unstage and discard by file/hunk/line; **Explain**, **Ask agent**, line comments, viewed state, draft/polish, commit, push, commit shortcut and guarded one-step workflow.
+- [x] Verify: inspect actual index, commit, remote and review payloads. Confirm default working mode and next-file anchor after staging or marking viewed. Submit pending comments with the matching review.
+- [x] Hunt: change branch, HEAD, index or push destination after drafting. Try overlapping edits, ambiguous remotes, partial patches, stale PR lines, failed hooks and rejected pushes.
+- [x] Retest: confirm safe stops, preserved message, working recovery links and no unintended staging, commit or push.
 
 **10c — Whole workflows**
 
-- [ ] Implement: finish cross-panel routing and state synchronization for 04–09. Add repeatable tests for ticket → session → commit → PR, review → Changes → comment → approval and failure → Inbox → recovery.
-- [ ] Verify: run all three in isolated Desktop. Compare visible counts, pending actions, selected file, revision and final Git/server state at every boundary.
+- [x] Implement: finish cross-panel routing and state synchronization for 04–09. Add repeatable tests for ticket → session → commit → PR, review → Changes → comment → approval and failure → Inbox → recovery.
+- [x] Verify: run all three in isolated Desktop. Compare visible counts, pending actions, selected file, revision and final Git/server state at every boundary.
 - [ ] Hunt: interrupt each journey with a window switch, stale response, session close, restart or network failure. Reopen from another entry point.
 - [ ] Retest: replay from cold start and restored state. Confirm no lost draft, duplicate operation, wrong repository or stale selection.
 
@@ -393,6 +393,9 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S35 | 09a      | High: the first virtual reader reused UI nodes built before Rune requested a row. Desktop rejected the header.                                                      | Build headers and controls inside the row callback. Retested `--reader` with a long discussion.                                                                             |
 | S36 | 09a      | High: shared Markdown helpers created an `Intl` formatter at startup. Rune has no `Intl` and refused to load Loom.                                                  | Construct the formatter lazily in the browser-only function. Installed `--reader` now opens, renders a highlighted suggestion and survives restarts.                        |
 | S37 | 09a      | High: Rune refused `ui.image` during virtual row rendering, breaking linked attachments.                                                                            | Render the attachment in a native dialog on explicit request. Keep image sources and clickable destinations separately restricted.                                          |
+| S38 | 10a      | High: switching to a working request in the same folder briefly restored the old 20-file list when Git already had 21 files.                                        | Evict the cached list on the explicit request and only reuse a read started for that request. All seven working-request scenarios passed on repeat.                         |
+| S39 | 10b      | High: an explicitly undefined image stamp on text files broke Desktop RPC validation.                                                                               | Omit the field for ordinary text. Installed Desktop now lists and stages the edited file.                                                                                   |
+| S40 | 10b      | High: staging a filename containing a wildcard could match other files, and identical counts could mask a changed index.                                            | Use literal Git pathspecs and include porcelain status and working file timestamps in the listing version. Regression tested against a disposable repository.               |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -490,6 +493,14 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18 | 10a | [Bridge tests](tests/unit/changes-source.test.js) | Verified nonempty turn data and truncation handling. Rejected cross-session reads, changed PR head or base, cancelled discovery, arbitrary commits and working-copy reads from PR tabs. |
 
 | 2026-12-18 | 10a | Desktop 2.6.4 repeat | **View diff** placed line 70 second in the viewport in a 120-line file. A missing head in the chosen clone restored GitHub patches and displayed the fallback status. Reopening local changes preserved the original working mode. |
+
+| 2026-12-18 | 10b | Desktop 2.6.4 [embedded review](tests/desktop/diff_review.py) | Twice selected line 3, posted a simulated right-side comment bound to the reviewed SHA, inserted **Explain** into the composer and marked the file **Viewed**. No real GitHub account or clipboard was used. |
+
+| 2026-12-18 | 10a | [Frame suite](tests/session-switch/README.md) and native returns | All 141 Chromium scenarios passed after S38, including two PRs plus local changes, slow and evicted diffs, delayed marks, pushes, edits and rapid switches. Installed Desktop repeated the working, turn, commit, PR, clone and fallback sequence. The frame-by-frame assertions run on the shared renderer. |
+| 2026-12-18 | 10b–c | Desktop 2.6.4 [commit and failure journey](tests/desktop/diff_write.py) | Inserted a Sprint ticket into the composer. Cancel left the index empty; confirmed staging moved the expected bytes. A rejected hook kept HEAD unchanged. Inbox opened **Review changes** for the hook and **Retry push** for a rejected push. Compared the pushed revision with the bare remote and the linked PR. |
+| 2026-12-18 | 09c, 10c | Desktop 2.6.4 [embedded review](tests/desktop/diff_review.py) | Opened the embedded diff from the preview, commented on line 3, returned to the dashboard and approved in an independent detail tab. The simulated review and comment each targeted the same SHA. |
+
+| 2026-12-18 | 10b–c | Installed Desktop repeat and [guard tests](tests/unit/changes-write.test.js) | Rejected the first push after a commit, opened the failure from **Inbox** and chose **Retry push**. The remote matched HEAD and the range contained one new commit. Checked wrong paths, repeated patches, sessions, activity, SHA, index, account, snapshot and cancellation guards separately. Model-backed generation and polishing still need live verification. |
 
 ## After migration
 

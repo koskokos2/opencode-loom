@@ -353,7 +353,6 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     github,
     comments,
     review,
-    branch: (/** @type {Ref} */ ref) => pages.get(prKey(ref))?.pr?.branch,
   }
 }
 /** @param {Detail} pr @param {ReturnType<typeof commentActions>} actions @param {ReturnType<typeof decisions>} reviews @returns {import("./pr-scroll").Row[]} */

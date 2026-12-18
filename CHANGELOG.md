@@ -4,7 +4,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-18
 
-- In Desktop 2.6.4, click ✱ to compare local edits, commits and the **Last agent turn**. Jump from PR threads to diffs and choose a local clone.
+- In Desktop 2.6.4, click ✱ to inspect the **Last agent turn**, stage lines and confirm commits. Jump from threads to PR diffs, mark files **Viewed** and comment on code.
 - **Fit Sidebar** restores the tree and keyboard navigation after resizing. **Search sidebar** opens Desktop’s search when hidden.
 - Create, group or remove worktrees. Confirm Git actions, inspect failures in **Inbox** and restore backups from **Git activity**. Review cleanup drafts in **Repository maintenance**.
 - Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.

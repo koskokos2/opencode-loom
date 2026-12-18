@@ -66,8 +66,9 @@ def serve(request, root):
 
 if sys.argv[1] == "gh":
     head = Path.home() / "review-head"
+    diff_head = Path.home() / "diff-head"
     if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17"]:
-        print("a" * 40)
+        print(diff_head.read_text() if diff_head.exists() else "a" * 40)
         sys.exit()
     if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17/files?per_page=100&page=1"]:
         with (Path.home() / "pr-diffs").open("a") as log:
@@ -113,6 +114,28 @@ if sys.argv[1] == "gh":
         print("GitHub unavailable", file=sys.stderr)
         sys.exit(1)
     query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
+    if diff_head.exists():
+        marks = Path.home() / "viewed-log"
+        if "viewerViewedState" in query:
+            state = (
+                "VIEWED" if marks.exists() and marks.read_text().splitlines()[-1] == "viewed" else "UNVIEWED"
+            )
+            files = {
+                "nodes": [{"path": "cache.ts", "viewerViewedState": state}],
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+            }
+            print(json.dumps({"data": {"repository": {"pullRequest": {"files": files}}}}))
+            sys.exit()
+        if "markFileAsViewed(input" in query:
+            assert "id=PR_17" in sys.argv and "path=cache.ts" in sys.argv
+            with marks.open("a") as file:
+                print("unviewed" if "unmarkFileAsViewed" in query else "viewed", file=file)
+            print("{}")
+            sys.exit()
+        if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17/comments"]:
+            (Path.home() / "line-comment").write_text(json.dumps(sys.argv[2:]))
+            print("{}")
+            sys.exit()
     writes = Path.home() / "comment-test"
     decisions = Path.home() / "decision-test"
     scenario = decisions.read_text() if decisions.exists() else ""

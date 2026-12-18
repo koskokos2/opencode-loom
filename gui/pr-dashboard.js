@@ -281,14 +281,19 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     return ui.col({ w: "full", gap: 3 }, [
       ...(ticket
         ? [
-            ui.text(`${ticket.id} · ${ticket.title}`, {
-              size: 12,
-              weight: "semibold",
-              truncate: true,
-              px: 8,
-              pt: 6,
-              help: ticket.title,
-            }),
+            ui.row({ w: "full", gap: 4, align: "center" }, [
+              ui.text(`${ticket.id} · ${ticket.title}`, {
+                size: 12,
+                weight: "semibold",
+                truncate: true,
+                grow: 1,
+                minW: 0,
+                px: 8,
+                pt: 6,
+                help: ticket.title,
+              }),
+              ticketButton(ctx,panels.exit,current.key,ticket,row.key),
+            ]),
           ]
         : []),
       ui.frame(
@@ -508,5 +513,20 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     "Your pull requests, reviews and Linear tickets",
   )
   return { carry, watching }
+}
+/** @param {WindowContext} ctx @param {()=>void} exit @param {string} sessionId @param {import("../src/rpc/linear-types").SprintTicket} ticket @param {string} key */
+function ticketButton(ctx,exit,sessionId,ticket,key){
+  const {Sessions,Composer,Toast}=ctx.services
+  return ui.button({
+    key:"loom-ticket-"+ticket.id+"-"+key,size:"small",text:"Add to composer",variant:"ghost-muted",
+    onPress:()=>{
+      const session=Sessions.Routed()
+      if(session?.serverId!=="local"||session.id!==sessionId)return
+      if(!Composer.Active()||Composer.Composing())return Toast.Error("Finish editing the current message first.")
+      exit()
+      Composer.InsertText(`${ticket.id} · ${ticket.title}\n`)
+      Composer.Focus()
+    }
+  })
 }
 module.exports = { installDashboard }

@@ -76,6 +76,8 @@ function changesState(ctx) {
   const prefs = savedValue(Store, "changesPrefs", { layout: "unified", wrap: false, ignoreWhitespace: false })
   const context = savedValue(Store, "changesContext", { lines: 3 })
   const files = savedValue(Store, "changesView", { files: true })
+  const commitBox = savedValue(Store, "changesCommit", { open: true, docked: true })
+  const polish = savedValue(Store, "polishButton", { enabled: true })
   const width = savedValue(Store, "changesTree", { width: 0 })
   const image = savedValue(Store, "changesImage", { mode: "side" })
   const modes = Store.Value("changesModes", { list: /** @type {Record<string,unknown>[]} */ ([]) })
@@ -102,6 +104,9 @@ function changesState(ctx) {
       wrap,
       ignoreWhitespace,
       files: files.Get().files,
+      list: commitBox.Get().open,
+      dock: commitBox.Get().docked,
+      polish: polish.Get().enabled,
       width: size(width.Get().width) ? width.Get().width : 0,
       lines: lines(context.Get().lines) ? context.Get().lines : 3,
       image: picture === "onion" || picture === "swipe" ? picture : "side",
@@ -138,7 +143,9 @@ function changesState(ctx) {
       const { view, ...position } = next
       const row = { key: id, ...position, views: views.slice(-32) }
       scroll.Set({ list: [...rows.filter((r) => r.key !== id), row].slice(-100) })
-    } else if (field === "files" && typeof value === "boolean") files.Set({ files: value })
+    } else if ((field === "list" || field === "dock") && typeof value === "boolean")
+      commitBox.Set({ ...commitBox.Get(), [field === "list" ? "open" : "docked"]: value })
+    else if (field === "files" && typeof value === "boolean") files.Set({ files: value })
     else if (field === "width" && typeof value === "number" && size(value)) width.Set({ width: value })
     else if (field === "lines" && typeof value === "number" && lines(value)) context.Set({ lines: value })
     else if (field === "image" && (value === "swipe" || value === "side" || value === "onion"))

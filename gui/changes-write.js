@@ -1,0 +1,225 @@
+const { sameCheckout } = require("./git-model")
+/** @typedef {import("../src/rpc/git-types").ChangedFile} File */
+/** @typedef {{title:string,body:string,danger?:boolean,run:()=>Promise<import("../src/rpc/git-types").GitResult|RpcResults["gitCommit"]|RpcResults["gitDraftCommit"]>}} Operation */
+/** @param {unknown} value @param {Map<string,File>} files */
+function paths(value, files) {
+  if (!Array.isArray(value) || value.length > files.size) throw Error("Invalid selection")
+  /** @type {Set<string>} */
+  const result = new Set()
+  for (const path of /** @type {unknown[]} */ (value)) {
+    if (
+      typeof path !== "string" ||
+      !files.has(path) ||
+      /[\0\r\n]|^(?:[\\/]|[a-z]:)/i.test(path) ||
+      path.split(/[\\/]/).includes("..")
+    )
+      throw Error("Invalid file")
+    result.add(path)
+  }
+  return [...result]
+}
+/** @param {Rpc} rpc @param {string} directory @param {Map<string,File>} files @param {unknown} method @param {Record<string,unknown>} input @param {string|undefined} instructions @returns {Operation} */
+function operation(rpc, directory, files, method, input, instructions) {
+  if (input.directory !== directory || !files.size) throw Error("Refresh Git changes before continuing.")
+  if (method === "gitStage" || method === "gitUnstage") {
+    const selected = paths(input.paths, files).filter((path) => method === "gitUnstage" || files.get(path)?.unstaged)
+    if (!selected.length || selected.some((path) => !files.get(path)?.[method === "gitStage" ? "unstaged" : "staged"]))
+      throw Error("The selection changed.")
+    return {
+      title: method === "gitStage" ? "Stage changes" : "Unstage changes",
+      body: selected.join("\n"),
+      run: () => rpc(method, { directory, paths: selected }),
+    }
+  }
+  if (method === "gitRevert") {
+    const tracked = paths(input.tracked, files),
+      untracked = paths(input.untracked, files)
+    if (
+      !(tracked.length + untracked.length) ||
+      tracked.some((p) => !files.get(p)?.unstaged || files.get(p)?.unstaged === "?") ||
+      untracked.some((p) => files.get(p)?.unstaged !== "?")
+    )
+      throw Error("The selection changed.")
+    return {
+      title: "Discard changes",
+      danger: true,
+      body: [
+        "Permanently discard unstaged edits and delete selected untracked files.",
+        ...tracked,
+        ...untracked.map((p) => "Delete: " + p),
+      ].join("\n"),
+      run: () => rpc("gitRevert", { directory, tracked, untracked }),
+    }
+  }
+  if (method === "gitApplyPatch") {
+    const { patch, target } = input
+    if (
+      (target !== "stage" && target !== "unstage" && target !== "discard") ||
+      typeof patch !== "string" ||
+      patch.length > 24000 ||
+      patch.includes("\0")
+    )
+      throw Error("Invalid or oversized patch.")
+    const [a, b, ...lines] = patch.split("\n")
+    const [path] = paths([a.slice(6)], files)
+    if (
+      a !== "--- a/" + path ||
+      b !== "+++ b/" + path ||
+      !lines[0]?.startsWith("@@ ") ||
+      lines.at(-1) !== "" ||
+      lines
+        .slice(0, -1)
+        .some(
+          (l) =>
+            !/^(@@ -\d+,\d+ \+\d+,\d+ @@$|[-+ ]|\\ No newline at end of file$)/.test(l) ||
+            l.startsWith("--- ") ||
+            l.startsWith("+++ "),
+        )
+    )
+      throw Error("Expected one file patch.")
+    if (!files.get(path)?.[target === "unstage" ? "staged" : "unstaged"]) throw Error("Refresh the file first.")
+    return {
+      title: target === "stage" ? "Stage selection" : target === "unstage" ? "Unstage selection" : "Discard selection",
+      danger: target === "discard",
+      body: patch,
+      run: () => rpc("gitApplyPatch", { directory, patch, target }),
+    }
+  }
+  const staged = [...files.values()].filter((f) => f.staged).map((f) => f.path)
+  if (method === "gitDraftCommit") {
+    const shipping = input.shipping === true
+    return {
+      title: shipping ? "Draft for Commit & Push" : "Draft commit message",
+      body:
+        "Send the change summary and diff to the configured model." +
+        (shipping ? " You will confirm before committing and pushing." : ""),
+      run: () => rpc("gitDraftCommit", { directory, instructions, shipping }),
+    }
+  }
+  const { message, snapshot } = input
+  if (
+    method !== "gitCommit" ||
+    !staged.length ||
+    typeof message !== "string" ||
+    !message.trim() ||
+    message.length > 16000 ||
+    (snapshot !== undefined &&
+      (typeof snapshot !== "string" || !/^[0-9a-f]{64}$/.test(snapshot) || input.push !== true))
+  )
+    throw Error("Invalid commit.")
+  const push = input.push === true
+  return {
+    title: push ? "Commit & Push" : "Commit",
+    body: `${message}\n\nStaged files:\n${staged.join("\n")}`,
+    run: () => rpc("gitCommit", { directory, message, push, snapshot }),
+  }
+}
+/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions */
+function workingWrites(ctx, data, tree, binding, exit, instructions) {
+  const { Sessions, Dialog, Layout, Toast, System } = ctx.services
+  const { directory, sessionId } = binding
+  const git = tree.git
+  /** @type {{version:string,snapshot?:string}|undefined} */
+  let draft
+  /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {()=>boolean} current */
+  async function write(method, input, files, version, current) {
+    const active = () =>
+      current() &&
+      binding.tab === "changes" &&
+      Sessions.Routed()?.id === sessionId &&
+      Sessions.Routed()?.directory === directory &&
+      Layout.PanelState(binding.tab, sessionId) === "visible"
+    if (!active() || !version) throw Error("Inactive checkout")
+    const release = git.reserve(directory)
+    const check = async () => {
+      const { states } = await data.rpc("gitState", { directories: [directory], fresh: true })
+      const state = states.find((s) => s.directory === directory)
+      const list = await data.rpc("gitChanges", { directory, since: version })
+      if (!state || !list.unchanged || list.truncated || !active() || git.busy(directory))
+        throw Error("Checkout changed or an agent is active. Refresh and review the changes.")
+      return state
+    }
+    try {
+      const op = operation(data.rpc, directory, files, method, input, instructions)
+      if (
+        method === "gitCommit" &&
+        ((draft && draft.version !== version) || (input.snapshot !== undefined && draft?.snapshot !== input.snapshot))
+      )
+        throw Error("The staged changes moved. Review them and draft again.")
+      const state = await check()
+      const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
+      const warned = overlap()
+      exit()
+      if (
+        !(await Dialog.ConfirmAsync({
+          title: op.title + "?",
+          body: [
+            directory,
+            `${state.branch || "Detached HEAD"} · ${state.head?.slice(0, 8) || "No commits"}`,
+            input.push && `Push to ${state.tracking || state.upstream || "the configured remote"}`,
+            warned && "Multiple sessions edited files in this checkout. Review the affected files before continuing.",
+            op.body,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          confirmLabel: op.title,
+          destructive: !!op.danger,
+        }))
+      )
+        return { ok: false, output: "Cancelled.", committed: false, pushed: false }
+      if (!active() || !sameCheckout(state, await check()) || (!warned && overlap()))
+        throw Error("The checkout changed.")
+      const result = await op.run()
+      if (result.ok && "message" in result) draft = { version, snapshot: result.snapshot }
+      if ("committed" in result && result.committed) draft = undefined
+      const action = failureAction(method, input.target, result)
+      if ("committed" in result && result.committed) {
+        git.failures.delete(JSON.stringify([directory, "commit"]))
+        if (result.pushed) git.failures.delete(JSON.stringify([directory, "push"]))
+      }
+      const key = JSON.stringify([directory, action])
+      git.failures.delete(key)
+      if (!result.ok) {
+        const output = result.output.slice(-60000)
+        /** @type {import("./git-actions").Run} */
+        const run = {
+          plan: { directory, action },
+          title: action === "push" ? "Push" : op.title,
+          runID: System.RandomId(),
+          at: System.Now(),
+          state,
+          output,
+          done: { ok: false, output },
+          recovery: action === "push" ? "push" : "changes",
+        }
+        git.failures.set(key, run)
+        if (git.failures.size > 20) git.failures.delete(git.failures.keys().next().value || "")
+        Toast.Show({
+          title: run.title + " failed",
+          description: output.slice(0, 220),
+          actions: [{ label: "Show output", run: () => git.show(run) }],
+        })
+      }
+      data.invalidate()
+      data.refreshFolder(directory)
+      return result
+    } catch (error) {
+      const output = error instanceof Error ? error.message : "Could not complete the Git action. Check the checkout."
+      Toast.Error(output)
+      return { ok: false, output, committed: false, pushed: false }
+    } finally {
+      release()
+    }
+  }
+  return write
+}
+/** @param {unknown} method @param {unknown} target @param {Awaited<ReturnType<Operation["run"]>>} result @returns {import("./git-model").GitAction} */
+function failureAction(method, target, result) {
+  if ("committed" in result && result.committed && !result.ok) return "push"
+  if (method === "gitDraftCommit") return "draft"
+  if (method === "gitCommit") return "commit"
+  if (method === "gitStage" || (method === "gitApplyPatch" && target === "stage")) return "stage"
+  if (method === "gitUnstage" || (method === "gitApplyPatch" && target === "unstage")) return "unstage"
+  return "discard"
+}
+module.exports = { workingWrites, operation }

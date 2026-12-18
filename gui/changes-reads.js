@@ -9,10 +9,9 @@ function relative(path) {
   return !/^(?:[\\/]|[a-z]:)/i.test(path) && !path.includes("\0") && !path.split(/[\\/]/).includes("..")
 }
 
-// The page cannot choose a checkout, an arbitrary file, a server, or a
-// mutation. Resolve file metadata from this binding's most recent Git list.
-/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send @param {import("./changes-source").Source} [source] @param {()=>Promise<unknown>} [turn] */
-function changesReads(rpc, binding, send, source, turn) {
+// Resolve file metadata and write scope from this binding's most recent Git list.
+/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send @param {import("./changes-source").Source} [source] @param {()=>Promise<unknown>} [turn] @param {ReturnType<typeof import("./changes-review").diffReview>} [review] @param {ReturnType<typeof import("./changes-write").workingWrites>} [write] */
+function changesReads(rpc, binding, send, source, turn, review, write) {
   const { sessionId } = binding
   const directory = source?.directory ?? binding.directory
   const route = panelRoute(binding.tab)
@@ -32,8 +31,23 @@ function changesReads(rpc, binding, send, source, turn) {
   const cancelled = new Set()
   /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
   async function read(id, method, input) {
+    if (method === "polishText") {
+      const { text, kind, instructions } = input
+      if (
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.length > 65536 ||
+        typeof instructions !== "string" ||
+        instructions.length > 8000 ||
+        kind !== (binding.tab === "changes" ? "commit" : "comment")
+      )
+        throw Error("Invalid polish request")
+      return rpc("polishText", { text, kind: binding.tab === "changes" ? "commit" : "comment", instructions })
+    }
     if (binding.tab !== "changes") {
       if (route?.panel !== "changes" || !route.repo || !route.number) throw new Error("Wrong PR")
+      if (review && (method === "githubViewedFiles" || method === "githubSetViewed" || method === "githubCommentLines"))
+        return review(method, input, () => !closed && !cancelled.has(id))
       if (!source) {
         if (method !== "githubPrFiles" || input.repo !== route.repo || input.number !== route.number)
           throw Error("Wrong PR")
@@ -48,6 +62,15 @@ function changesReads(rpc, binding, send, source, turn) {
         throw Error("Wrong comparison")
     }
     if (input.directory !== directory) throw new Error("Wrong checkout")
+    if (
+      write &&
+      binding.tab === "changes" &&
+      typeof method === "string" &&
+      ["gitStage", "gitUnstage", "gitApplyPatch", "gitRevert", "gitDraftCommit", "gitCommit"].includes(method)
+    ) {
+      const expected = version
+      return write(method, input, files, version, () => !closed && !cancelled.has(id) && version === expected)
+    }
     if (method === "lastTurn" && binding.tab === "changes" && turn) return turn()
     if (method === "gitChanges") {
       latest = id

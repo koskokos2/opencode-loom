@@ -415,7 +415,7 @@ function createTree(ctx, data, reader, git) {
     compare,
     since,
     openPr: reader.open,
-    prBranch: reader.branch,
+    reloadPr: (/** @type {import("./pr-dashboard-model").Ref} */ ref) => reader.load(ref, true),
     git,
   }
 }

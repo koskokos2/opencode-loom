@@ -163,7 +163,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const spotKey = () => (prKey ? `${props.sessionID}\n${prKey}` : `${props.sessionID}\n${props.directory}`)
     const {
       commitBase,
-      isRunning,
+      loadWorking,
       load,
       loadCommits,
       loadTurn,
@@ -422,7 +422,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
 
     // The list stays hidden until git answers, so it never shows files the clicked count doesn't. The requested mode
     // comes from the sidebar's last check, which may be behind, so the fresh listing has the last word unless the user
-    // picked a view meanwhile. A refresh already running is new enough to answer it.
+    // picked a view meanwhile. Only a refresh started for this request can answer it.
     createEffect(() => {
       const req = deps.workingTarget?.()
       if (prKey || !req || req.sessionID !== props.sessionID || req.seq === lastWorkingSeq) return
@@ -437,7 +437,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
           setChanges({ loaded: false, branch: undefined, files: [], total: 0 })
           bumpFiles()
         })
-        void (isRunning() ?? load()).then(() => {
+        void loadWorking(req.seq).then(() => {
           if (lastWorkingSeq !== req.seq || commitView() || turnView() || workMode() !== req.mode) return
           const changed = changes.files
           if (changed.length === 0) return

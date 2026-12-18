@@ -108,6 +108,12 @@ name = "popupLast"
 name = "popupTabVisibility"
 
 [[stores]]
+name = "popupHints"
+
+[[stores]]
+name = "prChangesSources"
+
+[[stores]]
 name = "snoozed"
 
 [[stores]]
@@ -199,3 +205,9 @@ name = "changesModes"
 
 [[stores]]
 name = "changesScroll"
+
+[[stores]]
+name = "changesCommit"
+
+[[stores]]
+name = "polishButton"

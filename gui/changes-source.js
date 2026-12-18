@@ -1,7 +1,9 @@
 const { panelRoute } = require("./panel-history")
+const { savedValue } = require("./stores")
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./changes-embed").Binding} Binding */
-/** @typedef {{directory:string,repo:string,number:number,branch:string,base:string,baseSha?:string,headSha:string,commits:RpcResults["gitCommits"]}} Source */
+/** @typedef {import("./pr-history").Detail} Detail */
+/** @typedef {{pr:Detail,directory:string,repo:string,number:number,branch:string,base:string,baseSha?:string,headSha:string,commits:RpcResults["gitCommits"]}} Source */
 
 /** @param {Rpc} rpc @param {Binding} binding @param {string} directory @param {()=>boolean} active @returns {Promise<Source|undefined>} */
 async function localSource(rpc, binding, directory, active) {
@@ -22,17 +24,21 @@ async function localSource(rpc, binding, directory, active) {
   if (!active()) return
   if (commits.head !== headSha || !commits.from || (baseSha && commits.baseSha !== baseSha))
     throw Error("The clone lacks the commits needed for this comparison.")
-  return { ...ref, directory, branch, base, baseSha, headSha, commits }
+  return { ...ref, pr, directory, branch, base, baseSha, headSha, commits }
 }
 /** @param {WindowContext} ctx @param {TreeData} data @param {(binding:Binding)=>void} restart */
 function sources(ctx, data, restart) {
   const ui = require("@opencode/ui")
   const { Layout, Menu, Toast } = ctx.services
   const changed = ctx.CreateSignal()
-  /** @type {Map<string,string>} */
-  const choices = new Map()
+  const choices = savedValue(ctx.services.Store, "prChangesSources", {
+    list: /** @type {{key:string,directory:string}[]} */ ([]),
+  })
   /** @param {Binding} b */
-  const key = (b) => [b.sessionId, b.directory, b.tab].join("\n")
+  function key(b) {
+    const route = panelRoute(b.tab)
+    return `${b.sessionId}\n${route?.repo?.toLowerCase()}#${route?.number}`
+  }
   /** @type {Binding|undefined} */
   let current
   let busy = false
@@ -42,9 +48,9 @@ function sources(ctx, data, restart) {
   /** @param {Binding} b @param {string} directory */
   function select(b, directory) {
     if (!visible(b)) return
-    choices.delete(key(b))
-    if (directory) choices.set(key(b), directory)
-    if (choices.size > 30) choices.delete(choices.keys().next().value || "")
+    choices.Set({
+      list: [...choices.Get().list.filter((item) => item.key !== key(b)), { key: key(b), directory }].slice(-400),
+    })
     restart(b)
   }
   /** @param {Binding} b */
@@ -61,8 +67,10 @@ function sources(ctx, data, restart) {
       const folders = []
       for (let i = 0; i < paths.length && visible(b); i += 100) {
         const directories = paths.slice(i, i + 100)
-        const { repos } = await data.rpc("githubFolderRepos", { directories })
-        for (const path of directories) if (repos[path]?.toLowerCase() === route.repo.toLowerCase()) folders.push(path)
+        const { repos, remotes } = await data.rpc("githubFolderRepos", { directories })
+        const repo = route.repo.toLowerCase()
+        for (const path of directories)
+          if ((remotes?.[path] ?? [repos[path] || ""]).some((r) => r.toLowerCase() === repo)) folders.push(path)
       }
       if (!visible(b)) return
       if (!folders.length) Toast.Show({ title: "No matching clone found", description: route.repo })
@@ -84,17 +92,28 @@ function sources(ctx, data, restart) {
       }
     }
   }
-  /** @param {Binding} b @param {(source?:Source)=>void} render */
+  /** @param {Binding} b @param {(source?:Source,detail?:Detail)=>void} render */
   function ready(b, render) {
     current = b
     label = "GitHub"
-    const directory = choices.get(key(b))
-    if (!directory) return render()
+    const directory = choices.Get().list.find((item) => item.key === key(b))?.directory
+    const route = panelRoute(b.tab)
+    if (!route?.repo || !route.number) return render()
+    const ref = { repo: route.repo, number: route.number }
     busy = true
     changed.Fire()
     const active = () => current === b
     const load = async () => {
       try {
+        if (!directory) {
+          const result = await data.rpc("githubPullRequest", ref)
+          if (active())
+            render(
+              undefined,
+              result.status === "ok" && result.pr && prKey(result.pr) === prKey(ref) ? result.pr : undefined,
+            )
+          return
+        }
         if (
           data.prefs.options().hidden.has(directory) ||
           !(directory === b.directory || data.projects().some((p) => p.directories.includes(directory)))
@@ -103,10 +122,10 @@ function sources(ctx, data, restart) {
         const source = await localSource(data.rpc, b, directory, active)
         if (!source || !active()) return
         label = `${directory.split(/[\\/]/).pop()} · ${source.headSha.slice(0, 8)}`
-        render(source)
+        render(source, source.pr)
       } catch {
         if (!active()) return
-        label = "GitHub · local comparison unavailable"
+        if (directory) label = "GitHub · local comparison unavailable"
         render()
       } finally {
         if (active()) {
@@ -152,9 +171,6 @@ function sources(ctx, data, restart) {
       current = undefined
       busy = false
       label = ""
-    },
-    close(/** @type {Binding} */ b) {
-      choices.delete(key(b))
     },
   }
 }

@@ -8,6 +8,9 @@ export type PageTheme = {
   colors: Record<string, string>
 }
 export type PagePrefs = {
+  list?: boolean
+  dock?: boolean
+  polish?: boolean
   layout: "unified" | "split"
   wrap: boolean
   ignoreWhitespace: boolean
@@ -19,6 +22,9 @@ export type PagePrefs = {
 export type PageView = { mode: WorkMode; commit?: string; turn?: boolean }
 export type PageSpot = ScrollSpot & { view: string }
 export type PageState = {
+  polishPrompt?: string
+  explain?: string
+  review?: { id: string; headSha: string }
   comparison?: { directory: string; headSha: string; base: string; baseSha?: string }
   branch?: string
   working?: boolean

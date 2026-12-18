@@ -59,13 +59,21 @@ Desktop can ask for permission again when the checkout changes. The package entr
 - Desktop asks for **Embeds** to run the bundled viewer in an isolated Chromium page. The first open may download Desktop’s browser engine. Choose **Retry** if startup fails. The viewer reads files and commits from the session’s local checkout. Clicking the branch opens Loom’s separate **Switch branch** flow.
 - Each session remembers its **Pull requests** search, sources, sort order, collapsed groups, selected PR, list width and place in the list. In a Loom panel, choose **Full width** in the header or press <kbd>⌘⌥F</kbd> (<kbd>Ctrl+Alt+F</kbd>). Press the shortcut again or Escape to return to your conversation at the original panel width.
 
+In **Pull requests**, choose **Add to composer** beside a Sprint ticket to insert its ID and title in the current local session. PR diff tabs remember your **Source** choice per session. Loom checks that the selected clone is still available before using it.
+
 Open **Actions** in the PR preview or tab to mark a draft ready, update its branch, close or reopen it, or submit a review. **Approve** and **Request changes** submit pending comments on the reviewed revision. Under **Checks**, restart a GitHub Actions job, failed jobs or all workflows when you have write access.
 
 **Merge** offers the methods enabled by the repository. Loom remembers merge and update methods separately per repository. Optional branch deletion applies only to a confirmed merge in the same repository. **Inbox** tracks queued, automatic and unconfirmed merges in this window until you disconnect. Refresh the PR to check the result.
 
 Choose **Last agent turn** in **Git changes** to see the session’s most recent edits when Desktop has a snapshot. Each session remembers this view and its scroll position.
 
-The rest of this guide describes the full 2.5 feature set. The 2.6.4 **Git changes** preview is read-only. Diff handoff, line comments, staging, discarding individual edits, commits and commit recovery are still being migrated, along with the remaining settings and restoration work.
+In the working copy, confirm staging, unstaging or discarding files, hunks or selected lines. **Discard changes** permanently removes selected unstaged edits, including selected untracked files. Loom rechecks the checkout and stops if an agent is active. The embedded viewer limits a partial patch to 24,000 characters. Select a smaller range for larger changes.
+
+Use **Draft** to ask the configured model for a commit message. The polish wand sends just the field or selected text. Press <kbd>⌘↵</kbd> or <kbd>Ctrl+Enter</kbd> in the commit field to confirm a commit, adding Shift to push too. The rocket stages, drafts and pushes with confirmation at each step. It requires a single tracked destination and checks the staged snapshot again before committing. Open failed actions in **Inbox** for output, **Review changes** or **Retry push**.
+
+Click a line number to select code. **Explain**, **Ask agent** and **Attach** insert text into the current session’s composer for you to review and send. On a matching PR diff, toggle **Viewed** or choose **Comment on PR**. Check the file, revision and account before confirming a comment on GitHub.
+
+The rest of this guide describes the full 2.5 feature set. Settings, restoration and some integrated workflows are still being migrated.
 
 ## Desktop 2.5 reference
 

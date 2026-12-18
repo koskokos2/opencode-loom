@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js"
 import { changesText } from "../gui/text/changes"
+import { settingsText } from "../gui/text/settings"
 import type { PageTheme } from "./page-state"
 import "./page.css"
 
@@ -80,7 +81,16 @@ export const controls = {
     />
   ),
 }
-const text: Record<string, string> = changesText
+const text: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(settingsText).filter(([key]) => key.startsWith("polish.") || key === "text.polishPrompt"),
+  ),
+  ...changesText,
+  "changes.send": "Add to composer",
+  "changes.commentHint": "Draft a question or instruction about these lines",
+  "changes.askFileHint": "Draft a question about this file",
+  "changes.attached": "Adding {{target}} to the composer",
+}
 export function translate(key: string, params: Record<string, string | number> = {}) {
   return (text[key] || key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name] ?? ""))
 }

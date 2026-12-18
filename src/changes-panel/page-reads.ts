@@ -1,7 +1,23 @@
 import type { PageSession } from "./page-channel"
 
 type Method =
-  "gitChanges" | "gitFileDiff" | "gitFileImage" | "gitCommits" | "gitRangeFiles" | "githubPrFiles" | "lastTurn"
+  | "gitStage"
+  | "gitUnstage"
+  | "gitRevert"
+  | "gitApplyPatch"
+  | "gitDraftCommit"
+  | "gitCommit"
+  | "polishText"
+  | "gitChanges"
+  | "gitFileDiff"
+  | "gitFileImage"
+  | "gitCommits"
+  | "gitRangeFiles"
+  | "githubPrFiles"
+  | "lastTurn"
+  | "githubViewedFiles"
+  | "githubSetViewed"
+  | "githubCommentLines"
 type Pending = { finish: (error?: string, value?: unknown) => void }
 
 export function pageReads(session: PageSession) {
@@ -18,7 +34,20 @@ export function pageReads(session: PageSession) {
         session.send({ kind: "cancel", sessionId, id })
         finish("Changes request cancelled.")
       }
-      const timer = window.setTimeout(abort, 30000)
+      const timer = window.setTimeout(
+        abort,
+        [
+          "githubCommentLines",
+          "gitStage",
+          "gitUnstage",
+          "gitRevert",
+          "gitApplyPatch",
+          "gitDraftCommit",
+          "gitCommit",
+        ].includes(method)
+          ? 300000
+          : 30000,
+      )
       function finish(error?: string, value?: unknown) {
         if (!pending.delete(id)) return
         window.clearTimeout(timer)

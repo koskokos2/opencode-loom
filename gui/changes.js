@@ -3,8 +3,12 @@ const { createChangesEmbed } = require("./changes-embed")
 const { changesReads } = require("./changes-reads")
 const { sources } = require("./changes-source")
 const { lastTurn } = require("./changes-turn")
-const { changesState } = require("./changes-state")
+const { insertQuote } = require("./changes-agent")
+const { diffReview } = require("./changes-review")
 const { panelRoute } = require("./panel-history")
+const { workingWrites } = require("./changes-write")
+const { savedValue } = require("./stores")
+const { changesState } = require("./changes-state")
 
 /** @param {ThemeService} theme @returns {import("../src/changes-panel/page-state").PageTheme} */
 function appearance(theme) {
@@ -51,6 +55,7 @@ function appearance(theme) {
 function installChanges(ctx, data, tree, panels) {
   const { Sessions, Layout, System, Theme, App, Dialog } = ctx.services
   const state = changesState(ctx)
+  const prompts = savedValue(ctx.services.Store, "prompts", { list: /** @type {{key:string,text:string}[]} */ ([]) })
   /** @type {import("./changes-embed").Binding|undefined} */
   let owner
   /** @type {ReturnType<typeof changesReads>|undefined} */
@@ -71,26 +76,37 @@ function installChanges(ctx, data, tree, panels) {
     },
     ready(binding) {
       owner = binding
-      sourcePicker.ready(binding, (source) => {
+      sourcePicker.ready(binding, (source, pr) => {
         reads = changesReads(
           data.rpc,
           binding,
           (reply) => embed.send(binding, reply),
           source,
           () => lastTurn(ctx, binding.sessionId),
+          pr ? diffReview(data.rpc, binding, pr, ctx, panels.exit, () => void tree.reloadPr(pr)) : undefined,
+          binding.tab === "changes"
+            ? workingWrites(
+                ctx,
+                data,
+                tree,
+                binding,
+                panels.exit,
+                prompts.Get().list.find((p) => p.key === "changes.commitDraftPrompt")?.text,
+              )
+            : undefined,
         )
-        const route = panelRoute(binding.tab)
         const saved = state.initial(binding)
         const jump = data.changes.takeJump(binding)
         const initial = {
           ...saved,
+          review: pr?.viewer && pr.headSha ? { id: pr.id, headSha: pr.headSha } : undefined,
           spots: jump ? [jump] : saved.spots,
           theme: appearance(Theme),
           platform: App.Platform,
+          explain: prompts.Get().list.find((p) => p.key === "changes.explainPrompt")?.text,
+          polishPrompt: prompts.Get().list.find((p) => p.key === "text.polishPrompt")?.text,
           working: binding.tab === "changes" && data.changes.take(binding),
-          branch:
-            source?.branch ??
-            (route?.repo && route.number ? tree.prBranch({ repo: route.repo, number: route.number }) : undefined),
+          branch: pr?.branch,
           comparison: source
             ? { directory: source.directory, headSha: source.headSha, base: source.base, baseSha: source.baseSha }
             : undefined,
@@ -102,7 +118,14 @@ function installChanges(ctx, data, tree, panels) {
       if (!message || typeof message !== "object" || !("kind" in message) || binding !== owner) return
       if (message.kind === "read" || message.kind === "cancel") return void reads?.receive(message)
       if (message.kind === "failure") return embed.fail("Could not draw Git changes.")
+      if (message.kind === "quote") return insertQuote(ctx, binding, message, panels.exit)
       if (message.kind === "settings") return state.update(binding, message)
+      if (message.kind === "openFiles") {
+        const route = panelRoute(binding.tab)
+        if (route?.repo && route.number)
+          System.OpenExternal(`https://github.com/${route.repo}/pull/${route.number}/files`)
+        return
+      }
       if (
         message.kind === "copy" &&
         "text" in message &&
@@ -112,11 +135,11 @@ function installChanges(ctx, data, tree, panels) {
         return System.CopyText(message.text)
       if (binding.tab !== "changes") return
       if (message.kind === "refresh") return data.refreshFolder(binding.directory)
-      if (message.kind === "switch") {
+      if (message.kind === "switch" || message.kind === "retryPush") {
         panels.exit()
         task.defer(() => {
           if (owner === binding && Layout.PanelState(binding.tab, binding.sessionId) === "visible" && !Dialog.AnyOpen())
-            void tree.git.request("switch", binding.directory)
+            void tree.git.request(message.kind === "switch" ? "switch" : "push", binding.directory)
         })
       }
     },
@@ -172,7 +195,6 @@ function installChanges(ctx, data, tree, panels) {
         if (local()) embed.bind(identify(props))
       },
       close(props) {
-        sourcePicker.close(identify(props))
         if (Sessions.Routed()?.id === props.sessionId && owner?.tab === (props.instance || "changes")) embed.unbind()
       },
       render(props) {
