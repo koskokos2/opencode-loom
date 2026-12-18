@@ -188,6 +188,40 @@ if sys.argv[1] == "gh":
             reviews={"nodes": []},
         )
         if (Path.home() / "dashboard").exists() and name == "demo" and number == 17:
+            pr.update(
+                reviewDecision="REVIEW_REQUIRED",
+                mergeStateStatus="BLOCKED",
+                latestOpinionatedReviews={
+                    "nodes": [
+                        {
+                            "author": {"login": "guest"},
+                            "state": "APPROVED",
+                            "authorCanPushToRepository": False,
+                        },
+                        {
+                            "author": {"login": "maintainer"},
+                            "state": "APPROVED",
+                            "authorCanPushToRepository": True,
+                            "onBehalfOf": {
+                                "nodes": [{"name": "Platform", "combinedSlug": "example/platform"}]
+                            },
+                        },
+                    ]
+                },
+                dismissals={
+                    "nodes": [{"previousReviewState": "APPROVED", "review": {"author": {"login": "former"}}}]
+                },
+                reviewRequests={
+                    "nodes": [
+                        {
+                            "asCodeOwner": True,
+                            "requestedReviewer": {"name": "Storage", "combinedSlug": "example/storage"},
+                        },
+                        {"requestedReviewer": {"login": "maintainer"}},
+                        {"requestedReviewer": {"login": "former"}},
+                    ]
+                },
+            )
             pr["comments"]["pageInfo"] = {"hasPreviousPage": True, "startCursor": "older"}
 
             def thread(index, resolved):

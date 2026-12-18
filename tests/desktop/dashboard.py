@@ -123,4 +123,15 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "Discussion item 3." in texts("threads")
     resolved = launch("resolved", [tap("loom-fold-thread2", 2.6), tap("loom-threads-resolved", 3.2)], 5)
     assert "loom-fold-thread5" in resolved and resolved["loom-fold-thread2"]["label"] == "Expand"
+    reviewers = launch("reviewers", [tap("loom-detail-reviewers", 2.8)], 5)
+    assert "Review required" in reviewers["loom-detail-blockers"]["text"]
+    labels = "\n".join(s for s in texts("reviewers") if s)
+    for label in (
+        "Code owner review requested from the team",
+        "Approval dismissed",
+        "New review requested",
+        "Doesn't count: no write access",
+        "Code owner for Platform",
+    ):
+        assert label in labels, labels
     assert checkout() == before

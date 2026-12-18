@@ -238,7 +238,10 @@ const reviewFixtures = {
     author: "contributor",
     viewer: "you",
     review: "Review required",
-    reviewers: [{ login: "you", mark: "pending", codeOwner: true }],
+    reviewers: [
+      { login: "you", mark: "pending", codeOwner: true },
+      { login: "maintainer", mark: "✓", codeOwnerFor: ["Platform"], rerequested: true },
+    ],
     commits: [
       {
         key: "cache",

@@ -7,7 +7,7 @@ const tabs = ["Threads", "Conversation", "Checks", "Description"]
 /** @param {WindowContext} ctx */
 function readingViews(ctx) {
   const store = savedValue(ctx.services.Store, "prTabViews", { list: /** @type {Saved[]} */ ([]) })
-  /** @type {Map<string,ReturnType<typeof threadState>>} */
+  /** @type {Map<string,{threads:ReturnType<typeof threadState>,reviewers:{expanded:boolean}}>} */
   const views = new Map()
   /** @param {string} session @param {string} surface @param {string} pr */
   function get(session, surface, pr) {
@@ -15,11 +15,11 @@ function readingViews(ctx) {
     const id = key + "\n" + pr
     const saved = store.Get().list.find((row) => row.key === key && row.pr.toLowerCase() === pr)
     const tab = tabs.find((name) => name.toLowerCase() === saved?.tab) || "Description"
-    let threads = views.get(id)
-    if (!threads) {
-      threads = threadState(ctx.services.System.Now())
+    let state = views.get(id)
+    if (!state) {
+      state = { threads: threadState(ctx.services.System.Now()), reviewers: { expanded: false } }
       if (views.size >= 100) views.delete(views.keys().next().value || "")
-      views.set(id, threads)
+      views.set(id, state)
     }
     /** @param {string} name */
     function select(name) {
@@ -29,7 +29,7 @@ function readingViews(ctx) {
         list: [...latest.filter((row) => row.key !== key), { key, pr, tab: name.toLowerCase(), spots }].slice(-400),
       })
     }
-    return { tab, threads, select }
+    return { tab, ...state, select }
   }
   return get
 }

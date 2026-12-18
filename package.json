@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "bun run build:rune && vite build && bun run build:demo-assets",
-    "build:rune": "bun build src/pr-queue.ts src/pr-panel/bot-comments.ts src/pr-panel/threads.ts src/folder-groups.ts src/agent-activity.ts src/gui/dialog/palette-query.ts src/git-recovery.ts src/prompts.ts src/changes-panel/channel.ts --entry-naming='[name].[ext]' --format=cjs --target=browser --outdir=gui/generated && bun scripts/build-group-icons.ts && bun scripts/build-git-text.ts && bun scripts/build-changes.mjs",
+    "build:rune": "bun build src/pr-queue.ts src/pr-panel/bot-comments.ts src/pr-panel/threads.ts src/pr-panel/reviewer-card.ts src/folder-groups.ts src/agent-activity.ts src/gui/dialog/palette-query.ts src/git-recovery.ts src/prompts.ts src/changes-panel/channel.ts --entry-naming='[name].[ext]' --format=cjs --target=browser --outdir=gui/generated && bun scripts/build-group-icons.ts && bun scripts/build-git-text.ts && bun scripts/build-changes.mjs",
     "build:demo-assets": "node scripts/build-demo-assets.mjs",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p gui",

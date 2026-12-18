@@ -6,6 +6,7 @@ const { conversations } = require("./pr-conversations")
 const { historyPages } = require("./pr-history")
 const { readingViews, tabs } = require("./pr-reading")
 const { threads, more } = require("./pr-threads")
+const { reviewerRows } = require("./pr-reviewers")
 
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
@@ -272,13 +273,7 @@ function installReader(ctx, data, panels, review) {
             },
           }),
         ]),
-        ...pr.reviewers.map((r) =>
-          ui.text(`${r.team ? "" : "@"}${r.login} · ${r.state}${r.codeOwner ? " · Code owner" : ""}`, {
-            size: 12,
-            wrap: true,
-            w: "full",
-          }),
-        ),
+        ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire()),
         ui.row(
           { w: "full", gap: 4, wrap: true },
           tabs.map((name) =>

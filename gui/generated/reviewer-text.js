@@ -1,0 +1,26 @@
+// Generated from prPanelText by build:rune.
+module.exports = {
+  "pr.reviewer.approved": "Approved",
+  "pr.reviewer.changes": "Changes requested",
+  "pr.reviewer.dismissed": "Review dismissed",
+  "pr.reviewer.dismissedApproval": "Approval dismissed",
+  "pr.reviewer.dismissedChanges": "Change request dismissed",
+  "pr.reviewer.pending": "Review requested",
+  "pr.reviewer.when": "{{state}} {{age}} ago",
+  "pr.reviewer.justNow": "{{state}} just now",
+  "pr.reviewer.teamPending": "Review requested from the team",
+  "pr.reviewer.open": "Click to open on GitHub",
+  "pr.reviewer.commented": "Commented",
+  "pr.reviewer.rerequested": "New review requested",
+  "pr.reviewer.uncountedApproval": "Doesn't count: no write access",
+  "pr.reviewer.uncountedChanges": "Doesn't block: no write access",
+  "pr.reviewer.codeOwner": "Code owner review requested",
+  "pr.reviewer.teamCodeOwner": "Code owner review requested from the team",
+  "pr.reviewer.codeOwnerAgain": "Code owner approval dismissed; a new review is needed",
+  "pr.reviewer.codeOwnerCommented": "Commented by {{login}}; approval still needed",
+  "pr.reviewer.codeOwnerDraft": "Code owner review once the PR is ready",
+  "pr.reviewer.codeOwnerNeeded": "Code owner review needed",
+  "pr.reviewer.codeOwnerFor": "Code owner for {{teams}}",
+  "pr.reviewer.ownedFiles.one": "Owns 1 changed file still needing approval",
+  "pr.reviewer.ownedFiles.other": "Owns {{count}} changed files still needing approval"
+}

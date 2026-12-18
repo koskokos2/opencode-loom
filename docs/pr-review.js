@@ -306,7 +306,8 @@ window.mountPrReview = function ({
     const owner = r.codeOwnerFor
       ? `<span class="wpr-rev-card-state">Code owner for ${esc(r.codeOwnerFor.join(", "))}</span>`
       : ""
-    return personCard(r, `${reviewerMark(r)}${status}`, owner)
+    const requested = r.rerequested ? '<span class="wpr-rev-card-state">New review requested</span>' : ""
+    return personCard(r, `${reviewerMark(r)}${status}`, owner + requested)
   }
   function personCard(person, state, extra = "") {
     return `<span class="wpr-rev-card"><span class="wpr-rev-card-who">${avatar(person.login).replace('class="wpr-avatar"', 'class="wpr-avatar wpr-avatar-large"')}<span class="wpr-rev-card-names"><span class="wpr-rev-card-name">${esc(person.name || person.login)}</span>${person.name ? `<span class="wpr-rev-card-handle">@${esc(person.login)}</span>` : ""}</span></span><span class="wpr-rev-card-state">${state}</span>${extra}<span class="wpr-rev-card-hint">Click to open on GitHub</span></span>`
