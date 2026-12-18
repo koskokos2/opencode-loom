@@ -56,7 +56,7 @@ export const linearHandlers = ({ ctx }: Server) =>
         const retry = sprint.status === "unavailable" && (await retryLinearDiscovery(ctx, !!poll))
         return {
           status: sprint.status,
-          message: sprint.message,
+          ...(sprint.message !== undefined ? { message: sprint.message } : {}),
           cycles: [],
           tickets: [],
           folders,
@@ -71,7 +71,7 @@ export const linearHandlers = ({ ctx }: Server) =>
       if (found.status !== "ok")
         return {
           status: found.status,
-          message: found.message,
+          ...(found.message !== undefined ? { message: found.message } : {}),
           cycles: sprint.cycles,
           tickets: [],
           folders,

@@ -2,6 +2,19 @@
 
 [![Works with OpenCode](https://opencode.ai/brand/badges/opencode-works-with-a-dark-20.svg)](https://opencode.ai)
 
+## Desktop 2.6 development checkout
+
+This checkout is partway through the [native migration](MIGRATION-2.6.md). Add the checkout directory to `plugins` in your global OpenCode config, removing any other Loom entry first. Desktop reads `gui/plugin.toml` and the CommonJS files beside it directly. Use the frozen `opencode-2.5` branch for Desktop 2.5.
+
+- Choose **Sidebar** in Desktop navigation, then **Fit Sidebar** in the three-dot menu beside Loom search. The menu now holds **New session**, **Search sessions**, **Automations** and **Settings**. With **Tabs → Side**, choose **Fit side tabs** instead.
+- **Keep OpenCode list below** is the default. Use it for screen readers and other plugins' footers: fitting the tree can hide controls that remain in the accessibility tree. **Show OpenCode list** restores native navigation. Use <kbd>⌘⌥L</kbd> or **Worktree sidebar** in Settings if the menu is out of reach.
+- With top tabs, use **Dock on right** (<kbd>⌘⌥R</kbd>) in windows at least 900 points wide. Open the searchable Sessions picker with <kbd>⌘⇧E</kbd> or <kbd>Shift+Tab</kbd> in the composer. On Windows and Linux use Ctrl and Alt for ⌘ and ⌥.
+- Search local session titles, folders or branches. Pick a result with the arrows and Enter. Press Up in an empty search to recall the last query. Use the folder plus to open a draft. Right-click a session for pins, read state and session actions. Change **Activity strip** in Settings to show marks, counts or neither.
+
+The rest of this guide and the tour describe the full 2.5 feature set. The native checkout currently shows Git counts as labels. Git actions, Inbox, history, PR and Changes panels are still being migrated.
+
+## Desktop 2.5 reference
+
 **Start with an issue. Finish with a reviewed change.**
 
 Loom replaces OpenCode Desktop's flat session list with one folder per git worktree, showing its branch, pull request and git counts. Read the diff, review the PR and merge it without leaving the session.
@@ -218,7 +231,7 @@ To switch channels, change the suffix on the existing entry in your global `open
 ## Development
 
 - Run `bun install` before working on the plugin. To use a development checkout, add its absolute path to `plugins` in your global `opencode.json(c)`.
-- The built desktop part, `dist/gui-experimental.cjs`, is committed because Git installs don't run build steps. Run `bun run build` and commit it with your changes. Local builds match CI's byte for byte, so CI, which rebuilds it after each push to `main`, only adds a commit when a rebuild was missed. Run `bun run dev` to rebuild on every save.
+- `gui/` is the 2.6 window entry. `bun run typecheck` checks it against the 2.6 Rune contract. The old `dist/gui-experimental.cjs` build remains a comparison fixture during the migration. `bun run build` refreshes it and the demo assets.
 - The **Test** workflow checks the packed plugin on Linux, macOS and Windows. Nightly runs and manual runs with **Advance stable after verification on main** promote the tested `main` commit only if it's still current and all checks pass. Each promotion creates a `stable-YYYYMMDD-<short SHA>` tag with the SDK version, desktop bundle checksum and verification link.
 - Run `bun run test:parallel` for the unit, integration and contract tests, and `bun run test:e2e` for the Playwright smoke tests (run `bunx playwright install chromium` once first). CI runs both on every push and pull request. [`tests/README.md`](tests/README.md) explains the layout and how to check a refactor against the suite.
 - The plugin's internal id is still `opencode-worktree-sidebar`, its original name. OpenCode stores pins, unread marks and settings under that id, so changing it would reset them. It also appears in the RPC routes, such as `/api/rpc/opencode-worktree-sidebar/<method>`.

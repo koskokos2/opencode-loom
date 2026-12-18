@@ -162,7 +162,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       if (!showSprint()) return
       sprintWatchers++
       // Coming back while the server was still filling the list in picks the polling up again.
-      if (untrack(() => sprint()?.status === "ok" && !!sprint()?.refreshing) && !untrack(sprintLoading)) {
+      if (untrack(() => sprint()?.refreshing) && !untrack(sprintLoading)) {
         clearTimeout(sprintPoll)
         sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
       }

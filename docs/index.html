@@ -4194,6 +4194,14 @@
     </div>
 
     <main id="top">
+      <div class="wrap">
+        <p class="lede">
+          The demos show Loom for Desktop 2.5. In the local 2.6 preview, choose <strong>Sidebar</strong> in Desktop,
+          then <strong>Fit Sidebar</strong> beside Loom search. Open the three-dot menu for New session, Search
+          sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
+          plugin footers.
+        </p>
+      </div>
       <div id="tour-parts" hidden>
         <ul class="ps-questions" data-present="questions">
           <li><span aria-hidden="true">?</span>Which worktree is this session in?</li>
@@ -4341,6 +4349,21 @@
                   </div>
                 </div>
                 <div class="set-sec-t"><span>Left sidebar</span></div>
+                <div class="set-card">
+                  <div class="set-row">
+                    <div class="lab">
+                      <b>Worktree sidebar · 2.6 preview</b>
+                      <span data-fit-hint>Keep the OpenCode list and its footer below Loom.</span>
+                    </div>
+                    <select aria-label="Worktree sidebar" data-fit-preview>
+                      <option>Keep OpenCode list below</option>
+                      <option>Fit Sidebar</option>
+                      <option>Fit side tabs</option>
+                      <option>Dock on right</option>
+                      <option>Show OpenCode list</option>
+                    </select>
+                  </div>
+                </div>
                 <div class="set-card">
                   <div class="set-row">
                     <div class="lab">
@@ -8893,6 +8916,16 @@
         for (const s of [setM.folders[0].sessions[1], setM.folders[4].sessions[0]])
           Object.assign(s, { status: "running", elapsed: 53 })
         const paintSet = mountSidebar(setTree, setM, setCfg)
+        const fitPreview = $("[data-fit-preview]")
+        fitPreview.onchange = () => {
+          $("[data-fit-hint]").textContent = [
+            "Keep the OpenCode list and its footer below Loom.",
+            "Choose Sidebar in Desktop. Search comes first, with four navigation actions in the three-dot menu.",
+            "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
+            "Use with top tabs in windows at least 900 points wide.",
+            "Restore native navigation. The Sessions picker stays available.",
+          ][fitPreview.selectedIndex]
+        }
         const sizeSel = $('[data-set="size"]', setPanel)
         for (let px = 13; px <= 18; px += 0.5)
           sizeSel.insertAdjacentHTML("beforeend", `<option value="${px}">${px}px</option>`)
@@ -10178,7 +10211,7 @@
             id: "tour-settings",
             siteId: "settings",
             chapter: "Settings",
-            title: "Adjust the sidebar and check window health in Diagnostics.",
+            title: "Preview Fit Sidebar for Desktop 2.6. Keep both lists for screen readers and plugin footers.",
             parts: ["settings"],
           },
           {

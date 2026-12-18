@@ -1,0 +1,188 @@
+const ui = require("@opencode/ui")
+
+// 2.6 measures sidebar.section before its shrinkable native list. Only an
+// explicit fit may use that space: the host does not expose its tab layout.
+/** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data */
+function installLayout(ctx, tree, data) {
+  const { Store, App, Layout, Menu, Commands, Sessions, Tabs, Composer, Dialog } = ctx.services
+  const layout = Store.Value("sidebar-layout", "split")
+  const changed = ctx.CreateSignal()
+  let height = 0
+  const fit = () => height >= 430 && (layout.Get() === "side" || layout.Get() === "sessions")
+  /** @param {string} value */
+  const set = (value) => {
+    layout.Set(value)
+    changed.Fire()
+  }
+  const restore = () => set(layout.Get() === "native" ? "split" : "native")
+  const dock = () => set(layout.Get() === "right" ? "native" : "right")
+  const modes = [
+    { id: "sessions", title: "Fit Sidebar" },
+    { id: "side", title: "Fit side tabs" },
+    { id: "split", title: "Keep OpenCode list below" },
+    { id: "right", title: "Dock on right" },
+    { id: "native", title: "Show OpenCode list" },
+  ]
+  ctx.AddSetting({
+    id: "left-mode",
+    title: "Worktree sidebar",
+    description:
+      "Match Fit Sidebar or Fit side tabs to Desktop navigation. Keep the OpenCode list for other plugin footers and screen readers.",
+    keywords: "Loom worktrees restore navigation",
+    render: () =>
+      ui.select({
+        key: "loom-layout",
+        label: "Worktree sidebar",
+        value: layout.Get(),
+        options: modes.map((mode) => ({ value: mode.id, label: mode.title })),
+        onChange: (event) => {
+          const mode = modes.find((entry) => entry.id === event.value)
+          if (mode) set(mode.id)
+        },
+      }),
+  })
+  const commands = [
+    { id: "new", title: "New session", icon: "edit", command: "session.new" },
+    { id: "search", title: "Search sessions", icon: "magnifying-glass", command: "home" },
+    { id: "automations", title: "Automations", icon: "clock", command: "automations.open" },
+    { id: "settings", title: "Settings", icon: "settings-gear", command: "settings" },
+  ]
+  async function options() {
+    /** @type {MenuEntry[]} */
+    const items = []
+    if (fit() && layout.Get() === "sessions") {
+      for (const { id, title, icon } of commands) items.push({ id, title, icon })
+      items.push({ kind: "separator" })
+    }
+    items.push({ id: "refresh", title: "Refresh Git status" }, { kind: "separator" })
+    for (const mode of modes) items.push({ ...mode, checked: layout.Get() === mode.id })
+    const choice = await Menu.OpenAsync({ anchorKey: "loom-options", items })
+    const action = commands.find((c) => c.id === choice)
+    if (action) Commands.Run(action.command)
+    if (choice === "refresh") await data.refresh()
+    if (choice && modes.some((m) => m.id === choice)) set(choice)
+  }
+  const button = () =>
+    ui.box(
+      {
+        key: "loom-options",
+        role: "button",
+        label: "Worktree options",
+        help: "Worktree options",
+        focusable: true,
+        w: 24,
+        h: 24,
+        center: true,
+        radius: 5,
+        hover: "surface-hover",
+        onPress: () => void options(),
+      },
+      [ui.text("•••", { size: 10, color: "text-weak" })],
+    )
+
+  // A displaced native list still participates in Tab traversal on 2.6.0.
+  /** @param {boolean} forward */
+  function guard(forward) {
+    const editor = ctx.CreateEditor()
+    editor.FocusChanged.Connect((focused) => {
+      if (!focused || !fit()) return
+      editor.Blur()
+      if (!forward) Layout.Focus(tree.search.Text() ? "loom-options" : "loom-tree")
+      else if (!Sessions.Routed() && Tabs.List().some((t) => t.kind === "draft" && t.active)) Composer.Focus()
+      else Layout.Focus("main-content")
+    })
+    return () =>
+      ui.col({ h: 1, w: 1, clip: true }, [
+        ui.field({
+          key: forward ? "loom-next" : "loom-prev",
+          editor,
+          readOnly: true,
+          variant: "bare",
+          w: 16,
+          h: 16,
+          label: "Skip OpenCode list",
+        }),
+      ])
+  }
+  const afterTree = guard(true)
+  const beforeFooter = guard(false)
+  function sidebar() {
+    changed.Version()
+    if (layout.Get() === "right") return null
+    if (layout.Get() === "native")
+      return ui.row({ h: 28, w: "full", align: "center" }, [
+        ui.row(
+          {
+            key: "loom-show",
+            role: "button",
+            label: "Show worktrees",
+            grow: 1,
+            minW: 0,
+            h: 28,
+            px: 8,
+            align: "center",
+            hover: "surface-hover",
+            radius: 6,
+            gap: 8,
+            onPress: restore,
+          },
+          [ui.icon("folder", { size: 16 }), ui.text("Worktrees", { truncate: true, grow: 1 })],
+        ),
+        button(),
+      ])
+    const header = App.Platform === "windows" ? 0 : 50
+    const available = height - header - 10 - (layout.Get() === "sessions" && fit() ? 0 : 147)
+    const h = fit() ? Math.ceil(available) + 1 : Math.min(available - 105, Math.floor(available * 0.68))
+    if (h < 92) return null
+    const footer = fit()
+      ? afterTree()
+      : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
+          ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
+        ])
+    return tree.render(false, h, button(), footer)
+  }
+  ctx.AddSlot({
+    at: "window.right",
+    id: "metrics",
+    render: (_, bounds) => {
+      const next = Math.max(0, bounds.height ?? 0)
+      if (next !== height) {
+        height = next
+        changed.Fire()
+      }
+      if (layout.Get() !== "right" || Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) return null
+      return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [tree.render(false, "full", button())])
+    },
+  })
+  ctx.AddSlot({ at: "sidebar.section", id: "worktrees", order: -100, render: sidebar })
+  ctx.AddSlot({
+    at: "sidebar.footer",
+    id: "skip",
+    order: -100,
+    render: () => {
+      changed.Version()
+      return fit() ? beforeFooter() : null
+    },
+  })
+  /** @param {string} id @param {string} title @param {()=>void} run @param {string} [bind] */
+  function command(id, title, run, bind) {
+    ctx.AddCommand({ id, title: "Loom: " + title, bind, editable: true, run })
+  }
+  command("left-sidebar", "Switch between worktrees and OpenCode list", restore, "mod+alt+l")
+  command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
+  command("refresh", "Refresh worktrees", () => void data.refresh())
+  command("toggle", "Sessions", tree.open, "mod+shift+e")
+  command("next-session", "Next session in tree", () => tree.move(1))
+  command("previous-session", "Previous session in tree", () => tree.move(-1))
+  ctx.AddCommand({
+    id: "composer-sessions",
+    title: "Loom: Sessions from composer",
+    bind: "shift+tab",
+    editable: true,
+    enabled: () => Composer.Focused() && !Dialog.AnyOpen(),
+    run: tree.open,
+  })
+  ctx.AddDialog({ id: "switcher", title: "Sessions", size: "large", render: () => tree.render(true, "full") })
+}
+
+module.exports = { installLayout }

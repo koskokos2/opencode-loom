@@ -4,6 +4,7 @@ The suite checks the plugin through interfaces that don't change when source fil
 
 ## Layout
 
+- `desktop/run.py`: native Desktop 2.6 checks. Run `python3 tests/desktop/run.py "$app" "$opencode" --cli "$cli"` with the native executable, matching OpenCode checkout and server executable. It reads the GUI directory from the package export, uses isolated temporary profiles and prints a capture directory. Omit `--cli` for fixture-only checks. The live cases create local sessions and worktrees, change files and stage one in a disposable repo. Inspect PNGs alongside the tree assertions.
 - `unit/<module>/`: pure functions, such as diff parsing, highlighting, reviewer and CODEOWNERS rules.
 - `integration/`: the server side against real git repositories, through exported functions and the RPC handlers the plugin registers. GitHub calls go to a fake `gh`.
 - `contract/`: snapshots of what must not change by accident: the RPC definition, the plugin id and agent tools, and the GUI's stores (saved user data), English strings, icons and CSS.

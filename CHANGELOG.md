@@ -4,6 +4,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-18
 
+- The local Desktop 2.6 preview groups sessions by worktree. Choose **Fit Sidebar** for search below the window header, or keep the OpenCode list visible.
 - Fixed **Sprint** missing linked pull requests when opened while Linear was still connecting.
 
 ## 2026-12-15

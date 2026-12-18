@@ -5,18 +5,18 @@
   "type": "module",
   "files": [
     "src",
-    "dist/gui-experimental.cjs",
+    "gui",
     "CHANGELOG.md"
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
     "build": "vite build && bun run build:demo-assets",
     "build:demo-assets": "node scripts/build-demo-assets.mjs",
     "dev": "vite build --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p gui",
     "lint": "oxlint && bun scripts/check-file-sizes.ts",
     "test": "bun test",
     "test:coverage": "bun test --coverage",
@@ -27,6 +27,8 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "21.0.4",
+    "@opencode/client": "2.5.1",
+    "@opencode/rune-sdk": "npm:@opencode/plugin@2.6.0",
     "@playwright/test": "1.65.2",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.11",

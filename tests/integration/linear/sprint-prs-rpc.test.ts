@@ -120,6 +120,8 @@ describe("linearSprintPrs", () => {
       setSystemTime(start)
       const first = await ask(host)
       expect(first.status).toBe("unavailable")
+      // The host validates optional properties before JSON serialization.
+      expect(first).not.toHaveProperty("message")
       registered = 3
       setSystemTime(start + 500)
       await Promise.all(Array.from({ length: 8 }, () => host.rpc.linearAvailable({}, host.signal())))

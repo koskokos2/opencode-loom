@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6
 
-**Status: planning complete. No production phase is done.** Next: **01a**. First usable milestone: **03**, a search-first sidebar on released Desktop, backed by Loom's real server.
+**Status: native preview running locally on Desktop 2.6.0.** First open checks: **01a** reference captures, **01b** failure cases and **03** layout and data stress tests. The server now recovers from delayed Linear startup; **L01** still needs the visible **08a** test. No phase has passed every gate.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -67,8 +67,8 @@ Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings
 
 **01b — Runnable native package and isolated test harness**
 
-- [ ] Implement: wire the manifest, CommonJS build, server entry, typed RPC/events and disposal. Add a repeatable isolated Desktop runner using [the repository instructions](AGENTS.md), synthetic fixtures, temporary Git repos, fake `gh` and controllable MCP.
-- [ ] Verify: load the local checkout on 2.6.0. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
+- [x] Implement: wire the manifest, CommonJS build, server entry, typed RPC/events and disposal. Add a repeatable isolated Desktop runner using [the repository instructions](AGENTS.md), synthetic fixtures, temporary Git repos, fake `gh` and controllable MCP.
+- [x] Verify: load the local checkout on 2.6.0. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
 - [ ] Hunt: omit the manifest, load the legacy bundle, disconnect the server, reload twice and open two windows. Detect skipped GUI loads, duplicate registrations and leaked listeners.
 - [ ] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works.
 
@@ -100,7 +100,7 @@ First milestone. Use `src/gui/sidebar/`, `src/gui/sessions/`, `src/gui/stores.ts
 
 **03b — Fit, search and menu**
 
-- [ ] Implement: relay usable height from an empty `window.right` via `ctx.CreateSignal()` to a numeric `sidebar.section` height. Guard missing measurements and fractional zoom. Put search first, then activity and tree. Route **New session**, **Search sessions**, **Automations** and **Settings** through the three-dot menu.
+- [x] Implement: relay usable height from an empty `window.right` via `ctx.CreateSignal()` to a numeric `sidebar.section` height. Guard missing measurements and fractional zoom. Put search first, then activity and tree. Route **New session**, **Search sessions**, **Automations** and **Settings** through the three-dot menu.
 - [ ] Verify: in **Sidebar → Fit Sidebar**, inspect first and last rows, absence of four permanent action rows and all four command outcomes. Filter sessions, folders and branches, navigate with arrows and open with Enter. Check the folder plus targets its own worktree.
 - [ ] Hunt: exercise first paint, continuous height changes, width drag, zoom, collapse/reopen, hover peek, light/dark and RTL. Test wrong fit and very short windows. Look for clipped rows, a second scrollbar, gaps and layout loops.
 - [ ] Retest: repeat across sizes and themes, including a 2,020-session fixture. Compare screenshots, search freshness, frame CPU and scroll anchors with the trial.
@@ -109,7 +109,7 @@ Trial geometry: at 1200×800 on macOS the slot reported 792 usable points. Sideb
 
 **03c — Recovery, focus and alternate layouts**
 
-- [ ] Implement: explicit **Fit side tabs**, **Keep OpenCode list below**, **Show OpenCode list**, right dock and searchable popup. Expose restore via command and settings even when clipped. Explain layout selection and footer/accessibility tradeoffs. Keep keyboard guards local to fit mode.
+- [x] Implement: explicit **Fit side tabs**, **Keep OpenCode list below**, **Show OpenCode list**, right dock and searchable popup. Expose restore via command and settings even when clipped. Explain layout selection and footer/accessibility tradeoffs. Keep keyboard guards local to fit mode.
 - [ ] Verify: switch layouts at runtime, restart, restore the native list and test a second plugin's footer. Check 767/768 logical points and top tabs; test the trial's 280-point dock around 900 points. Open a session from the narrow popup.
 - [ ] Hunt: traverse both directions in session and draft views, including menus, composer and close controls. Try unknown host geometry, missing focus targets, a second footer and plugin disable while focused. Inspect the accessibility tree.
 - [ ] Retest: prove no invisible action fires and recovery is keyboard-reachable. If a layout is unsafe, preserve native navigation and expose diagnostics. Carry actual assistive technology testing into **11b**.
@@ -324,11 +324,13 @@ Record results per environment. A package test covers packaging only. Distinguis
 
 ### Defects
 
-| ID  | Feature  | Reproduction and expected result                                                                                         | Status / regression evidence                                       |
-| --- | -------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| L01 | 02a, 08a | Start Sprint before MCP registers tools. A cached miss can last ten seconds. Recover automatically after registration.   | Server regression passes; native UI cold start pending.            |
-| S01 | 03c, 11b | Tab or screen-reader navigation can find clipped native controls. Prevent hidden actions and provide accessible restore. | Trial Tab guards passed; accessibility tree still exposes targets. |
-| S02 | 03c      | Fit can suppress another plugin's footer. Preserve an explicit coexistence and restore path.                             | Trial reproduced and recovered; production check pending.          |
+| ID  | Feature  | Reproduction and expected result                                                                                         | Status / regression evidence                                                               |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| L01 | 02a, 08a | Start Sprint before MCP registers tools. A cached miss can last ten seconds. Recover automatically after registration.   | Server regression passes; native UI cold start pending.                                    |
+| S01 | 03c, 11b | Tab or screen-reader navigation can find clipped native controls. Prevent hidden actions and provide accessible restore. | Trial Tab guards passed; accessibility tree still exposes targets.                         |
+| S02 | 03c      | Fit can suppress another plugin's footer. Preserve an explicit coexistence and restore path.                             | Trial reproduced and recovered; production check pending.                                  |
+| L02 | 02a      | Blocking: the released server rejected a missing optional `message` sent as `undefined` on a discovery miss.             | Omit the field. Real HTTP 500 before fix; `tests/desktop/run.py --live-only` passed after. |
+| S03 | 03a      | Blocking: `ui.row` rejected `onContextMenu`; project and worktree endpoints returned arrays directly.                    | Changed rows to frames and decoded arrays. Both fixture and live checks passed.            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
 
@@ -336,11 +338,14 @@ Add a row per finding with feature ID, reproduction, expected/actual result, sev
 
 Append one row per feature pass. Link test files or a reproducible case and include what happened. Keep failures visible until retested.
 
-| Date / revision      | Feature / pass   | Host, fixture and checks                                     | Result, defects and next action                                                                                                                                                                    |
-| -------------------- | ---------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Planning / `13ba90d` | Feasibility only | See trial notes above                                        | Production work starts at 01a.                                                                                                                                                                     |
-| 2026-12-18           | 01a              | `bun run bench` with local Chrome, unchanged Solid reference | 5,000 sessions: search p95 0.53 ms, popup median 2.50 ms, switch median 1.00 ms.                                                                                                                   |
-| 2026-12-18           | 02a              | `bun test tests/integration/linear`                          | 95 passed. Startup test failed before fix; first poll after registration succeeded at simulated +1 s. Three tool lists across empty, partial (eight callers) and ready states; one helper session. |
+| Date / revision      | Feature / pass   | Host, fixture and checks                                                        | Result, defects and next action                                                                                                                                                                                                                          |
+| -------------------- | ---------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Planning / `13ba90d` | Feasibility only | See trial notes above                                                           | Production work starts at 01a.                                                                                                                                                                                                                           |
+| 2026-12-18           | 01a              | `bun run bench` with local Chrome, unchanged Solid reference                    | 5,000 sessions: search p95 0.53 ms, popup median 2.50 ms, switch median 1.00 ms.                                                                                                                                                                         |
+| 2026-12-18           | 02a              | `bun test tests/integration/linear`                                             | 95 passed. Startup test failed before fix; first poll after registration succeeded at simulated +1 s. Three tool lists across empty, partial (eight callers) and ready states; one helper session.                                                       |
+| 2026-12-18           | 01a/b            | Local package and [Desktop harness](tests/desktop/run.py), macOS 2.6.0          | All 75 legacy store keys accounted for. Manifest and strict SDK checks pass. Compare temporary `sessions/shot.png` and `tree.json` to `split/` and `native/`. Legacy browser suite: 32 passed.                                                           |
+| 2026-12-18           | 02a              | Isolated 2.6.0 server, delayed [MCP and gh fixtures](tests/desktop/services.py) | Found L02. After fix, first read returned `unavailable` with `refreshing`; four registered tools resolved PR 17 in 0.96 s after release.                                                                                                                 |
+| 2026-12-18           | 03a–c            | `tests/desktop/run.py` with bundled CLI                                         | Both fits, four menu destinations, restore, right dock, narrow picker and keyboard search passed. Ten sessions listed across four folders; switched one, opened a draft on its branch, and saw an inactive worktree update after another client's stage. |
 
 ## After migration
 

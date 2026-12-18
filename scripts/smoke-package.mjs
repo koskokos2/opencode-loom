@@ -1,9 +1,8 @@
 import { strict as assert } from "node:assert"
 import { readFileSync, realpathSync } from "node:fs"
-import { join, resolve, sep } from "node:path"
+import { dirname, join, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { Script } from "node:vm"
-import { GlobalRegistrator } from "@happy-dom/global-registrator"
 
 const consumer = resolve(process.argv[2] ?? ".")
 const entry = (part) => {
@@ -31,23 +30,28 @@ const stop = await server.setup({
 assert.deepEqual(await rpc.agentPrs({ sessionIDs: [] }), { prs: {} })
 await stop?.()
 
-// Desktop supplies these imports when it evaluates the CommonJS bundle. The SDK itself is ESM-only.
-GlobalRegistrator.register()
-try {
-  const names = ["solid-js", "solid-js/web", "solid-js/store", "@opencode/plugin/rpc", "@opencode/plugin/gui", "effect"]
-  const modules = new Map(await Promise.all(names.map(async (name) => [name, await import(name)])))
-  const exported = {}
-  const filename = entry("/gui-experimental")
-  const load = new Script(`(function(exports,require){${readFileSync(filename, "utf8")}\n})`, {
+// Desktop resolves only local CommonJS sources and built-in host modules.
+const manifest = entry("/gui-experimental")
+const root = dirname(manifest)
+assert.equal(manifest, join(root, "plugin.toml"))
+const metadata = Bun.TOML.parse(readFileSync(manifest, "utf8"))
+assert.equal(metadata.id, server.id)
+assert.equal(metadata.contract, "1.21")
+const imports = new Map([
+  ["@opencode/plugin", { defineWindow: (setup) => setup }],
+  ["@opencode/ui", {}],
+])
+function load(filename) {
+  assert.ok(realpathSync(filename).startsWith(root + sep))
+  const run = new Script(`(function(module, require){${readFileSync(filename, "utf8")}\n})`, {
     filename,
   }).runInThisContext()
-  load(exported, (name) => {
-    assert.ok(modules.has(name), `Unexpected desktop import: ${name}`)
-    return modules.get(name)
+  const mod = {}
+  run(mod, (name) => {
+    if (imports.has(name)) return imports.get(name)
+    assert.ok(name.startsWith("./"), `Unexpected desktop import: ${name}`)
+    return load(join(dirname(filename), `${name}.js`))
   })
-  assert.equal(typeof exported.default.setup, "function")
-  assert.ok(exported.default.stores.left)
-  assert.ok(exported.default.i18n.en["activity.title"])
-} finally {
-  await GlobalRegistrator.unregister()
+  return mod.exports
 }
+assert.equal(typeof load(join(root, metadata.entry ?? "init.js")), "function")

@@ -1,0 +1,9 @@
+{
+  "extends": "@opencode/rune-sdk/gui-experimental/tsconfig.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["*.js", "*.d.ts"]
+}

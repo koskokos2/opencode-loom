@@ -1,0 +1,30 @@
+id = "opencode-worktree-sidebar"
+name = "Loom"
+version = "0.1.0"
+contract = "1.21"
+description = "Browse local sessions by worktree and branch."
+capabilities = ["server-write"]
+
+[[stores]]
+name = "sidebar-layout"
+
+[[stores]]
+name = "tree"
+
+[[stores]]
+name = "pins"
+
+[[stores]]
+name = "marks"
+
+[[stores]]
+name = "snapshot"
+
+[[stores]]
+name = "activityStrip"
+
+[[stores]]
+name = "stripStyle"
+
+[[stores]]
+name = "sidebarSearchHistory"
