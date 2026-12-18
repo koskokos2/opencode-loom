@@ -103,7 +103,7 @@ function sessionIndex(ctx, saved, invalidate) {
     if (pending || disposed || !Server.IsLive()) return
     pending = true
     const token = revision
-    const ids = Array.from(dirty)
+    const ids = Array.from(dirty).filter((id) => rows.has(id))
     dirty.clear()
     const all = full || !ready || ids.length > 8
     full = false
@@ -140,7 +140,9 @@ function sessionIndex(ctx, saved, invalidate) {
   }
   /** @param {string} id */
   function update(id) {
-    if (!rows.has(id)) return
+    // A page in flight may already contain an older copy of a new session.
+    // Keep the ID until the page commits, then limit lookups to listed roots.
+    if (!pending && !rows.has(id)) return
     dirty.add(id)
     schedule()
   }

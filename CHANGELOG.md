@@ -4,11 +4,11 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-18
 
-- The local Desktop 2.6 preview groups sessions by worktree. Choose **Fit Sidebar** for search below the window header, or keep the OpenCode list visible.
-- Drag folder icons to group worktrees, or accept suggestions for shared branches. Find checkouts by PR number and revisit **Recent searches**.
-- Filter by activity, hide idle sessions, move a session without its edits and undo an archive.
-- Cycle through visible **Sessions** tabs, check **Inbox** for sessions needing attention, start a draft in **New** or search indexed **History**.
-- Save the composer’s model and reasoning level in **Model aliases**. Remember separate choices for the sidebar and **New**, or override either for one draft.
+- In the local Desktop 2.6 preview, choose **Fit Sidebar** or keep both lists. **Search sidebar** opens session search when the field is hidden.
+- Drag folder icons to group worktrees or accept shared-branch suggestions. **Refresh Git status** discovers added and removed worktrees. Search by PR number or revisit **Recent searches**.
+- Filter by activity, hide idle sessions and undo an archive. **Move session** checks for pending moves and leaves edits behind when the current step finishes.
+- Cycle through **Sessions** tabs, open **Session actions** in **All**, check **Inbox** and search indexed **History**.
+- Save models and reasoning levels in **Model aliases**. Remember separate choices for the sidebar and **New** or override either for one draft.
 - **Pull requests** opens on **Sprint** when Linear is enabled, otherwise **Mine**. Choose teams for both the popup and panel.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
 

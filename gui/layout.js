@@ -9,6 +9,11 @@ function installLayout(ctx, tree, data, openPanel, open) {
   const changed = ctx.CreateSignal()
   let height = 0
   let reveal = false
+  const searchRequest = ctx.CreateSignal()
+  let renderedRequest = -1
+  /** @type {TaskHandle|undefined} */
+  let searchFocus
+  ctx.Disposing.Connect(() => searchFocus?.cancel())
   /** @type {TaskHandle|undefined} */
   let focus
   /** @type {ToastHandle|undefined} */
@@ -54,9 +59,10 @@ function installLayout(ctx, tree, data, openPanel, open) {
         },
       }),
   })
+  const searchSessions = { id: "search", title: "Search sessions", icon: "magnifying-glass", command: "sessions" }
   const commands = [
     { id: "new", title: "New session", icon: "edit", command: "session.new" },
-    { id: "search", title: "Search sessions", icon: "magnifying-glass", command: "home" },
+    searchSessions,
     { id: "automations", title: "Automations", icon: "clock", command: "automations.open" },
     { id: "settings", title: "Settings", icon: "settings-gear", command: "settings" },
   ]
@@ -196,6 +202,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
         : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
             ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
           ])
+    renderedRequest = searchRequest.Version()
     return tree.render(false, h, button(), footer)
   }
   ctx.AddSlot({
@@ -208,6 +215,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
         changed.Fire()
       }
       if (layout.Get() !== "right" || Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) return null
+      renderedRequest = searchRequest.Version()
       return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [tree.render(false, "full", button())])
     },
   })
@@ -231,6 +239,30 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
   command("toggle", "Sessions", () => open(), "mod+shift+e")
+  ctx.AddCommand({
+    id: "search-sidebar",
+    title: "Loom: Search sidebar",
+    bind: "mod+alt+s",
+    editable: true,
+    enabled: () => !Dialog.AnyOpen() && !Composer.Composing(),
+    run: () => {
+      searchFocus?.cancel()
+      if (layout.Get() === "native" || Layout.Narrow()) return navigate(searchSessions)
+      // Top tabs leave a focused editor unmounted. A collapsed sidebar still
+      // renders its inert field, but drops focus on the next frame.
+      searchRequest.Fire()
+      tree.search.Focus()
+      tree.search.SelectAll()
+      searchFocus = task.spawn(async () => {
+        await task.wait()
+        await task.wait()
+        if (Dialog.AnyOpen() || Composer.Composing()) return
+        if (renderedRequest === searchRequest.Version() && tree.search.Focused()) return
+        tree.search.Blur()
+        navigate(searchSessions)
+      })
+    },
+  })
   command("next-session", "Next session in tree", () => tree.move(1))
   command("previous-session", "Previous session in tree", () => tree.move(-1))
   const shiftTab = Store.Value("shiftTab", { enabled: true })

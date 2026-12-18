@@ -4193,12 +4193,14 @@
       <div class="wrap">
         <p class="lede">
           The demos show Loom for Desktop 2.5. In the local 2.6 preview, choose <strong>Sidebar</strong> in Desktop,
-          then <strong>Fit Sidebar</strong> beside Loom search. Open the three-dot menu for New session, Search
+          then <strong>Fit Sidebar</strong> beside Loom search. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the
+          search field or open session search when it’s hidden. Open the three-dot menu for New session, Search
           sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
           plugin footers. On 2.6.0, Search opens Loom’s All tab and Automations needs Enter to confirm. The preview also
           supports dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity
-          filters, session moves, an Inbox for sessions, indexed History and a shared PR list. PR cards open GitHub
-          while native review tools are in development.
+          filters, an Inbox for sessions, indexed History and a shared PR list. <strong>Refresh Git status</strong>
+          discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
+          edits in the original folder. PR cards open GitHub while native review tools are in development.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -4669,17 +4671,18 @@
             <b>Find a session by what was said in it</b><kbd>History</kbd>
           </button>
           <p>
-            <kbd data-keys="mod shift F">⌘⇧F</kbd> puts the cursor in the sidebar’s search box in place of OpenCode’s
-            session search. With the sidebar closed, OpenCode’s search opens as usual. <kbd>↑</kbd> and
-            <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one. <kbd>⇧↵</kbd> or
-            <kbd>⇧</kbd>-click opens it and keeps the search. <kbd>↑</kbd> in the empty box brings back your last
-            search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100.
+            On Desktop 2.6, <kbd data-keys="mod alt S">⌘⌥S</kbd> selects the sidebar query and
+            <kbd data-keys="mod shift F">⌘⇧F</kbd> opens OpenCode’s search. On 2.5 the latter focuses Loom when it’s
+            visible. <kbd>↑</kbd> and <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one.
+            <kbd>⇧↵</kbd> or <kbd>⇧</kbd>-click opens it and keeps the search. <kbd>↑</kbd> in the empty box brings back
+            your last search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100.
           </p>
           <p>
             In the 2.6 preview, use <strong>Model aliases</strong> to save the composer’s model and reasoning level.
             <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
             Override with the folder menu’s <strong>New session</strong>, or use <strong>Choose alias</strong> or
-            <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>.
+            <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>. In the search field on <strong>All</strong>,
+            <kbd>Shift</kbd><kbd>↵</kbd> opens <strong>Session actions</strong> for the highlighted session.
           </p>
           <p>
             <strong>Search Loom</strong> on <strong>All</strong> across sessions, worktrees, PRs, Linear issues and
@@ -6992,9 +6995,11 @@
         // Set by the pop-up demo; pages without it say what the click would do.
         let openDemoMessages = () => toast("Opens Sessions on the History tab with this search")
 
-        // ⌘⇧F (Ctrl+Shift+F) puts the cursor in the search box of the demo sidebar on screen, as in the plugin.
+        // Let the 2.5 demo also accept the 2.6 sidebar shortcut.
         document.addEventListener("keydown", (event) => {
-          if (event.key.toLowerCase() !== "f" || !event.shiftKey || event.altKey || event.isComposing) return
+          const preview = event.code === "KeyS" && event.altKey && !event.shiftKey
+          const legacy = event.key.toLowerCase() === "f" && event.shiftKey && !event.altKey
+          if (event.isComposing || !(preview || legacy)) return
           if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
           const input = $$(".demo-sidebar > .wts-search input").find((el) => {
             const box = el.getBoundingClientRect()
@@ -10259,14 +10264,16 @@
             id: "tour-settings",
             siteId: "settings",
             chapter: "Settings",
-            title: "Preview Fit Sidebar for Desktop 2.6. Keep both lists for screen readers and plugin footers.",
+            title:
+              "Try Fit Sidebar on 2.6. Refresh Git status discovers new worktrees. Keep both lists for screen readers and plugin footers.",
             parts: ["settings"],
           },
           {
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Cycle through Sessions tabs. Remember a model alias for New and a different one for the sidebar.",
+            title:
+              "Focus sidebar search with ⌘⌥S or Ctrl+Alt+S on 2.6. Shift+Enter opens Session actions in All or chooses an alias in New.",
             parts: ["keys", "pop"],
             split: true,
           },

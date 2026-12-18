@@ -150,6 +150,7 @@ test("branch lookups batch 100 paths and stop on logout until manual refresh", a
 test("sidebar recalls the last 100 distinct searches and cancels expired clears on changes, keep and disposal", async () => {
   const { ctx, tick, jobs } = fixture()
   let text = ""
+  let focused = false
   let value = { queries: [] }
   let version = 0
   ctx.services.Store.Value = () => ({
@@ -163,6 +164,7 @@ test("sidebar recalls the last 100 distinct searches and cancels expired clears 
   })
   const editor = {
     Changed: signal(),
+    Focused: () => focused,
     Text: () => text,
     SetText: (v) => {
       text = v
@@ -179,6 +181,11 @@ test("sidebar recalls the last 100 distinct searches and cancels expired clears 
   expect(value.queries).toHaveLength(100)
   expect(value.queries.at(-1)).toBe("item 2")
   expect(jobs.size).toBe(1)
+  focused = true
+  await tick()
+  expect(text).toBe("item 101")
+  expect(jobs.size).toBe(1)
+  focused = false
   await tick()
   expect(text).toBe("")
   history.recall()
@@ -329,6 +336,26 @@ test("session index replaces snapshots atomically, ignores a superseded page and
   expect(index.snapshot()).toEqual([])
   index.refresh()
   ctx.Disposing.Fire()
+  expect(jobs.size).toBe(0)
+})
+
+test("a rename during the initial load survives a stale first page without indexing unrelated sessions", async () => {
+  const { ctx, tick, events, jobs } = fixture()
+  const first = Promise.withResolvers()
+  const paths = []
+  ctx.services.Server.RequestAsync = (_method, path) => {
+    paths.push(path)
+    if (paths.length === 1) return first.promise
+    return { ok: true, json: { data: { ...session("new"), title: "Renamed" } } }
+  }
+  const index = sessionIndex(ctx, [], () => {})
+  await tick()
+  for (const sessionID of ["new", "child"]) events.get("session.renamed").Fire({ data: { sessionID } })
+  first.resolve(page([session("new")]))
+  await tick()
+  await tick()
+  expect(index.list().map((row) => row.title)).toEqual(["Renamed"])
+  expect(paths.slice(1)).toEqual(["/api/session/new"])
   expect(jobs.size).toBe(0)
 })
 

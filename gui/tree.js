@@ -12,7 +12,7 @@ const { folderDetails } = require("./folder-details")
 function createSearch(ctx, data) {
   const search = ctx.CreateEditor()
   const popup = ctx.CreateEditor()
-  /** @type {Map<Editor,{index:number,count:number,filter:string,chosen?:string,keep?:()=>void}>} */
+  /** @type {Map<Editor,{index:number,count:number,filter:string,chosen?:string,alternate?:()=>void}>} */
   const cursor = new Map()
   const changed = ctx.CreateSignal()
   const history = searchHistory(ctx, search, data)
@@ -22,8 +22,8 @@ function createSearch(ctx, data) {
       const state = cursor.get(editor)
       if (!state) return
       if (key === "Escape") return editor.SetText("")
+      if (key === "Shift+Enter") return state.alternate?.()
       if (editor === search) {
-        if (key === "Shift+Enter") return state.keep?.()
         if (key === "alt+ArrowUp" || key === "alt+ArrowDown") return history.recall(key === "alt+ArrowUp" ? 1 : -1)
       }
       if (key !== "ArrowUp" && key !== "ArrowDown") return
@@ -239,7 +239,12 @@ function createTree(ctx, data) {
     const prefix = dialog ? "loom-popup-" : "loom-"
     pick.chosen = filter && selected !== undefined ? rows[selected].key : undefined
     const submit = (keep = false) => select(rows[filter ? (selected ?? -1) : sessions[0]], dialog, keep)
-    pick.keep = () => submit(true)
+    const highlighted = selected === undefined ? undefined : rows[selected]
+    function actions() {
+      if (highlighted?.item && !highlighted.item.draft)
+        void sessionMenu(undefined, highlighted.item, highlighted.group, unread.has(highlighted.item.id), true)
+    }
+    pick.alternate = dialog ? actions : () => submit(true)
     const header = [
       ui.field({
         key: prefix + "filter",
@@ -250,13 +255,25 @@ function createTree(ctx, data) {
         minW: 0,
         clearable: !!filter,
         keys: [
-          ...(dialog ? pickerKeys : ["alt+ArrowUp", "alt+ArrowDown", "Shift+Enter"]),
+          "Shift+Enter",
+          ...(dialog ? pickerKeys : ["alt+ArrowUp", "alt+ArrowDown"]),
           ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
         ],
         focusDown: filter ? undefined : prefix + "tree",
         onSubmit: (e) => submit(e.shift),
       }),
     ]
+    if (dialog && highlighted?.item && !highlighted.item.draft)
+      header.push(
+        ui.button({
+          key: "loom-popup-actions",
+          text: "Session actions",
+          size: "small",
+          variant: "ghost-muted",
+          help: `Shift+Enter · ${highlighted.item.title}`,
+          onPress: actions,
+        }),
+      )
     if (options)
       header.push(
         data.prefs.filterButton(() => void history.recent()),

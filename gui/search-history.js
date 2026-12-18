@@ -23,11 +23,13 @@ function searchHistory(ctx, search, data) {
     const after = data.prefs.clear.Get().after
     if (after === "open") return search.SetText("")
     const seconds = after === "10s" ? 10 : after === "30s" ? 30 : after === "1m" ? 60 : 0
-    if (seconds)
-      timer = task.delay(seconds, () => {
-        timer = undefined
-        if (search.Text().trim() === query) search.SetText("")
-      })
+    function expire() {
+      timer = undefined
+      if (search.Text().trim() !== query) return
+      if (search.Focused()) timer = task.delay(seconds, expire)
+      else search.SetText("")
+    }
+    if (seconds) timer = task.delay(seconds, expire)
   }
   /** @param {number} step */
   function recall(step = 1) {

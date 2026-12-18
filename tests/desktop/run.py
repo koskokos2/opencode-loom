@@ -29,6 +29,8 @@ parser.add_argument(
 )
 parser.add_argument("--live-only", action="store_true", help="Skip fixture checks")
 parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
+parser.add_argument("--sidebar", action="store_true", help="Test sidebar search focus and fallback")
+parser.add_argument("--moves", action="store_true", help="Move a session while a local model is responding")
 parser.add_argument(
     "--groups",
     action="store_true",
@@ -55,8 +57,9 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
-if (args.live_only or args.cold or args.actions or args.navigate or args.installed) and not args.cli:
-    parser.error("--live-only, --navigate, --installed, --actions and --cold need --cli")
+live_case = args.live_only or args.cold or args.actions or args.navigate or args.installed or args.moves
+if live_case and not args.cli:
+    parser.error("Live cases require --cli")
 app = args.app.resolve()
 info = app.parent.parent / "Info.plist"
 desktop_version = plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] if info.exists() else ""
@@ -213,56 +216,10 @@ def check_aliases():
     assert "loom-choice-filter" in rows and "loom-popup-active" not in rows
 
 
-def check_focus():
-    # Four activity marks, six folder buttons and the roving selection
-    # precede the first displaced host action in this fixture.
-    fitted = menu("sessions")
-    forward = fitted + [key("Tab", 1.1 + i * 0.1) for i in range(12)]
-    assert run("forward", forward, "sessions")["location-trigger"]["focused"]
-    back = forward + [key("Tab", 2.45, shift=True)]
-    previous = run("back", back, "sessions")
-    # 2.6.0 has an extra visible review button immediately before the header.
-    if previous.get("side-toggle", {}).get("focused"):
-        assert 0 <= previous["side-toggle"]["rect"][1] < 800
-        back.append(key("Tab", 2.65, shift=True))
-        previous = run("back-from-review", back, "sessions")
-    assert previous["loom-options"]["focused"]
-    assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 2.95)], "sessions")
-    draft = fitted + [
-        tap("loom-options", 1.12),
-        tap("popup-item-new", 1.4),
-        tap("loom-options", 1.7),
-        key("Escape", 1.9),
-    ]
-    draft += [key("Tab", 2.1 + i * 0.1) for i in range(12)]
-    assert run("draft-tab", draft, "sessions")["prompt"]["focused"]
-
-    plugins = out / "plugins"
-    extra = plugins / "footer"
-    extra.mkdir(parents=True)
-    shutil.copytree(MANIFEST.parent, plugins / "loom")
-    (extra / "plugin.toml").write_text(
-        'id = "test-footer"\nname = "Sample footer"\nversion = "0.1.0"\ncontract = "1.21"\n'
-    )
-    (extra / "init.js").write_text(
-        'const ui = require("@opencode/ui")\n'
-        'module.exports = require("@opencode/plugin").defineWindow(ctx => {\n'
-        '  ctx.AddSlot({at:"sidebar.footer",id:"extra",render:()=>ui.button({key:"extra",text:"Footer"})})\n'
-        "})\n"
-    )
-    hidden = run("footer-fit", fitted, "sessions", plugin=plugins)
-    assert "loom-filter" in hidden
-    footer = "js:test-footer:slot:sidebar.footer:extra"
-    print("Footer after fit:", hidden[footer]["rect"])
-    assert run("footer-back", back, "sessions", plugin=plugins)["loom-options"]["focused"]
-    restored = run("footer-restore", fitted + [key("l", 1.5, cmd=True, alt=True)], "sessions", plugin=plugins)
-    assert "loom-show" in restored
-    _, y, _, h = restored[footer]["rect"]
-    assert y > 0 and h > 0 and y + h <= 800
-
-
 def check_stress():
-    check_focus()
+    from sidebar import check_focus
+
+    check_focus(out, run, tap, key, menu, MANIFEST.parent)
     original = run("disabled", plugin=False)
     assert "loom-rows" not in original and original["sidebar-list"]["rect"][3] > 400
     assert "loom-rows" not in run("narrow", width=767)
@@ -334,7 +291,7 @@ def check_layout():
             name, menu("sessions") + [tap("loom-options", 1.35), tap("popup-item-" + action, 1.9)], "sessions"
         )
         if action == "search":
-            assert "switcher-input" in rows or "search-input" in rows
+            assert "switcher-input" in rows
             continue
         elements = json.loads((out / name / "tree.json").read_text())["elements"]
         assert any(e.get("text") == expected and e["rect"][0] > 250 for e in elements)
@@ -396,7 +353,7 @@ def check_live(cli):
     mcp = {"type": "local", "command": [*helper, "mcp", str(out)]}
     if args.cold == "disabled":
         mcp["disabled"] = True
-    if args.actions or args.installed:
+    if args.actions or args.installed or args.sidebar:
         env["OPENCODE_FLAGS"] = "sqlite_fts"
         (out / "ready").touch()
     servers = {} if args.cold == "missing" else {"linear": mcp}
@@ -411,9 +368,12 @@ def check_live(cli):
         for entry in ("src", "gui"):
             shutil.copytree(ROOT / entry, plugin_root / entry)
         (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
-    (config / "opencode.json").write_text(
-        json.dumps({"plugins": [str(plugin_root)], "mcp": {"servers": servers}})
-    )
+    settings = {"plugins": [str(plugin_root)], "mcp": {"servers": servers}}
+    if args.moves:
+        from moves import check_moves, model
+
+        provider = model(settings)
+    (config / "opencode.json").write_text(json.dumps(settings))
     if args.cold == "github":
         (out / "github-failure").touch()
     (out / "gh").write_text("#!/bin/sh\nexec " + shlex.join(helper) + ' gh "$@"\n')
@@ -465,7 +425,7 @@ def check_live(cli):
                 )
                 try:
                     with urllib.request.urlopen(req, timeout=15) as response:
-                        return json.load(response)
+                        return None if response.status == 204 else json.load(response)
                 except urllib.error.HTTPError as error:
                     raise RuntimeError(path, error.code, error.read(800)) from None
 
@@ -476,6 +436,14 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.moves:
+                return check_moves(out, run, tap, key, directories, git, request, url, provider)
+            if args.sidebar:
+                from sidebar import check_live_sidebar
+
+                return check_live_sidebar(
+                    out, run, tap, key, menu, MANIFEST.parent, repo, env, git, url, request
+                )
             if args.groups:
                 from groups import check_branches
 
@@ -506,6 +474,9 @@ def check_live(cli):
                     "session", {"title": "Review storefront", "location": {"directory": str(directories[2])}}
                 )["data"]
                 active = (url, session["id"])
+                from moves import popup_actions
+
+                popup_actions(run, tap, key, active, target)
                 history = [
                     key("e", 0.75, cmd=True, shift=True),
                     tap("loom-popup-messages", 1.15),
@@ -550,8 +521,10 @@ def check_live(cli):
                     row.get("fork", {}).get("sessionID") == session["id"]
                     for row in request("session?limit=20")["data"]
                 )
-                run("archive", actions + [tap("popup-item-archive", 2), key("Enter", 2.6)], live=active)
+                archive = actions + [tap("popup-item-archive", 2), key("Enter", 2.6)]
+                archived = run("archive", archive, live=active)
                 assert request("session/" + session["id"])["data"]["time"].get("archived")
+                assert "title-" + target["id"] + ":" + target["title"] in archived
                 run(
                     "undo",
                     actions + [tap("popup-item-archive", 2), key("Enter", 2.6), tap("toast-action-0", 3.4)],
@@ -559,6 +532,16 @@ def check_live(cli):
                     at=4.7,
                 )
                 assert not request("session/" + target["id"])["data"]["time"].get("archived")
+                last = request(
+                    "session", {"title": "Last in folder", "location": {"directory": str(directories[1])}}
+                )["data"]
+                draft = run("archive-last", archive, live=(url, last["id"]))
+                assert request("session/" + last["id"])["data"]["time"].get("archived")
+                assert "location-pickers" in draft and "loom-session-" + last["id"] not in draft
+                assert any(
+                    e.get("text") == "feat/refunds" and e["rect"][0] > 250
+                    for e in json.loads((out / "archive-last/tree.json").read_text())["elements"]
+                )
                 return
             if args.cold:
                 session = request("session", {"title": "Checkout", "location": {"directory": str(repo)}})[
@@ -759,11 +742,18 @@ def check_live(cli):
             )
             assert not any("Could not refresh" in e.get("text", "") for e in tree["elements"])
         finally:
+            if args.moves:
+                provider.shutdown()
+                provider.server_close()
             proc.terminate()
             proc.wait(timeout=10)
 
 
-if args.linear:
+if args.sidebar and not args.cli:
+    from sidebar import check_sidebar
+
+    check_sidebar(out, run, tap, key, menu, MANIFEST.parent)
+elif args.linear:
     from linear import check_linear
 
     check_linear(out, run, tap, key, menu, MANIFEST.parent)
@@ -775,14 +765,7 @@ elif args.aliases:
     check_aliases()
 elif args.stress:
     check_stress()
-elif (
-    not args.live_only
-    and not args.cold
-    and not args.actions
-    and not args.navigate
-    and not args.installed
-    and not args.groups
-):
+elif not live_case and not args.sidebar and not args.groups:
     check_layout()
 if args.cli:
     check_live(args.cli.resolve())

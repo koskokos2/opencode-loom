@@ -28,9 +28,13 @@ def check_install(out, launch, tap, key, session, other, baseline):
     restarted = launch("restart")
     assert "plugin-trust-enable" not in restarted and "loom-next" in restarted
     assert restarted["nav-sessions-actions"]["rect"][1] >= 800
+    search = [key("s", 1.6, cmd=True, alt=True), {"type": "type", "text": other["title"], "t": 2}]
+    filtered = launch("installed-filter", search)
+    assert "loom-session-" + other["id"] in filtered and "loom-session-" + session["id"] not in filtered
+    assert "switcher-input" not in filtered and "loom-popup-filter" not in filtered
     for item, expected in [
         ("new", "location-pickers"),
-        ("search", "loom-popup-filter" if baseline else "search-input"),
+        ("search", "loom-popup-filter" if baseline else "switcher-input"),
         ("settings", "new-nav-mode-sessions"),
         ("automations", "automations-title"),
     ]:
@@ -165,3 +169,8 @@ def check_install(out, launch, tap, key, session, other, baseline):
     assert "loom-show" in launch("installed-restore", [key("l", 1.8, cmd=True, alt=True)])
     restored = launch("restored-restart")
     assert "loom-show" in restored and restored["nav-automations"]["rect"][1] < 600
+    fallback = launch("installed-fallback", search)
+    if baseline:
+        assert "loom-popup-filter" in fallback and "loom-popup-session-" + other["id"] in fallback
+    else:
+        assert fallback["switcher-input"]["text"] == other["title"]

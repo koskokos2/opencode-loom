@@ -213,6 +213,7 @@ function installPicker(ctx, data, tree, prs) {
     history.reset()
     Dialog.Open("switcher")
     choose(id || (shown.some((t) => t.id === wanted) ? wanted : shown[0].id))
+    data.discover()
   }
   async function customize() {
     const shown = visible()

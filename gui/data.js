@@ -30,6 +30,8 @@ function createData(ctx) {
   let pending = false
   let queued = false
   let allFolders = true
+  let discover = false
+  let lastDiscovery = -Infinity
   let projectsReady = false
   const dirtyFolders = new Set()
   let allGit = false
@@ -116,11 +118,31 @@ function createData(ctx) {
       }
     })
   }
-  async function loadProjects() {
+  /** @param {boolean} scan */
+  async function loadProjects(scan) {
     const next = []
-    for (const project of await list("project")) {
+    const active = (await list("project")).filter((p) => p.id && p.id !== "global" && !p.archived && p.canonical)
+    // GET /worktree returns a saved inventory. Only an explicit refresh or
+    // opening Sessions should trigger discovery, never worktree.updated itself.
+    if (scan) {
+      lastDiscovery = ctx.services.System.Now()
+      for (const { id } of active) {
+        if (disposed) return
+        try {
+          const result = await Server.RequestAsync(
+            "POST",
+            "/api/worktree/refresh",
+            { projectID: id },
+            { server: "local" },
+          )
+          if (!result.ok) error = "Could not discover all worktrees"
+        } catch {
+          error = "Could not discover all worktrees"
+        }
+      }
+    }
+    for (const project of active) {
       if (disposed) return
-      if (!project.id || project.id === "global" || project.archived || !project.canonical) continue
       const trees = await list("worktree?projectID=" + Server.EncodeUri(project.id))
       const directories = Array.from(new Set([project.canonical, ...trees.map((t) => t.directory).filter(Boolean)]))
       next.push({
@@ -138,6 +160,7 @@ function createData(ctx) {
   async function refresh(full = true) {
     if (disposed || !Server.IsLive()) return
     if (full) {
+      discover = true
       forcePrs = true
       allFolders = true
       index.refresh()
@@ -148,6 +171,8 @@ function createData(ctx) {
     }
     pending = true
     const reloadProjects = allFolders
+    const scan = discover
+    discover = false
     allFolders = false
     if (reloadProjects) {
       projectsReady = false
@@ -156,7 +181,7 @@ function createData(ctx) {
     try {
       if (reloadProjects)
         try {
-          await loadProjects()
+          await loadProjects(scan)
         } catch {
           error = "Could not refresh worktrees"
         }
@@ -270,6 +295,11 @@ function createData(ctx) {
     prs: prs.byPath,
     rpc,
     refresh,
+    discover: () => {
+      if (!Server.IsLive() || discover || ctx.services.System.Now() - lastDiscovery < 30000) return
+      discover = true
+      reload()
+    },
     invalidate,
     index,
     unread,
