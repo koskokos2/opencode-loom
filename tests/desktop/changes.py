@@ -13,6 +13,9 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     file.write_text("export const size = 10\n")
     git("add", "cache.ts")
     git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Set the cache size")
+    assert env["GIT_ALLOW_PROTOCOL"] == "file"
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=env, text=True).strip()
+    (out / "diff-head").write_text(revision)
     file.write_text("export const size = 12\n")
     (repo / "index.ts").write_text('export { size } from "./cache"\n')
     git("add", "index.ts")
@@ -56,7 +59,9 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert "loom-collapse" in expanded and stored("changesPrefs")["layout"] == "split"
     restored = launch("restored", [click(100, 70, 4.5), click(90, 135, 5.2)], 7)
     assert "loom-collapse" in restored and mode()["mode"] == "staged"
-    launch("commits", [click(100, 70, 4.5), click(110, 191, 5.3), click(350, 261, 6)], 8)
+    launch("turn", [click(100, 70, 4.5), click(110, 191, 5.3)], 7)
+    assert mode()["turn"]
+    launch("commits", [click(100, 70, 4.5), click(110, 221, 5.3), click(350, 291, 6)], 8)
     assert (
         mode()["commit"]
         == subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=env, text=True).strip()
@@ -69,17 +74,25 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert "side-tab-opencode-worktree-sidebar-changes" in other and "loom-retry-embed" not in other
     assert "loom-session-" + session["id"] in other
     assert before == status()
+    (out / "dashboard").touch()
     preview = launch(
         "pr-preview",
         [tap("loom-options", 2), tap("popup-item-prs", 2.5), tap("loom-pr-example/demo#17", 4.6)],
         7,
     )
     assert "loom-preview-files" in preview
-    diff = launch("pr-diff", [tap("loom-preview-files", 3)], 10)
+    diff = launch("pr-diff", [tap("loom-preview-threads", 3), tap("loom-thread-diff-thread2", 4)], 10)
     assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in diff
     assert "loom-retry-embed" not in diff and (out / "pr-diffs").read_text().splitlines() == [
         "example/demo#17"
     ]
+    launch("clone", [tap("loom-diff-source", 4), tap("popup-item-clone-0", 5)], 10)
+    assert revision[:8] in (out / "clone/tree.json").read_text()
+    assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 2
+    (out / "diff-head").write_text("f" * 40)
+    launch("fallback", [tap("loom-diff-source", 4), tap("popup-item-clone-0", 5)], 10)
+    assert "local comparison unavailable" in (out / "fallback/tree.json").read_text()
+    assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 4
     local = launch("local-again", [tap("side-tab-opencode-worktree-sidebar-changes", 3)], 8)
     assert "loom-retry-embed" not in local and mode()["mode"] == "all"
     assert before == status()

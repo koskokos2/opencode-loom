@@ -38,6 +38,7 @@ type RpcResults = {
   gitSwitch: import("../src/rpc/git-types").GitResult
   gitMergeBase: import("../src/rpc/git-types").GitResult
   gitCommits: import("../src/rpc/git-types").BranchCommits
+  gitFetchPr: import("../src/rpc/git-types").PrFetch
   gitRangeFiles: { files: import("../src/rpc/git-types").ChangedFile[]; total: number }
   gitFileDiff: import("../src/rpc/git-types").FileDiff
   gitFileImage: import("../src/rpc/git-types").FileImage

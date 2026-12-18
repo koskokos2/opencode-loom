@@ -4,6 +4,23 @@ import { changesRoute } from "../../gui/changes-route"
 
 const first = { sessionId: "first", directory: "checkout", tab: "changes" }
 const second = { ...first, sessionId: "other" }
+test("thread jumps use only their own PR and session and are consumed once", () => {
+  const services = { Sessions: { Routed: () => ({ id: "first", serverId: "local" }) }, Layout: { OpenPanel() {} } }
+  const route = changesRoute({ services, Disposing: { Connect() {} } }, () => {})
+  const pr = { repo: "Example/Demo", number: 17 }
+  const tab = "changes/example/demo/17"
+  route.reveal(pr, { path: "file", line: 70, leftSide: true })
+  expect(route.takeJump({ ...second, tab })).toBeUndefined()
+  expect(route.takeJump({ ...first, tab: tab + "1" })).toBeUndefined()
+  expect(route.takeJump({ ...first, tab })).toMatchObject({
+    path: "file",
+    line: { old: 70 },
+    view: "pr:example/demo#17",
+  })
+  expect(route.takeJump({ ...first, tab })).toBeUndefined()
+  route.reveal(pr, { path: "file", line: 70, outdated: true })
+  expect(route.takeJump({ ...first, tab }).line).toBeUndefined()
+})
 
 function fixture(values = {}) {
   const Store = {

@@ -11,9 +11,10 @@ function relative(path) {
 
 // The page cannot choose a checkout, an arbitrary file, a server, or a
 // mutation. Resolve file metadata from this binding's most recent Git list.
-/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send */
-function changesReads(rpc, binding, send) {
-  const { directory, sessionId } = binding
+/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send @param {import("./changes-source").Source} [source] @param {()=>Promise<unknown>} [turn] */
+function changesReads(rpc, binding, send, source, turn) {
+  const { sessionId } = binding
+  const directory = source?.directory ?? binding.directory
   const route = panelRoute(binding.tab)
   /** @type {Map<string,import("../src/rpc/git-types").ChangedFile>} */
   let files = new Map()
@@ -32,18 +33,22 @@ function changesReads(rpc, binding, send) {
   /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
   async function read(id, method, input) {
     if (binding.tab !== "changes") {
+      if (route?.panel !== "changes" || !route.repo || !route.number) throw new Error("Wrong PR")
+      if (!source) {
+        if (method !== "githubPrFiles" || input.repo !== route.repo || input.number !== route.number)
+          throw Error("Wrong PR")
+        return rpc("githubPrFiles", { repo: route.repo, number: route.number })
+      }
       if (
-        route?.panel !== "changes" ||
-        !route.repo ||
-        !route.number ||
-        method !== "githubPrFiles" ||
-        input.repo !== route.repo ||
-        input.number !== route.number
+        source.repo !== route.repo ||
+        source.number !== route.number ||
+        method === "gitChanges" ||
+        (method === "gitCommits" ? input.head !== source.headSha : method !== "gitRangeFiles" && input.mode !== "range")
       )
-        throw new Error("Wrong PR")
-      return rpc("githubPrFiles", { repo: route.repo, number: route.number })
+        throw Error("Wrong comparison")
     }
     if (input.directory !== directory) throw new Error("Wrong checkout")
+    if (method === "lastTurn" && binding.tab === "changes" && turn) return turn()
     if (method === "gitChanges") {
       latest = id
       const since = version && input.since === version ? version : undefined
@@ -56,7 +61,7 @@ function changesReads(rpc, binding, send) {
     }
     if (method === "gitCommits") {
       commitsRequest = id
-      const result = await rpc("gitCommits", { directory })
+      const result = source?.commits ?? (await rpc("gitCommits", { directory }))
       if (!closed && commitsRequest === id && !cancelled.has(id)) {
         allowed = new Set(result.commits.map(({ sha }) => `${sha}^\n${sha}`))
         if (result.from && result.head) allowed.add(`${result.from}\n${result.head}`)

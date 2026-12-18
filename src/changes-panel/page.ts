@@ -23,6 +23,7 @@ listenForChanges(
   (data) => {
     if (!reads || reads.receive(data) || !data || typeof data !== "object" || !("kind" in data)) return
     if (data.kind === "working") panel?.working()
+    if (data.kind === "turn") panel?.turn()
     if (data.kind === "changed") panel?.refresh()
     if (data.kind === "theme" && "theme" in data && isTheme(data.theme)) theme(data.theme)
     if (data.kind === "render" && "initial" in data && !panel) {

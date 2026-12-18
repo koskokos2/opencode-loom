@@ -72,6 +72,22 @@ if sys.argv[1] == "gh":
     if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17/files?per_page=100&page=1"]:
         with (Path.home() / "pr-diffs").open("a") as log:
             print("example/demo#17", file=log)
+        if (Path.home() / "diff-head").exists():
+            print(
+                json.dumps(
+                    [
+                        {
+                            "filename": "cache.ts",
+                            "status": "added",
+                            "additions": 120,
+                            "deletions": 0,
+                            "patch": "@@ -0,0 +1,120 @@\n"
+                            + "".join(f"+export const size{i} = {i}\n" for i in range(1, 121)),
+                        }
+                    ]
+                )
+            )
+            sys.exit()
         print(
             json.dumps(
                 [
@@ -382,6 +398,10 @@ if sys.argv[1] == "gh":
                         baseRefName="release",
                         body="[![Badge](https://github.com/user-attachments/assets/demo)](https://github.com/example/demo/issues/42)\n\n[bad](javascript:alert)\n\n```unclosed\n#123",
                     )
+        if (Path.home() / "diff-head").exists():
+            pr["headRefOid"] = (Path.home() / "diff-head").read_text()
+            if pr["reviewThreads"]["nodes"]:
+                pr["reviewThreads"]["nodes"][0]["line"] = 70
         if scenario:
             pr.update(
                 viewerCanUpdateBranch=True,

@@ -1,6 +1,8 @@
 const ui = require("@opencode/ui")
 const { createChangesEmbed } = require("./changes-embed")
 const { changesReads } = require("./changes-reads")
+const { sources } = require("./changes-source")
+const { lastTurn } = require("./changes-turn")
 const { changesState } = require("./changes-state")
 const { panelRoute } = require("./panel-history")
 
@@ -55,24 +57,46 @@ function installChanges(ctx, data, tree, panels) {
   let reads
   /** @param {PanelProps} props */
   const identify = ({ sessionId, directory, instance }) => ({ sessionId, directory, tab: instance || "changes" })
+  const sourcePicker = sources(ctx, data, (binding) => {
+    if (owner !== binding) return
+    embed.unbind()
+    embed.bind(binding)
+  })
   const embed = createChangesEmbed(ctx, () => require("./generated/changes-page"), {
     unbound() {
+      sourcePicker.reset()
       owner = undefined
       reads?.close()
       reads = undefined
     },
     ready(binding) {
       owner = binding
-      reads = changesReads(data.rpc, binding, (reply) => embed.send(binding, reply))
-      const route = panelRoute(binding.tab)
-      const initial = {
-        ...state.initial(binding),
-        theme: appearance(Theme),
-        platform: App.Platform,
-        working: binding.tab === "changes" && data.changes.take(binding),
-        branch: route?.repo && route.number ? tree.prBranch({ repo: route.repo, number: route.number }) : undefined,
-      }
-      if (!embed.send(binding, { kind: "render", initial })) embed.fail("Could not send the saved Changes view.")
+      sourcePicker.ready(binding, (source) => {
+        reads = changesReads(
+          data.rpc,
+          binding,
+          (reply) => embed.send(binding, reply),
+          source,
+          () => lastTurn(ctx, binding.sessionId),
+        )
+        const route = panelRoute(binding.tab)
+        const saved = state.initial(binding)
+        const jump = data.changes.takeJump(binding)
+        const initial = {
+          ...saved,
+          spots: jump ? [jump] : saved.spots,
+          theme: appearance(Theme),
+          platform: App.Platform,
+          working: binding.tab === "changes" && data.changes.take(binding),
+          branch:
+            source?.branch ??
+            (route?.repo && route.number ? tree.prBranch({ repo: route.repo, number: route.number }) : undefined),
+          comparison: source
+            ? { directory: source.directory, headSha: source.headSha, base: source.base, baseSha: source.baseSha }
+            : undefined,
+        }
+        if (!embed.send(binding, { kind: "render", initial })) embed.fail("Could not send the saved Changes view.")
+      })
     },
     receive(binding, message) {
       if (!message || typeof message !== "object" || !("kind" in message) || binding !== owner) return
@@ -98,11 +122,31 @@ function installChanges(ctx, data, tree, panels) {
     },
   })
   data.changes.onOpen(() => {
+    if (owner && data.changes.pendingJump(owner)) {
+      const binding = owner
+      embed.unbind()
+      embed.bind(binding)
+      return
+    }
     if (owner?.tab === "changes" && data.changes.take(owner)) embed.send(owner, { kind: "working" })
   })
   Theme.Changed.Connect(() => {
     if (owner) embed.send(owner, { kind: "theme", theme: appearance(Theme) })
   })
+  for (const name of ["session.step.ended", "session.idle", "session.revert.committed"]) {
+    ctx.services.Server.OnEvent(name, { server: "local" }).Connect((event) => {
+      const payload = /** @type {unknown} */ (event.data)
+      if (
+        owner?.tab === "changes" &&
+        payload &&
+        typeof payload === "object" &&
+        "sessionID" in payload &&
+        payload.sessionID === owner.sessionId &&
+        Layout.PanelState(owner.tab, owner.sessionId) === "visible"
+      )
+        embed.send(owner, { kind: "turn" })
+    })
+  }
   ctx.services.Server.OnEvent("rpc.opencode-worktree-sidebar.changed", { server: "local" }).Connect((event) => {
     /** @type {unknown} */
     const payload = event.data
@@ -128,12 +172,14 @@ function installChanges(ctx, data, tree, panels) {
         if (local()) embed.bind(identify(props))
       },
       close(props) {
+        sourcePicker.close(identify(props))
         if (Sessions.Routed()?.id === props.sessionId && owner?.tab === (props.instance || "changes")) embed.unbind()
       },
       render(props) {
         if (!local()) return ui.text("Git changes is available for local sessions.", { wrap: true })
         if (!props.active) return ui.col({}, [])
-        return embed.render(identify(props))
+        const binding = identify(props)
+        return sourcePicker.wrap(binding, embed.render(binding))
       },
     },
     "Inspect uncommitted files and branch commits",

@@ -439,7 +439,7 @@ def check_live(cli):
         subprocess.run(["git", *argv], cwd=repo, env=env, check=True, capture_output=True)
 
     git("init", "-b", "main")
-    if args.dashboard or args.review:
+    if args.dashboard or args.review or args.changes:
         env["GIT_ALLOW_PROTOCOL"] = "file"
         if args.dashboard:
             (out / "dashboard").touch()

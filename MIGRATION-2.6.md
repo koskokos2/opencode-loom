@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** **09a–b** PR reading and comments pass installed Desktop checks with simulated GitHub. Next: **09c** reviews, checks and merges. **05a–c**, **06** and **07** retain integration checks, including merge, panel ownership, write recovery and commit failures. **08c** still needs the macOS Quick Action entry check. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** **09a–c** PR reading, comments and decisions pass installed Desktop checks with simulated GitHub. Working on **10** Changes and integrated journeys. **05a–c**, **06**, **07** and **09** retain integration checks, including merge, panel ownership, write recovery and commit failures. **08c** still needs the macOS Quick Action entry check. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -284,9 +284,9 @@ The native reader loads older conversation comments, review summaries and omitte
 
 **10a — Local and PR diffs**
 
-The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.tsx) with Desktop theme colours, isolated access to saved preferences, file search, working modes and branch comparisons. The count, activity and folder actions recheck Git to pick the mode. The panel launcher restores a session’s view. PR tabs can request GitHub patches only for their own repository and number. Last-turn data, local PR comparisons and source upgrades are pending.
+The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.tsx) with Desktop theme colours, isolated access to saved preferences, file search, working modes and branch comparisons. The count, activity and folder actions recheck Git to pick the mode. The panel launcher restores a session’s view. **Last agent turn** reads the routed session’s snapshot. PR tabs start on GitHub. **Source** offers matching clones. Native code verifies the PR head and base and supplies the allowed comparison ranges. **Refresh** retries the selected source.
 
-- [ ] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
+- [x] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
 - [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
 - [ ] Hunt: exercise binary/LFS, renames, deleted files, large multi-file diffs, a disappearing clone, delayed viewed marks, rewritten history, failed refresh and edits above the viewport.
 - [ ] Retest: run the [frame suite](tests/session-switch/README.md) plus native returns. Check every view across same/other folder, unmount, hide and rapid return. Reject wrong-session frames, blank rows, loading flashes and anchor jumps.
@@ -485,6 +485,11 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18 | 09c | [Merge and review tests](tests/unit/native-decisions.test.js) | Checked queued and automatic states, lost responses, stale refreshes, rewritten heads, duplicate merges, fork deletion and changed job lists. The native dashboard journey also passed. |
 
 | 2026-12-18 | 09c | Desktop 2.6.4 repeat | Cancelled and reopened **Request changes**. The pending review received the intact summary exactly once. The fixture recorded twelve expected actions, including one branch deletion. Native Inbox and separate-tab write integration remain for 10c. |
+
+| 2026-12-18 | 10a | Desktop 2.6.4 [Changes](tests/desktop/changes.py) | Verified **Last agent turn** with an empty session, return to a single commit and switching a GitHub diff to a local clone. The capture showed the committed value 10 while the working copy contained 12. The index and working changes remained intact. |
+| 2026-12-18 | 10a | [Bridge tests](tests/unit/changes-source.test.js) | Verified nonempty turn data and truncation handling. Rejected cross-session reads, changed PR head or base, cancelled discovery, arbitrary commits and working-copy reads from PR tabs. |
+
+| 2026-12-18 | 10a | Desktop 2.6.4 repeat | **View diff** placed line 70 second in the viewport in a 120-line file. A missing head in the chosen clone restored GitHub patches and displayed the fallback status. Reopening local changes preserved the original working mode. |
 
 ## After migration
 

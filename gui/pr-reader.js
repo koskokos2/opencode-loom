@@ -151,7 +151,13 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
           : [{ id: "empty", render: () => [heading("No conversation yet")] }]),
       ]
     }
-    if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire(), comments, actions)
+    if (tab === "Threads") {
+      const update = () => changed.Fire()
+      return threads(pr, history, view.threads, markdown, update, comments, actions, (thread) => {
+        panels.exit()
+        data.changes.reveal(pr, thread)
+      })
+    }
     const rows = markdown.description(pr.description || "No description provided.", pr.repo)
     if (pr.canEditDescription) rows.push({ id: "tasks", render: () => actions.description(pr) })
     return rows

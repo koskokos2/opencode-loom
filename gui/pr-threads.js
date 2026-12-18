@@ -18,8 +18,8 @@ function more(history, id, label) {
  * @param {ReturnType<typeof import("./pr-reading").threadState>} view
  * @param {ReturnType<typeof import("./pr-markdown").markdownRenderer>} markdown @param {()=>void} change
  * @param {ReturnType<typeof import("./pr-conversations").conversations>} comments
- * @param {ReturnType<typeof import("./pr-comments").commentActions>} actions @returns {import("./pr-scroll").Row[]} */
-function threads(pr, history, view, markdown, change, comments, actions) {
+ * @param {ReturnType<typeof import("./pr-comments").commentActions>} actions @param {(thread:import("../src/rpc/github-types").ReviewThread)=>void} reveal @returns {import("./pr-scroll").Row[]} */
+function threads(pr, history, view, markdown, change, comments, actions, reveal) {
   const fresh = comments.fresh(pr)
   const { visible, counts, groups, toggle } = view.rows(pr)
   const open = visible.filter((t) => !t.resolved)
@@ -94,6 +94,13 @@ function threads(pr, history, view, markdown, change, comments, actions) {
                 minW: 0,
                 wrap: true,
                 weight: "semibold",
+              }),
+              ui.button({
+                key: "loom-thread-diff-" + t.id,
+                text: "View diff",
+                size: "small",
+                variant: "ghost-muted",
+                onPress: () => reveal(t),
               }),
             ]),
             ...(folded

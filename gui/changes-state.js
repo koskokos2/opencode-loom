@@ -30,6 +30,7 @@ function mode(value) {
   return {
     mode: value.mode,
     commit: typeof value.commit === "string" && commit(value.commit) ? value.commit : undefined,
+    ...(value.turn === true && !value.commit ? { turn: true } : {}),
   }
 }
 /** @param {unknown} value @param {string} [pr] @returns {Spot|undefined} */
@@ -38,7 +39,9 @@ function spot(value, pr) {
   const { view, top, offset, path, line, lineOffset } = value
   if (
     typeof view !== "string" ||
-    !(pr ? view === pr : work(view) || view === "commits" || (view.startsWith("commit:") && commit(view.slice(7))))
+    !(pr
+      ? view === pr
+      : work(view) || view === "turn" || view === "commits" || (view.startsWith("commit:") && commit(view.slice(7))))
   )
     return
   if (
@@ -121,7 +124,9 @@ function changesState(ctx) {
       if (!next) return
       const session = binding.sessionId
       const rows = list(modes).filter((r) => r.session !== session)
-      modes.Set({ list: [...rows, { session, mode: next.mode, commit: next.commit || "" }].slice(-100) })
+      modes.Set({
+        list: [...rows, { session, mode: next.mode, commit: next.commit || "", turn: !!next.turn }].slice(-100),
+      })
     } else if (field === "scroll") {
       const next = spot(value, prView(binding))
       if (!next) return

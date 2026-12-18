@@ -8,12 +8,14 @@ import type { ChangesPanelDeps } from "./deps"
 import { controls, theme, translate } from "./page-controls"
 import type { PageSession } from "./page-channel"
 import type { pageReads } from "./page-reads"
-import type { PagePrefs, PageState } from "./page-state"
+import { isTurn, type PagePrefs, type PageState } from "./page-state"
 import "../changes.css"
 
 export function mount(session: PageSession, reads: ReturnType<typeof pageReads>, initial: PageState) {
-  const { sessionId: id, directory, send } = session
+  const { sessionId: id, send } = session
   const pr = prOfChangesTab(session.tab)
+  const comparison = pr ? initial.comparison : undefined
+  const directory = comparison?.directory ?? session.directory
   remoteCache.clear()
   theme(initial.theme)
   // Reacquire the native path and commit lists before requesting any file.
@@ -66,9 +68,11 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     },
   }
   let onChange: ((event: { data: { directory: string } }) => void) | undefined
+  let turnChanged: (() => void) | undefined
   const rpc = {
     gitChanges: (input: unknown) => reads.request("gitChanges", input),
     githubPrFiles: (input: unknown) => reads.request("githubPrFiles", input),
+    gitFetchPr: async () => ({ ok: !!comparison, head: comparison?.headSha }),
     gitCommits: (input: unknown) => reads.request("gitCommits", input),
     gitRangeFiles: (input: unknown) => reads.request("gitRangeFiles", input),
     gitFileDiff: (input: unknown) => reads.request("gitFileDiff", input),
@@ -91,13 +95,30 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   // actions out of the page's RPC object, even if a control regresses.
   const deps: ChangesPanelDeps = {
     inspectOnly: true,
+    lastTurn: pr
+      ? undefined
+      : {
+          async load() {
+            const value = await reads.request("lastTurn", { directory })
+            if (!isTurn(value)) throw Error("Missing session diff")
+            return value
+          },
+          watch(_, changed) {
+            turnChanged = changed
+            return () => {
+              turnChanged = undefined
+            }
+          },
+        },
     workingTarget: () => (working() ? { sessionID: id, mode: "unstaged", seq: working() } : undefined),
     prDetails: pr
       ? {
           get: () => ({
             ...pr,
             branch: initial.branch || pr.repo,
-            base: "",
+            base: comparison?.base ?? "",
+            baseSha: comparison?.baseSha,
+            headSha: comparison?.headSha,
             title: "",
             url: `https://github.com/${pr.repo}/pull/${pr.number}`,
             state: "open",
@@ -167,7 +188,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const dispose = render(
     () => (
       <>
-        <panel.View sessionID={id} directory={directory} pr={pr} remote={!!pr} />
+        <panel.View sessionID={id} directory={directory} pr={pr} remote={!!pr && !comparison} />
         <Show when={feedback()}>
           <div role="status" class="loom-feedback">
             {feedback()}
@@ -179,9 +200,11 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   )
   return {
     working: () => setWorking((seq) => seq + 1),
+    turn: () => turnChanged?.(),
     refresh: () => onChange?.({ data: { directory } }),
     visibility(active: boolean) {
       setVisible(active)
+      if (active) turnChanged?.()
       if (active) onChange?.({ data: { directory } })
     },
     dispose() {

@@ -1,4 +1,4 @@
-import type { ImageMode, WorkMode } from "./modes"
+import type { ImageMode, WorkMode, TurnFile } from "./modes"
 import type { ScrollSpot } from "./scroll-spot"
 
 export type PageTheme = {
@@ -16,9 +16,10 @@ export type PagePrefs = {
   width: number
   image: ImageMode
 }
-export type PageView = { mode: WorkMode; commit?: string }
+export type PageView = { mode: WorkMode; commit?: string; turn?: boolean }
 export type PageSpot = ScrollSpot & { view: string }
 export type PageState = {
+  comparison?: { directory: string; headSha: string; base: string; baseSha?: string }
   branch?: string
   working?: boolean
   prefs: PagePrefs
@@ -30,6 +31,20 @@ export type PageState = {
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
+}
+export function isTurn(value: unknown): value is TurnFile[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item: unknown) =>
+        record(item) &&
+        typeof item.path === "string" &&
+        typeof item.patch === "string" &&
+        (item.status === "A" || item.status === "D" || item.status === "M") &&
+        Number.isSafeInteger(item.added) &&
+        Number.isSafeInteger(item.deleted),
+    )
+  )
 }
 export function isTheme(value: unknown): value is PageTheme {
   return (
@@ -50,6 +65,16 @@ function work(value: unknown) {
 export function isPageState(value: unknown): value is PageState {
   if (!record(value) || !isTheme(value.theme) || typeof value.platform !== "string") return false
   if (value.branch !== undefined && typeof value.branch !== "string") return false
+  const c = value.comparison
+  if (
+    c !== undefined &&
+    (!record(c) ||
+      typeof c.directory !== "string" ||
+      typeof c.headSha !== "string" ||
+      typeof c.base !== "string" ||
+      (c.baseSha !== undefined && typeof c.baseSha !== "string"))
+  )
+    return false
   const { prefs, view, spots } = value
   return (
     record(prefs) &&

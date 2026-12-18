@@ -4,6 +4,8 @@ import type { PageTheme } from "./page-state"
 import "./page.css"
 
 const paths: Record<string, string> = {
+  brain:
+    "M8 3C7 0 3 1 3 4C0 5 0 9 2 10C1 14 6 16 8 13C10 16 15 14 14 10C16 9 16 5 13 4C13 1 9 0 8 3V13M3 4Q3 7 6 7M13 4Q13 7 10 7M2 10Q5 9 5 12M14 10Q11 9 11 12",
   "file-document": "M3 1.5h6L13 5v9.5H3z M9 2v4h4M5.5 8.5h5m-5 3H9",
   checklist: "m1.5 4 1.5 1.5L6 2.5M8 4h6M1.5 10l1.5 1.5L6 8.5M8 10h6",
   "sessions-stack": "m1 5 7-3 7 3-7 3zM1 8l7 3 7-3M1 11l7 3 7-3",
