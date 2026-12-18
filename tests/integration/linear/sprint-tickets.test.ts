@@ -33,6 +33,39 @@ async function load(linear: FakeLinear, hidden: string[] = []) {
 }
 
 describe("the sprint's tickets", () => {
+  test("a sign-in during an old account's team lookup isolates the new refresh and its cache", async () => {
+    const old = sprintLinear()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const tools = old.tools()
+    old.tools = () =>
+      tools.map((tool) =>
+        tool.id.endsWith("_get_user")
+          ? {
+              ...tool,
+              execute: async (...args: Parameters<typeof tool.execute>) => {
+                started.resolve()
+                await release.promise
+                return tool.execute(...args)
+              },
+            }
+          : tool,
+      )
+    const previous = linearSprint(linearHost({ linear: old }).ctx)
+    await started.promise
+    await resetLinear()
+    const next = fakeLinear()
+    next.user = { name: "Demo", teams: [team("NEW")] }
+    const current = linearHost({ linear: next }).ctx
+    const reading = linearSprint(current)
+    release.resolve()
+    await previous
+    await reading
+    expect(next.called("get_user")).toHaveLength(1)
+    expect(ticketIds(await settled(current))).toEqual([])
+    expect(next.called("list_cycles").map((call) => call.input.teamId)).toEqual(["team-new"])
+  })
+
   test("answers with the current cycles first, then fills in tickets as their PR links arrive", async () => {
     const linear = sprintLinear()
     const before = Date.now()

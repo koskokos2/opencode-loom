@@ -1,31 +1,33 @@
 // Keep host objects and layout measurements out of the row model. Paths are local
 // worktree identities; a basename alone cannot distinguish two repos named "api".
-/** @param {LocalSession[]} sessions @param {TabInfo[]} tabs @param {string[]} directories @param {Pins} pins @returns {Groups} */
-function groupSessions(sessions, tabs, directories, pins) {
+/** @param {LocalSession[]} sessions @param {TabInfo[]} tabs @param {Project[]} projects @param {Pins} pins @returns {Groups} */
+function groupSessions(sessions, tabs, projects, pins) {
   /** @type {Map<string,Folder>} */
   const folders = new Map()
-  /** @param {string} path */
-  function folder(path) {
+  /** @param {string} directory @param {string} [project] */
+  function folder(directory, project = "global") {
+    const path = /^[A-Za-z]:[\\/]$/.test(directory) ? directory : directory.replace(/[\\/]+$/, "") || directory
     const existing = folders.get(path)
     if (existing) return existing
     const name = path.split(/[\\/]/).filter(Boolean).pop() || path || "No project"
-    const group = { path, name, items: [] }
+    const group = { path, name, items: [], key: project + "\n" + path }
     folders.set(path, group)
     return group
   }
-  for (const path of directories) folder(path)
+  for (const project of projects) for (const path of project.directories) folder(path, project.id)
   const local = new Set(pins.local)
   const global = new Set(pins.global)
   const pinned = []
   for (const s of sessions) {
     if (s.parentId || s.serverId !== "local") continue
-    const group = folder(s.directory || "")
+    const group = folder(s.directory || "", s.projectId)
     const item = {
       id: s.id,
       title: s.title || "Untitled",
       updated: s.updated || 0,
       status: s.status,
       busy: s.busy,
+      idle: s.idle,
       pinned: global.has(s.id) || local.has(s.id),
     }
     if (global.has(s.id)) pinned.push({ group, item })
@@ -50,8 +52,17 @@ function groupSessions(sessions, tabs, directories, pins) {
   }
 }
 
-/** @param {Groups} model @param {Map<string,GitState>} git @param {Set<string>} closed @param {string} filter */
-function visibleRows(model, git, closed, filter) {
+/** @param {Item} item @param {Set<string>} unread */
+function status(item, unread) {
+  if (item.status === "waiting-permission" || item.status === "waiting-question") return "waiting"
+  if (item.busy || item.status === "busy") return "running"
+  if (unread.has(item.id)) return "unread"
+  if (item.status === "error") return "error"
+  return undefined
+}
+
+/** @param {Groups} model @param {Map<string,GitState>} git @param {Set<string>} closed @param {string} filter @param {TreeOptions} options */
+function visibleRows(model, git, closed, filter, options) {
   /** @type {TreeRow[]} */
   const rows = []
   /** @type {number[]} */
@@ -59,25 +70,112 @@ function visibleRows(model, git, closed, filter) {
   /** @param {Folder} group @param {Item} item */
   function add(group, item) {
     sessions.push(rows.length)
-    rows.push({ key: "session-" + item.id, group, item })
+    rows.push({ key: "session-" + item.id, group, item, flat: options.recent })
+  }
+  /** @type {Map<string,FolderGroup>} */
+  const membership = new Map()
+  for (const collection of options.groups) for (const path of collection.members) membership.set(path, collection)
+  const narrow = !!options.only
+  /** @param {Item} item */
+  function include(item) {
+    const kind = status(item, options.unread)
+    if (narrow) return kind === options.only
+    return !!(
+      filter ||
+      !options.hideIdle ||
+      item.draft ||
+      item.pinned ||
+      item.id === options.current ||
+      kind ||
+      (options.cutoff && item.updated >= options.cutoff)
+    )
   }
   /** @param {Folder} group */
   function matches(group) {
-    const branch = git.get(group.path)?.branch || ""
-    return group.name.toLowerCase().includes(filter) || branch.toLowerCase().includes(filter)
+    const state = git.get(group.path)
+    const branch = state?.branch || state?.head?.slice(0, 8) || ""
+    return (
+      group.name.toLowerCase().includes(filter) ||
+      branch.toLowerCase().includes(filter) ||
+      membership.get(group.path)?.name.toLowerCase().includes(filter)
+    )
   }
   for (const { group, item } of model.pinned) {
+    if (options.hidden.has(group.path) || !include(item)) continue
     if (!filter || matches(group) || item.title.toLowerCase().includes(filter)) add(group, item)
   }
-  for (const group of model.groups) {
+  /** @param {Item} item */
+  function rank(item) {
+    if (item.draft) return -2
+    if (item.pinned) return -1
+    if (item.status === "waiting-permission" || item.status === "waiting-question") return 0
+    if (options.unread.has(item.id)) return 1
+    if (item.busy || item.status === "busy") return 2
+    return 3
+  }
+  const folders = model.groups.filter((group) => !options.hidden.has(group.path))
+  if (options.recent) {
+    const flat = folders.flatMap((group) => {
+      const all = !filter || matches(group)
+      return group.items
+        .filter((item) => include(item) && (all || item.title.toLowerCase().includes(filter)))
+        .map((item) => ({ group, item }))
+    })
+    flat.sort((a, b) => Number(!!b.item.draft) - Number(!!a.item.draft) || b.item.updated - a.item.updated)
+    for (const { group, item } of flat) add(group, item)
+    return { rows, sessions }
+  }
+  /** @type {Map<string,number>} */
+  const updated = new Map()
+  if (options.recentFolders)
+    for (const folder of folders)
+      updated.set(
+        folder.path,
+        folder.items.reduce((t, s) => Math.max(t, s.updated), 0),
+      )
+  if (options.groups.length || options.recentFolders)
+    folders.sort((a, b) => {
+      const left = membership.get(a.path)
+      const right = membership.get(b.path)
+      if (left !== right)
+        return (right?.created ?? -1) - (left?.created ?? -1) || (left?.id || "").localeCompare(right?.id || "")
+      return (updated.get(b.path) || 0) - (updated.get(a.path) || 0)
+    })
+  let last = ""
+  for (const group of folders) {
     const all = !filter || matches(group)
-    const items = all ? group.items : group.items.filter((item) => item.title.toLowerCase().includes(filter))
-    if (!all && !items.length) continue
-    const open = !!filter || !closed.has(group.path)
+    const items =
+      all && !narrow && !options.hideIdle
+        ? group.items
+        : group.items.filter((item) => include(item) && (all || item.title.toLowerCase().includes(filter)))
+    if ((!all || narrow) && !items.length) continue
+    const collection = membership.get(group.path)
+    if (!filter && !collection && !items.length && options.hideEmpty) {
+      const state = git.get(group.path)
+      if ((!state?.changes || options.ignore.changes) && (!state?.ahead || options.ignore.ahead)) continue
+    }
+    if (collection) {
+      const key = "group\n" + collection.id
+      const open = narrow || !!filter || !closed.has(key)
+      if (last !== key) rows.push({ key, group, collection, open })
+      last = key
+      if (!open) continue
+    }
+    const open = narrow || !!filter || !(closed.has(group.key) || closed.has(group.path))
     rows.push({ key: "dir-" + group.path, group, open })
-    if (open) for (const item of items) add(group, item)
+    if (!open) continue
+    const sorted = options.byStatus ? [...items].sort((a, b) => rank(a) - rank(b) || b.updated - a.updated) : items
+    const limit = options.limits.get(group.path) ?? options.limit
+    let count = 0
+    let more = 0
+    for (const item of sorted) {
+      if (!filter && !narrow && limit && !item.draft && !item.pinned && ++count > limit && item.id !== options.current)
+        more++
+      else add(group, item)
+    }
+    if (!filter && !narrow && (more || limit > options.limit)) rows.push({ key: "more-" + group.path, group, more })
   }
   return { rows, sessions }
 }
 
-module.exports = { groupSessions, visibleRows }
+module.exports = { groupSessions, visibleRows, status }

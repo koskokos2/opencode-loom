@@ -1,0 +1,111 @@
+import { expect, test } from "bun:test"
+import { groupSessions, visibleRows } from "../../gui/model"
+import { decodeSession } from "../../gui/sessions"
+
+const local = (id, directory, updated = 0) => ({ id, directory, updated, serverId: "local", title: "Session " + id })
+const pins = { local: [], global: [] }
+const defaults = { limit: 5, limits: new Map(), groups: [], hidden: new Set(), unread: new Set() }
+function list(model, filter = "", closed = [], settings = {}, git = new Map()) {
+  const { rows, sessions } = visibleRows(model, git, new Set(closed), filter, { ...defaults, ...settings })
+  return { rows, ids: sessions.map((i) => rows[i].item.id) }
+}
+
+test("typing reaches idle sessions while a state filter opens matching folders and lifts the limit", () => {
+  const model = groupSessions(
+    [
+      local("old", "/a", 3),
+      local("current", "/a", 4),
+      local("recent", "/a", 7),
+      local("read", "/b", 1),
+      ...Array.from({ length: 8 }, (_, i) => ({ ...local(String(i), "/c", i), busy: true })),
+    ],
+    [],
+    [{ id: "p", directories: ["/d", "/e", "/f"] }],
+    pins,
+  )
+  const settings = {
+    hideIdle: true,
+    hideEmpty: true,
+    ignore: { changes: false, ahead: true },
+    current: "current",
+    cutoff: 5,
+  }
+  const git = new Map([
+    ["/d", { changes: 1 }],
+    ["/e", { ahead: 1 }],
+  ])
+  const shown = list(model, "", ["/c"], settings, git)
+  expect(shown.ids).toEqual(["recent", "current"])
+  expect(shown.rows.filter((row) => !row.item).map((row) => row.group.path)).toEqual(["/a", "/c", "/d"])
+  expect(list(model, "read", [], settings, git).ids).toEqual(["read"])
+  expect(list(model, "", ["/c"], { ...settings, only: "running" }).ids).toHaveLength(8)
+  expect(list(model, "read", [], { ...settings, only: "running" }).ids).toEqual([])
+})
+
+test("native sidebar keeps identical names, subfolders and empty worktrees distinct", () => {
+  const model = groupSessions(
+    [
+      local("a", "/one/demo/"),
+      local("b", "/two/demo"),
+      local("c", "/one/demo/api"),
+      { ...local("remote", "/one/demo"), serverId: "other" },
+      { ...local("child", "/one/demo"), parentId: "a" },
+    ],
+    [],
+    [{ id: "p", directories: ["/one/demo", "/one/empty"] }],
+    pins,
+  )
+  expect(model.groups).toHaveLength(4)
+  expect(list(model, "", ["p\n/one/demo"]).ids).toEqual(["c", "b"])
+  expect(list(model, "session a", ["p\n/one/demo"]).ids).toEqual(["a"])
+  expect(list(model, "empty").rows.map((row) => row.group.path)).toEqual(["/one/empty"])
+  const git = new Map([
+    ["/two/demo", { head: "ba5e12345678" }],
+    ["/one/demo", { branch: "feat/checkout" }],
+  ])
+  expect(list(model, "ba5e", [], {}, git).ids).toEqual(["b"])
+  expect(list(model, "checkout", [], {}, git).ids).toEqual(["a"])
+})
+
+test("drafts, pins and the current session survive row limits without duplicate results", () => {
+  const model = groupSessions(
+    Array.from({ length: 10 }, (_, i) => local("s" + i, "/app", i)),
+    [{ id: "draft", kind: "draft", server: "local", directory: "/app", active: true }],
+    [],
+    { global: ["s1"], local: ["s2"] },
+  )
+  const visible = list(model, "", [], { current: "s0", limit: 2 })
+  expect(visible.ids).toEqual(["s1", "draft", "s2", "s9", "s8", "s0"])
+  expect(visible.rows.at(-1).more).toBe(5)
+  const matches = list(model, "session").ids
+  expect(matches).toContain("draft")
+  expect(new Set(matches)).toHaveLength(11)
+  expect(matches).toHaveLength(11)
+  expect(list(model, "", [], { hidden: new Set(["/app"]) }).rows).toEqual([])
+})
+
+test("group search opens collapsed members and status order matches keyboard order", () => {
+  const model = groupSessions([local("old", "/a"), local("latest", "/a", 20), local("other", "/b", 10)], [], [], pins)
+  const options = {
+    groups: [{ id: "g", name: "Storefront", members: ["/a", "/b"], created: 1 }],
+    byStatus: true,
+    unread: new Set(["old"]),
+  }
+  const closed = ["group\ng", "/b"]
+  expect(list(model, "", closed, options).ids).toEqual([])
+  expect(list(model, "store", closed, options).ids).toEqual(["old", "latest", "other"])
+  expect(list(model, "", [], { ...options, recent: true }).ids).toEqual(["latest", "other", "old"])
+})
+
+test("session index ignores children and archives, uses activity time, and rejects missing identity", () => {
+  const session = {
+    id: "s",
+    projectID: "p",
+    location: { directory: "/work" },
+    time: { updated: 500, created: 10, busy: 20, idle: 30, viewed: 40 },
+  }
+  expect(decodeSession(session)).toMatchObject({ updated: 30, idle: 30, busy: 20, viewed: 40, directory: "/work" })
+  expect(decodeSession({ ...session, parentID: "parent" })).toBeUndefined()
+  expect(decodeSession({ ...session, time: { archived: 1 } })).toBeUndefined()
+  expect(() => decodeSession({ ...session, id: undefined })).toThrow()
+})

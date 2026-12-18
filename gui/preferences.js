@@ -1,0 +1,265 @@
+const ui = require("@opencode/ui")
+
+/** @param {WindowContext} ctx @param {()=>void} invalidate */
+function preferences(ctx, invalidate) {
+  const { Store, Menu } = ctx.services
+  const folderOrder = Store.Value("folderOrder", { by: "name" })
+  const sessionOrder = Store.Value("sessionOrder", { by: "recent" })
+  const layout = Store.Value("layout", { by: "folders" })
+  const perFolder = Store.Value("perFolder", { count: 5 })
+  const folderSize = Store.Value("folderSize", { px: 14 })
+  const branch = Store.Value("branchLine", { shown: true })
+  const counts = Store.Value("gitLine", { shown: true })
+  const afterArchive = Store.Value("afterArchive", { go: "previous" })
+  const idle = Store.Value("idleSessions", { hide: false })
+  const idleAfter = Store.Value("idleAfter", { days: 0 })
+  const empty = Store.Value("idleFolders", { hide: false })
+  const ignore = Store.Value("idleFolderIgnore", { changes: false, ahead: false })
+  let only = ""
+  const clear = Store.Value("sidebarSearchClear", { after: "open" })
+  /** @type {StoreValue<{hidden:string[]}>} */
+  const folders = Store.Value("folders", { hidden: [] })
+  /** @type {StoreValue<{list:FolderGroup[]}>} */
+  const groups = Store.Value("folderGroups", { list: [] })
+  for (const store of [
+    folderOrder,
+    sessionOrder,
+    layout,
+    perFolder,
+    branch,
+    counts,
+    folderSize,
+    folders,
+    groups,
+    idle,
+    idleAfter,
+    empty,
+    ignore,
+  ])
+    store.Changed.Connect(invalidate)
+  /** @param {string} id @param {string} title @param {()=>string} get @param {(value:string)=>void} set @param {Record<string,string>} choices */
+  function select(id, title, get, set, choices) {
+    const options = Object.entries(choices).map(([value, label]) => ({ value, label }))
+    ctx.AddSetting({
+      id,
+      title,
+      keywords: "Loom sidebar worktrees",
+      render: () =>
+        ui.select({
+          key: "loom-" + id,
+          label: title,
+          options,
+          value: get(),
+          onChange: ({ value }) => {
+            if (value && Object.hasOwn(choices, value)) set(value)
+          },
+        }),
+    })
+  }
+  select(
+    "idle-after",
+    "Hide idle sessions after",
+    () => String(idleAfter.Get().days),
+    (days) => idleAfter.Set({ days: Number(days) }),
+    {
+      0: "As soon as read",
+      1: "1 day",
+      3: "3 days",
+      7: "1 week",
+      14: "2 weeks",
+      30: "30 days",
+    },
+  )
+  select(
+    "layout",
+    "Show sessions",
+    () => layout.Get().by,
+    (by) => layout.Set({ by }),
+    { folders: "By folder", sessions: "Most recent" },
+  )
+  select(
+    "folder-order",
+    "Folder order",
+    () => folderOrder.Get().by,
+    (by) => folderOrder.Set({ by }),
+    { name: "Name", recent: "Most recent" },
+  )
+  select(
+    "session-order",
+    "Session order",
+    () => sessionOrder.Get().by,
+    (by) => sessionOrder.Set({ by }),
+    { recent: "Most recent", status: "Status" },
+  )
+  select(
+    "folder-size",
+    "Folder text size",
+    () => String(folderSize.Get().px),
+    (px) => folderSize.Set({ px: Number(px) }),
+    { 12: "12", 13: "13", 14: "14", 15: "15", 16: "16" },
+  )
+  select(
+    "limit",
+    "Sessions per folder",
+    () => String(perFolder.Get().count),
+    (count) => perFolder.Set({ count: Number(count) }),
+    { 3: "3", 5: "5", 10: "10", 20: "20", 0: "All" },
+  )
+  select(
+    "search-clear",
+    "Clear sidebar search",
+    () => clear.Get().after,
+    (after) => clear.Set({ after }),
+    { open: "On open", "10s": "After 10 seconds", "30s": "After 30 seconds", "1m": "After 1 minute", never: "Never" },
+  )
+  select(
+    "after-archive",
+    "After archiving the open session",
+    () => afterArchive.Get().go,
+    (go) => afterArchive.Set({ go }),
+    {
+      previous: "Previous session",
+      next: "Next in folder",
+      stay: "Stay here",
+    },
+  )
+  for (const [id, title, store] of /** @type {const} */ ([
+    ["branch-line", "Show branch", branch],
+    ["git-line", "Show Git counts", counts],
+  ]))
+    ctx.AddSetting({
+      id,
+      title,
+      render: () =>
+        ui.switch({
+          label: title,
+          checked: store.Get().shown,
+          onChange: () => store.Set({ shown: !store.Get().shown }),
+        }),
+    })
+  /** @param {string} path */
+  function hide(path) {
+    folders.Set({ hidden: Array.from(new Set([...folders.Get().hidden, path])) })
+  }
+  async function restore(fromSidebar = false) {
+    const hidden = folders.Get().hidden
+    if (!hidden.length) {
+      await ctx.services.Dialog.AlertAsync({ title: "No hidden folders" })
+      return
+    }
+    const id = await Menu.OpenAsync({
+      ...(fromSidebar ? { anchorKey: "loom-options" } : { x: 60, y: 70 }),
+      items: [{ id: "all", title: "Show all folders" }, ...hidden.map((path, i) => ({ id: String(i), title: path }))],
+    })
+    if (id !== null)
+      folders.Set({ hidden: folders.Get().hidden.filter((path) => id !== "all" && path !== hidden[Number(id)]) })
+  }
+  ctx.AddCommand({ id: "hidden-folders", title: "Loom: Hidden folders", run: () => void restore() })
+  /** @param {string} kind */
+  function narrow(kind) {
+    only = only === kind ? "" : kind
+    invalidate()
+  }
+  const filtered = () => !!only || idle.Get().hide || empty.Get().hide
+  async function filters() {
+    const id = await Menu.OpenAsync({
+      anchorKey: "loom-filter-options",
+      items: [
+        { id: "idle", title: "Hide idle sessions", checked: idle.Get().hide },
+        { id: "empty", title: "Hide idle folders", checked: empty.Get().hide },
+        ...(empty.Get().hide
+          ? [
+              { id: "changes", title: "Ignore local changes", checked: ignore.Get().changes },
+              { id: "ahead", title: "Ignore unpushed commits", checked: ignore.Get().ahead },
+            ]
+          : []),
+        { kind: "separator" },
+        ...["waiting", "running", "unread"].map((kind) => ({
+          id: kind,
+          title: "Only " + kind,
+          checked: only === kind,
+        })),
+        { kind: "separator" },
+        { id: "reset", title: "Reset filters", enabled: filtered() },
+      ],
+    })
+    if (id === "idle") idle.Set({ hide: !idle.Get().hide })
+    if (id === "empty") empty.Set({ hide: !empty.Get().hide })
+    if (id === "changes" || id === "ahead") ignore.Set({ ...ignore.Get(), [id]: !ignore.Get()[id] })
+    if (id === "waiting" || id === "running" || id === "unread") narrow(id)
+    if (id === "reset") {
+      idle.Set({ hide: false })
+      empty.Set({ hide: false })
+      ignore.Set({ changes: false, ahead: false })
+      narrow("")
+    }
+  }
+  return {
+    narrow,
+    filterButton: () =>
+      ui.iconButton({
+        key: "loom-filter-options",
+        icon: "loom-filter",
+        size: "small",
+        label: "Filter sessions and folders",
+        variant: filtered() ? "neutral" : "ghost-muted",
+        onPress: () => void filters(),
+      }),
+    sidebar: () => ({
+      only,
+      hideIdle: idle.Get().hide,
+      hideEmpty: empty.Get().hide,
+      ignore: ignore.Get(),
+      cutoff: idleAfter.Get().days ? ctx.services.System.Now() - idleAfter.Get().days * 86400000 : 0,
+    }),
+    counts,
+    afterArchive,
+    perFolder,
+    groups,
+    hide,
+    restore,
+    branch,
+    clear,
+    folderSize,
+    options: () => ({
+      limit: Math.max(0, perFolder.Get().count),
+      recent: layout.Get().by === "sessions",
+      hidden: new Set(folders.Get().hidden),
+      recentFolders: folderOrder.Get().by === "recent",
+      byStatus: sessionOrder.Get().by === "status",
+      groups: groups.Get().list,
+    }),
+  }
+}
+
+/** @param {WindowContext} ctx @param {Editor} search @param {TreeData} data */
+function searchHistory(ctx, search, data) {
+  /** @type {StoreValue<{queries:string[]}>} */
+  const history = ctx.services.Store.Value("sidebarSearchHistory", { queries: [] })
+  /** @type {TaskHandle|undefined} */
+  let timer
+  function cancel() {
+    timer?.cancel()
+    timer = undefined
+  }
+  search.Changed.Connect(cancel)
+  ctx.Disposing.Connect(cancel)
+  function opened(keep = false) {
+    cancel()
+    const query = search.Text().trim()
+    if (!query) return
+    history.Set({ queries: [query, ...history.Get().queries.filter((q) => q !== query)].slice(0, 100) })
+    if (keep) return
+    const after = data.prefs.clear.Get().after
+    if (after === "open") return search.SetText("")
+    const seconds = after === "10s" ? 10 : after === "30s" ? 30 : after === "1m" ? 60 : 0
+    function expire() {
+      timer = undefined
+      if (search.Focused()) timer = task.delay(seconds, expire)
+      else search.SetText("")
+    }
+    if (seconds) timer = task.delay(seconds, expire)
+  }
+  return { opened, recall: () => search.SetText(history.Get().queries[0] || "") }
+}
+module.exports = { preferences, searchHistory }

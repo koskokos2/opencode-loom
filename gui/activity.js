@@ -1,13 +1,6 @@
 const ui = require("@opencode/ui")
 
-/** @param {Item} item @param {Set<string>} unread */
-function status(item, unread) {
-  if (item.status === "waiting-permission" || item.status === "waiting-question") return "waiting"
-  if (item.busy || item.status === "busy") return "running"
-  if (unread.has(item.id)) return "unread"
-  if (item.status === "error") return "error"
-  return undefined
-}
+const { status } = require("./model")
 
 /** @param {NonNullable<ReturnType<typeof status>>} kind */
 function mark(kind) {
@@ -55,10 +48,12 @@ function createStrip(ctx, data, select) {
   return (unread) => {
     if (!enabled.Get().shown) return []
     const { groups, pinned } = data.groups()
+    const hidden = data.prefs.options().hidden
     /** @type {Record<string,{group:Folder,item:Item}[]>} */
     const by = { waiting: [], running: [], unread: [] }
     /** @param {Folder} group @param {Item} item */
     function add(group, item) {
+      if (hidden.has(group.path)) return
       const kind = status(item, unread)
       if (kind && kind !== "error") by[kind].push({ group, item })
     }
@@ -66,17 +61,18 @@ function createStrip(ctx, data, select) {
     for (const group of groups) for (const item of group.items) add(group, item)
     const total = by.waiting.length + by.running.length + by.unread.length
     if (!total) return []
-    const counts = total > 8 || style.Get().by === "counts"
+    const compact = total > 8 || style.Get().by === "counts"
     const controls = []
     for (const kind of /** @type {const} */ (["waiting", "running", "unread"])) {
       const matches = by[kind]
       if (!matches.length) continue
+      const counts = compact || matches.length > 3
       for (const { group, item } of counts ? matches.slice(0, 1) : matches) {
         const label = counts ? `${matches.length} ${kind}` : `${group.name}: ${item.title}`
         controls.push(
           ui.box(
             {
-              key: "loom-jump-" + item.id,
+              key: counts ? "loom-only-" + kind : "loom-jump-" + item.id,
               role: "button",
               focusable: true,
               label,
@@ -87,10 +83,8 @@ function createStrip(ctx, data, select) {
               hover: "surface-hover",
               radius: 5,
               onPress: () => {
-                const current = ctx.services.Sessions.Routed()?.id
-                const index = counts ? matches.findIndex((entry) => entry.item.id === current) : -1
-                const target = counts ? matches[(index + 1) % matches.length] : { group, item }
-                select({ key: target.item.id, ...target }, false)
+                if (counts) data.prefs.narrow(kind)
+                else select({ key: item.id, group, item }, false)
               },
             },
             [

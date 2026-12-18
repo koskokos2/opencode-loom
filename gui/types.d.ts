@@ -1,6 +1,37 @@
 type GitState = import("../src/rpc/git-types").GitState
+type Sprint = import("../src/rpc/linear-types").SprintPullRequests
+type PullRequests = import("../src/rpc/github-types").PullRequests
+type QueueItem = import("../src/pr-queue").QueueItem
+type LinearTeam = import("../src/rpc/linear-types").LinearTeamInfo
+type LinearAccount = import("../src/rpc/linear-types").LinearAuth
+type Login = import("../src/rpc/linear-types").LinearSignIn
+type RpcMethods = typeof import("../src/rpc").Loom.methods
+type RpcInput<K extends keyof RpcMethods> = import("../src/rpc/schema-type").SchemaType<RpcMethods[K]["input"]>
+type RpcResults = {
+  sessionTextSearch: import("../src/rpc/session-types").SessionTextSearch
+  sessionTextRead: import("../src/rpc/session-types").SessionTextPreview
+  gitState: { states: GitState[] }
+  githubPullRequests: PullRequests
+  githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
+  linearSprintPrs: Sprint
+  linearAuth: LinearAccount
+  linearTeams: { status: string; teams?: LinearTeam[]; message?: string }
+  linearSignIn: Login
+  linearSignInStatus: { status: string; message?: string }
+  linearSignInCancel: object
+  linearSignInComplete: { ok: boolean; output: string }
+}
+interface RpcTransport {
+  RpcAsync<K extends keyof RpcResults>(
+    id: string,
+    method: K,
+    input: RpcInput<K>,
+    options: { server: string; directory?: string },
+  ): Promise<{ ok: boolean; json?: { output?: RpcResults[K] } }>
+}
+type Rpc = ReturnType<typeof import("./rpc").loomRpc>
 type Pins = { local: string[]; global: string[] }
-type Folder = { path: string; name: string; items: Item[] }
+type Folder = { path: string; name: string; items: Item[]; key: string }
 type Item = {
   id: string
   title: string
@@ -10,13 +41,50 @@ type Item = {
   pinned?: boolean
   active?: boolean
   draft?: boolean
+  idle?: number
 }
-type LocalSession = Pick<Session, "id" | "title" | "directory" | "serverId" | "parentId" | "updated" | "status"> & {
+type LocalSession = Pick<
+  Session,
+  "id" | "title" | "directory" | "serverId" | "parentId" | "updated" | "status" | "projectId"
+> & {
   busy?: boolean
+  idle?: number
 }
 type Project = { id: string; name: string; canonical: string; directories: string[]; active: number }
-type Snapshot = { sessions: Omit<LocalSession, "serverId">[]; projects: Project[]; git: GitState[]; prs: unknown[] }
-type TreeRow = { key: string; group: Folder; item?: Item; open?: boolean }
+type SessionRecord = {
+  id: string
+  title: string
+  directory: string
+  projectID: string
+  updated: number
+  busy?: number
+  idle?: number
+  viewed?: number
+  empty: boolean
+  providerID?: string
+  modelID?: string
+}
+type Snapshot = { sessions: SessionRecord[]; projects: Project[]; git: GitState[]; prs: unknown[] }
+type FolderGroup = import("../src/folder-groups").FolderGroup
+type TreeRow = {
+  key: string
+  group: Folder
+  item?: Item
+  open?: boolean
+  more?: number
+  collection?: FolderGroup
+  flat?: boolean
+}
+type TreeOptions = ReturnType<ReturnType<typeof import("./preferences").preferences>["options"]> & {
+  only?: string
+  hideIdle?: boolean
+  hideEmpty?: boolean
+  cutoff?: number
+  ignore: { changes: boolean; ahead: boolean }
+  current?: string
+  unread: Set<string>
+  limits: Map<string, number>
+}
 type Groups = { groups: Folder[]; pinned: { group: Folder; item: Item }[] }
 type TreeData = ReturnType<typeof import("./data").createData>
 type TreeView = ReturnType<typeof import("./tree").createTree>

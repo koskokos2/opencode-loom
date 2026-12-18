@@ -1,0 +1,289 @@
+const ui = require("@opencode/ui")
+const { status, mark } = require("./activity")
+const { createHistory } = require("./history")
+
+const tabs = [
+  { id: "all", label: "All" },
+  { id: "active", label: "Inbox" },
+  { id: "new", label: "New" },
+  { id: "prs", label: "PRs" },
+  { id: "messages", label: "History" },
+]
+
+/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree */
+function createChoices(ctx, data, tree) {
+  const { Tabs, Dialog } = ctx.services
+  const editor = ctx.CreateEditor()
+  const changed = ctx.CreateSignal()
+  let cursor = 0
+  let count = 0
+  editor.Changed.Connect(() => {
+    cursor = 0
+  })
+  editor.KeyPressed.Connect((key) => {
+    if (key === "Escape") return editor.SetText("")
+    if (count) cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + count) % count
+    changed.Fire()
+  })
+  /** @param {Folder} group */
+  function draft(group) {
+    Dialog.Close()
+    Tabs.Open({ directory: group.path, server: "local" })
+  }
+  /** @param {boolean} inbox */
+  function render(inbox) {
+    changed.Version()
+    const filter = editor.Text().trim().toLowerCase()
+    const { groups, pinned } = data.groups()
+    const hidden = data.prefs.options().hidden
+    const unread = data.unread()
+    const folders = groups.filter((g) => g.path && !hidden.has(g.path))
+    /** @type {{group:Folder;item?:Item;kind?:NonNullable<ReturnType<typeof status>>;label:string;detail:string;key:string}[]} */
+    const choices = []
+    if (inbox) {
+      const entries = [...pinned, ...folders.flatMap((group) => group.items.map((item) => ({ group, item })))]
+      for (const { group, item } of entries) {
+        const kind = status(item, unread)
+        if (!kind || hidden.has(group.path)) continue
+        const detail =
+          group.name +
+          " · " +
+          (kind === "waiting" ? "Needs you" : kind === "unread" ? "Ready" : kind === "error" ? "Failed" : "Running")
+        if (filter && !(item.title + " " + detail).toLowerCase().includes(filter)) continue
+        choices.push({ group, item, kind, label: item.title, detail, key: item.id })
+      }
+      const rank = ["waiting", "error", "unread", "running"]
+      choices.sort(
+        (a, b) =>
+          rank.indexOf(a.kind || "") - rank.indexOf(b.kind || "") || (b.item?.updated || 0) - (a.item?.updated || 0),
+      )
+    } else
+      for (const group of folders) {
+        const detail = [data.git.get(group.path)?.branch, group.path].filter(Boolean).join(" · ")
+        if (!filter || detail.toLowerCase().includes(filter))
+          choices.push({ group, label: group.name, detail, key: group.path })
+      }
+    count = choices.length
+    if (cursor >= count) cursor = 0
+    /** @param {number} i */
+    function pick(i) {
+      if (i < 0 || i >= choices.length) return
+      const row = choices[i]
+      if (row.item) tree.select(row, true)
+      else draft(row.group)
+    }
+    const selected = cursor
+    return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
+      ui.field({
+        key: "loom-choice-filter",
+        editor,
+        w: "full",
+        clearable: !!filter,
+        icon: "magnifying-glass",
+        placeholder: inbox ? "Search Inbox" : "Find a folder or branch",
+        keys: ["ArrowUp", "ArrowDown", ...(filter ? ["Escape"] : [])],
+        onSubmit: () => pick(selected),
+      }),
+      choices.length
+        ? ui.virtualList({
+            key: "loom-choice-list",
+            count,
+            grow: 1,
+            minH: 0,
+            w: "full",
+            estimatedRowHeight: 49,
+            version: JSON.stringify([inbox, filter, selected, data.generation()]),
+            scrollToIndex: selected,
+            rowKey: (i) => "choice-" + choices[i].key,
+            renderRow: (i) => {
+              const { label, detail, group, item, kind, key } = choices[i]
+              return ui.frame(
+                {
+                  key: "loom-choice-" + key,
+                  direction: "row",
+                  w: "full",
+                  h: 49,
+                  px: 8,
+                  align: "center",
+                  gap: 8,
+                  radius: 6,
+                  role: "button",
+                  focusable: true,
+                  label,
+                  selected: i === selected,
+                  hover: "surface-hover",
+                  onPress: () => pick(i),
+                  onContextMenu: item
+                    ? (e) => void tree.sessionMenu(e, item, group, unread.has(item.id), true)
+                    : undefined,
+                },
+                [
+                  kind ? mark(kind) : ui.icon("folder", { size: 16 }),
+                  ui.col({ grow: 1, minW: 0, gap: 3 }, [
+                    ui.text(label, { size: 14, weight: "medium", truncate: true }),
+                    ui.text(detail, { size: 12, truncate: true, color: "text-muted", help: detail }),
+                  ]),
+                ],
+              )
+            },
+          })
+        : ui.text(filter ? "No matches" : inbox ? "No sessions need attention" : "No local folders", {
+            pad: 10,
+            color: "text-muted",
+          }),
+    ])
+  }
+  return {
+    editor,
+    render,
+    reset: () => {
+      cursor = 0
+      editor.SetText("")
+    },
+  }
+}
+
+/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {ReturnType<typeof import("./prs").installPrs>} prs */
+function installPicker(ctx, data, tree, prs) {
+  const { Store, Dialog, Menu, Sessions } = ctx.services
+  const changed = ctx.CreateSignal()
+  const initial = Store.Value("popupTab", { open: "last" })
+  const last = Store.Value("popupLast", { tab: "all" })
+  /** @type {StoreValue<{hidden:string[]}>} */
+  const visibility = Store.Value("popupTabVisibility", { hidden: [] })
+  const choices = createChoices(ctx, data, tree)
+  const history = createHistory(ctx, data)
+  let selected = "all"
+  /** @type {TaskHandle|undefined} */
+  let focus
+  const editors = new Map([
+    ["all", tree.popup],
+    ["active", choices.editor],
+    ["new", choices.editor],
+    ["messages", history.editor],
+    ["prs", prs.editor],
+  ])
+  function visible() {
+    const shown = tabs.filter((tab) => !visibility.Get().hidden.includes(tab.id))
+    return shown.length ? shown : tabs.slice(0, 1)
+  }
+  function close() {
+    focus?.cancel()
+    history.stop()
+    prs.show(false)
+  }
+  /** @param {string} id */
+  function choose(id) {
+    close()
+    selected = id
+    choices.reset()
+    if (!visibility.Get().hidden.includes(id)) last.Set({ tab: id })
+    if (id === "prs") prs.show(true)
+    if (id === "messages") history.start()
+    changed.Fire()
+    focus = task.delay(0.05, () => {
+      if (Dialog.IsOpen("switcher")) editors.get(id)?.Focus()
+    })
+  }
+  /** @param {string} [id] */
+  function open(id) {
+    const wanted = initial.Get().open === "last" ? last.Get().tab : initial.Get().open
+    const shown = visible()
+    tree.popup.SetText("")
+    prs.editor.SetText("")
+    history.reset()
+    Dialog.Open("switcher")
+    choose(id || (shown.some((t) => t.id === wanted) ? wanted : shown[0].id))
+  }
+  async function customize() {
+    const shown = visible()
+    const id = await Menu.OpenAsync({
+      anchorKey: "loom-tabs",
+      items: tabs.map((t) => ({
+        id: t.id,
+        title: t.label,
+        checked: shown.some((s) => s.id === t.id),
+        enabled: shown.length > 1 || shown[0].id !== t.id,
+      })),
+    })
+    if (!id) return
+    const hidden = new Set(visibility.Get().hidden)
+    if (hidden.has(id)) hidden.delete(id)
+    else hidden.add(id)
+    visibility.Set({ hidden: Array.from(hidden) })
+    if (hidden.has(selected)) choose(visible()[0].id)
+    changed.Fire()
+  }
+  ctx.AddSetting({
+    id: "popup-tab",
+    title: "Open Sessions on",
+    render: () =>
+      ui.select({
+        label: "Open Sessions on",
+        value: initial.Get().open,
+        options: [
+          { value: "last", label: "Last tab" },
+          { value: "all", label: "All" },
+          { value: "active", label: "Inbox" },
+        ],
+        onChange: ({ value }) => {
+          if (value) initial.Set({ open: value })
+        },
+      }),
+  })
+  ctx.AddCommand({ id: "search-messages", title: "Loom: Search history", run: () => open("messages") })
+  ctx.AddCommand({ id: "inbox", title: "Loom: Inbox", bind: "mod+alt+i", editable: true, run: () => open("active") })
+  ctx.AddDialog({
+    id: "switcher",
+    title: "Sessions",
+    size: "large",
+    onDismiss: close,
+    render: () => {
+      changed.Version()
+      const showing = tabs.filter((t) => t.id === selected || visible().includes(t))
+      return ui.col({ w: "full", h: "full", gap: 8, pad: 10 }, [
+        ui.row({ w: "full", gap: 2, align: "center" }, [
+          ...showing.map(({ id, label }) =>
+            ui.button({
+              text: label,
+              key: id === "all" ? "loom-all" : "loom-popup-" + id,
+              size: "small",
+              variant: selected === id ? "neutral" : "ghost",
+              pressed: selected === id,
+              onPress: () => choose(id),
+            }),
+          ),
+          ui.iconButton({
+            key: "loom-tabs",
+            icon: "settings-gear",
+            label: "Visible tabs",
+            size: "small",
+            variant: "ghost-muted",
+            onPress: () => void customize(),
+          }),
+          ...(selected === "prs" && Sessions.Routed()
+            ? [
+                ui.button({
+                  key: "loom-panel-open",
+                  text: "Open in panel",
+                  variant: "ghost-muted",
+                  size: "small",
+                  onPress: prs.openPanel,
+                }),
+              ]
+            : []),
+        ]),
+        selected === "all"
+          ? ui.col({ grow: 1, minH: 0, w: "full" }, [tree.render(true, "full")])
+          : selected === "prs"
+            ? prs.render()
+            : selected === "messages"
+              ? history.render()
+              : choices.render(selected === "active"),
+      ])
+    },
+  })
+  ctx.Disposing.Connect(close)
+  return () => open()
+}
+module.exports = { installPicker }

@@ -28,3 +28,66 @@ name = "stripStyle"
 
 [[stores]]
 name = "sidebarSearchHistory"
+
+[[stores]]
+name = "sprintTeams"
+
+[[stores]]
+name = "sprintPrs"
+
+[[stores]]
+name = "sidebarSearchClear"
+
+[[stores]]
+name = "folders"
+
+[[stores]]
+name = "folderOrder"
+
+[[stores]]
+name = "sessionOrder"
+
+[[stores]]
+name = "perFolder"
+
+[[stores]]
+name = "layout"
+
+[[stores]]
+name = "folderSize"
+
+[[stores]]
+name = "branchLine"
+
+[[stores]]
+name = "folderGroups"
+
+[[stores]]
+name = "gitLine"
+
+[[stores]]
+name = "afterArchive"
+
+[[stores]]
+name = "shiftTab"
+
+[[stores]]
+name = "popupTab"
+
+[[stores]]
+name = "popupLast"
+
+[[stores]]
+name = "popupTabVisibility"
+
+[[stores]]
+name = "idleSessions"
+
+[[stores]]
+name = "idleAfter"
+
+[[stores]]
+name = "idleFolders"
+
+[[stores]]
+name = "idleFolderIgnore"

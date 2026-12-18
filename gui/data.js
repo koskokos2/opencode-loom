@@ -1,5 +1,7 @@
 const { groupSessions } = require("./model")
 const { loomRpc } = require("./rpc")
+const { sessionIndex } = require("./sessions")
+const { preferences } = require("./preferences")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
@@ -25,6 +27,8 @@ function createData(ctx) {
   let pending = false
   let queued = false
   let allFolders = true
+  const dirtyFolders = new Set()
+  let allGit = false
   let disposed = false
   const isDisposed = () => disposed
   /** @type {TaskHandle | undefined} */
@@ -38,19 +42,32 @@ function createData(ctx) {
     if (Array.isArray(previous.sessions)) cached = previous.sessions
   }
 
+  const index = sessionIndex(ctx, cached, invalidate)
+  const prefs = preferences(ctx, invalidate)
+  /** @type {TaskHandle | undefined} */
+  let saveTimer
+  let saved = JSON.stringify(snapshot.Get())
+  function save() {
+    saveTimer = undefined
+    const sessions = index.snapshot()
+    if (disposed || !sessions || error || pending || index.error()) return
+    const next = { ...snapshot.Get(), sessions, projects, git: Array.from(git.values()) }
+    const key = JSON.stringify(next)
+    if (key === saved) return
+    saved = key
+    snapshot.Set(next)
+  }
   function invalidate() {
     if (disposed) return
     model = undefined
     generation++
     changed.Fire()
+    if (Server.IsLive() && !saveTimer) saveTimer = task.delay(1, save)
   }
   function groups() {
     changed.Version()
     if (!model) {
-      const live = Sessions.List({ server: "local" })
-      const sessions = live.length ? live : cached.map((s) => ({ ...s, serverId: "local" }))
-      const paths = projects.flatMap((project) => project.directories)
-      model = groupSessions(sessions, Tabs.List(), paths, pins.Get())
+      model = groupSessions(index.list(), Tabs.List(), projects, pins.Get())
     }
     return model
   }
@@ -102,7 +119,10 @@ function createData(ctx) {
   }
   async function refresh(full = true) {
     if (disposed || !Server.IsLive()) return
-    if (full) allFolders = true
+    if (full) {
+      allFolders = true
+      index.refresh()
+    }
     if (pending) {
       queued = true
       return
@@ -119,41 +139,26 @@ function createData(ctx) {
           error = "Could not refresh worktrees"
         }
       if (isDisposed()) return
-      cached = []
-      invalidate()
       const current = Sessions.Routed()
-      const paths = reloadProjects
-        ? groups()
-            .groups.map((g) => g.path)
-            .filter(Boolean)
-        : current?.serverId === "local" && current.directory
-          ? [current.directory]
-          : []
+      const every = reloadProjects || allGit
+      allGit = false
+      const known = groups()
+        .groups.map((g) => g.path)
+        .filter(Boolean)
+      if (current?.serverId === "local" && current.directory) dirtyFolders.add(current.directory)
+      const paths = every ? known : known.filter((path) => dirtyFolders.has(path))
+      dirtyFolders.clear()
       /** @type {Map<string,GitState>} */
       const next = new Map()
       for (let i = 0; i < paths.length; i += 100) {
-        const states = await rpc.gitState({ directories: paths.slice(i, i + 100), fresh: true })
+        const states = await rpc("gitState", { directories: paths.slice(i, i + 100), fresh: true })
         if (isDisposed()) return
         for (const state of states.states) next.set(state.directory, state)
       }
-      if (reloadProjects) git.clear()
+      if (every) git.clear()
       else for (const path of paths) git.delete(path)
       for (const [path, state] of next) git.set(path, state)
       if (error === "Could not refresh Git status" && paths.length) error = ""
-      if (reloadProjects && !error) {
-        const sessions = Sessions.List({ server: "local" })
-          .filter((s) => !s.parentId)
-          .slice(0, 200)
-          .map((s) => ({
-            id: s.id,
-            title: s.title || "",
-            projectID: s.projectId || "",
-            directory: s.directory || "",
-            updated: s.updated || 0,
-            empty: !s.title,
-          }))
-        snapshot.Set({ ...snapshot.Get(), sessions, projects, git: Array.from(git.values()) })
-      }
     } catch {
       error = "Could not refresh Git status"
     } finally {
@@ -178,7 +183,9 @@ function createData(ctx) {
     schedule()
   }
   Sessions.Changed.Connect(invalidate)
-  Sessions.RoutedChanged.Connect(() => {
+  Sessions.RoutedChanged.Connect((session) => {
+    if (session?.serverId === "local" && marks.Get().unread.includes(session.id))
+      marks.Set({ unread: marks.Get().unread.filter((id) => id !== session.id) })
     invalidate()
     schedule()
   })
@@ -187,30 +194,63 @@ function createData(ctx) {
     if (focused) reload()
   })
   for (const event of ["session.idle", "file.edited", "vcs.branch.updated"]) {
-    Server.OnEvent(event, { server: "local" }).Connect(schedule)
+    Server.OnEvent(event, { server: "local" }).Connect((e) => {
+      if (e.directory) dirtyFolders.add(e.directory)
+      schedule()
+    })
+  }
+  // A Git notification can concern an inactive checkout. Coalesce affected
+  // directories without listing projects and worktrees on every stage or fetch.
+  for (const event of ["changed", "fetched"]) {
+    Server.OnEvent("rpc.opencode-worktree-sidebar." + event, { server: "local" }).Connect((e) => {
+      /** @type {unknown} */
+      const payload = e.data
+      if (payload && typeof payload === "object" && "directory" in payload && typeof payload.directory === "string")
+        dirtyFolders.add(payload.directory)
+      else if (
+        payload &&
+        typeof payload === "object" &&
+        "directories" in payload &&
+        Array.isArray(payload.directories)
+      ) {
+        for (const path of payload.directories) if (typeof path === "string") dirtyFolders.add(path)
+      } else allGit = true
+      schedule()
+    })
   }
   pins.Changed.Connect(invalidate)
   tree.Changed.Connect(invalidate)
   marks.Changed.Connect(invalidate)
-  for (const prefix of [
-    "worktree.updated",
-    "project.updated",
-    "session.created",
-    "session.archived",
-    "session.deleted",
-    "session.moved",
-    "rpc.opencode-worktree-sidebar.changed",
-    "rpc.opencode-worktree-sidebar.fetched",
-  ]) {
+  for (const prefix of ["worktree.updated", "project.updated", "session.created", "session.moved"]) {
     Server.OnEvent(prefix, { server: "local" }).Connect(reload)
   }
   Server.Connected.Connect(reload)
   ctx.Disposing.Connect(() => {
     disposed = true
     timer?.cancel()
+    saveTimer?.cancel()
   })
   schedule()
-  return { groups, tree, pins, marks, git, refresh, invalidate, generation: () => generation, error: () => error }
+  const unread = () => new Set([...index.unread(), ...marks.Get().unread])
+  return {
+    projects: () => {
+      changed.Version()
+      return projects
+    },
+    groups,
+    tree,
+    pins,
+    marks,
+    git,
+    rpc,
+    refresh,
+    invalidate,
+    index,
+    unread,
+    prefs,
+    generation: () => generation,
+    error: () => error || index.error(),
+  }
 }
 
 module.exports = { createData }

@@ -272,16 +272,15 @@ export const linearSignIn = async (ctx: Context): Promise<LinearSignIn> => {
 
 // A new sign-in can be a different Linear account, so nothing cached for the old one is kept.
 const signedIn = async (ctx: Context) => {
+  const state = await load(ctx)
+  // Outstanding calls still hold the previous object. Never let them write
+  // their viewer, tickets or links into the new account's cache.
+  cache = { ...empty(), session: state.session }
   toolsEpoch++
   sessionChecked = undefined
   last.clear()
+  refreshes.clear()
   refreshErrors.clear()
-  const state = await load(ctx)
-  state.teams = undefined
-  state.cycles = {}
-  state.links = {}
-  state.subteams = undefined
-  state.lastResult = undefined
   save(ctx)
 }
 
@@ -383,10 +382,12 @@ const caller = (tools: Tools, sessionID: string) => {
 
 type Call = ReturnType<typeof caller>
 // Settings, its account row and the Sprint list can all ask at once; they share one lookup.
-let teamsLoading: Promise<NonNullable<Cache["teams"]>["list"]> | undefined
+const teamsLoading = new WeakMap<Cache, Promise<NonNullable<Cache["teams"]>["list"]>>()
 const teamsOf = async (call: Call, state: Cache, now: number) => {
   if (state.teams && now - state.teams.at < TEAMS_TTL_MS) return state.teams.list
-  teamsLoading ??= call("get_user", { query: "me" })
+  const pending = teamsLoading.get(state)
+  if (pending) return pending
+  const request = call("get_user", { query: "me" })
     .then((reply) => {
       const me = decode(UserReply, reply)
       const list = itemsOf(TeamRow, me?.teams)
@@ -394,8 +395,9 @@ const teamsOf = async (call: Call, state: Cache, now: number) => {
       state.teams = { at: Date.now(), list, ...(viewer ? { viewer } : {}) }
       return list
     })
-    .finally(() => (teamsLoading = undefined))
-  return teamsLoading
+    .finally(() => teamsLoading.delete(state))
+  teamsLoading.set(state, request)
+  return request
 }
 
 const cycleOf = async (call: Call, state: Cache, teamID: string, now: number) => {
@@ -465,10 +467,12 @@ const linksOf = async (call: Call, id: string) => {
 }
 
 const connect = async (ctx: Context) => {
+  const epoch = toolsEpoch
   const tools = await findTools(ctx)
   if (!tools) return undefined
   const state = await load(ctx)
   const sessionID = await helperSession(ctx, tools, state)
+  if (epoch !== toolsEpoch) return undefined
   return { state, call: caller(tools, sessionID) }
 }
 
@@ -492,12 +496,14 @@ export const linearTeams = async (
     const now = Date.now()
     if (fresh) linear.state.teams = undefined
     const teams = await teamsOf(linear.call, linear.state, now)
+    if (linear.state !== cache) return { status: "unavailable" }
     const withCycles = await Promise.all(
       teams.map(async (team) => {
         const cycle = await cycleOf(linear.call, linear.state, team.id, now).catch(() => undefined)
         return { ...team, ...(cycle ? { cycle: cycle.name } : {}) }
       }),
     )
+    if (linear.state !== cache) return { status: "unavailable" }
     save(ctx)
     return { status: "ok", teams: withCycles }
   } catch (error) {
@@ -523,6 +529,8 @@ export const retryLinearDiscovery = async (ctx: Context, poll: boolean) => {
 // Reads the current cycles' in-progress tickets, publishes a result as soon as they're in (with the links known so far),
 // then looks up stale links, publishing again as each one resolves. Resolves `first` with that first result.
 const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: boolean) => {
+  const epoch = toolsEpoch
+  const stale = () => epoch !== toolsEpoch
   let resolveFirst!: (value: LinearSprint) => void
   const first = new Promise<LinearSprint>((resolve) => (resolveFirst = resolve))
   const running: { first: Promise<LinearSprint>; progress: SprintProgress } = { first, progress: { step: "tickets" } }
@@ -530,6 +538,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
     const linear = await connect(ctx)
     if (!linear) {
       const status = await missing(ctx)
+      if (stale()) return resolveFirst({ status: "unavailable" })
       last.set(key, { status })
       return resolveFirst({ status })
     }
@@ -537,6 +546,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
     const now = Date.now()
 
     const allTeams = await teamsOf(call, state, now)
+    if (stale()) return resolveFirst({ status: "unavailable" })
     const teams = allTeams.filter((team) => !hidden.has(team.id))
     const cycles = (
       await Promise.all(
@@ -550,6 +560,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
     // A team's cycle also lists its sub-teams' tickets. A sub-team seen in a shown parent's results recently isn't
     // queried on its own; the parent's query brings its tickets.
     const queried = new Set(cycles.map(({ team }) => team.id))
+    if (stale()) return resolveFirst({ status: "unavailable" })
     const covered = (teamID: string) =>
       Object.entries(state.subteams ?? {}).some(
         ([parent, entry]) =>
@@ -563,6 +574,7 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
     const perTeam = await Promise.all(
       asked.map(async ({ team, cycle }) => ({ team, issues: await issuesOf(call, team.id, cycle.id) })),
     )
+    if (stale()) return resolveFirst({ status: "unavailable" })
     const subteams = { ...state.subteams }
     for (const { team, issues } of perTeam) {
       const ids = [
@@ -590,17 +602,17 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
     const links: Cache["links"] = Object.fromEntries(
       Object.entries(state.links).filter(([, entry]) => entry?.team !== undefined && !fetched.has(entry.team)),
     )
-    const stale: typeof linkable = []
+    const needsLinks: typeof linkable = []
     for (const item of linkable) {
       const known = state.links[item.issue.id]
       // A stale ticket shows the links it had until its lookup returns.
       if (known) links[item.issue.id] = { ...known, team: item.team.id }
-      if (linksStale(known, item.issue, now, force)) stale.push(item)
+      if (linksStale(known, item.issue, now, force)) needsLinks.push(item)
     }
 
-    let pending = stale.length
+    let pending = needsLinks.length
     const publish = (): SprintResult => {
-      running.progress = { step: "links", done: stale.length - pending, total: stale.length }
+      running.progress = { step: "links", done: needsLinks.length - pending, total: needsLinks.length }
       const value: SprintResult = {
         status: "ok",
         cycles: cycles.map(({ team, cycle }) => ({ team: team.key, name: cycle.name, endsAt: cycle.endsAt })),
@@ -630,9 +642,10 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
     resolveFirst(publish())
 
     await Promise.all(
-      stale.map(async ({ team, issue }) => {
+      needsLinks.map(async ({ team, issue }) => {
         const known = state.links[issue.id]
         const prs = await linksOf(call, issue.id).catch(() => known?.prs)
+        if (stale()) return
         // A failed lookup keeps what was known, timed so the next refresh tries again.
         links[issue.id] = prs
           ? { updatedAt: issue.updatedAt, at: Date.now(), team: team.id, prs }
@@ -642,17 +655,21 @@ const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: 
       }),
     )
     // A fetched team's entries are rebuilt from its current cycle, so tickets that left it don't pile up.
+    if (stale()) return
     state.links = links
     state.lastResult = { key, value: publish() }
     save(ctx)
   }
   const done = run()
     .catch((error: unknown) => {
+      if (stale()) return resolveFirst({ status: "unavailable" })
       const result = failure(ctx, error)
       refreshErrors.set(key, result.message)
       resolveFirst(result)
     })
-    .finally(() => refreshes.delete(key))
+    .finally(() => {
+      if (refreshes.get(key) === running) refreshes.delete(key)
+    })
   refreshes.set(key, running)
   void done
   return first

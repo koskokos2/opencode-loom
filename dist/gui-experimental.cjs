@@ -4275,7 +4275,10 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 ## 2026-12-18
 
 - The local Desktop 2.6 preview groups sessions by worktree. Choose **Fit Sidebar** for search below the window header, or keep the OpenCode list visible.
-- Fixed **Sprint** missing linked pull requests when opened while Linear was still connecting.
+- Group folders, filter by activity, hide idle sessions, move a session without its edits, and undo an archive.
+- Choose visible **Sessions** tabs, check **Inbox** for sessions needing attention, start a draft in **New** or search indexed **History**.
+- Browse **Mine**, **Review requested** and **Sprint** in **PRs** or **Pull requests**. Choose which Linear teams to show.
+- Fixed **Sprint** missing linked pull requests while Linear connects and reusing the previous account’s team lookup after sign-in.
 
 ## 2026-12-15
 

@@ -2,8 +2,8 @@ const ui = require("@opencode/ui")
 
 // 2.6 measures sidebar.section before its shrinkable native list. Only an
 // explicit fit may use that space: the host does not expose its tab layout.
-/** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data */
-function installLayout(ctx, tree, data) {
+/** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data @param {()=>void} openPanel @param {()=>void} open */
+function installLayout(ctx, tree, data, openPanel, open) {
   const { Store, App, Layout, Menu, Commands, Sessions, Tabs, Composer, Dialog } = ctx.services
   const layout = Store.Value("sidebar-layout", "split")
   const changed = ctx.CreateSignal()
@@ -54,11 +54,17 @@ function installLayout(ctx, tree, data) {
       for (const { id, title, icon } of commands) items.push({ id, title, icon })
       items.push({ kind: "separator" })
     }
+    if (Sessions.Routed()?.serverId === "local") items.push({ id: "session", title: "Session actions" })
+    if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests" })
+    if (data.prefs.options().hidden.size) items.push({ id: "hidden", title: "Hidden folders" })
     items.push({ id: "refresh", title: "Refresh Git status" }, { kind: "separator" })
     for (const mode of modes) items.push({ ...mode, checked: layout.Get() === mode.id })
     const choice = await Menu.OpenAsync({ anchorKey: "loom-options", items })
     const action = commands.find((c) => c.id === choice)
     if (action) Commands.Run(action.command)
+    if (choice === "prs") openPanel()
+    if (choice === "session") tree.currentMenu()
+    if (choice === "hidden") await data.prefs.restore(true)
     if (choice === "refresh") await data.refresh()
     if (choice && modes.some((m) => m.id === choice)) set(choice)
   }
@@ -84,10 +90,15 @@ function installLayout(ctx, tree, data) {
   /** @param {boolean} forward */
   function guard(forward) {
     const editor = ctx.CreateEditor()
+    // Read-only bare fields are skipped by Tab on 2.6.0. Clear any input
+    // delivered in the same frame as the focus handoff.
+    editor.Changed.Connect(() => {
+      if (editor.Text()) editor.SetText("")
+    })
     editor.FocusChanged.Connect((focused) => {
       if (!focused || !fit()) return
       editor.Blur()
-      if (!forward) Layout.Focus(tree.search.Text() ? "loom-options" : "loom-tree")
+      if (!forward) Layout.Focus("loom-options")
       else if (!Sessions.Routed() && Tabs.List().some((t) => t.kind === "draft" && t.active)) Composer.Focus()
       else Layout.Focus("main-content")
     })
@@ -96,7 +107,6 @@ function installLayout(ctx, tree, data) {
         ui.field({
           key: forward ? "loom-next" : "loom-prev",
           editor,
-          readOnly: true,
           variant: "bare",
           w: 16,
           h: 16,
@@ -158,7 +168,9 @@ function installLayout(ctx, tree, data) {
   ctx.AddSlot({
     at: "sidebar.footer",
     id: "skip",
-    order: -100,
+    // Reverse traversal enters the footer from its last item. Skip other
+    // clipped footers along with the native navigation.
+    order: 10000,
     render: () => {
       changed.Version()
       return fit() ? beforeFooter() : null
@@ -171,18 +183,28 @@ function installLayout(ctx, tree, data) {
   command("left-sidebar", "Switch between worktrees and OpenCode list", restore, "mod+alt+l")
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
-  command("toggle", "Sessions", tree.open, "mod+shift+e")
+  command("toggle", "Sessions", open, "mod+shift+e")
   command("next-session", "Next session in tree", () => tree.move(1))
   command("previous-session", "Previous session in tree", () => tree.move(-1))
+  const shiftTab = Store.Value("shiftTab", { enabled: true })
+  ctx.AddSetting({
+    id: "shift-tab",
+    title: "Open Sessions with Shift+Tab in the composer",
+    render: () =>
+      ui.switch({
+        label: "Shift+Tab in the composer",
+        checked: shiftTab.Get().enabled,
+        onChange: () => shiftTab.Set({ enabled: !shiftTab.Get().enabled }),
+      }),
+  })
   ctx.AddCommand({
     id: "composer-sessions",
     title: "Loom: Sessions from composer",
     bind: "shift+tab",
     editable: true,
-    enabled: () => Composer.Focused() && !Dialog.AnyOpen(),
-    run: tree.open,
+    enabled: () => shiftTab.Get().enabled && Composer.Focused() && !Composer.Picker() && !Dialog.AnyOpen(),
+    run: open,
   })
-  ctx.AddDialog({ id: "switcher", title: "Sessions", size: "large", render: () => tree.render(true, "full") })
 }
 
 module.exports = { installLayout }

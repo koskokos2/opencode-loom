@@ -13,7 +13,8 @@
     "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
-    "build": "vite build && bun run build:demo-assets",
+    "build": "bun run build:rune && vite build && bun run build:demo-assets",
+    "build:rune": "bun build src/pr-queue.ts src/folder-groups.ts --format=cjs --target=browser --outdir=gui/generated",
     "build:demo-assets": "node scripts/build-demo-assets.mjs",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p gui",

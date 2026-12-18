@@ -4199,7 +4199,9 @@
           The demos show Loom for Desktop 2.5. In the local 2.6 preview, choose <strong>Sidebar</strong> in Desktop,
           then <strong>Fit Sidebar</strong> beside Loom search. Open the three-dot menu for New session, Search
           sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
-          plugin footers.
+          plugin footers. The preview also supports folder groups, activity filters, session moves, an Inbox for
+          sessions, indexed History and a shared PR list. PR cards open GitHub while native review tools are in
+          development.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -4693,7 +4695,8 @@
           <p>
             With a Linear MCP server connected, <strong>Sprint</strong> lists the tickets in your teams’ current cycles
             that have an open pull request linked. Open it while Linear connects and Loom keeps checking for up to 15
-            seconds.
+            seconds. Choose <strong>Linear account and teams</strong> beside Sprint to filter the list in both the popup
+            and panel.
           </p>
           <p>
             <strong>History</strong> lists sessions with every word you type in one message first, matching the last
@@ -9595,7 +9598,10 @@
           const updated = sprint
             ? `<span data-tip="${cycles ? `${cycles}, ends Dec 17` : ""}">updated just now</span>`
             : '<span data-tip="2 GitHub repos">updated just now</span>'
-          const h = `<div class="prbar"><span class="pseg">${seg("mine", "Mine", PRS.length)}${setCfg.sprint ? seg("sprint", "Sprint", sprintRows.length) : ""}${seg("req", "Review requested", REQ.length)}</span><span class="sp"></span><button type="button" class="ibtn" data-open-queue aria-label="Open pull requests panel" data-tip="Open pull requests panel">${ic("expand-h")}</button>${updated}<button type="button" class="ibtn" style="width:24px;height:24px" data-tip="Refresh">${ic("refresh")}</button></div>`
+          const teams = sprint
+            ? `<button type="button" class="ibtn" data-sprint-teams aria-label="Linear account and teams" data-tip="Linear account and teams">${ic("eye")}</button>`
+            : ""
+          const h = `<div class="prbar"><span class="pseg">${seg("mine", "Mine", PRS.length)}${seg("req", "Review requested", REQ.length)}${setCfg.sprint ? seg("sprint", "Sprint", sprintRows.length) : ""}</span>${teams}<span class="sp"></span><button type="button" class="ibtn" data-open-queue aria-label="Open pull requests panel" data-tip="Open pull requests panel">${ic("expand-h")}</button>${updated}<button type="button" class="ibtn" style="width:24px;height:24px" data-tip="Refresh">${ic("refresh")}</button></div>`
           if (sprint && !sprintRows.length)
             return h + emptyHTML("No tickets in your teams' current cycles have an open pull request linked.")
           if (!l.length) return h + emptyHTML("No matching pull requests", clearBtn)
@@ -9823,6 +9829,10 @@
           }
           if (g) return popTab(+g.dataset.gotab)
           if (q("[data-open-queue]")) return launchReviewDemo("queue")
+          if (q("[data-sprint-teams]")) {
+            syncTeams()
+            return teamsDialog.showModal()
+          }
           const f = q("[data-prf]")
           if (f) {
             P.prf = f.dataset.prf
@@ -10218,7 +10228,7 @@
             id: "tour-keys",
             siteId: "keyboard",
             chapter: "Keyboard",
-            title: "Search across projects or type > for commands. Open Inbox to compare edits and catch up.",
+            title: "Choose your Sessions tabs. Check Inbox, start a draft in New or search indexed History.",
             parts: ["keys", "pop"],
             split: true,
           },
@@ -10242,7 +10252,7 @@
             id: "tour-ticket-flow",
             siteId: "ticket-to-pr",
             chapter: "Ticket to PR",
-            title: "Sprint checks for linked PRs while Linear connects. Draft and push the same staged snapshot.",
+            title: "Choose teams in Sprint. The popup and panel share linked PRs as Linear connects.",
             parts: ["ticket-flow"],
             w: 1180,
           },

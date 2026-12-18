@@ -1,0 +1,116 @@
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __moduleCache = /* @__PURE__ */ new WeakMap;
+var __toCommonJS = (from) => {
+  var entry = __moduleCache.get(from), desc;
+  if (entry)
+    return entry;
+  entry = __defProp({}, "__esModule", { value: true });
+  if (from && typeof from === "object" || typeof from === "function")
+    __getOwnPropNames(from).map((key) => !__hasOwnProp.call(entry, key) && __defProp(entry, key, {
+      get: () => from[key],
+      enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+    }));
+  __moduleCache.set(from, entry);
+  return entry;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, {
+      get: all[name],
+      enumerable: true,
+      configurable: true,
+      set: (newValue) => all[name] = () => newValue
+    });
+};
+
+// src/pr-queue.ts
+var exports_pr_queue = {};
+__export(exports_pr_queue, {
+  prQueue: () => prQueue,
+  prKey: () => prKey,
+  matchesQueue: () => matchesQueue,
+  clusterByTicket: () => clusterByTicket,
+  asBranchPr: () => asBranchPr
+});
+module.exports = __toCommonJS(exports_pr_queue);
+var prKey = (pr) => `${pr.repo.toLowerCase()}#${pr.number}`;
+var asBranchPr = (pr) => ({
+  repo: pr.repo,
+  branch: pr.branch,
+  base: pr.base ?? "",
+  number: pr.number,
+  title: pr.title,
+  url: pr.url,
+  state: pr.draft ? "draft" : "open",
+  review: pr.review,
+  checks: pr.checks,
+  mergeState: pr.mergeState,
+  waiting: pr.waiting
+});
+function prQueue(lists, activity, tickets) {
+  const rows = new Map;
+  const add = (pr, source) => {
+    const key = prKey(pr);
+    let row = rows.get(key);
+    if (!row) {
+      row = { key, pr, sources: new Set, updated: 0, tickets: [] };
+      rows.set(key, row);
+    }
+    row.sources.add(source);
+    return row;
+  };
+  for (const { directory, pr } of activity) {
+    if (pr.state !== "merged")
+      add(pr, "activity").directory ??= directory;
+  }
+  const listed = (pr, source) => {
+    const row = add({ ...asBranchPr(pr), byOthers: source !== "mine" }, source);
+    row.author ??= pr.author;
+    row.updated = Math.max(row.updated, pr.updated);
+    return row;
+  };
+  for (const pr of lists?.prs ?? [])
+    listed(pr, "mine");
+  for (const pr of lists?.requested ?? [])
+    listed(pr, "requested");
+  for (const ticket of tickets) {
+    for (const pr of ticket.prs) {
+      if (pr.state === "open")
+        listed(pr, "sprint").tickets.push(ticket);
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.updated - a.updated);
+}
+function clusterByTicket(rows) {
+  const clusters = [];
+  const byTicket = new Map;
+  for (const row of rows) {
+    const ticket = row.tickets.at(0);
+    if (!ticket) {
+      clusters.push({ key: row.key, rows: [row] });
+      continue;
+    }
+    let cluster = byTicket.get(ticket.id);
+    if (!cluster) {
+      cluster = { key: `ticket:${ticket.id}`, ticket, rows: [] };
+      byTicket.set(ticket.id, cluster);
+      clusters.push(cluster);
+    }
+    cluster.rows.push(row);
+  }
+  return clusters;
+}
+function matchesQueue(row, query) {
+  const { pr, author, tickets } = row;
+  return !query || [
+    pr.repo,
+    `#${pr.number}`,
+    pr.title,
+    pr.branch,
+    author && `@${author}`,
+    ...tickets.flatMap((ticket) => [ticket.id, ticket.title, ticket.status, ticket.assignee])
+  ].join(" ").toLowerCase().includes(query.trim().toLowerCase());
+}
