@@ -1,7 +1,8 @@
 const { decodeSession } = require("./sessions")
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand @param {ReturnType<typeof import("./agent-preview").installPreview>} preview */
-function sessionActions(ctx, data, expand, preview) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand @param {ReturnType<typeof import("./agent-preview").installPreview>} preview
+ * @param {ReturnType<typeof import("./checkpoints").installCheckpoints>} since */
+function sessionActions(ctx, data, expand, preview, since) {
   const { Server, Dialog, Tabs, Menu, Sessions, Toast } = ctx.services
   const pending = new Set()
   /** @type {string[]} */
@@ -217,6 +218,7 @@ function sessionActions(ctx, data, expand, preview) {
       ...anchor(dialog, e),
       items: [
         { id: "read", title: unread ? "Mark read" : "Mark unread" },
+        { id: "since", title: "Since I last looked" },
         ...(preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
         ...(Server.IsLive()
           ? [
@@ -232,6 +234,7 @@ function sessionActions(ctx, data, expand, preview) {
       ],
     })
     if (id === "activity") return preview.show(item.id)
+    if (id === "since") return since({ directory: folder.path, id: item.id })
     if (id === "read") {
       const ids = new Set(data.marks.Get().unread)
       if (unread) ids.delete(item.id)

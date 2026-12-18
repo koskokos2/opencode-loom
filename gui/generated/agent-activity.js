@@ -141,6 +141,13 @@ var relativeTime = (time, now) => {
 var DAY_MS = 24 * 60 * 60 * 1000;
 
 // src/agent-activity.ts
+function report(run, paths, at) {
+  const latest = new Set(paths);
+  run.files = [
+    ...run.files.filter((file) => !latest.has(file.path)),
+    ...Array.from(latest, (path) => ({ path, at }))
+  ].slice(-200);
+}
 var record = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 var amount = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 function remember(map, key, value, limit) {
@@ -199,7 +206,7 @@ function observeActivity() {
         run.cost = (run.cost ?? 0) + data.cost;
       if (Array.isArray(data.files)) {
         const files = data.files.slice(0, 200).filter((s) => typeof s === "string");
-        run.files = [...new Set([...run.files, ...files])].slice(-200);
+        report(run, files, now);
       }
     } else if (typeof data.id === "string") {
       if (type === "session.tool.input.started" && typeof data.name === "string") {
@@ -233,7 +240,7 @@ function observeActivity() {
           if (ok && call.tasks)
             run.tasks = call.tasks;
           if (call.test)
-            run.tests = [...run.tests, ok].slice(-20);
+            run.tests = [...run.tests, { at: now, ok }].slice(-20);
           if (ok && data.executed !== true && call.paths.length) {
             const patches = new Map;
             if (Array.isArray(meta.files)) {
@@ -248,7 +255,7 @@ function observeActivity() {
             });
             edits = [...edits, ...batch].slice(-500);
             edited = true;
-            run.files = [...new Set([...run.files, ...call.paths])].slice(-200);
+            report(run, call.paths, now);
           }
         }
       }

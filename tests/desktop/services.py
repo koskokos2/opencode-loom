@@ -93,12 +93,26 @@ if sys.argv[1] == "gh":
         pr["headRefName"] = "feat/refunds"
         failed = {**pr, "id": "PR_18", "title": "Failed PR", "number": 18, "url": link[:-2] + "18"}
         failed["commits"] = {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}
+        mine = [pr, failed]
+        rollup = Path.home() / "check-state"
+        if rollup.exists():
+            ci = {
+                **pr,
+                "id": "PR_19",
+                "title": "Workflow",
+                "number": 19,
+                "headRefName": "ci",
+                "url": link[:-2] + "19",
+                "mergeStateStatus": "BLOCKED",
+            }
+            ci["commits"] = {"nodes": [{"commit": {"statusCheckRollup": {"state": rollup.read_text()}}}]}
+            mine.append(ci)
         print(
             json.dumps(
                 {
                     "data": {
                         "viewer": {"login": "test"},
-                        "mine": {"nodes": [pr, failed]},
+                        "mine": {"nodes": mine},
                         "requested": {"nodes": []},
                     }
                 }

@@ -68,7 +68,7 @@ test("preview keeps bounded summaries without storing command text, output or du
   send(log, "s", "todowrite", "todo", { todos: [{ content: "Verify", status: "completed" }, null] })
   send(log, "s", "shell", "run", { command: "bun test secret" }, { result: { metadata: { exit: 1 } } })
   send(log, "s", "shell", "again", { command: "bun test secret" }, { fail: true })
-  expect(log.run("s")).toMatchObject({ tasks: ["✓ Verify"], tests: [false, false], failures: 2 })
+  expect(log.run("s")).toMatchObject({ tasks: ["✓ Verify"], tests: [{ ok: false }, { ok: false }], failures: 2 })
   expect(log.run("s").tokens).toBeUndefined()
   const step = {
     sessionID: "s",
@@ -78,7 +78,7 @@ test("preview keeps bounded summaries without storing command text, output or du
     files: ["one", "one", null],
   }
   for (let i = 0; i < 2; i++) log.receive("session.step.ended", step, "s", "/work", 120)
-  expect(log.run("s")).toMatchObject({ cost: 0.02, tokens: 14, files: ["one"] })
+  expect(log.run("s")).toMatchObject({ cost: 0.02, tokens: 14, files: [{ path: "one" }] })
   expect(JSON.stringify(log.run("s"))).not.toContain("secret")
   log.reset("s")
   expect(log.run("s")).toBeUndefined()

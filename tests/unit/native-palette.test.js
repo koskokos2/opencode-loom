@@ -76,7 +76,9 @@ test("a PR shared by a branch and the dashboard retains reviewers without duplic
   expect(keys("repo:tools pr:ready #17 @review")).toEqual(["pr-sample/tools#17"])
   expect(keys("pr:failed #17")).toEqual([])
   const failed = { ...pr, checks: "ERROR" }
-  const remote = (query, row) => results(query, { ...data, prs: new Map() }, { prs: [row] }, undefined, [])
+  const remote = (query, row) =>
+    results(query, { ...data, prs: new Map() }, { prs: [row], folders: lists.folders }, undefined, [])
+  expect(remote("pr:failed #17", failed)[0].directory).toBe("/app")
   expect(remote("pr:failed #17", failed)).toHaveLength(1)
   expect(remote("pr:ready #17", failed)).toHaveLength(0)
   expect(remote("#17", { ...pr, url: "https://github.com/other/tools/pull/17" })).toHaveLength(0)

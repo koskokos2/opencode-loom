@@ -128,13 +128,13 @@ function installPreview(ctx, data) {
     if (run?.tests.length)
       body.push(
         ui.text(
-          `Test commands: ${run.tests.filter(Boolean).length} passed · ${run.tests.filter((t) => !t).length} failed`,
+          `Test commands: ${run.tests.filter((t) => t.ok).length} passed · ${run.tests.filter((t) => !t.ok).length} failed`,
           { size: 13 },
         ),
       )
     for (const section of [
       { label: "Tasks", rows: run?.tasks },
-      { label: "Reported files", rows: run?.files },
+      { label: "Reported files", rows: run?.files.map((file) => file.path) },
     ]) {
       if (!section.rows?.length) continue
       body.push(ui.text(section.label, { size: 13, weight: "semibold", mt: 6 }))

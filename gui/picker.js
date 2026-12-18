@@ -1,5 +1,5 @@
 const ui = require("@opencode/ui")
-const { status, mark } = require("./activity")
+const { createInbox } = require("./inbox")
 const { createHistory } = require("./history")
 const { createPalette } = require("./palette")
 const { pickerKeys } = require("./picker-keys")
@@ -30,65 +30,30 @@ function createChoices(ctx, data, tree) {
     if (count) cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + count) % count
     changed.Fire()
   })
-  /** @param {boolean} inbox */
-  function render(inbox) {
+  function render() {
     changed.Version()
     const filter = editor.Text().trim().toLowerCase()
-    const { groups, pinned } = data.groups()
+    const { groups } = data.groups()
     const hidden = data.prefs.options().hidden
-    const unread = data.unread()
     const folders = groups.filter((g) => g.path && !hidden.has(g.path))
-    /** @type {{group:Folder;item?:Item;conflict?:Collision;kind?:NonNullable<ReturnType<typeof status>>;label:string;detail:string;key:string}[]} */
+    /** @type {{group:Folder;label:string;detail:string;key:string}[]} */
     const choices = []
-    if (inbox) {
-      const entries = [...pinned, ...folders.flatMap((group) => group.items.map((item) => ({ group, item })))]
-      for (const { group, item } of entries) {
-        const kind = status(item, unread)
-        if (!kind || hidden.has(group.path)) continue
-        const detail =
-          group.name +
-          " · " +
-          (kind === "waiting" ? "Needs you" : kind === "unread" ? "Ready" : kind === "error" ? "Failed" : "Running")
-        if (filter && !(item.title + " " + detail).toLowerCase().includes(filter)) continue
-        choices.push({ group, item, kind, label: item.title, detail, key: item.id })
-      }
-      const rank = ["waiting", "error", "unread", "running"]
-      choices.sort(
-        (a, b) =>
-          rank.indexOf(a.kind || "") - rank.indexOf(b.kind || "") || (b.item?.updated || 0) - (a.item?.updated || 0),
-      )
-      for (const conflict of data.agents.conflicts().slice().reverse()) {
-        const group = folders.find((g) => g.path === conflict.directory)
-        const label = data.agents.title(conflict)
-        if (!group || (filter && !(label + " " + group.name).toLowerCase().includes(filter))) continue
-        choices.unshift({
-          group,
-          conflict,
-          label,
-          detail: group.name + " · Compare edits",
-          key: "overlap-" + group.path + "/" + conflict.file,
-          kind: "waiting",
-        })
-      }
-    } else
-      for (const group of folders) {
-        const detail = [data.git.get(group.path)?.branch, group.path].filter(Boolean).join(" · ")
-        if (!filter || detail.toLowerCase().includes(filter))
-          choices.push({ group, label: group.name, detail, key: group.path })
-      }
+    for (const group of folders) {
+      const detail = [data.git.get(group.path)?.branch, group.path].filter(Boolean).join(" · ")
+      if (!filter || detail.toLowerCase().includes(filter))
+        choices.push({ group, label: group.name, detail, key: group.path })
+    }
     count = choices.length
-    const canAsk = !inbox && tree.aliases.remembered()
+    const canAsk = tree.aliases.remembered()
     if (cursor >= count) cursor = 0
     /** @param {number} i @param {boolean} [ask] */
     function pick(i, ask) {
       if (i < 0 || i >= choices.length) return
       const row = choices[i]
-      if (row.conflict) tree.compare(row.conflict)
-      else if (row.item) tree.select(row, true)
-      else tree.draft(row.group, true, ask)
+      tree.draft(row.group, true, ask)
     }
     const selected = cursor
-    override = inbox ? undefined : () => pick(selected, true)
+    override = () => pick(selected, true)
     return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
       ui.field({
         key: "loom-choice-filter",
@@ -96,14 +61,8 @@ function createChoices(ctx, data, tree) {
         w: "full",
         clearable: !!filter,
         icon: "magnifying-glass",
-        placeholder: inbox ? "Search Inbox" : "Find a folder or branch",
-        keys: [
-          ...pickerKeys,
-          "ArrowUp",
-          "ArrowDown",
-          ...(filter ? ["Escape"] : []),
-          ...(!inbox ? ["alt+Enter", "Shift+Enter"] : []),
-        ],
+        placeholder: "Find a folder or branch",
+        keys: [...pickerKeys, "ArrowUp", "ArrowDown", ...(filter ? ["Escape"] : []), "alt+Enter", "Shift+Enter"],
         onSubmit: (e) => pick(selected, e.alt),
       }),
       choices.length
@@ -114,11 +73,11 @@ function createChoices(ctx, data, tree) {
             minH: 0,
             w: "full",
             estimatedRowHeight: 49,
-            version: JSON.stringify([inbox, filter, selected, data.generation(), canAsk]),
+            version: JSON.stringify([filter, selected, data.generation(), canAsk]),
             scrollToIndex: selected,
             rowKey: (i) => "choice-" + choices[i].key,
             renderRow: (i) => {
-              const { label, detail, group, item, kind, key } = choices[i]
+              const { label, detail, group, key } = choices[i]
               return ui.frame(
                 {
                   key: "loom-choice-" + key,
@@ -135,12 +94,9 @@ function createChoices(ctx, data, tree) {
                   selected: i === selected,
                   hover: "surface-hover",
                   onPress: (e) => pick(i, e.alt),
-                  onContextMenu: item
-                    ? (e) => void tree.sessionMenu(e, item, group, unread.has(item.id), true)
-                    : undefined,
                 },
                 [
-                  kind ? mark(kind) : ui.icon("folder", { size: 16 }),
+                  ui.icon("folder", { size: 16 }),
                   ui.col({ grow: 1, minW: 0, gap: 3 }, [
                     ui.text(label, { size: 14, weight: "medium", truncate: true }),
                     ui.text(detail, { size: 12, truncate: true, color: "text-muted", help: detail }),
@@ -160,7 +116,7 @@ function createChoices(ctx, data, tree) {
               )
             },
           })
-        : ui.text(filter ? "No matches" : inbox ? "No sessions need attention" : "No local folders", {
+        : ui.text(filter ? "No matches" : "No local folders", {
             pad: 10,
             color: "text-muted",
           }),
@@ -187,8 +143,11 @@ function installPicker(ctx, data, tree, prs) {
   const visibility = savedValue(Store, "popupTabVisibility", { hidden: [] })
   const choices = createChoices(ctx, data, tree)
   const history = createHistory(ctx, data, tree)
+  const inbox = createInbox(ctx, data, tree, prs.records, () =>
+    Dialog.IsOpen("switcher") ? choose("active") : open("active"),
+  )
   const hints = savedValue(Store, "popupHints", { uses: 0 })
-  const palette = createPalette(ctx, data, tree, prs, (tab, query) => {
+  const palette = createPalette(ctx, data, tree, prs, inbox.next, (tab, query) => {
     if (tab === "all") tree.popup.SetText("")
     if (tab === "messages") {
       history.reset()
@@ -203,7 +162,7 @@ function installPicker(ctx, data, tree, prs) {
   let focus
   const editors = new Map([
     ["all", tree.popup],
-    ["active", choices.editor],
+    ["active", inbox.editor],
     ["new", choices.editor],
     ["messages", history.editor],
     ["prs", prs.editor],
@@ -234,6 +193,7 @@ function installPicker(ctx, data, tree, prs) {
     if (!visibility.Get().hidden.includes(id)) last.Set({ tab: id })
     if (id === "prs") prs.show(true)
     if (id === "messages") history.start()
+    if (id === "active") inbox.start()
     if (id === "all") palette.start()
     changed.Fire()
     focus = task.delay(0.05, () => {
@@ -354,6 +314,7 @@ function installPicker(ctx, data, tree, prs) {
     render: () => {
       changed.Version()
       const showing = tabs.filter((t) => t.id === selected || visible().includes(t))
+      const needs = showing.some((t) => t.id === "active") ? inbox.count() : 0
       return ui.frame(
         {
           w: "full",
@@ -369,7 +330,7 @@ function installPicker(ctx, data, tree, prs) {
           ui.row({ w: "full", gap: 2, align: "center" }, [
             ...showing.map(({ id, label }) =>
               ui.button({
-                text: label,
+                text: id === "active" && needs ? `${label} · ${needs}` : label,
                 key: id === "all" ? "loom-all" : "loom-popup-" + id,
                 size: "small",
                 variant: selected === id ? "neutral" : "ghost",
@@ -419,7 +380,9 @@ function installPicker(ctx, data, tree, prs) {
               ? prs.render()
               : selected === "messages"
                 ? history.render()
-                : choices.render(selected === "active"),
+                : selected === "active"
+                  ? inbox.render()
+                  : choices.render(),
           ...(showHints
             ? [
                 ui.row({ w: "full", align: "center", gap: 4 }, [

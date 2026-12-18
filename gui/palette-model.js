@@ -8,9 +8,9 @@ const { status } = require("./model")
  * {kind:"session",group:Folder,item:Item,unread:boolean} |
  * {kind:"folder"|"new",group:Folder} |
  * {kind:"tab",tab:string,query?:string} |
- * {kind:"link",url:string} |
+ * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string} |
  * {kind:"history",id:string} |
- * {kind:"refresh"})} Result */
+ * {kind:"refresh"|"next"|"since"})} Result */
 
 /** @param {BranchPr} pr */
 function githubLink(pr) {
@@ -49,6 +49,10 @@ function results(text, data, lists, sprint, history, current) {
       if (query.matches({ title })) rows.push({ kind: "tab", key: "tab-" + tab, tab, title, section: "Commands" })
     const title = "Refresh Git status"
     if (query.matches({ title })) rows.push({ kind: "refresh", key: "refresh", title, section: "Commands" })
+    const next = "Next item needing attention"
+    if (query.matches({ title: next })) rows.push({ kind: "next", key: "next", title: next, section: "Commands" })
+    const since = "Since I last looked"
+    if (query.matches({ title: since })) rows.push({ kind: "since", key: "since", title: since, section: "Commands" })
     visible.sort((a, b) => Number(b.path === current) - Number(a.path === current))
   }
   for (const group of visible) {
@@ -131,19 +135,25 @@ function results(text, data, lists, sprint, history, current) {
  * @param {Set<string>} hidden @param {PullRequests|undefined} lists @param {Sprint|undefined} sprint */
 function addRemote(rows, matches, local, hidden, lists, sprint) {
   const tickets = sprint?.tickets || []
-  /** @type {Map<string,{pr:BranchPr,people:Set<string>}>} */
+  /** @type {Map<string,{pr:BranchPr,people:Set<string>,directory?:string,count?:number}>} */
   const requests = new Map()
   for (const [dir, pr] of local)
-    if (!hidden.has(dir) && githubLink(pr)) requests.set(prKey(pr), { pr, people: new Set() })
+    if (!hidden.has(dir) && githubLink(pr)) requests.set(prKey(pr), { pr, people: new Set(), directory: dir })
   const linked = tickets.flatMap((ticket) => ticket.prs.filter((pr) => pr.state === "open"))
   for (const pr of [...(lists?.prs || []), ...(lists?.requested || []), ...linked]) {
     const key = prKey(pr)
-    const entry = requests.get(key) || { pr: asBranchPr(pr), people: new Set() }
+    const entry = requests.get(key) || {
+      pr: { ...asBranchPr(pr), headSha: pr.headSha },
+      people: new Set(),
+      directory: lists?.folders[pr.repo]?.find((dir) => !hidden.has(dir)),
+      count: pr.comments,
+    }
+    entry.count ??= pr.comments
     if (pr.author) entry.people.add(pr.author)
     for (const person of pr.reviewers || []) entry.people.add(person)
     if (githubLink(entry.pr)) requests.set(key, entry)
   }
-  for (const [key, { pr, people }] of requests) {
+  for (const [key, { pr, people, directory, count }] of requests) {
     const title = `#${pr.number} · ${pr.title}`
     const ready = readiness(pr) === "ready"
     const failed = pr.checks === "FAILURE" || pr.checks === "ERROR"
@@ -160,7 +170,16 @@ function addRemote(rows, matches, local, hidden, lists, sprint) {
         people: Array.from(people),
       })
     )
-      rows.push({ kind: "link", key: "pr-" + key, section: "PRs", url: pr.url, title, detail })
+      rows.push({
+        kind: "link",
+        key: "pr-" + key,
+        section: "PRs",
+        url: pr.url,
+        title,
+        detail,
+        directory,
+        review: { pr, count },
+      })
   }
   for (const ticket of tickets) {
     if (!/^https:\/\/linear\.app\/[\w.-]+\/issue\/[\w.-]+(?:\/[^\s]*)?$/i.test(ticket.url)) continue

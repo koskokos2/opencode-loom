@@ -31,6 +31,9 @@ parser.add_argument("--live-only", action="store_true", help="Skip fixture check
 parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
 parser.add_argument("--sidebar", action="store_true", help="Test sidebar search focus and fallback")
 parser.add_argument("--search", action="store_true", help="Exercise combined search and indexed messages")
+parser.add_argument(
+    "--inbox", action="store_true", help="Test Inbox and saved checkpoints in a disposable repository"
+)
 parser.add_argument("--moves", action="store_true", help="Move a session while a local model is responding")
 parser.add_argument("--activity", action="store_true", help="Test agent previews and shared edits with --cli")
 parser.add_argument(
@@ -60,7 +63,16 @@ parser.add_argument(
 )
 args = parser.parse_args()
 live_case = any(
-    (args.live_only, args.cold, args.actions, args.navigate, args.installed, args.moves, args.search)
+    (
+        args.live_only,
+        args.cold,
+        args.actions,
+        args.navigate,
+        args.installed,
+        args.moves,
+        args.search,
+        args.inbox,
+    )
 )
 if live_case and not args.cli:
     parser.error("Live cases require --cli")
@@ -135,7 +147,7 @@ def run(
         tree,
     ]
     profile = case / "rune"
-    if live and (args.installed or writes):
+    if live and (args.installed or args.inbox or writes):
         assert live[0].startswith("http://127.0.0.1:")
         cmd += ["--harness-writes"]
     if live and args.installed:
@@ -144,6 +156,8 @@ def run(
             cmd += ["--plugin-dir", plugin]
     elif plugin:
         cmd += ["--plugin-dir", MANIFEST.parent if plugin is True else plugin]
+        if live and args.inbox and plugin is True:
+            profile = out / "inbox-profile"
     if live:
         cmd += ["--live", "--server", live[0], "--session", live[1], "--realtime", "--at", str(at)]
     else:
@@ -257,6 +271,7 @@ def check_stress():
 
 
 def check_layout():
+    from inbox import check_inbox
     from palette import check_palette
 
     check_palette(run, tap, key)
@@ -300,8 +315,7 @@ def check_layout():
     assert all("loom-popup-" + name in picker for name in ("new", "active", "prs", "messages"))
     new = run("choose-folder", [key("e", cmd=True, shift=True), tap("loom-popup-new", 0.8)], width=680)
     assert "loom-choice-list" in new
-    inbox = run("inbox", [key("i", cmd=True, alt=True)])
-    assert "loom-choice-filter" in inbox and "loom-choice-list" in inbox
+    check_inbox(out, run, tap, key)
     history = run("history", [key("e", cmd=True, shift=True), tap("loom-popup-messages", 0.8)])
     assert "loom-history-filter" in history
     tab = run(
@@ -353,7 +367,7 @@ def check_live(cli):
     mcp = {"type": "local", "command": [*helper, "mcp", str(out)]}
     if args.cold == "disabled":
         mcp["disabled"] = True
-    if args.actions or args.installed or args.sidebar or args.search:
+    if args.actions or args.installed or args.sidebar or args.search or args.inbox:
         env["OPENCODE_FLAGS"] = "sqlite_fts"
         (out / "ready").touch()
     servers = {} if args.cold == "missing" else {"linear": mcp}
@@ -396,7 +410,7 @@ def check_live(cli):
         "Initial",
     )
     directories = [repo]
-    if args.groups or args.search:
+    if args.groups or args.search or args.inbox:
         from groups import prepare
 
         second = prepare(out, env, git)
@@ -438,6 +452,10 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.inbox:
+                from inbox import live_inbox
+
+                return live_inbox(out, run, tap, key, git, request, url, directories, MANIFEST.parent)
             if args.search:
                 from search import check_search
 

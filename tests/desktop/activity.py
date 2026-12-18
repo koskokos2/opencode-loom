@@ -114,6 +114,8 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
     opened = preview + [tap("loom-agent-open", 2.8)]
     routed = run("child-open", opened, live=(url, parent), at=4.1)
     assert "perm-deny" in routed
+    inbox_request = [key("i", 2.05, cmd=True, alt=True), key("Enter", 2.85)]
+    assert "perm-deny" in run("child-inbox", inbox_request, live=(url, parent), at=4.2)
     once = (
         [tap("perm-once", 4.1)]
         if "perm-once" in routed

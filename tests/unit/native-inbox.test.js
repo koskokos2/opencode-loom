@@ -1,0 +1,84 @@
+import { expect, test } from "bun:test"
+import { afterChecks, midnight, notices, partition } from "../../gui/inbox-model"
+import { decodeStore } from "../../gui/stores"
+
+const pr = {
+  repo: "sample/app",
+  number: 7,
+  url: "https://github.com/sample/app/pull/7",
+  title: "Review checkout",
+  checks: "PENDING",
+  state: "open",
+  branch: "review",
+  updated: 77,
+}
+function fixture() {
+  const folder = {
+    name: "app",
+    path: "/app",
+    items: [
+      { id: "parent", title: "Fix checkout", status: "waiting-permission", updated: 3 },
+      { id: "active", title: "Working", busy: true, updated: 2 },
+      { id: "failed", title: "Failed", status: "error", updated: 1 },
+    ],
+  }
+  const hidden = { ...folder, path: "/hidden" }
+  return {
+    groups: () => ({
+      groups: [folder, hidden],
+      pinned: [{ group: folder, item: { id: "new", title: "Unread", updated: 9 } }],
+    }),
+    agents: {
+      conflicts: () => [],
+      children: new Map([["parent", [{ id: "child", status: "waiting-permission", updated: 8 }]]]),
+    },
+    prefs: { options: () => ({ hidden: new Set(["/hidden"]) }) },
+    unread: () => new Set(["new", "failed"]),
+    prs: new Map([["/app", pr]]),
+    git: new Map([["/app", { head: "old", ahead: 2, branch: "review" }]]),
+  }
+}
+
+test("only items needing attention count, including a child request and a deduplicated review", () => {
+  const rows = notices(fixture(), { prs: [], requested: [pr] })
+  const { needs, visible } = partition(rows, [], 0)
+  expect(needs.map((r) => r.key)).toEqual(["session:parent", "session:failed", "pr:sample/app#7"])
+  expect(needs[0].request).toBe("child")
+  expect(visible.filter((r) => r.priority === "ready").map((r) => r.key)).toEqual(["session:new", "git:/app"])
+  expect(visible.filter((r) => r.priority === "running").map((r) => r.key)).toEqual(["session:active"])
+})
+
+test("next update and completed checks wake once; a later identical version stays awake", () => {
+  const data = fixture()
+  const rows = notices(data)
+  const rules = rows.map((r) => ({ key: r.key, version: r.version, until: r.checking ? -1 : 0 }))
+  expect(partition(rows, rules, 1).visible).toHaveLength(0)
+  data.git.set("/app", { head: "next", ahead: 2 })
+  data.prs.set("/app", { ...pr, checks: "FAILURE" })
+  const changed = partition(notices(data), rules, 2)
+  expect(changed.visible.map((r) => r.key)).toEqual(["pr:sample/app#7", "git:/app"])
+  expect(partition(rows, changed.keep, 3).visible).toHaveLength(2)
+  expect(partition([], rules, 3).keep).toEqual(rules)
+})
+
+test("a time-based snooze lasts until local midnight even if the session changes", () => {
+  const now = Date.UTC(2026, 9, 25, 0)
+  const boundary = now + 25 * 3600 * 1000
+  const end = midnight(now, (ms) => (ms < boundary ? "today" : "tomorrow"))
+  expect(end).toBe(boundary)
+  const rule = { key: "session:parent", version: "earlier", until: end }
+  const rows = notices(fixture())
+  expect(partition(rows, [rule], end - 1).snoozed).toHaveLength(1)
+  expect(partition(rows, [rule], end).keep).toEqual([])
+  expect(decodeStore("snoozed", { list: [] }, { list: [{}, null, rule, { ...rule, until: -2 }] })).toEqual({
+    list: [rule],
+  })
+})
+
+test("only a confirmed terminal check retires a hidden PR's check snooze", () => {
+  const rule = { key: "pr:sample/app#7", version: "before", until: -1 }
+  const fixed = { ...rule, until: 4500 }
+  expect(afterChecks([rule], [pr, { ...pr, number: 8, checks: "FAILURE" }])).toEqual([rule])
+  expect(afterChecks([rule], [{ ...pr, checks: "" }])).toEqual([rule])
+  expect(afterChecks([rule, fixed], [{ ...pr, checks: "SUCCESS" }])).toEqual([fixed])
+})

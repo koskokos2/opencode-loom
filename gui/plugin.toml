@@ -90,6 +90,12 @@ name = "popupLast"
 name = "popupTabVisibility"
 
 [[stores]]
+name = "snoozed"
+
+[[stores]]
+name = "checkpoints"
+
+[[stores]]
 name = "idleSessions"
 
 [[stores]]

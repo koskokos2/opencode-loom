@@ -14,6 +14,9 @@ type RpcResults = {
   sessionTextSearch: import("../src/rpc/session-types").SessionTextSearch
   sessionTextRead: import("../src/rpc/session-types").SessionTextPreview
   gitState: { states: GitState[] }
+  gitCommits: import("../src/rpc/git-types").BranchCommits
+  gitRangeFiles: { files: import("../src/rpc/git-types").ChangedFile[]; total: number }
+  gitFileDiff: import("../src/rpc/git-types").FileDiff
   githubPullRequests: PullRequests
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails

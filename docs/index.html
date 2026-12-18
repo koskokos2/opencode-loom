@@ -4203,7 +4203,9 @@
           <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
           and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
           a timer for <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
-          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning.
+          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
+          <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
+          <strong>Since I last looked</strong> to compare commits with your last visit.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
           edits in the original folder. PR cards open GitHub while native review tools are in development.
@@ -9411,6 +9413,8 @@
         }
         // Each tab keeps its own search; `typed` marks a highlight that came from typing, so Space still types.
         const P = {
+          inbox: "all",
+          snoozed: new Set(),
           tab: visiblePopTabs()[0],
           hl: -1,
           qs: ["", "", "", "", ""],
@@ -9577,44 +9581,54 @@
           }
           if (P.tab === 4) return messagesHTML(popQuery().trim(), clearBtn)
           if (P.tab === 1) {
-            const l = activeList().filter((x) => x.s.title.toLowerCase().includes(q) || folderMatches(x.f, q))
-            const collision = !P.sessionsOnly && "agents edited src/refunds.ts".includes(q)
+            const sleeping = P.inbox === "snoozed"
+            const shown = (id) => P.snoozed.has(id) === sleeping
+            const later = (id) =>
+              `<button type="button" class="gbtn" data-later="${id}">${sleeping ? "Restore" : "Snooze"}</button>`
+            const modes = `<div class="wts-modes">${[
+              ["all", "All"],
+              ["sessions", "Sessions only"],
+              ["snoozed", "Snoozed"],
+            ]
+              .map(([id, label]) => `<button data-inbox="${id}" aria-pressed="${P.inbox === id}">${label}</button>`)
+              .join("")}<button data-since>Since I last looked</button></div>`
+            const l = activeList().filter(
+              (x) => shown(`${x.fi}:${x.si}`) && (x.s.title.toLowerCase().includes(q) || folderMatches(x.f, q)),
+            )
+            const collision = P.inbox !== "sessions" && shown("collision") && "agents edited src/refunds.ts".includes(q)
             const failed =
-              !P.sessionsOnly && `integration checks failed #${REQ[0].n} ${REQ[0].t}`.toLowerCase().includes(q)
+              P.inbox !== "sessions" &&
+              shown("checks") &&
+              `integration checks failed #${REQ[0].n} ${REQ[0].t}`.toLowerCase().includes(q)
             if (!l.length && !collision && !failed)
-              return q
-                ? emptyHTML("No sessions", clearBtn)
-                : emptyHTML(
-                    "Nothing running, waiting for you or unread",
-                    [
-                      [0, "Show all sessions"],
-                      [2, "New session"],
-                    ]
-                      .filter(([tab]) => visiblePopTabs().includes(tab))
-                      .map(([tab, label]) => `<button type="button" class="gbtn" data-gotab="${tab}">${label}</button>`)
-                      .join(""),
-                  )
+              return (
+                modes +
+                emptyHTML(
+                  q ? "No matches" : sleeping ? "No snoozed items" : "Nothing needs your attention.",
+                  q ? clearBtn : "",
+                )
+              )
             return (
-              `<div class="wts-modes"><button data-inbox="all" aria-pressed="${!P.sessionsOnly}">All</button><button data-inbox="sessions" aria-pressed="${!!P.sessionsOnly}">Sessions only</button><button data-since>Since I last looked</button></div>` +
+              modes +
               ["waiting", "unread", "running"]
                 .map((kind, i) => {
                   const group = l.filter((x) => x.s.status === kind)
                   const pr =
                     i === 0 && failed
-                      ? `<button class="row" data-nav data-prn="${REQ[0].n}">#${REQ[0].n} · Integration checks failed</button>`
+                      ? `<div class="row" data-nav data-prn="${REQ[0].n}"><span class="ttl">#${REQ[0].n} · Integration checks failed</span>${later("checks")}</div>`
                       : ""
                   return (
                     (group.length || pr || (!i && collision)
                       ? `<div class="wts-inbox-heading">${["Needs you", "Ready", "Running"][i]}</div>`
                       : "") +
                     (!i && collision
-                      ? `<button class="row" data-collision>⚠ Agents edited src/refunds.ts</button>`
+                      ? `<div class="row" data-nav data-collision><span class="ttl">⚠ Agents edited src/refunds.ts</span>${later("collision")}</div>`
                       : "") +
                     pr +
                     group
                       .map(
                         (x) =>
-                          `<div class="row sess flat ${x.s.status === "unread" ? "unread" : ""}" data-nav data-f="${x.fi}" data-s="${x.si}"><span class="ttl" data-mq="end">${esc(x.s.title)}</span>${archiveBtn()}<span class="fr ctx" data-tip="${esc(x.f.branch)}">${esc(x.f.name)}</span>${statusHTML(x.s, x.fi + ":" + x.si)}</div>`,
+                          `<div class="row sess flat ${x.s.status === "unread" ? "unread" : ""}" data-nav data-f="${x.fi}" data-s="${x.si}"><span class="ttl" data-mq="end">${esc(x.s.title)}</span><span class="fr ctx" data-tip="${esc(x.f.branch)}">${esc(x.f.name)}</span>${statusHTML(x.s, x.fi + ":" + x.si)}${later(`${x.fi}:${x.si}`)}</div>`,
                       )
                       .join("")
                   )
@@ -9676,7 +9690,9 @@
           else if (item.bottom > bounds.bottom) list.scrollTop += (item.bottom - bounds.bottom) / scale
         }
         function paintPop(keepFocus) {
-          const n = activeList().filter((x) => x.s.status === "waiting").length + 2
+          const n =
+            activeList().filter((x) => x.s.status === "waiting" && !P.snoozed.has(`${x.fi}:${x.si}`)).length +
+            ["checks", "collision"].filter((id) => !P.snoozed.has(id)).length
           const ph = P.step
             ? "Search aliases"
             : P.tab === 0 && P.msg
@@ -9867,6 +9883,12 @@
           const t = q("[data-tab]")
           if (t) return popTab(+t.dataset.tab)
           const g = q("[data-gotab]")
+          if (q("[data-later]")) {
+            const id = q("[data-later]").dataset.later
+            if (P.snoozed.has(id)) P.snoozed.delete(id)
+            else P.snoozed.add(id)
+            return paintPop(true)
+          }
           if (q("[data-collision]"))
             return desktopPreview.open(q("[data-collision]"), {
               title: "Compare edits",
@@ -9880,7 +9902,7 @@
               body: `<div class="wts-backup"><p>54cb1ac → 7ca34de</p><h3>New commits · 1</h3><p>Cap partial refunds</p><details><summary>src/refunds.ts　+1 −1</summary><pre class="wts-git-log">- return amount\n+ return Math.min(amount, paid)</pre></details><p>Checks · FAILURE → SUCCESS</p></div>`,
             })
           if (q("[data-inbox]")) {
-            P.sessionsOnly = q("[data-inbox]").dataset.inbox === "sessions"
+            P.inbox = q("[data-inbox]").dataset.inbox
             return paintPop(true)
           }
           if (g) return popTab(+g.dataset.gotab)
@@ -10255,7 +10277,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Fold a group to see its most urgent session. Click a timer for Agent activity or compare overlapping edits in Inbox.",
+              "Click a timer for Agent activity. In Inbox, snooze alerts, compare overlapping edits or choose Since I last looked to see new commits.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

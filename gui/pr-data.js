@@ -28,6 +28,8 @@ function createPrData(ctx, data, watching) {
   let listError = ""
   let epoch = 0
   let listEpoch = 0
+  /** @type {((rows:PullRequests["prs"])=>void)|undefined} */
+  let onResult
   let disposed = false
   const stale = (/** @type {number} */ token) => disposed || token !== epoch
   function notify() {
@@ -100,6 +102,7 @@ function createPrData(ctx, data, watching) {
       if (result.status === "error" && lists?.status === "ok")
         listError = result.message || "Could not refresh pull requests"
       else lists = result
+      if (result.status === "ok" && !result.partial) onResult?.([...result.prs, ...(result.requested || [])])
       loadedAt = result.status === "ok" ? System.Now() : 0
     } catch {
       if (token !== listEpoch) return
@@ -154,6 +157,9 @@ function createPrData(ctx, data, watching) {
     enabled,
     reset,
     readLists,
+    onLists: (/** @type {(rows:PullRequests["prs"])=>void} */ callback) => {
+      onResult = callback
+    },
     readSprint,
     snapshot: () => {
       changed.Version()

@@ -9,6 +9,7 @@ const { pickerKeys } = require("./picker-keys")
 const { folderDetails } = require("./folder-details")
 const { installPreview } = require("./agent-preview")
 const { installComparison } = require("./compare-edits")
+const { installCheckpoints } = require("./checkpoints")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createSearch(ctx, data) {
@@ -125,7 +126,8 @@ function createTree(ctx, data) {
   } = createFolders(ctx, data)
   const aliases = installAliases(ctx)
   const preview = installPreview(ctx, data)
-  const { menu: sessionMenu, move: moveSession } = sessionActions(ctx, data, expand, preview)
+  const since = installCheckpoints(ctx, data)
+  const { menu: sessionMenu, move: moveSession } = sessionActions(ctx, data, expand, preview, since)
   const compare = installComparison(ctx, data, moveSession)
   const sessionRow = createSessionRow(data, preview, sessionMenu, select)
   /** @type {Map<string,number>} */
@@ -180,6 +182,7 @@ function createTree(ctx, data) {
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
       items: [
         { id: "new", title: "New session" },
+        { id: "since", title: "Since I last looked" },
         { id: "toggle", title: collapsed ? "Expand folder" : "Collapse folder" },
         { id: "group", title: "Move to group" },
         { id: "hide", title: "Hide folder" },
@@ -187,6 +190,7 @@ function createTree(ctx, data) {
       ],
     })
     if (id === "new") draft(group, dialog, true)
+    if (id === "since") since({ directory: group.path, id: "" })
     if (id === "toggle") expand(group)
     if (id === "group") void choose(group, event)
     if (id === "hide") data.prefs.hide(group.path)
@@ -386,7 +390,7 @@ function createTree(ctx, data) {
     if (footer) children.push(footer)
     return ui.col({ key: dialog ? "loom-popup" : "loom", w: "full", h, clip: true }, children)
   }
-  return { render, move, search, popup, currentMenu, select, sessionMenu, folderMenu, draft, aliases, compare }
+  return { render, move, search, popup, currentMenu, select, sessionMenu, folderMenu, draft, aliases, compare, since }
 }
 
 module.exports = { createTree }

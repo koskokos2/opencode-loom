@@ -5,8 +5,9 @@ const { results } = require("./palette-model")
 
 /** @typedef {ReturnType<typeof results>[number]} Result */
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree
- * @param {ReturnType<typeof import("./prs").installPrs>} prs @param {(tab:string,query?:string)=>void} switchTab */
-function createPalette(ctx, data, tree, prs, switchTab) {
+ * @param {ReturnType<typeof import("./prs").installPrs>} prs @param {()=>void} next
+ * @param {(tab:string,query?:string)=>void} switchTab */
+function createPalette(ctx, data, tree, prs, next, switchTab) {
   const { Dialog, Sessions, System, Server, Tabs, Menu } = ctx.services
   const editor = tree.popup
   const changed = ctx.CreateSignal()
@@ -84,9 +85,16 @@ function createPalette(ctx, data, tree, prs, switchTab) {
     const token = revision
     const id = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
-      items: [{ id: "open", title: row.section === "PRs" ? "Open on GitHub" : "Open in Linear" }],
+      items: [
+        { id: "open", title: row.section === "PRs" ? "Open on GitHub" : "Open in Linear" },
+        ...(row.review ? [{ id: "since", title: "Since I last looked" }] : []),
+      ],
     })
     if (id === "open" && token === revision && valid(row)) open(row)
+    if (id === "since" && row.review && token === revision && valid(row)) {
+      const { pr } = row.review
+      tree.since({ id: `pr:${pr.repo.toLowerCase()}#${pr.number}`, directory: row.directory || "" }, row.review)
+    }
   }
   /** @param {Result} row */
   function open(row) {
@@ -94,6 +102,8 @@ function createPalette(ctx, data, tree, prs, switchTab) {
     if (row.kind === "folder") return void actions(row)
     if (row.kind === "tab") return switchTab(row.tab, row.query)
     stop()
+    if (row.kind === "next") return next()
+    if (row.kind === "since") return tree.since()
     if (row.kind === "session") return tree.select(row, true)
     if (row.kind === "new") return tree.draft(row.group, true)
     Dialog.Close()

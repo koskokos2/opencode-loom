@@ -7,11 +7,18 @@ type Run = {
   last?: string
   failed?: string
   failures: number
-  tests: boolean[]
-  files: string[]
+  tests: { at: number; ok: boolean }[]
+  files: { at: number; path: string }[]
   tasks: string[]
   tokens?: number
   cost?: number
+}
+function report(run: Run, paths: string[], at: number) {
+  const latest = new Set(paths)
+  run.files = [
+    ...run.files.filter((file) => !latest.has(file.path)),
+    ...Array.from(latest, (path) => ({ path, at })),
+  ].slice(-200)
 }
 type Call = {
   root: string
@@ -74,7 +81,7 @@ export function observeActivity() {
       if (amount(data.cost)) run.cost = (run.cost ?? 0) + data.cost
       if (Array.isArray(data.files)) {
         const files = data.files.slice(0, 200).filter((s: unknown): s is string => typeof s === "string")
-        run.files = [...new Set([...run.files, ...files])].slice(-200)
+        report(run, files, now)
       }
     } else if (typeof data.id === "string") {
       if (type === "session.tool.input.started" && typeof data.name === "string") {
@@ -109,7 +116,7 @@ export function observeActivity() {
           run.failures = ok ? 0 : run.failed === call.name ? run.failures + 1 : 1
           run.failed = ok ? undefined : call.name
           if (ok && call.tasks) run.tasks = call.tasks
-          if (call.test) run.tests = [...run.tests, ok].slice(-20)
+          if (call.test) run.tests = [...run.tests, { at: now, ok }].slice(-20)
           // `executed` means provider-executed. Local write/edit tools
           // report false on success; only they modify this checkout.
           if (ok && data.executed !== true && call.paths.length) {
@@ -125,7 +132,7 @@ export function observeActivity() {
             })
             edits = [...edits, ...batch].slice(-500)
             edited = true
-            run.files = [...new Set([...run.files, ...call.paths])].slice(-200)
+            report(run, call.paths, now)
           }
         }
       }

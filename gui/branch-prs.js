@@ -11,6 +11,8 @@ function branchPrs(rpc, git, saved, invalidate, now) {
   let busy = false
   let disposed = false
   let unavailable = false
+  /** @type {((rows:BranchPr[])=>void)|undefined} */
+  let onResult
   /** @type {TaskHandle|undefined} */
   let timer
   function dispose() {
@@ -63,6 +65,7 @@ function branchPrs(rpc, git, saved, invalidate, now) {
       }
       byPath.clear()
       for (const [path, pr] of next) byPath.set(path, pr)
+      onResult?.(Array.from(next.values()))
       invalidate()
     } catch {
       // Keep the last matching snapshot on transient server failures.
@@ -72,6 +75,14 @@ function branchPrs(rpc, git, saved, invalidate, now) {
       if (!disposed && token !== revision) refresh(true)
     }
   }
-  return { byPath, refresh, dispose, snapshot: () => Array.from(byPath, ([directory, pr]) => ({ directory, ...pr })) }
+  return {
+    byPath,
+    refresh,
+    dispose,
+    onBranchPrs: (/** @type {(rows:BranchPr[])=>void} */ callback) => {
+      onResult = callback
+    },
+    snapshot: () => Array.from(byPath, ([directory, pr]) => ({ directory, ...pr })),
+  }
 }
 module.exports = { branchPrs }
