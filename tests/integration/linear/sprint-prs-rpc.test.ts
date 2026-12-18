@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test"
 import { fakeGh, ghCalls, resetGh, type GhRule } from "../../support/fake-gh"
 import { createRepo } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
@@ -74,6 +74,70 @@ async function settledPrs(host: PluginHost, input: Record<string, unknown> = {})
 }
 
 describe("linearSprintPrs", () => {
+  test("polling stops when registration stalls or the server is disabled, and a new visit can retry", async () => {
+    let status = "pending"
+    const host = await startPlugin({ mcp: { list: async () => [server({ status: { status } })] } })
+    const start = Date.now()
+    try {
+      setSystemTime(start)
+      expect((await ask(host)).refreshing).toBe(true)
+      setSystemTime(start + 16_000)
+      expect((await ask(host, { poll: true })).refreshing).toBeUndefined()
+      expect((await ask(host)).refreshing).toBe(true)
+      status = "disabled"
+      expect((await ask(host, { poll: true })).refreshing).toBeUndefined()
+      status = "needs_auth"
+      expect(await ask(host)).toMatchObject({ status: "needs-auth" })
+    } finally {
+      setSystemTime()
+      await host.dispose()
+    }
+  })
+
+  test("startup misses and partial registration do not hide tools on the next Sprint poll", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.prefix = "tracker_"
+    linear.attachments = { "WEB-1": [prUrl(repo, 42)] }
+    fakeGh([byRefRule([prNode(repo, 42)])])
+    const session = fakeSessions()
+    let registered = 0
+    let reads = 0
+    const host = await startPlugin({
+      toolList: async () => {
+        reads++
+        return linear.tools().slice(0, registered)
+      },
+      mcp: {
+        list: async () => [
+          server({ name: "tracker", title: "Linear", status: { status: registered === 4 ? "connected" : "pending" } }),
+        ],
+      },
+      extra: { session },
+    })
+    const start = Date.now()
+    try {
+      setSystemTime(start)
+      const first = await ask(host)
+      expect(first.status).toBe("unavailable")
+      registered = 3
+      setSystemTime(start + 500)
+      await Promise.all(Array.from({ length: 8 }, () => host.rpc.linearAvailable({}, host.signal())))
+      expect(session.created).toHaveLength(0)
+      registered = 4
+      setSystemTime(start + 1_000)
+      const result = await settledPrs(host)
+      expect(result.status).toBe("ok")
+      expect(result.tickets[0]?.prs).toEqual([expectedPr(repo, 42)])
+      expect(first.refreshing).toBe(true)
+      expect(await host.rpc.linearTeams({}, host.signal())).toMatchObject({ status: "ok" })
+      expect(session.created).toHaveLength(1)
+      expect(reads).toBe(3)
+    } finally {
+      setSystemTime()
+    }
+  })
+
   test("lists each ticket with its open PRs and the folders checked out from each repo", async () => {
     const web = newRepo()
     const api = newRepo()

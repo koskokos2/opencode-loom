@@ -4669,7 +4669,8 @@
           </p>
           <p>
             With a Linear MCP server connected, <strong>Sprint</strong> lists the tickets in your teams’ current cycles
-            that have an open pull request linked.
+            that have an open pull request linked. Open it while Linear connects and Loom keeps checking for up to 15
+            seconds.
           </p>
           <p>
             <strong>History</strong> lists sessions with every word you type in one message first, matching the last
@@ -4860,10 +4861,10 @@
               <h3><span class="rflow-n">7</span>Approved? Merge it</h3>
               <p>
                 With approval and passing required checks, Merge lets you choose a method, edit the title, and
-                optionally delete the remote branch on confirmation. Queued, automatic and unconfirmed merges stay
-                in <strong>Inbox → Running</strong> until a PR refresh confirms the result. Failures move to
-                <strong>Needs you</strong>. Not landing it after all? The closed-PR button next to the PR
-                number closes it with an optional comment, and reopens it later.
+                optionally delete the remote branch on confirmation. Queued, automatic and unconfirmed merges stay in
+                <strong>Inbox → Running</strong> until a PR refresh confirms the result. Failures move to
+                <strong>Needs you</strong>. Not landing it after all? The closed-PR button next to the PR number closes
+                it with an optional comment, and reopens it later.
                 <button class="rflow-link" data-try-merge>Try the merge dialog →</button>
                 <span data-merge-result role="status"></span>
               </p>
@@ -4945,8 +4946,8 @@
                 <strong>Draft</strong> writes a message in the repo’s style; edit it, then
                 <strong>Commit &amp; Push</strong>, or click the rocket to stage everything, draft and push in one go.
                 It asks first for overlapping agent edits and stops if the branch, revision or staged snapshot changes.
-                Open <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push without committing again.
-                If the commit or the push fails,
+                Open <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push without committing
+                again. If the commit or the push fails,
                 <strong>Fix in new session</strong>
                 sends the agent what you asked for, the folder’s Git state just before, and Git’s output, so it can
                 finish the job or tell you it’s already done. Edit what it asks the agent to do in
@@ -10208,7 +10209,7 @@
             id: "tour-ticket-flow",
             siteId: "ticket-to-pr",
             chapter: "Ticket to PR",
-            title: "From ticket to PR: draft and push the same staged snapshot.",
+            title: "Sprint checks for linked PRs while Linear connects. Draft and push the same staged snapshot.",
             parts: ["ticket-flow"],
             w: 1180,
           },

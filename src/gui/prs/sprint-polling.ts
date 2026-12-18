@@ -63,7 +63,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
     }
     const teamsKey = hiddenTeamsKey()
     const failed = (result: SprintPullRequests) => {
-      if (result.status === "unavailable") setLinearReady(false)
+      if (result.status === "unavailable" && !result.refreshing) setLinearReady(false)
       // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
       if (result.refreshing && sprintWatchers > 0)
         sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)

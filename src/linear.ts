@@ -40,8 +40,6 @@ const byTool = <V>(value: (name: ToolName, index: number) => V) =>
 
 const STORAGE_KEY = "linear.sprint"
 const TOOLS_TTL_MS = 60_000
-// While no Linear tools are registered (signed out or still connecting), they're looked for again sooner.
-const NO_TOOLS_TTL_MS = 10_000
 const TEAMS_TTL_MS = 6 * 60 * 60_000
 // A cycle can be completed early or a new one started; teams without one are checked again sooner.
 const CYCLE_TTL_MS = 60 * 60_000
@@ -115,7 +113,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 const refreshes = new Map<string, { first: Promise<LinearSprint>; progress: SprintProgress }>()
 const last = new Map<string, LinearSprint>()
 const refreshErrors = new Map<string, string>()
-const toolCache = new WeakMap<Context, { at: number; epoch: number; tools?: Tools }>()
+const toolCache = new WeakMap<Context, { at: number; epoch: number; lookup: Promise<Tools | undefined> }>()
 // Bumped when the user signs in again, so every folder's instance looks its tools up anew.
 let toolsEpoch = 0
 let sessionChecked: string | undefined
@@ -144,11 +142,28 @@ const save = (ctx: Context) => {
   }, 2_000)
 }
 
-// The Linear server is whichever MCP namespace offers all four tools, preferring one named after Linear.
-const findTools = async (ctx: Context): Promise<Tools | undefined> => {
+// Share concurrent discovery, but never cache a miss: the server may register tools just after startup.
+const findTools = (ctx: Context): Promise<Tools | undefined> => {
   const cached = toolCache.get(ctx)
-  const ttl = cached?.tools ? TOOLS_TTL_MS : NO_TOOLS_TTL_MS
-  if (cached && cached.epoch === toolsEpoch && Date.now() - cached.at < ttl) return cached.tools
+  if (cached && cached.epoch === toolsEpoch && Date.now() - cached.at < TOOLS_TTL_MS) return cached.lookup
+  const epoch = toolsEpoch
+  const lookup = discoverTools(ctx).then(
+    (tools) => {
+      if (epoch !== toolsEpoch) return findTools(ctx)
+      if (!tools && toolCache.get(ctx)?.lookup === lookup) toolCache.delete(ctx)
+      return tools
+    },
+    (error: unknown) => {
+      if (toolCache.get(ctx)?.lookup === lookup) toolCache.delete(ctx)
+      throw error
+    },
+  )
+  toolCache.set(ctx, { at: Date.now(), epoch, lookup })
+  return lookup
+}
+
+// The Linear server is whichever MCP namespace offers all four tools, preferring one named after Linear.
+const discoverTools = async (ctx: Context): Promise<Tools | undefined> => {
   const list = await ctx.tool.list()
   const byId = new Map(list.map((tool) => [tool.id, tool]))
   const prefixes = new Set<string>()
@@ -164,9 +179,7 @@ const findTools = async (ctx: Context): Promise<Tools | undefined> => {
     }
   }
   const candidates = [...prefixes].flatMap((prefix) => toolsWith(prefix) ?? [])
-  const tools = candidates.find((candidate) => /linear/i.test(candidate.prefix)) ?? candidates.at(0)
-  toolCache.set(ctx, { at: Date.now(), epoch: toolsEpoch, tools })
-  return tools
+  return candidates.find((candidate) => /linear/i.test(candidate.prefix)) ?? candidates.at(0)
 }
 
 // How OpenCode names a server's tools: its name with anything but letters, digits, `_` and `-` replaced.
@@ -498,6 +511,15 @@ const missing = async (ctx: Context) => {
   return server?.status.status === "needs_auth" ? ("needs-auth" as const) : ("unavailable" as const)
 }
 
+// Only a visible Sprint list drives retries. Stop polling if a server never registers all four tools.
+const connectingUntil = new WeakMap<Context, number>()
+export const retryLinearDiscovery = async (ctx: Context, poll: boolean) => {
+  const server = await findServer(ctx, undefined).catch(() => undefined)
+  if (server?.status.status !== "pending" && server?.status.status !== "connected") return false
+  if (!poll) connectingUntil.set(ctx, Date.now() + 15_000)
+  return Date.now() < (connectingUntil.get(ctx) ?? 0)
+}
+
 // Reads the current cycles' in-progress tickets, publishes a result as soon as they're in (with the links known so far),
 // then looks up stale links, publishing again as each one resolves. Resolves `first` with that first result.
 const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: boolean) => {
@@ -664,7 +686,7 @@ export const linearSprint = async (
   }
   const running = refreshes.get(key)
   if (running) return known ? shown(known, true) : running.first
-  if (poll && known) return shown(known, false)
+  if (poll && known && known.status !== "unavailable") return shown(known, false)
   const fresh = known?.status === "ok" && Date.now() - known.at < RESULT_FRESH_MS
   if (known && fresh && !force) return shown(known, false)
   const first = refresh(ctx, key, new Set(hidden), force)

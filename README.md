@@ -93,6 +93,8 @@ Press <kbd>Shift+Tab</kbd> in the message box to open Sessions (<kbd>⌘⇧E</kb
 - **PRs:** your PRs, PRs waiting on your review and, with a Linear MCP server connected, the current sprint's tickets with open PRs
 - **History:** find a session by what was said in it, in every project
 
+If you open **Sprint** while Linear is connecting, Loom checks again for up to 15 seconds. Linked pull requests appear as soon as the tools are ready and the requests finish.
+
 Use **Open inbox** (<kbd>⌘⌥I</kbd> or <kbd>Ctrl+Alt+I</kbd>) or **Next item needing attention** (<kbd>⌘⌥N</kbd> or <kbd>Ctrl+Alt+N</kbd>). Only **Needs you** contributes to the badge. Open a row to go to its session, PR or Changes panel. **Snooze** hides it until tomorrow, the next update or the end of a running check. Undo in **Snoozed**. Sidebar marks stay visible.
 
 Once you've added model aliases under **Settings › Loom**, starting a session from the sidebar's + or the **New** tab asks which alias to use. Tick **Don't ask again** to skip that step from then on. To pick a different alias anyway, hold + or <kbd>⌥</kbd>-click it (<kbd>Alt</kbd>-click on Windows and Linux), or press <kbd>⌥↵</kbd> (<kbd>Alt+Enter</kbd>) or <kbd>⌥</kbd>-click a folder on the **New** tab. The step then opens with **Don't ask again** ticked: leave it ticked to remember your new pick, or untick it to be asked every time.

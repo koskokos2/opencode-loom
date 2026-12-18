@@ -45,10 +45,25 @@ These are feasibility results. Repeat them against the packaged plugin. Temporar
 
 **01a — Feature inventory and reference captures**
 
-- [ ] Implement: map existing commands, menus, settings, stores, panel tabs and user journeys to feature IDs here.
+- [x] Implement: map existing commands, menus, settings, stores, panel tabs and user journeys to feature IDs here.
 - [ ] Verify: capture reference states and timings from the frozen checkout, including long names, empty folders, errors, both themes and narrow panels.
-- [ ] Hunt: look for actions available only via alternate modifiers, a hidden tab or a context menu. Check for settings that appear only on certain platforms or with integrations enabled.
+- [x] Hunt: look for actions available only via alternate modifiers, a hidden tab or a context menu. Check for settings that appear only on certain platforms or with integrations enabled.
 - [ ] Retest: reconcile the inventory with the old GUI contracts, [README](README.md) and [smoke journeys](tests/e2e/README.md).
+
+Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings/settings-entries.ts` and the GUI contract snapshots before retiring the reference implementation.
+
+| Features | Commands, menus and journeys                                                                               | Store keys                                                                                                                                                                                                              |
+| -------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 03       | `left-sidebar`, `toggle-nav`, `refresh`, folder plus, session routing                                      | `tree`, `snapshot`, `left`, `nav`                                                                                                                                                                                       |
+| 04a      | `hidden-folders`, session context menu, archive destination, long press/Alt alias override                 | `pins`, `marks`, `folders`, `settings`, `afterCreate`, `rememberAlias`, `aliases`, `afterArchive`, `layout`, `folderOrder`, `sessionOrder`, `perFolder`, `idleSessions`, `idleAfter`, `idleFolders`, `idleFolderIgnore` |
+| 04b–c    | `search-sidebar`, groups, preview filters, collision comparison                                            | `folderGroups`, `groupSuggestions`, `sidebarSearchClear`, `sidebarSearchHistory`, `agentPreview`, `activityTime`, `activityStrip`, `stripStyle`                                                                         |
+| 05       | `toggle`, `search-messages`, palette, `inbox`, `inbox-next`, `since`, hidden tabs, reference and unarchive | `popupTab`, `popupLast`, `popupTabVisibility`, `popupHints`, `shiftTab`, `snoozed`, `checkpoints`                                                                                                                       |
+| 06       | `git-activity`, alternate discard/copy/rebase, watcher and maintenance                                     | `openIn`, `fetch`, `maintenance`, `maintenanceShown`, `maintenanceMuted`                                                                                                                                                |
+| 07       | `full-width`, panel menu and restoration                                                                   | `closedPanels`, `expandedSessions`                                                                                                                                                                                      |
+| 08       | `prs`, `review-pr`, `agent-pr`, macOS Quick Action, Linear account and teams                               | `prQueueViews`, `reviewFolders`, `reviewBases`, `agentPrs`, `agentPrsHandled`, `sprintPrs`, `sprintTeams`                                                                                                               |
+| 09       | `pr`, thread and conversation menus, review and merge                                                      | `prTabs`, `prTabViews`, `prDetails`, `prSeen`, `convoRead`, `convoUnread`, `convoLatest`, `mergeMethods`, `updateMethods`                                                                                               |
+| 10       | `changes`, file, diff, review and commit menus                                                             | `prChangesSources`, `changesScroll`, `viewedAt`, `changesView`, `changesTree`, `changesPrefs`, `changesContext`, `changesImage`, `changesCommit`, `prFilesRail`, `changesModes`                                         |
+| 11       | `settings`, appearance, diagnostics, changelog and agent prompts; verify settings for all areas above      | `folderSize`, `branchLine`, `gitLine`, `marquee`, `polishButton`, `prompts`                                                                                                                                             |
 
 **01b — Runnable native package and isolated test harness**
 
@@ -65,8 +80,8 @@ Depends on 01's test harness. Keep this server correction independent of native 
 
 **02a — MCP connects after the first tools lookup · L01**
 
-- [ ] Implement: first add a failing regression in `tests/integration/linear/` using one context and a controlled clock. In `src/linear.ts`, distinguish transient absence from a genuinely unavailable server. Invalidate stale negative results on readiness where observable; otherwise use bounded, shared rediscovery while connecting. Preserve successful caching and permission context in `src/tool-call.ts`.
-- [ ] Verify: start with zero tools, then register `get_user`, `list_cycles`, `list_issues` and `get_issue` without changing context. Before the old 10-second `NO_TOOLS_TTL_MS` expires, resolve teams, a cycle, an issue and its linked PR through RPC. Record time from connection to first success and lookup count.
+- [x] Implement: share concurrent discovery without caching misses. Bound retries while connecting. Preserve successful caching and permission context in `src/tool-call.ts`.
+- [x] Verify: start with zero tools, then register `get_user`, `list_cycles`, `list_issues` and `get_issue` without changing context. Before the old 10-second `NO_TOOLS_TTL_MS` expires, resolve teams, a cycle, an issue and its linked PR through RPC. Record time from connection to first success and lookup count.
 - [ ] Hunt: register tools in stages or under a custom namespace; race concurrent requests and late empty responses against success. Try disconnect/reconnect, sign-out, permissions denied, no configured server, partial toolsets and permanent failure.
 - [ ] Retest: replay the cold start and reconnect. Assert bounded calls, no duplicate helper sessions, no stale account/team data and no retries after disposal. Keep **L01** open until **08a** also passes.
 
@@ -311,7 +326,7 @@ Record results per environment. A package test covers packaging only. Distinguis
 
 | ID  | Feature  | Reproduction and expected result                                                                                         | Status / regression evidence                                       |
 | --- | -------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| L01 | 02a, 08a | Start Sprint before MCP registers tools. A cached miss can last ten seconds. Recover automatically after registration.   | Reproduced on three server versions; fix and both retests pending. |
+| L01 | 02a, 08a | Start Sprint before MCP registers tools. A cached miss can last ten seconds. Recover automatically after registration.   | Server regression passes; native UI cold start pending.            |
 | S01 | 03c, 11b | Tab or screen-reader navigation can find clipped native controls. Prevent hidden actions and provide accessible restore. | Trial Tab guards passed; accessibility tree still exposes targets. |
 | S02 | 03c      | Fit can suppress another plugin's footer. Preserve an explicit coexistence and restore path.                             | Trial reproduced and recovered; production check pending.          |
 
@@ -321,9 +336,11 @@ Add a row per finding with feature ID, reproduction, expected/actual result, sev
 
 Append one row per feature pass. Link test files or a reproducible case and include what happened. Keep failures visible until retested.
 
-| Date / revision      | Feature / pass   | Host, fixture and checks | Result, defects and next action |
-| -------------------- | ---------------- | ------------------------ | ------------------------------- |
-| Planning / `13ba90d` | Feasibility only | See trial notes above    | Production work starts at 01a.  |
+| Date / revision      | Feature / pass   | Host, fixture and checks                                     | Result, defects and next action                                                                                                                                                                    |
+| -------------------- | ---------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Planning / `13ba90d` | Feasibility only | See trial notes above                                        | Production work starts at 01a.                                                                                                                                                                     |
+| 2026-12-18           | 01a              | `bun run bench` with local Chrome, unchanged Solid reference | 5,000 sessions: search p95 0.53 ms, popup median 2.50 ms, switch median 1.00 ms.                                                                                                                   |
+| 2026-12-18           | 02a              | `bun test tests/integration/linear`                          | 95 passed. Startup test failed before fix; first poll after registration succeeded at simulated +1 s. Three tool lists across empty, partial (eight callers) and ready states; one helper session. |
 
 ## After migration
 

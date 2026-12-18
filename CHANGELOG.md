@@ -2,6 +2,10 @@
 
 Changes are listed by the day they land on `main`, newest first. The `stable` branch follows verified builds.
 
+## 2026-12-18
+
+- Fixed **Sprint** missing linked pull requests when opened while Linear was still connecting.
+
 ## 2026-12-15
 
 - **Inbox** groups Git failures by folder and action. Review staging, retry drafting, inspect commit errors or retry just the push.

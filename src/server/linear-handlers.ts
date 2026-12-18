@@ -10,6 +10,7 @@ import {
   linearSignInStatus,
   linearSprint,
   linearTeams,
+  retryLinearDiscovery,
 } from "../linear"
 import type { SprintPullRequests, SprintTicket } from "../rpc/linear-types"
 import type { TypedHandlers, Server } from "./context"
@@ -51,8 +52,17 @@ export const linearHandlers = ({ ctx }: Server) =>
         linearSprint(ctx, !!force, hiddenTeams ?? [], !!poll),
         folderRepos(directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES)),
       ])
-      if (sprint.status !== "ok")
-        return { status: sprint.status, message: sprint.message, cycles: [], tickets: [], folders }
+      if (sprint.status !== "ok") {
+        const retry = sprint.status === "unavailable" && (await retryLinearDiscovery(ctx, !!poll))
+        return {
+          status: sprint.status,
+          message: sprint.message,
+          cycles: [],
+          tickets: [],
+          folders,
+          ...(retry ? { refreshing: true } : {}),
+        }
+      }
       // Polls while the list fills in reuse the PRs looked up a moment ago, so only newly found ones go to GitHub.
       const found = await pullRequestsByRef(
         sprint.tickets.flatMap((ticket) => ticket.prs),
