@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** Next: **07a–b** native panels and embedded Changes. **04c**, **05a–c** and **06** still have downstream integration checks, including PR detail, merge, working copy and commit recovery. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** Next: **07b** embedded Changes and **S26** ordinary package startup. The linked GUI worked in a normal isolated window. **04c**, **05a–c** and **06** still have downstream integration checks, including PR detail, merge, working copy and commit recovery. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -70,9 +70,9 @@ Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings
 - [x] Implement: wire the manifest, CommonJS build, server entry, typed RPC/events and disposal. Add a repeatable isolated Desktop runner using [the repository instructions](AGENTS.md), synthetic fixtures, temporary Git repos, fake `gh` and controllable MCP.
 - [x] Verify: load the local checkout on 2.6.4. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
 - [x] Hunt: omit the manifest, load the legacy bundle, disconnect the server, reload twice and open two windows. Detect skipped GUI loads, duplicate registrations and leaked listeners.
-- [x] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works.
+- [ ] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works. These passed offscreen; repeat package discovery in an ordinary window (**S26**).
 
-- [x] **01 Done** — the next feature can be tested on an isolated released host without touching a user's profile or the release channel.
+- [ ] **01 Done** — the next feature can be tested on an isolated released host without touching a user's profile or the release channel. Reopened for **S26**.
 
 ## 02 · Fix Linear discovery early
 
@@ -202,6 +202,8 @@ Recovery and cleanup open unsent drafts. **10b** owns commit hooks, draft retry 
 
 **07a — Tab ownership and expansion**
 
+Use a fullscreen dialog for a visible Loom panel. The side pane releases its contents during expansion and retains its width. Restore from the first active render as well as `onFocus` (**S25**). Keep unregistered legacy tab IDs in `closedPanels` until the owning feature returns. Remaining: real Changes, PR detail and PR Changes together, scroll restoration, disable while expanded and a second window.
+
 - [ ] Implement: session-scoped panel routing, active tab restoration and full width via `window.overlay` or a fullscreen dialog. Choose the path that preserves a mounted embed. Keep PR detail, dashboard, PR Changes and local Changes identities distinct.
 - [ ] Verify: open multiple tabs, resize, expand, collapse, use the shortcut, close/reopen and restart. Check selected tab, draft, focus, width and scroll per session.
 - [ ] Hunt: switch sessions during expansion, close the owning tab, disable Loom, open a second window and restore an unavailable panel.
@@ -215,6 +217,8 @@ Recovery and cleanup open unsent drafts. **10b** owns commit hooks, draft retry 
 - [ ] Retest: recover without stale content, duplicated mutations or memory growth across repeated hide/show and expand cycles. Treat a requirement for test-only browser flags as a release blocker.
 
 Trial notes: `OPENCODE_BROWSER_LIVE_TEST=1`, isolated `rune2`, `about:blank` plus local bundle injection. Avoid `view.Memo` around `ui.embed`. Startup measured roughly 420–680 ms plus 100 ms handshake; active renderer RSS was 188–203 MiB. Recheck under normal launch.
+
+Normal startup trial: an isolated Desktop window found the checkout's linked `gui` directory in the user plugin folder and returned a Chromium message after 11.7 s, including a first-run engine download. No browser flag or `--plugin-dir`. `Embeds.Available()` and a ready `about:blank` alone are insufficient: wait for an actual reply. **S26** remains open for package-only discovery.
 
 - [ ] **07 Done** — the same browser survives panel transitions and safely serves real multi-file data.
 
@@ -366,6 +370,8 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S22 | 05c      | High: finishing checks on a blocked PR could remove the notice while keeping its snooze for the next run.                                                           | Clear check snoozes on confirmed check completion even with Inbox closed. Verified pending → success → pending across launches.                                             |
 | S23 | 06a      | High: immediately testing `Dialog.AnyOpen()` after `Dialog.Close()` silently dropped a palette branch switch. `push` also matched a New session row via “unpushed”. | Allow the requested transition, check ownership again after the read and omit count text from new-session matching. Verified branch selection and filtered commands.        |
 | S24 | 06a      | Medium: the path appeared in the editor dialog without an `openInButton` in a live local harness.                                                                   | Use the host's list of apps and a selection dialog. Verified Finder and Copy path on macOS without launching an application.                                                |
+| S25 | 07a      | High: on restart Desktop restored the PR tab without firing `onFocus`, leaving an empty dashboard and ignoring expansion.                                           | Activate on first visible render too. The installed restart now shows the linked PR in the expanded panel.                                                                  |
+| S26 | 01b, 07b | High, open: the package loaded offscreen, but an ordinary isolated launch made no GUI package request through the loopback server.                                  | A user plugin link to `gui` loaded with the bundled service and exchanged a Chromium message. Verify package-only startup before release.                                   |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -430,6 +436,8 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 06a              | Desktop + CLI 2.6.4 `--git`, `--moves`, `--search`                                             | Created a detached checkout at the selected commit, attached a branch, deleted the linked checkout, checked session archiving and retained branch. Dirty removal stopped at a second confirmation. Reran queued moves and search. Unit tests cover focus, disabled fetch, hidden paths, priority and nested worktrees.           |
 | 2026-12-18           | 06a–b            | Desktop + CLI 2.6.4 `--installed`, `--git`, [recovery](tests/desktop/recovery.py)              | Trusted both capabilities. Repeated Enter during push, retried a blocked pull with a stash and verified a reapply conflict, preserved backup and updated HEAD. A locked index and a simulated branch change prevented discards.                                                                                                  |
 | 2026-12-18           | 06b              | `--recovery`, [activity tests](tests/integration/working-copy/activity.test.ts)                | Checked staged, unstaged and untracked bytes in place and in a detached recovery worktree. Searched reflog, opened a removed backup’s row, muted and unmuted maintenance and inspected unsent cleanup and recovery drafts. Verified failure metadata excludes raw Git output. Integration tests cover temporary storage failure. |
+| 2026-12-18           | 07a              | Desktop + CLI 2.6.4 [panels](tests/desktop/panels.py), `--cold panel`                          | Tested fullscreen restart, Escape, keyboard toggling, search persistence and isolation, reopening, resizing with a draft and cold Sprint. A disposable second tab exercised changing routes and closing the expanded tab.                                                                                                        |
+| 2026-12-18           | 07b              | macOS Desktop 2.6.4 ordinary window, isolated `serve --service --port 0`                       | Linked a trusted GUI copy into the isolated user plugin directory. Verified one incremented value returned from Chromium via the test session title. Package-only and linked installs need separate coverage.                                                                                                                    |
 
 ## After migration
 

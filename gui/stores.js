@@ -8,6 +8,29 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "prQueueViews")
+    return (
+      record(row) &&
+      typeof row.key === "string" &&
+      typeof row.query === "string" &&
+      Array.isArray(row.sources) &&
+      row.sources.every(
+        (source) => typeof source === "string" && ["mine", "requested", "activity", "sprint"].includes(source),
+      ) &&
+      typeof row.sort === "string" &&
+      ["priority", "latest", "oldest"].includes(row.sort) &&
+      Array.isArray(row.collapsed) &&
+      row.collapsed.every((id) => typeof id === "string") &&
+      Number.isFinite(row.top)
+    )
+  if (name === "closedPanels")
+    return (
+      record(row) &&
+      typeof row.session === "string" &&
+      Array.isArray(row.ids) &&
+      row.ids.every((id) => typeof id === "string") &&
+      (row.selected === undefined || typeof row.selected === "string")
+    )
   if (name === "prompts")
     return (
       record(row) &&

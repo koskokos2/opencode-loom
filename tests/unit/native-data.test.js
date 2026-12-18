@@ -6,6 +6,8 @@ import { decodeStore } from "../../gui/stores"
 import { branchPrs } from "../../gui/branch-prs"
 import { searchHistory } from "../../gui/search-history"
 import { installRefresh } from "../../gui/git-refresh"
+import { installPanelHistory, panelRoute } from "../../gui/panel-history"
+import { panelViews } from "../../gui/pr-views"
 
 const original = globalThis.task
 afterEach(() => {
@@ -329,6 +331,90 @@ test("malformed legacy fields leave valid siblings intact without modifying stor
   ).toEqual({ ...defaults, projects: [project] })
   expect(decodeStore("aliases", { list: [] }, { list: [null, { name: "Broken" }] })).toEqual({ list: [] })
   expect(decodeStore("folderSize", { px: 14 }, { px: 700 })).toEqual({ px: 14 })
+})
+
+test("restore only registered Loom panels in order, preserving unavailable tabs and native selections", async () => {
+  const { ctx, tick } = fixture()
+  globalThis.task.defer = (fn) => globalThis.task.delay(0, fn)
+  const routed = { id: "one", serverId: "local" }
+  ctx.id = "loom"
+  let tabs = [{ sessionId: "one", server: "local" }]
+  let panels = ["loom:prs", "other:pr", "loom:pr/owner/tool/7", "loom:changes/owner/tool/7", "loom:changes"]
+  const selected = "changes/owner/tool/7"
+  const opened = []
+  ctx.services.Tabs = { List: () => tabs, Changed: signal() }
+  ctx.services.Sessions = { Routed: () => routed, RoutedChanged: signal() }
+  ctx.services.Layout = {
+    StoredPanels: () => panels,
+    PanelState: (id) => (id === selected ? "visible" : "listed"),
+    OpenPanel: (id, options) => opened.push([id, options.instance, options.mode, options.background]),
+  }
+  const storage = ctx.services.Store.Value("closedPanels", { list: [] })
+  ctx.services.Store.Value = () => storage
+  const available = new Set(["prs", "changes"])
+  const history = installPanelHistory(ctx, available)
+  await tick()
+  history.changed("one")
+  tabs = []
+  routed.id = "two"
+  ctx.services.Tabs.Changed.Fire()
+  await tick()
+  expect(storage.Get().list).toEqual([
+    { session: "one", ids: ["prs", "pr/owner/tool/7", selected, "changes"], selected },
+  ])
+  panels = []
+  routed.id = "one"
+  tabs = [{ sessionId: "one", server: "local" }]
+  ctx.services.Sessions.RoutedChanged.Fire()
+  await tick()
+  expect(opened).toEqual([
+    ["prs", undefined, "append", true],
+    ["changes", selected, "append", true],
+    ["changes", undefined, "append", true],
+    ["changes", selected, "select", true],
+  ])
+  expect(storage.Get().list[0].ids).toEqual(["pr/owner/tool/7"])
+  available.add("pr")
+  panels = ["other:pr"]
+  ctx.services.Tabs.Changed.Fire()
+  await tick()
+  expect(opened.slice(4)).toEqual([["pr", "pr/owner/tool/7", "append", true]])
+  expect(storage.Get().list).toEqual([])
+  for (const id of [
+    "pr/owner/../7",
+    "pr/owner/tool/0",
+    "other:prs",
+    "changes/a/b/-1",
+    "pr/owner/tool/1?x",
+    "pr/a/b/9007199254740992",
+  ])
+    expect(panelRoute(id)).toBeUndefined()
+})
+
+test("session dashboard saves merge across windows without resetting legacy queue preferences", async () => {
+  const { ctx, tick } = fixture()
+  const base = {
+    key: "one",
+    query: "",
+    sources: ["requested", "sprint"],
+    sort: "latest",
+    collapsed: ["done"],
+    top: 345,
+    width: 402,
+  }
+  const storage = ctx.services.Store.Value("prQueueViews", { list: [base] })
+  ctx.services.Store.Value = () => storage
+  const views = panelViews(ctx)
+  views.set("one", "requested", "visible")
+  expect(views.get("one").query).toBe("visible")
+  expect(storage.Get().list[0].query).toBe("")
+  const other = { ...base, key: "other" }
+  storage.Set({ list: [base, other] })
+  await tick()
+  expect(storage.Get().list).toEqual([other, { ...base, top: 0, query: "visible" }])
+  views.set("one", "mine", "visible", true)
+  ctx.Disposing.Fire()
+  expect(storage.Get().list[1].sources).toEqual(["mine"])
 })
 
 const session = (id, directory = "/work") => ({

@@ -255,13 +255,38 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       <div class="wpq-list"><div class="wcp-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Pull requests" title="Drag to resize, double-click to reset"></div><div class="wpq-controls">
       <div class="wpq-search">${desktopPreview.searchField("Search pull requests")}
       <div class="wpq-sort"></div>
-      <button type="button" class="ibtn" aria-label="Refresh" title="Refresh">${ic("refresh")}</button></div>
+      <button type="button" class="ibtn" data-refresh-queue aria-label="Refresh" title="Refresh">${ic("refresh")}</button>
+      <button type="button" class="ibtn" data-expand-queue aria-label="Full width" aria-pressed="false" title="Full width">${ic("expand-h")}</button></div>
       <div class="wpq-chips"></div></div>
       <div class="wpq-scroll"></div></div>
       <div class="wpq-preview"><div class="wpq-bar"><button type="button" class="wpq-back">‹ Back to list</button>
       <span class="wts-spacer"></span><button type="button" class="gbtn" data-full>Open in tab ↗</button></div>
       <div class="wpq-empty">Select a pull request to preview it here.</div></div></div>`
     const root = panel.querySelector(".wpq")
+    const stage = root.closest(".workflow-win")
+    const expand = root.querySelector("[data-expand-queue]")
+    function updateExpansion() {
+      const active = stage.classList.contains("review-expanded")
+      for (const button of stage.querySelectorAll("[data-expand-queue], [data-expand-review]")) {
+        const label = active ? "Exit full width" : "Full width"
+        button.setAttribute("aria-pressed", String(active))
+        button.setAttribute("aria-label", label)
+        if (button === expand) button.title = label
+        else button.dataset.tip = label
+        button.innerHTML = ic(active ? "collapse-h" : "expand-h")
+      }
+    }
+    expand.onclick = () => stage.classList.toggle("review-expanded")
+    new MutationObserver(updateExpansion).observe(stage, { attributes: true, attributeFilter: ["class"] })
+    stage.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || event.isComposing) return
+      if (event.key === "Escape" && stage.classList.contains("review-expanded")) {
+        stage.classList.remove("review-expanded")
+      } else if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === "KeyF") expand.click()
+      else return
+      event.preventDefault()
+      event.stopPropagation()
+    })
     const preview = root.querySelector(".wpq-preview")
     const input = root.querySelector("input")
     const chips = root.querySelector(".wpq-chips")
@@ -375,7 +400,9 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
           syncOpenButtons,
         })
         reviews.set(key, { dock, review })
+        const expanded = stage.classList.contains("review-expanded")
         review.reset()
+        stage.classList.toggle("review-expanded", expanded)
       }
       for (const [id, { dock }] of reviews) dock.hidden = id !== key
       paint()
@@ -398,13 +425,14 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       if (key) select(key)
     }
     input.oninput = paint
-    root.querySelector(".wpq-search button.ibtn").onclick = () => {
+    root.querySelector("[data-refresh-queue]").onclick = () => {
       reviews.get(selected)?.dock.querySelector("[data-pr-refresh]")?.click()
       paint()
     }
     sort.onchange = paint
     session.replay.onclick = () => {
       session.reset("main", "Review pull requests from this session.")
+      stage.classList.remove("review-expanded")
       sources.clear()
       sources.add("Sprint")
       input.value = ""

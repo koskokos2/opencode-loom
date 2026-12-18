@@ -136,3 +136,12 @@ name = "settings"
 
 [[stores]]
 name = "afterCreate"
+
+[[stores]]
+name = "expandedSessions"
+
+[[stores]]
+name = "closedPanels"
+
+[[stores]]
+name = "prQueueViews"

@@ -55,6 +55,9 @@ parser.add_argument(
 )
 parser.add_argument("--navigate", action="store_true", help="Open every live session in the worktree fixture")
 parser.add_argument(
+    "--panels", action="store_true", help="Exercise installed panel expansion and restoration"
+)
+parser.add_argument(
     "--stress", action="store_true", help="Run the layout boundaries and large session fixture only"
 )
 parser.add_argument(
@@ -66,6 +69,8 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
+if args.panels:
+    args.installed = True
 live_case = any(
     (
         args.live_only,
@@ -507,6 +512,10 @@ def check_live(cli):
                 def launch(name, events=(), at=4, plugin=True):
                     return run(name, events, "sessions", live=(url, session["id"]), at=at, plugin=plugin)
 
+                if args.panels:
+                    from panels import check_panels
+
+                    return check_panels(out, launch, tap, key, session, other)
                 return check_install(out, launch, tap, key, session, other)
             if args.actions:
                 session = request(

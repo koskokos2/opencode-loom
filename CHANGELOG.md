@@ -9,7 +9,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 - Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.
 - Combine filters in **All** or type `>` for **Loom commands**. Carry your search into **History**, filter by project and reference a match in your draft.
 - Save models and reasoning levels in **Model aliases**. Remember separate choices for the sidebar and **New** or override either for one draft.
-- **Pull requests** opens on **Sprint** when Linear is enabled, otherwise **Mine**. Choose teams for both the popup and panel.
+- **Pull requests** starts on **Sprint** when Linear is enabled, otherwise **Mine**. Expand to **Full width** and keep each session’s search and source.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
 
 ## 2026-12-15

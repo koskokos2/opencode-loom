@@ -3,15 +3,22 @@ const { pickerKeys } = require("./picker-keys")
 const { prQueue, matchesQueue, clusterByTicket } = require("./generated/pr-queue")
 const { createPrData } = require("./pr-data")
 const { installLinear } = require("./linear")
+const { panelViews } = require("./pr-views")
 
-/** @param {WindowContext} ctx @param {TreeData} data */
-function installPrs(ctx, data) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels */
+function installPrs(ctx, data, panels) {
   const { Dialog, Layout, Sessions, System } = ctx.services
   const changed = ctx.CreateSignal()
   const makeView = () => ({ source: "mine", editor: ctx.CreateEditor() })
   const popup = makeView()
   const panel = makeView()
+  panel.editor.KeyPressed.Connect(() => panels.toggle())
+  const views = panelViews(ctx)
   let panelSession = ""
+  function remember(explicit = false) {
+    if (panelSession === Sessions.Routed()?.id) views.set(panelSession, panel.source, panel.editor.Text(), explicit)
+  }
+  panel.editor.Changed.Connect(() => remember())
   let choosing = 0
   let disposed = false
   let showingPrs = false
@@ -28,10 +35,19 @@ function installPrs(ctx, data) {
   }
   async function focusPanel() {
     const session = Sessions.Routed()?.id
-    if (!session || session === panelSession) return load(panel, false, true)
+    if (!session) return
+    if (session === panelSession && panel.source) return load(panel, false, true)
     const token = ++choosing
-    panel.editor.SetText("")
+    panelSession = session
+    const previous = views.get(session)
     panel.source = ""
+    panel.editor.SetText(previous?.query || "")
+    const source = previous?.sources.find((item) => item !== "activity")
+    if (source) {
+      panel.source = source
+      changed.Fire()
+      return load(panel, false, true)
+    }
     changed.Fire()
     const sprint =
       records.enabled.Get().shown &&
@@ -65,6 +81,7 @@ function installPrs(ctx, data) {
       panelSession = session.id
       panel.source = popup.source
       panel.editor.SetText(popup.editor.Text())
+      remember(true)
       Dialog.Close()
     }
     Layout.OpenPanel("prs")
@@ -151,6 +168,7 @@ function installPrs(ctx, data) {
             panelSession = Sessions.Routed()?.id || ""
           }
           view.source = id
+          if (view === panel) remember(true)
           changed.Fire()
           load(view, false, true)
         },
@@ -159,8 +177,9 @@ function installPrs(ctx, data) {
     return ui.col({ w: "full", grow: 1, minH: 0, gap: 6, clip: true }, [
       ui.row({ align: "center", gap: 5, w: "full" }, [
         ui.field({
+          key: prefix + "pr-search",
           editor: view.editor,
-          keys: view === popup ? pickerKeys : [],
+          keys: view === popup ? pickerKeys : panels.shortcut(),
           grow: 1,
           minW: 0,
           placeholder: "Search pull requests",
@@ -185,7 +204,10 @@ function installPrs(ctx, data) {
                 icon: "settings-gear",
                 size: "small",
                 variant: "ghost-muted",
-                onPress: account,
+                onPress: () => {
+                  panels.exit()
+                  account()
+                },
               }),
             ]
           : []),
@@ -201,7 +223,7 @@ function installPrs(ctx, data) {
       ...(clusters.length
         ? [
             ui.virtualList({
-              key: prefix + "pr-list",
+              key: prefix + "pr-list" + (view === panel ? ":" + panelSession + ":" + source : ""),
               grow: 1,
               minH: 0,
               w: "full",
@@ -231,13 +253,21 @@ function installPrs(ctx, data) {
         : []),
     ])
   }
-  ctx.AddPanel({
-    id: "prs",
-    title: "Pull requests",
-    description: "Your pull requests, reviews and Linear tickets",
-    onFocus: () => void focusPanel(),
-    render: () => ui.col({ key: "loom-prs", w: "full", h: "full", pad: 10 }, [render(panel)]),
-  })
+  panels.register(
+    {
+      id: "prs",
+      title: "Pull requests",
+      focus: () => void focusPanel(),
+      render: (props) => {
+        changed.Version()
+        return ui.col(
+          { key: "loom-prs", w: "full", h: "full", pad: 10 },
+          panelSession === props.sessionId ? [render(panel)] : [],
+        )
+      },
+    },
+    "Your pull requests, reviews and Linear tickets",
+  )
   ctx.AddCommand({ id: "prs", title: "Loom: Pull requests", enabled: () => !!Sessions.Routed(), run: openPanel })
   return {
     openPanel,
