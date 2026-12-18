@@ -1,7 +1,8 @@
-"""Read-only test fixtures for Linear MCP and the linked PR lookup."""
+"""Linear MCP and GitHub fixtures. Only the isolated review test can switch branches."""
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from threading import Event
@@ -63,6 +64,34 @@ def serve(request, root):
 
 
 if sys.argv[1] == "gh":
+    head = Path.home() / "review-head"
+    if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17"]:
+        print("a" * 40)
+        sys.exit()
+    if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17/files?per_page=100&page=1"]:
+        with (Path.home() / "pr-diffs").open("a") as log:
+            print("example/demo#17", file=log)
+        print(
+            json.dumps(
+                [
+                    {
+                        "filename": "review.ts",
+                        "status": "modified",
+                        "additions": 1,
+                        "deletions": 1,
+                        "patch": "@@ -1 +1 @@\n-export const limit = 40\n+export const limit = 80\n",
+                    }
+                ]
+            )
+        )
+        sys.exit()
+    if head.exists() and sys.argv[2:4] == ["pr", "checkout"]:
+        assert Path.cwd().resolve().is_relative_to(Path.home().resolve())
+        assert sys.argv[4:] == ["17", "--repo", "example/demo", "--branch", "contributor/test"]
+        with (Path.home() / "checkouts").open("a") as log:
+            print(Path.cwd(), file=log)
+        subprocess.run(["git", "switch", "-c", "contributor/test", head.read_text().strip()], check=True)
+        sys.exit()
     if (Path.home() / "github-failure").exists():
         print("GitHub unavailable", file=sys.stderr)
         sys.exit(1)
@@ -71,8 +100,9 @@ if sys.argv[1] == "gh":
     lists = "search(query: $q," in query
     statuses = "nodes(ids: $ids)" in query
     details = "viewerDefaultMergeMethod" in query
+    lookup = head.exists() and "pullRequest(number: $number)" in query
     if sys.argv[2:4] != ["api", "graphql"] or (
-        "n0=17" not in sys.argv and not branches and not lists and not details and not statuses
+        not lookup and "n0=17" not in sys.argv and not branches and not lists and not details and not statuses
     ):
         sys.exit(1)
     pr = {
@@ -93,6 +123,14 @@ if sys.argv[1] == "gh":
         "comments": {"totalCount": 0},
         "reviewThreads": {"nodes": []},
     }
+    if head.exists():
+        pr.update(isCrossRepository=True, headRepositoryOwner={"login": "contributor"})
+        if lookup and not details:
+            print(json.dumps({"data": {"repository": {"pullRequest": pr}}}))
+            sys.exit()
+        if lists and "sort:updated-desc" in " ".join(sys.argv):
+            print(json.dumps({"data": {"search": {"nodes": [pr]}}}))
+            sys.exit()
     if details:
         if (Path.home() / "fail-once").exists():
             (Path.home() / "fail-once").unlink()
@@ -111,7 +149,7 @@ if sys.argv[1] == "gh":
             if number == 17
             else f"Example {number}",
             body="Review **cache limits** for the next release.",
-            headRefOid="a" * 40,
+            headRefOid=head.read_text().strip() if head.exists() else "a" * 40,
             createdAt=pr["updatedAt"],
             additions=10,
             deletions=3,

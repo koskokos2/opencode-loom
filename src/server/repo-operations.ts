@@ -289,7 +289,7 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     repo: string,
     number: number,
   ): Promise<ReviewCheckout> => {
-    const origin = await repoOf(directory)
+    const origin = await repoOf(directory, true)
     if (!origin || origin.toLowerCase() !== repo.toLowerCase()) {
       return { ok: false, reason: "mismatch", output: origin ?? "" }
     }
@@ -311,6 +311,16 @@ export function createRepoOperations({ busy, events, activity }: Server) {
       return { ok: false, reason: "worktree", output: "", branch, worktree }
     }
 
+    // A network lookup may outlive a remote change or a new local edit.
+    const [current, changes] = await Promise.all([
+      repoOf(directory, true),
+      capture(directory, ["status", "--porcelain", "--untracked-files=normal"]),
+    ])
+    if (current?.toLowerCase() !== repo.toLowerCase()) return { ok: false, reason: "mismatch", output: current ?? "" }
+    if (changes === undefined) return { ok: false, reason: "error", output: "Couldn't read git status." }
+    if (changes.trim()) return { ok: false, reason: "dirty", output: changes.trim() }
+    if (await operationInProgress(directory))
+      return { ok: false, reason: "error", output: "Finish the current Git operation before checking out a review." }
     const checkout = await stream(directory, runID, "gh", [
       "pr",
       "checkout",

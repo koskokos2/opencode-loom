@@ -1,3 +1,4 @@
+const { newSession } = require("./local-session")
 // Folder actions should always show the current working copy. Opening the
 // panel directly instead restores the session's last comparison.
 /** @param {WindowContext} ctx @param {(directory:string)=>string|undefined} unused */
@@ -22,27 +23,8 @@ function changesRoute(ctx, unused) {
     try {
       let sessionId = id || (here?.serverId === "local" && here.directory === directory ? here.id : unused(directory))
       if (!sessionId) {
-        const response = await Server.RequestAsync(
-          "POST",
-          "/api/session",
-          { location: { directory } },
-          { server: "local" },
-        )
-        /** @type {unknown} */
-        const result = response.json
-        if (
-          !response.ok ||
-          !result ||
-          typeof result !== "object" ||
-          !("data" in result) ||
-          !result.data ||
-          typeof result.data !== "object" ||
-          !("id" in result.data) ||
-          typeof result.data.id !== "string"
-        )
-          throw new Error("Session unavailable")
+        sessionId = await newSession(Server, directory)
         if (disposed || Sessions.Routed()?.id !== here?.id) return
-        sessionId = result.data.id
       }
       target = restore ? undefined : { sessionId, directory }
       if (here?.id !== sessionId || here.serverId !== "local") Tabs.Open({ server: "local", sessionId })

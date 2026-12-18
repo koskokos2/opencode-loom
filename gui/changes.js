@@ -2,6 +2,7 @@ const ui = require("@opencode/ui")
 const { createChangesEmbed } = require("./changes-embed")
 const { changesReads } = require("./changes-reads")
 const { changesState } = require("./changes-state")
+const { panelRoute } = require("./panel-history")
 
 /** @param {ThemeService} theme @returns {import("../src/changes-panel/page-state").PageTheme} */
 function appearance(theme) {
@@ -53,7 +54,7 @@ function installChanges(ctx, data, tree, panels) {
   /** @type {ReturnType<typeof changesReads>|undefined} */
   let reads
   /** @param {PanelProps} props */
-  const identify = ({ sessionId, directory }) => ({ sessionId, directory, tab: "changes" })
+  const identify = ({ sessionId, directory, instance }) => ({ sessionId, directory, tab: instance || "changes" })
   const embed = createChangesEmbed(ctx, () => require("./generated/changes-page"), {
     unbound() {
       owner = undefined
@@ -63,11 +64,13 @@ function installChanges(ctx, data, tree, panels) {
     ready(binding) {
       owner = binding
       reads = changesReads(data.rpc, binding, (reply) => embed.send(binding, reply))
+      const route = panelRoute(binding.tab)
       const initial = {
         ...state.initial(binding),
         theme: appearance(Theme),
         platform: App.Platform,
-        working: data.changes.take(binding),
+        working: binding.tab === "changes" && data.changes.take(binding),
+        branch: route?.repo && route.number ? tree.prBranch({ repo: route.repo, number: route.number }) : undefined,
       }
       if (!embed.send(binding, { kind: "render", initial })) embed.fail("Could not send the saved Changes view.")
     },
@@ -83,6 +86,7 @@ function installChanges(ctx, data, tree, panels) {
         message.text.length <= 1024 * 1024
       )
         return System.CopyText(message.text)
+      if (binding.tab !== "changes") return
       if (message.kind === "refresh") return data.refreshFolder(binding.directory)
       if (message.kind === "switch") {
         panels.exit()
@@ -94,7 +98,7 @@ function installChanges(ctx, data, tree, panels) {
     },
   })
   data.changes.onOpen(() => {
-    if (owner && data.changes.take(owner)) embed.send(owner, { kind: "working" })
+    if (owner?.tab === "changes" && data.changes.take(owner)) embed.send(owner, { kind: "working" })
   })
   Theme.Changed.Connect(() => {
     if (owner) embed.send(owner, { kind: "theme", theme: appearance(Theme) })
@@ -103,7 +107,7 @@ function installChanges(ctx, data, tree, panels) {
     /** @type {unknown} */
     const payload = event.data
     if (
-      owner &&
+      owner?.tab === "changes" &&
       payload &&
       typeof payload === "object" &&
       "directory" in payload &&
@@ -124,7 +128,7 @@ function installChanges(ctx, data, tree, panels) {
         if (local()) embed.bind(identify(props))
       },
       close(props) {
-        if (Sessions.Routed()?.id === props.sessionId) embed.unbind()
+        if (Sessions.Routed()?.id === props.sessionId && owner?.tab === (props.instance || "changes")) embed.unbind()
       },
       render(props) {
         if (!local()) return ui.text("Git changes is available for local sessions.", { wrap: true })

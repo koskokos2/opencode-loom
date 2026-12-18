@@ -11,8 +11,8 @@ const repos = new Map<string, string | null>()
 /** The local branch a PR is checked out to for review; a fork's branch gets its owner as a prefix. */
 export const reviewBranchName = (head: string, forkOwner?: string) => (forkOwner ? `${forkOwner}/${head}` : head)
 
-export const repoOf = async (directory: string) => {
-  if (repos.has(directory)) return repos.get(directory) ?? undefined
+export const repoOf = async (directory: string, fresh = false) => {
+  if (!fresh && repos.has(directory)) return repos.get(directory) ?? undefined
   const output = await run("git", ["-C", directory, "remote", "get-url", "origin"])
   const repo = output.code === 0 ? githubRepo(output.stdout) : undefined
   repos.set(directory, repo ?? null)

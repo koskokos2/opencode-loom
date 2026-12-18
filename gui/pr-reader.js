@@ -1,6 +1,6 @@
 const ui = require("@opencode/ui")
 const { prKey } = require("./generated/pr-queue")
-const { panelRoute } = require("./panel-history")
+const { panelRoute, diffInstance } = require("./panel-history")
 const { valid, instance } = require("./pr-dashboard-model")
 const { conversations } = require("./pr-conversations")
 
@@ -12,8 +12,18 @@ function identity(id) {
   const route = panelRoute(id)
   if (route?.panel === "pr" && route.repo && route.number) return { repo: route.repo, number: route.number }
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels */
-function installReader(ctx, data, panels) {
+/** @param {string} id */
+function reviewTab(id) {
+  const route = panelRoute(id)
+  if (!route?.number || !route.repo) return []
+  const title =
+    route.panel === "changes"
+      ? `#${route.number} changes · ${route.repo}`
+      : `#${route.number} ${route.repo.split("/")[1]}`
+  return [{ instance: id, title }]
+}
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review */
+function installReader(ctx, data, panels, review) {
   const { Layout, Sessions, System, Server, Dialog } = ctx.services
   const changed = ctx.CreateSignal()
   const comments = conversations(ctx, data.invalidate)
@@ -201,11 +211,33 @@ function installReader(ctx, data, panels) {
           wrap: true,
           w: "full",
         }),
-        ui.row({ gap: 8, align: "center" }, [
-          ui.text(`${pr.files} ${pr.files === 1 ? "file" : "files"}`, { color: "text-muted", size: 12 }),
+        ui.row({ gap: 8, align: "center", w: "full", wrap: true }, [
+          ui.button({
+            key: prefix + "files",
+            text: `${pr.files} ${pr.files === 1 ? "file" : "files"}`,
+            size: "small",
+            variant: "ghost-muted",
+            onPress: () => {
+              panels.exit()
+              Layout.OpenPanel("pr", { instance: diffInstance(ref) })
+            },
+          }),
           ui.text(`+${pr.additions}`, { color: "status-success", size: 12 }),
           ui.text(`−${pr.deletions}`, { color: "status-danger", size: 12 }),
           ui.text(pr.headSha.slice(0, 8), { color: "text-muted", size: 12 }),
+          ui.button({
+            key: prefix + "review",
+            text: "Review PR",
+            size: "small",
+            onPress: () => {
+              const current = Sessions.Routed()
+              if (current?.serverId !== "local") return
+              panels.exit()
+              task.defer(() => {
+                if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
+              })
+            },
+          }),
         ]),
         ...pr.reviewers.map((r) =>
           ui.text(`${r.team ? "" : "@"}${r.login} · ${r.state}${r.codeOwner ? " · Code owner" : ""}`, {
@@ -274,11 +306,7 @@ function installReader(ctx, data, panels) {
       id: "pr",
       title: "Pull request",
       launcher: false,
-      list: (_, ids) =>
-        ids.flatMap((id) => {
-          const ref = identity(id)
-          return ref ? [{ instance: id, title: `#${ref.number} ${ref.repo.split("/")[1]}` }] : []
-        }),
+      list: (_, ids) => ids.flatMap(reviewTab),
       focus: (props) => {
         const ref = identity(props.instance || "")
         if (ref && Sessions.Routed()?.serverId === "local") {
@@ -294,6 +322,14 @@ function installReader(ctx, data, panels) {
     },
     "Read a pull request without switching branches",
   )
-  return { render, load, open, github, comments }
+  return {
+    render,
+    load,
+    open,
+    github,
+    comments,
+    review,
+    branch: (/** @type {Ref} */ ref) => pages.get(prKey(ref))?.pr?.branch,
+  }
 }
 module.exports = { installReader }

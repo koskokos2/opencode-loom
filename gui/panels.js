@@ -10,6 +10,8 @@ function installPanels(ctx) {
   const changed = ctx.CreateSignal()
   /** @type {Set<string>} */
   const registered = new Set()
+  /** @type {Panel|undefined} */
+  let changes
   const history = installPanelHistory(ctx, registered)
   const expanded = savedValue(Store, "expandedSessions", { list: /** @type {string[]} */ ([]) })
   /** @type {Map<string,Owner>} */
@@ -154,6 +156,11 @@ function installPanels(ctx) {
   /** @param {Panel} panel @param {string} description */
   function register(panel, description) {
     registered.add(panel.id)
+    if (panel.id === "changes") changes = panel
+    // Desktop routes every instance to the plugin's first list panel.
+    // The PR list owns both PR tabs and their separate Changes instances.
+    /** @param {PanelProps} props */
+    const target = (props) => (props.instance?.startsWith("changes/") && changes ? changes : panel)
     ctx.AddPanel({
       id: panel.id,
       title: panel.title,
@@ -162,7 +169,7 @@ function installPanels(ctx) {
       list: panel.list,
       onFocus: (props) => activate(props.instance || panel.id),
       onClose: (props) => {
-        panel.close?.(props)
+        target(props).close?.(props)
         history.changed(props.sessionId)
         const id = props.instance || panel.id
         if (full && key(full) === id && props.sessionId === full.props.sessionId) exit()
@@ -174,7 +181,7 @@ function installPanels(ctx) {
         const id = props.instance || panel.id
         if (props.active && props.placement === "side" && props.sessionId === Sessions.Routed()?.id) {
           const previous = owners.get(id)
-          owners.set(id, { panel, props })
+          owners.set(id, { panel: target(props), props })
           if (
             previous?.props.sessionId !== props.sessionId ||
             previous.props.pane !== props.pane ||
@@ -186,7 +193,7 @@ function installPanels(ctx) {
         }
         // Only one surface may mount the editor or Chromium tab at a time.
         if (full && full.props.sessionId === props.sessionId && key(full) === id) return null
-        return panel.render(props)
+        return target(props).render(props)
       },
     })
   }

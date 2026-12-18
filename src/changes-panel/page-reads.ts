@@ -1,6 +1,6 @@
 import type { PageSession } from "./page-channel"
 
-type Method = "gitChanges" | "gitFileDiff" | "gitFileImage" | "gitCommits" | "gitRangeFiles"
+type Method = "gitChanges" | "gitFileDiff" | "gitFileImage" | "gitCommits" | "gitRangeFiles" | "githubPrFiles"
 type Pending = { finish: (error?: string, value?: unknown) => void }
 
 export function pageReads(session: PageSession) {

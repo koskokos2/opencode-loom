@@ -9,8 +9,8 @@ const { installLinear } = require("./linear")
 const { installReader } = require("./pr-reader")
 const { installDashboard } = require("./pr-dashboard")
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels */
-function installPrs(ctx, data, panels) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review */
+function installPrs(ctx, data, panels, review) {
   const { Dialog, Layout, Sessions } = ctx.services
   const changed = ctx.CreateSignal()
   const popup = { source: "mine", editor: ctx.CreateEditor() }
@@ -21,7 +21,7 @@ function installPrs(ctx, data, panels) {
     ((searchingSprint || (showingPrs && popup.source === "sprint")) && Dialog.IsOpen("switcher")) || panel.watching()
   const records = createPrData(ctx, data, watching)
   const account = installLinear(ctx, data.rpc, records)
-  const reader = installReader(ctx, data, panels)
+  const reader = installReader(ctx, data, panels, review)
   const panel = installDashboard(ctx, data, panels, records, account, reader)
   popup.editor.Submitted.Connect(() => {
     const ref = pasted(popup.editor.Text())

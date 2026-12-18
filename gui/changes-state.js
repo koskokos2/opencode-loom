@@ -1,4 +1,12 @@
 const { savedValue } = require("./stores")
+const { panelRoute } = require("./panel-history")
+/** @param {Binding} binding */
+function prView(binding) {
+  const route = panelRoute(binding.tab)
+  return route?.panel === "changes" && route.repo && route.number
+    ? `pr:${route.repo.toLowerCase()}#${route.number}`
+    : undefined
+}
 
 /** @typedef {import("../src/changes-panel/page-state").PageSpot} Spot */
 /** @typedef {import("../src/changes-panel/page-state").PagePrefs} Prefs */
@@ -24,13 +32,13 @@ function mode(value) {
     commit: typeof value.commit === "string" && commit(value.commit) ? value.commit : undefined,
   }
 }
-/** @param {unknown} value @returns {Spot|undefined} */
-function spot(value) {
+/** @param {unknown} value @param {string} [pr] @returns {Spot|undefined} */
+function spot(value, pr) {
   if (!record(value)) return
   const { view, top, offset, path, line, lineOffset } = value
   if (
     typeof view !== "string" ||
-    !(work(view) || view === "commits" || (view.startsWith("commit:") && commit(view.slice(7))))
+    !(pr ? view === pr : work(view) || view === "commits" || (view.startsWith("commit:") && commit(view.slice(7))))
   )
     return
   if (
@@ -99,21 +107,23 @@ function changesState(ctx) {
   /** @param {Binding} binding */
   function initial(binding) {
     const row = list(scroll).find((r) => r.key === key(binding))
-    const view = mode(list(modes).find((r) => r.session === binding.sessionId))
-    const spots = Array.isArray(row?.views) ? row.views.flatMap((v) => spot(v) ?? []) : []
+    const pr = prView(binding)
+    const view = pr ? undefined : mode(list(modes).find((r) => r.session === binding.sessionId))
+    const spots = Array.isArray(row?.views) ? row.views.flatMap((v) => spot(v, pr) ?? []) : []
     return { prefs: settings(), spots, view }
   }
   /** @param {Binding} binding @param {Record<string,unknown>} message */
   function update(binding, message) {
     const { field, value } = message
     if (field === "view") {
+      if (binding.tab !== "changes") return
       const next = mode(value)
       if (!next) return
       const session = binding.sessionId
       const rows = list(modes).filter((r) => r.session !== session)
       modes.Set({ list: [...rows, { session, mode: next.mode, commit: next.commit || "" }].slice(-100) })
     } else if (field === "scroll") {
-      const next = spot(value)
+      const next = spot(value, prView(binding))
       if (!next) return
       const id = key(binding)
       const rows = list(scroll)

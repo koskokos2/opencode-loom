@@ -184,6 +184,15 @@ describe("checking a pull request out for review", () => {
     expect(ghCalls()).toEqual([])
   })
 
+  test("a previous checkout cannot authorize the same folder after its origin changes", async () => {
+    const local = githubRepo()
+    fakeGh([prLookup(), checkoutRule()])
+    expect((await review(local.dir)).ok).toBe(true)
+    local.git("remote", "set-url", "origin", "git@github.com:example/other.git")
+    expect(await review(local.dir)).toMatchObject({ ok: false, reason: "mismatch", output: "example/other" })
+    expect(ghCalls()).toHaveLength(2)
+  })
+
   test("matches the repo name regardless of case", async () => {
     const local = githubRepo()
     fakeGh([prLookup(), checkoutRule()])

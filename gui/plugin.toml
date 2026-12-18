@@ -3,7 +3,7 @@ name = "Loom"
 version = "0.1.0"
 contract = "1.22"
 description = "Browse local sessions by worktree and branch."
-capabilities = ["server-write", "workspace-write", "embeds"]
+capabilities = ["server-write", "workspace-write", "embeds", "clipboard-read"]
 
 [[stores]]
 name = "sidebar-layout"
@@ -154,6 +154,18 @@ name = "convoLatest"
 
 [[stores]]
 name = "convoUnread"
+
+[[stores]]
+name = "agentPrs"
+
+[[stores]]
+name = "agentPrsHandled"
+
+[[stores]]
+name = "reviewFolders"
+
+[[stores]]
+name = "reviewBases"
 
 [[stores]]
 name = "changesView"

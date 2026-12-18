@@ -69,3 +69,17 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert "side-tab-opencode-worktree-sidebar-changes" in other and "loom-retry-embed" not in other
     assert "loom-session-" + session["id"] in other
     assert before == status()
+    preview = launch(
+        "pr-preview",
+        [tap("loom-options", 2), tap("popup-item-prs", 2.5), tap("loom-pr-example/demo#17", 4.6)],
+        7,
+    )
+    assert "loom-preview-files" in preview
+    diff = launch("pr-diff", [tap("loom-preview-files", 3)], 10)
+    assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in diff
+    assert "loom-retry-embed" not in diff and (out / "pr-diffs").read_text().splitlines() == [
+        "example/demo#17"
+    ]
+    local = launch("local-again", [tap("side-tab-opencode-worktree-sidebar-changes", 3)], 8)
+    assert "loom-retry-embed" not in local and mode()["mode"] == "all"
+    assert before == status()

@@ -8,6 +8,15 @@ function panelRoute(id) {
   if (!match || match[3] === "." || match[3] === ".." || !Number.isSafeInteger(Number(match[4]))) return
   return { panel: match[1], instance: id, repo: match[2] + "/" + match[3], number: Number(match[4]) }
 }
+/** @param {import("./pr-dashboard-model").Ref} ref */
+function diffInstance(ref) {
+  return `changes/${ref.repo.toLowerCase()}/${ref.number}`
+}
+/** @param {LayoutService} layout @param {import("./pr-dashboard-model").Ref} ref @param {string} [sessionId] */
+function openReviewPanels(layout, ref, sessionId) {
+  layout.OpenPanel("pr", { instance: `pr/${ref.repo.toLowerCase()}/${ref.number}`, sessionId })
+  layout.OpenPanel("pr", { instance: diffInstance(ref), sessionId, mode: "append", background: true })
+}
 
 /** @param {WindowContext} ctx @param {Set<string>} registered */
 function installPanelHistory(ctx, registered) {
@@ -45,7 +54,7 @@ function installPanelHistory(ctx, registered) {
       }
       restored = true
       if (!present.has(prefix + id)) {
-        Layout.OpenPanel(route.panel, {
+        Layout.OpenPanel(route.instance && registered.has("pr") ? "pr" : route.panel, {
           sessionId: here.id,
           instance: route.instance,
           mode: "append",
@@ -57,7 +66,7 @@ function installPanelHistory(ctx, registered) {
     if (row.selected && row.ids.includes(row.selected) && !remaining.includes(row.selected) && !present.size) {
       const route = panelRoute(row.selected)
       if (route)
-        Layout.OpenPanel(route.panel, {
+        Layout.OpenPanel(route.instance && registered.has("pr") ? "pr" : route.panel, {
           sessionId: here.id,
           instance: route.instance,
           mode: "select",
@@ -108,4 +117,4 @@ function installPanelHistory(ctx, registered) {
   }
   return { changed }
 }
-module.exports = { installPanelHistory, panelRoute }
+module.exports = { installPanelHistory, panelRoute, diffInstance, openReviewPanels }

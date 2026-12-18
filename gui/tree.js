@@ -10,7 +10,6 @@ const { folderDetails } = require("./folder-details")
 const { installPreview } = require("./agent-preview")
 const { installComparison } = require("./compare-edits")
 const { installCheckpoints } = require("./checkpoints")
-const { installGit } = require("./git-actions")
 const { folderCommands } = require("./folder-commands")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
@@ -112,8 +111,8 @@ function createSessionRow(data, preview, sessionMenu, select) {
     )
   }
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
-function createTree(ctx, data, reader) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-reader").installReader>} reader @param {import("./review-checkout").Git} git */
+function createTree(ctx, data, reader, git) {
   const { Tabs, Sessions, Dialog, Menu } = ctx.services
   const { search, popup, history, cursor, changed } = createSearch(ctx, data)
   const strip = createStrip(ctx, data, select, reader.open)
@@ -129,7 +128,6 @@ function createTree(ctx, data, reader) {
   const aliases = installAliases(ctx)
   const preview = installPreview(ctx, data)
   const since = installCheckpoints(ctx, data, reader.open)
-  const git = installGit(ctx, data)
   const { menu: sessionMenu, move: moveSession } = sessionActions(ctx, data, expand, preview, since)
   const compare = installComparison(ctx, data, moveSession)
   const sessionRow = createSessionRow(data, preview, sessionMenu, select)
@@ -189,6 +187,7 @@ function createTree(ctx, data, reader) {
       items: [
         { id: "new", title: "New session" },
         { id: "changes", title: "Changes" },
+        { id: "review", title: "Review PR" },
         { id: "since", title: "Since I last looked" },
         ...commands.items,
         { kind: "separator" },
@@ -200,6 +199,7 @@ function createTree(ctx, data, reader) {
     })
     if (id === "new") draft(group, dialog, true)
     if (id === "changes") void data.changes.working(group.path)
+    if (id === "review") reader.review(group.path)
     if (id) commands.run(id)
     if (id === "since") since({ directory: group.path, id: "" })
     if (id === "toggle") expand(group)
@@ -415,6 +415,7 @@ function createTree(ctx, data, reader) {
     compare,
     since,
     openPr: reader.open,
+    prBranch: reader.branch,
     git,
   }
 }

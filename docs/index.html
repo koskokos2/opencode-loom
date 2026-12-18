@@ -4212,7 +4212,10 @@
           preview uses Desktop’s embedded browser. Choose <strong>Commits</strong> to compare branch revisions. In
           <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. Read the
           latest threads, check results and mark comments read. <strong>Open in tab</strong> keeps the PR beside your
-          local session without switching branches. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle
+          local session without switching branches. Click the file count to read GitHub’s diff in its own tab. Choose
+          <strong>Review PR</strong> for a new worktree or <strong>No checkout</strong>. The shortcut
+          <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. Agent-created PRs can open
+          automatically or appear above the composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle
           <strong>Full width</strong>. Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches,
           merge, rebase, create a worktree or delete a linked checkout. Confirm the target, follow Git’s output and
           reopen failures in <strong>Inbox</strong>. In <strong>Git activity</strong>, inspect staged, unstaged and
@@ -5174,7 +5177,8 @@
           </div>
           <div id="checkout-scene" hidden>
             <p class="try">
-              Pick #1131, then choose a clean worktree. Your edits stay on main. Replay opens the picker again.
+              Pick #1131. Choose <strong>No checkout</strong> to keep the folder on main, or pick a clean worktree. Your
+              edits stay in the original folder. Replay opens the picker again.
             </p>
             <div class="stage" data-review-workspace="review-checkout">
               <div class="flow-panel">
@@ -10354,7 +10358,7 @@
             id: "tour-review-flow",
             siteId: "review",
             chapter: "Review flow",
-            title: "Keep your draft. Review the right commit.",
+            title: "Review a PR in a new worktree or choose No checkout. Its diff opens in a separate tab.",
             parts: ["review-flow"],
             w: 1180,
           },

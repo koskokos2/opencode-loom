@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** The package now includes the native PR dashboard, read-only PR tabs and **Git changes**. Next: **08c** review entry, then full PR detail and PR-specific Changes tabs. **05a–c**, **06** and **07** retain integration checks, including merge, panel ownership, write recovery and commit failures. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** **Review PR** opens separate PR and GitHub diff tabs. Next: finish **08c** verification and **09a** PR reading. **05a–c**, **06** and **07** retain integration checks, including merge, panel ownership, write recovery and commit failures. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -202,9 +202,9 @@ Recovery and cleanup open unsent drafts. **10b** owns commit hooks, draft retry 
 
 **07a — Tab ownership and expansion**
 
-Use a fullscreen dialog for a visible Loom panel. The side pane releases its contents during expansion and retains its width. Restore from the first active render as well as `onFocus` (**S25**). Keep unregistered legacy tab IDs in `closedPanels` until the owning feature returns. Remaining: real Changes, PR detail and PR Changes together, scroll restoration, disable while expanded and a second window.
+Use a fullscreen dialog for a visible Loom panel. The side pane releases its contents during expansion and retains its width. Restore from the first active render as well as `onFocus` (**S25**). Desktop routes instance tabs through the first list panel. The PR list dispatches `changes/owner/repo/number` to Changes and keeps `pr/owner/repo/number` for the reader. Remaining: all four panels together, scroll restoration, disable while expanded and a second window.
 
-- [ ] Implement: session-scoped panel routing, active tab restoration and full width via `window.overlay` or a fullscreen dialog. Choose the path that preserves a mounted embed. Keep PR detail, dashboard, PR Changes and local Changes identities distinct.
+- [x] Implement: session-scoped panel routing, active tab restoration and full width via a fullscreen dialog. Keep PR detail, dashboard, PR Changes and local Changes identities distinct.
 - [ ] Verify: open multiple tabs, resize, expand, collapse, use the shortcut, close/reopen and restart. Check selected tab, draft, focus, width and scroll per session.
 - [ ] Hunt: switch sessions during expansion, close the owning tab, disable Loom, open a second window and restore an unavailable panel.
 - [ ] Retest: confirm no orphan overlays, cross-session state or second renderer on expansion.
@@ -244,10 +244,12 @@ The package requests `embeds` and loads the [bundled page](scripts/build-changes
 
 **08c — Entering a review**
 
-- [ ] Implement: review picker, clipboard shortcut, macOS Quick Action, agent-found PR offers, review worktree, existing checkout reuse, **No checkout**, dirty-folder choices, fork routing and remote-only review.
+The [review journey](tests/desktop/review.py) uses disposable worktrees, simulated GitHub responses and a temporary GUI copy for clipboard and agent events. Real clipboard access, Quick Action installation and authenticated fork permissions remain unverified. The server rechecks the origin and working copy after looking up the PR. The GUI checks the resulting branch and SHA before opening a new checkout. A push during `gh pr checkout` can still leave the folder on a newer revision.
+
+- [x] Implement: review picker, clipboard shortcut, macOS Quick Action, agent-found PR offers, review worktree, existing checkout reuse, **No checkout**, dirty-folder choices, fork routing and remote-only review.
 - [ ] Verify: open from each entry point. Inspect selected folder, new session, PR and Changes tab identities. Check fork push destination and permissions with disposable remotes.
-- [ ] Hunt: race a dirty checkout, duplicate branch, missing clone, clipboard denial, changed PR head or removed worktree. Cancel every destructive choice.
-- [ ] Retest: verify unrelated edits and branches survive, and repeated opens select the intended session and tabs.
+- [x] Hunt: race a dirty checkout, duplicate branch, missing clone, clipboard denial, changed PR head or removed worktree. Cancel every destructive choice.
+- [x] Retest: verify unrelated edits and branches survive, and repeated opens select the intended session and tabs.
 
 - [ ] **08 Done** — Linear recovers at startup and every review entry point reaches the intended native panel shell.
 
@@ -280,7 +282,7 @@ The package requests `embeds` and loads the [bundled page](scripts/build-changes
 
 **10a — Local and PR diffs**
 
-The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.tsx) with Desktop theme colours, isolated access to saved preferences, file search, working modes and branch comparisons. The count, activity and folder actions recheck Git to pick the mode. The panel launcher restores a session’s view. Last-turn data, PR comparisons and the rest of the matrix below are pending.
+The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.tsx) with Desktop theme colours, isolated access to saved preferences, file search, working modes and branch comparisons. The count, activity and folder actions recheck Git to pick the mode. The panel launcher restores a session’s view. PR tabs can request GitHub patches only for their own repository and number. Last-turn data, local PR comparisons and source upgrades are pending.
 
 - [ ] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
 - [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
@@ -385,6 +387,7 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S31 | 10a      | Medium: the branch button wrapped and code appeared monochrome. Clicking **Commits** closed the submenu opened by pointer entry.                                    | Align the branch in one row, allow the bundled WebAssembly highlighter and map syntax colours. Pointer clicks keep the submenu open.                                        |
 | S32 | 08b      | High: the combined list lacked merge states for PRs without a local branch.                                                                                         | Read both lightweight lists, then batch checks and review decisions by node ID with merge state for **Mine**. Ignore earlier connections and changed teams.                 |
 | S33 | 08b      | Medium: late results pushed **Needs you** offscreen on restart. `ScrollSet` alone did not move the virtual list.                                                    | Give initial partial results a separate list key. Restore by visible PR with an approximate fallback for old offsets; exact pixels can differ.                              |
+| S34 | 08c      | Medium: immediate clipboard denial left the review picker blank before the dialog became visible.                                                                   | Start search independently. Simulated denial returned #17; a valid link selected another repository’s #17.                                                                  |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -459,6 +462,10 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 08b, 09a         | Desktop 2.6.4 `--dashboard`, `--cold both`, `--inbox`                                          | Mixed four sources, verified one card per PR, priority groups, narrow back, full width, Shift+Right, collapse, oldest order and scroll after restart. Marked a comment read, reopened in its own tab and pasted another repo’s #17. Branch, HEAD and status stayed unchanged.                                                    |
 | 2026-12-18           | 08b              | Native unit tests and interactive site                                                         | Covered stale results, rate limits, missing CLI, sign-out, edited comments and ticket removal. Checked demo collapse, combined sources and **Open in tab** in Chromium.                                                                                                                                                          |
 | 2026-12-18           | 08b              | Desktop 2.6.4 installed `--dashboard` repeat, `--panels`                                       | Shared one read on preview → tab. Over 34 seconds only the visible detail refreshed; the hidden queue made no list requests. Retried a rate limit, switched back via the sidebar, and restored separate searches in two sessions. All GitHub and Linear data were simulated.                                                     |
+| 2026-12-18           | 08c              | Desktop 2.6.4 `--review`, native review and offer tests                                        | Verified dirty cancellation, **No checkout**, new fork worktree, reuse, agent pill and remote-only tabs. Unit tests covered changed HEAD, missing folder, duplicate submit, cancelled lookup, Off, dismissal, restart and late offers.                                                                                           |
+| 2026-12-18           | 07a, 10a         | Desktop 2.6.4 `--changes`, production GUI with simulated GitHub                                | The preview file count opened #17’s highlighted `review.ts` patch with one file-list call. Returned to mixed local changes with unchanged Git status. Tests rejected cross-PR reads, local reads from PR tabs, writes and unrelated scroll anchors.                                                                              |
+| 2026-12-18           | 08c              | [Fork push](tests/integration/repository/git-push.test.ts), native checkout tests              | Pushed a review fix from `contributor/test` to `fork/test` on a disposable bare remote. Denied the next push and verified both remotes kept their refs. A changed checkout SHA or branch blocked navigation and released both folder reservations.                                                                               |
+| 2026-12-18           | 08c              | Desktop 2.6.4 `--review` repeat                                                                | Opened from the folder menu, shortcut and reader. Cancelled all three Git choices. Confirmed clean and dirty checkouts, verified untracked bytes in the stash and inspected the new session’s PR and diff tabs. The macOS service entry remains unchecked.                                                                       |
 
 ## After migration
 

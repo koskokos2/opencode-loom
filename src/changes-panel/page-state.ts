@@ -19,6 +19,7 @@ export type PagePrefs = {
 export type PageView = { mode: WorkMode; commit?: string }
 export type PageSpot = ScrollSpot & { view: string }
 export type PageState = {
+  branch?: string
   working?: boolean
   prefs: PagePrefs
   view?: PageView
@@ -48,6 +49,7 @@ function work(value: unknown) {
 }
 export function isPageState(value: unknown): value is PageState {
   if (!record(value) || !isTheme(value.theme) || typeof value.platform !== "string") return false
+  if (value.branch !== undefined && typeof value.branch !== "string") return false
   const { prefs, view, spots } = value
   return (
     record(prefs) &&

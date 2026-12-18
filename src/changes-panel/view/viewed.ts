@@ -56,6 +56,7 @@ export function createViewed(input: ViewedDeps) {
   // When a PR exists but the checkout doesn't match it, the button stays visible but disabled with the reason, so
   // it doesn't vanish without explanation (for example after the author pushes).
   const prCommentState = createMemo(() => {
+    if (deps.inspectOnly) return undefined
     const pr = pullRequest()
     // GitHub's own patches are its PR diff, at the commit they were read at.
     if (remote()) {

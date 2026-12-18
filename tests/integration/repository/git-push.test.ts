@@ -2,7 +2,7 @@ import { afterEach, beforeAll, expect, test } from "bun:test"
 import { git } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import type { GitResult } from "../../support/seams"
-import { changedDirectories, githubRemotePair, outputText, stateOf } from "./helpers"
+import { changedDirectories, githubBare, githubRemotePair, outputText, stateOf } from "./helpers"
 
 let host: PluginHost
 beforeAll(async () => {
@@ -65,6 +65,23 @@ test("a branch tracking a differently named remote branch pushes to that branch"
   expect((await push(local.dir)).ok).toBe(true)
   expect(git(remote, "rev-parse", "fix")).toBe(head)
   expect(() => git(remote, "rev-parse", "--verify", "review-fix")).toThrow()
+})
+
+test("fork review pushes target the fork and never fall back to origin on denial", async () => {
+  const { remote, local } = githubRemotePair("example/demo")
+  const fork = githubBare("contributor/demo")
+  const origin = git(remote, "show-ref")
+  local.git("remote", "add", "fork", fork)
+  local.git("push", "-q", "fork", "main:test")
+  local.git("switch", "-q", "-c", "contributor/test", "--track", "fork/test")
+  const first = local.commit("Review fix")
+  expect((await push(local.dir)).ok).toBe(true)
+  expect(git(fork, "rev-parse", "test")).toBe(first)
+  git(fork, "config", "receive.hideRefs", "refs/heads/test")
+  local.commit("Follow-up")
+  expect(await push(local.dir)).toMatchObject({ ok: false, output: expect.stringContaining("rejected") })
+  expect(git(fork, "rev-parse", "test")).toBe(first)
+  expect(git(remote, "show-ref")).toBe(origin)
 })
 
 test("refuses a relative folder", async () => {

@@ -67,6 +67,21 @@ test("Changes scopes modes and scroll by session and checkout, keeping independe
   expect(state.initial({ ...first, directory: "elsewhere" }).spots).toEqual([])
 })
 
+test("PR comparisons cannot overwrite the local mode or another repository's position", () => {
+  const state = fixture()
+  const pr = { ...first, tab: "changes/example/demo/17" }
+  const other = { ...first, tab: "changes/example/second/17" }
+  state.update(first, { field: "view", value: { mode: "staged" } })
+  state.update(pr, { field: "view", value: { mode: "all" } })
+  for (const view of ["staged", "pr:example/demo#17", "pr:example/second#17"]) {
+    state.update(pr, { field: "scroll", value: { view, top: 400, offset: 8 } })
+  }
+  expect(state.initial(first).view.mode).toBe("staged")
+  expect(state.initial(first).spots).toEqual([])
+  expect(state.initial(other).spots).toEqual([])
+  expect(state.initial(pr).spots.map((s) => s.top)).toEqual([400])
+})
+
 test("a folder request is consumed once, only in its target session, and creating a session cannot hijack a later route", async () => {
   let routed = { serverId: "local", directory: "checkout", id: "first" }
   const pending = Promise.withResolvers()

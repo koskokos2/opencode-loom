@@ -8,6 +8,13 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "agentPrsHandled") return record(row) && typeof row.session === "string" && Number.isSafeInteger(row.at)
+  if (name === "reviewFolders")
+    return record(row) && typeof row.project === "string" && typeof row.directory === "string"
+  if (name === "reviewBases")
+    return (
+      record(row) && typeof row.directory === "string" && typeof row.branch === "string" && typeof row.base === "string"
+    )
   if (name === "convoLatest" || name === "convoUnread" || name === "convoRead") {
     if (!record(row) || typeof row.key !== "string") return false
     if (name === "convoLatest") return Number.isFinite(row.at)

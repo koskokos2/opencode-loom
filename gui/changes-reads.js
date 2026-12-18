@@ -1,3 +1,4 @@
+const { panelRoute } = require("./panel-history")
 /** @param {unknown} value @returns {value is Record<string,unknown>} */
 function object(value) {
   return !!value && typeof value === "object" && !Array.isArray(value)
@@ -13,6 +14,7 @@ function relative(path) {
 /** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send */
 function changesReads(rpc, binding, send) {
   const { directory, sessionId } = binding
+  const route = panelRoute(binding.tab)
   /** @type {Map<string,import("../src/rpc/git-types").ChangedFile>} */
   let files = new Map()
   /** @type {Map<string, typeof files>} */
@@ -29,6 +31,18 @@ function changesReads(rpc, binding, send) {
   const cancelled = new Set()
   /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
   async function read(id, method, input) {
+    if (binding.tab !== "changes") {
+      if (
+        route?.panel !== "changes" ||
+        !route.repo ||
+        !route.number ||
+        method !== "githubPrFiles" ||
+        input.repo !== route.repo ||
+        input.number !== route.number
+      )
+        throw new Error("Wrong PR")
+      return rpc("githubPrFiles", { repo: route.repo, number: route.number })
+    }
     if (input.directory !== directory) throw new Error("Wrong checkout")
     if (method === "gitChanges") {
       latest = id

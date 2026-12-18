@@ -45,6 +45,13 @@ type RpcResults = {
   githubPullRequestStatuses: import("../src/rpc/github-types").PullRequestStatuses
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
+  githubPrFiles: import("../src/rpc/github-types").PrFilePatches
+  githubFolderRepos: { repos: Record<string, string>; remotes?: Record<string, string[]> }
+  githubSearchReviewPrs: import("../src/rpc/github-types").ReviewPrSearch
+  githubReviewCheckout: import("../src/rpc/github-types").ReviewCheckout
+  agentPrs: { prs: Record<string, import("../src/rpc/github-types").AgentPr[]> }
+  quickActionStatus: { supported: boolean; installed: boolean }
+  installQuickAction: { ok: boolean; output: string }
   linearSprintPrs: Sprint
   linearAvailable: { available: boolean }
   linearAuth: LinearAccount

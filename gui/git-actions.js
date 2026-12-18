@@ -313,6 +313,14 @@ function installGit(ctx, data) {
   })
   return {
     request,
+    busy,
+    /** @param {string} directory */
+    reserve(directory) {
+      if (disposed || preparing.has(directory) || running.has(directory) || trees.busy(directory))
+        throw new Error("Another Git action is running in this folder.")
+      preparing.add(directory)
+      return () => preparing.delete(directory)
+    },
     show,
     failures,
     running,

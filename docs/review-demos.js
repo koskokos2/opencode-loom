@@ -163,10 +163,11 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       if (checkingOut) return
       if (!result.hidden) return review.open()
       desktopPreview.picker(checkout, {
-        title: "Where should #1131 be checked out?",
+        title: "Where should you review #1131?",
         placeholder: "Search worktrees",
         initial: lastUsed,
         options: [
+          { name: "No checkout", key: "preview", branch: "main", status: "Read GitHub’s diff in a new session" },
           { name: "web-app", key: "web-app", branch: "main", status: "3 uncommitted changes", disabled: true },
           ...folders.map((name) => ({
             name,
@@ -195,6 +196,16 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
     checkout.addEventListener("click", openPicker)
     function checkOut(choice) {
       if (checkingOut) return
+      if (choice === "preview") {
+        checkout.hidden = true
+        session.reset("main", "Review #1131 · <b>web-app</b>")
+        session.folderName.textContent = "web-app"
+        result.hidden = false
+        panel.closest(".w-panel").hidden = false
+        session.line("used", "The PR and its diff are open. The branch and all three local edits are unchanged.")
+        review.open(false)
+        return
+      }
       checkingOut = true
       checkout.disabled = true
       const create = choice === "new"

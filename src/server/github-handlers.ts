@@ -147,7 +147,7 @@ export const githubHandlers = ({ busy, activity }: Server, { reviewCheckout }: R
         directories
           .filter((item) => isAbsolute(item))
           .map(async (item) => {
-            const [repo, all] = await Promise.all([repoOf(item), remotesOf(item)])
+            const [repo, all] = await Promise.all([repoOf(item, true), remotesOf(item)])
             if (repo) repos[item] = repo
             if (all.length > 0) remotes[item] = all.map((remote) => remote.repo)
           }),

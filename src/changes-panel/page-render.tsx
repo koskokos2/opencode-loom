@@ -2,7 +2,8 @@ import { createSignal, Show } from "solid-js"
 import { render } from "solid-js/web"
 import type { Context } from "@opencode/plugin/gui"
 import { createChangesPanel } from "../changes-panel"
-import { changesCache, commitsCache } from "./caches"
+import { changesCache, commitsCache, remoteCache } from "./caches"
+import { prOfChangesTab } from "./pr-ref"
 import type { ChangesPanelDeps } from "./deps"
 import { controls, theme, translate } from "./page-controls"
 import type { PageSession } from "./page-channel"
@@ -12,6 +13,8 @@ import "../changes.css"
 
 export function mount(session: PageSession, reads: ReturnType<typeof pageReads>, initial: PageState) {
   const { sessionId: id, directory, send } = session
+  const pr = prOfChangesTab(session.tab)
+  remoteCache.clear()
   theme(initial.theme)
   // Reacquire the native path and commit lists before requesting any file.
   changesCache.delete(directory)
@@ -65,6 +68,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   let onChange: ((event: { data: { directory: string } }) => void) | undefined
   const rpc = {
     gitChanges: (input: unknown) => reads.request("gitChanges", input),
+    githubPrFiles: (input: unknown) => reads.request("githubPrFiles", input),
     gitCommits: (input: unknown) => reads.request("gitCommits", input),
     gitRangeFiles: (input: unknown) => reads.request("gitRangeFiles", input),
     gitFileDiff: (input: unknown) => reads.request("gitFileDiff", input),
@@ -88,7 +92,20 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const deps: ChangesPanelDeps = {
     inspectOnly: true,
     workingTarget: () => (working() ? { sessionID: id, mode: "unstaged", seq: working() } : undefined),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- inspectOnly needs just the five allowlisted reads and the change listener
+    prDetails: pr
+      ? {
+          get: () => ({
+            ...pr,
+            branch: initial.branch || pr.repo,
+            base: "",
+            title: "",
+            url: `https://github.com/${pr.repo}/pull/${pr.number}`,
+            state: "open",
+          }),
+          refresh: () => {},
+        }
+      : undefined,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the reads permitted for this binding and the change listener
     rpc: () => rpc as unknown as ReturnType<ChangesPanelDeps["rpc"]>,
     PolishField: unavailable,
     retryPush: unavailable,
@@ -107,7 +124,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
       contextAll: "bullet-list",
       filter: "sliders",
       split: "split",
-      pr: "github",
+      pr: "branch",
     },
     prefs: {
       layout: () => prefs().layout,
@@ -150,7 +167,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const dispose = render(
     () => (
       <>
-        <panel.View sessionID={id} directory={directory} />
+        <panel.View sessionID={id} directory={directory} pr={pr} remote={!!pr} />
         <Show when={feedback()}>
           <div role="status" class="loom-feedback">
             {feedback()}

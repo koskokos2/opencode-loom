@@ -2,6 +2,23 @@ import { expect, test } from "bun:test"
 import { changesReads } from "../../gui/changes-reads"
 
 const binding = { directory: "/repo", sessionId: "one", tab: "changes" }
+test("PR Changes can read only its bound GitHub diff; local Changes cannot request a PR", async () => {
+  const calls = []
+  const rpc = async (method, input) => {
+    calls.push([method, input])
+    return { files: [] }
+  }
+  const api = changesReads(rpc, { ...binding, tab: "changes/example/demo/17" }, () => true)
+  const ref = { repo: "example/demo", number: 17 }
+  await api.receive(read(1, "gitChanges"))
+  await api.receive(read(2, "gitCommits"))
+  await api.receive(read(3, "githubPrFiles", { ...ref, number: 18 }))
+  await api.receive(read(4, "githubPrFiles", { ...ref, repo: "another/demo" }))
+  await api.receive(read(5, "githubSetViewed", ref))
+  await api.receive(read(6, "githubPrFiles", { ...ref, path: "untrusted" }))
+  await changesReads(rpc, binding, () => true).receive(read(1, "githubPrFiles", ref))
+  expect(calls).toEqual([["githubPrFiles", ref]])
+})
 const read = (id, method, input = {}) => ({
   kind: "read",
   sessionId: "one",

@@ -75,8 +75,9 @@ parser.add_argument(
     choices=["panel", "popup", "closed", "reopen", "both", "disabled", "missing", "github"],
     help="Run one native Sprint cold start with --cli",
 )
+parser.add_argument("--review", action="store_true", help="Review disposable PRs using a local gh stand-in")
 args = parser.parse_args()
-if args.panels or args.embed or args.changes or args.dashboard:
+if args.panels or args.embed or args.changes or args.dashboard or args.review:
     args.installed = True
 live_case = any(
     (
@@ -400,6 +401,14 @@ def check_live(cli):
         for entry in ("src", "gui"):
             shutil.copytree(ROOT / entry, plugin_root / entry)
         (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
+        if args.review:
+            # Never inspect or modify the user's clipboard.
+            picker = plugin_root / "gui/review-picker.js"
+            code = picker.read_text().replace(
+                "System.ClipboardTextAsync()", 'Promise.reject(new Error("Denied"))'
+            )
+            assert "ClipboardTextAsync" not in code
+            picker.write_text(code)
         if args.embed:
             from embed import prepare_embed
 
@@ -421,11 +430,12 @@ def check_live(cli):
         subprocess.run(["git", *argv], cwd=repo, env=env, check=True, capture_output=True)
 
     git("init", "-b", "main")
-    if args.dashboard:
+    if args.dashboard or args.review:
         env["GIT_ALLOW_PROTOCOL"] = "file"
-        (out / "dashboard").touch()
+        if args.dashboard:
+            (out / "dashboard").touch()
         git("remote", "add", "origin", "https://github.com/example/demo.git")
-    if args.git or args.recovery:
+    if args.git or args.recovery or args.review:
         env["GIT_ALLOW_PROTOCOL"] = "file"
         git("config", "user.name", "Test")
         git("config", "user.email", "test@example.invalid")
@@ -440,6 +450,10 @@ def check_live(cli):
         "Initial",
     )
     directories = [repo]
+    if args.review:
+        (out / "review-head").write_bytes(
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=env)
+        )
     if args.groups or args.search or args.inbox:
         from groups import prepare
 
@@ -543,6 +557,10 @@ def check_live(cli):
                     from dashboard import check_dashboard
 
                     return check_dashboard(out, env, repo, launch, tap, key)
+                if args.review:
+                    from review import check_review
+
+                    return check_review(out, env, repo, launch, tap, key, request)
                 return check_install(out, launch, tap, key, session, other)
             if args.actions:
                 session = request(
