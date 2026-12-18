@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { groupSessions, visibleRows } from "../../gui/model"
+import { groupSessions, rowSelector, visibleRows } from "../../gui/model"
 import { decodeSession } from "../../gui/sessions"
 
 const local = (id, directory, updated = 0) => ({ id, directory, updated, serverId: "local", title: "Session " + id })
@@ -9,6 +9,38 @@ function list(model, filter = "", closed = [], settings = {}, git = new Map()) {
   const { rows, sessions } = visibleRows(model, git, new Set(closed), filter, { ...defaults, ...settings })
   return { rows, ids: sessions.map((i) => rows[i].item.id) }
 }
+
+test("resize and timer draws reuse results until the query, active session, model or idle cutoff changes", () => {
+  let model = groupSessions([local("a", "/app", 1), local("b", "/app", 2)], [], [], pins)
+  let cutoff = 0
+  const select = rowSelector(
+    {
+      groups: () => model,
+      unread: () => new Set(),
+      tree: { Get: () => ({ collapsed: [] }) },
+      git: new Map(),
+      prefs: {
+        options: () => ({ ...defaults, limit: 1 }),
+        sidebar: () => ({ hideIdle: !!cutoff, cutoff, ignore: {} }),
+      },
+    },
+    new Map(),
+  )
+  const before = select("", false)
+  expect(before.list.sessions).toHaveLength(1)
+  const popup = select("session a", true)
+  expect(select("", false)).toBe(before)
+  expect(select("", false, "a").list.sessions).toHaveLength(2)
+  expect(select("missing", false, "a").list.sessions).toHaveLength(0)
+  expect(select("session a", true)).toBe(popup)
+  model = groupSessions([local("b", "/app", 2)], [], [], pins)
+  expect(select("session a", true).list.sessions).toHaveLength(0)
+  cutoff = 2
+  expect(select("", false).list.sessions).toHaveLength(1)
+  cutoff++
+  expect(select("", false).list.sessions).toHaveLength(0)
+  expect(select("", true).list.sessions).toHaveLength(1)
+})
 
 test("typing reaches idle sessions while a state filter opens matching folders and lifts the limit", () => {
   const model = groupSessions(

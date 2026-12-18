@@ -1,5 +1,5 @@
 const ui = require("@opencode/ui")
-const { visibleRows } = require("./model")
+const { rowSelector } = require("./model")
 const { sessionActions } = require("./session-actions")
 const { createStrip, status, mark, summary } = require("./activity")
 const { searchHistory } = require("./search-history")
@@ -153,21 +153,12 @@ function createTree(ctx, data) {
       Tabs.Open({ sessionId: item.id, server: "local" })
     }
   }
-  /** @param {string} filter */
-  const filtered = (filter, dialog = false) =>
-    visibleRows(data.groups(), data.git, new Set(data.tree.Get().collapsed), filter, {
-      ...data.prefs.options(),
-      prs: data.prs,
-      ...(dialog ? { ignore: { changes: false, ahead: false } } : data.prefs.sidebar()),
-      current: Sessions.Routed()?.id,
-      limits,
-      unread: data.unread(),
-    })
+  const filtered = rowSelector(data, limits)
   /** @param {number} step */
   function move(step) {
-    const { rows, sessions } = filtered(search.Text().trim().toLowerCase())
-    if (!sessions.length) return
     const current = Sessions.Routed()
+    const { rows, sessions } = filtered(search.Text().trim().toLowerCase(), false, current?.id).list
+    if (!sessions.length) return
     const index = sessions.findIndex((i) => {
       const item = rows[i].item
       return item?.draft ? item.active : item?.id === current?.id
@@ -270,9 +261,11 @@ function createTree(ctx, data) {
     const filter = edit.Text().trim().toLowerCase()
     const pick = cursor.get(edit)
     if (!pick) throw new Error("Missing search cursor")
-    const { rows, sessions } = filtered(filter, dialog)
-    const unread = data.unread()
     const current = Sessions.Routed()
+    const {
+      list: { rows, sessions },
+      unread,
+    } = filtered(filter, dialog, current?.id)
     if (pick.filter === filter && filter && pick.chosen)
       pick.index = sessions.findIndex((i) => rows[i].key === pick.chosen)
     if (pick.filter !== filter || pick.index < 0 || pick.index >= sessions.length) pick.index = 0

@@ -251,7 +251,11 @@ function installPicker(ctx, data, tree, prs) {
   /** @param {string} keyName */
   function shortcut(keyName) {
     if (!Dialog.IsOpen("switcher")) return
-    if (keyName === "mod+w") return Dialog.Close()
+    if (keyName === "mod+w") {
+      // Closing programmatically bypasses the dialog's dismissal callback.
+      close()
+      return Dialog.Close()
+    }
     if ((keyName === "alt+Enter" || keyName === "Shift+Enter") && selected === "new") return choices.ask()
     if (keyName.startsWith("mod+")) {
       const tab = tabs.at(Number(keyName.slice(4)) - 1)

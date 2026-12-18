@@ -185,4 +185,39 @@ function visibleRows(model, git, closed, filter, options) {
   return { rows, sessions }
 }
 
-module.exports = { groupSessions, visibleRows, status }
+// data.groups() keeps the same model until a session, checkout, filter,
+// preference or row limit changes. Resize and timer redraws can reuse it.
+// Keep just the latest query per surface and don't cache a moving idle cutoff.
+/** @param {TreeData} data @param {Map<string,number>} limits */
+function rowSelector(data, limits) {
+  /** @type {Map<boolean,{filter:string,current?:string,list:ReturnType<typeof visibleRows>,unread:Set<string>}>} */
+  const previous = new Map()
+  /** @type {Groups | undefined} */
+  let model
+  /** @param {string} filter @param {boolean} dialog @param {string} [current] */
+  return (filter, dialog, current) => {
+    const groups = data.groups()
+    if (model !== groups) {
+      model = groups
+      previous.clear()
+    }
+    const sidebar = dialog ? undefined : data.prefs.sidebar()
+    const saved = previous.get(dialog)
+    if (saved && saved.filter === filter && saved.current === current && !(sidebar?.hideIdle && sidebar.cutoff))
+      return saved
+    const unread = data.unread()
+    const list = visibleRows(groups, data.git, new Set(data.tree.Get().collapsed), filter, {
+      ...data.prefs.options(),
+      prs: data.prs,
+      ...(sidebar || { ignore: { changes: false, ahead: false } }),
+      current,
+      limits,
+      unread,
+    })
+    const result = { filter, current, list, unread }
+    previous.set(dialog, result)
+    return result
+  }
+}
+
+module.exports = { groupSessions, visibleRows, rowSelector, status }

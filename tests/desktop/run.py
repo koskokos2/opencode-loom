@@ -108,6 +108,10 @@ def run(
     height=800,
     plugin=True,
     writes=False,
+    scene=None,
+    language=None,
+    fixture_at=None,
+    reloads=0,
 ):
     case = out / name
     case.mkdir()
@@ -140,14 +144,18 @@ def run(
     if live:
         cmd += ["--live", "--server", live[0], "--session", live[1], "--realtime", "--at", str(at)]
     else:
-        scene = "new-navigation-busy" if mode == "sessions" else "session"
+        scene = scene or ("new-navigation-busy" if mode == "sessions" else "session")
+        if language:
+            cmd += ["--language", language]
+        if fixture_at is None:
+            fixture_at = max(2.6, events[-1]["t"] + (1.2 if args.groups else 0.3)) if events else 2.6
         cmd += [
             "--fixture",
             source,
             "--scene",
             scene,
             "--at",
-            str(max(2.6, events[-1]["t"] + (1.2 if args.groups else 0.3)) if events else 2.6),
+            str(fixture_at),
         ]
     if mode == "sessions":
         cmd += ["--scheme", "light"]
@@ -163,7 +171,8 @@ def run(
         timeout=30,
     )
     (case / "desktop.log").write_text(result.stderr)
-    if result.returncode or "plugin opencode-worktree-sidebar:" in result.stderr:
+    logs = [line for line in result.stderr.splitlines() if "plugin opencode-worktree-sidebar:" in line]
+    if result.returncode or len(logs) != reloads or any("reloaded: compile " not in line for line in logs):
         raise RuntimeError(result.stderr[:1000])
     elements = json.loads(tree.read_text())["elements"]
     print(name, flush=True)
@@ -234,9 +243,13 @@ def check_aliases():
 
 
 def check_stress():
+    from geometry import check_geometry
+    from lifecycle import check_lifecycle
     from sidebar import check_focus
 
+    check_geometry(out, run, tap, key, MANIFEST.parent, fixture, menu)
     check_focus(out, run, tap, key, menu, MANIFEST.parent)
+    check_lifecycle(out, run, tap, key, MANIFEST.parent)
     original = run("disabled", plugin=False)
     assert "loom-rows" not in original and original["sidebar-list"]["rect"][3] > 400
     assert "loom-rows" not in run("narrow", width=767)
@@ -248,36 +261,6 @@ def check_stress():
             assert dock["loom-rows"]["rect"][0] == width - 280
     short = run("short", height=370)
     assert short["sidebar-list"]["rect"][3] > 0
-    data = json.loads(fixture.read_text())
-    sample = data["sessions"][0]
-    for i in range(2000):
-        data["sessions"].append(
-            {
-                **sample,
-                "id": "ses_" + str(i).zfill(24),
-                "title": f"Review batch {i}",
-                "location": {"directory": f"/demo/project-{i // 10}"},
-                "time": {k: v - i * 1000 for k, v in sample["time"].items()},
-            }
-        )
-    large = out / "large.json"
-    large.write_text(json.dumps(data))
-    scrolled = run(
-        "large-scroll",
-        menu("side") + [{"type": "scroll", "t": 1.15, "x": 125, "y": 441, "dy": -5300, "dur": 1}],
-        source=large,
-    )
-    visible = [e for key, e in scrolled.items() if key and key.startswith("loom-session-")]
-    assert 0 < len(visible) < 100 and any("Review batch" in e.get("label", "") for e in visible)
-    results = run(
-        "large-filter",
-        menu("side")
-        + [tap("loom-filter", 1.15), {"type": "type", "t": 1.34, "text": "batch 1999", "every": 0.05}],
-        source=large,
-    )
-    assert [e.get("label") for k, e in results.items() if k and k.startswith("loom-session-")] == [
-        "Review batch 1999"
-    ]
 
 
 def check_layout():
@@ -735,12 +718,20 @@ def check_live(cli):
                 )
                 assert response["output"]["ok"], response
 
-            with ThreadPoolExecutor(max_workers=1) as executor:
+            with ThreadPoolExecutor(max_workers=2) as executor:
                 write = executor.submit(change_other_folder)
+                second_window = executor.submit(
+                    run,
+                    "other-window",
+                    menu("side") + [tap("loom-filter", 1.25), {"type": "type", "t": 1.45, "text": "refunds"}],
+                    live=(url, sessions[2]["id"]),
+                )
                 run("event", menu("side"), live=(url, sessions[0]["id"]))
                 write.result()
-            tree = json.loads((out / "event/tree.json").read_text())
-            assert any(e.get("text") == "✱ 2" and "loom-rows" in e["path"] for e in tree["elements"])
+                second_window.result()
+            from lifecycle import check_windows, disconnect
+
+            check_windows(out, sessions)
             run(
                 "draft",
                 menu("side") + [tap("loom-add-" + str(directories[2]), 2.4)],
@@ -764,6 +755,7 @@ def check_live(cli):
                 e.get("text") == target["title"] and "loom-rows" in e["path"] for e in tree["elements"]
             )
             assert not any("Could not refresh" in e.get("text", "") for e in tree["elements"])
+            disconnect(out, run, menu, tap, url, sessions[0], proc)
         finally:
             if args.moves or args.activity:
                 provider.shutdown()

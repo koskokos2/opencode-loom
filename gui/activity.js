@@ -46,10 +46,9 @@ function createStrip(ctx, data, select) {
         },
       }),
   })
-  /** @param {Set<string>} unread */
-  return (unread) => {
-    if (!enabled.Get().shown) return []
-    const { groups, pinned } = data.groups()
+  /** @param {Groups} model @param {Set<string>} unread */
+  function collect(model, unread) {
+    const { groups, pinned } = model
     const hidden = data.prefs.options().hidden
     /** @type {Record<string,{group:Folder,item:Item}[]>} */
     const by = { waiting: [], running: [], unread: [] }
@@ -71,6 +70,16 @@ function createStrip(ctx, data, select) {
         /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i.test(pr.url)
       )
         prs.set(pr.url, pr)
+    return { model, by, total, prs }
+  }
+  /** @type {ReturnType<typeof collect> | undefined} */
+  let cached
+  /** @param {Set<string>} unread */
+  return (unread) => {
+    if (!enabled.Get().shown) return []
+    const model = data.groups()
+    if (cached?.model !== model) cached = collect(model, unread)
+    const { by, total, prs } = cached
     if (!total && !prs.size) return []
     const compact = total > (prs.size ? 6 : 8) || style.Get().by === "counts"
     const controls = []

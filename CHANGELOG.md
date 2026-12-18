@@ -4,7 +4,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-18
 
-- The local preview targets Desktop 2.6.4. Choose **Fit Sidebar** or keep both lists. **Search sidebar** opens Desktop’s session search when the field is hidden.
+- The local preview targets Desktop 2.6.4. **Fit Sidebar** restores the tree and keyboard navigation after resizing. **Search sidebar** opens Desktop’s search when hidden.
 - Group worktrees by dragging folder icons or accepting branch suggestions. **Refresh Git status** discovers worktree changes. Search by PR number or revisit **Recent searches**.
 - Click a timer for **Agent activity**. When sessions edit the same file, open **Compare edits** from **Inbox** or the folder warning.
 - Filter idle sessions, undo an archive or **Move session** after a running step, leaving edits behind. Use **Session actions** in **All** and search indexed **History**.

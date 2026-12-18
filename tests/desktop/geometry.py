@@ -1,0 +1,148 @@
+"""Live resize, keyboard recovery and scrolling in Desktop's offscreen window."""
+
+import json
+
+from sidebar import seeded, titles
+
+
+def resize(t, dh, dw=0, dur=0.4):
+    return {"type": "resize", "t": t, "dur": dur, "dh": dh, "dw": dw}
+
+
+def assert_fit(rows):
+    height = rows["sidebar"]["rect"][3]
+    assert rows["sidebar-list"]["rect"][3] == 0
+    assert height <= rows["nav-sessions-actions"]["rect"][1] <= height + 2
+    _, top, _, size = rows["loom-rows"]["rect"]
+    assert abs(top + size - height) <= 1
+
+
+def check_recovery(out, run, key, gui):
+    def controls(node):
+        yield node
+        for child in node.get("children", []):
+            yield from controls(child)
+
+    def accessible(name):
+        root = json.loads((out / name / "tree.json").read_text())["accessibility"]
+        return {node.get("key"): node for node in controls(root)}
+
+    fitted = accessible("first")
+    assert fitted["loom-options"]["name"] == "Worktree options"
+    if "nav-search" in fitted:
+        print("Displaced Search sessions remains in accessibility tree:", fitted["nav-search"]["bounds"])
+    unknown = seeded(out, gui, "no-height", {"sidebar-layout": "sessions"})
+    layout = unknown / "layout.js"
+    original = layout.read_text()
+    assert "bounds.height" in original
+    layout.write_text(original.replace("bounds.height", "undefined"))
+    fallback = run("no-height", mode="sessions", plugin=unknown)
+    assert "loom-filter" not in fallback and "loom-prev" not in fallback
+    assert 0 < accessible("no-height")["nav-search"]["bounds"][1] < 800
+    shortcut = run("no-height-search", [key("s", 0.7, cmd=True, alt=True)], "sessions", plugin=unknown)
+    assert "switcher-input" in shortcut
+
+
+def check_geometry(out, run, tap, key, gui, fixture, menu):
+    fitted = seeded(out, gui, "fit", {"sidebar-layout": "sessions"})
+
+    def render(name, events=(), **options):
+        return run(name, events, "sessions", plugin=fitted, **options)
+
+    first = render("first", fixture_at=0)
+    assert_fit(first)
+    assert first["loom-filter"]["rect"][1] < 80
+    check_recovery(out, run, key, gui)
+    rtl = render("rtl", language="ar")
+    assert_fit(rtl)
+    assert rtl["loom-filter"]["rect"][0] > rtl["loom-options"]["rect"][0] > 900
+    for name, dx in [("minimum", -120), ("wide", 165)]:
+        drag = {"type": "drag", "x": 244, "y": 411, "dx": dx, "dy": 0, "dur": 0.5, "t": 0.5}
+        rows = render(name, [drag])
+        assert_fit(rows)
+        x, _, w, _ = rows["loom-rows"]["rect"]
+        assert w < 130 if dx < 0 else w > 375
+        for target in ("loom-filter", "loom-filter-options", "loom-options"):
+            left, _, width, _ = rows[target]["rect"]
+            assert x <= left < left + width <= x + w
+
+    # Start with a visible native target. Without the recovery, Enter after
+    # growing the window launched Search sessions under the fitted sidebar.
+    small = [resize(0.4, -455)] + [key("Tab", 1 + i * 0.08) for i in range(3)]
+    short = render("short-native", small)
+    assert short["nav-search"]["focused"] and "loom-filter" not in short
+    restored = small + [resize(1.75, 455)]
+    back = render("refit", restored, fixture_at=3.4)
+    assert_fit(back)
+    assert back["loom-options"]["focused"]
+    opened = render("refit-enter", restored + [key("Enter", 2.45)])
+    assert "popup-item-new" in opened and "switcher-input" not in opened
+    composer = render("resize-composer", [tap("prompt", 0.3), resize(0.6, -455), resize(1.55, 455)])
+    assert composer["prompt"]["focused"]
+    query = [tap("loom-filter", 0.3), {"type": "type", "text": "retry", "t": 0.45}]
+    for name, dw, dh in [("height", 0, -455), ("width", -540, 0)]:
+        rows = render("resize-" + name, query + [resize(0.8, dh, dw), resize(1.6, -dh, -dw)], fixture_at=3.4)
+        assert_fit(rows)
+        assert len(titles(rows)) == 1 and "Retry uploads" in titles(rows)[0]
+
+    # The scene raises Desktop's actual peek over the session. A move to
+    # the window edge alone doesn't trigger it in the offscreen harness.
+    side = seeded(out, gui, "side", {"sidebar-layout": "side"})
+    peek = {"scene": "scroll-sidebar-peek", "plugin": side}
+    search = [key("s", 0.6, cmd=True, alt=True), {"type": "type", "text": "retry", "t": 0.95}]
+    overlay = run("peek", search, **peek)
+    assert overlay["sidebar"]["rect"][2] < 10 and overlay["loom-filter"]["rect"][0] > 0
+    assert len(titles(overlay)) == 1 and "Retry uploads" in titles(overlay)[0]
+    assert (
+        "Retry uploads" in run("peek-enter", search + [key("Enter", 1.35)], **peek)["title-button"]["label"]
+    )
+    docked = run("peek-dock", search + [tap("sidebar-toggle", 1.35)], **peek)
+    assert docked["sidebar"]["rect"][2] > 200 and titles(docked) == titles(overlay)
+    check_large(out, run, tap, fixture, render, menu)
+
+
+def check_large(out, run, tap, fixture, render, menu):
+    data = json.loads(fixture.read_text())
+    sample = data["sessions"][0]
+    for i in range(2000):
+        data["sessions"].append(
+            {
+                **sample,
+                "id": "ses_" + str(i).zfill(24),
+                "title": f"Review batch {i}",
+                "location": {"directory": f"/demo/project-{i // 10}"},
+                "time": {k: v - i * 1000 for k, v in sample["time"].items()},
+            }
+        )
+    large = out / "large.json"
+    large.write_text(json.dumps(data))
+    scroll = {"type": "scroll", "t": 1.15, "x": 125, "y": 441, "dy": -5300, "dur": 1}
+    scrolled = run("large-scroll", menu("side") + [scroll], source=large)
+    assert 0 < len(titles(scrolled)) < 100 and any("Review batch" in title for title in titles(scrolled))
+    results = run(
+        "large-filter",
+        menu("side")
+        + [tap("loom-filter", 1.15), {"type": "type", "t": 1.34, "text": "batch 1999", "every": 0.05}],
+        source=large,
+    )
+    assert titles(results) == ["Review batch 1999"]
+
+    def anchor(rows):
+        assert_fit(rows)
+        top = rows["loom-rows"]["rect"][1]
+        return min(
+            (row["rect"][1] - top, k)
+            for k, row in rows.items()
+            if k and k.startswith("loom-session-") and row["rect"][1] >= top
+        )
+
+    start = [{**scroll, "t": 0.45, "dur": 0.4}]
+    before = render("anchor", start, source=large)
+    after = render(
+        "anchor-resize",
+        start + [resize(1.1, -128, dur=0.5), resize(1.9, 128, dur=0.5)],
+        source=large,
+        fixture_at=2.8,
+    )
+    assert any("Review batch" in title for title in titles(before))
+    assert anchor(before) == anchor(after)

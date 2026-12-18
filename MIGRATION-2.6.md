@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** First open checks: **01a** reference captures, **01b** failure cases and **03** session and layout recovery. Verify both the development and installed package tiers. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** First open checks: **01a** reference captures and **01b** lifecycle tests. Continue **05a** search and commands while **04c** awaits the **10a** Changes link. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -69,7 +69,7 @@ Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings
 
 - [x] Implement: wire the manifest, CommonJS build, server entry, typed RPC/events and disposal. Add a repeatable isolated Desktop runner using [the repository instructions](AGENTS.md), synthetic fixtures, temporary Git repos, fake `gh` and controllable MCP.
 - [x] Verify: load the local checkout on 2.6.4. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
-- [ ] Hunt: omit the manifest, load the legacy bundle, disconnect the server, reload twice and open two windows. Detect skipped GUI loads, duplicate registrations and leaked listeners.
+- [x] Hunt: omit the manifest, load the legacy bundle, disconnect the server, reload twice and open two windows. Detect skipped GUI loads, duplicate registrations and leaked listeners.
 - [ ] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works.
 
 - [ ] **01 Done** — the next feature can be tested on an isolated released host without touching a user's profile or the release channel.
@@ -102,8 +102,8 @@ First milestone. Use `src/gui/sidebar/`, `src/gui/sessions/`, `src/gui/stores.ts
 
 - [x] Implement: relay usable height from an empty `window.right` via `ctx.CreateSignal()` to a numeric `sidebar.section` height. Guard missing measurements and fractional zoom. Put search first, then activity and tree. Route **New session**, **Search sessions**, **Automations** and **Settings** through the three-dot menu.
 - [x] Verify: in **Sidebar → Fit Sidebar**, inspect first and last rows, absence of four permanent action rows and all four command outcomes. Filter sessions, folders and branches, navigate with arrows and open with Enter. Check the folder plus targets its own worktree.
-- [ ] Hunt: exercise first paint, continuous height changes, width drag, zoom, collapse/reopen, hover peek, light/dark and RTL. Test wrong fit and very short windows. Look for clipped rows, a second scrollbar, gaps and layout loops.
-- [ ] Retest: repeat across sizes and themes, including a 2,020-session fixture. Compare screenshots, search freshness, frame CPU and scroll anchors with the trial.
+- [x] Hunt: exercise first paint, continuous height changes, width drag, zoom, collapse/reopen, hover peek, light/dark and RTL. Test wrong fit and very short windows. Look for clipped rows, a second scrollbar, gaps and layout loops.
+- [x] Retest: repeat across sizes and themes, including a 2,020-session fixture. Compare screenshots, search freshness, frame CPU and scroll anchors with the trial.
 
 Trial geometry: at 1200×800 on macOS the slot reported 792 usable points. Sidebar chrome consumed 60; **Tabs → Side** reserved 147 more for separate actions and spacing. The trial rounded up one point. Validate these observations per platform. `grow` or full height alone failed inside the auto-height parent. See [sidebar layout](https://github.com/anomalyco/opencode/blob/v2.6.4/packages/desktop/apps/desktop/src/shell/view/sidebar.rs) and [slot bounds](https://github.com/anomalyco/opencode/blob/v2.6.4/packages/desktop/apps/desktop/src/shell/view/window_slots.rs).
 
@@ -113,12 +113,12 @@ Installed commands: use `Commands.Run` for `session.new`, `sessions`, `automatio
 
 - [x] Implement: explicit **Fit side tabs**, **Keep OpenCode list below**, **Show OpenCode list**, right dock and searchable popup. Expose restore via command and settings even when clipped. Explain layout selection and footer/accessibility tradeoffs. Keep keyboard guards local to fit mode.
 - [x] Verify: switch layouts at runtime, restart, restore the native list and test a second plugin's footer. Check 767/768 logical points and top tabs; test the trial's 280-point dock around 900 points. Open a session from the narrow popup.
-- [ ] Hunt: traverse both directions in session and draft views, including menus, composer and close controls. Try unknown host geometry, missing focus targets, a second footer and plugin disable while focused. Inspect the accessibility tree.
-- [ ] Retest: prove no invisible action fires and recovery is keyboard-reachable. If a layout is unsafe, preserve native navigation and expose diagnostics. Carry actual assistive technology testing into **11b**.
+- [x] Hunt: traverse both directions in session and draft views, including menus, composer and close controls. Try unknown host geometry, missing focus targets, a second footer and plugin disable while focused. Inspect the accessibility tree.
+- [x] Retest: prove no invisible action fires and recovery is keyboard-reachable. If a layout is unsafe, preserve native navigation and expose diagnostics. Carry actual assistive technology testing into **11b**.
 
-The displaced list still exists. Full fit can shrink other footers and leave hidden accessibility targets. The trial used bare read-only editor guards and `Layout.Focus` / `Composer.Focus`; internal focus targets are fragile. Offscreen hover peek was inconclusive even without Loom.
+The displaced list still exists. Full fit can shrink other footers and leave hidden accessibility targets. Keep coexistence as the default. The `scroll-sidebar-peek` scene verifies Loom inside Desktop’s raised sidebar. Pointer entry and exit still need interactive testing in **11b**: the offscreen edge gesture failed both with and without Loom.
 
-- [ ] **03 Done** — the real packaged sidebar is usable, searchable and reversible on released Desktop.
+- [x] **03 Done** — the real packaged sidebar is usable, searchable and reversible on released Desktop.
 
 ## 04 · Session management and activity
 
@@ -349,6 +349,8 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S13 | 03a      | High: manual refresh left removed Git worktrees visible and missed new checkouts.                                             | Request discovery before reading Desktop's saved inventory. Replaced an unoccupied worktree externally and retested on both hosts.                                          |
 | S14 | 03a      | Medium: the first session page could hide a rename received while loading.                                                    | Keep affected IDs through the load and recheck listed roots only. Reproduced and retested with a deferred page in `native-data.test.js`.                                    |
 | S15 | 04c      | High: treating `executed: false` as failure hid successful local writes.                                                      | Exclude provider-executed edits. Read line numbers from per-file patch metadata. Verified two live writes and two edits on line 1.                                          |
+| S16 | 03b–c    | High: shrink to 345 points, Tab to native search and enlarge. Enter activated the now hidden action.                          | Refit redirects to **Worktree options** unless the composer, search, dialog or side panel has focus. Enter opens the menu. Desktop has no focused-key getter.               |
+| S17 | 03c      | High: with a missing main focus target, the next Tab reached the displaced **New session** button.                            | Keep the guard until the focus change commits. Verified a missing target redirects to **Worktree options** and another Tab stays visible.                                   |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                 | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -396,6 +398,10 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 03b–c, 04a       | Desktop 2.6.4, contract 1.22, `--stress`, `--aliases`                                          | Forward and reverse traversal, second footer, draft focus, alias overrides and hidden-tab cycling passed. With 2,020 sessions, animating frame CPU p95 was 4.43 ms scrolling and 8.37 ms filtering; no over-budget frames after startup.                                                                       |
 | 2026-12-18           | 04c              | 2.6.4 `--activity --cli`, [activity tests](tests/unit/native-activity.test.js)                 | Two loopback sessions produced one warning and one Inbox row. Both patches and shared line 1 appeared. Moving one editor cleared the warning and preserved the original file. A queued follow-up completed with the preview open and its timer cleared. Simulated handoff, expiry and disposal passed.         |
 | 2026-12-18           | 04c, 05a         | Desktop 2.6.4 `--activity`, `--groups`, `--aliases` and live fixtures                          | **Open request** reached a running child. **Allow once** completed the edit and cleared the server request. Verified hover, pinned preview, idle times, collapsed group, PR menu, ⌘5 and ⌘W. Typecheck, lint, package smoke, build, all 11 parallel suites and 32 Solid browser tests passed.                  |
+| 2026-12-18           | 01b, 03c         | Desktop + CLI 2.6.4 `--live-only`, `--installed`                                               | Two Desktop processes shared a server, saw one Git update each and kept separate filters and routes. Search still worked after disconnect. In-process sharing is unverified. Installed trust, restart, commands and restore passed.                                                                            |
+| 2026-12-18           | 03b–c            | 2.6.4 `--stress`, `--sidebar`, [geometry](tests/desktop/geometry.py)                           | First frame, RTL, 136–405 point width drag, continuous resize, zoom, wrong fit and search recovery passed. Used the built-in peek scene to search, open a result and dock. Reproduced S16 and S17 before fixing both. Desktop still exposes displaced buttons in the accessibility tree.                       |
+| 2026-12-18           | 03b              | 2.6.4 `--stress`, [row selector](tests/unit/native-sidebar.test.js)                            | Reused the last result per surface and the activity strip counts across redraws. The 2,020-session fixture kept the same first visible session and offset. Animating frame CPU p95 during scroll and resize fell from 14.74 to 9.60 ms in paired runs. Scroll alone: 3.03 ms; search: 5.98 ms.                 |
+| 2026-12-18           | 01b, 03c         | 2.6.4 `--stress`, [lifecycle](tests/desktop/lifecycle.py)                                      | Missing manifest, legacy bundle and missing height left native search usable. Disabled Loom with search focused, used native search, re-enabled and reloaded twice. Verified both reloads and one set of controls. Draft Shift+Tab opened Sessions; Escape returned focus to the composer.                     |
 
 ## After migration
 

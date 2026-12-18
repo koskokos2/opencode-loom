@@ -1,5 +1,9 @@
 const ui = require("@opencode/ui")
 
+const fitHeight = 430
+// Search, activity strip, a complete folder row and the coexistence label.
+const minimumTreeHeight = 125
+
 // 2.6 measures sidebar.section before its shrinkable native list. Only an
 // explicit fit may use that space: the host does not expose its tab layout.
 /** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data @param {()=>void} openPanel @param {(id?:string)=>void} open */
@@ -12,8 +16,15 @@ function installLayout(ctx, tree, data, openPanel, open) {
   let renderedRequest = -1
   /** @type {TaskHandle|undefined} */
   let searchFocus
-  ctx.Disposing.Connect(() => searchFocus?.cancel())
-  const fit = () => height >= 430 && (layout.Get() === "side" || layout.Get() === "sessions")
+  /** @type {TaskHandle|undefined} */
+  let refocus
+  ctx.Disposing.Connect(() => {
+    searchFocus?.cancel()
+    refocus?.cancel()
+  })
+  const wantsFit = () => layout.Get() === "side" || layout.Get() === "sessions"
+  const fit = () => height >= fitHeight && wantsFit()
+  let short = false
   /** @param {string} value */
   const set = (value) => {
     layout.Set(value)
@@ -102,23 +113,36 @@ function installLayout(ctx, tree, data, openPanel, open) {
   /** @param {boolean} forward */
   function guard(forward) {
     const editor = ctx.CreateEditor()
+    /** @type {TaskHandle|undefined} */
+    let handoff
+    ctx.Disposing.Connect(() => handoff?.cancel())
     // Read-only bare fields are skipped by Tab. Clear any input
     // delivered in the same frame as the focus handoff.
     editor.Changed.Connect(() => {
       if (editor.Text()) editor.SetText("")
     })
     editor.FocusChanged.Connect((focused) => {
+      handoff?.cancel()
       if (!focused || !fit()) return
-      editor.Blur()
       if (!forward) Layout.Focus("loom-options")
       else if (!Sessions.Routed() && Tabs.List().some((t) => t.kind === "draft" && t.active)) Composer.Focus()
       else Layout.Focus("main-content")
+      // Focus() doesn't report a missing target. Keep the guard active until
+      // Desktop commits focus, so a second Tab can't reach a hidden action.
+      handoff = task.spawn(async () => {
+        await task.wait()
+        await task.wait()
+        if (!editor.Focused() || !fit()) return
+        if (forward) Layout.Focus("loom-options")
+        else tree.search.Focus()
+      })
     })
     return () =>
       ui.col({ h: 1, w: 1, clip: true }, [
         ui.field({
           key: forward ? "loom-next" : "loom-prev",
           editor,
+          keys: ["Tab", "Shift+Tab"],
           variant: "bare",
           w: 16,
           h: 16,
@@ -130,6 +154,18 @@ function installLayout(ctx, tree, data, openPanel, open) {
   const beforeFooter = guard(false)
   function sidebar() {
     changed.Version()
+    // A Tab stop on the native list survives a resize that moves it offscreen.
+    // Desktop exposes no focused key. Redirect once on return from the short
+    // layout, leaving editors, dialogs and side panels alone.
+    if (short && fit()) {
+      refocus?.cancel()
+      refocus = task.defer(() => {
+        if (!fit() || Dialog.AnyOpen() || Composer.Focused() || Layout.RegionFocused() || tree.search.Focused()) return
+        Layout.Focus("loom-options")
+      })
+    }
+    if (height) short = height < fitHeight && wantsFit()
+    if (short) return null
     if (layout.Get() === "right") return null
     if (layout.Get() === "native")
       return ui.row({ h: 28, w: "full", align: "center" }, [
@@ -155,7 +191,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     const header = App.Platform === "windows" ? 0 : 50
     const available = height - header - 10 - (layout.Get() === "sessions" && fit() ? 0 : 147)
     const h = fit() ? Math.ceil(available) + 1 : Math.min(available - 105, Math.floor(available * 0.68))
-    if (h < 92) return null
+    if (h < minimumTreeHeight) return null
     const footer = fit()
       ? afterTree()
       : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
@@ -168,7 +204,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     at: "window.right",
     id: "metrics",
     render: (_, bounds) => {
-      const next = Math.max(0, bounds.height ?? 0)
+      const next = bounds.height && Number.isFinite(bounds.height) ? Math.max(0, bounds.height) : 0
       if (next !== height) {
         height = next
         changed.Fire()

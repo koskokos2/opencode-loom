@@ -4195,11 +4195,12 @@
           The demos show Loom for Desktop 2.5. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop,
           then <strong>Fit Sidebar</strong> beside Loom search. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the
           search field or open session search when it’s hidden. Open the three-dot menu for New session, Search
-          sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
-          plugin footers. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR
-          number, recent searches, activity filters, indexed History and a shared PR list. Click a timer for
-          <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
-          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning.
+          sessions, Automations and Settings. Very short windows show native navigation until there’s room for Loom
+          again. Choose <strong>Keep OpenCode list below</strong> for screen readers or plugin footers. The preview also
+          supports dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity
+          filters, indexed History and a shared PR list. Click a timer for <strong>Agent activity</strong>. When two
+          sessions edit the same file within ten minutes, open <strong>Compare edits</strong> from
+          <strong>Inbox</strong> or the folder warning.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
           edits in the original folder. PR cards open GitHub while native review tools are in development.
@@ -8974,7 +8975,7 @@
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
             "Keep the OpenCode list and its footer below Loom.",
-            "Search comes first. Open New session, Search sessions, Automations or Settings directly from the three-dot menu.",
+            "Search comes first. Use the three-dot menu for New session, Search sessions, Automations and Settings. Very short windows temporarily show native navigation.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
             "Restore native navigation. The Sessions picker stays available.",
@@ -10269,7 +10270,7 @@
             siteId: "settings",
             chapter: "Settings",
             title:
-              "Try Fit Sidebar on 2.6.4. Refresh Git status discovers new worktrees. Keep both lists for screen readers and plugin footers.",
+              "Fit Sidebar on 2.6.4 restores the tree as a short window grows. Keep both lists for screen readers and plugin footers. Refresh Git status discovers new worktrees.",
             parts: ["settings"],
           },
           {

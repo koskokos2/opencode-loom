@@ -35,6 +35,15 @@ def check_focus(out, run, tap, key, menu, gui):
     previous = run("back", back, "sessions")
     assert previous["loom-options"]["focused"]
     assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 2.95)], "sessions")
+    missing = seeded(out, gui, "missing-focus", {})
+    layout = missing / "layout.js"
+    original = layout.read_text()
+    assert 'Layout.Focus("main-content")' in original
+    layout.write_text(original.replace('Layout.Focus("main-content")', 'Layout.Focus("missing-target")'))
+    fallback = run("missing-target", forward, "sessions", plugin=missing)
+    assert fallback["loom-options"]["focused"]
+    again = run("missing-tab", forward + [key("Tab", 2.5)], "sessions", plugin=missing)
+    assert any(k and k.startswith("loom-") and row["focused"] for k, row in again.items())
     draft = fitted + [
         tap("loom-options", 1.12),
         tap("popup-item-new", 1.4),
@@ -43,6 +52,10 @@ def check_focus(out, run, tap, key, menu, gui):
     ]
     draft += [key("Tab", 2.1 + i * 0.06) for i in range(19)]
     assert run("draft-tab", draft, "sessions")["prompt"]["focused"]
+    switcher = draft + [key("Tab", 3.65, shift=True)]
+    assert "loom-popup-filter" in run("draft-reverse", switcher, "sessions")
+    dismissed = run("draft-dismiss", switcher + [key("Escape", 4.15)], "sessions")
+    assert "loom-popup-filter" not in dismissed and dismissed["prompt"]["focused"]
 
     plugins = out / "plugins"
     extra = plugins / "footer"
