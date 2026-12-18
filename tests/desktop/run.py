@@ -28,6 +28,7 @@ parser.add_argument(
     "--cli", type=Path, help="Also run live Git and session checks with this server executable"
 )
 parser.add_argument("--live-only", action="store_true", help="Skip fixture checks")
+parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
 parser.add_argument(
     "--groups",
     action="store_true",
@@ -568,14 +569,9 @@ def check_live(cli):
                     if args.cold not in ("panel", "both")
                     else [tap("loom-options", 0.65), tap("popup-item-prs", 1.05)]
                 )
-                events.append(
-                    tap(
-                        "loom-source-sprint"
-                        if args.cold in ("panel", "both")
-                        else "loom-popup-source-sprint",
-                        1.65,
-                    )
-                )
+                # The panel must choose Sprint on its own, even during registration.
+                if args.cold not in ("panel", "both"):
+                    events.append(tap("loom-popup-source-sprint", 1.65))
                 if args.cold == "both":
                     events.extend(
                         [
@@ -767,7 +763,11 @@ def check_live(cli):
             proc.wait(timeout=10)
 
 
-if args.groups and not args.cli:
+if args.linear:
+    from linear import check_linear
+
+    check_linear(out, run, tap, key, menu, MANIFEST.parent)
+elif args.groups and not args.cli:
     from groups import check_groups
 
     check_groups(out, run, tap, key, menu)

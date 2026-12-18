@@ -4597,10 +4597,7 @@
                   <div class="set-row">
                     <div class="lab">
                       <b>Linear account</b
-                      ><span
-                        >Signed in as Sam Rivera (sam@example.com). Connected through the “Linear” MCP server with OAuth
-                        (OpenCode's sign-in).</span
-                      >
+                      ><span>Connected through the Linear MCP server with OAuth. Reconnect to switch accounts.</span>
                     </div>
                     <button type="button" class="gbtn" data-linear-signin>Reconnect</button>
                   </div>
@@ -4693,7 +4690,7 @@
             With a Linear MCP server connected, <strong>Sprint</strong> lists the tickets in your teams’ current cycles
             that have an open pull request linked. Open it while Linear connects and Loom keeps checking for up to 15
             seconds. Choose <strong>Linear account and teams</strong> beside Sprint to filter the list in both the popup
-            and panel.
+            and panel. When you return to the window, Loom checks the Linear connection again.
           </p>
           <p>
             <strong>History</strong> lists sessions with every word you type in one message first, matching the last
@@ -9051,7 +9048,7 @@
             return teamsDialog.showModal()
           }
           if (e.target.closest("[data-linear-signin]"))
-            return toast("In Loom this opens Linear in your browser to grant access, then reconnects the MCP server.")
+            return toast("Finish sign-in in your browser. Loom reloads teams and Sprint for the connected account.")
           if (e.target.closest("[data-maintenance-clean]"))
             return toast(
               "In Loom this starts a session in checkout-api with the findings attached. The agent tidies git's storage and asks before deleting any branch or stash.",
@@ -10293,7 +10290,7 @@
             id: "tour-ticket-flow",
             siteId: "ticket-to-pr",
             chapter: "Ticket to PR",
-            title: "Choose teams in Sprint. The popup and panel share linked PRs as Linear connects.",
+            title: "The panel opens on Sprint when Linear is enabled. Choose teams for both views.",
             parts: ["ticket-flow"],
             w: 1180,
           },

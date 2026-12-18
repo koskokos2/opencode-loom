@@ -10,8 +10,11 @@ import {
   resetLinear,
   server,
   team,
+  useClock,
 } from "./helpers"
 
+const clock = useClock()
+beforeEach(clock.reset)
 beforeEach(resetLinear)
 
 describe("linearAvailable", () => {
@@ -23,6 +26,41 @@ describe("linearAvailable", () => {
   test("is true for a configured Linear server that has no tools until it's signed in", async () => {
     const { ctx } = linearHost({ linear: null, servers: [server({ status: { status: "needs_auth" } })] })
     expect(await linearAvailable(ctx)).toBe(true)
+  })
+
+  test("a disabled server is not the default even while its tools are still registered", async () => {
+    const { ctx } = linearHost({ servers: [server({ status: { status: "disabled" } })] })
+    expect(await linearAvailable(ctx)).toBe(false)
+  })
+
+  test("an expired lookup returning empty cannot evict a newer set of tools", async () => {
+    const { ctx } = linearHost({ servers: [] })
+    const release = Promise.withResolvers<void>()
+    const original = ctx.tool.list
+    let calls = 0
+    const counted = {
+      ...ctx,
+      tool: {
+        list: async () => {
+          if (++calls === 1) {
+            await release.promise
+            return []
+          }
+          return original()
+        },
+      },
+    } as typeof ctx
+    try {
+      const stale = linearAvailable(counted)
+      clock.advance(61_000)
+      expect(await linearAvailable(counted)).toBe(true)
+      release.resolve()
+      expect(await stale).toBe(false)
+      expect(await linearAvailable(counted)).toBe(true)
+      expect(calls).toBe(2)
+    } finally {
+      release.resolve()
+    }
   })
 
   test("finds the server by its title when its name doesn't mention Linear", async () => {

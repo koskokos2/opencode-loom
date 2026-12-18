@@ -17,6 +17,7 @@ type RpcResults = {
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
   linearSprintPrs: Sprint
+  linearAvailable: { available: boolean }
   linearAuth: LinearAccount
   linearTeams: { status: string; teams?: LinearTeam[]; message?: string }
   linearSignIn: Login

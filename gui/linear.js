@@ -43,6 +43,7 @@ function installLinear(ctx, rpc, records) {
       const auth = await rpc("linearAuth", {})
       if (!current(token)) return
       account = auth
+      if (fresh || auth.status !== "connected") records.reset()
       let pending = auth.status === "pending"
       message = auth.message || ""
       if (auth.status === "connected") {
@@ -115,7 +116,11 @@ function installLinear(ctx, rpc, records) {
       const deadline = login.expires > 1e12 ? login.expires : System.Now() + 600000
       timer = task.delay(1, () => void poll(token, deadline))
     } catch {
-      if (current(token)) message = "Could not start Linear sign-in."
+      if (current(token)) {
+        if (attempt) cancel()
+        message = "Could not start Linear sign-in."
+        changed.Fire()
+      }
     } finally {
       if (current(token)) {
         loading = false
@@ -157,6 +162,7 @@ function installLinear(ctx, rpc, records) {
         ...(attempt
           ? [
               ui.button({
+                key: "loom-login-cancel",
                 text: "Cancel",
                 size: "small",
                 onPress: () => {
@@ -170,6 +176,7 @@ function installLinear(ctx, rpc, records) {
               ...(account?.canSignIn
                 ? [
                     ui.button({
+                      key: "loom-login",
                       text: user ? "Reconnect" : "Sign in",
                       size: "small",
                       disabled: loading,
@@ -181,18 +188,25 @@ function installLinear(ctx, rpc, records) {
       ]),
     ]
     if (attempt) {
-      children.push(ui.text("Finish signing in in your browser.", { size: 13 }))
+      children.push(ui.text("Complete sign-in in your browser.", { size: 13 }))
       if (attempt.mode === "code" || attempt.paste)
         children.push(
           ui.row({ gap: 6, w: "full" }, [
             ui.field({
+              key: "loom-login-code",
               editor: code,
               placeholder: "Code or redirect URL",
               grow: 1,
               minW: 0,
               onSubmit: () => void submit(),
             }),
-            ui.button({ text: "Submit", size: "small", disabled: sending, onPress: () => void submit() }),
+            ui.button({
+              key: "loom-login-submit",
+              text: "Submit",
+              size: "small",
+              disabled: sending,
+              onPress: () => void submit(),
+            }),
           ]),
         )
     }

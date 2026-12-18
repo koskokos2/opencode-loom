@@ -10,6 +10,7 @@ export const TeamRow = Schema.Struct({ id: Schema.String, key: Schema.String, na
 const PrLink = Schema.Struct({ repo: Schema.String, number: Schema.Number, url: Schema.String })
 export const StoredCache = Schema.Struct({
   v: Schema.Literal(STORAGE_VERSION),
+  owner: Schema.optional(Schema.String),
   session: Schema.optional(Schema.Struct({ id: Schema.String, tools: Schema.String })),
   teams: Schema.optional(
     Schema.Struct({
@@ -86,6 +87,7 @@ export const IntegrationInfo = Schema.Struct({
 export const Connection = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("credential"),
+    id: Schema.optional(Schema.String),
     label: Schema.String,
     method: Schema.Literals(["key", "oauth", "external"]),
   }),

@@ -212,6 +212,18 @@ describe("reading Linear's tools", () => {
 })
 
 describe("the helper session", () => {
+  test("denied tool execution stops without expanding permissions or making another helper", async () => {
+    const linear = twoTeams()
+    const { ctx, sessions } = linearHost({ linear })
+    const viewer = linear.user
+    linear.user = new Error("Permission denied")
+    expect(await linearTeams(ctx)).toEqual({ status: "error", message: "Permission denied" })
+    expect(linear.calls).toHaveLength(1)
+    linear.user = viewer
+    expect(await linearTeams(ctx)).toMatchObject({ status: "ok" })
+    expect(sessions.created).toHaveLength(1)
+    expect(sessions.updates).toEqual([{ sessionID: "ses_helper0", archived: true }])
+  })
   test("is created archived, allowed only the four read tools, and used for every call", async () => {
     const linear = twoTeams()
     const { ctx, sessions } = linearHost({ linear })

@@ -4279,8 +4279,8 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 - Filter by activity, hide idle sessions, move a session without its edits and undo an archive.
 - Cycle through visible **Sessions** tabs, check **Inbox** for sessions needing attention, start a draft in **New** or search indexed **History**.
 - Save the composer’s model and reasoning level in **Model aliases**. Remember separate choices for the sidebar and **New**, or override either for one draft.
-- Browse **Mine**, **Review requested** and **Sprint** in **PRs** or **Pull requests**. Choose which Linear teams to show.
-- Fixed **Sprint** missing linked pull requests while Linear connects and reusing the previous account’s team lookup after sign-in.
+- **Pull requests** opens on **Sprint** when Linear is enabled, otherwise **Mine**. Choose teams for both the popup and panel.
+- Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
 
 ## 2026-12-15
 

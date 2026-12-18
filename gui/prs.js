@@ -11,20 +11,57 @@ function installPrs(ctx, data) {
   const makeView = () => ({ source: "mine", editor: ctx.CreateEditor() })
   const popup = makeView()
   const panel = makeView()
+  let panelSession = ""
+  let choosing = 0
+  let disposed = false
   let showingPrs = false
   const watching = () =>
     (showingPrs && Dialog.IsOpen("switcher") && popup.source === "sprint") ||
     (panel.source === "sprint" && Layout.PanelState("prs") === "visible")
   const records = createPrData(ctx, data, watching)
   const account = installLinear(ctx, data.rpc, records)
-  /** @param {typeof popup} view @param {boolean} [force] */
-  function load(view, force = false) {
-    if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force)
+  /** @param {typeof popup} view @param {boolean} [force] @param {boolean} [recheck] */
+  function load(view, force = false, recheck = false) {
+    if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force, false, recheck)
     else void records.readLists(force)
   }
+  async function focusPanel() {
+    const session = Sessions.Routed()?.id
+    if (!session || session === panelSession) return load(panel, false, true)
+    const token = ++choosing
+    panel.editor.SetText("")
+    panel.source = ""
+    changed.Fire()
+    const sprint =
+      records.enabled.Get().shown &&
+      (await data.rpc("linearAvailable", {}).then(
+        (r) => r.available,
+        () => false,
+      ))
+    if (disposed || token !== choosing || session !== Sessions.Routed()?.id) return
+    panelSession = session
+    panel.source = sprint && records.enabled.Get().shown ? "sprint" : "mine"
+    changed.Fire()
+    if (Layout.PanelState("prs") === "visible") load(panel, false, true)
+  }
+  records.enabled.Changed.Connect(() => {
+    if (!records.enabled.Get().shown && watching()) void records.readLists()
+  })
+  ctx.services.Server.Connected.Connect((connected) => {
+    choosing++
+    if (!connected) return
+    if (Layout.PanelState("prs") === "visible") void focusPanel()
+    if (showingPrs && Dialog.IsOpen("switcher")) load(popup)
+  })
+  ctx.Disposing.Connect(() => {
+    disposed = true
+  })
   function openPanel() {
-    if (!Sessions.Routed()) return
+    const session = Sessions.Routed()
+    if (!session) return
     if (Dialog.IsOpen("switcher")) {
+      choosing++
+      panelSession = session.id
       panel.source = popup.source
       panel.editor.SetText(popup.editor.Text())
       Dialog.Close()
@@ -72,7 +109,7 @@ function installPrs(ctx, data) {
     const enabled = records.enabled.Get().shown
     const source = !enabled && view.source === "sprint" ? "mine" : view.source
     const linear = source === "sprint"
-    const busy = linear ? loading || !!sprint?.refreshing : listing
+    const busy = !source || (linear ? loading || !!sprint?.refreshing : listing)
     const query = view.editor.Text().trim().toLowerCase()
     const rows = prQueue(linear ? undefined : lists, [], linear ? sprint?.tickets || [] : []).filter(
       (row) =>
@@ -80,7 +117,7 @@ function installPrs(ctx, data) {
     )
     const clusters = clusterByTicket(rows)
     const result = linear ? sprint : lists
-    let message = linear ? sprintError : listError
+    let message = !source ? "Loading pull requests…" : linear ? sprintError : listError
     if (!message && result?.status !== "ok") {
       if (busy) message = linear ? "Connecting to Linear…" : "Loading pull requests…"
       else if (result?.status === "needs-auth") message = "Sign in to Linear to see Sprint."
@@ -108,9 +145,13 @@ function installPrs(ctx, data) {
         variant: source === id ? "neutral" : "ghost-muted",
         pressed: source === id,
         onPress: () => {
+          if (view === panel) {
+            choosing++
+            panelSession = Sessions.Routed()?.id || ""
+          }
           view.source = id
           changed.Fire()
-          load(view)
+          load(view, false, true)
         },
       }),
     )
@@ -193,7 +234,7 @@ function installPrs(ctx, data) {
     id: "prs",
     title: "Pull requests",
     description: "Your pull requests, reviews and Linear tickets",
-    onFocus: () => load(panel),
+    onFocus: () => void focusPanel(),
     render: () => ui.col({ key: "loom-prs", w: "full", h: "full", pad: 10 }, [render(panel)]),
   })
   ctx.AddCommand({ id: "prs", title: "Loom: Pull requests", enabled: () => !!Sessions.Routed(), run: openPanel })
@@ -204,7 +245,7 @@ function installPrs(ctx, data) {
     /** @param {boolean} visible */
     show(visible) {
       showingPrs = visible
-      if (visible) load(popup)
+      if (visible) load(popup, false, true)
     },
   }
 }

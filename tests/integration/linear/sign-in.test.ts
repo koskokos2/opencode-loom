@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test"
 import { startPlugin } from "../../support/plugin-host"
 import {
+  linearAuth,
   linearSignIn,
   linearSignInCancel,
   linearSignInComplete,
@@ -9,7 +10,17 @@ import {
   linearTeams,
   type LinearSignIn,
 } from "../../support/seams"
-import { FUTURE, fakeIntegrations, linearHost, oauthIntegration, resetLinear, server, settled, team } from "./helpers"
+import {
+  FUTURE,
+  fakeIntegrations,
+  linearHost,
+  oauthIntegration,
+  resetLinear,
+  server,
+  settled,
+  sprintLinear,
+  team,
+} from "./helpers"
 
 beforeEach(resetLinear)
 
@@ -66,6 +77,56 @@ describe("starting a sign-in", () => {
 })
 
 describe("following a sign-in", () => {
+  test("a status response arriving after cancellation cannot complete the old attempt", async () => {
+    const { ctx, integrations } = signInHost()
+    const { attemptID } = await started(ctx)
+    const release = Promise.withResolvers<void>()
+    integrations.api.oauth.status = async () => {
+      await release.promise
+      return { status: "complete" }
+    }
+    const result = linearSignInStatus(ctx, attemptID)
+    await linearSignInCancel(ctx, attemptID)
+    release.resolve()
+    expect(await result).toEqual({ status: "expired" })
+  })
+
+  test("external sign-out blocks cached tools, teams and tickets; reconnect reuses the archived helper", async () => {
+    const current = server()
+    const linear = sprintLinear()
+    const { ctx, sessions } = linearHost({ linear, servers: [current] })
+    await linearSprint(ctx)
+    expect(await settled(ctx)).toMatchObject({
+      status: "ok",
+      tickets: [{ id: "WEB-1" }, { id: "WEB-4" }, { id: "API-1" }],
+    })
+    const count = linear.calls.length
+    current.status = { status: "needs_auth" }
+    expect(await linearSprint(ctx)).toEqual({ status: "needs-auth" })
+    expect(await linearAuth(ctx)).not.toHaveProperty("viewer")
+    expect(await linearTeams(ctx)).toEqual({ status: "needs-auth" })
+    current.status = { status: "disabled" }
+    expect(await linearSprint(ctx, true)).toEqual({ status: "unavailable" })
+    expect(linear.calls).toHaveLength(count)
+    current.status = { status: "connected" }
+    linear.user = { name: "Next", teams: [team("NEXT")] }
+    expect(await linearSprint(ctx)).toMatchObject({ status: "ok", tickets: [], cycles: [] })
+    expect(await linearAuth(ctx)).toMatchObject({ viewer: { name: "Next" } })
+    expect(sessions.created).toHaveLength(1)
+  })
+
+  test("replacing the active credential outside Loom bypasses even a fresh result", async () => {
+    const credential = { type: "credential", method: "oauth", id: "first", label: "Account" }
+    const integrations = fakeIntegrations({ int_linear: oauthIntegration([credential]) })
+    const linear = sprintLinear()
+    const { ctx } = linearHost({ linear, integrations })
+    await linearSprint(ctx)
+    await settled(ctx)
+    integrations.integrations.int_linear = oauthIntegration([{ ...credential, id: "next" }])
+    linear.user = { name: "Next", teams: [] }
+    expect(await linearSprint(ctx, false, [], true)).toMatchObject({ status: "ok", tickets: [], cycles: [] })
+    expect(await linearAuth(ctx)).toMatchObject({ viewer: { name: "Next" } })
+  })
   test("an unknown attempt has expired", async () => {
     const { ctx, integrations } = signInHost()
     expect(await linearSignInStatus(ctx, "att_unknown")).toEqual({ status: "expired" })

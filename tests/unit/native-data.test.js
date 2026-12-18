@@ -56,11 +56,14 @@ function fixture() {
       Store: {
         Value: (_name, value) => {
           const Changed = signal()
+          let version = 0
           return {
+            Version: () => version,
             Get: () => value,
             Changed,
             Set: (next) => {
               value = next
+              version++
               Changed.Fire()
             },
           }
@@ -398,7 +401,7 @@ test("a late reply cannot start polling a closed Sprint or write through a disco
   ctx.services.Server.Connected.Fire(false)
   reads[1].resolve({ status: "ok", tickets: [{ id: "old" }] })
   await second
-  expect(records.snapshot().sprint.status).toBe("unavailable")
+  expect(records.snapshot().sprint).toBeUndefined()
   ctx.services.Server.Connected.Fire(true)
   expect(reads).toHaveLength(3)
   reads[2].resolve({ status: "ok", tickets: [] })
@@ -423,4 +426,36 @@ test("old team and account results cannot overwrite the visible Sprint after a s
   records.enabled.Set({ shown: false })
   expect(records.snapshot().sprint).toBeUndefined()
   expect(reads).toHaveLength(3)
+})
+
+test("focus rechecks a warm Sprint, drops signed-out tickets and never polls a hidden view", async () => {
+  const { records, reads, ctx, jobs, hide, tick } = sprintFixture()
+  const initial = records.readSprint()
+  reads[0].resolve({ status: "ok", tickets: [{ id: "previous" }] })
+  await initial
+  ctx.FocusChanged.Fire(true)
+  expect(reads[1].input.poll).toBe(true)
+  reads[1].resolve({ status: "needs-auth", tickets: [] })
+  await tick()
+  expect(records.snapshot().sprint.tickets).toEqual([])
+  hide()
+  ctx.FocusChanged.Fire(true)
+  expect(reads).toHaveLength(2)
+  expect(jobs.size).toBe(0)
+})
+
+test("late GitHub replies cannot cross a server reconnect", async () => {
+  const { records, reads, ctx, hide } = sprintFixture()
+  hide()
+  const first = records.readLists()
+  ctx.services.Server.Connected.Fire(false)
+  ctx.services.Server.Connected.Fire(true)
+  const second = records.readLists()
+  reads[0].resolve({ status: "ok", mine: ["old"] })
+  await first
+  expect(records.snapshot().listing).toBe(true)
+  expect(records.snapshot().lists).toBeUndefined()
+  reads[1].resolve({ status: "ok", mine: ["new"] })
+  await second
+  expect(records.snapshot().lists.mine).toEqual(["new"])
 })

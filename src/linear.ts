@@ -91,6 +91,7 @@ type SprintResult = Extract<LinearSprint, { status: "ok" }>
 
 type Cache = {
   v: number
+  owner?: string
   session?: { id: string; tools: string }
   teams?: { at: number; list: { id: string; key: string; name: string }[]; viewer?: { name: string; email?: string } }
   cycles: Partial<Record<string, { at: number; cycle?: { id: string; name: string; endsAt: number } }>>
@@ -199,8 +200,8 @@ const findServer = async (ctx: Context, tools: Tools | undefined) => {
 /** Whether a Linear MCP server is configured, even one still waiting for its sign-in. */
 export const linearAvailable = async (ctx: Context) => {
   const tools = await findTools(ctx).catch(() => undefined)
-  if (tools) return true
-  return !!(await findServer(ctx, undefined).catch(() => undefined))
+  const server = await findServer(ctx, tools).catch(() => undefined)
+  return server ? server.status.status !== "disabled" : !!tools
 }
 
 const integrationOf = async (ctx: Context, server: McpServerInfo | undefined) => {
@@ -209,23 +210,54 @@ const integrationOf = async (ctx: Context, server: McpServerInfo | undefined) =>
   return decode(IntegrationInfo, dataOf(reply))
 }
 
+// OpenCode can change connections outside Loom. Check the current connection
+// before serving even a fresh result, without calling any Linear read tools.
+const inspectAccount = async (ctx: Context) => {
+  const epoch = toolsEpoch
+  let tools = await findTools(ctx).catch(() => undefined)
+  const server = await findServer(ctx, tools).catch(() => undefined)
+  const integration = await integrationOf(ctx, server).catch(() => undefined)
+  const connection = decode(Connection, integration?.connections?.at(-1))
+  const state = await load(ctx)
+  if (epoch !== toolsEpoch) return undefined
+  const owner =
+    server &&
+    JSON.stringify([
+      server.name,
+      server.integrationID,
+      connection?.type === "credential" ? [connection.method, connection.id ?? connection.label] : connection?.name,
+    ])
+  const blocked = server ? server.status.status !== "connected" : !!state.owner
+  const changed =
+    state.owner !== owner && (state.owner !== undefined || (!!connection && !!(state.lastResult || state.teams)))
+  if (blocked) {
+    toolCache.delete(ctx)
+    if (server?.status.status !== "pending" && (state.owner || state.teams || state.lastResult || refreshes.size))
+      replaceAccount(ctx, state)
+    tools = undefined
+  } else if (changed) {
+    replaceAccount(ctx, state)
+    if (cache) cache.owner = owner
+    tools = await findTools(ctx).catch(() => undefined)
+    if (toolsEpoch !== epoch + 1) return undefined
+  } else state.owner = owner
+  return { tools, server, integration, connection, state: cache }
+}
+
 /** How Loom reaches Linear: the MCP server, its status, the sign-in it uses and who that is in Linear. */
 export const linearAuth = async (ctx: Context): Promise<LinearAuth> => {
-  const tools = await findTools(ctx).catch(() => undefined)
-  const server = await findServer(ctx, tools).catch(() => undefined)
-  if (!server) return { status: "none" }
-  const integration = await integrationOf(ctx, server)
+  const info = await inspectAccount(ctx)
+  if (!info?.server || info.state !== cache) return { status: "none" }
+  const { tools, server, integration, connection } = info
   const oauth = integration?.methods?.find((method) => method.type === "oauth" && method.id)
-  // OpenCode connects with the integration's newest credential.
-  const connection = decode(Connection, integration?.connections?.at(-1))
   let viewer: LinearAuth["viewer"]
-  if (tools) {
-    const state = await load(ctx)
+  if (tools && info.state) {
+    const state = info.state
     viewer = state.teams?.viewer
     if (!viewer) {
-      const linear = await connect(ctx).catch(() => undefined)
+      const linear = await connect(ctx, tools).catch(() => undefined)
       if (linear) await teamsOf(linear.call, linear.state, Date.now()).catch(() => undefined)
-      viewer = state.teams?.viewer
+      if (state === cache) viewer = state.teams?.viewer
     }
   }
   const status = server.status.status
@@ -271,8 +303,7 @@ export const linearSignIn = async (ctx: Context): Promise<LinearSignIn> => {
 }
 
 // A new sign-in can be a different Linear account, so nothing cached for the old one is kept.
-const signedIn = async (ctx: Context) => {
-  const state = await load(ctx)
+const replaceAccount = (ctx: Context, state: Cache) => {
   // Outstanding calls still hold the previous object. Never let them write
   // their viewer, tickets or links into the new account's cache.
   cache = { ...empty(), session: state.session }
@@ -295,8 +326,9 @@ export const linearSignInStatus = async (
     status: "failed",
     message: "OpenCode didn't say where the sign-in stands",
   }
+  if (attempts.get(attemptID) !== integrationID) return { status: "expired" }
   if (result.status !== "pending") attempts.delete(attemptID)
-  if (result.status === "complete") await signedIn(ctx)
+  if (result.status === "complete") replaceAccount(ctx, await load(ctx))
   return result.message ? { status: result.status, message: result.message } : { status: result.status }
 }
 
@@ -466,10 +498,8 @@ const linksOf = async (call: Call, id: string) => {
   return prs
 }
 
-const connect = async (ctx: Context) => {
+const connect = async (ctx: Context, tools: Tools) => {
   const epoch = toolsEpoch
-  const tools = await findTools(ctx)
-  if (!tools) return undefined
   const state = await load(ctx)
   const sessionID = await helperSession(ctx, tools, state)
   if (epoch !== toolsEpoch) return undefined
@@ -491,8 +521,10 @@ export const linearTeams = async (
   { status: "ok"; teams: LinearTeamInfo[] } | { status: "unavailable" | "needs-auth" | "error"; message?: string }
 > => {
   try {
-    const linear = await connect(ctx)
-    if (!linear) return { status: await missing(ctx) }
+    const account = await inspectAccount(ctx)
+    if (!account?.tools || account.state !== cache) return { status: missing(account?.server) }
+    const linear = await connect(ctx, account.tools)
+    if (!linear) return { status: "unavailable" }
     const now = Date.now()
     if (fresh) linear.state.teams = undefined
     const teams = await teamsOf(linear.call, linear.state, now)
@@ -512,8 +544,7 @@ export const linearTeams = async (
 }
 
 // Without tools, a configured server that's waiting for its sign-in is told apart from no server at all.
-const missing = async (ctx: Context) => {
-  const server = await findServer(ctx, undefined).catch(() => undefined)
+const missing = (server: McpServerInfo | undefined) => {
   return server?.status.status === "needs_auth" ? ("needs-auth" as const) : ("unavailable" as const)
 }
 
@@ -528,20 +559,15 @@ export const retryLinearDiscovery = async (ctx: Context, poll: boolean) => {
 
 // Reads the current cycles' in-progress tickets, publishes a result as soon as they're in (with the links known so far),
 // then looks up stale links, publishing again as each one resolves. Resolves `first` with that first result.
-const refresh = (ctx: Context, key: string, hidden: ReadonlySet<string>, force: boolean) => {
+const refresh = (ctx: Context, tools: Tools, key: string, hidden: ReadonlySet<string>, force: boolean) => {
   const epoch = toolsEpoch
   const stale = () => epoch !== toolsEpoch
   let resolveFirst!: (value: LinearSprint) => void
   const first = new Promise<LinearSprint>((resolve) => (resolveFirst = resolve))
   const running: { first: Promise<LinearSprint>; progress: SprintProgress } = { first, progress: { step: "tickets" } }
   const run = async () => {
-    const linear = await connect(ctx)
-    if (!linear) {
-      const status = await missing(ctx)
-      if (stale()) return resolveFirst({ status: "unavailable" })
-      last.set(key, { status })
-      return resolveFirst({ status })
-    }
+    const linear = await connect(ctx, tools)
+    if (!linear || stale()) return resolveFirst({ status: "unavailable" })
     const { state, call } = linear
     const now = Date.now()
 
@@ -688,7 +714,9 @@ export const linearSprint = async (
   poll = false,
 ): Promise<LinearSprint> => {
   const key = [...new Set(hidden)].sort().join(",")
-  const state = await load(ctx).catch(() => undefined)
+  const account = await inspectAccount(ctx)
+  if (!account?.tools || account.state !== cache) return { status: missing(account?.server) }
+  const state = cache
   const known = last.get(key) ?? (state?.lastResult?.key === key ? state.lastResult.value : undefined)
   const shown = (value: LinearSprint, refreshing: boolean): LinearSprint => {
     if (value.status !== "ok") return value
@@ -706,7 +734,7 @@ export const linearSprint = async (
   if (poll && known && known.status !== "unavailable") return shown(known, false)
   const fresh = known?.status === "ok" && Date.now() - known.at < RESULT_FRESH_MS
   if (known && fresh && !force) return shown(known, false)
-  const first = refresh(ctx, key, new Set(hidden), force)
+  const first = refresh(ctx, account.tools, key, new Set(hidden), force)
   // With something to show already, it shows now and the refresh carries on behind it.
   return known?.status === "ok" ? shown(known, true) : first
 }

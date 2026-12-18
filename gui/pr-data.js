@@ -1,3 +1,4 @@
+const { savedValue } = require("./stores")
 // Both PR surfaces subscribe to the same load. A view can close while Linear
 // registers its tools; only a visible Sprint view should ask for another page.
 /** @param {WindowContext} ctx @param {TreeData} data @param {()=>boolean} watching */
@@ -5,8 +6,8 @@ function createPrData(ctx, data, watching) {
   const { Store, System, Server } = ctx.services
   const changed = ctx.CreateSignal()
   /** @type {StoreValue<{hidden:string[]}>} */
-  const teams = Store.Value("sprintTeams", { hidden: [] })
-  const enabled = Store.Value("sprintPrs", { shown: true })
+  const teams = savedValue(Store, "sprintTeams", { hidden: [] })
+  const enabled = savedValue(Store, "sprintPrs", { shown: true })
   const directories = () =>
     data
       .groups()
@@ -26,6 +27,7 @@ function createPrData(ctx, data, watching) {
   let sprintError = ""
   let listError = ""
   let epoch = 0
+  let listEpoch = 0
   let disposed = false
   const stale = (/** @type {number} */ token) => disposed || token !== epoch
   function notify() {
@@ -44,10 +46,15 @@ function createPrData(ctx, data, watching) {
         if (watching()) void readSprint(false, true)
       })
   }
-  async function readSprint(force = false, poll = false) {
+  async function readSprint(force = false, poll = false, recheck = false) {
     if (loading || disposed || !enabled.Get().shown) return
     if (!force && !poll && sprint?.refreshing) return schedule()
-    if (!force && !poll && sprintAt && System.Now() - sprintAt < 60000) return
+    if (!force && !poll && sprintAt && System.Now() - sprintAt < 60000) {
+      if (!recheck) return
+      // A different window may have signed out. Recheck the account while
+      // allowing both the server and gh to reuse the warm result.
+      poll = true
+    }
     stop()
     const token = epoch
     loading = true
@@ -66,7 +73,8 @@ function createPrData(ctx, data, watching) {
         sprint = { ...sprint, refreshing: !!response.refreshing }
         sprintError ||= "Could not refresh Sprint"
       } else sprint = response
-      sprintAt = response.status === "ok" && !response.refreshing && !sprintError ? System.Now() : 0
+      if (response.status !== "ok" || response.refreshing || sprintError) sprintAt = 0
+      else if (!poll || !sprintAt) sprintAt = System.Now()
       if (response.refreshing) schedule()
     } catch {
       if (stale(token)) return
@@ -82,21 +90,26 @@ function createPrData(ctx, data, watching) {
   }
   async function readLists(force = false) {
     if (listing || disposed || (!force && loadedAt && System.Now() - loadedAt < 60000)) return
+    const token = listEpoch
     listing = true
     listError = ""
     notify()
     try {
       const result = await data.rpc("githubPullRequests", { directories: directories() })
+      if (token !== listEpoch) return
       if (result.status === "error" && lists?.status === "ok")
         listError = result.message || "Could not refresh pull requests"
       else lists = result
       loadedAt = result.status === "ok" ? System.Now() : 0
     } catch {
+      if (token !== listEpoch) return
       listError = "Could not load pull requests. Check the Loom server and try again."
       loadedAt = 0
     } finally {
-      listing = false
-      notify()
+      if (token === listEpoch) {
+        listing = false
+        notify()
+      }
     }
   }
   function reset() {
@@ -111,19 +124,29 @@ function createPrData(ctx, data, watching) {
   }
   teams.Changed.Connect(reset)
   enabled.Changed.Connect(reset)
+  ctx.FocusChanged.Connect((focused) => {
+    if (focused && watching()) void readSprint(false, false, true)
+  })
   Server.Connected.Connect((connected) => {
+    listEpoch++
+    listing = false
+    lists = undefined
+    loadedAt = 0
+    listError = connected ? "" : "Disconnected from the Loom server."
     if (connected) reset()
     else {
       epoch++
       stop()
       loading = false
-      if (sprint) sprint = { ...sprint, refreshing: false }
+      sprint = undefined
+      sprintAt = 0
       sprintError = "Disconnected from the Loom server."
       notify()
     }
   })
   ctx.Disposing.Connect(() => {
     disposed = true
+    listEpoch++
     stop()
   })
   return {
