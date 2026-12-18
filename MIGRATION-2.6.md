@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** First open checks: **01a** reference captures and **01b** lifecycle tests. Continue **05a** search and commands while **04c** awaits the **10a** Changes link. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** Continue **05a** search and commands while **04c** awaits the **10a** Changes link. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -46,11 +46,11 @@ These are feasibility results. Repeat them against the packaged plugin. Temporar
 **01a — Feature inventory and reference captures**
 
 - [x] Implement: map existing commands, menus, settings, stores, panel tabs and user journeys to feature IDs here.
-- [ ] Verify: capture reference states and timings from the frozen checkout, including long names, empty folders, errors, both themes and narrow panels.
+- [x] Verify: capture reference states and timings from the frozen checkout, including long names, empty folders, errors, both themes and narrow panels.
 - [x] Hunt: look for actions available only via alternate modifiers, a hidden tab or a context menu. Check for settings that appear only on certain platforms or with integrations enabled.
-- [ ] Retest: reconcile the inventory with the old GUI contracts, [README](README.md) and [smoke journeys](tests/e2e/README.md).
+- [x] Retest: reconcile the inventory with the old GUI contracts, [README](README.md) and [smoke journeys](tests/e2e/README.md).
 
-Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings/settings-entries.ts` and the GUI contract snapshots before retiring the reference implementation.
+Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings/settings-entries.ts` and the GUI contract snapshots before retiring the reference implementation. Phase 05 includes both `loom-search` and `loom-commands`. The reference host supplies placeholder icons and theme variables; use the captures for geometry and behavior.
 
 | Features | Commands, menus and journeys                                                                               | Store keys                                                                                                                                                                                                              |
 | -------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,9 +70,9 @@ Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings
 - [x] Implement: wire the manifest, CommonJS build, server entry, typed RPC/events and disposal. Add a repeatable isolated Desktop runner using [the repository instructions](AGENTS.md), synthetic fixtures, temporary Git repos, fake `gh` and controllable MCP.
 - [x] Verify: load the local checkout on 2.6.4. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
 - [x] Hunt: omit the manifest, load the legacy bundle, disconnect the server, reload twice and open two windows. Detect skipped GUI loads, duplicate registrations and leaked listeners.
-- [ ] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works.
+- [x] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works.
 
-- [ ] **01 Done** — the next feature can be tested on an isolated released host without touching a user's profile or the release channel.
+- [x] **01 Done** — the next feature can be tested on an isolated released host without touching a user's profile or the release channel.
 
 ## 02 · Fix Linear discovery early
 
@@ -402,6 +402,9 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 03b–c            | 2.6.4 `--stress`, `--sidebar`, [geometry](tests/desktop/geometry.py)                           | First frame, RTL, 136–405 point width drag, continuous resize, zoom, wrong fit and search recovery passed. Used the built-in peek scene to search, open a result and dock. Reproduced S16 and S17 before fixing both. Desktop still exposes displaced buttons in the accessibility tree.                       |
 | 2026-12-18           | 03b              | 2.6.4 `--stress`, [row selector](tests/unit/native-sidebar.test.js)                            | Reused the last result per surface and the activity strip counts across redraws. The 2,020-session fixture kept the same first visible session and offset. Animating frame CPU p95 during scroll and resize fell from 14.74 to 9.60 ms in paired runs. Scroll alone: 3.03 ms; search: 5.98 ms.                 |
 | 2026-12-18           | 01b, 03c         | 2.6.4 `--stress`, [lifecycle](tests/desktop/lifecycle.py)                                      | Missing manifest, legacy bundle and missing height left native search usable. Disabled Loom with search focused, used native search, re-enabled and reloaded twice. Verified both reloads and one set of controls. Draft Shift+Tab opened Sessions; Escape returned focus to the composer.                     |
+| 2026-12-18           | 01a              | Frozen `13ba90d`, Chromium, `bun run bench`, `bun test tests/contract`                         | Matched all 75 store names, 11 contract tests and six snapshots. Search p95 0.52 ms, popup median 2.80 ms, cached switch median 1.00 ms. Checked both theme palettes at 321 px with an empty folder and a long title; Escape cleared the combined PR filter before dismissing Sessions.                        |
+| 2026-12-18           | 01a              | Frozen [smoke journeys](tests/e2e/README.md), 1500 × 900                                       | Captured 746 px Sessions, typed PR filters, Inbox after a failed commit draft, and PR and Changes panels at 411 px. Vite logged ResizeObserver warnings in the narrow layout. Check resizing again in **10a**.                                                                                                 |
+| 2026-12-18           | 01b              | Clean `e0a7da1`, macOS Desktop and CLI 2.6.4                                                   | Offline frozen install, build and package smoke left Git clean. Repeated `--stress`, `--installed` and `--live-only`. Disable restored native search, reload worked twice, both processes saw Git changes and disconnected search passed. Linear recovered in 0.99 s.                                          |
 
 ## After migration
 
