@@ -130,56 +130,49 @@ function installReader(ctx, data, panels, review) {
   const markdown = markdownRenderer(System)
   /** @param {string} title */
   const heading = (title) => ui.text(title, { size: 13, weight: "semibold", wrap: true, w: "full", mt: 6 })
-  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history */
+  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @returns {import("./pr-scroll").Row[]} */
   function body(pr, view, history) {
     const { tab } = view
-    if (tab === "Checks")
-      return pr.checkItems.length
-        ? pr.checkItems.map((c) =>
-            ui.text(`${c.status} · ${c.name}`, {
-              size: 13,
-              color: c.status === "pass" ? "status-success" : c.status === "fail" ? "status-danger" : "text-muted",
-              wrap: true,
-              w: "full",
-            }),
-          )
-        : [heading("No checks reported")]
+    if (tab === "Checks") return checkRows(pr)
     if (tab === "Conversation") {
       const unread = comments.unread(pr)
       return [
-        ...(pr.conversationMore ? more(history, "", "Older comments") : []),
+        ...(pr.conversationMore ? [{ id: "older", render: () => more(history, "", "Older comments") }] : []),
         ...(pr.conversation.length
-          ? pr.conversation.flatMap((c) => [
-              ui.row({ w: "full", align: "center", gap: 6 }, [
-                ui.text((unread.has(c.id) ? "● " : "") + "@" + c.author, {
-                  grow: 1,
-                  minW: 0,
-                  truncate: true,
-                  size: 13,
-                  weight: "semibold",
-                }),
-                ...(pr.viewer === c.author
-                  ? []
-                  : [
-                      ui.button({
-                        key: "loom-comment-" + c.id,
-                        size: "small",
-                        variant: "ghost-muted",
-                        text: unread.has(c.id) ? "Mark read" : "Mark unread",
-                        onPress: () => {
-                          comments.mark(pr, c, unread.has(c.id))
-                          changed.Fire()
-                        },
-                      }),
-                    ]),
-              ]),
-              markdown(c.body),
-            ])
-          : [heading("No conversation yet")]),
+          ? pr.conversation.map((c) => ({
+              id: c.id,
+              render: () => [
+                ui.row({ w: "full", align: "center", gap: 6 }, [
+                  ui.text((unread.has(c.id) ? "● " : "") + "@" + c.author, {
+                    grow: 1,
+                    minW: 0,
+                    truncate: true,
+                    size: 13,
+                    weight: "semibold",
+                  }),
+                  ...(pr.viewer === c.author
+                    ? []
+                    : [
+                        ui.button({
+                          key: "loom-comment-" + c.id,
+                          size: "small",
+                          variant: "ghost-muted",
+                          text: unread.has(c.id) ? "Mark read" : "Mark unread",
+                          onPress: () => {
+                            comments.mark(pr, c, unread.has(c.id))
+                            changed.Fire()
+                          },
+                        }),
+                      ]),
+                ]),
+                markdown(c.body),
+              ],
+            }))
+          : [{ id: "empty", render: () => [heading("No conversation yet")] }]),
       ]
     }
     if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire())
-    return [markdown(pr.description || "No description provided.")]
+    return [{ id: "description", render: () => [markdown(pr.description || "No description provided.")] }]
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] */
   function render(ref, surface, back) {
@@ -231,7 +224,7 @@ function installReader(ctx, data, panels, review) {
     if (page?.error)
       content.push(ui.text(page.error.slice(0, 500), { size: 13, color: "status-warning", wrap: true, w: "full" }))
     if (pr) {
-      const details = [
+      const details = () => [
         ui.text(pr.title, {
           key: prefix + "title",
           size: 17,
@@ -290,10 +283,22 @@ function installReader(ctx, data, panels, review) {
             }),
           ),
         ),
-        ...body(pr, view, page.history),
       ]
+      const rows = [{ id: "header", render: details }, ...body(pr, view, page.history)]
       content.push(
-        ui.col({ key: key + ":" + tab, w: "full", grow: 1, minH: 0, gap: 8, scrollY: true, clip: true }, details),
+        ui.virtualList({
+          key: key + ":" + tab,
+          w: "full",
+          grow: 1,
+          minH: 0,
+          gap: 8,
+          count: rows.length,
+          estimatedRowHeight: 90,
+          version: changed.Version(),
+          rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
+          renderRow: (i) => ui.col({ w: "full", gap: 8 }, rows[i].render()),
+          ...view.position(rows),
+        }),
       )
     } else if (!page?.error) content.push(ui.text("Loading pull request…", { size: 13, color: "text-muted" }))
     return ui.col({ key: prefix + "page", w: "full", h: "full", pad: 10, gap: 9, clip: true }, content)
@@ -358,5 +363,20 @@ function installReader(ctx, data, panels, review) {
     review,
     branch: (/** @type {Ref} */ ref) => pages.get(prKey(ref))?.pr?.branch,
   }
+}
+/** @param {Detail} pr @returns {import("./pr-scroll").Row[]} */
+function checkRows(pr) {
+  if (!pr.checkItems.length) return [{ id: "empty", render: () => [ui.text("No checks reported", { size: 13 })] }]
+  return pr.checkItems.map((c, i) => ({
+    id: `check:${c.jobId || c.name}:${i}`,
+    render: () => [
+      ui.text(`${c.status} · ${c.name}`, {
+        size: 13,
+        color: c.status === "pass" ? "status-success" : c.status === "fail" ? "status-danger" : "text-muted",
+        wrap: true,
+        w: "full",
+      }),
+    ],
+  }))
 }
 module.exports = { installReader }

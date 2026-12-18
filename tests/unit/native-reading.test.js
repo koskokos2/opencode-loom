@@ -1,6 +1,46 @@
 import { expect, test } from "bun:test"
 import { historyPages } from "../../gui/pr-history"
 import { readingViews, threadState } from "../../gui/pr-reading"
+import { scrollMemory, indexOfSpot, validSpot } from "../../gui/pr-scroll"
+
+test("scroll saves only the active PR, keeps other sections and follows the comment across insertions", () => {
+  const previous = globalThis.task
+  let flush
+  try {
+    globalThis.task = { delay: () => ({ cancel() {} }) }
+    const state = {
+      list: [
+        { key: "one", pr: "demo", tab: "conversation", spots: [{ tab: "threads", anchor: "a", top: 100, offset: 20 }] },
+      ],
+    }
+    const memory = scrollMemory(
+      {
+        Disposing: {
+          Connect(fn) {
+            flush = fn
+          },
+        },
+      },
+      { Get: () => state, Set: (value) => Object.assign(state, value) },
+    )
+    const rows = Array.from({ length: 30 }, (_, i) => ({ id: `item${i}` }))
+    const props = memory.position("one", "demo", "conversation", [])(rows)
+    props.onScroll({ y: 712 })
+    props.onVisibleRows({ last: 14 })
+    flush()
+    expect(state.list[0].spots).toHaveLength(2)
+    const spot = state.list[0].spots.at(-1)
+    expect(indexOfSpot(spot, [{ id: "first" }, ...rows])).toBe(14)
+    expect(indexOfSpot(spot, rows.slice(0, 2))).toBe(1)
+    props.onScroll({ y: 122 })
+    state.list[0].pr = "other"
+    flush()
+    expect(state.list[0].spots.at(-1).top).toBe(712)
+    expect(validSpot({ ...spot, top: NaN })).toBe(false)
+  } finally {
+    globalThis.task = previous
+  }
+})
 
 const comment = (id, created, author = "other") => ({ id, created, author, body: id })
 const thread = (id) => ({
@@ -33,6 +73,25 @@ function fixture() {
   pages.refresh(pr)
   return { pages, pending, seen }
 }
+test("automatic row measurement on a restored view cannot move its saved anchor", () => {
+  let now = 1000
+  const ctx = { services: { System: { Now: () => now } }, Disposing: { Connect() {} } }
+  const memory = scrollMemory(ctx, {
+    Get: () => ({ list: [] }),
+    Set: () => {
+      throw Error("unexpected write")
+    },
+  })
+  const rows = Array.from({ length: 30 }, (_, i) => ({ id: `item${i}` }))
+  const props = memory.position("one", "demo", "conversation", [
+    { tab: "conversation", top: 750, anchor: "item15", offset: 0 },
+  ])(rows)
+  expect(props.scrollToIndex).toBe(15)
+  now += 100
+  props.onVisibleRows({ last: 19 })
+  props.onScroll({ y: 900 })
+  memory.flush()
+})
 test("older PR comments survive same-cursor refreshes, keep edits and merge by time", async () => {
   const { pages, pending, seen } = fixture()
   const first = pages.older()
@@ -110,7 +169,11 @@ test("saved reading tabs keep legacy anchors and isolate dashboard, session and 
     },
     Version: () => version,
   }
-  const ctx = { id: "loom", services: { System: { Now: () => 1 }, Store: { Value: () => store } } }
+  const ctx = {
+    id: "loom",
+    Disposing: { Connect() {} },
+    services: { System: { Now: () => 1 }, Store: { Value: () => store } },
+  }
   const view = readingViews(ctx)
   const args = ["one", "pr/example/demo/17", "example/demo#17"]
   expect(view(...args).tab).toBe("Threads")

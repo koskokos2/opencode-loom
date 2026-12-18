@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { scrollMemory } = require("./pr-scroll")
 const { threadWaitsForViewer, STARTED_SKEW_MS } = require("./generated/threads")
 const tabs = ["Threads", "Conversation", "Checks", "Description"]
 /** @typedef {import("./pr-history").Detail} Detail */
@@ -7,6 +8,9 @@ const tabs = ["Threads", "Conversation", "Checks", "Description"]
 /** @param {WindowContext} ctx */
 function readingViews(ctx) {
   const store = savedValue(ctx.services.Store, "prTabViews", { list: /** @type {Saved[]} */ ([]) })
+  const memory = scrollMemory(ctx, store)
+  /** @type {Map<string,ReturnType<typeof memory.position>>} */
+  const positions = new Map()
   /** @type {Map<string,{threads:ReturnType<typeof threadState>,reviewers:{expanded:boolean}}>} */
   const views = new Map()
   /** @param {string} session @param {string} surface @param {string} pr */
@@ -23,13 +27,21 @@ function readingViews(ctx) {
     }
     /** @param {string} name */
     function select(name) {
+      memory.flush()
       const latest = store.Get().list
       const spots = latest.find((row) => row.key === key && row.pr.toLowerCase() === pr)?.spots || []
       store.Set({
         list: [...latest.filter((row) => row.key !== key), { key, pr, tab: name.toLowerCase(), spots }].slice(-400),
       })
     }
-    return { tab, ...state, select }
+    const section = id + "\n" + tab
+    let position = positions.get(section)
+    if (!position) {
+      position = memory.position(key, pr, tab.toLowerCase(), saved?.spots || [])
+      if (positions.size >= 400) positions.delete(positions.keys().next().value || "")
+      positions.set(section, position)
+    }
+    return { tab, ...state, select, position }
   }
   return get
 }

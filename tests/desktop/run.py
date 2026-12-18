@@ -76,7 +76,10 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 parser.add_argument("--review", action="store_true", help="Review disposable PRs using a local gh stand-in")
+parser.add_argument("--reader", action="store_true", help="Restore long review discussions and PR sections")
 args = parser.parse_args()
+if args.reader:
+    args.dashboard = True
 if args.panels or args.embed or args.changes or args.dashboard or args.review:
     args.installed = True
 live_case = any(
@@ -553,6 +556,10 @@ def check_live(cli):
                     from panels import check_panels
 
                     return check_panels(out, launch, tap, key, session, other)
+                if args.reader:
+                    from reader import check_reader
+
+                    return check_reader(out, launch, tap, key)
                 if args.dashboard:
                     from dashboard import check_dashboard
 

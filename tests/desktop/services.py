@@ -102,7 +102,7 @@ if sys.argv[1] == "gh":
             "id": f"reply{index}",
             "databaseId": index,
             "author": {"login": author},
-            "createdAt": f"2026-09-01T00:00:0{index}Z",
+            "createdAt": f"2026-09-01T00:00:{index:02d}Z",
             "body": f"Discussion item {index}.",
             "url": f"https://github.com/example/demo/pull/17#discussion_r{index}",
         }
@@ -244,6 +244,19 @@ if sys.argv[1] == "gh":
                 }
 
             pr["reviewThreads"]["nodes"] = [thread(2, False), thread(5, True)]
+            if (Path.home() / "long-reader").exists():
+                count = 60 if (Path.home() / "insert").exists() else 48
+                pr["comments"] = {
+                    "nodes": [
+                        {
+                            **comment(1),
+                            "id": f"item{i}",
+                            "body": f"Review comment {i}. Check the cache expiry time.",
+                        }
+                        for i in range(60 - count, 60)
+                    ]
+                }
+                pr["reviewThreads"]["nodes"] = [thread(i, False) for i in range(2, 40)]
         with (Path.home() / "detail-reads").open("a") as log:
             print(number, file=log)
         print(

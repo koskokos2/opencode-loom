@@ -200,12 +200,17 @@ window.mountPrReview = function ({
     if (all) diff.all()
     if (path) diff.reveal(path)
   }
+  const readingPositions = new Map()
   function setTab(name) {
+    const scroll = $(".wpr-scroll")
+    if (tab && tab !== name) readingPositions.set(tab, scroll.scrollTop)
+    const top = tab === name ? scroll.scrollTop : readingPositions.get(name) || 0
     tab = name
     for (const button of $$("[data-pr-tab]")) {
       selectTab(button, button.dataset.prTab === name)
     }
     paint()
+    scroll.scrollTop = top
   }
   const groupOf = (t) => (t.done ? "resolved" : yourTurn(t) ? "you" : "others")
   // Your own PR opens on the threads waiting for you; someone else's on every open thread.
@@ -926,6 +931,7 @@ window.mountPrReview = function ({
     $('[data-panel="changes"]').hidden = !commitsOpen
     diff.render(commitsOpen ? "all" : "unstaged")
     setTab(startTab)
+    readingPositions.clear()
     showPanel("pr", false)
     $(".wpr-scroll").scrollTop = 0
     feedback("")
