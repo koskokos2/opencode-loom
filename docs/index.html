@@ -4196,8 +4196,9 @@
           then <strong>Fit Sidebar</strong> beside Loom search. Open the three-dot menu for New session, Search
           sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
           plugin footers. On 2.6.0, Search opens Loom’s All tab and Automations needs Enter to confirm. The preview also
-          supports folder groups, activity filters, session moves, an Inbox for sessions, indexed History and a shared
-          PR list. PR cards open GitHub while native review tools are in development.
+          supports dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity
+          filters, session moves, an Inbox for sessions, indexed History and a shared PR list. PR cards open GitHub
+          while native review tools are in development.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -4287,9 +4288,8 @@
             <span class="sym app" style="background: #161616"
               ><span style="width: 1.5px; height: 18px; border-radius: 1px; background: #a28af0"></span></span
             ><span
-              ><b>Folder group</b>A coloured line joins folders from different repos that belong to one piece of work.
-              Click its tag to fold the group into one row with the same marker; right-click it to edit or
-              ungroup.</span
+              ><b>Folder group</b>Drag one folder icon onto another folder to group them. Click the group to fold it
+              into one row with its most urgent marker. The 2.6 preview also suggests groups for shared branches.</span
             >
           </div>
         </div>
@@ -6103,7 +6103,7 @@
             const meta = `${c.branch || c.counts ? prIcon(f) : ""}${dot}${c.branch && f.branch ? `<span class="wts-branch-line"><span class="br wts-branch" data-mq="mid">${esc(f.branch)}</span></span>` : ""}${git ? `<span class="counts wts-git">${git}</span>` : ""}`
             rows += `<div class="fgroup wts-worktree wts-flat ${collapsed || !list.length ? "wts-collapsed" : ""}">`
             rows += `<div class="row wts-row wts-worktree-row fold ${collapsed && hasActive ? "active" : ""} ${empty ? "empty" : ""}" data-f="${fi}"${nav} data-tip="~/dev/${esc(f.name)}">
-      <span class="ficon wts-folder-icon">${ic(collapsed ? "folder" : "folder-open")}</span>
+      <span class="ficon wts-folder-icon" draggable="true" style="cursor:grab" data-tip="Drag onto another folder to group">${ic(collapsed ? "folder" : "folder-open")}</span>
       <div class="fstack wts-stack"><span class="fname" data-mq="mid">${esc(f.name)}</span><div class="meta wts-meta">${meta}</div></div>
       <span class="wts-actions"><button type="button" class="wts-add" data-act="new" aria-label="New session in this worktree" data-tip="New session in this worktree">${ic("plus")}</button></span>
       <span class="fstat wts-folder-status">${st}</span>
@@ -6237,6 +6237,55 @@
         }
         function bindTree(root, m, render, opts = {}) {
           const rerender = () => render()
+          let dragged
+          root.addEventListener("dragstart", (e) => {
+            const source = e.target.closest(".fold[data-f] .ficon")
+            if (!source) return
+            dragged = m.folders[source.closest(".fold").dataset.f]
+            e.dataTransfer.effectAllowed = "move"
+            e.dataTransfer.setData("text/plain", dragged.name)
+          })
+          root.addEventListener("dragend", () => {
+            dragged = undefined
+          })
+          const target = (e) => e.target.closest(".fold[data-f], [data-act=group], .sess")
+          root.addEventListener("dragover", (e) => {
+            if (dragged && target(e)) e.preventDefault()
+          })
+          root.addEventListener("drop", (e) => {
+            const row = target(e)
+            if (!dragged || !row) return
+            e.preventDefault()
+            const from = dragged
+            dragged = undefined
+            const folder = row.matches(".fold") && m.folders[row.dataset.f]
+            if (from === folder) return
+            const groups = (m.groups ||= [])
+            const group = groups.find((g) => g.id === row.dataset.g || (folder && g.members.includes(folder.name)))
+            if (group?.members.includes(from.name)) return
+            const before = clone(groups)
+            for (const g of groups) g.members = g.members.filter((name) => name !== from.name)
+            if (group) group.members.push(from.name)
+            else if (folder)
+              groups.push({
+                id: `demo-${Date.now()}`,
+                name:
+                  folder.branch && folder.branch === from.branch ? folder.branch.replace(/^[^/]+\//, "") : folder.name,
+                color: "cyan",
+                members: [folder.name, from.name],
+              })
+            m.groups = groups.filter((g) => g.members.length)
+            rerender()
+            toast(
+              group || folder ? "Grouped folders" : "Removed from group",
+              "Undo",
+              () => {
+                m.groups = before
+                rerender()
+              },
+              5000,
+            )
+          })
           function gitAction(f, kind, trigger = root) {
             if (kind === "changes") return showSection("changes")
             const repo = f.name.startsWith("checkout-api") ? "checkout-api" : f.name
@@ -10195,7 +10244,7 @@
             id: "tour-status",
             siteId: "sidebar",
             chapter: "Session status",
-            title: "Preview agent activity without leaving your session. Click the timer to pin it.",
+            title: "Drag a folder icon onto another folder. Fold the group to see its most urgent session.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

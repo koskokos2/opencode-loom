@@ -97,6 +97,7 @@ function visibleRows(model, git, closed, filter, options) {
     return (
       group.name.toLowerCase().includes(filter) ||
       branch.toLowerCase().includes(filter) ||
+      (/^#\d+$/.test(filter) && options.prs?.get(group.path)?.number === Number(filter.slice(1))) ||
       membership.get(group.path)?.name.toLowerCase().includes(filter)
     )
   }
@@ -152,7 +153,13 @@ function visibleRows(model, git, closed, filter, options) {
     const collection = membership.get(group.path)
     if (!filter && !collection && !items.length && options.hideEmpty) {
       const state = git.get(group.path)
-      if ((!state?.changes || options.ignore.changes) && (!state?.ahead || options.ignore.ahead)) continue
+      const pr = options.prs?.get(group.path)
+      if (
+        (!state?.changes || options.ignore.changes) &&
+        (!state?.ahead || options.ignore.ahead) &&
+        (!pr || pr.state === "merged")
+      )
+        continue
     }
     if (collection) {
       const key = "group\n" + collection.id

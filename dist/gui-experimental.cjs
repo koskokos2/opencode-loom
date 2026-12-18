@@ -4275,7 +4275,8 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 ## 2026-12-18
 
 - The local Desktop 2.6 preview groups sessions by worktree. Choose **Fit Sidebar** for search below the window header, or keep the OpenCode list visible.
-- Group folders, filter by activity, hide idle sessions, move a session without its edits, and undo an archive.
+- Drag folder icons to group worktrees, or accept suggestions for shared branches. Find checkouts by PR number and revisit **Recent searches**.
+- Filter by activity, hide idle sessions, move a session without its edits and undo an archive.
 - Cycle through visible **Sessions** tabs, check **Inbox** for sessions needing attention, start a draft in **New** or search indexed **History**.
 - Save the composer’s model and reasoning level in **Model aliases**. Remember separate choices for the sidebar and **New**, or override either for one draft.
 - Browse **Mine**, **Review requested** and **Sprint** in **PRs** or **Pull requests**. Choose which Linear teams to show.

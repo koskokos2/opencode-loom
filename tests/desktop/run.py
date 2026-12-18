@@ -29,6 +29,11 @@ parser.add_argument(
 )
 parser.add_argument("--live-only", action="store_true", help="Skip fixture checks")
 parser.add_argument(
+    "--groups",
+    action="store_true",
+    help="Exercise folder drag and search, plus branch suggestions with --cli",
+)
+parser.add_argument(
     "--aliases", action="store_true", help="Test saving, choosing and remembering draft models"
 )
 parser.add_argument(
@@ -124,7 +129,7 @@ def run(
             "--scene",
             scene,
             "--at",
-            str(max(2.6, events[-1]["t"] + 0.3) if events else 2.6),
+            str(max(2.6, events[-1]["t"] + (1.2 if args.groups else 0.3)) if events else 2.6),
         ]
     if mode == "sessions":
         cmd += ["--scheme", "light"]
@@ -428,6 +433,10 @@ def check_live(cli):
         "Initial",
     )
     directories = [repo]
+    if args.groups:
+        from groups import prepare
+
+        second = prepare(out, env, git)
     for folder in ["refunds", "storefront", "notifications"]:
         directory = out / folder
         git("worktree", "add", "-b", "feat/" + folder, str(directory))
@@ -466,6 +475,10 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.groups:
+                from groups import check_branches
+
+                return check_branches(out, run, tap, key, request, url, directories[1], second)
             if args.installed:
                 from installed import check_install
 
@@ -754,11 +767,22 @@ def check_live(cli):
             proc.wait(timeout=10)
 
 
-if args.aliases:
+if args.groups and not args.cli:
+    from groups import check_groups
+
+    check_groups(out, run, tap, key, menu)
+elif args.aliases:
     check_aliases()
 elif args.stress:
     check_stress()
-elif not args.live_only and not args.cold and not args.actions and not args.navigate and not args.installed:
+elif (
+    not args.live_only
+    and not args.cold
+    and not args.actions
+    and not args.navigate
+    and not args.installed
+    and not args.groups
+):
     check_layout()
 if args.cli:
     check_live(args.cli.resolve())

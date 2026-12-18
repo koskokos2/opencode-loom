@@ -97,6 +97,23 @@ test("group search opens collapsed members and status order matches keyboard ord
   expect(list(model, "", [], { ...options, recent: true }).ids).toEqual(["latest", "other", "old"])
 })
 
+test("an exact PR number finds the checkout even with a duplicate branch and keeps an idle open PR visible", () => {
+  const model = groupSessions([local("a", "/a"), local("b", "/b")], [], [], pins)
+  const git = new Map([
+    ["/a", { branch: "test" }],
+    ["/b", { branch: "test" }],
+  ])
+  const prs = new Map([
+    ["/a", { number: 17, state: "open" }],
+    ["/b", { number: 170, state: "merged" }],
+  ])
+  const options = { prs, hideEmpty: true, hideIdle: true, ignore: {} }
+  expect(list(model, "#17", ["/a"], options, git).ids).toEqual(["a"])
+  expect(list(model, "#1", [], options, git).ids).toEqual([])
+  expect(list(model, "", [], options, git).rows.map((row) => row.group.path)).toEqual(["/a"])
+  expect(list(model, "#170", [], { ...options, recent: true }, git).ids).toEqual(["b"])
+})
+
 test("session index ignores children and archives, uses activity time, and rejects missing identity", () => {
   const session = {
     id: "s",

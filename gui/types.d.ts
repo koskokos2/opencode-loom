@@ -1,4 +1,5 @@
 type GitState = import("../src/rpc/git-types").GitState
+type BranchPr = import("../src/rpc/github-types").BranchPullRequest
 type ModelAlias = { id: string; name: string; providerID: string; modelID: string; variant: string }
 type Sprint = import("../src/rpc/linear-types").SprintPullRequests
 type PullRequests = import("../src/rpc/github-types").PullRequests
@@ -13,6 +14,7 @@ type RpcResults = {
   sessionTextRead: import("../src/rpc/session-types").SessionTextPreview
   gitState: { states: GitState[] }
   githubPullRequests: PullRequests
+  githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
   linearSprintPrs: Sprint
   linearAuth: LinearAccount
@@ -65,7 +67,12 @@ type SessionRecord = {
   providerID?: string
   modelID?: string
 }
-type Snapshot = { sessions: SessionRecord[]; projects: Project[]; git: GitState[]; prs: unknown[] }
+type Snapshot = {
+  sessions: SessionRecord[]
+  projects: Project[]
+  git: GitState[]
+  prs: (BranchPr & { directory: string })[]
+}
 type FolderGroup = import("../src/folder-groups").FolderGroup
 type TreeRow = {
   key: string
@@ -77,6 +84,7 @@ type TreeRow = {
   flat?: boolean
 }
 type TreeOptions = ReturnType<ReturnType<typeof import("./preferences").preferences>["options"]> & {
+  prs?: Map<string, BranchPr>
   only?: string
   hideIdle?: boolean
   hideEmpty?: boolean

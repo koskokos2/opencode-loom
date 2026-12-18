@@ -180,6 +180,7 @@ function sessionIndex(ctx, saved, invalidate) {
     unread,
     update,
     error: () => error,
+    complete: () => ready && !more && !error && !full && !pending && !dirty.size,
     snapshot: () => (ready ? Array.from(rows.values()).slice(0, 200) : undefined),
   }
 }

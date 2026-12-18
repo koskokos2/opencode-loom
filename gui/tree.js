@@ -2,26 +2,33 @@ const ui = require("@opencode/ui")
 const { visibleRows } = require("./model")
 const { sessionActions } = require("./session-actions")
 const { createStrip, status, mark, summary } = require("./activity")
-const { searchHistory } = require("./preferences")
+const { searchHistory } = require("./search-history")
 const { createFolders } = require("./folders")
 const { installAliases } = require("./aliases")
 const { pickerKeys } = require("./picker-keys")
+const { folderDetails } = require("./folder-details")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createSearch(ctx, data) {
   const search = ctx.CreateEditor()
   const popup = ctx.CreateEditor()
-  /** @type {Map<Editor,{index:number,count:number,filter:string}>} */
+  /** @type {Map<Editor,{index:number,count:number,filter:string,chosen?:string,keep?:()=>void}>} */
   const cursor = new Map()
   const changed = ctx.CreateSignal()
   const history = searchHistory(ctx, search, data)
   for (const editor of [search, popup]) {
-    const state = { index: 0, count: 0, filter: "" }
-    cursor.set(editor, state)
+    cursor.set(editor, { index: 0, count: 0, filter: "" })
     editor.KeyPressed.Connect((key) => {
+      const state = cursor.get(editor)
+      if (!state) return
       if (key === "Escape") return editor.SetText("")
+      if (editor === search) {
+        if (key === "Shift+Enter") return state.keep?.()
+        if (key === "alt+ArrowUp" || key === "alt+ArrowDown") return history.recall(key === "alt+ArrowUp" ? 1 : -1)
+      }
       if (key !== "ArrowUp" && key !== "ArrowDown") return
       if (editor === search && !editor.Text() && key === "ArrowUp") return history.recall()
+      state.chosen = undefined
       if (state.count) state.index = (state.index + (key === "ArrowUp" ? -1 : 1) + state.count) % state.count
       changed.Fire()
     })
@@ -34,7 +41,15 @@ function createTree(ctx, data) {
   const { Tabs, Sessions, Dialog, Menu } = ctx.services
   const { search, popup, history, cursor, changed } = createSearch(ctx, data)
   const strip = createStrip(ctx, data, select)
-  const { expand, choose, header: groupHeader } = createFolders(ctx, data)
+  const {
+    expand,
+    choose,
+    header: groupHeader,
+    handle,
+    dropTarget,
+    ungroupTarget,
+    suggestion,
+  } = createFolders(ctx, data)
   const aliases = installAliases(ctx)
   const sessionMenu = sessionActions(ctx, data, expand)
   /** @type {Map<string,number>} */
@@ -67,6 +82,7 @@ function createTree(ctx, data) {
   const filtered = (filter, dialog = false) =>
     visibleRows(data.groups(), data.git, new Set(data.tree.Get().collapsed), filter, {
       ...data.prefs.options(),
+      prs: data.prs,
       ...(dialog ? { ignore: { changes: false, ahead: false } } : data.prefs.sidebar()),
       current: Sessions.Routed()?.id,
       limits,
@@ -92,26 +108,7 @@ function createTree(ctx, data) {
   /** @param {TreeRow} row @param {boolean} dialog @param {Set<string>} unread */
   function folderRow(row, dialog, unread) {
     const { group, open: expanded } = row
-    const state = data.git.get(group.path)
-    const branch = data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))
-    const details = []
-    if (branch && state) {
-      details.push(
-        ui.icon("branch", { size: 13, color: "icon-base" }),
-        ui.text(branch, { size: 12, color: "text-muted", grow: 1, truncate: true, minW: 0 }),
-      )
-    }
-    if (state && data.prefs.counts.Get().shown) {
-      /** @type {[string,number | undefined][]} */
-      const counts = [
-        ["↓", state.behind],
-        ["↑", state.ahead],
-        ["✱ ", state.changes],
-      ]
-      for (const [symbol, count] of counts) {
-        if (count) details.push(ui.text(`${symbol}${count}`, { size: 11.5, color: "text-weak" }))
-      }
-    }
+    const details = folderDetails(data, group.path)
     return ui.col({ w: "full", pt: 7 }, [
       ui.frame(
         {
@@ -143,7 +140,7 @@ function createTree(ctx, data) {
             }).then((id) => {
               if (id === "new") draft(group, dialog, true)
               if (id === "toggle") expand(group)
-              if (id === "group") void choose(group, dialog, e)
+              if (id === "group") void choose(group, e)
               if (id === "hide") data.prefs.hide(group.path)
               if (id === "refresh") void data.refresh()
             })
@@ -153,7 +150,7 @@ function createTree(ctx, data) {
           ui.icon(expanded ? "chevron-down" : "chevron-right", { size: 12, color: "icon-base" }),
           ui.col({ grow: 1, minW: 0, gap: 2 }, [
             ui.row({ align: "center", gap: 6, w: "full" }, [
-              ui.icon(expanded ? "folder-open" : "folder", { size: 15, color: "icon-base" }),
+              handle(group, dialog, !!expanded),
               ui.text(group.name, {
                 size: data.prefs.folderSize.Get().px,
                 color: "text-strong",
@@ -228,7 +225,9 @@ function createTree(ctx, data) {
     const { rows, sessions } = filtered(filter, dialog)
     const unread = data.unread()
     const current = Sessions.Routed()
-    if (pick.filter !== filter || pick.index >= sessions.length) pick.index = 0
+    if (pick.filter === filter && filter && pick.chosen)
+      pick.index = sessions.findIndex((i) => rows[i].key === pick.chosen)
+    if (pick.filter !== filter || pick.index < 0 || pick.index >= sessions.length) pick.index = 0
     pick.filter = filter
     pick.count = sessions.length
     const selected = filter
@@ -238,6 +237,9 @@ function createTree(ctx, data) {
           return item?.draft ? item.active : current?.serverId === "local" && current.id === item?.id
         })
     const prefix = dialog ? "loom-popup-" : "loom-"
+    pick.chosen = filter && selected !== undefined ? rows[selected].key : undefined
+    const submit = (keep = false) => select(rows[filter ? (selected ?? -1) : sessions[0]], dialog, keep)
+    pick.keep = () => submit(true)
     const header = [
       ui.field({
         key: prefix + "filter",
@@ -248,16 +250,20 @@ function createTree(ctx, data) {
         minW: 0,
         clearable: !!filter,
         keys: [
-          ...(dialog ? pickerKeys : []),
+          ...(dialog ? pickerKeys : ["alt+ArrowUp", "alt+ArrowDown", "Shift+Enter"]),
           ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
         ],
         focusDown: filter ? undefined : prefix + "tree",
-        onSubmit: (e) => select(rows[filter ? (selected ?? -1) : sessions[0]], dialog, e.shift),
+        onSubmit: (e) => submit(e.shift),
       }),
     ]
-    if (options) header.push(data.prefs.filterButton(), options)
+    if (options)
+      header.push(
+        data.prefs.filterButton(() => void history.recent()),
+        options,
+      )
     const children = [ui.row({ gap: 5, w: "full", h: 34, align: "center" }, header)]
-    if (!filter && !dialog) children.push(...strip(unread))
+    if (!filter && !dialog) children.push(...suggestion(), ...strip(unread))
     const only = !dialog && data.prefs.sidebar().only
     if (only)
       children.push(
@@ -299,8 +305,8 @@ function createTree(ctx, data) {
                   },
                 })
               return item
-                ? sessionRow(rows[i], item, dialog, selected === i, unread)
-                : folderRow(rows[i], dialog, unread)
+                ? ungroupTarget(sessionRow(rows[i], item, dialog, selected === i, unread), dialog, item.id)
+                : dropTarget(group, folderRow(rows[i], dialog, unread), dialog)
             },
             ...(selected !== undefined ? { scrollToIndex: selected } : {}),
           }),

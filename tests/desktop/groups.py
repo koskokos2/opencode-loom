@@ -1,0 +1,137 @@
+"""Folder gestures use the host's measured rectangles, including after list reflow."""
+
+import json
+import subprocess
+
+
+def center(row):
+    x, y, w, h = row["rect"]
+    return x + w / 2, y + h / 2
+
+
+def click(row, t):
+    x, y = center(row)
+    return {"type": "tap", "x": x, "y": y, "t": t}
+
+
+def drag(source, target, t):
+    x, y = center(source)
+    u, v = center(target)
+    return {"type": "drag", "x": x, "y": y, "dx": u - x, "dy": v - y, "t": t, "dur": 0.45}
+
+
+def matching(rows, prefix):
+    return [e for k, e in rows.items() if k and k.startswith(prefix)]
+
+
+def text(out, name):
+    return [e.get("text", "") for e in json.loads((out / name / "tree.json").read_text())["elements"]]
+
+
+def check_groups(out, run, tap, key, menu):
+    def check(name, events):
+        return run(name, events, "sessions")
+
+    start = menu("sessions")
+    base = check("folders", start)
+    first, second, *_ = matching(base, "loom-dir-")
+    source = matching(base, "loom-tree-folders-drag-")[0]
+    folded = check("click-name", start + [click(first, 1.4)])
+    assert folded[second["key"]]["rect"][1] < second["rect"][1]
+    create = start + [drag(source, second, 1.4)]
+    editor = check("group-editor", create)
+    assert len(matching(editor, "loom-icon-")) > 25
+    assert "loom-group-save" in editor
+    change = create + [
+        tap("loom-color-cyan", 2.3),
+        tap("loom-group-find", 2.6),
+        {"type": "type", "text": "kitten", "t": 2.8},
+    ]
+    icons = check("icon-search", change)
+    assert "loom-icon-cat" in icons and "loom-icon-dog" not in icons
+    save = change + [tap("loom-icon-cat", 3.4), tap("loom-group-save", 3.8)]
+    made = check("grouped", save)
+    (header,) = matching(made, "loom-group-")
+    assert header["label"] == second["label"]
+    (options,) = matching(made, "loom-tree-folders-options-")
+    edit = save + [click(options, 4.5), tap("popup-item-edit", 4.9)]
+    edited = check("edit-group", edit)
+    assert "loom-no-icon" in edited and "cat" in text(out, "edit-group")
+    ungrouped = check("ungroup", save + [click(options, 4.5), tap("popup-item-ungroup", 4.9)])
+    assert not matching(ungrouped, "loom-group-")
+    collapse = save + [click(header, 4.6)]
+    closed = check("collapse-group", collapse)
+    assert first["key"] not in closed and second["key"] not in closed
+    third = matching(closed, "loom-tree-folders-drag-")[0]
+    joined = check("add-collapsed", collapse + [drag(third, matching(closed, "loom-group-")[0], 5.6)])
+    assert third["key"] not in joined and "3" in text(out, "add-collapsed")
+    release = check(
+        "remove-member", save + [drag(made[source["key"]], matching(made, "loom-session-")[0], 4.7)]
+    )
+    assert "1" in text(out, "remove-member") and first["key"] in release
+    popup = [key("e", cmd=True, shift=True)]
+    all_rows = check("popup-folders", popup)
+    pop_drag = drag(
+        matching(all_rows, "loom-picker-folders-drag-")[0], matching(all_rows, "loom-popup-dir-")[1], 1.3
+    )
+    saved = check("popup-group", popup + [pop_drag, tap("loom-group-save", 2.4)])
+    assert matching(saved, "loom-popup-group-") and matching(saved, "loom-group-")
+    query = start + [
+        tap("loom-filter", 1.25),
+        {"type": "type", "t": 1.55, "text": "Retry uploads", "every": 0.03},
+    ]
+    keep = check("keep-query", query + [key("Enter", 2.2, shift=True)])
+    assert any("Retry uploads" in e.get("text", "") for e in matching(keep, "title-"))
+    assert len(matching(keep, "loom-session-")) == 1
+    recall = query + [key("Enter", 2.2), tap("loom-filter", 3), key("ArrowUp", 3.3)]
+    previous = check("recall", recall)
+    assert len(matching(previous, "loom-session-")) == 1 and "Retry uploads" in text(out, "recall")
+    recent = check(
+        "recent", query + [key("Enter", 2.2), tap("loom-filter-options", 3), tap("popup-item-searches", 3.4)]
+    )
+    assert "popup-item-0" in recent
+
+
+def prepare(out, env, git):
+    env["GIT_ALLOW_PROTOCOL"] = "file"
+    (out / "ready").touch()
+    git("remote", "add", "origin", "https://github.com/example/demo.git")
+    second = out / "payments"
+    second.mkdir()
+    for args in [
+        ["init", "-b", "main"],
+        [
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "Second repository",
+        ],
+        ["switch", "-c", "feat/refunds"],
+    ]:
+        subprocess.run(["git", *args], cwd=second, env=env, check=True, capture_output=True)
+    return second
+
+
+def check_branches(out, run, tap, key, request, url, first, second):
+    sessions = [
+        request("session", {"title": f"Task {i}", "location": {"directory": str(directory)}})["data"]
+        for i, directory in enumerate([first, second])
+    ]
+    assert sessions[0]["projectID"] != sessions[1]["projectID"]
+
+    def check(name, events=()):
+        return run(name, events, live=(url, sessions[0]["id"]), at=5)
+
+    base = check("branches")
+    assert "loom-suggest" in base and "#17" in text(out, "branches")
+    assert "loom-suggest" not in check("dismiss", [tap("loom-dismiss-group", 3.2)])
+    create = [tap("loom-suggest", 3.1), tap("loom-group-save", 3.8)]
+    (group,) = matching(check("suggested", create), "loom-group-")
+    assert group["label"] == "refunds"
+    filtered = check("branch-pr", [tap("loom-filter", 3.1), {"type": "type", "text": "#17", "t": 3.4}])
+    assert "loom-session-" + sessions[0]["id"] in filtered
+    assert "loom-session-" + sessions[1]["id"] not in filtered

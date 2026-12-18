@@ -3,6 +3,8 @@ const { loomRpc } = require("./rpc")
 const { sessionIndex } = require("./sessions")
 const { preferences } = require("./preferences")
 const { savedValue } = require("./stores")
+const { branchPrs } = require("./branch-prs")
+const { pruneGroups } = require("./generated/folder-groups")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
@@ -28,6 +30,7 @@ function createData(ctx) {
   let pending = false
   let queued = false
   let allFolders = true
+  let projectsReady = false
   const dirtyFolders = new Set()
   let allGit = false
   let disposed = false
@@ -44,6 +47,10 @@ function createData(ctx) {
   }
 
   const index = sessionIndex(ctx, cached, invalidate)
+  const prs = branchPrs(rpc, git, Server.IsLive() ? snapshot.Get().prs : [], invalidate, () =>
+    ctx.services.System.Now(),
+  )
+  let forcePrs = false
   const prefs = preferences(ctx, invalidate)
   /** @type {TaskHandle | undefined} */
   let saveTimer
@@ -52,7 +59,16 @@ function createData(ctx) {
     saveTimer = undefined
     const sessions = index.snapshot()
     if (disposed || !sessions || error || pending || index.error()) return
-    const next = { ...snapshot.Get(), sessions, projects, git: Array.from(git.values()) }
+    // A startup snapshot, failed fetch or paginated subset cannot establish
+    // that a worktree has gone away. Hidden folders are still members.
+    const collections = prefs.groups.Get().list
+    if (collections.length && projectsReady && !allFolders && index.complete()) {
+      const known = new Set(groups().groups.map((g) => g.path))
+      const next = pruneGroups(collections, (path) => known.has(path))
+      if (next.length !== collections.length || next.some((group, i) => group !== collections[i]))
+        prefs.groups.Set({ list: next })
+    }
+    const next = { sessions, projects, git: Array.from(git.values()), prs: prs.snapshot() }
     const key = JSON.stringify(next)
     if (key === saved) return
     saved = key
@@ -116,11 +132,13 @@ function createData(ctx) {
       })
     }
     projects = next
+    projectsReady = true
     invalidate()
   }
   async function refresh(full = true) {
     if (disposed || !Server.IsLive()) return
     if (full) {
+      forcePrs = true
       allFolders = true
       index.refresh()
     }
@@ -131,7 +149,10 @@ function createData(ctx) {
     pending = true
     const reloadProjects = allFolders
     allFolders = false
-    if (reloadProjects) error = ""
+    if (reloadProjects) {
+      projectsReady = false
+      error = ""
+    }
     try {
       if (reloadProjects)
         try {
@@ -159,6 +180,8 @@ function createData(ctx) {
       if (every) git.clear()
       else for (const path of paths) git.delete(path)
       for (const [path, state] of next) git.set(path, state)
+      prs.refresh(forcePrs)
+      forcePrs = false
       if (error === "Could not refresh Git status" && paths.length) error = ""
     } catch {
       error = "Could not refresh Git status"
@@ -230,6 +253,7 @@ function createData(ctx) {
     disposed = true
     timer?.cancel()
     saveTimer?.cancel()
+    prs.dispose()
   })
   schedule()
   const unread = () => new Set([...index.unread(), ...marks.Get().unread])
@@ -243,6 +267,7 @@ function createData(ctx) {
     pins,
     marks,
     git,
+    prs: prs.byPath,
     rpc,
     refresh,
     invalidate,

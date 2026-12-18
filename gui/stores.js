@@ -39,6 +39,12 @@ function validRow(name, field, row) {
       ["branch", "head", "base", "upstream"].every((key) => row[key] === undefined || strings(key)) &&
       ["changes", "ahead", "behind"].every((key) => row[key] === undefined || Number.isFinite(row[key]))
     )
+  if (field === "prs")
+    return (
+      strings("directory", "repo", "branch", "base", "title", "url", "state") &&
+      Number.isSafeInteger(row.number) &&
+      ["open", "draft", "merged"].includes(String(row.state))
+    )
   return true
 }
 

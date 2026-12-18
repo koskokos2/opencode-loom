@@ -83,12 +83,26 @@ def check_install(out, launch, tap, key, session, other, baseline):
             "tree": {"collapsed": [session["projectID"] + "\n" + here]},
             "idleSessions": {"hide": True},
             "folders": {"hidden": [there]},
+            "folderGroups": {
+                "list": [
+                    {
+                        "id": "stored",
+                        "name": "Saved group",
+                        "color": "green",
+                        "icon": "cat",
+                        "created": 1,
+                        "members": [here, there, str(out / "gone")],
+                    }
+                ]
+            },
             "snapshot": {"projects": [], "sessions": [], "git": [], "prs": []},
         },
     )
     saved = launch("legacy")
     assert "loom-session-" + session["id"] not in saved and "loom-dir-" + here in saved
     assert "loom-dir-" + there not in saved and "loom-jump-" + other["id"] not in saved
+    assert saved["loom-group-stored"]["label"] == "Saved group"
+    assert read("folderGroups")["list"][0]["members"] == [here, there]
     exposed = launch(
         "unhide",
         [

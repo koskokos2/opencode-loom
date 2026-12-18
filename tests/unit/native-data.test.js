@@ -3,6 +3,8 @@ import { sessionIndex } from "../../gui/sessions"
 import { createPrData } from "../../gui/pr-data"
 import { createDraftOpener, decode } from "../../gui/draft-model"
 import { decodeStore } from "../../gui/stores"
+import { branchPrs } from "../../gui/branch-prs"
+import { searchHistory } from "../../gui/search-history"
 
 const original = globalThis.task
 afterEach(() => {
@@ -68,6 +70,134 @@ function fixture() {
   }
   return { ctx, jobs, tick, events }
 }
+test("branch PRs discard late checkouts, keep results through a failed refresh and stop after disposal", async () => {
+  const { jobs, tick } = fixture()
+  const git = new Map([["/work", { directory: "/work", branch: "a" }]])
+  const first = Promise.withResolvers()
+  const pending = Promise.withResolvers()
+  const results = [
+    first.promise,
+    { status: "ok", prs: { "/work": { number: 17, branch: "b" } } },
+    { status: "error" },
+    pending.promise,
+  ]
+  let updates = 0
+  const prs = branchPrs(
+    () => results.shift(),
+    git,
+    [{ directory: "/work", branch: "a", number: 7 }],
+    () => updates++,
+    () => 1000,
+  )
+  expect(prs.byPath.get("/work").number).toBe(7)
+  prs.refresh()
+  await tick()
+  git.get("/work").branch = "b"
+  prs.refresh()
+  prs.refresh()
+  expect(prs.snapshot()).toEqual([])
+  first.resolve({ status: "ok", prs: { "/work": { number: 8, branch: "a" } } })
+  await tick()
+  expect(updates).toBe(0)
+  expect(jobs.size).toBe(1)
+  await tick()
+  expect(prs.snapshot()).toEqual([{ directory: "/work", branch: "b", number: 17 }])
+  prs.refresh()
+  expect(jobs.size).toBe(0)
+  prs.refresh(true)
+  await tick()
+  expect(prs.byPath.get("/work").number).toBe(17)
+  prs.refresh(true)
+  await tick()
+  prs.dispose()
+  pending.resolve({ status: "ok", prs: {} })
+  await tick()
+  expect(updates).toBe(1)
+  expect(jobs.size).toBe(0)
+})
+
+test("branch lookups batch 100 paths and stop on logout until manual refresh", async () => {
+  const { tick } = fixture()
+  const git = new Map(Array.from({ length: 102 }, (_, i) => ["/" + i, { directory: "/" + i, branch: "feature" }]))
+  const counts = []
+  let status = "logged-out"
+  const prs = branchPrs(
+    (_, { folders }) => {
+      counts.push(folders.length)
+      return { status, prs: {} }
+    },
+    git,
+    [{ directory: "/0", branch: "feature", number: 17 }],
+    () => {},
+    () => 1000,
+  )
+  prs.refresh()
+  await tick()
+  expect(prs.snapshot()).toEqual([])
+  status = "ok"
+  git.delete("/1")
+  prs.refresh()
+  await tick()
+  expect(counts).toEqual([100])
+  prs.refresh(true)
+  await tick()
+  expect(counts).toEqual([100, 100, 1])
+})
+
+test("sidebar recalls the last 100 distinct searches and cancels expired clears on changes, keep and disposal", async () => {
+  const { ctx, tick, jobs } = fixture()
+  let text = ""
+  let value = { queries: [] }
+  let version = 0
+  ctx.services.Store.Value = () => ({
+    Get: () => value,
+    Set: (v) => {
+      value = v
+      version++
+    },
+    Version: () => version,
+    Changed: signal(),
+  })
+  const editor = {
+    Changed: signal(),
+    Text: () => text,
+    SetText: (v) => {
+      text = v
+      editor.Changed.Fire()
+    },
+    SelectAll: () => {},
+  }
+  const clear = { Get: () => ({ after: "10s" }), Changed: signal() }
+  const history = searchHistory(ctx, editor, { prefs: { clear } })
+  for (let i = 0; i < 102; i++) {
+    editor.SetText("item " + i)
+    history.opened()
+  }
+  expect(value.queries).toHaveLength(100)
+  expect(value.queries.at(-1)).toBe("item 2")
+  expect(jobs.size).toBe(1)
+  await tick()
+  expect(text).toBe("")
+  history.recall()
+  expect(text).toBe("item 101")
+  history.recall()
+  expect(text).toBe("item 100")
+  history.recall(-1)
+  expect(text).toBe("item 101")
+  history.opened()
+  history.opened(true)
+  await tick()
+  expect(text).toBe("item 101")
+  expect(value.queries[1]).toBe("item 100")
+  history.opened()
+  editor.SetText("new")
+  await tick()
+  expect(text).toBe("new")
+  history.opened()
+  ctx.Disposing.Fire()
+  expect(jobs.size).toBe(0)
+})
+
 test("remembered choices ignore deleted aliases and disconnected providers", () => {
   const alias = { id: "review", providerID: "local", modelID: "a", variant: "high" }
   const models = [{ providerId: "local", modelId: "a" }]

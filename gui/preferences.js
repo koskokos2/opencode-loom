@@ -162,10 +162,13 @@ function preferences(ctx, invalidate) {
     invalidate()
   }
   const filtered = () => !!only || idle.Get().hide || empty.Get().hide
-  async function filters() {
+  /** @param {()=>void} recent */
+  async function filters(recent) {
     const id = await Menu.OpenAsync({
       anchorKey: "loom-filter-options",
       items: [
+        { id: "searches", title: "Recent searches" },
+        { kind: "separator" },
         { id: "idle", title: "Hide idle sessions", checked: idle.Get().hide },
         { id: "empty", title: "Hide idle folders", checked: empty.Get().hide },
         ...(empty.Get().hide
@@ -184,6 +187,7 @@ function preferences(ctx, invalidate) {
         { id: "reset", title: "Reset filters", enabled: filtered() },
       ],
     })
+    if (id === "searches") recent()
     if (id === "idle") idle.Set({ hide: !idle.Get().hide })
     if (id === "empty") empty.Set({ hide: !empty.Get().hide })
     if (id === "changes" || id === "ahead") ignore.Set({ ...ignore.Get(), [id]: !ignore.Get()[id] })
@@ -197,14 +201,15 @@ function preferences(ctx, invalidate) {
   }
   return {
     narrow,
-    filterButton: () =>
+    /** @param {()=>void} recent */
+    filterButton: (recent) =>
       ui.iconButton({
         key: "loom-filter-options",
         icon: "loom-filter",
         size: "small",
         label: "Filter sessions and folders",
         variant: filtered() ? "neutral" : "ghost-muted",
-        onPress: () => void filters(),
+        onPress: () => void filters(recent),
       }),
     sidebar: () => ({
       only,
@@ -233,34 +238,4 @@ function preferences(ctx, invalidate) {
   }
 }
 
-/** @param {WindowContext} ctx @param {Editor} search @param {TreeData} data */
-function searchHistory(ctx, search, data) {
-  /** @type {StoreValue<{queries:string[]}>} */
-  const history = savedValue(ctx.services.Store, "sidebarSearchHistory", { queries: [] })
-  /** @type {TaskHandle|undefined} */
-  let timer
-  function cancel() {
-    timer?.cancel()
-    timer = undefined
-  }
-  search.Changed.Connect(cancel)
-  ctx.Disposing.Connect(cancel)
-  function opened(keep = false) {
-    cancel()
-    const query = search.Text().trim()
-    if (!query) return
-    history.Set({ queries: [query, ...history.Get().queries.filter((q) => q !== query)].slice(0, 100) })
-    if (keep) return
-    const after = data.prefs.clear.Get().after
-    if (after === "open") return search.SetText("")
-    const seconds = after === "10s" ? 10 : after === "30s" ? 30 : after === "1m" ? 60 : 0
-    function expire() {
-      timer = undefined
-      if (search.Focused()) timer = task.delay(seconds, expire)
-      else search.SetText("")
-    }
-    if (seconds) timer = task.delay(seconds, expire)
-  }
-  return { opened, recall: () => search.SetText(history.Get().queries[0] || "") }
-}
-module.exports = { preferences, searchHistory }
+module.exports = { preferences }

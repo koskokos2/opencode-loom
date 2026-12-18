@@ -1,6 +1,7 @@
 """Read-only test fixtures for Linear MCP and the linked PR lookup."""
 
 import json
+import re
 import sys
 from pathlib import Path
 from threading import Event
@@ -65,7 +66,9 @@ if sys.argv[1] == "gh":
     if (Path.home() / "github-failure").exists():
         print("GitHub unavailable", file=sys.stderr)
         sys.exit(1)
-    if sys.argv[2:4] != ["api", "graphql"] or "n0=17" not in sys.argv:
+    query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
+    branches = re.findall(r'(b\d+): pullRequests\(headRefName: "feat/refunds"', query)
+    if sys.argv[2:4] != ["api", "graphql"] or ("n0=17" not in sys.argv and not branches):
         sys.exit(1)
     pr = {
         "id": "PR_17",
@@ -82,7 +85,15 @@ if sys.argv[1] == "gh":
         "comments": {"totalCount": 0},
         "reviewThreads": {"nodes": []},
     }
-    print(json.dumps({"data": {"p0": {"pullRequest": pr}}}))
+    if branches:
+        pr["headRefName"] = "feat/refunds"
+        print(
+            json.dumps(
+                {"data": {"viewer": {"login": "test"}, "r0": {alias: {"nodes": [pr]} for alias in branches}}}
+            )
+        )
+    else:
+        print(json.dumps({"data": {"p0": {"pullRequest": pr}}}))
 else:
     for line in sys.stdin:
         msg = json.loads(line)
