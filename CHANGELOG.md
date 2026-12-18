@@ -7,7 +7,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 - The local preview targets Desktop 2.6.4. **Fit Sidebar** restores the tree and keyboard navigation after resizing. **Search sidebar** opens Desktop’s search when hidden.
 - Group worktrees by dragging folder icons or accepting branch suggestions. **Refresh Git status** discovers worktree changes. Search by PR number or revisit **Recent searches**.
 - Click a timer for **Agent activity**. When sessions edit the same file, open **Compare edits** from **Inbox** or the folder warning.
-- In **All**, combine session, branch and PR filters, search indexed **History** or type `>` for **Loom commands**. Undo archives and move running sessions after a step.
+- Combine filters in **All** or type `>` for **Loom commands**. Carry your search into **History**, filter by project and reference a match in your draft.
 - Save models and reasoning levels in **Model aliases**. Remember separate choices for the sidebar and **New** or override either for one draft.
 - **Pull requests** opens on **Sprint** when Linear is enabled, otherwise **Mine**. Choose teams for both the popup and panel.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.

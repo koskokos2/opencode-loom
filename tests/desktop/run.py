@@ -30,6 +30,7 @@ parser.add_argument(
 parser.add_argument("--live-only", action="store_true", help="Skip fixture checks")
 parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
 parser.add_argument("--sidebar", action="store_true", help="Test sidebar search focus and fallback")
+parser.add_argument("--search", action="store_true", help="Exercise combined search and indexed messages")
 parser.add_argument("--moves", action="store_true", help="Move a session while a local model is responding")
 parser.add_argument("--activity", action="store_true", help="Test agent previews and shared edits with --cli")
 parser.add_argument(
@@ -58,7 +59,9 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
-live_case = args.live_only or args.cold or args.actions or args.navigate or args.installed or args.moves
+live_case = any(
+    (args.live_only, args.cold, args.actions, args.navigate, args.installed, args.moves, args.search)
+)
 if live_case and not args.cli:
     parser.error("Live cases require --cli")
 app = args.app.resolve()
@@ -243,24 +246,14 @@ def check_aliases():
 
 
 def check_stress():
-    from geometry import check_geometry
+    from geometry import check_boundaries, check_geometry
     from lifecycle import check_lifecycle
     from sidebar import check_focus
 
     check_geometry(out, run, tap, key, MANIFEST.parent, fixture, menu)
     check_focus(out, run, tap, key, menu, MANIFEST.parent)
     check_lifecycle(out, run, tap, key, MANIFEST.parent)
-    original = run("disabled", plugin=False)
-    assert "loom-rows" not in original and original["sidebar-list"]["rect"][3] > 400
-    assert "loom-rows" not in run("narrow", width=767)
-    assert "loom-rows" in run("boundary", width=768)
-    for width in (899, 900, 930):
-        dock = run("right-" + str(width), [key("r", cmd=True, alt=True)], "horizontal", width)
-        assert ("loom-rows" in dock) == (width >= 900)
-        if width >= 900:
-            assert dock["loom-rows"]["rect"][0] == width - 280
-    short = run("short", height=370)
-    assert short["sidebar-list"]["rect"][3] > 0
+    check_boundaries(run, key)
 
 
 def check_layout():
@@ -360,7 +353,7 @@ def check_live(cli):
     mcp = {"type": "local", "command": [*helper, "mcp", str(out)]}
     if args.cold == "disabled":
         mcp["disabled"] = True
-    if args.actions or args.installed or args.sidebar:
+    if args.actions or args.installed or args.sidebar or args.search:
         env["OPENCODE_FLAGS"] = "sqlite_fts"
         (out / "ready").touch()
     servers = {} if args.cold == "missing" else {"linear": mcp}
@@ -403,7 +396,7 @@ def check_live(cli):
         "Initial",
     )
     directories = [repo]
-    if args.groups:
+    if args.groups or args.search:
         from groups import prepare
 
         second = prepare(out, env, git)
@@ -445,6 +438,10 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.search:
+                from search import check_search
+
+                return check_search(out, run, tap, key, request, url, directories, second, MANIFEST.parent)
             if args.activity:
                 from activity import live_activity
 

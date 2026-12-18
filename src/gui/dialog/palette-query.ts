@@ -38,7 +38,8 @@ export function paletteQuery(raw: string) {
   return {
     commands,
     sprint: !commands && !terms.some((term) => /^(is:|has:)/i.test(term)),
-    history: !commands && !filters.length ? input : "",
+    // A trailing space asks the full-text index for a whole word.
+    history: !commands && !filters.length && input ? raw.trimStart() : "",
     matches: (item: SearchFields) => {
       if (!filters.every((f) => f(item))) return false
       const text = [item.title, item.detail, item.repo, item.branch, ...(item.people ?? [])].join(" ").toLowerCase()

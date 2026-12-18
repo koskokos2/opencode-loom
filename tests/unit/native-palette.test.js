@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import { results } from "../../gui/palette-model"
 import { groupSessions } from "../../gui/model"
+import { fullMatches, historyProjects } from "../../gui/history-projects"
+import { excerpt } from "../../gui/history-preview"
 
 const pr = {
   repo: "sample/tools",
@@ -28,6 +30,40 @@ const data = {
 }
 const lists = { prs: [{ ...pr, reviewers: ["reviewer"] }], folders: { "sample/tools": ["/app"] } }
 const keys = (query) => results(query, data, lists, undefined, []).map((r) => r.key)
+
+test("preview centers a distant match and preserves emoji on both edges", () => {
+  const long = "🚢".repeat(400) + "Quartz" + "🚢".repeat(400)
+  const sample = excerpt(long, "missing quartz", 161)
+  expect(sample).toContain("Quartz")
+  expect(sample.length).toBeLessThan(166)
+  expect(sample.isWellFormed()).toBe(true)
+  expect(excerpt("short", "", 12)).toBe("short")
+  expect(excerpt("🚢".repeat(800) + "cinnabar", "Cinnabar", 160)).toEndWith("cinnabar")
+})
+
+test("the history shortcut keeps whole-word intent and never includes hidden sessions", () => {
+  const hit = {
+    sessionID: "outside",
+    directory: "/hidden",
+    title: "Outside",
+    matches: [{ kind: "user", text: "deploy now" }],
+  }
+  const filtered = { ...data, prefs: { options: () => ({ hidden: new Set(["/hidden"]) }) } }
+  const rows = results("deploy ", filtered, lists, undefined, [hit])
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ kind: "tab", tab: "messages", query: "deploy " })
+  expect(fullMatches({ results: [hit, { ...hit, partial: true }] })).toBe(1)
+})
+
+test("history starts with the deepest project containing the session, including linked worktrees", () => {
+  const outer = { id: "outer", directories: ["/app"] }
+  const nested = { id: "nested", directories: ["/app/tools", "C:\\trees\\tools"] }
+  const projects = [outer, nested]
+  expect(historyProjects(projects, "/app/tools/src")).toEqual([nested, outer])
+  expect(historyProjects(projects, "C:\\trees\\tools\\src")).toEqual([nested, outer])
+  expect(historyProjects(projects, "/app/tools-old")).toEqual([outer, nested])
+  expect(projects[0]).toBe(outer)
+})
 
 test("typed search combines Git, project and activity filters across pinned sessions and folders", () => {
   expect(keys("is:unread repo:tools branch:retry")).toEqual(["session-one"])

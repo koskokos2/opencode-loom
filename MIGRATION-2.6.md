@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** Continue **05a** search and commands while **04c** awaits the **10a** Changes link. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** Next: **05c** Inbox and checkpoints. **05a** still needs downstream command targets and interactive composition checks; **04c** awaits the **10a** Changes link. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -151,19 +151,19 @@ The displaced list still exists. Full fit can shrink other footers and leave hid
 
 **05a — Popup, keyboard and command palette**
 
-The first native pass reuses `paletteQuery` and PR readiness. Folder results open the folder menu; PRs and tickets open externally. Add scoped Git actions in **06**, checkpoint entries in **05c**, native PR detail in **09** and direct Changes in **10a**. Still check remapping, input composition, late remote results, hidden teams and hint dismissal.
+The native picker reuses `paletteQuery` and PR readiness. Folder results open the folder menu; PRs and tickets open externally. Add scoped Git actions in **06**, checkpoint entries in **05c**, native PR detail in **09** and direct Changes in **10a**. Test actual IME composition in **11b**. Desktop 2.6.4's editor key parser skips F6; use **Visible tabs** or Mod+Shift+period.
 
 - [ ] Implement: titlebar and command entry, composer Shift+Tab, configurable shortcut, visible/default/last tabs, cycling, hints, **All**, **New**, **Inbox**, **PRs** and **History**. Share rows, actions and filters with the tree. Add typed queries, `>` actions and context menus.
-- [ ] Verify: invoke from composer, global shortcut and titlebar. Combine `repo:`, `branch:`, `is:`, `has:`, `pr:`, `#` and `@`. Check action targets, Escape and focus return. Bind PR and ticket results to **08**.
+- [x] Verify: invoke from composer, global shortcut and titlebar. Combine `repo:`, `branch:`, `is:`, `has:`, `pr:`, `#` and `@`. Check action targets, Escape and focus return. Bind PR and ticket results to **08**.
 - [ ] Hunt: open from other dialogs, menus, text fields and composition; hide a selected tab, remap shortcuts, cycle rapidly and change query during async results.
-- [ ] Retest: confirm no stolen keypresses, lost draft, duplicate action or late result opening the wrong session.
+- [x] Retest: confirm no stolen keypresses, lost draft, duplicate action or late result opening the wrong session.
 
 **05b — Indexed history**
 
-- [ ] Implement: title/history toggle, project chips, ranking and other matches, author/time excerpts, fork boundaries, preview, archive actions and **Reference in current session**. Surface disabled or building indexes.
-- [ ] Verify: search prompts, replies and summaries across projects; exclude tool output. Test prefix versus trailing space, sort, project cycling, preview and reference insertion without losing draft text.
-- [ ] Hunt: try missing indexes, archived forks, repeated messages, very long Unicode matches, deleted sessions and late results after changing project.
-- [ ] Retest: confirm correct source message and reset to all projects on reopen.
+- [x] Implement: title/history toggle, project chips, ranking and other matches, author/time excerpts, fork boundaries, preview, archive actions and **Reference in current session**. Surface disabled or building indexes.
+- [x] Verify: search prompts, replies and summaries across projects; exclude tool output. Test prefix versus trailing space, sort, project cycling, preview and reference insertion without losing draft text.
+- [x] Hunt: try missing indexes, archived forks, repeated messages, very long Unicode matches, deleted sessions and late results after changing project.
+- [x] Retest: confirm correct source message and reset to all projects on reopen.
 
 **05c — Inbox and checkpoints**
 
@@ -354,6 +354,8 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S16 | 03b–c    | High: shrink to 345 points, Tab to native search and enlarge. Enter activated the now hidden action.                          | Refit redirects to **Worktree options** unless the composer, search, dialog or side panel has focus. Enter opens the menu. Desktop has no focused-key getter.               |
 | S17 | 03c      | High: with a missing main focus target, the next Tab reached the displaced **New session** button.                            | Keep the guard until the focus change commits. Verified a missing target redirects to **Worktree options** and another Tab stays visible.                                   |
 | S18 | 03b, 05a | High: registering `titlebar.end` added a 36-point band and exposed 38 points of the displaced list.                           | Use `AddTitlebarItem` without `alwaysInTitlebar`, hide in wide fit and keep **Loom: Sessions** in the menu. Reran layout and stress checks.                                 |
+| S19 | 05a      | Medium: repeating the Sessions shortcut reset the open picker. **All** trimmed the trailing space for a whole-word search.    | Toggle the dialog closed and preserve trailing spaces for the index and for the History shortcut. Verified with `moonsto` and `moonsto `.                                   |
+| S20 | 05b      | High: a worktree could return `rpc.unavailable` on the first preview. A long reply placed the match below the screen.         | Read by message ID at the search location. Keep the excerpt visible on failure and show the matching passage first for long replies.                                        |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                 | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -409,6 +411,9 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 01a              | Frozen [smoke journeys](tests/e2e/README.md), 1500 × 900                                       | Captured 746 px Sessions, typed PR filters, Inbox after a failed commit draft, and PR and Changes panels at 411 px. Vite logged ResizeObserver warnings in the narrow layout. Check resizing again in **10a**.                                                                                                 |
 | 2026-12-18           | 01b              | Clean `e0a7da1`, macOS Desktop and CLI 2.6.4                                                   | Offline frozen install, build and package smoke left Git clean. Repeated `--stress`, `--installed` and `--live-only`. Disable restored native search, reload worked twice, both processes saw Git changes and disconnected search passed. Linear recovered in 0.99 s.                                          |
 | 2026-12-18           | 05a              | Desktop 2.6.4 [palette](tests/desktop/palette.py), `--actions --cli`                           | Opened at 680 points, filtered by repo and title, cleared and dismissed, replaced a query with `> history`, ran `> inbox` and checked no-match Enter. Verified session menus, move cancellation and unread marks. Unit checks cover scoped drafts, pins, PR filters and deduplication.                         |
+| 2026-12-18           | 05a              | Desktop 2.6.4 default fixture and `--aliases`                                                  | Remapped Sessions in Settings and tested old and new chords. Kept composer drafts on Escape and Mod+W. Verified rapid cycling, tab visibility, hint dismissal, focus return, menu and native dialog ownership and Alt+Enter in both search surfaces.                                                           |
+| 2026-12-18           | 05a–b            | Desktop + CLI 2.6.4 `--search`, [live tests](tests/desktop/search.py)                          | Combined PR number, reviewer, branch, readiness and repo. Checked failed checks, hidden teams, folder menus, two Git projects, scope reset, delayed replies, prompt, reply and summary indexing, tool exclusion, archive/restore and exact message reference insertion in a nonempty draft.                    |
+| 2026-12-18           | 05b              | Desktop + CLI 2.6.4 `--search`, [index tests](tests/integration/session-search/search.test.ts) | Verified worktree previews, a 10,808-character reply with a late Unicode match, expansion, copied fork text, missing index simulation and correct selection after a late response. Integration tests kept a single reference for repeated text in an archived fork and ignored a deleted match.                |
 
 ## After migration
 

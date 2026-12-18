@@ -15,6 +15,7 @@ function createPalette(ctx, data, tree, prs, switchTab) {
   let cursor = 0
   let selection = ""
   let rendered = ""
+  let checkedSprint = false
   /** @type {Result[]} */
   let rows = []
   /** @type {RpcResults["sessionTextSearch"]["results"]} */
@@ -39,17 +40,18 @@ function createPalette(ctx, data, tree, prs, switchTab) {
     active = true
     changed.Fire()
     const token = revision
-    const text = editor.Text().trim()
-    if (!text || !Server.IsLive()) return
+    const text = editor.Text()
+    if (!text.trim() || !Server.IsLive()) return
     const query = paletteQuery(text)
     if (!query.sprint) return
-    const current = () => visible() && revision === token && text === editor.Text().trim()
+    const current = () => visible() && revision === token && text === editor.Text()
     timer = task.delay(0.3, () => {
       if (!current()) return
       void prs.records.readLists()
       if (prs.records.enabled.Get().shown) {
         prs.searchSprint(true)
-        void prs.records.readSprint(false, false, true)
+        void prs.records.readSprint(false, false, !checkedSprint)
+        checkedSprint = true
       }
       if (query.history.length < 2) return
       void data.rpc("sessionTextSearch", { query: query.history, scope: "all" }).then(
@@ -65,12 +67,13 @@ function createPalette(ctx, data, tree, prs, switchTab) {
   editor.Changed.Connect(search)
   Server.Connected.Connect(search)
   function start() {
+    checkedSprint = false
     active = true
     search()
   }
   /** @param {Result} row */
   function valid(row) {
-    return visible() && rendered === editor.Text().trim() && rows.some((r) => r.key === row.key)
+    return visible() && rendered === editor.Text() && rows.some((r) => r.key === row.key)
   }
   /** @param {Result} row @param {UiEvent} [event] */
   async function actions(row, event) {
@@ -102,7 +105,7 @@ function createPalette(ctx, data, tree, prs, switchTab) {
     if (!visible() || !editor.Text().trim()) return
     if (key === "Escape") return editor.SetText("")
     if (!rows.length) return
-    if (key === "Shift+Enter") return void actions(rows[cursor])
+    if (key === "Shift+Enter" || key === "mod+.") return void actions(rows[cursor])
     if (key !== "ArrowDown" && key !== "ArrowUp") return
     cursor = (cursor + (key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length
     selection = rows[cursor].key
@@ -111,7 +114,7 @@ function createPalette(ctx, data, tree, prs, switchTab) {
   function render() {
     changed.Version()
     const { lists, sprint, version, listing, loading } = prs.records.snapshot()
-    const text = editor.Text().trim()
+    const text = editor.Text()
     const current = Sessions.Routed()?.directory
     const available = prs.records.enabled.Get().shown ? sprint : undefined
     const items = results(text, data, lists, available, history, current)
@@ -137,7 +140,7 @@ function createPalette(ctx, data, tree, prs, switchTab) {
         icon: "magnifying-glass",
         placeholder: "Search sessions",
         clearable: true,
-        keys: [...pickerKeys, "ArrowUp", "ArrowDown", "Shift+Enter", "Escape"],
+        keys: [...pickerKeys, "ArrowUp", "ArrowDown", "Shift+Enter", "mod+.", "alt+Enter", "Escape"],
         onSubmit: () => {
           if (selected) open(selected)
         },

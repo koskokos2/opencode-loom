@@ -186,7 +186,7 @@ function installPicker(ctx, data, tree, prs) {
   /** @type {StoreValue<{hidden:string[]}>} */
   const visibility = savedValue(Store, "popupTabVisibility", { hidden: [] })
   const choices = createChoices(ctx, data, tree)
-  const history = createHistory(ctx, data)
+  const history = createHistory(ctx, data, tree)
   const hints = savedValue(Store, "popupHints", { uses: 0 })
   const palette = createPalette(ctx, data, tree, prs, (tab, query) => {
     if (tab === "all") tree.popup.SetText("")
@@ -197,6 +197,7 @@ function installPicker(ctx, data, tree, prs) {
     choose(tab)
   })
   let usedKeys = false
+  let showHints = false
   let selected = "all"
   /** @type {TaskHandle|undefined} */
   let focus
@@ -217,11 +218,13 @@ function installPicker(ctx, data, tree, prs) {
     palette.stop()
     prs.show(false)
   }
-  function dismiss() {
-    close()
+  // An editor submission can navigate away without firing onDismiss. Count
+  // the first keyboard interaction once and keep this opening's hints stable.
+  function usedKeyboard() {
+    if (usedKeys || !Dialog.IsOpen("switcher")) return
+    usedKeys = true
     const uses = hints.Get().uses
-    if (usedKeys && uses < 3) hints.Set({ uses: uses + 1 })
-    usedKeys = false
+    if (uses < 3) hints.Set({ uses: uses + 1 })
   }
   /** @param {string} id */
   function choose(id) {
@@ -240,15 +243,33 @@ function installPicker(ctx, data, tree, prs) {
   /** @param {string} [id] @param {string} [text] */
   function open(id, text = "") {
     if (ctx.services.Composer.Composing() || (Dialog.AnyOpen() && !Dialog.IsOpen("switcher"))) return
+    if (Dialog.IsOpen("switcher") && !id) {
+      close()
+      return Dialog.Close()
+    }
     const wanted = initial.Get().open === "last" ? last.Get().tab : initial.Get().open
     const shown = visible()
     usedKeys = false
-    tree.popup.SetText(text)
+    showHints = hints.Get().uses < 3
+    tree.popup.SetText(id === "messages" ? "" : text)
     prs.editor.SetText("")
     history.reset()
+    if (id === "messages") history.editor.SetText(text || tree.search.Text())
     Dialog.Open("switcher")
     choose(id || (shown.some((t) => t.id === wanted) ? wanted : shown[0].id))
     data.discover()
+  }
+  tree.search.KeyPressed.Connect((key) => {
+    if (key === "alt+Enter") open("messages")
+  })
+  function toggleHistory() {
+    if (selected === "all") {
+      history.editor.SetText(tree.popup.Text())
+      choose("messages")
+    } else if (selected === "messages") {
+      tree.popup.SetText(history.editor.Text())
+      choose("all")
+    }
   }
   async function customize() {
     const shown = visible()
@@ -272,13 +293,15 @@ function installPicker(ctx, data, tree, prs) {
   /** @param {string} keyName */
   function shortcut(keyName) {
     if (!Dialog.IsOpen("switcher")) return
-    usedKeys = true
+    usedKeyboard()
     if (keyName === "mod+w") {
       // Closing programmatically bypasses the dialog's dismissal callback.
-      dismiss()
+      close()
       return Dialog.Close()
     }
-    if (keyName === "F6") return void customize()
+    // Rune 1.22's field key parser accepts modifier chords but skips F6.
+    if (keyName === "mod+Shift+.") return void customize()
+    if (keyName === "alt+Enter" && (selected === "messages" || selected === "all")) return toggleHistory()
     if (keyName === "mod+f") {
       const editor = editors.get(selected)
       editor?.Focus()
@@ -286,7 +309,7 @@ function installPicker(ctx, data, tree, prs) {
       return
     }
     if ((keyName === "alt+Enter" || keyName === "Shift+Enter") && selected === "new") return choices.ask()
-    if (keyName.startsWith("mod+")) {
+    if (/^mod\+[1-5]$/.test(keyName)) {
       const tab = tabs.at(Number(keyName.slice(4)) - 1)
       if (tab) choose(tab.id)
       return
@@ -298,7 +321,10 @@ function installPicker(ctx, data, tree, prs) {
     const from = i < 0 && reverse ? 0 : i
     choose(shown[(from + (reverse ? -1 : 1) + shown.length) % shown.length].id)
   }
-  for (const editor of new Set(editors.values())) editor.KeyPressed.Connect(shortcut)
+  for (const editor of new Set(editors.values())) {
+    editor.KeyPressed.Connect(shortcut)
+    editor.Submitted.Connect(usedKeyboard)
+  }
   ctx.AddSetting({
     id: "popup-tab",
     title: "Open Sessions on",
@@ -324,7 +350,7 @@ function installPicker(ctx, data, tree, prs) {
     id: "switcher",
     title: "Sessions",
     size: "large",
-    onDismiss: dismiss,
+    onDismiss: close,
     render: () => {
       changed.Version()
       const showing = tabs.filter((t) => t.id === selected || visible().includes(t))
@@ -355,10 +381,24 @@ function installPicker(ctx, data, tree, prs) {
               key: "loom-tabs",
               icon: "settings-gear",
               label: "Visible tabs",
+              help: "Visible tabs · Mod+Shift+.",
               size: "small",
               variant: "ghost-muted",
               onPress: () => void customize(),
             }),
+            ...(selected === "all" || selected === "messages"
+              ? [
+                  ui.iconButton({
+                    key: "loom-history-toggle",
+                    label: selected === "all" ? "Search in history" : "Search titles",
+                    help: (selected === "all" ? "Search in history" : "Search titles") + " · Alt+Enter",
+                    icon: selected === "all" ? "clock" : "magnifying-glass",
+                    size: "small",
+                    variant: "ghost-muted",
+                    onPress: toggleHistory,
+                  }),
+                ]
+              : []),
             ...(selected === "prs" && Sessions.Routed()
               ? [
                   ui.button({
@@ -380,7 +420,7 @@ function installPicker(ctx, data, tree, prs) {
               : selected === "messages"
                 ? history.render()
                 : choices.render(selected === "active"),
-          ...(hints.Get().uses < 3
+          ...(showHints
             ? [
                 ui.row({ w: "full", align: "center", gap: 4 }, [
                   ui.text(
@@ -397,7 +437,11 @@ function installPicker(ctx, data, tree, prs) {
                     text: "Hide",
                     size: "small",
                     variant: "ghost-muted",
-                    onPress: () => hints.Set({ uses: 3 }),
+                    onPress: () => {
+                      showHints = false
+                      hints.Set({ uses: 3 })
+                      changed.Fire()
+                    },
                   }),
                 ]),
               ]

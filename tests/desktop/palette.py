@@ -29,3 +29,65 @@ def check_palette(run, tap, key):
         key("Enter", 1.65),
     )
     assert "loom-history-filter" in changed and "loom-palette" not in changed
+    history = query("palette-history", "retry", key("Enter", 1.5, alt=True))
+    assert "loom-history-filter" in history and history["input"]["text"] == "retry"
+    titles = query("palette-titles", "retry", tap("loom-history-toggle", 1.5), key("Enter", 2, alt=True))
+    assert "loom-popup-filter" in titles and titles["input"]["text"] == "retry"
+    assert "loom-tabs" not in query("palette-toggle", "retry", key("e", 1.45, cmd=True, shift=True))
+    selected = query(
+        "palette-find", "retry", key("f", 1.4, cmd=True), {"type": "type", "t": 1.65, "text": "cache"}
+    )
+    assert selected["input"]["text"] == "cache"
+    tabs = query("palette-tabs", "retry", key(".", 1.45, cmd=True, shift=True))
+    assert "popup-item-active" in tabs
+    check_shortcuts(run, tap, key)
+
+
+def check_shortcuts(run, tap, key):
+    def toggle(t):
+        return key("e", t, cmd=True, shift=True)
+
+    def text(s, t):
+        return {"type": "type", "text": s, "t": t, "every": 0.01}
+
+    draft = [tap("prompt", 0.4), text("Keep this draft", 0.6), key("Tab", 1, shift=True)]
+    for name, close in [("escape", key("Escape", 1.65)), ("close", key("w", 1.65, cmd=True))]:
+        result = run("composer-" + name, draft + [close])
+        assert "loom-tabs" not in result and result["prompt"]["focused"]
+        assert result["prompt"]["text"] == "Keep this draft"
+    native = run("native-dialog", [key("f", 0.4, cmd=True, shift=True), toggle(0.95)])
+    assert "switcher-input" in native and "loom-tabs" not in native
+    menu = run("open-menu", [tap("loom-options", 0.4), toggle(0.95)])
+    assert "popup-item-refresh" in menu and "loom-tabs" not in menu
+    sidebar = run(
+        "editor-return", [tap("loom-filter", 0.4), text("retry", 0.7), toggle(1.2), key("Escape", 1.9)]
+    )
+    assert sidebar["input"]["focused"] and sidebar["input"]["text"] == "retry"
+    transferred = run(
+        "sidebar-history", [tap("loom-filter", 0.4), text("retry", 0.7), key("Enter", 1.2, alt=True)]
+    )
+    assert "loom-history-filter" in transferred and transferred["input"]["text"] == "retry"
+    rapid = run(
+        "cycle-fast", [toggle(0.4), *[key("Tab", 1 + i * 0.05) for i in range(4)], text("cache", 1.5)]
+    )
+    assert "loom-history-filter" in rapid and rapid["input"]["text"] == "cache"
+    dismissed = [toggle(0.4), tap("loom-hide-hints", 0.9), key("Escape", 1.35), toggle(1.75)]
+    repeated = [
+        e
+        for i in range(3)
+        for e in [toggle(0.4 + i * 1.1), key("1", 0.83 + i * 1.1, cmd=True), key("Escape", 1.18 + i * 1.1)]
+    ] + [toggle(4)]
+    for name, events in [("hide-hints", dismissed), ("hints-auto", repeated)]:
+        hidden = run(name, events)
+        assert "loom-tabs" in hidden and "loom-hide-hints" not in hidden
+    remap = [
+        key(",", 0.4, cmd=True),
+        tap("settings-nav-shortcuts", 0.95),
+        tap("settings-shortcuts-search-input", 1.5),
+        text("Loom: Sessions", 1.8),
+        tap("shortcut-button-opencode-worktree-sidebar.toggle", 2.35),
+        key("j", 2.85, cmd=True, alt=True, shift=True),
+        tap("settings-back", 3.5),
+    ]
+    assert "loom-tabs" not in run("old-binding", remap + [toggle(4.15)])
+    assert "loom-tabs" in run("new-binding", remap + [key("j", 4.15, cmd=True, alt=True, shift=True)])

@@ -346,6 +346,32 @@ describe("sessions", () => {
     ])
   })
 
+  test("an archived fork keeps one reference to a repeated new message after another match is deleted", async () => {
+    const { ctx } = searchHost({
+      search: answers([
+        { sessionID: "ses_deleted", matches: [hit("deploy")] },
+        { sessionID: "ses_source", matches: [hit("shared deploy")] },
+        {
+          sessionID: "ses_fork",
+          matches: [
+            hit("shared deploy"),
+            hit("retry deploy", { messageID: "msg_retry" }),
+            hit("retry deploy", { messageID: "msg_copy" }),
+          ],
+        },
+      ]),
+      sessions: [session("ses_source"), session("ses_fork", { fork: "ses_source", archived: 3_000 })],
+    })
+    const { results } = await searchSessionText(ctx, "deploy")
+    expect(results.map((row) => row.sessionID)).toEqual(["ses_source", "ses_fork"])
+    expect(results[1]).toMatchObject({
+      archived: true,
+      fork: true,
+      matches: [{ session: "ses_fork", messageID: "msg_retry", text: "retry deploy" }],
+    })
+    expect(results[1].matches).toHaveLength(1)
+  })
+
   test("a fork lists only the excerpts it added, and drops out when it added none", async () => {
     const { ctx } = searchHost({
       search: answers([

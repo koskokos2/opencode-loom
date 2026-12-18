@@ -15,7 +15,7 @@ answers = {
             {
                 "id": "DEMO-1",
                 "title": "Check checkout",
-                "url": "https://example.invalid/DEMO-1",
+                "url": "https://linear.app/example/issue/DEMO-1",
                 "status": "In progress",
                 "statusType": "started",
                 "updatedAt": "2026-10-01T00:00:01Z",
@@ -68,7 +68,8 @@ if sys.argv[1] == "gh":
         sys.exit(1)
     query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
     branches = re.findall(r'(b\d+): pullRequests\(headRefName: "feat/refunds"', query)
-    if sys.argv[2:4] != ["api", "graphql"] or ("n0=17" not in sys.argv and not branches):
+    lists = "mine: search(" in query
+    if sys.argv[2:4] != ["api", "graphql"] or ("n0=17" not in sys.argv and not branches and not lists):
         sys.exit(1)
     pr = {
         "id": "PR_17",
@@ -76,6 +77,9 @@ if sys.argv[1] == "gh":
         "title": "Demo PR",
         "url": link,
         "isDraft": False,
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": "APPROVED",
+        "author": {"login": "reviewer"},
         "updatedAt": "2026-10-01T00:00:01Z",
         "headRefName": "test",
         "baseRefName": "main",
@@ -85,7 +89,22 @@ if sys.argv[1] == "gh":
         "comments": {"totalCount": 0},
         "reviewThreads": {"nodes": []},
     }
-    if branches:
+    if lists:
+        pr["headRefName"] = "feat/refunds"
+        failed = {**pr, "id": "PR_18", "title": "Failed PR", "number": 18, "url": link[:-2] + "18"}
+        failed["commits"] = {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}
+        print(
+            json.dumps(
+                {
+                    "data": {
+                        "viewer": {"login": "test"},
+                        "mine": {"nodes": [pr, failed]},
+                        "requested": {"nodes": []},
+                    }
+                }
+            )
+        )
+    elif branches:
         pr["headRefName"] = "feat/refunds"
         print(
             json.dumps(

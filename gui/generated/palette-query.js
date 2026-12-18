@@ -66,7 +66,7 @@ function paletteQuery(raw) {
   return {
     commands,
     sprint: !commands && !terms.some((term) => /^(is:|has:)/i.test(term)),
-    history: !commands && !filters.length ? input : "",
+    history: !commands && !filters.length && input ? raw.trimStart() : "",
     matches: (item) => {
       if (!filters.every((f) => f(item)))
         return false;

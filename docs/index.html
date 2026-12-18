@@ -4199,8 +4199,10 @@
           again. Choose <strong>Keep OpenCode list below</strong> for screen readers or plugin footers. The preview also
           supports dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity
           filters, indexed History and a shared PR list. In <strong>All</strong>, try
-          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Click a timer
-          for <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
+          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
+          <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
+          and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
+          a timer for <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
@@ -5340,6 +5342,7 @@
           mod: isMac ? "⌘" : "Ctrl",
           shift: isMac ? "⇧" : "Shift",
           alt: isMac ? "⌥" : "Alt",
+          Enter: isMac ? "↵" : "Enter",
           Tab: isMac ? "⇥" : "Tab",
         }
         const keys = (spec) =>
@@ -10279,7 +10282,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Focus sidebar search with ⌘⌥S or Ctrl+Alt+S on 2.6.4. Shift+Enter opens Session actions in All or chooses an alias in New.",
+              "Focus sidebar search with ⌘⌥S or Ctrl+Alt+S. Alt+Enter carries your query into History. Filter by project, preview with → and press Shift+Enter to reference the match.",
             parts: ["keys", "pop"],
             split: true,
           },

@@ -5,6 +5,20 @@ import json
 from sidebar import seeded, titles
 
 
+def check_boundaries(run, key):
+    original = run("disabled", plugin=False)
+    assert "loom-rows" not in original and original["sidebar-list"]["rect"][3] > 400
+    assert "loom-rows" not in run("narrow", width=767)
+    assert "loom-rows" in run("boundary", width=768)
+    for width in (899, 900, 930):
+        dock = run("right-" + str(width), [key("r", cmd=True, alt=True)], "horizontal", width)
+        assert ("loom-rows" in dock) == (width >= 900)
+        if width >= 900:
+            assert dock["loom-rows"]["rect"][0] == width - 280
+    short = run("short", height=370)
+    assert short["sidebar-list"]["rect"][3] > 0
+
+
 def resize(t, dh, dw=0, dur=0.4):
     return {"type": "resize", "t": t, "dur": dur, "dh": dh, "dw": dw}
 

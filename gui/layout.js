@@ -75,7 +75,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
       for (const { id, title, icon } of commands) items.push({ id, title, icon })
       items.push({ kind: "separator" })
     }
-    items.push({ id: "switcher", title: "Loom: Sessions" })
+    items.push({ id: "switcher", title: "Loom: Sessions" }, { id: "history", title: "Search history" })
     if (Sessions.Routed()?.serverId === "local") items.push({ id: "session", title: "Session actions" })
     if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests" })
     items.push({ id: "aliases", title: "Model aliases" })
@@ -86,6 +86,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     const action = commands.find((c) => c.id === choice)
     if (action) navigate(action)
     if (choice === "switcher") open()
+    if (choice === "history") open("messages")
     if (choice === "prs") openPanel()
     if (choice === "aliases") tree.aliases.show()
     if (choice === "session") tree.currentMenu()

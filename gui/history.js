@@ -1,5 +1,7 @@
 const ui = require("@opencode/ui")
 const { pickerKeys } = require("./picker-keys")
+const { historyProjects, fullMatches } = require("./history-projects")
+const { excerpt } = require("./history-preview")
 
 /** @typedef {import("../src/rpc/session-types").SessionTextResult} Match */
 /** @param {Match} row */
@@ -7,9 +9,11 @@ const anchor = (row) => row.matches.find((m) => m.session && m.messageID)
 /** @param {Match} row */
 const latest = (row) => Math.max(...row.matches.map((m) => m.time || 0), 0) || row.updated
 
-/** @param {WindowContext} ctx @param {TreeData} data */
-function createHistory(ctx, data) {
-  const { Server, Sessions, Dialog, Tabs, Composer, Menu, Toast } = ctx.services
+const authors = { user: "You", assistant: "Agent", compaction: "Summary", title: "Title" }
+
+/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree */
+function createHistory(ctx, data, tree) {
+  const { Server, Sessions, Dialog, Tabs, Composer, Menu, Toast, I18n } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
   /** @type {Match[]} */
@@ -22,13 +26,27 @@ function createHistory(ctx, data) {
   let message = ""
   let active = false
   let version = 0
+  let previewVersion = 0
+  let wider = ""
   let cursor = 0
   let expanded = ""
+  let full = false
   /** @type {RpcResults["sessionTextRead"]|undefined} */
   let preview
+  function places() {
+    const here = Sessions.Routed()
+    return historyProjects(data.projects(), here?.serverId === "local" ? here.directory : "")
+  }
+  /** @param {Project} [next] */
+  function scope(next) {
+    project = next
+    search()
+    editor.Focus()
+  }
   function stop() {
     active = false
     version++
+    previewVersion++
     timer?.cancel()
   }
   function reset() {
@@ -37,6 +55,19 @@ function createHistory(ctx, data) {
     editor.SetText("")
     rows = []
     preview = undefined
+  }
+  /** @param {number} token @param {string} query @param {number} here */
+  async function countAll(token, query, here) {
+    try {
+      const result = await data.rpc("sessionTextSearch", { query, scope: "all" })
+      if (token !== version || result.status !== "ok") return
+      const count = fullMatches(result)
+      if (count <= here) return
+      wider = `Search all projects (${count}${result.limited ? "+" : ""} full ${count === 1 ? "match" : "matches"})`
+      changed.Fire()
+    } catch {
+      // An optional count must not replace a successful project search.
+    }
   }
   /** @param {number} token @param {string} query */
   async function load(token, query) {
@@ -48,6 +79,8 @@ function createHistory(ctx, data) {
       )
       if (token !== version) return
       rows = result.results
+      if (project && result.status === "ok" && query.trim() && fullMatches(result) < 3)
+        void countAll(token, query, fullMatches(result))
       if (newest) rows.sort((a, b) => Number(!!a.partial) - Number(!!b.partial) || latest(b) - latest(a))
       if (result.status === "unavailable") message = "History search requires OpenCode’s experimental sqlite_fts index."
       else if (result.status === "unsupported") message = "History search is unavailable with this SQLite build."
@@ -71,6 +104,8 @@ function createHistory(ctx, data) {
     timer?.cancel()
     const token = ++version
     const query = editor.Text()
+    previewVersion++
+    wider = ""
     expanded = ""
     preview = undefined
     rows = []
@@ -85,50 +120,62 @@ function createHistory(ctx, data) {
   }
   /** @param {Match} row */
   function open(row) {
+    if (!active || !rows.includes(row)) return
     stop()
     Dialog.Close()
     Tabs.Open({ sessionId: row.sessionID, server: "local" })
   }
   /** @param {Match} row */
   async function show(row) {
+    if (!active || !rows.includes(row)) return
     const match = anchor(row)
-    const token = ++version
+    const token = ++previewVersion
+    full = false
     expanded = expanded === row.sessionID ? "" : row.sessionID
     preview = undefined
     changed.Fire()
     if (!expanded || !match?.session || !match.messageID) return
     try {
+      // Session IDs are server-wide. Use the location that ran the search;
+      // the matched worktree may not have started its own plugin instance.
       const result = await data.rpc(
         "sessionTextRead",
         { sessionID: match.session, messageID: match.messageID },
-        row.directory,
+        project?.canonical,
       )
-      if (token === version) preview = result
+      if (token === previewVersion) preview = result
     } catch {
-      if (token === version) preview = { status: "error", messages: [] }
+      if (token === previewVersion) preview = { status: "error", messages: [] }
     } finally {
-      if (token === version) changed.Fire()
+      if (token === previewVersion) changed.Fire()
     }
   }
-  /** @param {Match} row @param {UiEvent} event */
+  /** @param {Match} row @param {UiEvent} [event] */
   async function menu(row, event) {
+    if (!active || !rows.includes(row)) return
     const token = version
     const here = Sessions.Routed()
     const match = anchor(row)
     const canReference = Composer.Active() && here?.id !== row.sessionID && (!here || here.serverId === "local")
+    const { groups, pinned } = data.groups()
+    const pin = pinned.find(({ item }) => item.id === row.sessionID)
+    const group = pin?.group || groups.find((g) => g.path === row.directory)
+    const item = pin?.item || group?.items.find((i) => i.id === row.sessionID)
     const choice = await Menu.OpenAsync({
-      x: event.x,
-      y: event.y,
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
       items: [
         { id: "open", title: "Open session" },
         ...(match ? [{ id: "preview", title: "Preview" }] : []),
         ...(canReference ? [{ id: "reference", title: "Reference in current session" }] : []),
+        ...(item && !row.archived ? [{ id: "session", title: "Session actions" }] : []),
         { id: "archive", title: row.archived ? "Unarchive" : "Archive" },
       ],
     })
     if (token !== version || !Dialog.IsOpen("switcher")) return
     if (choice === "open") open(row)
     if (choice === "preview") void show(row)
+    if (choice === "session" && item && group && !row.archived)
+      return tree.sessionMenu(event, item, group, data.unread().has(item.id), true)
     if (choice === "reference" && canReference && Composer.Active() && Sessions.Routed()?.id === here?.id) {
       stop()
       Dialog.Close()
@@ -157,14 +204,96 @@ function createHistory(ctx, data) {
   }
   editor.Changed.Connect(search)
   editor.KeyPressed.Connect((key) => {
+    if (!active) return
+    const selected = rows.at(cursor)
+    if (key === "Escape" && expanded) {
+      previewVersion++
+      expanded = ""
+      preview = undefined
+      changed.Fire()
+      return
+    }
     if (key === "Escape") return editor.SetText("")
+    if (key === "alt+p" || key === "alt+Shift+p") {
+      const choices = [undefined, ...places()]
+      const at = choices.findIndex((p) => p?.id === project?.id)
+      return scope(choices[(Math.max(0, at) + (key === "alt+p" ? 1 : -1) + choices.length) % choices.length])
+    }
+    if (selected && (key === "Shift+Enter" || key === "mod+.")) return void menu(selected)
+    if (selected && (key === "ArrowRight" || key === "ArrowLeft")) return void show(selected)
     if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (rows.length) cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + rows.length) % rows.length
     changed.Fire()
   })
-  for (const event of ["session.archived", "session.unarchived"])
-    Server.OnEvent(event, { server: "local" }).Connect(search)
-  Server.Connected.Connect(search)
+  function refresh() {
+    if (!Dialog.IsOpen("switcher")) return stop()
+    search()
+  }
+  for (const event of ["session.archived", "session.unarchived", "session.deleted"])
+    Server.OnEvent(event, { server: "local" }).Connect(refresh)
+  Server.Connected.Connect(refresh)
+  function render() {
+    const revision = changed.Version()
+    editor.Version()
+    return renderHistory({
+      revision,
+      editor,
+      rows,
+      cursor,
+      expanded,
+      preview,
+      full,
+      toggleFull: () => {
+        full = !full
+        changed.Fire()
+      },
+      newest,
+      wider,
+      message,
+      projects: places(),
+      project,
+      scope,
+      open,
+      menu,
+      show,
+      date: (time) => I18n.Date(time, "monthDayTime"),
+      sort: () => {
+        newest = !newest
+        search()
+        editor.Focus()
+      },
+    })
+  }
+  return { editor, start, stop, reset, render }
+}
+
+/** @param {{
+ * revision:number, editor:Editor, rows:Match[], cursor:number, expanded:string,
+ * preview?:RpcResults["sessionTextRead"], full:boolean,toggleFull:()=>void,newest:boolean, wider:string,message:string,
+ * projects:Project[],project?:Project,scope:(project?:Project)=>void,
+ * open:(row:Match)=>void, menu:(row:Match,event?:UiEvent)=>Promise<void>,show:(row:Match)=>Promise<void>,
+ * date:(ms:number)=>string,sort:()=>void
+ * }} view */
+function renderHistory(view) {
+  const {
+    revision,
+    editor,
+    rows,
+    cursor,
+    expanded,
+    preview,
+    newest,
+    wider,
+    message,
+    projects,
+    project,
+    scope,
+    open,
+    menu,
+    show,
+    date,
+    sort,
+  } = view
   /** @param {Match} row @param {number} i */
   function renderRow(row, i) {
     const title = row.title || "Untitled"
@@ -177,6 +306,7 @@ function createHistory(ctx, data) {
           ? [
               ui.button({
                 text: expandedHere ? "Collapse" : "Preview",
+                key: "loom-preview-" + row.sessionID,
                 size: "small",
                 variant: "ghost-muted",
                 onPress: () => void show(row),
@@ -189,10 +319,34 @@ function createHistory(ctx, data) {
     if (expandedHere) {
       if (!preview || !preview.messages.length)
         body.push(ui.text(!preview ? "Loading preview…" : preview.message || "No preview available.", { size: 13 }))
-      for (const entry of preview?.messages || []) body.push(ui.text(`${entry.kind}: ${entry.text}`, { size: 13 }))
-    } else
+      let shortened = false
+      for (const entry of preview?.messages || []) {
+        const matched = entry.messageID === anchor(row)?.messageID
+        const snippet = excerpt(entry.text, matched ? query : "", matched ? 540 : 160)
+        if (snippet !== entry.text) shortened = true
+        body.push(
+          ui.text(`${authors[entry.kind]}: ${view.full ? entry.text : snippet}`, {
+            size: 13,
+            wrap: true,
+            w: "full",
+            color: matched ? "text-strong" : "text-muted",
+          }),
+        )
+      }
+      if (shortened)
+        body.push(
+          ui.button({
+            key: "loom-full-preview",
+            text: view.full ? "Show excerpts" : "Show full messages",
+            size: "small",
+            variant: "ghost-muted",
+            onPress: view.toggleFull,
+          }),
+        )
+    }
+    if (!expandedHere || !preview?.messages.length)
       for (const m of row.matches) {
-        const label = [m.kind, m.subagent ? "Subagent" : "", m.time ? new Date(m.time).toLocaleString() : ""]
+        const label = [authors[m.kind], m.subagent ? "Subagent" : "", m.time ? date(m.time) : ""]
           .filter(Boolean)
           .join(" · ")
         body.push(ui.text(label + ": " + m.text, { size: 13, truncate: true, help: m.text }))
@@ -218,69 +372,106 @@ function createHistory(ctx, data) {
       ),
     ])
   }
-  function render() {
-    changed.Version()
-    const projects = data.projects()
-    const query = editor.Text()
-    const matches = rows
-    return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
+  const query = editor.Text()
+  const selected = rows.at(cursor)
+  const selection = editor.SelectionUtf16()
+  const atEnd = selection.start === query.length && selection.stop === query.length
+  const previewKeys =
+    atEnd && selected && anchor(selected) ? [expanded === selected.sessionID ? "ArrowLeft" : "ArrowRight"] : []
+  const chosen = project?.id
+  const chips = [undefined, ...projects].map((p) =>
+    ui.button({
+      key: "loom-scope-" + (p?.id || "all"),
+      text: p?.name || p?.canonical.split(/[\\/]/).pop() || "All projects",
+      help: p?.canonical,
+      size: "small",
+      shrink: false,
+      pressed: p?.id === chosen,
+      variant: p?.id === chosen ? "neutral" : "ghost",
+      onPress: () => scope(p),
+    }),
+  )
+  return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
+    ui.row({ w: "full", gap: 4, align: "center" }, [
       ui.field({
         editor,
         key: "loom-history-filter",
-        w: "full",
+        minW: 0,
+        grow: 1,
         clearable: !!query,
         placeholder: "Search history",
         icon: "magnifying-glass",
-        keys: [...pickerKeys, "ArrowUp", "ArrowDown", ...(query ? ["Escape"] : [])],
+        keys: [
+          ...pickerKeys,
+          "alt+Enter",
+          "alt+p",
+          "alt+Shift+p",
+          "mod+.",
+          "Shift+Enter",
+          "ArrowUp",
+          "ArrowDown",
+          ...previewKeys,
+          ...(query || expanded ? ["Escape"] : []),
+        ],
         onSubmit: () => {
           if (rows[cursor]) open(rows[cursor])
         },
       }),
-      ui.row({ w: "full", align: "center", gap: 6 }, [
-        ui.select({
-          key: "loom-history-project",
-          label: "History project",
-          value: project?.id || "all",
-          grow: 1,
-          minW: 0,
-          options: [
-            { value: "all", label: "All projects" },
-            ...projects.map((p) => ({ value: p.id, label: p.name || p.canonical })),
-          ],
-          onChange: ({ value }) => {
-            project = projects.find((p) => p.id === value)
-            search()
-          },
-        }),
-        ui.button({
-          text: newest ? "Newest" : "Relevance",
-          variant: "ghost",
-          size: "small",
-          onPress: () => {
-            newest = !newest
-            search()
-          },
-        }),
-      ]),
-      ...(message ? [ui.text(message, { size: 13, pad: 8, color: "text-muted" })] : []),
-      ...(matches.length
+      ...(selected
         ? [
-            ui.virtualList({
-              key: "loom-history",
-              count: matches.length,
-              w: "full",
-              grow: 1,
-              minH: 0,
-              estimatedRowHeight: 90,
-              version: JSON.stringify([version, cursor, !!preview]),
-              scrollToIndex: cursor,
-              rowKey: (i) => matches[i].sessionID,
-              renderRow: (i) => renderRow(matches[i], i),
+            ui.button({
+              key: "loom-popup-actions",
+              text: "Actions",
+              size: "small",
+              variant: "ghost-muted",
+              help: "Shift+Enter · " + selected.title,
+              onPress: () => void menu(selected),
             }),
           ]
         : []),
-    ])
-  }
-  return { editor, start, stop, reset, render }
+    ]),
+    ui.row({ w: "full", align: "center", gap: 6 }, [
+      ui.frame(
+        {
+          key: "loom-history-projects",
+          direction: "row",
+          align: "center",
+          grow: 1,
+          minW: 0,
+          gap: 2,
+          h: 32,
+          scrollX: true,
+        },
+        chips,
+      ),
+      ui.button({
+        key: "loom-history-sort",
+        text: newest ? "Newest" : "Relevance",
+        variant: "ghost",
+        size: "small",
+        onPress: sort,
+      }),
+    ]),
+    ...(wider
+      ? [ui.button({ key: "loom-widen", text: wider, variant: "ghost", size: "small", onPress: () => scope() })]
+      : []),
+    ...(message ? [ui.text(message, { size: 13, pad: 8, color: "text-muted" })] : []),
+    ...(rows.length
+      ? [
+          ui.virtualList({
+            key: "loom-history",
+            count: rows.length,
+            w: "full",
+            grow: 1,
+            minH: 0,
+            estimatedRowHeight: 90,
+            version: JSON.stringify([revision, cursor, expanded]),
+            scrollToIndex: cursor,
+            rowKey: (i) => rows[i].sessionID,
+            renderRow: (i) => renderRow(rows[i], i),
+          }),
+        ]
+      : []),
+  ])
 }
 module.exports = { createHistory }

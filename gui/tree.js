@@ -25,7 +25,7 @@ function createSearch(ctx, data) {
       const state = cursor.get(editor)
       if (!state) return
       if (key === "Escape") return editor.SetText("")
-      if (key === "Shift+Enter") return state.alternate?.()
+      if (key === "Shift+Enter" || key === "mod+.") return state.alternate?.()
       if (editor === search) {
         if (key === "alt+ArrowUp" || key === "alt+ArrowDown") return history.recall(key === "alt+ArrowUp" ? 1 : -1)
       }
@@ -300,7 +300,8 @@ function createTree(ctx, data) {
         clearable: !!filter,
         keys: [
           "Shift+Enter",
-          ...(dialog ? pickerKeys : ["alt+ArrowUp", "alt+ArrowDown"]),
+          "alt+Enter",
+          ...(dialog ? [...pickerKeys, "mod+."] : ["alt+ArrowUp", "alt+ArrowDown"]),
           ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
         ],
         focusDown: filter ? undefined : prefix + "tree",
