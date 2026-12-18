@@ -1,87 +1,49 @@
 const ui = require("@opencode/ui")
 const { pickerKeys } = require("./picker-keys")
-const { prQueue, matchesQueue, clusterByTicket } = require("./generated/pr-queue")
+const { clusterByTicket } = require("./generated/pr-queue")
+const { queue, filter, pasted, facts } = require("./pr-dashboard-model")
+const { prMark } = require("./pr-mark")
+const { relativeTime } = require("./generated/agent-activity")
 const { createPrData } = require("./pr-data")
 const { installLinear } = require("./linear")
-const { panelViews } = require("./pr-views")
+const { installReader } = require("./pr-reader")
+const { installDashboard } = require("./pr-dashboard")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels */
 function installPrs(ctx, data, panels) {
-  const { Dialog, Layout, Sessions, System } = ctx.services
+  const { Dialog, Layout, Sessions } = ctx.services
   const changed = ctx.CreateSignal()
-  const makeView = () => ({ source: "mine", editor: ctx.CreateEditor() })
-  const popup = makeView()
-  const panel = makeView()
-  panel.editor.KeyPressed.Connect(() => panels.toggle())
-  const views = panelViews(ctx)
-  let panelSession = ""
-  function remember(explicit = false) {
-    if (panelSession === Sessions.Routed()?.id) views.set(panelSession, panel.source, panel.editor.Text(), explicit)
-  }
-  panel.editor.Changed.Connect(() => remember())
-  let choosing = 0
-  let disposed = false
+  const popup = { source: "mine", editor: ctx.CreateEditor() }
   let showingPrs = false
   let searchingSprint = false
+  /** @returns {boolean} */
   const watching = () =>
-    ((searchingSprint || (showingPrs && popup.source === "sprint")) && Dialog.IsOpen("switcher")) ||
-    (panel.source === "sprint" && Layout.PanelState("prs") === "visible")
+    ((searchingSprint || (showingPrs && popup.source === "sprint")) && Dialog.IsOpen("switcher")) || panel.watching()
   const records = createPrData(ctx, data, watching)
   const account = installLinear(ctx, data.rpc, records)
+  const reader = installReader(ctx, data, panels)
+  const panel = installDashboard(ctx, data, panels, records, account, reader)
+  popup.editor.Submitted.Connect(() => {
+    const ref = pasted(popup.editor.Text())
+    if (ref && showingPrs && Dialog.IsOpen("switcher")) reader.open(ref)
+  })
   /** @param {typeof popup} view @param {boolean} [force] @param {boolean} [recheck] */
   function load(view, force = false, recheck = false) {
     if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force, false, recheck)
     else void records.readLists(force)
   }
-  async function focusPanel() {
-    const session = Sessions.Routed()?.id
-    if (!session) return
-    if (session === panelSession && panel.source) return load(panel, false, true)
-    const token = ++choosing
-    panelSession = session
-    const previous = views.get(session)
-    panel.source = ""
-    panel.editor.SetText(previous?.query || "")
-    const source = previous?.sources.find((item) => item !== "activity")
-    if (source) {
-      panel.source = source
-      changed.Fire()
-      return load(panel, false, true)
-    }
-    changed.Fire()
-    const sprint =
-      records.enabled.Get().shown &&
-      (await data.rpc("linearAvailable", {}).then(
-        (r) => r.available,
-        () => false,
-      ))
-    if (disposed || token !== choosing || session !== Sessions.Routed()?.id) return
-    panelSession = session
-    panel.source = sprint && records.enabled.Get().shown ? "sprint" : "mine"
-    changed.Fire()
-    if (Layout.PanelState("prs") === "visible") load(panel, false, true)
-  }
   records.enabled.Changed.Connect(() => {
     if (!records.enabled.Get().shown && watching()) void records.readLists()
   })
   ctx.services.Server.Connected.Connect((connected) => {
-    choosing++
     if (!connected) return
-    if (Layout.PanelState("prs") === "visible") void focusPanel()
     if (showingPrs && Dialog.IsOpen("switcher")) load(popup)
-  })
-  ctx.Disposing.Connect(() => {
-    disposed = true
   })
   function openPanel() {
     const session = Sessions.Routed()
     if (!session) return
     if (Dialog.IsOpen("switcher")) {
-      choosing++
-      panelSession = session.id
-      panel.source = popup.source
-      panel.editor.SetText(popup.editor.Text())
-      remember(true)
+      panel.carry(popup.source, popup.editor.Text())
       Dialog.Close()
     }
     Layout.OpenPanel("prs")
@@ -89,12 +51,10 @@ function installPrs(ctx, data, panels) {
   /** @param {QueueItem} row @param {string} prefix */
   function card(row, prefix) {
     const pr = row.pr
-    const facts = [
-      pr.state === "draft" ? "Draft" : "",
-      pr.review,
-      pr.checks,
-      row.author ? "@" + row.author : "",
-    ].filter(Boolean)
+    const unread = reader.comments.label(pr)
+    const details = [...facts(pr, row.sources.has("requested"), unread), row.author ? "@" + row.author : ""].filter(
+      Boolean,
+    )
     return ui.frame(
       {
         key: prefix + "pr-" + row.key,
@@ -107,32 +67,34 @@ function installPrs(ctx, data, panels) {
         radius: 6,
         hover: "surface-hover",
         label: pr.title,
-        help: "Open on GitHub",
-        onPress: () => {
-          if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i.test(pr.url)) System.OpenExternal(pr.url)
-        },
+        help: "Open in tab",
+        onPress: () => reader.open(pr),
       },
       [
-        ui.text(`${pr.repo} #${pr.number}`, { size: 12, color: "text-muted", truncate: true }),
+        ui.row({ w: "full", align: "center", gap: 5 }, [
+          prMark(pr, unread),
+          ui.text(`${pr.repo} #${pr.number}`, { size: 12, color: "text-muted", truncate: true, grow: 1, minW: 0 }),
+          ...(row.updated
+            ? [ui.text(relativeTime(row.updated, ctx.services.System.Now()), { size: 11, color: "text-faint" })]
+            : []),
+        ]),
         ui.text(pr.title, { size: 14, weight: "medium", color: "text-strong", truncate: true }),
-        ui.text([pr.branch, ...facts].join(" · "), { size: 12, color: "text-muted", truncate: true }),
+        ui.text([pr.branch, ...details].join(" · "), { size: 12, color: "text-muted", truncate: true }),
       ],
     )
   }
   /** @param {typeof popup} view */
   function render(view) {
     changed.Version()
-    const prefix = view === panel ? "loom-" : "loom-popup-"
-    const { sprint, lists, loading, listing, sprintError, listError, version } = records.snapshot()
+    const prefix = "loom-popup-"
+    const { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version } = records.snapshot()
     const enabled = records.enabled.Get().shown
     const source = !enabled && view.source === "sprint" ? "mine" : view.source
     const linear = source === "sprint"
     const busy = !source || (linear ? loading || !!sprint?.refreshing : listing)
     const query = view.editor.Text().trim().toLowerCase()
-    const rows = prQueue(linear ? undefined : lists, [], linear ? sprint?.tickets || [] : []).filter(
-      (row) =>
-        row.sources.has(linear ? "sprint" : source === "requested" ? "requested" : "mine") && matchesQueue(row, query),
-    )
+    const link = pasted(query)
+    const rows = filter(queue(data, lists, enabled ? sprint : undefined), [source], query)
     const clusters = clusterByTicket(rows)
     const result = linear ? sprint : lists
     let message = !source ? "Loading pull requests…" : linear ? sprintError : listError
@@ -149,7 +111,13 @@ function installPrs(ctx, data, panels) {
       message =
         progress?.step === "links" ? `Checking links: ${progress.done} of ${progress.total}` : "Loading tickets…"
     }
-    if (!message && !rows.length && !busy) message = query ? "No matching pull requests" : "No open pull requests"
+    if (!message && busy)
+      message =
+        pendingStatuses && !linear
+          ? `Checking reviews and builds for ${pendingStatuses} PRs…`
+          : "Loading pull requests…"
+    if (!message && !rows.length && !busy && !link)
+      message = query ? "No matching pull requests" : "No open pull requests"
     const sources = [
       { id: "mine", title: "Mine" },
       { id: "requested", title: "Review requested" },
@@ -163,12 +131,7 @@ function installPrs(ctx, data, panels) {
         variant: source === id ? "neutral" : "ghost-muted",
         pressed: source === id,
         onPress: () => {
-          if (view === panel) {
-            choosing++
-            panelSession = Sessions.Routed()?.id || ""
-          }
           view.source = id
-          if (view === panel) remember(true)
           changed.Fire()
           load(view, false, true)
         },
@@ -179,7 +142,7 @@ function installPrs(ctx, data, panels) {
         ui.field({
           key: prefix + "pr-search",
           editor: view.editor,
-          keys: view === popup ? pickerKeys : panels.shortcut(),
+          keys: pickerKeys,
           grow: 1,
           minW: 0,
           placeholder: "Search pull requests",
@@ -220,16 +183,24 @@ function installPrs(ctx, data, panels) {
             ]),
           ]
         : []),
+      ...(link && !rows.length
+        ? [
+            ui.button({
+              text: `${link.repo} #${link.number}`,
+              onPress: () => reader.open(link),
+            }),
+          ]
+        : []),
       ...(clusters.length
         ? [
             ui.virtualList({
-              key: prefix + "pr-list" + (view === panel ? ":" + panelSession + ":" + source : ""),
+              key: prefix + "pr-list",
               grow: 1,
               minH: 0,
               w: "full",
               count: clusters.length,
               estimatedRowHeight: 84,
-              version: JSON.stringify([version, source, query]),
+              version: JSON.stringify([version, source, query, data.generation()]),
               rowKey: (i) => prefix + "cluster-" + clusters[i].key,
               renderRow: (i) => {
                 const { ticket, rows: items } = clusters[i]
@@ -253,24 +224,10 @@ function installPrs(ctx, data, panels) {
         : []),
     ])
   }
-  panels.register(
-    {
-      id: "prs",
-      title: "Pull requests",
-      focus: () => void focusPanel(),
-      render: (props) => {
-        changed.Version()
-        return ui.col(
-          { key: "loom-prs", w: "full", h: "full", pad: 10 },
-          panelSession === props.sessionId ? [render(panel)] : [],
-        )
-      },
-    },
-    "Your pull requests, reviews and Linear tickets",
-  )
   ctx.AddCommand({ id: "prs", title: "Loom: Pull requests", enabled: () => !!Sessions.Routed(), run: openPanel })
   return {
     openPanel,
+    reader,
     records,
     /** @param {boolean} active */
     searchSprint(active) {

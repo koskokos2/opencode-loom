@@ -88,7 +88,7 @@ function inboxState(ctx, data, records, tree) {
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {Records} records @param {()=>void} open */
 function createInbox(ctx, data, tree, records, open) {
-  const { Dialog, Menu, Tabs, Server, System } = ctx.services
+  const { Dialog, Menu, Tabs, Server } = ctx.services
   const { read, snooze } = inboxState(ctx, data, records, tree)
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
@@ -141,7 +141,7 @@ function createInbox(ctx, data, tree, records, open) {
     if (item.kind === "session" && !item.request)
       return tree.select({ key: item.key, group: item.folder, item: item.item }, Dialog.IsOpen("switcher"))
     if (Dialog.IsOpen("switcher")) Dialog.Close()
-    if (item.kind === "pr") System.OpenExternal(item.url)
+    if (item.kind === "pr") tree.openPr(item.pr)
     if (item.kind === "session" && item.request) Tabs.Open({ sessionId: item.request, server: "local" })
   }
   function next() {

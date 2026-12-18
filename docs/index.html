@@ -4209,10 +4209,11 @@
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
           edits in the original folder. Click ✱ to inspect local edits in <strong>Git changes</strong>. The read-only
-          preview uses Desktop’s embedded browser. Choose <strong>Commits</strong> to compare branch revisions.
-          <strong>Pull requests</strong> remembers each session’s search and source. In either panel, press
-          <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. PR cards open GitHub while native
-          review tools are in development. Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches,
+          preview uses Desktop’s embedded browser. Choose <strong>Commits</strong> to compare branch revisions. In
+          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. Read the
+          latest threads, check results and mark comments read. <strong>Open in tab</strong> keeps the PR beside your
+          local session without switching branches. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle
+          <strong>Full width</strong>. Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches,
           merge, rebase, create a worktree or delete a linked checkout. Confirm the target, follow Git’s output and
           reopen failures in <strong>Inbox</strong>. In <strong>Git activity</strong>, inspect staged, unstaged and
           untracked changes before restoring a backup. <strong>Fix in new session</strong> prepares a draft for you to
@@ -5142,17 +5143,13 @@
             <p class="try">
               Choose <strong>Pull requests</strong> in a session’s panel menu. New sessions start with
               <strong>Sprint</strong> when available, otherwise <strong>Mine</strong>. Choose
-              <strong>Full width</strong>
-              beside Refresh to expand the demo. Press Escape to return to your conversation. Use the
-              <strong>Sort by</strong> icon next to <strong>Refresh</strong> to change the order. The menu opens just
-              below the icon and shows each icon and checks the current order. A list marks <strong>Priority</strong>, a
-              clock with a down arrow marks <strong>Newest</strong> and an up arrow marks <strong>Oldest</strong>. While
-              a refresh runs, hover <strong>Refresh</strong> to see what it’s still waiting on. Combine the source
-              chips. Cards show their Linear ticket, and PRs for the same ticket sit together on one rail. Select a PR
-              to review it, then choose <strong>Open in tab</strong> to keep it in this session without switching
-              branches. Drag the divider to resize the list, or double-click to reset it. Each session remembers the
-              width, search, filters, sort order, collapsed groups, scroll position and selected PR. On a narrow panel,
-              <strong>Back to list</strong> clears the selection.
+              <strong>Full width</strong> to expand the demo. Press Escape to return to your conversation. Combine the
+              source chips. Collapse a group in <strong>Priority</strong>, or choose <strong>Newest</strong> or
+              <strong>Oldest</strong> beside <strong>Refresh</strong>. Cards sharing a Linear ticket stay together
+              within each group. Select a PR to review it, then choose <strong>Open in tab</strong> to keep it in this
+              session without switching branches. Drag the divider or focus it and press Shift+Left or Shift+Right. Each
+              session remembers the width, search, filters, sort order, collapsed groups, scroll position and selected
+              PR. On a narrow panel, <strong>Back to list</strong> clears the selection.
             </p>
             <div class="stage" data-review-workspace="queue"><div class="flow-panel"></div></div>
           </div>
@@ -10398,7 +10395,8 @@
             id: "tour-pr-tools",
             siteId: "prs",
             chapter: "PR live demos",
-            title: "Expand Pull requests to Full width. Each session remembers its search and source.",
+            title:
+              "Combine PR sources and collapse priority groups. Open a PR in its own tab without switching branches.",
             parts: ["review-demos"],
             fit: false,
           },

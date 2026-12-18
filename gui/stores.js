@@ -8,6 +8,15 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "convoLatest" || name === "convoUnread" || name === "convoRead") {
+    if (!record(row) || typeof row.key !== "string") return false
+    if (name === "convoLatest") return Number.isFinite(row.at)
+    if (name === "convoUnread") return Number.isSafeInteger(row.count) && Number(row.count) > 0
+    return (
+      Array.isArray(row.read) &&
+      row.read.every((item) => record(item) && typeof item.id === "string" && Number.isFinite(item.at))
+    )
+  }
   if (name === "prQueueViews")
     return (
       record(row) &&

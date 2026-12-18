@@ -90,7 +90,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         ...(row.review ? [{ id: "since", title: "Since I last looked" }] : []),
       ],
     })
-    if (id === "open" && token === revision && valid(row)) open(row)
+    if (id === "open" && token === revision && valid(row)) System.OpenExternal(row.url)
     if (id === "since" && row.review && token === revision && valid(row)) {
       const { pr } = row.review
       tree.since({ id: `pr:${pr.repo.toLowerCase()}#${pr.number}`, directory: row.directory || "" }, row.review)
@@ -112,7 +112,10 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (row.kind === "new") return tree.draft(row.group, true)
     Dialog.Close()
     if (row.kind === "refresh") void data.refresh()
-    if (row.kind === "link") System.OpenExternal(row.url)
+    if (row.kind === "link") {
+      if (row.review) tree.openPr(row.review.pr)
+      else System.OpenExternal(row.url)
+    }
     if (row.kind === "history") Tabs.Open({ sessionId: row.id, server: "local" })
   }
   editor.KeyPressed.Connect((key) => {

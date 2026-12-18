@@ -1,14 +1,15 @@
 const ui = require("@opencode/ui")
+const { prMark } = require("./pr-mark")
 
-/** @param {TreeData} data @param {string} path @param {ReturnType<typeof import("./git-actions").installGit>} git @param {boolean} dialog */
-function folderDetails(data, path, git, dialog) {
+/** @param {TreeData} data @param {string} path @param {ReturnType<typeof import("./git-actions").installGit>} git @param {boolean} dialog @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
+function folderDetails(data, path, git, dialog, reader) {
   const state = data.git.get(path)
   const pr = data.prs.get(path)
   const branch = data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))
   const details = []
   if (branch) {
     details.push(
-      ui.icon("branch", { size: 13, color: "icon-base" }),
+      ...(pr ? [] : [ui.icon("branch", { size: 13, color: "icon-base" })]),
       ui.text(branch, { size: 12, color: "text-muted", grow: 1, truncate: true, minW: 0 }),
     )
   }
@@ -46,16 +47,28 @@ function folderDetails(data, path, git, dialog) {
   }
   if (pr)
     details.push(
-      ui.text("#" + pr.number, {
-        size: 12,
-        color:
-          pr.checks === "FAILURE" || pr.checks === "ERROR"
-            ? "status-danger"
-            : pr.state === "merged"
-              ? "text-weak"
-              : "text-strong",
-        help: `${pr.repo} · ${pr.state} · ${pr.title}`,
-      }),
+      ui.frame(
+        {
+          key: (dialog ? "loom-popup-" : "loom-") + "branch-pr-" + path,
+          role: "button",
+          focusable: true,
+          label: `${pr.repo} #${pr.number} · ${pr.title}`,
+          direction: "row",
+          align: "center",
+          gap: 3,
+          hover: "surface-hover",
+          radius: 4,
+          onPress: () => reader.open(pr),
+        },
+        [
+          prMark(pr, reader.comments.label(pr)),
+          ui.text("#" + pr.number, {
+            size: 12,
+            color: pr.state === "merged" ? "text-weak" : "text-strong",
+            help: pr.title,
+          }),
+        ],
+      ),
     )
   return details
 }

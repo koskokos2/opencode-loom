@@ -68,8 +68,12 @@ if sys.argv[1] == "gh":
         sys.exit(1)
     query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
     branches = re.findall(r'(b\d+): pullRequests\(headRefName: "feat/refunds"', query)
-    lists = "mine: search(" in query
-    if sys.argv[2:4] != ["api", "graphql"] or ("n0=17" not in sys.argv and not branches and not lists):
+    lists = "search(query: $q," in query
+    statuses = "nodes(ids: $ids)" in query
+    details = "viewerDefaultMergeMethod" in query
+    if sys.argv[2:4] != ["api", "graphql"] or (
+        "n0=17" not in sys.argv and not branches and not lists and not details and not statuses
+    ):
         sys.exit(1)
     pr = {
         "id": "PR_17",
@@ -89,11 +93,86 @@ if sys.argv[1] == "gh":
         "comments": {"totalCount": 0},
         "reviewThreads": {"nodes": []},
     }
-    if lists:
+    if details:
+        if (Path.home() / "fail-once").exists():
+            (Path.home() / "fail-once").unlink()
+            print("API rate limit exceeded", file=sys.stderr)
+            sys.exit(1)
+        number = int(next(field[7:] for field in sys.argv if field.startswith("number=")))
+        name = next(field[5:] for field in sys.argv if field.startswith("name="))
+        link = f"https://github.com/example/{name}/pull/{number}"
+        pr.update(
+            number=number,
+            id=f"PR_{number}",
+            url=link,
+            title="Second repository"
+            if name == "second"
+            else "Demo PR"
+            if number == 17
+            else f"Example {number}",
+            body="Review **cache limits** for the next release.",
+            headRefOid="a" * 40,
+            createdAt=pr["updatedAt"],
+            additions=10,
+            deletions=3,
+            changedFiles=2,
+            comments={
+                "nodes": [
+                    {
+                        "id": "sample",
+                        "body": "Please check the limit.",
+                        "author": {"login": "reviewer"},
+                        "createdAt": pr["updatedAt"],
+                        "url": link,
+                    }
+                ]
+            },
+            reviews={"nodes": []},
+        )
+        with (Path.home() / "detail-reads").open("a") as log:
+            print(number, file=log)
+        print(
+            json.dumps(
+                {
+                    "data": {
+                        "viewer": {"login": "test"},
+                        "repository": {"viewerPermission": "READ", "pullRequest": pr},
+                    }
+                }
+            )
+        )
+    elif lists or statuses:
         pr["headRefName"] = "feat/refunds"
         failed = {**pr, "id": "PR_18", "title": "Failed PR", "number": 18, "url": link[:-2] + "18"}
         failed["commits"] = {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}
         mine = [pr, failed]
+        requested = []
+        if (Path.home() / "dashboard").exists():
+            requested = [
+                {
+                    **pr,
+                    "id": "PR_21",
+                    "number": 21,
+                    "url": link[:-2] + "21",
+                    "title": "Review cache limits",
+                    "headRefName": "feat/limits",
+                    "updatedAt": "2026-11-02T00:00:01Z",
+                }
+            ]
+            for i in range(22, 48):
+                mine.append(
+                    {
+                        **pr,
+                        "id": f"PR_{i}",
+                        "number": i,
+                        "url": link[:-2] + str(i),
+                        "title": f"Example {i}",
+                        "headRefName": f"review/{i}",
+                        "isDraft": i == 22,
+                        "mergeStateStatus": "CLEAN" if i == 23 else "BLOCKED",
+                        "updatedAt": "2026-11-01T00:00:01Z",
+                    }
+                )
         rollup = Path.home() / "check-state"
         if rollup.exists():
             ci = {
@@ -107,13 +186,25 @@ if sys.argv[1] == "gh":
             }
             ci["commits"] = {"nodes": [{"commit": {"statusCheckRollup": {"state": rollup.read_text()}}}]}
             mine.append(ci)
+        if statuses:
+            wanted = [arg[6:] for arg in sys.argv if arg.startswith("ids[]=")]
+            print(
+                json.dumps({"data": {"nodes": [item for item in mine + requested if item["id"] in wanted]}})
+            )
+            sys.exit()
+        if "mine: search(" not in query:
+            rows = requested if any("review-requested:@me" in arg for arg in sys.argv) else mine
+            with (Path.home() / "list-reads").open("a") as log:
+                print("mine" if rows is mine else "requested", file=log)
+            print(json.dumps({"data": {"viewer": {"login": "test"}, "search": {"nodes": rows}}}))
+            sys.exit()
         print(
             json.dumps(
                 {
                     "data": {
                         "viewer": {"login": "test"},
                         "mine": {"nodes": mine},
-                        "requested": {"nodes": []},
+                        "requested": {"nodes": requested},
                     }
                 }
             )

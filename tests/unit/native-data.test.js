@@ -8,6 +8,7 @@ import { searchHistory } from "../../gui/search-history"
 import { installRefresh } from "../../gui/git-refresh"
 import { installPanelHistory, panelRoute } from "../../gui/panel-history"
 import { panelViews } from "../../gui/pr-views"
+import { conversations } from "../../gui/pr-conversations"
 
 const original = globalThis.task
 afterEach(() => {
@@ -405,16 +406,42 @@ test("session dashboard saves merge across windows without resetting legacy queu
   const storage = ctx.services.Store.Value("prQueueViews", { list: [base] })
   ctx.services.Store.Value = () => storage
   const views = panelViews(ctx)
-  views.set("one", "requested", "visible")
+  const patch = { query: "visible", top: 0 }
+  views.save({ ...base, ...patch }, patch)
   expect(views.get("one").query).toBe("visible")
   expect(storage.Get().list[0].query).toBe("")
   const other = { ...base, key: "other" }
-  storage.Set({ list: [base, other] })
+  storage.Set({ list: [{ ...base, width: 444 }, other] })
   await tick()
-  expect(storage.Get().list).toEqual([other, { ...base, top: 0, query: "visible" }])
-  views.set("one", "mine", "visible", true)
+  expect(storage.Get().list).toEqual([other, { ...base, width: 444, top: 0, query: "visible" }])
+  views.save({ ...views.get("one"), sources: ["mine"] }, { sources: ["mine"] })
   ctx.Disposing.Fire()
   expect(storage.Get().list[1].sources).toEqual(["mine"])
+})
+
+test("conversation marks follow the repository and edits, ignoring your own replies and routine bot edits", () => {
+  const { ctx } = fixture()
+  const comments = conversations(ctx, () => {})
+  const bot = { author: "ci", id: "job", isBot: true, body: "Success", created: 10 }
+  const reply = { author: "reviewer", id: "reply", body: "Thanks", created: 20 }
+  const pr = {
+    repo: "Example/Demo",
+    number: 17,
+    viewer: "me",
+    conversation: [bot, reply, { ...reply, id: "own", author: "me" }],
+  }
+  comments.observed(pr)
+  expect(comments.label({ ...pr, repo: "example/demo" })).toBe("2 unread")
+  expect(comments.label({ ...pr, repo: "another/demo" })).toBe("")
+  comments.mark(pr, bot, true)
+  comments.mark(pr, reply, true)
+  expect(comments.label(pr)).toBe("")
+  bot.edited = 110000
+  reply.edited = 110000
+  expect([...comments.unread(pr)]).toEqual(["reply"])
+  bot.body = "Build failed"
+  expect([...comments.unread(pr)]).toEqual(["job", "reply"])
+  expect(comments.label({ ...pr, othersCommentedAt: 30 })).toBe("New comments")
 })
 
 const session = (id, directory = "/work") => ({
@@ -529,7 +556,7 @@ test("two Sprint consumers share a poll, stop while hidden and resume without ca
   reads[1].resolve({ status: "unavailable" })
   await tick()
   const recovery = records.readSprint()
-  reads[2].resolve({ status: "ok", tickets: [{ id: "new" }] })
+  reads[2].resolve({ status: "ok", tickets: [{ id: "new", prs: [] }] })
   await recovery
   await records.readSprint()
   expect(reads).toHaveLength(3)
@@ -568,7 +595,7 @@ test("old team and account results cannot overwrite the visible Sprint after a s
   records.teams.Set({ hidden: ["a"] })
   expect(reads[1].input.hiddenTeams).toEqual(["a"])
   records.reset()
-  reads[2].resolve({ status: "ok", tickets: [{ id: "new" }] })
+  reads[2].resolve({ status: "ok", tickets: [{ id: "new", prs: [] }] })
   reads[1].resolve({ status: "ok", tickets: [{ id: "old" }], refreshing: true })
   reads[0].reject(new Error("Late failure"))
   await first
@@ -584,7 +611,7 @@ test("old team and account results cannot overwrite the visible Sprint after a s
 test("focus rechecks a warm Sprint, drops signed-out tickets and never polls a hidden view", async () => {
   const { records, reads, ctx, jobs, hide, tick } = sprintFixture()
   const initial = records.readSprint()
-  reads[0].resolve({ status: "ok", tickets: [{ id: "previous" }] })
+  reads[0].resolve({ status: "ok", tickets: [{ id: "previous", prs: [] }] })
   await initial
   ctx.FocusChanged.Fire(true)
   expect(reads[1].input.poll).toBe(true)
@@ -604,11 +631,65 @@ test("late GitHub replies cannot cross a server reconnect", async () => {
   ctx.services.Server.Connected.Fire(false)
   ctx.services.Server.Connected.Fire(true)
   const second = records.readLists()
-  reads[0].resolve({ status: "ok", mine: ["old"] })
+  reads[0].resolve({ status: "ok", prs: [{ title: "old" }] })
+  reads[1].resolve({ status: "ok", requested: [] })
   await first
   expect(records.snapshot().listing).toBe(true)
   expect(records.snapshot().lists).toBeUndefined()
-  reads[1].resolve({ status: "ok", mine: ["new"] })
+  reads[2].resolve({ status: "ok", prs: [] })
+  reads[3].resolve({ status: "ok", requested: [] })
   await second
-  expect(records.snapshot().lists.mine).toEqual(["new"])
+  expect(records.snapshot().lists.prs).toEqual([])
+})
+
+test("a removed ticket cannot come back with a late GitHub status after a team change", async () => {
+  const { records, reads, tick } = sprintFixture()
+  const pending = records.readSprint()
+  reads[0].resolve({
+    status: "ok",
+    tickets: [{ prs: [{ id: "one", repo: "example/tool", number: 8, state: "open" }] }],
+  })
+  await tick()
+  expect(reads[1].input.ids).toEqual(["one"])
+  records.teams.Set({ hidden: ["old"] })
+  reads[2].resolve({ status: "ok", tickets: [] })
+  await tick()
+  reads[1].resolve({ status: "ok", statuses: { one: { review: "APPROVED" } } })
+  await pending
+  expect(records.snapshot().sprint.tickets).toEqual([])
+})
+
+test("a changed GitHub connection drops outstanding reviews and a status failure keeps the new list usable", async () => {
+  const { records, reads, ctx, hide, tick } = sprintFixture()
+  hide()
+  const pr = { repo: "example/tool", number: 9, id: "nine", title: "First", headSha: "a" }
+  const first = records.readLists()
+  await records.readLists(true)
+  expect(reads).toHaveLength(2)
+  reads[0].resolve({ status: "ok", prs: [pr] })
+  reads[1].resolve({ status: "ok", requested: [] })
+  await tick()
+  expect(reads[2].input).toEqual({ ids: ["nine"], merge: true })
+  expect(records.snapshot().pendingStatuses).toBe(1)
+  ctx.services.Server.Connected.Fire(false)
+  ctx.services.Server.Connected.Fire(true)
+  const next = records.readLists()
+  reads[3].resolve({ status: "ok", prs: [{ ...pr, title: "Next", headSha: "b" }] })
+  reads[4].resolve({ status: "ok", requested: [] })
+  await tick()
+  reads[5].resolve({ status: "error", message: "Rate limited" })
+  await next
+  reads[2].resolve({ status: "ok", statuses: { nine: { checks: "SUCCESS" } } })
+  await first
+  expect(records.snapshot().listError).toContain("Rate limited")
+  expect(records.snapshot().lists.prs[0].title).toBe("Next")
+  expect(records.snapshot().lists.prs[0].checks).toBeUndefined()
+  const retry = records.readLists(true)
+  reads[6].resolve({ status: "ok", prs: [pr] })
+  reads[7].resolve({ status: "ok", requested: [] })
+  await tick()
+  reads[8].resolve({ status: "ok", statuses: { nine: { checks: "SUCCESS", mergeState: "CLEAN" } } })
+  await retry
+  expect(records.snapshot().lists.prs[0].mergeState).toBe("CLEAN")
+  expect(records.snapshot().listError).toBe("")
 })

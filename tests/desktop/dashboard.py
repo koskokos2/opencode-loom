@@ -1,0 +1,114 @@
+"""Native dashboard with overlapping local, GitHub and Linear results."""
+
+import json
+import subprocess
+
+
+def check_dashboard(out, env, repo, launch, tap, key):
+    def git(*args):
+        return subprocess.check_output(["git", *args], env=env, cwd=repo)
+
+    def checkout():
+        return [git("status", "--porcelain"), git("rev-parse", "HEAD"), git("branch", "--show-current")]
+
+    def texts(name):
+        return [e.get("text") for e in json.loads((out / name / "tree.json").read_text())["elements"]]
+
+    before = checkout()
+    assert "plugin-trust-enable" in launch("discover")
+    launch(
+        "trust",
+        [
+            tap("plugin-trust-enable", 1.4),
+            key(",", 2, cmd=True),
+            tap("new-nav-mode-sessions", 2.5),
+            key("Escape", 3),
+        ],
+    )
+    main = "loom-pr-example/demo#17"
+    side = launch("queue", [tap("loom-options", 1.5), tap("popup-item-prs", 2)], 5)
+    assert main in side and "loom-source-activity" in side
+    combined = launch(
+        "combined",
+        [tap("loom-source-mine", 1.8), tap("loom-source-requested", 2.25), tap("loom-source-activity", 2.8)],
+        5,
+    )
+    assert "loom-pr-example/demo#21" in combined and "loom-pr-example/demo#18" in combined
+    assert texts("combined").count("Demo PR") == 1
+    assert "Ready to merge · 2" in texts("combined")
+    assert "loom-branch-pr-" + str(out / "refunds") in combined
+    narrow = launch("preview", [tap(main, 2.8)], 5)
+    assert "loom-preview-title" in narrow and "loom-preview-back" in narrow
+    split = launch("split", [tap("loom-full-width-side", 2.5)], 5)
+    assert "loom-preview-title" in split and "loom-pr-search" in split
+    assert any("1 unread" in (text or "") for text in texts("split"))
+    divider = "loom-pr-split-divider"
+    width = split["split-first"]["rect"][2]
+    wider = launch(
+        "wider",
+        [
+            tap(divider, 2.7),
+            key("ArrowRight", 3, shift=True),
+            tap("loom-preview-conversation", 3.4),
+            tap("loom-comment-sample", 3.85),
+        ],
+        5.5,
+    )
+    assert wider["split-first"]["rect"][2] > width
+    assert wider["loom-comment-sample"]["label"] == "Mark unread"
+    assert not any("1 unread" in (text or "") for text in texts("wider"))
+    collapsed = launch("collapsed", [tap("loom-pr-group-needs", 3)], 5)
+    assert "loom-pr-example/demo#21" not in collapsed
+    ordered = launch("sort", [tap("loom-pr-sort", 2.35), tap("popup-item-oldest", 2.75)])
+    assert "loom-pr-group-needs" not in ordered and main in ordered
+    assert ordered["split-first"]["rect"][2] == wider["split-first"]["rect"][2]
+    scrolled = launch(
+        "scrolled", [{"type": "scroll", "x": 210, "y": 410, "dy": -940, "t": 2.5, "dur": 0.5}], 4.5
+    )
+    assert main not in scrolled or scrolled[main]["rect"][1] < 0
+    restored = launch("restored")
+
+    def visible(tree):
+        return {
+            k for k, e in tree.items() if k and k.startswith("loom-pr-example/") and 125 <= e["rect"][1] < 770
+        }
+
+    assert len(visible(scrolled) & visible(restored)) >= 5
+    count = len((out / "detail-reads").read_text().splitlines())
+    detail = launch("detail", [tap("loom-preview-open", 2.5)], 5)
+    assert "loom-detail-title" in detail
+    assert len((out / "detail-reads").read_text().splitlines()) == count + 1
+    before_lists = (out / "list-reads").read_text()
+    hidden = launch("hidden", [tap("loom-detail-conversation", 2.3)], 34)
+    assert hidden["loom-comment-sample"]["label"] == "Mark unread"
+    assert (out / "list-reads").read_text() == before_lists
+    assert len((out / "detail-reads").read_text().splitlines()) == count + 3
+    back = launch(
+        "back", [tap("side-tab-opencode-worktree-sidebar-prs", 2.1), tap("loom-preview-back", 2.75)], 5
+    )
+    assert "loom-pr-search" in back and "loom-preview-title" not in back
+    other = "https://github.com/example/second/pull/17/files"
+    link = launch(
+        "link",
+        [
+            tap("loom-pr-search", 2.3),
+            {"type": "type", "text": other, "every": 0.012, "t": 2.6},
+            key("Enter", 3.6),
+        ],
+        5.7,
+    )
+    assert "loom-preview-title" in link and "example/second #17" in texts("link")
+    both = launch("another", [tap("loom-preview-open", 2.6)], 5)
+    for repo_name in ["demo", "second"]:
+        assert f"side-tab-opencode-worktree-sidebar-pr_example_{repo_name}_17" in both
+    assert "example/second #17" in texts("another")
+    assert "Second repository" in texts("another")
+    (out / "fail-once").touch()
+    failed = launch("failed")
+    assert "loom-detail-title" not in failed and any("rate limit" in (s or "") for s in texts("failed"))
+    (out / "fail-once").touch()
+    retry = launch("retry", [tap("loom-detail-refresh", 2.6)], 5)
+    assert retry["loom-detail-title"]["text"] == "Second repository"
+    local = launch("local", [tap("loom-branch-pr-" + str(out / "refunds"), 2.4)], 5)
+    assert local["loom-detail-title"]["text"] == "Demo PR"
+    assert checkout() == before

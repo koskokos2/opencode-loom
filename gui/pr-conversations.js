@@ -1,0 +1,65 @@
+const { savedValue } = require("./stores")
+const { prKey } = require("./generated/pr-queue")
+const { warningKind } = require("./generated/bot-comments")
+
+/** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
+/** @typedef {{key:string,read:{id:string,at:number}[]}} Read */
+/** @template {{key:string}} T @param {T[]} list @param {string} key */
+function match(list, key) {
+  return list.filter((item) => item.key.toLowerCase() === key).at(-1)
+}
+/** @template {{key:string}} T @param {StoreValue<{list:T[]}>} store @param {T} row @param {boolean} [remove] */
+function replace(store, row, remove = false) {
+  const list = store.Get().list
+  const last = match(list, row.key)
+  if (remove ? !last : JSON.stringify(last) === JSON.stringify(row)) return
+  const next = list.filter((item) => item.key.toLowerCase() !== row.key)
+  if (!remove) next.push(row)
+  store.Set({ list: next.slice(-100) })
+}
+/** @param {WindowContext} ctx @param {()=>void} invalidate */
+function conversations(ctx, invalidate) {
+  const { Store, System } = ctx.services
+  const read = savedValue(Store, "convoRead", { list: /** @type {Read[]} */ ([]) })
+  const counts = savedValue(Store, "convoUnread", { list: /** @type {{key:string,count:number}[]} */ ([]) })
+  const latest = savedValue(Store, "convoLatest", { list: /** @type {{key:string,at:number}[]} */ ([]) })
+  counts.Changed.Connect(invalidate)
+  latest.Changed.Connect(invalidate)
+  /** @param {Detail} pr */
+  function unread(pr) {
+    const stamps = new Map(match(read.Get().list, prKey(pr))?.read.map((r) => [r.id, r.at]))
+    return new Set(
+      pr.conversation
+        .filter((c) => {
+          if (pr.viewer && c.author === pr.viewer) return false
+          const at = stamps.get(c.id)
+          return at === undefined || !!(c.edited && c.edited > at && (!c.isBot || warningKind(c.body, true)))
+        })
+        .map((c) => c.id),
+    )
+  }
+  /** @param {Detail} pr */
+  function observed(pr) {
+    const key = prKey(pr)
+    const count = unread(pr).size
+    replace(counts, { key, count }, !count)
+    replace(latest, { key, at: Math.max(0, ...pr.conversation.map((c) => c.created)) })
+  }
+  /** @param {Detail} pr @param {Detail["conversation"][number]} comment @param {boolean} seen */
+  function mark(pr, comment, seen) {
+    const key = prKey(pr)
+    const entries = (match(read.Get().list, key)?.read || []).filter((r) => r.id !== comment.id)
+    if (seen) entries.push({ id: comment.id, at: Math.max(System.Now(), comment.created, comment.edited || 0) })
+    replace(read, { key, read: entries.slice(-300) }, !entries.length)
+    observed(pr)
+  }
+  /** @param {BranchPr} pr */
+  function label(pr) {
+    const key = prKey(pr)
+    if (pr.othersCommentedAt && pr.othersCommentedAt > (match(latest.Get().list, key)?.at || 0)) return "New comments"
+    const count = match(counts.Get().list, key)?.count
+    return count ? `${count} unread` : ""
+  }
+  return { observed, unread, mark, label }
+}
+module.exports = { conversations }

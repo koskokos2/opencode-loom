@@ -2,7 +2,7 @@ const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { installPanelHistory } = require("./panel-history")
 
-/** @typedef {{id:string,title:string,render:(props:PanelProps)=>UiNode,focus?: (props:PanelProps)=>void, close?:PanelSpec["onClose"], list?:PanelSpec["list"]}} Panel */
+/** @typedef {{id:string,title:string,render:(props:PanelProps)=>UiNode,focus?: (props:PanelProps)=>void, close?:PanelSpec["onClose"], list?:PanelSpec["list"],launcher?:boolean}} Panel */
 /** @typedef {{panel:Panel,props:PanelProps}} Owner */
 /** @param {WindowContext} ctx */
 function installPanels(ctx) {
@@ -158,6 +158,7 @@ function installPanels(ctx) {
       id: panel.id,
       title: panel.title,
       description,
+      launcher: panel.launcher,
       list: panel.list,
       onFocus: (props) => activate(props.instance || panel.id),
       onClose: (props) => {

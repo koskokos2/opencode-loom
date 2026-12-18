@@ -22,9 +22,9 @@ function summary(group, unread) {
   return []
 }
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select */
-function createStrip(ctx, data, select) {
-  const { Store, Menu, System } = ctx.services
+/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select @param {(pr:BranchPr)=>void} openPr */
+function createStrip(ctx, data, select, openPr) {
+  const { Store, Menu } = ctx.services
   const enabled = savedValue(Store, "activityStrip", { shown: true })
   const style = savedValue(Store, "stripStyle", { by: "marks" })
   ctx.AddSetting({
@@ -130,7 +130,8 @@ function createStrip(ctx, data, select) {
               anchorKey: "loom-strip-prs",
               items: Array.from(prs, ([id, pr]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
             }).then((id) => {
-              if (id && prs.has(id)) System.OpenExternal(id)
+              const pr = id && prs.get(id)
+              if (pr) openPr(pr)
             }),
         }),
       )

@@ -8,7 +8,7 @@ const { failureHeadline } = require("./generated/git-recovery")
  * {kind:"session",folder:Folder,item:Item,request?:string} |
  * {kind:"collision",conflict:Collision} |
  * {kind:"failure",run:import("./git-actions").Run} |
- * {kind:"pr",url:string} |
+ * {kind:"pr",pr:BranchPr} |
  * {kind:"git",folder:Folder})} Notice */
 
 /** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] */
@@ -107,7 +107,7 @@ function notices(data, lists, failures = []) {
     entries.push({
       kind: "pr",
       key: "pr:" + key,
-      url: pr.url,
+      pr,
       checking: pr.checks ? checking : undefined,
       version: JSON.stringify([
         pr.headSha,

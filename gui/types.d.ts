@@ -41,7 +41,8 @@ type RpcResults = {
   gitFileDiff: import("../src/rpc/git-types").FileDiff
   gitFileImage: import("../src/rpc/git-types").FileImage
   gitChanges: import("../src/rpc/git-types").Changes
-  githubPullRequests: PullRequests
+  githubPullRequestList: PullRequests
+  githubPullRequestStatuses: import("../src/rpc/github-types").PullRequestStatuses
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
   linearSprintPrs: Sprint

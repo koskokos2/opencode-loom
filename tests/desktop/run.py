@@ -56,6 +56,9 @@ parser.add_argument(
 parser.add_argument("--navigate", action="store_true", help="Open every live session in the worktree fixture")
 parser.add_argument("--embed", action="store_true", help="Launch an isolated macOS window with real Chromium")
 parser.add_argument(
+    "--dashboard", action="store_true", help="Verify native pull request filters, preview and detail tabs"
+)
+parser.add_argument(
     "--changes", action="store_true", help="Exercise the packaged Git changes viewer with Chromium"
 )
 parser.add_argument(
@@ -73,7 +76,7 @@ parser.add_argument(
     help="Run one native Sprint cold start with --cli",
 )
 args = parser.parse_args()
-if args.panels or args.embed or args.changes:
+if args.panels or args.embed or args.changes or args.dashboard:
     args.installed = True
 live_case = any(
     (
@@ -200,7 +203,7 @@ def run(
         cwd=case,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=max(30, at + 12),
     )
     (case / "desktop.log").write_text(result.stderr)
     logs = [line for line in result.stderr.splitlines() if "plugin opencode-worktree-sidebar:" in line]
@@ -418,6 +421,10 @@ def check_live(cli):
         subprocess.run(["git", *argv], cwd=repo, env=env, check=True, capture_output=True)
 
     git("init", "-b", "main")
+    if args.dashboard:
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        (out / "dashboard").touch()
+        git("remote", "add", "origin", "https://github.com/example/demo.git")
     if args.git or args.recovery:
         env["GIT_ALLOW_PROTOCOL"] = "file"
         git("config", "user.name", "Test")
@@ -532,6 +539,10 @@ def check_live(cli):
                     from panels import check_panels
 
                     return check_panels(out, launch, tap, key, session, other)
+                if args.dashboard:
+                    from dashboard import check_dashboard
+
+                    return check_dashboard(out, env, repo, launch, tap, key)
                 return check_install(out, launch, tap, key, session, other)
             if args.actions:
                 session = request(

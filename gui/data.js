@@ -291,7 +291,6 @@ function createData(ctx) {
     prs.dispose()
   })
   schedule()
-  const unread = () => new Set([...index.unread(), ...marks.Get().unread])
   return {
     projects: () => {
       changed.Version()
@@ -304,6 +303,7 @@ function createData(ctx) {
     git,
     checked: (/** @type {GitState} */ state) => checked.has(state),
     prs: prs.byPath,
+    refreshBranches: () => prs.refresh(true),
     onBranchPrs: prs.onBranchPrs,
     rpc,
     refresh,
@@ -328,7 +328,7 @@ function createData(ctx) {
     index,
     changes: changesRoute(ctx, index.unused),
     agents,
-    unread,
+    unread: () => new Set([...index.unread(), ...marks.Get().unread]),
     prefs,
     generation: () => generation,
     error: () => error || index.error(),

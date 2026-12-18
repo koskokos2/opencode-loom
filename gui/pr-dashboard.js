@@ -1,0 +1,512 @@
+const ui = require("@opencode/ui")
+const { panelViews } = require("./pr-views")
+const { prKey } = require("./generated/pr-queue")
+const { relativeTime } = require("./generated/agent-activity")
+const { prMark } = require("./pr-mark")
+const { valid, queue, filter, pasted, organize, lane, sorts, facts } = require("./pr-dashboard-model")
+/** @typedef {import("./pr-dashboard-model").Ref} Ref */
+/** @typedef {import("./pr-views").QueueView} QueueView */
+/** @typedef {ReturnType<typeof import("./pr-data").createPrData>} Records */
+/** @typedef {ReturnType<typeof import("./pr-reader").installReader>} Reader */
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels
+ * @param {Records} records @param {Reader} reader */
+function dashboardState(ctx, data, panels, records, reader) {
+  const { Sessions, Layout, Menu, System, Server } = ctx.services
+  const changed = ctx.CreateSignal()
+  const views = panelViews(ctx)
+  const editor = ctx.CreateEditor()
+  /** @type {QueueView} */
+  let current = { key: "", query: "", sources: [], sort: "priority", top: 0, collapsed: [] }
+  let choosing = 0
+  let disposed = false
+  /** @type {TaskHandle|undefined} */
+  let poll
+  const here = () =>
+    !!current.key && current.key === Sessions.Routed()?.id && Layout.PanelState("prs", current.key) === "visible"
+  function sources() {
+    const selected = current.sources.filter((id) => id !== "sprint" || records.enabled.Get().shown)
+    return selected.length || !current.sources.length ? selected : ["mine"]
+  }
+  const watching = () => here() && sources().includes("sprint")
+  let revision = 0
+  const listKey = () => `loom-pr-list:${current.key}:${revision}`
+  /** @param {Partial<QueueView>} patch */
+  function update(patch) {
+    if (!here()) return
+    if (patch.top === 0) {
+      patch.anchor = undefined
+      revision++
+    }
+    current = { ...current, ...patch }
+    views.save(current, patch)
+    changed.Fire()
+  }
+  function load(force = false, recheck = false) {
+    if (!here()) return
+    const active = sources()
+    if (active.includes("sprint")) void records.readSprint(force, false, recheck)
+    if (active.includes("mine") || active.includes("requested")) void records.readLists(force)
+    if (force && active.includes("activity")) data.refreshBranches()
+    if (current.selected) void reader.load(current.selected, force)
+  }
+  function schedule() {
+    if (disposed || poll || !here()) return
+    poll = task.delay(30, () => {
+      poll = undefined
+      if (!here()) return
+      load()
+      if (current.selected) void reader.load(current.selected, true)
+      schedule()
+    })
+  }
+  /** @param {string} key @param {QueueView|undefined} view */
+  function restore(key, view) {
+    current = {
+      key,
+      query: view?.query || "",
+      sources: view?.sources || [],
+      sort: view?.sort || "priority",
+      collapsed: view?.collapsed || [],
+      width: Number.isFinite(view?.width) ? view?.width : undefined,
+      selected: valid(view?.selected) ? view.selected : undefined,
+      top: Math.max(0, view?.top || 0),
+      anchor: typeof view?.anchor === "string" ? view.anchor : undefined,
+    }
+    editor.SetText(current.query)
+    revision++
+    changed.Fire()
+  }
+  async function focus() {
+    const session = Sessions.Routed()?.id
+    if (!session || disposed) return
+    if (current.key !== session) restore(session, views.get(session))
+    if (!current.sources.length) {
+      const token = ++choosing
+      const available =
+        records.enabled.Get().shown &&
+        (await data.rpc("linearAvailable", {}).then(
+          (r) => r.available,
+          () => false,
+        ))
+      if (token !== choosing || current.key !== session || !here()) return
+      current.sources = [available && records.enabled.Get().shown ? "sprint" : "mine"]
+      changed.Fire()
+    }
+    load(false, true)
+    schedule()
+  }
+  /** @param {string} source @param {string} query */
+  function carry(source, query) {
+    const session = Sessions.Routed()?.id
+    if (!session) return
+    choosing++
+    const view = views.get(session)
+    restore(session, {
+      sort: "priority",
+      collapsed: [],
+      ...view,
+      key: session,
+      sources: [source],
+      query,
+      top: 0,
+      anchor: undefined,
+      selected: undefined,
+    })
+    views.save(current, { query, sources: current.sources, top: 0, anchor: undefined, selected: undefined })
+    load(false, true)
+  }
+  records.enabled.Changed.Connect(() => load())
+  Server.Connected.Connect((connected) => {
+    choosing++
+    if (connected && Layout.PanelState("prs") === "visible") void focus()
+  })
+  ctx.Disposing.Connect(() => {
+    choosing++
+    disposed = true
+    poll?.cancel()
+  })
+  editor.Changed.Connect(() => {
+    const query = editor.Text()
+    if (query !== current.query) update({ query, top: 0 })
+  })
+  /** @param {Ref} ref */
+  function preview(ref) {
+    if (!here() || !valid(ref)) return
+    const selected = { repo: ref.repo, number: ref.number }
+    update({ selected })
+    void reader.load(selected)
+  }
+  function back() {
+    update({ selected: undefined })
+    task.defer(() => {
+      if (here()) Layout.Focus("loom-pr-search")
+    })
+  }
+  editor.KeyPressed.Connect((key) => {
+    if (key === "Enter") {
+      const ref = pasted(editor.Text())
+      if (ref) preview(ref)
+    } else panels.toggle()
+  })
+  async function sort() {
+    const session = current.key
+    const choice = await Menu.OpenAsync({
+      anchorKey: "loom-pr-sort",
+      items: Object.entries(sorts).map(([id, title]) => ({ id, title, checked: current.sort === id })),
+    })
+    if (session === current.key && choice && Object.hasOwn(sorts, choice)) update({ sort: choice, top: 0 })
+  }
+  /** @param {QueueItem} row @param {UiEvent} event */
+  async function menu(row, event) {
+    const session = current.key
+    const choice = await Menu.OpenAsync({
+      x: event.x,
+      y: event.y,
+      items: [
+        { id: "open", title: "Open in tab" },
+        { id: "github", title: "Open on GitHub" },
+        ...row.tickets.map((ticket, i) => ({ id: `ticket-${i}`, title: `Open ${ticket.id}` })),
+      ],
+    })
+    if (session !== current.key || !here()) return
+    if (choice === "open") reader.open(row.pr)
+    else if (choice === "github") reader.github(row.pr)
+    else if (choice?.startsWith("ticket-")) {
+      const ticket = row.tickets.at(Number(choice.slice(7)))
+      if (ticket && /^https:\/\/linear\.app\/[\w-]+\/issue\/[\w-]+(?:\/[^\s\\]*)?$/i.test(ticket.url))
+        System.OpenExternal(ticket.url)
+    }
+  }
+  /** @param {string} id */
+  function toggle(id) {
+    choosing++
+    const active = sources()
+    if (active.length === 1 && active[0] === id) return
+    const next = active.includes(id) ? active.filter((s) => s !== id) : [...active, id]
+    update({ sources: next, top: 0 })
+    load(false, id === "sprint")
+    schedule()
+  }
+  /** @param {string} key @param {UiEvent} e @param {string} [anchor] */
+  function scroll(key, e, anchor) {
+    if (!here() || key !== listKey()) return
+    if (anchor) {
+      if (anchor === current.anchor) return
+      current.anchor = anchor
+      if (!current.top) return
+    } else if (e.y !== undefined && e.y !== current.top) current.top = Math.max(0, e.y)
+    else return
+    views.save(current, { top: current.top, anchor: current.anchor })
+  }
+  return {
+    changed,
+    editor,
+    sources,
+    load,
+    focus,
+    update,
+    back,
+    preview,
+    sort,
+    menu,
+    toggle,
+    scroll,
+    listKey,
+    get: () => current,
+    carry,
+    watching,
+  }
+}
+
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels
+ * @param {Records} records @param {()=>void} account @param {Reader} reader */
+function installDashboard(ctx, data, panels, records, account, reader) {
+  const { System, Dialog } = ctx.services
+  let mounted = ""
+  let target = 0
+  const {
+    changed,
+    editor,
+    sources,
+    load,
+    focus,
+    update,
+    back,
+    preview,
+    sort,
+    menu,
+    toggle,
+    scroll,
+    listKey,
+    get,
+    carry,
+    watching,
+  } = dashboardState(ctx, data, panels, records, reader)
+  /** @param {import("./pr-dashboard-model").Entry} entry */
+  function card(entry) {
+    const current = get()
+    if (entry.kind === "heading") {
+      const closed = current.collapsed.includes(entry.key)
+      return ui.frame(
+        {
+          key: "loom-pr-group-" + entry.key,
+          role: "button",
+          label: entry.title,
+          focusable: true,
+          w: "full",
+          px: 6,
+          py: 5,
+          hover: "surface-hover",
+          radius: 5,
+          onPress: () =>
+            update({
+              collapsed: closed ? current.collapsed.filter((k) => k !== entry.key) : [...current.collapsed, entry.key],
+              top: 0,
+            }),
+        },
+        [
+          ui.row({ w: "full", align: "center", gap: 5 }, [
+            ui.icon(closed ? "chevron-right" : "chevron-down", { size: 13, color: "icon-weak" }),
+            ui.text(`${entry.title} · ${entry.count}`, { size: 12, weight: "semibold", color: "text-muted" }),
+          ]),
+        ],
+      )
+    }
+    const { row, ticket } = entry
+    const { pr } = row
+    const selected = !!current.selected && prKey(current.selected) === row.key
+    const unread = reader.comments.label(pr)
+    const status = lane(row, unread)
+    const details = facts(pr, row.sources.has("requested"), unread)
+    return ui.col({ w: "full", gap: 3 }, [
+      ...(ticket
+        ? [
+            ui.text(`${ticket.id} · ${ticket.title}`, {
+              size: 12,
+              weight: "semibold",
+              truncate: true,
+              px: 8,
+              pt: 6,
+              help: ticket.title,
+            }),
+          ]
+        : []),
+      ui.frame(
+        {
+          key: "loom-pr-" + row.key,
+          label: pr.title,
+          role: "button",
+          focusable: true,
+          w: "full",
+          px: 9,
+          py: 8,
+          gap: 4,
+          radius: 7,
+          fill: selected ? "surface-selected" : "surface-1",
+          hover: "surface-hover",
+          onPress: () => preview(pr),
+          onContextMenu: (e) => void menu(row, e),
+        },
+        [
+          ui.row({ w: "full", gap: 5, align: "center" }, [
+            prMark(pr, unread),
+            ui.text(`${pr.repo} #${pr.number}`, { size: 12, truncate: true, grow: 1, minW: 0, color: "text-muted" }),
+            ...(row.directory ? [ui.icon("folder", { size: 13, color: "icon-weak", help: row.directory })] : []),
+            ...(row.updated
+              ? [ui.text(relativeTime(row.updated, System.Now()), { size: 11, color: "text-faint" })]
+              : []),
+          ]),
+          ui.text(pr.title, { size: 14, weight: "medium", color: "text-strong", truncate: true, help: pr.title }),
+          ui.text(
+            [row.author ? "@" + row.author : row.sources.has("mine") ? "Mine" : "", pr.branch]
+              .filter(Boolean)
+              .join(" · "),
+            { size: 12, truncate: true, color: "text-muted" },
+          ),
+          ...(details.length
+            ? [
+                ui.text(details.join(" · "), {
+                  size: 12,
+                  truncate: true,
+                  color: status === "needs" ? "status-warning" : "text-weak",
+                  help: details.join(" · "),
+                }),
+              ]
+            : []),
+        ],
+      ),
+    ])
+  }
+  function list() {
+    const current = get()
+    const enabled = records.enabled.Get().shown
+    const active = sources()
+    const linear = active.includes("sprint")
+    const git = active.includes("mine") || active.includes("requested")
+    const { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version } = records.snapshot()
+    const busy = !active.length || (linear && (loading || !!sprint?.refreshing)) || (git && listing)
+    const query = current.query.trim()
+    const link = pasted(query)
+    const all = queue(data, lists, enabled ? sprint : undefined)
+    const rows = filter(all, active, query)
+    const entries = organize(rows, current.sort, link ? [] : current.collapsed, reader.comments.label)
+    const progress = sprint?.progress
+    let message = (linear && sprintError) || (git && listError) || ""
+    if (!message && linear && sprint?.status === "needs-auth") message = "Sign in to Linear to see Sprint."
+    if (!message && linear && sprint?.status === "unavailable")
+      message = "Linear tools unavailable. Check your MCP connection."
+    if (!message && ((git && lists?.status === "missing") || (linear && sprint?.status === "missing")))
+      message = "Install the GitHub CLI to list pull requests."
+    if (!message && ((git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")))
+      message = "Sign in to the GitHub CLI to list pull requests."
+    if (!message && git && lists?.status === "error") message = lists.message || "Could not list pull requests"
+    if (!message && git && pendingStatuses) message = `Checking reviews and builds for ${pendingStatuses} PRs…`
+    if (!message && busy)
+      message =
+        linear && progress?.step === "links"
+          ? `Checking links: ${progress.done} of ${progress.total}`
+          : "Loading pull requests…"
+    if (!message && !rows.length && !link) message = query ? "No matching pull requests" : "No open pull requests"
+    const buttons = [
+      ["mine", "Mine"],
+      ["requested", "Review requested"],
+      ...(enabled ? [["sprint", "Sprint"]] : []),
+      ["activity", "Activity"],
+    ]
+    // Rune anchors the first row when earlier groups arrive. Keep the
+    // initial partial list separate, then reveal the saved last visible PR.
+    const pending =
+      mounted !== listKey() &&
+      ((git && (!lists || (lists.partial && listing))) || (linear && (!sprint || sprint.refreshing)))
+    const key = listKey() + (pending ? ":loading" : "")
+    if (!pending && entries.length && mounted !== key) {
+      mounted = key
+      const index = entries.findIndex((entry) => entry.key === current.anchor)
+      target = !current.top ? 0 : index >= 0 ? index : Math.min(entries.length - 1, Math.floor(current.top / 90) + 5)
+    }
+    return ui.col({ w: "full", h: "full", pad: 10, gap: 7, clip: true }, [
+      ui.row({ w: "full", align: "center", gap: 4 }, [
+        ui.field({
+          key: "loom-pr-search",
+          editor,
+          keys: ["Enter", ...panels.shortcut()],
+          grow: 1,
+          minW: 0,
+          placeholder: "Search pull requests",
+          icon: "magnifying-glass",
+          clearable: !!query,
+        }),
+        ui.iconButton({
+          key: "loom-pr-refresh",
+          icon: "refresh",
+          label: "Refresh",
+          variant: "ghost-muted",
+          size: "small",
+          disabled: busy,
+          onPress: () => load(true),
+        }),
+        ui.iconButton({
+          key: "loom-pr-sort",
+          icon:
+            current.sort === "priority" ? "bullet-list" : current.sort === "oldest" ? "arrow-up" : "arrow-down-to-line",
+          label: `Sort by: ${sorts[current.sort]}`,
+          variant: "ghost-muted",
+          size: "small",
+          onPress: () => void sort(),
+        }),
+      ]),
+      ui.row({ w: "full", gap: 2, wrap: true, align: "center" }, [
+        ...buttons.map(([id, text]) =>
+          ui.button({
+            key: "loom-source-" + id,
+            text:
+              id === "activity" || (id === "sprint" ? sprint?.status === "ok" : lists?.status === "ok")
+                ? `${text} ${filter(all, [id], query).length}`
+                : text,
+            pressed: active.includes(id),
+            size: "small",
+            variant: active.includes(id) ? "neutral" : "ghost-muted",
+            onPress: () => toggle(id),
+          }),
+        ),
+        ...(linear
+          ? [
+              ui.iconButton({
+                key: "loom-teams",
+                icon: "settings-gear",
+                label: "Linear account and teams",
+                size: "small",
+                variant: "ghost-muted",
+                onPress: () => {
+                  panels.exit()
+                  account()
+                },
+              }),
+            ]
+          : []),
+      ]),
+      ...(message
+        ? [
+            ui.row({ w: "full", align: "center", gap: 5, px: 6 }, [
+              ...(busy ? [ui.loader({ size: 13 })] : []),
+              ui.text(message, { size: 13, truncate: true, grow: 1, minW: 0, color: "text-muted", help: message }),
+            ]),
+          ]
+        : []),
+      ...(link && !rows.length
+        ? [ui.button({ key: "loom-pr-link", text: `${link.repo} #${link.number}`, onPress: () => preview(link) })]
+        : []),
+      ...(entries.length
+        ? [
+            ui.virtualList({
+              key,
+              w: "full",
+              grow: 1,
+              minH: 0,
+              count: entries.length,
+              gap: 3,
+              estimatedRowHeight: 84,
+              scrollToIndex: pending ? 0 : target,
+              version: JSON.stringify([version, current.selected, data.generation()]),
+              rowKey: (i) => (entries[i].kind === "heading" ? "loom-pr-group-" + entries[i].key : entries[i].key),
+              renderRow: (i) => card(entries[i]),
+              onScroll: (e) => scroll(key, e),
+              onVisibleRows: (e) => {
+                if (e.last !== undefined && e.last > 0) scroll(key, e, entries.at(e.last - 1)?.key)
+              },
+            }),
+          ]
+        : []),
+    ])
+  }
+  /** @param {PanelProps} props */
+  function render(props) {
+    changed.Version()
+    const current = get()
+    if (!props.active || props.sessionId !== current.key) return ui.col({}, [])
+    const full = Dialog.IsOpen("full-width")
+    if (!current.selected) return list()
+    if (!full && props.width < 580) return reader.render(current.selected, "queue", back)
+    const max = full ? 620 : Math.max(232, props.width - 320)
+    return ui.splitPane(
+      {
+        key: "loom-pr-split",
+        w: "full",
+        h: "full",
+        minSize: 232,
+        maxSize: max,
+        size: Math.max(232, Math.min(max, current.width || 350)),
+        onResize: (e) => {
+          if (e.size !== undefined && Number.isFinite(e.size)) update({ width: e.size })
+        },
+      },
+      [list(), reader.render(current.selected, "queue", back)],
+    )
+  }
+  panels.register(
+    { id: "prs", title: "Pull requests", focus: () => void focus(), render },
+    "Your pull requests, reviews and Linear tickets",
+  )
+  return { carry, watching }
+}
+module.exports = { installDashboard }

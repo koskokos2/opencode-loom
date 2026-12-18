@@ -295,6 +295,8 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
     const list = root.querySelector(".wpq-scroll")
     const full = root.querySelector("[data-full]")
     const sources = new Set()
+    const collapsed = new Set()
+    let top = 0
     const reviews = new Map()
     let selected
     const storageKey = "loom-demo-queue"
@@ -337,7 +339,15 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       try {
         localStorage.setItem(
           storageKey,
-          JSON.stringify({ query: input.value, sources: [...sources], sort: sort.value, selected, width }),
+          JSON.stringify({
+            query: input.value,
+            sources: [...sources],
+            sort: sort.value,
+            selected,
+            width,
+            collapsed: [...collapsed],
+            top,
+          }),
         )
       } catch {}
     }
@@ -356,27 +366,57 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
         .join("")
       if (sort.value !== "Priority")
         matches.sort(([a], [b]) => (newest.indexOf(a) - newest.indexOf(b)) * (sort.value === "Newest" ? 1 : -1))
-      // PRs that share a ticket move up to the first of them and hang off one rail.
-      const clusters = []
-      for (const row of matches.filter((row) => row[3].some((name) => sources.has(name)))) {
-        const cluster = row[4] && clusters.find((c) => c.ticket === row[4])
-        if (cluster) cluster.rows.push(row)
-        else clusters.push({ ticket: row[4], rows: [row] })
-      }
+      const visible = matches.filter((row) => row[3].some((name) => sources.has(name)))
       const ticketLine = ([id, title]) =>
         `<span class="wpq-ticket" title="${id} ${esc(title)}"><span class="wpq-ticket-id">${id}</span> ${esc(title)}</span>`
       const card = ([key, status, tone, , ticket], grouped) => {
         const pr = reviewFixtures[key]
         return `<button class="wpq-card" data-sample="${key}" aria-pressed="${selected === key}"><span class="wpq-line">${ic("pr")} ${esc(pr.repo.split("/").pop())} #${pr.number}</span><span class="wpq-title">${esc(pr.title)}</span>${ticket && !grouped ? ticketLine(ticket) : ""}<span class="wpq-meta">@${esc(pr.author)} · ${esc(pr.branch)}</span><span class="wpq-facts"><span data-tone="${tone}">${status}</span></span></button>`
       }
-      list.innerHTML =
-        clusters
+      function group(items) {
+        const clusters = []
+        for (const row of items) {
+          const cluster = row[4] && clusters.find((c) => c.ticket === row[4])
+          if (cluster) cluster.rows.push(row)
+          else clusters.push({ ticket: row[4], rows: [row] })
+        }
+        return clusters
           .map(({ ticket, rows: cards }) =>
             ticket && cards.length > 1
               ? `<div class="wpq-ticket-group" role="group" aria-label="${ticket[0]} ${esc(ticket[1])}">${ticketLine(ticket)}${cards.map((row) => card(row, true)).join("")}</div>`
               : card(cards[0], false),
           )
-          .join("") || "No matching pull requests"
+          .join("")
+      }
+      const lanes = [
+        ["Needs you", ["refunds", "flags"]],
+        ["Ready to merge", ["ready"]],
+        ["Draft", ["draft"]],
+      ]
+      list.innerHTML =
+        (sort.value === "Priority"
+          ? lanes
+              .map(([title, keys]) => {
+                const cards = visible.filter(([key]) => keys.includes(key))
+                if (!cards.length) return ""
+                return `<details ${collapsed.has(title) ? "" : "open"}><summary>${title} · ${cards.length}</summary>${group(cards)}</details>`
+              })
+              .join("")
+          : group(visible)) || "No matching pull requests"
+      for (const lane of list.querySelectorAll("details")) {
+        lane.ontoggle = () => {
+          if (!lane.isConnected) return
+          const title = lane.querySelector("summary").textContent.split(" · ")[0]
+          if (lane.open) collapsed.delete(title)
+          else collapsed.add(title)
+          save()
+        }
+      }
+      list.scrollTop = top
+      save()
+    }
+    list.onscroll = () => {
+      top = list.scrollTop
       save()
     }
     function select(key) {
@@ -434,6 +474,8 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       session.reset("main", "Review pull requests from this session.")
       stage.classList.remove("review-expanded")
       sources.clear()
+      collapsed.clear()
+      top = 0
       sources.add("Sprint")
       input.value = ""
       sort.value = "Priority"
@@ -446,6 +488,8 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       const state = JSON.parse(localStorage.getItem(storageKey))
       if (state) {
         if (typeof state.query === "string") input.value = state.query
+        if (Array.isArray(state.collapsed)) for (const title of state.collapsed) collapsed.add(title)
+        if (Number.isFinite(state.top)) top = state.top
         if (Number.isFinite(state.width)) {
           width = state.width
           root.style.setProperty("--wpq-width", `${width}px`)

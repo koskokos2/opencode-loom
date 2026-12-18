@@ -112,11 +112,11 @@ function createSessionRow(data, preview, sessionMenu, select) {
     )
   }
 }
-/** @param {WindowContext} ctx @param {TreeData} data */
-function createTree(ctx, data) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
+function createTree(ctx, data, reader) {
   const { Tabs, Sessions, Dialog, Menu } = ctx.services
   const { search, popup, history, cursor, changed } = createSearch(ctx, data)
-  const strip = createStrip(ctx, data, select)
+  const strip = createStrip(ctx, data, select, reader.open)
   const {
     expand,
     choose,
@@ -128,7 +128,7 @@ function createTree(ctx, data) {
   } = createFolders(ctx, data)
   const aliases = installAliases(ctx)
   const preview = installPreview(ctx, data)
-  const since = installCheckpoints(ctx, data)
+  const since = installCheckpoints(ctx, data, reader.open)
   const git = installGit(ctx, data)
   const { menu: sessionMenu, move: moveSession } = sessionActions(ctx, data, expand, preview, since)
   const compare = installComparison(ctx, data, moveSession)
@@ -211,7 +211,7 @@ function createTree(ctx, data) {
   function folderRow(row, dialog, unread) {
     const warning = data.agents.conflicts().find((c) => c.directory === row.group.path)
     const { group, open: expanded } = row
-    const details = folderDetails(data, group.path, git, dialog)
+    const details = folderDetails(data, group.path, git, dialog, reader)
     return ui.col({ w: "full", pt: 7 }, [
       ui.frame(
         {
@@ -414,6 +414,7 @@ function createTree(ctx, data) {
     aliases,
     compare,
     since,
+    openPr: reader.open,
     git,
   }
 }

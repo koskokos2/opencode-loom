@@ -8,8 +8,8 @@ const { githubLink } = require("./palette-model")
 /** @typedef {import("./checkpoint-model").Review} Review */
 /** @typedef {{visit?:Visit,review?:Review,old?:Point,point?:Point,pr?:BranchPr,error?:string,range?:RpcResults["gitRangeFiles"],log?:RpcResults["gitCommits"],file?:string,patch?:string,limit:number}} Comparison */
 
-/** @param {WindowContext} ctx @param {TreeData} data */
-function installCheckpoints(ctx, data) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {(pr:BranchPr)=>void} openPr */
+function installCheckpoints(ctx, data, openPr) {
   const { Store, Dialog, Sessions, System, Tabs, Server, I18n } = ctx.services
   /** @type {StoreValue<{list:Point[]}>} */
   const store = savedValue(Store, "checkpoints", { list: [] })
@@ -240,7 +240,7 @@ function installCheckpoints(ctx, data) {
             text: `#${pr.number} · ${pr.title}`,
             variant: "ghost",
             size: "small",
-            onPress: () => System.OpenExternal(pr.url),
+            onPress: () => openPr(pr),
           }),
         )
       rows.push(...committed(view))

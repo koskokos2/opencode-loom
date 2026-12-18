@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { readQueues, sprintStatuses } = require("./pr-lists")
 // Both PR surfaces subscribe to the same load. A view can close while Linear
 // registers its tools; only a visible Sprint view should ask for another page.
 /** @param {WindowContext} ctx @param {TreeData} data @param {()=>boolean} watching */
@@ -22,6 +23,7 @@ function createPrData(ctx, data, watching) {
   let version = 0
   let loading = false
   let listing = false
+  let pendingStatuses = 0
   let sprintAt = 0
   let loadedAt = 0
   let sprintError = ""
@@ -78,6 +80,15 @@ function createPrData(ctx, data, watching) {
       if (response.status !== "ok" || response.refreshing || sprintError) sprintAt = 0
       else if (!poll || !sprintAt) sprintAt = System.Now()
       if (response.refreshing) schedule()
+      else if (response.status === "ok" && watching()) {
+        notify()
+        try {
+          const filled = await sprintStatuses(data.rpc, response, lists, () => stale(token) || !watching())
+          if (!stale(token)) sprint = filled
+        } catch {
+          if (!stale(token)) sprintError ||= "Could not refresh Sprint checks and reviews."
+        }
+      }
     } catch {
       if (stale(token)) return
       sprintError = "Could not load Sprint. Check the Loom server and try again."
@@ -92,25 +103,39 @@ function createPrData(ctx, data, watching) {
   }
   async function readLists(force = false) {
     if (listing || disposed || (!force && loadedAt && System.Now() - loadedAt < 60000)) return
-    const token = listEpoch
+    const token = ++listEpoch
     listing = true
+    pendingStatuses = 0
     listError = ""
     notify()
     try {
-      const result = await data.rpc("githubPullRequests", { directories: directories() })
-      if (token !== listEpoch) return
+      const result = await readQueues(
+        data.rpc,
+        directories(),
+        lists,
+        () => token !== listEpoch,
+        (partial, count) => {
+          lists = partial
+          pendingStatuses = count
+          notify()
+        },
+      )
+      if (!result || token !== listEpoch) return
       if (result.status === "error" && lists?.status === "ok")
         listError = result.message || "Could not refresh pull requests"
       else lists = result
       if (result.status === "ok" && !result.partial) onResult?.([...result.prs, ...(result.requested || [])])
       loadedAt = result.status === "ok" ? System.Now() : 0
-    } catch {
+    } catch (cause) {
       if (token !== listEpoch) return
-      listError = "Could not load pull requests. Check the Loom server and try again."
+      listError = pendingStatuses
+        ? "Could not refresh checks and reviews. " + (cause instanceof Error ? cause.message : "")
+        : "Could not load pull requests. Check the Loom server and try again."
       loadedAt = 0
     } finally {
       if (token === listEpoch) {
         listing = false
+        pendingStatuses = 0
         notify()
       }
     }
@@ -133,6 +158,7 @@ function createPrData(ctx, data, watching) {
   Server.Connected.Connect((connected) => {
     listEpoch++
     listing = false
+    pendingStatuses = 0
     lists = undefined
     loadedAt = 0
     listError = connected ? "" : "Disconnected from the Loom server."
@@ -163,7 +189,7 @@ function createPrData(ctx, data, watching) {
     readSprint,
     snapshot: () => {
       changed.Version()
-      return { sprint, lists, loading, listing, sprintError, listError, version }
+      return { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version }
     },
   }
 }

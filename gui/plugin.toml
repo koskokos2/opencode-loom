@@ -147,6 +147,15 @@ name = "closedPanels"
 name = "prQueueViews"
 
 [[stores]]
+name = "convoRead"
+
+[[stores]]
+name = "convoLatest"
+
+[[stores]]
+name = "convoUnread"
+
+[[stores]]
 name = "changesView"
 
 [[stores]]

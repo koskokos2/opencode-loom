@@ -9,7 +9,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 - Create, group or remove worktrees. Confirm Git actions, inspect failures in **Inbox** and restore backups from **Git activity**. Review cleanup drafts in **Repository maintenance**.
 - Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.
 - Combine filters in **All**, run **Loom commands** or reference a **History** match in a draft. **Model aliases** save model and reasoning choices.
-- **Pull requests** remembers each session’s search and source. New sessions start on **Sprint** when Linear is enabled, otherwise **Mine**.
+- Combine sources in **Pull requests**, sort by **Priority** and preview PRs without switching branches. **Open in tab** keeps a review beside your session.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
 
 ## 2026-12-15
