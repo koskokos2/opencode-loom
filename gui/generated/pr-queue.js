@@ -29,6 +29,7 @@ var __export = (target, all) => {
 // src/pr-queue.ts
 var exports_pr_queue = {};
 __export(exports_pr_queue, {
+  readiness: () => readiness,
   prQueue: () => prQueue,
   prKey: () => prKey,
   matchesQueue: () => matchesQueue,
@@ -37,6 +38,24 @@ __export(exports_pr_queue, {
 });
 module.exports = __toCommonJS(exports_pr_queue);
 var prKey = (pr) => `${pr.repo.toLowerCase()}#${pr.number}`;
+function readiness(pr, unread = false) {
+  if (pr.state !== "open")
+    return;
+  if (pr.review === "CHANGES_REQUESTED" || pr.checks === "FAILURE" || pr.checks === "ERROR")
+    return "attention";
+  if (pr.mergeState === "DIRTY")
+    return "attention";
+  if ((pr.waiting ?? 0) > 0 || !pr.byOthers && unread)
+    return "unresolved";
+  if (pr.checks === "PENDING" || pr.checks === "EXPECTED")
+    return "running";
+  const reviewed = pr.review !== "REVIEW_REQUIRED";
+  if (pr.mergeState === "BEHIND" || pr.mergeState === "BLOCKED" && reviewed)
+    return "waiting";
+  if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && reviewed)
+    return "ready";
+  return;
+}
 var asBranchPr = (pr) => ({
   repo: pr.repo,
   branch: pr.branch,

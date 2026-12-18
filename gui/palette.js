@@ -1,0 +1,218 @@
+const ui = require("@opencode/ui")
+const { pickerKeys } = require("./picker-keys")
+const { paletteQuery } = require("./generated/palette-query")
+const { results } = require("./palette-model")
+
+/** @typedef {ReturnType<typeof results>[number]} Result */
+/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree
+ * @param {ReturnType<typeof import("./prs").installPrs>} prs @param {(tab:string,query?:string)=>void} switchTab */
+function createPalette(ctx, data, tree, prs, switchTab) {
+  const { Dialog, Sessions, System, Server, Tabs, Menu } = ctx.services
+  const editor = tree.popup
+  const changed = ctx.CreateSignal()
+  let active = false
+  let revision = 0
+  let cursor = 0
+  let selection = ""
+  let rendered = ""
+  /** @type {Result[]} */
+  let rows = []
+  /** @type {RpcResults["sessionTextSearch"]["results"]} */
+  let history = []
+  /** @type {TaskHandle|undefined} */
+  let timer
+  const visible = () => active && Dialog.IsOpen("switcher")
+  function stop() {
+    active = false
+    revision++
+    prs.searchSprint(false)
+    timer?.cancel()
+    rows = []
+    history = []
+    selection = ""
+    cursor = 0
+    rendered = ""
+  }
+  function search() {
+    if (!active) return
+    stop()
+    active = true
+    changed.Fire()
+    const token = revision
+    const text = editor.Text().trim()
+    if (!text || !Server.IsLive()) return
+    const query = paletteQuery(text)
+    if (!query.sprint) return
+    const current = () => visible() && revision === token && text === editor.Text().trim()
+    timer = task.delay(0.3, () => {
+      if (!current()) return
+      void prs.records.readLists()
+      if (prs.records.enabled.Get().shown) {
+        prs.searchSprint(true)
+        void prs.records.readSprint(false, false, true)
+      }
+      if (query.history.length < 2) return
+      void data.rpc("sessionTextSearch", { query: query.history, scope: "all" }).then(
+        (value) => {
+          if (!current()) return
+          history = value.results.filter((row) => row.matches.some((match) => match.kind !== "title")).slice(0, 6)
+          changed.Fire()
+        },
+        () => {},
+      )
+    })
+  }
+  editor.Changed.Connect(search)
+  Server.Connected.Connect(search)
+  function start() {
+    active = true
+    search()
+  }
+  /** @param {Result} row */
+  function valid(row) {
+    return visible() && rendered === editor.Text().trim() && rows.some((r) => r.key === row.key)
+  }
+  /** @param {Result} row @param {UiEvent} [event] */
+  async function actions(row, event) {
+    if (!valid(row)) return
+    if (row.kind === "session") return tree.sessionMenu(event, row.item, row.group, row.unread, true)
+    if (row.kind === "folder") return tree.folderMenu(row.group, true, event)
+    if (row.kind !== "link") return
+    const token = revision
+    const id = await Menu.OpenAsync({
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
+      items: [{ id: "open", title: row.section === "PRs" ? "Open on GitHub" : "Open in Linear" }],
+    })
+    if (id === "open" && token === revision && valid(row)) open(row)
+  }
+  /** @param {Result} row */
+  function open(row) {
+    if (!valid(row)) return
+    if (row.kind === "folder") return void actions(row)
+    if (row.kind === "tab") return switchTab(row.tab, row.query)
+    stop()
+    if (row.kind === "session") return tree.select(row, true)
+    if (row.kind === "new") return tree.draft(row.group, true)
+    Dialog.Close()
+    if (row.kind === "refresh") void data.refresh()
+    if (row.kind === "link") System.OpenExternal(row.url)
+    if (row.kind === "history") Tabs.Open({ sessionId: row.id, server: "local" })
+  }
+  editor.KeyPressed.Connect((key) => {
+    if (!visible() || !editor.Text().trim()) return
+    if (key === "Escape") return editor.SetText("")
+    if (!rows.length) return
+    if (key === "Shift+Enter") return void actions(rows[cursor])
+    if (key !== "ArrowDown" && key !== "ArrowUp") return
+    cursor = (cursor + (key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length
+    selection = rows[cursor].key
+    changed.Fire()
+  })
+  function render() {
+    changed.Version()
+    const { lists, sprint, version, listing, loading } = prs.records.snapshot()
+    const text = editor.Text().trim()
+    const current = Sessions.Routed()?.directory
+    const available = prs.records.enabled.Get().shown ? sprint : undefined
+    const items = results(text, data, lists, available, history, current)
+    rows = items
+    rendered = text
+    cursor = selection
+      ? Math.max(
+          0,
+          items.findIndex((row) => row.key === selection),
+        )
+      : 0
+    const selected = items.at(cursor)
+    const menu =
+      selected &&
+      ((selected.kind === "session" && !selected.item.draft) || selected.kind === "folder" || selected.kind === "link")
+    const index = cursor
+    const header = [
+      ui.field({
+        editor,
+        key: "loom-popup-filter",
+        grow: 1,
+        minW: 0,
+        icon: "magnifying-glass",
+        placeholder: "Search sessions",
+        clearable: true,
+        keys: [...pickerKeys, "ArrowUp", "ArrowDown", "Shift+Enter", "Escape"],
+        onSubmit: () => {
+          if (selected) open(selected)
+        },
+      }),
+    ]
+    if (menu)
+      header.push(
+        ui.button({
+          key: "loom-popup-actions",
+          text: selected.kind === "session" ? "Session actions" : "Actions",
+          size: "small",
+          variant: "ghost-muted",
+          help: `Shift+Enter · ${selected.title}`,
+          onPress: () => void actions(selected),
+        }),
+      )
+    const body = [ui.row({ gap: 5, w: "full", h: 34, align: "center" }, header)]
+    if (items.length)
+      body.push(
+        ui.virtualList({
+          key: "loom-palette",
+          grow: 1,
+          minH: 0,
+          w: "full",
+          count: items.length,
+          estimatedRowHeight: 48,
+          version: JSON.stringify([data.generation(), version, text, index, current, changed.Version()]),
+          scrollToIndex: index,
+          rowKey: (i) => "loom-popup-" + items[i].key,
+          renderRow: (i) => {
+            const row = items[i]
+            const content = []
+            if (row.heading)
+              content.push(
+                ui.text(row.heading, { size: 12, color: "text-muted", weight: "semibold", pl: 8, pt: 9, pb: 4 }),
+              )
+            content.push(
+              ui.frame(
+                {
+                  key: "loom-popup-" + row.key,
+                  role: "button",
+                  label: row.title,
+                  focusable: true,
+                  selected: i === index,
+                  hover: "surface-hover",
+                  radius: 6,
+                  px: 9,
+                  py: 6,
+                  w: "full",
+                  gap: 2,
+                  help: row.kind === "link" ? row.url : row.detail,
+                  onPress: () => open(row),
+                  onContextMenu: (e) => void actions(row, e),
+                },
+                [
+                  ui.text(row.title, { size: 13, color: "text-strong", weight: "medium", truncate: true }),
+                  ...(row.detail ? [ui.text(row.detail, { size: 12, color: "text-muted", truncate: true })] : []),
+                ],
+              ),
+            )
+            return ui.col({ w: "full" }, content)
+          },
+        }),
+      )
+    else
+      body.push(
+        ui.text(
+          (listing || loading) && paletteQuery(text).sprint
+            ? "Searching…"
+            : "No matches. Try repo:, branch:, is:, has:, pr:, #, @ or >.",
+          { size: 13, color: "text-muted", pad: 8, wrap: true },
+        ),
+      )
+    return ui.col({ key: "loom-popup", w: "full", h: "full", clip: true }, body)
+  }
+  return { start, stop, render }
+}
+module.exports = { createPalette }

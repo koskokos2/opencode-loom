@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { status, mark } = require("./activity")
 const { createHistory } = require("./history")
+const { createPalette } = require("./palette")
 const { pickerKeys } = require("./picker-keys")
 const { savedValue } = require("./stores")
 
@@ -186,6 +187,16 @@ function installPicker(ctx, data, tree, prs) {
   const visibility = savedValue(Store, "popupTabVisibility", { hidden: [] })
   const choices = createChoices(ctx, data, tree)
   const history = createHistory(ctx, data)
+  const hints = savedValue(Store, "popupHints", { uses: 0 })
+  const palette = createPalette(ctx, data, tree, prs, (tab, query) => {
+    if (tab === "all") tree.popup.SetText("")
+    if (tab === "messages") {
+      history.reset()
+      history.editor.SetText(query || "")
+    }
+    choose(tab)
+  })
+  let usedKeys = false
   let selected = "all"
   /** @type {TaskHandle|undefined} */
   let focus
@@ -203,7 +214,14 @@ function installPicker(ctx, data, tree, prs) {
   function close() {
     focus?.cancel()
     history.stop()
+    palette.stop()
     prs.show(false)
+  }
+  function dismiss() {
+    close()
+    const uses = hints.Get().uses
+    if (usedKeys && uses < 3) hints.Set({ uses: uses + 1 })
+    usedKeys = false
   }
   /** @param {string} id */
   function choose(id) {
@@ -213,16 +231,19 @@ function installPicker(ctx, data, tree, prs) {
     if (!visibility.Get().hidden.includes(id)) last.Set({ tab: id })
     if (id === "prs") prs.show(true)
     if (id === "messages") history.start()
+    if (id === "all") palette.start()
     changed.Fire()
     focus = task.delay(0.05, () => {
       if (Dialog.IsOpen("switcher")) editors.get(id)?.Focus()
     })
   }
-  /** @param {string} [id] */
-  function open(id) {
+  /** @param {string} [id] @param {string} [text] */
+  function open(id, text = "") {
+    if (ctx.services.Composer.Composing() || (Dialog.AnyOpen() && !Dialog.IsOpen("switcher"))) return
     const wanted = initial.Get().open === "last" ? last.Get().tab : initial.Get().open
     const shown = visible()
-    tree.popup.SetText("")
+    usedKeys = false
+    tree.popup.SetText(text)
     prs.editor.SetText("")
     history.reset()
     Dialog.Open("switcher")
@@ -251,10 +272,18 @@ function installPicker(ctx, data, tree, prs) {
   /** @param {string} keyName */
   function shortcut(keyName) {
     if (!Dialog.IsOpen("switcher")) return
+    usedKeys = true
     if (keyName === "mod+w") {
       // Closing programmatically bypasses the dialog's dismissal callback.
-      close()
+      dismiss()
       return Dialog.Close()
+    }
+    if (keyName === "F6") return void customize()
+    if (keyName === "mod+f") {
+      const editor = editors.get(selected)
+      editor?.Focus()
+      editor?.SelectAll()
+      return
     }
     if ((keyName === "alt+Enter" || keyName === "Shift+Enter") && selected === "new") return choices.ask()
     if (keyName.startsWith("mod+")) {
@@ -288,12 +317,14 @@ function installPicker(ctx, data, tree, prs) {
       }),
   })
   ctx.AddCommand({ id: "search-messages", title: "Loom: Search history", run: () => open("messages") })
+  ctx.AddCommand({ id: "loom-search", title: "Search Loom", run: () => open("all") })
+  ctx.AddCommand({ id: "loom-commands", title: "Loom commands", run: () => open("all", "> ") })
   ctx.AddCommand({ id: "inbox", title: "Loom: Inbox", bind: "mod+alt+i", editable: true, run: () => open("active") })
   ctx.AddDialog({
     id: "switcher",
     title: "Sessions",
     size: "large",
-    onDismiss: close,
+    onDismiss: dismiss,
     render: () => {
       changed.Version()
       const showing = tabs.filter((t) => t.id === selected || visible().includes(t))
@@ -341,12 +372,36 @@ function installPicker(ctx, data, tree, prs) {
               : []),
           ]),
           selected === "all"
-            ? ui.col({ grow: 1, minH: 0, w: "full" }, [tree.render(true, "full")])
+            ? ui.col({ grow: 1, minH: 0, w: "full" }, [
+                tree.popup.Text().trim() ? palette.render() : tree.render(true, "full"),
+              ])
             : selected === "prs"
               ? prs.render()
               : selected === "messages"
                 ? history.render()
                 : choices.render(selected === "active"),
+          ...(hints.Get().uses < 3
+            ? [
+                ui.row({ w: "full", align: "center", gap: 4 }, [
+                  ui.text(
+                    "Tab  Switch tabs   ·   ↑ ↓  Move   ·   Enter  Open" +
+                      (selected === "all"
+                        ? "   ·   >  Commands"
+                        : selected === "new"
+                          ? "   ·   Shift+Enter  Choose alias"
+                          : ""),
+                    { size: 12, color: "text-muted", grow: 1, minW: 0, truncate: true },
+                  ),
+                  ui.button({
+                    key: "loom-hide-hints",
+                    text: "Hide",
+                    size: "small",
+                    variant: "ghost-muted",
+                    onPress: () => hints.Set({ uses: 3 }),
+                  }),
+                ]),
+              ]
+            : []),
         ],
       )
     },

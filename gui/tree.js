@@ -21,6 +21,7 @@ function createSearch(ctx, data) {
   for (const editor of [search, popup]) {
     cursor.set(editor, { index: 0, count: 0, filter: "" })
     editor.KeyPressed.Connect((key) => {
+      if (editor === popup && editor.Text().trim()) return
       const state = cursor.get(editor)
       if (!state) return
       if (key === "Escape") return editor.SetText("")
@@ -171,6 +172,26 @@ function createTree(ctx, data) {
     expand(group, true)
     aliases.start(group, dialog, ask)
   }
+  /** @param {Folder} group @param {boolean} dialog @param {UiEvent} [event] */
+  async function folderMenu(group, dialog, event) {
+    const closed = data.tree.Get().collapsed
+    const collapsed = closed.includes(group.key) || closed.includes(group.path)
+    const id = await Menu.OpenAsync({
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
+      items: [
+        { id: "new", title: "New session" },
+        { id: "toggle", title: collapsed ? "Expand folder" : "Collapse folder" },
+        { id: "group", title: "Move to group" },
+        { id: "hide", title: "Hide folder" },
+        { id: "refresh", title: "Refresh Git status" },
+      ],
+    })
+    if (id === "new") draft(group, dialog, true)
+    if (id === "toggle") expand(group)
+    if (id === "group") void choose(group, event)
+    if (id === "hide") data.prefs.hide(group.path)
+    if (id === "refresh") void data.refresh()
+  }
   /** @param {TreeRow} row @param {boolean} dialog @param {Set<string>} unread */
   function folderRow(row, dialog, unread) {
     const warning = data.agents.conflicts().find((c) => c.directory === row.group.path)
@@ -193,25 +214,7 @@ function createTree(ctx, data) {
           help: group.path,
           focusable: true,
           onPress: () => expand(group),
-          onContextMenu: (e) => {
-            void Menu.OpenAsync({
-              x: e.x,
-              y: e.y,
-              items: [
-                { id: "new", title: "New session" },
-                { id: "toggle", title: expanded ? "Collapse folder" : "Expand folder" },
-                { id: "group", title: "Move to group" },
-                { id: "hide", title: "Hide folder" },
-                { id: "refresh", title: "Refresh Git status" },
-              ],
-            }).then((id) => {
-              if (id === "new") draft(group, dialog, true)
-              if (id === "toggle") expand(group)
-              if (id === "group") void choose(group, e)
-              if (id === "hide") data.prefs.hide(group.path)
-              if (id === "refresh") void data.refresh()
-            })
-          },
+          onContextMenu: (e) => void folderMenu(group, dialog, e),
         },
         [
           ui.icon(expanded ? "chevron-down" : "chevron-right", { size: 12, color: "icon-base" }),
@@ -382,7 +385,7 @@ function createTree(ctx, data) {
     if (footer) children.push(footer)
     return ui.col({ key: dialog ? "loom-popup" : "loom", w: "full", h, clip: true }, children)
   }
-  return { render, move, search, popup, currentMenu, select, sessionMenu, draft, aliases, compare }
+  return { render, move, search, popup, currentMenu, select, sessionMenu, folderMenu, draft, aliases, compare }
 }
 
 module.exports = { createTree }

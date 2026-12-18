@@ -1,4 +1,5 @@
 import { loomRpc } from "../../rpc-client"
+import { readiness } from "../../pr-queue"
 import type { ServerRef } from "@opencode/plugin/gui"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
@@ -209,18 +210,8 @@ export function createBranchPrs(deps: BranchPrsDeps) {
   // waiting (blocked though reviews are satisfied; GitHub reports BEHIND only when an up-to-date branch is required
   // and nothing else blocks), ready (mergeable with reviews satisfied), or none worth showing. Reviews are satisfied
   // when approved, or when the repo requires none and GitHub reports no review decision.
-  const prReadiness = (pr: BranchPullRequest): PrReadiness | undefined => {
-    if (pr.state !== "open") return undefined
-    if (pr.review === "CHANGES_REQUESTED" || pr.checks === "FAILURE" || pr.checks === "ERROR") return "attention"
-    if (pr.mergeState === "DIRTY") return "attention"
-    if ((pr.waiting ?? 0) > 0) return "unresolved"
-    if (!pr.byOthers && (unreadOf(pr.repo, pr.number) > 0 || commentedSince(pr))) return "unresolved"
-    if (pr.checks === "PENDING" || pr.checks === "EXPECTED") return "running"
-    const reviewed = pr.review !== "REVIEW_REQUIRED"
-    if (pr.mergeState === "BEHIND" || (pr.mergeState === "BLOCKED" && reviewed)) return "waiting"
-    if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && reviewed) return "ready"
-    return undefined
-  }
+  const prReadiness = (pr: BranchPullRequest): PrReadiness | undefined =>
+    readiness(pr, !pr.byOthers && (unreadOf(pr.repo, pr.number) > 0 || commentedSince(pr)))
   const prStateLabel = (pr: BranchPullRequest) =>
     ctx.t(pr.state === "draft" ? "prs.draft" : pr.state === "merged" ? "pr.merged" : "pr.open")
   // What GitHub reported about an open PR's review, checks and merging, one fact each, plus how far an unmerged PR's

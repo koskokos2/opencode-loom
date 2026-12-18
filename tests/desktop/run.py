@@ -264,6 +264,9 @@ def check_stress():
 
 
 def check_layout():
+    from palette import check_palette
+
+    check_palette(run, tap, key)
     split = run("split")
     assert split["loom-rows"]["rect"][3] > 0 and split["sidebar-list"]["rect"][3] > 0
     for fit, layout in [("side", "vertical"), ("sessions", "sessions")]:

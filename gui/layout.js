@@ -75,6 +75,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
       for (const { id, title, icon } of commands) items.push({ id, title, icon })
       items.push({ kind: "separator" })
     }
+    items.push({ id: "switcher", title: "Loom: Sessions" })
     if (Sessions.Routed()?.serverId === "local") items.push({ id: "session", title: "Session actions" })
     if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests" })
     items.push({ id: "aliases", title: "Model aliases" })
@@ -84,6 +85,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     const choice = await Menu.OpenAsync({ anchorKey: "loom-options", items })
     const action = commands.find((c) => c.id === choice)
     if (action) navigate(action)
+    if (choice === "switcher") open()
     if (choice === "prs") openPanel()
     if (choice === "aliases") tree.aliases.show()
     if (choice === "session") tree.currentMenu()
@@ -234,6 +236,13 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
   command("toggle", "Sessions", () => open(), "mod+shift+e")
+  // A persistent titlebar contribution adds a row even in Sidebar mode.
+  // Let Desktop place this item, hiding it when the footer is displaced.
+  ctx.AddTitlebarItem({
+    id: "sessions",
+    show: () => (Layout.Narrow() || !fit() ? { label: "Sessions", icon: "magnifying-glass" } : null),
+    run: () => open(),
+  })
   ctx.AddCommand({
     id: "search-sidebar",
     title: "Loom: Search sidebar",
@@ -276,7 +285,8 @@ function installLayout(ctx, tree, data, openPanel, open) {
     title: "Loom: Sessions from composer",
     bind: "shift+tab",
     editable: true,
-    enabled: () => shiftTab.Get().enabled && Composer.Focused() && !Composer.Picker() && !Dialog.AnyOpen(),
+    enabled: () =>
+      shiftTab.Get().enabled && Composer.Focused() && !Composer.Picker() && !Composer.Composing() && !Dialog.AnyOpen(),
     run: () => open(),
   })
 }

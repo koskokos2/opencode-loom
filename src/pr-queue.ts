@@ -14,6 +14,18 @@ export type QueueItem = {
 
 export const prKey = (pr: { repo: string; number: number }) => `${pr.repo.toLowerCase()}#${pr.number}`
 
+export function readiness(pr: BranchPullRequest, unread = false) {
+  if (pr.state !== "open") return undefined
+  if (pr.review === "CHANGES_REQUESTED" || pr.checks === "FAILURE" || pr.checks === "ERROR") return "attention"
+  if (pr.mergeState === "DIRTY") return "attention"
+  if ((pr.waiting ?? 0) > 0 || (!pr.byOthers && unread)) return "unresolved"
+  if (pr.checks === "PENDING" || pr.checks === "EXPECTED") return "running"
+  const reviewed = pr.review !== "REVIEW_REQUIRED"
+  if (pr.mergeState === "BEHIND" || (pr.mergeState === "BLOCKED" && reviewed)) return "waiting"
+  if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && reviewed) return "ready"
+  return undefined
+}
+
 export const asBranchPr = (pr: PullRequest): BranchPullRequest => ({
   repo: pr.repo,
   branch: pr.branch,

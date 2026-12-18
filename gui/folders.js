@@ -141,13 +141,12 @@ function createFolders(ctx, data) {
     else closed.add(key)
     data.tree.Set({ collapsed: Array.from(closed) })
   }
-  /** @param {Folder} group @param {UiEvent} event */
+  /** @param {Folder} group @param {UiEvent} [event] */
   async function choose(group, event) {
     const member = groupOf(groups(), group.path)
     const match = sameBranch([]).find((item) => item.directories.includes(group.path))
     const choice = await Menu.OpenAsync({
-      x: event.x,
-      y: event.y,
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
       items: [
         ...(match ? [{ id: "shared", title: `Group ${match.directories.length} folders on ${match.branch}` }] : []),
         { id: "new", title: "New group" },

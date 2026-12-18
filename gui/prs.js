@@ -15,8 +15,9 @@ function installPrs(ctx, data) {
   let choosing = 0
   let disposed = false
   let showingPrs = false
+  let searchingSprint = false
   const watching = () =>
-    (showingPrs && Dialog.IsOpen("switcher") && popup.source === "sprint") ||
+    ((searchingSprint || (showingPrs && popup.source === "sprint")) && Dialog.IsOpen("switcher")) ||
     (panel.source === "sprint" && Layout.PanelState("prs") === "visible")
   const records = createPrData(ctx, data, watching)
   const account = installLinear(ctx, data.rpc, records)
@@ -240,6 +241,11 @@ function installPrs(ctx, data) {
   ctx.AddCommand({ id: "prs", title: "Loom: Pull requests", enabled: () => !!Sessions.Routed(), run: openPanel })
   return {
     openPanel,
+    records,
+    /** @param {boolean} active */
+    searchSprint(active) {
+      searchingSprint = active
+    },
     editor: popup.editor,
     render: () => render(popup),
     /** @param {boolean} visible */
