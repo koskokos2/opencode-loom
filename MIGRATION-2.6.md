@@ -273,10 +273,10 @@ The native reader loads older conversation comments, review summaries and omitte
 
 **09c — Review, checks and merge**
 
-- [ ] Implement: mark ready, update branch, rerun one/failed/all checks, close/reopen, approve, request changes, pending comments, stale-head protection, merge methods and pending-merge tracking.
-- [ ] Verify: compare the reviewed SHA before submission. Check approval, request changes, queued/auto/unconfirmed merges, success and failure. Verify branch deletion is requested only for a merge confirmed during submission.
-- [ ] Hunt: force-push mid-review, lose the response after submission, change permissions, fail checks or close the PR elsewhere. Interrupt a request-changes summary.
-- [ ] Retest: ensure no duplicate submission, false success or premature deletion. Confirm recovery of the correct revision's comments and summary.
+- [x] Implement: mark ready, update branch, rerun one/failed/all checks, close/reopen, approve, request changes, pending comments, stale-head protection, merge methods and pending-merge tracking.
+- [x] Verify: compare the reviewed SHA before submission. Check approval, request changes, queued/auto/unconfirmed merges, success and failure. Verify branch deletion is requested only for a merge confirmed during submission.
+- [x] Hunt: force-push mid-review, lose the response after submission, change permissions, fail checks or close the PR elsewhere. Interrupt a request-changes summary.
+- [x] Retest: ensure no duplicate submission, false success or premature deletion. Confirm recovery of the correct revision's comments and summary.
 
 - [ ] **09 Done** — PR reading and actions work in native detail tabs and the dashboard with the same state.
 
@@ -480,6 +480,11 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 09a              | Desktop 2.6.4 `--reader`, `--dashboard`                                                        | Retested linked image activation with embedded PNG bytes, changed base and malformed Markdown. Verified **Mark seen** survived restart after a simulated incoming reply. GitHub responses, link dispatch and image bytes were isolated from real services.                                                                       |
 | 2026-12-18           | 09b              | Desktop 2.6.4 [comment journey](tests/desktop/comments.py), simulated GitHub                   | Verified denial and draft recovery, task edit, comment edit, delete cancellation and confirmation, reply, resolve and reopen. A changed line blocked the suggestion. The matching case wrote the expected file bytes. **Fix** left an editable, unsent draft on the matching branch.                                             |
 | 2026-12-18           | 09b              | [Write tests](tests/unit/native-pr-write.test.js)                                              | Changed author permissions, PR head, base, user, thread and session. Rejected double submission, missing comments, obsolete suggestions and new replies before resolution. Verified custom prompts and fork tracking.                                                                                                            |
+
+| 2026-12-18 | 09c | Desktop 2.6.4 [review decisions](tests/desktop/decisions.py), simulated GitHub | A changed SHA stopped approval. Verified a pinned approval, a pending review submission, draft promotion, branch rebase, close/reopen and three rerun scopes. Only the confirmed squash merge deleted the branch. The other showed **Awaiting merge confirmation**. |
+| 2026-12-18 | 09c | [Merge and review tests](tests/unit/native-decisions.test.js) | Checked queued and automatic states, lost responses, stale refreshes, rewritten heads, duplicate merges, fork deletion and changed job lists. The native dashboard journey also passed. |
+
+| 2026-12-18 | 09c | Desktop 2.6.4 repeat | Cancelled and reopened **Request changes**. The pending review received the intact summary exactly once. The fixture recorded twelve expected actions, including one branch deletion. Native Inbox and separate-tab write integration remain for 10c. |
 
 ## After migration
 

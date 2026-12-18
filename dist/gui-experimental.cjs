@@ -4279,7 +4279,7 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 - Create, group or remove worktrees. Confirm Git actions, inspect failures in **Inbox** and restore backups from **Git activity**. Review cleanup drafts in **Repository maintenance**.
 - Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.
 - Combine filters in **All**, run **Loom commands** or reference a **History** match in a draft. **Model aliases** save model and reasoning choices.
-- Combine sources in **Pull requests** and review with or without checkout. Resume discussions, reply, edit comments, resolve threads, commit suggestions or prepare a **Fix** draft.
+- Review **Pull requests** with or without checkout. Reply, resolve threads, commit suggestions, prepare a **Fix** draft, rerun checks and submit reviews. Track pending merges in **Inbox**.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
 
 ## 2026-12-15

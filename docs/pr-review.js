@@ -1270,6 +1270,7 @@ window.mountPrReview = function ({
     if (d.approve !== undefined) {
       return desktopPreview.confirm(b, {
         ...desktopPreview.approval(pr.number),
+        description: "Approve revision a7c42e1 and submit any pending review comments on that revision.",
         onConfirm() {
           pr.reviewers.find((r) => r.login === pr.viewer).mark = "✓"
           pr.review = "Approved"

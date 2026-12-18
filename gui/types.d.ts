@@ -53,6 +53,13 @@ type RpcResults = {
   githubDeleteComment: GithubWrite
   githubSetCommentTask: GithubWrite
   githubCommitSuggestion: GithubWrite
+  githubMarkReady: GithubWrite
+  githubUpdateBranch: GithubWrite
+  githubRerunChecks: GithubWrite
+  githubSetPullRequestState: GithubWrite
+  githubApprovePullRequest: GithubWrite
+  githubRequestChanges: GithubWrite
+  githubMergePullRequest: GithubWrite & { pending?: import("../src/rpc/github-types").PendingMerge }
   githubOlderConversation: import("../src/rpc/github-types").OlderConversation
   githubEarlierThreadComments: import("../src/rpc/github-types").EarlierThreadComments
   githubPrFiles: import("../src/rpc/github-types").PrFilePatches

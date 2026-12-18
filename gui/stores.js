@@ -8,6 +8,12 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "mergeMethods" || name === "updateMethods")
+    return (
+      record(row) &&
+      typeof row.repo === "string" &&
+      (row.method === "merge" || row.method === "rebase" || (name === "mergeMethods" && row.method === "squash"))
+    )
   if (name === "prSeen")
     return (
       record(row) &&

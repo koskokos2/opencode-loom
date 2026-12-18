@@ -1,5 +1,6 @@
 const { savedValue } = require("./stores")
 const { readQueues, sprintStatuses } = require("./pr-lists")
+const { mergeTracker } = require("./pr-merges")
 // Both PR surfaces subscribe to the same load. A view can close while Linear
 // registers its tools; only a visible Sprint view should ask for another page.
 /** @param {WindowContext} ctx @param {TreeData} data @param {()=>boolean} watching */
@@ -23,6 +24,13 @@ function createPrData(ctx, data, watching) {
   let version = 0
   let loading = false
   let listing = false
+  let repeatList = false
+  function finishList() {
+    listing = false
+    pendingStatuses = 0
+    if (repeatList) void readLists(true)
+    else notify()
+  }
   let pendingStatuses = 0
   let sprintAt = 0
   let loadedAt = 0
@@ -39,6 +47,7 @@ function createPrData(ctx, data, watching) {
     version++
     changed.Fire()
   }
+  const merges = mergeTracker(ctx, data.rpc, notify)
   function stop() {
     timer?.cancel()
     timer = undefined
@@ -102,7 +111,9 @@ function createPrData(ctx, data, watching) {
     }
   }
   async function readLists(force = false) {
+    if (listing && force) repeatList = true
     if (listing || disposed || (!force && loadedAt && System.Now() - loadedAt < 60000)) return
+    repeatList = false
     const token = ++listEpoch
     listing = true
     pendingStatuses = 0
@@ -125,6 +136,7 @@ function createPrData(ctx, data, watching) {
         listError = result.message || "Could not refresh pull requests"
       else lists = result
       if (result.status === "ok" && !result.partial) onResult?.([...result.prs, ...(result.requested || [])])
+      if (result.status === "ok" && !result.partial) void merges.refresh()
       loadedAt = result.status === "ok" ? System.Now() : 0
     } catch (cause) {
       if (token !== listEpoch) return
@@ -133,11 +145,7 @@ function createPrData(ctx, data, watching) {
         : "Could not load pull requests. Check the Loom server and try again."
       loadedAt = 0
     } finally {
-      if (token === listEpoch) {
-        listing = false
-        pendingStatuses = 0
-        notify()
-      }
+      if (token === listEpoch) finishList()
     }
   }
   function reset() {
@@ -179,6 +187,7 @@ function createPrData(ctx, data, watching) {
     stop()
   })
   return {
+    merges,
     teams,
     enabled,
     reset,

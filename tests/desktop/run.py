@@ -80,8 +80,11 @@ parser.add_argument("--reader", action="store_true", help="Restore long review d
 parser.add_argument(
     "--comments", action="store_true", help="Exercise native review actions against disposable GitHub data"
 )
+parser.add_argument(
+    "--decisions", action="store_true", help="Test reviews, checks and merges against simulated GitHub"
+)
 args = parser.parse_args()
-if args.reader or args.comments:
+if args.reader or args.comments or args.decisions:
     args.dashboard = True
 if args.panels or args.embed or args.changes or args.dashboard or args.review:
     args.installed = True
@@ -559,6 +562,10 @@ def check_live(cli):
                     from panels import check_panels
 
                     return check_panels(out, launch, tap, key, session, other)
+                if args.decisions:
+                    from decisions import check_decisions
+
+                    return check_decisions(out, launch, tap, key)
                 if args.comments:
                     from comments import check_comments
 

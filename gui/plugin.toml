@@ -153,6 +153,12 @@ name = "prTabViews"
 name = "prSeen"
 
 [[stores]]
+name = "mergeMethods"
+
+[[stores]]
+name = "updateMethods"
+
+[[stores]]
 name = "convoRead"
 
 [[stores]]

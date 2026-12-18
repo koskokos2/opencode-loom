@@ -11,6 +11,7 @@ const { markdownRenderer } = require("./pr-markdown")
 const { commentActions } = require("./pr-comments")
 const { writeDialog } = require("./pr-write-dialog")
 const { handoff } = require("./pr-handoff")
+const { decisions } = require("./pr-decisions")
 
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
@@ -48,8 +49,8 @@ function reviewTab(id) {
       : `#${route.number} ${route.repo.split("/")[1]}`
   return [{ instance: id, title }]
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review @param {()=>void} refreshLists */
-function installReader(ctx, data, panels, review, refreshLists) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review @param {import("./pr-decisions").Tracker} merges @param {()=>void} refreshLists */
+function installReader(ctx, data, panels, review, merges, refreshLists) {
   const { Layout, Sessions, System, Server, Dialog } = ctx.services
   const changed = ctx.CreateSignal()
   const comments = conversations(ctx, data.invalidate)
@@ -66,6 +67,7 @@ function installReader(ctx, data, panels, review, refreshLists) {
     data.invalidate()
   })
   const actions = commentActions(data.rpc, write, handoff(ctx, data, panels.exit))
+  const reviews = decisions(ctx, data.rpc, write, merges)
   /** @param {Ref} ref @param {boolean} [force] */
   async function load(ref, force = false) {
     if (disposed || !valid(ref)) return
@@ -90,6 +92,7 @@ function installReader(ctx, data, panels, review, refreshLists) {
       if (result.status === "ok" && result.pr && prKey(result.pr) === key) {
         page.pr = page.history.refresh(result.pr)
         comments.observed(page.pr)
+        merges.observe(page.pr)
       } else {
         if (result.status === "logged-out" || result.status === "missing") {
           page.pr = undefined
@@ -130,7 +133,7 @@ function installReader(ctx, data, panels, review, refreshLists) {
   /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @returns {import("./pr-scroll").Row[]} */
   function body(pr, view, history) {
     const { tab } = view
-    if (tab === "Checks") return checkRows(pr, actions)
+    if (tab === "Checks") return checkRows(pr, actions, reviews)
     if (tab === "Conversation") {
       const unread = comments.unread(pr)
       return [
@@ -247,6 +250,7 @@ function installReader(ctx, data, panels, review, refreshLists) {
             },
           }),
         ]),
+        ui.row({ w: "full", gap: 6, align: "center", wrap: true }, reviews.header(pr, prefix)),
         ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
         ui.row(
@@ -346,10 +350,11 @@ function installReader(ctx, data, panels, review, refreshLists) {
     branch: (/** @type {Ref} */ ref) => pages.get(prKey(ref))?.pr?.branch,
   }
 }
-/** @param {Detail} pr @param {ReturnType<typeof commentActions>} actions @returns {import("./pr-scroll").Row[]} */
-function checkRows(pr, actions) {
+/** @param {Detail} pr @param {ReturnType<typeof commentActions>} actions @param {ReturnType<typeof decisions>} reviews @returns {import("./pr-scroll").Row[]} */
+function checkRows(pr, actions, reviews) {
   if (!pr.checkItems.length) return [{ id: "empty", render: () => [ui.text("No checks reported", { size: 13 })] }]
   return [
+    { id: "reruns", render: () => reviews.checks(pr) },
     ...(pr.checkItems.some((c) => c.status === "fail") && pr.state === "OPEN"
       ? [{ id: "fix-ci", render: () => actions.agent(pr, "ci", "ci") }]
       : []),
@@ -362,6 +367,7 @@ function checkRows(pr, actions) {
           wrap: true,
           w: "full",
         }),
+        ...(c.jobId && c.status !== "pending" ? reviews.checks(pr, c.jobId) : []),
       ],
     })),
   ]

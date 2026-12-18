@@ -55,7 +55,7 @@ function inboxState(ctx, data, records, tree) {
       cache.expires > now
     )
       return cache
-    const entries = notices(data, lists, tree.git.failures.values())
+    const entries = notices(data, lists, tree.git.failures.values(), records.merges.list())
     const { list } = rules.Get()
     const view = partition(entries, list, now)
     // Never mutate a store during render. Check the version again in case

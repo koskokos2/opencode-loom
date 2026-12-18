@@ -1,6 +1,6 @@
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./pr-history").Detail} Detail */
-/** @typedef {{title:string,action:string,context:string,draft?:{key:string,initial:string},danger?:boolean,write:(body:string,latest:Detail,active:()=>boolean)=>Promise<GithubWrite>}} Intent */
+/** @typedef {{title:string,action:string,context:string,draft?:{key:string,initial:string,optional?:boolean},danger?:boolean,options?:(update:()=>void)=>UiNode[],success?:string,write:(body:string,latest:Detail,active:()=>boolean)=>Promise<GithubWrite>}} Intent */
 
 // One action at a time per PR. Capture the session and reviewed revision
 // before opening a dialog. Switching away cancels pending preparation.
@@ -11,7 +11,7 @@ function reviewWrites(rpc, routed) {
   async function submit(pr, session, intent, body, active) {
     const key = prKey(pr)
     if (pending.has(key)) throw new Error("A review action is already running.")
-    if (intent.draft && !body.trim()) throw new Error("Enter a comment first.")
+    if (intent.draft && !intent.draft.optional && !body.trim()) throw new Error("Enter a comment first.")
     pending.add(key)
     try {
       if (!active() || session !== routed()) return false
@@ -32,6 +32,7 @@ function reviewWrites(rpc, routed) {
         throw new Error("The pull request or GitHub account changed. Refresh before continuing.")
       const saved = await intent.write(body, latest, () => active() && session === routed())
       if (!saved.ok) throw new Error(saved.output || "GitHub declined the change.")
+      if (saved.output) intent.success = saved.output
       return true
     } finally {
       pending.delete(key)

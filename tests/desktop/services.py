@@ -98,6 +98,47 @@ if sys.argv[1] == "gh":
         sys.exit(1)
     query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
     writes = Path.home() / "comment-test"
+    decisions = Path.home() / "decision-test"
+    scenario = decisions.read_text() if decisions.exists() else ""
+    if scenario:
+
+        def action(kind, payload=None):
+            with (Path.home() / "decisions-log").open("a") as log:
+                print(json.dumps([kind, sys.argv[2:]]), file=log)
+            print(json.dumps(payload or {}))
+            sys.exit()
+
+        if "states:[PENDING]" in query:
+            nodes = (
+                [{"viewerDidAuthor": True, "databaseId": 99, "commit": {"oid": "a" * 40}}]
+                if scenario == "pending"
+                else []
+            )
+            sha = "b" * 40 if scenario == "stale" else "a" * 40
+            print(
+                json.dumps(
+                    {
+                        "data": {
+                            "repository": {"pullRequest": {"headRefOid": sha, "reviews": {"nodes": nodes}}}
+                        }
+                    }
+                )
+            )
+            sys.exit()
+        if sys.argv[2:5] == ["api", "-X", "POST"]:
+            action("review")
+        if sys.argv[2:5] == ["api", "-X", "PUT"]:
+            action("merge", {"merged": True} if scenario == "merge" else {})
+        if sys.argv[2:5] == ["api", "-X", "DELETE"]:
+            action("delete")
+        if sys.argv[2:4] == ["run", "rerun"]:
+            action("rerun")
+        if sys.argv[2:4] in [["pr", "close"], ["pr", "reopen"]]:
+            action(sys.argv[3])
+        if "markPullRequestReadyForReview(input" in query:
+            action("ready")
+        if "updatePullRequestBranch(input" in query:
+            action("update")
     if writes.exists():
 
         def record(kind, body=""):
@@ -341,6 +382,36 @@ if sys.argv[1] == "gh":
                         baseRefName="release",
                         body="[![Badge](https://github.com/user-attachments/assets/demo)](https://github.com/example/demo/issues/42)\n\n[bad](javascript:alert)\n\n```unclosed\n#123",
                     )
+        if scenario:
+            pr.update(
+                viewerCanUpdateBranch=True,
+                viewerCanClose=True,
+                viewerCanReopen=True,
+                state="CLOSED" if scenario == "closed" else "OPEN",
+                isDraft=scenario == "draft",
+                mergeStateStatus="CLEAN",
+                reviewDecision="APPROVED",
+                reviewRequests={"nodes": []},
+                latestOpinionatedReviews={"nodes": []},
+                dismissals={"nodes": []},
+            )
+            if scenario == "checks":
+                job = {
+                    "__typename": "CheckRun",
+                    "name": "Verify",
+                    "databaseId": 34,
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "detailsUrl": None,
+                    "startedAt": None,
+                    "completedAt": None,
+                    "checkSuite": {"workflowRun": {"databaseId": 56}},
+                }
+                pr["commits"] = {
+                    "nodes": [
+                        {"commit": {"statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": [job]}}}}
+                    ]
+                }
         with (Path.home() / "detail-reads").open("a") as log:
             print(number, file=log)
         print(
@@ -349,7 +420,10 @@ if sys.argv[1] == "gh":
                     "data": {
                         "viewer": {"login": "test"},
                         "repository": {
-                            "viewerPermission": "WRITE" if writes.exists() else "READ",
+                            "viewerPermission": "WRITE" if writes.exists() or scenario else "READ",
+                            "squashMergeAllowed": bool(scenario),
+                            "mergeCommitAllowed": bool(scenario),
+                            "rebaseMergeAllowed": bool(scenario),
                             "pullRequest": pr,
                         },
                     }

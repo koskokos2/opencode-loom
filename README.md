@@ -59,7 +59,11 @@ Desktop can ask for permission again when the checkout changes. The package entr
 - Desktop asks for **Embeds** to run the bundled viewer in an isolated Chromium page. The first open may download Desktop’s browser engine. Choose **Retry** if startup fails. The viewer reads files and commits from the session’s local checkout. Clicking the branch opens Loom’s separate **Switch branch** flow.
 - Each session remembers its **Pull requests** search, sources, sort order, collapsed groups, selected PR, list width and place in the list. In a Loom panel, choose **Full width** in the header or press <kbd>⌘⌥F</kbd> (<kbd>Ctrl+Alt+F</kbd>). Press the shortcut again or Escape to return to your conversation at the original panel width.
 
-The rest of this guide describes the full 2.5 feature set. The 2.6.4 **Git changes** preview is read-only. Last-turn diffs, local PR comparisons, diff handoff, staging, discarding individual edits, commits and commit recovery are still being migrated, along with approval, merge notifications and the remaining settings and restoration work.
+Open **Actions** in the PR preview or tab to mark a draft ready, update its branch, close or reopen it, or submit a review. **Approve** and **Request changes** submit pending comments on the reviewed revision. Under **Checks**, restart a GitHub Actions job, failed jobs or all workflows when you have write access.
+
+**Merge** offers the methods enabled by the repository. Loom remembers merge and update methods separately per repository. Optional branch deletion applies only to a confirmed merge in the same repository. **Inbox** tracks queued, automatic and unconfirmed merges in this window until you disconnect. Refresh the PR to check the result.
+
+The rest of this guide describes the full 2.5 feature set. The 2.6.4 **Git changes** preview is read-only. Last-turn diffs, local PR comparisons, diff handoff, staging, discarding individual edits, commits and commit recovery are still being migrated, along with the remaining settings and restoration work.
 
 ## Desktop 2.5 reference
 

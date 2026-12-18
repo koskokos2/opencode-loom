@@ -11,8 +11,8 @@ const { failureHeadline } = require("./generated/git-recovery")
  * {kind:"pr",pr:BranchPr} |
  * {kind:"git",folder:Folder})} Notice */
 
-/** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] */
-function notices(data, lists, failures = []) {
+/** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] @param {import("./pr-merges").Entry[]} [merges] */
+function notices(data, lists, failures = [], merges = []) {
   const { groups, pinned } = data.groups()
   const hidden = data.prefs.options().hidden
   const unread = data.unread()
@@ -85,7 +85,21 @@ function notices(data, lists, failures = []) {
     const pr = data.prs.get(folder.path)
     return pr ? [{ directory: folder.path, pr }] : []
   })
+  const tracked = new Set(merges.map((item) => item.key))
+  for (const { key, pr, state, at } of merges) {
+    if (state === "merged") continue
+    entries.push({
+      kind: "pr",
+      key: "pr:" + key,
+      pr,
+      title: `${pr.repo} #${pr.number} · ${pr.title}`,
+      detail: require("./pr-merges").labels[state],
+      priority: state === "failed" ? "needs" : "running",
+      version: `${pr.headSha}:${state}:${at}`,
+    })
+  }
   for (const { pr, key, updated, sources } of prQueue(lists, branches, [])) {
+    if (tracked.has(key)) continue
     if (pr.state !== "open" || !githubLink(pr)) continue
     const review = sources.has("requested")
     const state = readiness(pr)

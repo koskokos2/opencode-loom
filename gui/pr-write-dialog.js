@@ -54,7 +54,7 @@ function writeDialog(ctx, rpc, exit, refresh) {
         current = undefined
         Dialog.Close()
       }
-      Toast.Show({ title: "Updated on GitHub", description: prKey(item.pr) })
+      Toast.Show({ title: item.intent.success || "Updated on GitHub", description: prKey(item.pr) })
       refresh(item.pr)
     } catch (cause) {
       const message = (cause instanceof Error ? cause.message : String(cause)).slice(0, 2000)
@@ -107,6 +107,7 @@ function writeDialog(ctx, rpc, exit, refresh) {
           wrap: true,
         }),
         ui.text(intent.context, { size: 13, w: "full", wrap: true }),
+        ...(busy ? [] : intent.options?.(() => changed.Fire()) || []),
         ...(intent.draft
           ? [
               ui.field({
