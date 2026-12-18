@@ -68,8 +68,16 @@ function blockers(pr) {
   if (pr.mergeState === "BLOCKED" && !issues.length && !pr.draft) issues.push("Merge blocked on GitHub")
   return issues
 }
-/** @param {Detail} pr @param {string} prefix @param {{expanded:boolean}} state @param {()=>void} update */
-function reviewerRows(pr, prefix, state, update) {
+/** @param {Detail} pr @param {GitState|undefined} git */
+function checkoutNote(pr, git) {
+  if (!git?.head || !pr.headSha || pr.state !== "OPEN" || git.head === pr.headSha) return ""
+  if (!git.branch) return "Local folder: detached HEAD"
+  if (git.branch !== pr.localBranch && git.branch !== pr.branch) return `Local branch: ${git.branch}`
+  if (git.behind) return `Local branch is ${git.behind} ${git.behind === 1 ? "commit" : "commits"} behind its upstream`
+  return `Local HEAD ${git.head.slice(0, 8)} differs from this PR`
+}
+/** @param {Detail} pr @param {string} prefix @param {{expanded:boolean}} state @param {()=>void} update @param {GitState|undefined} git */
+function reviewerRows(pr, prefix, state, update, git) {
   const ui = require("@opencode/ui")
   const issues = blockers(pr)
   const result = issues.length
@@ -83,6 +91,9 @@ function reviewerRows(pr, prefix, state, update) {
         }),
       ]
     : []
+  const note = checkoutNote(pr, git)
+  if (note)
+    result.push(ui.text(note, { size: 12, w: "full", wrap: true, color: "text-muted", key: prefix + "checkout" }))
   if (!pr.reviewers.length) return result
   const { rows, counts } = summary(pr.reviewers)
   result.push(
@@ -118,4 +129,4 @@ function reviewerRows(pr, prefix, state, update) {
     }
   return result
 }
-module.exports = { reviewerRows, summary, blockers }
+module.exports = { reviewerRows, summary, blockers, checkoutNote }

@@ -21,6 +21,30 @@ function replace(store, row, remove = false) {
 function conversations(ctx, invalidate) {
   const { Store, System } = ctx.services
   const read = savedValue(Store, "convoRead", { list: /** @type {Read[]} */ ([]) })
+  const threads = savedValue(Store, "prSeen", { list: /** @type {{key:string,at:number,own:string[]}[]} */ ([]) })
+  /** @param {Detail} pr */
+  function watched(pr) {
+    return pr.threads.flatMap((t) => (t.resolved ? [] : t.comments))
+  }
+  /** @param {Detail} pr */
+  function fresh(pr) {
+    const last = match(threads.Get().list, prKey(pr))
+    const known = new Set(last?.own)
+    return new Set(
+      watched(pr)
+        .filter((c) => last && c.created > last.at && !known.has(c.url) && c.author !== pr.viewer)
+        .map((c) => c.url),
+    )
+  }
+  /** @param {Detail} pr @param {string[]} [urls] */
+  function markSeen(pr, urls) {
+    const key = prKey(pr)
+    const before = match(threads.Get().list, key)
+    if (urls && before)
+      return replace(threads, { key, at: before.at, own: Array.from(new Set([...before.own, ...urls])).slice(-200) })
+    const at = watched(pr).reduce((time, c) => Math.max(time, c.created), Math.max(System.Now(), before?.at || 0))
+    replace(threads, { key, at, own: [] })
+  }
   const counts = savedValue(Store, "convoUnread", { list: /** @type {{key:string,count:number}[]} */ ([]) })
   const latest = savedValue(Store, "convoLatest", { list: /** @type {{key:string,at:number}[]} */ ([]) })
   counts.Changed.Connect(invalidate)
@@ -41,6 +65,7 @@ function conversations(ctx, invalidate) {
   /** @param {Detail} pr */
   function observed(pr) {
     const key = prKey(pr)
+    if (!match(threads.Get().list, key)) markSeen(pr)
     const count = unread(pr).size
     replace(counts, { key, count }, !count)
     replace(latest, { key, at: Math.max(0, ...pr.conversation.map((c) => c.created)) })
@@ -60,6 +85,6 @@ function conversations(ctx, invalidate) {
     const count = match(counts.Get().list, key)?.count
     return count ? `${count} unread` : ""
   }
-  return { observed, unread, mark, label }
+  return { observed, unread, mark, label, fresh, seen: markSeen, version: () => threads.Version() }
 }
 module.exports = { conversations }

@@ -1,5 +1,8 @@
 """Review a long discussion in a native preview, restart and insert earlier comments."""
 
+import json
+import shutil
+
 
 def check_reader(out, launch, tap, key):
     (out / "long-reader").touch()
@@ -19,6 +22,57 @@ def check_reader(out, launch, tap, key):
         6,
     )
     assert "loom-preview-conversation" in preview
+
+    def texts(name):
+        return [e.get("text") for e in json.loads((out / name / "tree.json").read_text())["elements"]]
+
+    assert "WARNING" in texts("preview")
+    assert "☑ Basic checks" in texts("preview") and "☐ Verify expiry" in texts("preview")
+    # Record links in a toast, never open the system browser in this test.
+    fixture = out / "link-reader"
+    shutil.copytree(out / "plugin/gui", fixture)
+    code = fixture / "pr-reader.js"
+    source = code.read_text()
+    assert "markdownRenderer(System," in source
+    code.write_text(
+        source.replace(
+            "markdownRenderer(System,",
+            "markdownRenderer({OpenExternal: href=>ctx.services.Toast.Show({title:href})},",
+        )
+    )
+    elements = json.loads((out / "preview/tree.json").read_text())["elements"]
+    x, y, _, _ = next(
+        e["rect"] for e in elements if (e.get("text") or "").startswith("See ") and "a12bc34" in e["text"]
+    )
+    for index, (offset, expected) in enumerate(
+        ((74, "reviewer"), (143, "example/demo/issues/17"), (230, "example/demo/commit/a12bc34"))
+    ):
+        name = f"reference-{index}"
+        launch(name, [{"type": "tap", "x": x + offset, "y": y + 10, "t": 3}], 4, plugin=fixture)
+        assert "https://github.com/" + expected in texts(name), texts(name)[-10:]
+    # Supply an embedded image instead of making a network request.
+    module = fixture / "pr-markdown.js"
+    source = module.read_text()
+    assert "src: block.src" in source
+    module.write_text(
+        source.replace(
+            "src: block.src",
+            'src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="',
+        )
+    )
+    flag = out / "markdown-edges"
+    flag.touch()
+    launch("image", plugin=fixture)
+    tree = json.loads((out / "image/tree.json").read_text())["elements"]
+    x, y, w, h = next(e["rect"] for e in tree if e.get("label") == "View image · Badge")
+    launch(
+        "image-link",
+        [{"type": "tap", "x": x + w / 2, "y": y + h / 2, "t": 3}, tap("loom-linked-image", 4)],
+        5,
+        plugin=fixture,
+    )
+    assert "https://github.com/example/demo/issues/42" in texts("image-link")
+    flag.unlink()
     opened = launch("discussion", [tap("loom-preview-conversation", 3)], 5)
 
     def visible(tree):
@@ -38,6 +92,7 @@ def check_reader(out, launch, tap, key):
     up = {**wheel, "dy": 4600}
     opened = launch("thread-start", [up, tap("loom-preview-threads", 4.6)], 6)
     assert "loom-fold-thread2" in opened
+    assert "Suggested change" in texts("thread-start") and "+ const limit = 40" in texts("thread-start")
 
     def threads(tree):
         return {

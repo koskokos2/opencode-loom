@@ -68,7 +68,7 @@ window.mountPrReview = function ({
           .join("")}</nav>
       <div class="wpr-thread-bar" data-filters>
         <span class="wpr-thread-chips" role="group" aria-label="Show threads" data-chips></span>
-        ${action("Fix all", 'data-pr-fix="all"', "edit")}${action("Ask all", 'data-pr-ask="all"', "comment")}${action("Mark threads seen", "data-pr-seen hidden", "check")}
+        ${action("Fix all", 'data-pr-fix="all"', "edit")}${action("Ask all", 'data-pr-ask="all"', "comment")}${action("Mark seen", "data-pr-seen hidden", "check")}
         <span class="wpr-rail-toggle" hidden>${iconButton('data-rail-toggle aria-pressed="true"', "tree", "Hide files with comments")}</span>
       </div>
       <div class="wpr-body"><div class="wpr-scroll">
@@ -361,6 +361,7 @@ window.mountPrReview = function ({
       ${iconButton(`data-copy-thread="${t.id}"`, "copy", "Copy file path")}<button type="button" class="ibtn" data-open-file="${esc(t.path)}"></button><span data-thread-status></span><span class="wpr-collapsed-meta" data-thread-meta hidden></span><span class="wpr-collapsed-preview" data-thread-preview hidden></span></div>
       <div class="wpr-subthread" data-thread-body>${desktopPreview.hunk(t.hunk)}
       <div data-comments></div>
+      ${t.fix?.old && t.fix.next ? `<div class="wpr-markdown"><strong>Suggested change</strong><pre><code><span class="wpr-deleted">− ${esc(t.fix.old)}</span>\n<span class="wpr-added">+ ${esc(t.fix.next)}</span></code></pre></div>` : ""}
       <form class="wpr-reply-box" data-reply-form="${t.id}" hidden><textarea class="wpr-reply-input" aria-label="Reply to thread on line ${t.line}" placeholder="Write a reply on GitHub…"></textarea>
         <div class="wpr-reply-foot"><span class="sp"></span><button type="button" class="wpr-reply-ghost" data-cancel>Cancel</button><button type="submit" class="wpr-reply-btn" data-and-resolve disabled>Reply &amp; resolve</button>
         <button type="submit" class="wpr-reply-btn wpr-reply-primary" disabled>Post reply${desktopPreview.keyHint()}</button></div></form>

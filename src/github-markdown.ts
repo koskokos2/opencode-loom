@@ -158,7 +158,8 @@ const ALERT_TITLES: Record<AlertKind, string> = {
 
 const SKIP_LINKS = "a, code, pre, kbd, script, style, textarea, button, svg, [data-gh-ref], [data-no-refs]"
 
-const relativeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" })
+// The native reader imports the parsers in a runtime without Intl.
+let relativeFormat: Intl.RelativeTimeFormat | undefined
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 86_400_000],
   ["month", 30 * 86_400_000],
@@ -170,6 +171,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 
 /** "3 hours ago" or "in 2 days", as GitHub words <relative-time>. */
 export function relativeTime(at: number, now: number) {
+  relativeFormat ??= new Intl.RelativeTimeFormat("en", { numeric: "auto" })
   const diff = at - now
   for (const [unit, size] of UNITS) {
     if (Math.abs(diff) >= size) return relativeFormat.format(Math.round(diff / size), unit)

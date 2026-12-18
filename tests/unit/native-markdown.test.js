@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test"
+import { blocks, links, githubLink, githubImage } from "../../gui/pr-markdown"
+
+const repo = "example/demo"
+test("long suggestions and malformed fences remain display data", () => {
+  const large = "```suggestion\n" + "a".repeat(80000)
+  const parts = blocks(large, repo, true)
+  expect(parts[0].lines[0].length).toBeLessThan(64000)
+  expect(parts.at(-1).source).toContain("shortened")
+  const fence = "```text\n> [!CAUTION]\n@a #17\n```suggestion\nliteral"
+  expect(blocks(fence, repo, true)).toEqual([{ kind: "markdown", source: fence }])
+})
+test("reference links target GitHub and skip code, URLs, emails and explicit links", () => {
+  const input = "`#42` [#41](https://github.com/example/demo/pull/41) https://example.invalid/#1 name@example.invalid"
+  expect(links(input, repo)).toBe(input)
+  expect(links("@user @example/team #7 a3bd123", repo)).toBe(
+    "[@user](https://github.com/user) [@example/team](https://github.com/orgs/example/teams/team) [#7](https://github.com/example/demo/issues/7) [a3bd123](https://github.com/example/demo/commit/a3bd123)",
+  )
+  for (const url of [
+    "https://github.com.evil.invalid/x",
+    "https://github.com@other.invalid/path",
+    "file:///file",
+    "javascript:alert(1)",
+    "https://github.com/owner/a\\b",
+    "https://github.com/user\n",
+  ])
+    expect(githubLink(url)).toBe(false)
+})
+test("linked attachments use separate allowlists for the image and its destination", () => {
+  const asset = "https://github.com/user-attachments/assets/demo"
+  const url = "https://github.com/example/demo/pull/7"
+  expect(blocks(`[![review](${asset})](${url})`, repo, false)).toEqual([
+    { kind: "image", label: "review", src: asset, href: url },
+  ])
+  for (const src of [
+    "/api/foo",
+    "data:image/png;base64,AA",
+    "https://github.com/example/demo",
+    "https://raw.githubusercontent.com.other.invalid/a",
+  ])
+    expect(githubImage(src)).toBe(false)
+  expect(blocks("![test](https://other.invalid/path)", repo, false)[0].source).not.toContain("![")
+})
+test("GitHub alert, tasks and suggestion blocks are kept separate from code", () => {
+  const source = "> [!NOTE]\n> #7\n\n- [x] Done\n- [ ] Later\n\n```\n- [x] @sample\n```\n```suggestion\nnew line\n```"
+  const data = blocks(source, repo, true)
+  expect(data[0]).toEqual({ kind: "alert", label: "note", source: "[#7](https://github.com/example/demo/issues/7)\n" })
+  expect(data[1].source).toContain("☑ Done\n- ☐ Later")
+  expect(data[1].source).toContain("```\n- [x] @sample\n```")
+  expect(data[2]).toEqual({ kind: "suggestion", lines: ["new line"] })
+  const long = blocks("x".repeat(63999) + "😀", repo, false)
+  expect(long[0].source).toHaveLength(63999)
+  expect(long[1].source).toContain("shortened")
+})

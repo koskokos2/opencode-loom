@@ -419,6 +419,27 @@ test("session dashboard saves merge across windows without resetting legacy queu
   expect(storage.Get().list[1].sources).toEqual(["mine"])
 })
 
+test("new thread replies persist until seen, excluding resolved threads and local replies", () => {
+  const { ctx } = fixture()
+  const makeStore = ctx.services.Store.Value
+  const stores = new Map()
+  ctx.services.Store.Value = (name, value) => {
+    if (!stores.has(name)) stores.set(name, makeStore(name, value))
+    return stores.get(name)
+  }
+  const comments = conversations(ctx, () => {})
+  const first = { author: "reviewer", url: "first", created: 500000 }
+  const pr = { repo: "example/demo", number: 17, viewer: "me", conversation: [], threads: [{ comments: [first] }] }
+  comments.observed(pr)
+  expect(comments.fresh(pr).size).toBe(0)
+  const next = { ...first, url: "next", created: 510000 }
+  pr.threads[0].comments.push(next, { ...next, url: "another" }, { ...next, author: "me", url: "mine" })
+  pr.threads.push({ resolved: true, comments: [{ ...next, url: "resolved" }] })
+  comments.seen(pr, ["next"])
+  expect([...conversations(ctx, () => {}).fresh(pr)]).toEqual(["another"])
+  comments.seen(pr)
+  expect(comments.fresh(pr).size).toBe(0)
+})
 test("conversation marks follow the repository and edits, ignoring your own replies and routine bot edits", () => {
   const { ctx } = fixture()
   const comments = conversations(ctx, () => {})
@@ -428,6 +449,7 @@ test("conversation marks follow the repository and edits, ignoring your own repl
     repo: "Example/Demo",
     number: 17,
     viewer: "me",
+    threads: [],
     conversation: [bot, reply, { ...reply, id: "own", author: "me" }],
   }
   comments.observed(pr)

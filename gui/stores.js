@@ -8,6 +8,14 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "prSeen")
+    return (
+      record(row) &&
+      typeof row.key === "string" &&
+      Number.isFinite(row.at) &&
+      Array.isArray(row.own) &&
+      row.own.every((url) => typeof url === "string")
+    )
   if (name === "agentPrsHandled") return record(row) && typeof row.session === "string" && Number.isSafeInteger(row.at)
   if (name === "reviewFolders")
     return record(row) && typeof row.project === "string" && typeof row.directory === "string"

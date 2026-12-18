@@ -150,6 +150,9 @@ name = "prQueueViews"
 name = "prTabViews"
 
 [[stores]]
+name = "prSeen"
+
+[[stores]]
 name = "convoRead"
 
 [[stores]]

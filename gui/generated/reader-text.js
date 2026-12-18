@@ -1,0 +1,215 @@
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __moduleCache = /* @__PURE__ */ new WeakMap;
+var __toCommonJS = (from) => {
+  var entry = __moduleCache.get(from), desc;
+  if (entry)
+    return entry;
+  entry = __defProp({}, "__esModule", { value: true });
+  if (from && typeof from === "object" || typeof from === "function")
+    __getOwnPropNames(from).map((key) => !__hasOwnProp.call(entry, key) && __defProp(entry, key, {
+      get: () => from[key],
+      enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+    }));
+  __moduleCache.set(from, entry);
+  return entry;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, {
+      get: all[name],
+      enumerable: true,
+      configurable: true,
+      set: (newValue) => all[name] = () => newValue
+    });
+};
+
+// src/pr-panel/reader-text.ts
+var exports_reader_text = {};
+__export(exports_reader_text, {
+  taskMarks: () => taskMarks,
+  suggestionTarget: () => suggestionTarget,
+  splitSuggestions: () => splitSuggestions,
+  parseHunkTail: () => parseHunkTail,
+  githubRefs: () => githubRefs,
+  alertMarker: () => alertMarker
+});
+module.exports = __toCommonJS(exports_reader_text);
+
+// src/github-markdown.ts
+var FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)/;
+function splitSuggestions(markdown) {
+  const parts = [];
+  let text = [];
+  let suggestion;
+  let fence;
+  const flush = () => {
+    if (text.some((line) => line.trim()))
+      parts.push({ kind: "markdown", text: text.join(`
+`) });
+    text = [];
+  };
+  for (const raw of markdown.split(`
+`)) {
+    const line = raw.replace(/\r$/, "");
+    const opened = FENCE_OPEN.exec(line);
+    if (fence) {
+      const closes = opened && !opened[2] && opened[1][0] === fence[0] && opened[1].length >= fence.length;
+      if (closes) {
+        fence = undefined;
+        if (suggestion) {
+          parts.push({ kind: "suggestion", lines: suggestion });
+          suggestion = undefined;
+          continue;
+        }
+      } else if (suggestion) {
+        suggestion.push(line);
+        continue;
+      }
+      text.push(raw);
+      continue;
+    }
+    if (opened) {
+      fence = opened[1];
+      if (opened[2]?.toLowerCase() === "suggestion") {
+        flush();
+        suggestion = [];
+        continue;
+      }
+    }
+    text.push(raw);
+  }
+  if (suggestion)
+    parts.push({ kind: "suggestion", lines: suggestion });
+  flush();
+  return parts;
+}
+function hunkLines(hunk) {
+  const out = [];
+  let oldLine = 0;
+  let newLine = 0;
+  let inHunk = false;
+  for (const raw of hunk.split(`
+`)) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (header) {
+      oldLine = Number(header[1]);
+      newLine = Number(header[2]);
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk || raw.startsWith("\\"))
+      continue;
+    if (raw.startsWith("+"))
+      out.push({ kind: "add", num: newLine++, text: raw.slice(1) });
+    else if (raw.startsWith("-"))
+      out.push({ kind: "del", num: oldLine++, text: raw.slice(1) });
+    else if (raw.startsWith(" ")) {
+      oldLine++;
+      out.push({ kind: "ctx", num: newLine++, text: raw.slice(1) });
+    }
+  }
+  return out;
+}
+function hunkRange(hunk, start, end) {
+  const lines = hunkLines(hunk).filter((line) => line.kind !== "del" && line.num !== undefined && line.num >= start && line.num <= end);
+  if (lines.length !== end - start + 1)
+    return;
+  return lines.map((line) => line.text.replace(/\r$/, ""));
+}
+var ALERT_KINDS = ["note", "tip", "important", "warning", "caution"];
+var ALERT_MARKER = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)/i;
+function alertMarker(text) {
+  const match = ALERT_MARKER.exec(text);
+  const kind = match?.[1].toLowerCase();
+  const known = ALERT_KINDS.find((alert) => alert === kind);
+  return match && known ? { kind: known, length: match[0].length } : undefined;
+}
+var REF = /(?<![\w/.#-])(?:([A-Za-z0-9][\w.-]*\/[\w.-]+)?#(\d+)\b|@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:\/([\w.-]+))?(?![\w@-])|([0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-]))/g;
+function githubRefs(text, repo) {
+  const refs = [];
+  for (const match of text.matchAll(REF)) {
+    const [whole] = match;
+    const groups = match.slice(1);
+    const [otherRepo, issue, login, team, sha] = groups;
+    const start = match.index;
+    let url;
+    if (issue)
+      url = `https://github.com/${otherRepo ?? repo}/issues/${issue}`;
+    else if (login) {
+      if (team && login.toLowerCase() !== repo.split("/")[0].toLowerCase()) {
+        refs.push({
+          start,
+          end: start + 1 + login.length,
+          text: `@${login}`,
+          url: `https://github.com/${login}`
+        });
+        continue;
+      }
+      url = team ? `https://github.com/orgs/${login}/teams/${team}` : `https://github.com/${login}`;
+    } else if (sha && /\d/.test(sha) && /[a-f]/.test(sha))
+      url = `https://github.com/${repo}/commit/${sha}`;
+    if (url)
+      refs.push({ start, end: start + whole.length, text: whole, url });
+  }
+  return refs;
+}
+var UNITS = [
+  ["year", 365 * 86400000],
+  ["month", 30 * 86400000],
+  ["week", 7 * 86400000],
+  ["day", 86400000],
+  ["hour", 3600000],
+  ["minute", 60000]
+];
+// src/pr-panel/thread-text.ts
+var HUNK_TAIL_LINES = 3;
+var parseHunkTail = (hunk) => hunk ? hunkLines(hunk).slice(-HUNK_TAIL_LINES) : [];
+var suggestionTarget = (thread) => {
+  if (thread.leftSide || !thread.originalLine)
+    return;
+  const lines = hunkRange(thread.diffHunk, thread.originalStartLine ?? thread.originalLine, thread.originalLine);
+  if (!lines)
+    return;
+  const current = thread.outdated ? undefined : thread.startLine ?? thread.line;
+  const atHead = current !== undefined && thread.line - current + 1 === lines.length;
+  return { start: atHead ? current : thread.originalStartLine ?? thread.originalLine, lines, atHead };
+};
+// src/task-list.ts
+var TASK_LINE = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\][ \t]+\S)/;
+var FENCE = /^(?:[ \t]*>)*[ \t]{0,3}(`{3,}|~{3,})/;
+function taskMarks(markdown) {
+  const marks = [];
+  let fence;
+  let inComment = false;
+  let offset = 0;
+  for (const line of markdown.split(`
+`)) {
+    const start = offset;
+    offset += line.length + 1;
+    if (inComment) {
+      if (line.includes("-->"))
+        inComment = false;
+      continue;
+    }
+    const opened = FENCE.exec(line)?.[1];
+    if (fence) {
+      if (opened && opened[0] === fence[0] && opened.length >= fence.length)
+        fence = undefined;
+      continue;
+    }
+    if (opened) {
+      fence = opened;
+      continue;
+    }
+    const commentAt = line.indexOf("<!--");
+    if (commentAt >= 0 && !line.includes("-->", commentAt + 4))
+      inComment = true;
+    const task = TASK_LINE.exec(line);
+    if (task)
+      marks.push(start + task[1].length);
+  }
+  return marks;
+}

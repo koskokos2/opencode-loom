@@ -16,8 +16,10 @@ function more(history, id, label) {
 }
 /** @param {import("./pr-history").Detail} pr @param {History} history
  * @param {ReturnType<typeof import("./pr-reading").threadState>} view
- * @param {(source:string)=>ReturnType<typeof ui.markdown>} markdown @param {()=>void} change @returns {import("./pr-scroll").Row[]} */
-function threads(pr, history, view, markdown, change) {
+ * @param {ReturnType<typeof import("./pr-markdown").markdownRenderer>} markdown @param {()=>void} change
+ * @param {ReturnType<typeof import("./pr-conversations").conversations>} comments @returns {import("./pr-scroll").Row[]} */
+function threads(pr, history, view, markdown, change, comments) {
+  const fresh = comments.fresh(pr)
   const { visible, counts, groups, toggle } = view.rows(pr)
   const labels = /** @type {const} */ ([
     ["you", "Waiting for you"],
@@ -25,9 +27,8 @@ function threads(pr, history, view, markdown, change) {
     ["resolved", "Resolved"],
   ])
   const controls = () =>
-    ui.row(
-      { gap: 4, w: "full", wrap: true },
-      labels.map(([id, label]) =>
+    ui.row({ gap: 4, w: "full", wrap: true }, [
+      ...labels.map(([id, label]) =>
         ui.button({
           key: "loom-threads-" + id,
           text: `${label} · ${counts[id]}`,
@@ -40,7 +41,20 @@ function threads(pr, history, view, markdown, change) {
           },
         }),
       ),
-    )
+      ...(fresh.size
+        ? [
+            ui.button({
+              key: "loom-threads-seen",
+              size: "small",
+              text: `Mark seen · ${fresh.size}`,
+              onPress: () => {
+                comments.seen(pr)
+                change()
+              },
+            }),
+          ]
+        : []),
+    ])
   if (!visible.length)
     return [
       {
@@ -88,7 +102,7 @@ function threads(pr, history, view, markdown, change) {
                     truncate: true,
                   }),
                 ]
-              : []),
+              : markdown.hunk(t)),
           ],
         },
         ...(folded
@@ -96,8 +110,11 @@ function threads(pr, history, view, markdown, change) {
           : t.comments.map((c, i) => ({
               id: t.id + ":" + c.id,
               render: () => [
-                ui.text("@" + c.author + (c.pending ? " · Pending" : ""), { size: 13, weight: "medium" }),
-                markdown(c.body),
+                ui.text("@" + c.author + (c.pending ? " · Pending" : "") + (fresh.has(c.url) ? " · New" : ""), {
+                  size: 13,
+                  weight: "medium",
+                }),
+                markdown.body(c.body, pr.repo, t),
                 ...(i === 0 && t.earlier ? more(history, t.id, `Earlier replies · ${t.earlier.count}`) : []),
               ],
             }))),

@@ -244,7 +244,13 @@ if sys.argv[1] == "gh":
                 }
 
             pr["reviewThreads"]["nodes"] = [thread(2, False), thread(5, True)]
+            if (Path.home() / "new-reply").exists():
+                latest = pr["reviewThreads"]["nodes"][0]["comments"]["nodes"][0]
+                latest.update(createdAt="2099-01-01T00:00:00Z", url=link + "#discussion_r999", id="incoming")
             if (Path.home() / "long-reader").exists():
+                pr["body"] = (
+                    "> [!WARNING]\n> Test the expiry path.\n\nSee @reviewer, #17 and a12bc34.\n\n- [x] Basic checks\n- [ ] Verify expiry\n\n`@literal #111`"
+                )
                 count = 60 if (Path.home() / "insert").exists() else 48
                 pr["comments"] = {
                     "nodes": [
@@ -257,6 +263,16 @@ if sys.argv[1] == "gh":
                     ]
                 }
                 pr["reviewThreads"]["nodes"] = [thread(i, False) for i in range(2, 40)]
+                first = pr["reviewThreads"]["nodes"][0]["head"]["nodes"][0]
+                first.update(
+                    body="Use a smaller limit.\n```suggestion\nconst limit = 40\n```",
+                    diffHunk="@@ -1,2 +1,2 @@\n // Cache\n-const limit = 60\n+const limit = 80",
+                )
+                if (Path.home() / "markdown-edges").exists():
+                    pr.update(
+                        baseRefName="release",
+                        body="[![Badge](https://github.com/user-attachments/assets/demo)](https://github.com/example/demo/issues/42)\n\n[bad](javascript:alert)\n\n```unclosed\n#123",
+                    )
         with (Path.home() / "detail-reads").open("a") as log:
             print(number, file=log)
         print(

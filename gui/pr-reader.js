@@ -7,6 +7,7 @@ const { historyPages } = require("./pr-history")
 const { readingViews, tabs } = require("./pr-reading")
 const { threads, more } = require("./pr-threads")
 const { reviewerRows } = require("./pr-reviewers")
+const { markdownRenderer } = require("./pr-markdown")
 
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
@@ -28,20 +29,6 @@ function createPage(key, pages, rpc, notify) {
     ),
   }
   return page
-}
-/** @param {WindowContext["services"]["System"]} system */
-function markdownRenderer(system) {
-  /** @param {string} source */
-  return function markdown(source) {
-    return ui.markdown({
-      source: source.slice(0, 64000),
-      w: "full",
-      size: "normal",
-      onLink: (e) => {
-        if (e.href && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/[^\s\\]+$/i.test(e.href)) system.OpenExternal(e.href)
-      },
-    })
-  }
 }
 /** @param {string} id */
 function identity(id) {
@@ -127,7 +114,7 @@ function installReader(ctx, data, panels, review) {
   function github(ref) {
     if (valid(ref)) System.OpenExternal(`https://github.com/${ref.repo}/pull/${ref.number}`)
   }
-  const markdown = markdownRenderer(System)
+  const markdown = markdownRenderer(System, ctx, panels.exit)
   /** @param {string} title */
   const heading = (title) => ui.text(title, { size: 13, weight: "semibold", wrap: true, w: "full", mt: 6 })
   /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @returns {import("./pr-scroll").Row[]} */
@@ -165,14 +152,14 @@ function installReader(ctx, data, panels, review) {
                         }),
                       ]),
                 ]),
-                markdown(c.body),
+                markdown.body(c.body, pr.repo),
               ],
             }))
           : [{ id: "empty", render: () => [heading("No conversation yet")] }]),
       ]
     }
-    if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire())
-    return [{ id: "description", render: () => [markdown(pr.description || "No description provided.")] }]
+    if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire(), comments)
+    return markdown.description(pr.description || "No description provided.", pr.repo)
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] */
   function render(ref, surface, back) {
@@ -224,6 +211,8 @@ function installReader(ctx, data, panels, review) {
     if (page?.error)
       content.push(ui.text(page.error.slice(0, 500), { size: 13, color: "status-warning", wrap: true, w: "full" }))
     if (pr) {
+      data.generation()
+      const git = data.git.get(Sessions.Routed()?.directory || "")
       const details = () => [
         ui.text(pr.title, {
           key: prefix + "title",
@@ -266,13 +255,13 @@ function installReader(ctx, data, panels, review) {
             },
           }),
         ]),
-        ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire()),
+        ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
         ui.row(
           { w: "full", gap: 4, wrap: true },
           tabs.map((name) =>
             ui.button({
               key: prefix + name.toLowerCase(),
-              text: name,
+              text: name === "Threads" && comments.fresh(pr).size ? "● Threads" : name,
               size: "small",
               variant: tab === name ? "neutral" : "ghost-muted",
               pressed: tab === name,
@@ -294,7 +283,7 @@ function installReader(ctx, data, panels, review) {
           gap: 8,
           count: rows.length,
           estimatedRowHeight: 90,
-          version: changed.Version(),
+          version: `${changed.Version()}:${comments.version()}:${git?.branch}:${git?.head}:${git?.behind}`,
           rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
           renderRow: (i) => ui.col({ w: "full", gap: 8 }, rows[i].render()),
           ...view.position(rows),

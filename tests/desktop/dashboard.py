@@ -134,4 +134,10 @@ def check_dashboard(out, env, repo, launch, tap, key):
         "Code owner for Platform",
     ):
         assert label in labels, labels
+    (out / "new-reply").touch()
+    incoming = launch("incoming")
+    assert incoming["loom-threads-seen"]["label"] == "Mark seen · 1"
+    marked = launch("seen", [tap("loom-threads-seen", 2.6)], 4)
+    assert "loom-threads-seen" not in marked
+    assert "loom-threads-seen" not in launch("still-seen")
     assert checkout() == before
