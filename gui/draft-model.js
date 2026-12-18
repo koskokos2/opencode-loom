@@ -11,8 +11,8 @@ function decode(value, list, models) {
 
 // Tabs.Open returns the ID before Desktop switches to that tab. Never apply
 // a selection to the old composer, or to another draft in the same folder.
-/** @param {WindowContext} ctx @param {(current:()=>boolean)=>void} pick */
-function createDraftOpener(ctx, pick) {
+/** @param {WindowContext} ctx */
+function createDraftOpener(ctx) {
   const { Tabs, Composer, Commands, Models, Toast } = ctx.services
   /** @type {TaskHandle|undefined} */
   let timer
@@ -36,12 +36,8 @@ function createDraftOpener(ctx, pick) {
       if (!current()) return
       if (Composer.Active() && Composer.Directory() === directory) {
         if (choice === "picker") {
-          try {
-            if (Commands.Run("model")) return
-          } catch {
-            // Some hosts restrict commands to the calling plugin.
-          }
-          return pick(() => current() && Composer.Active() && Composer.Directory() === directory)
+          if (!Commands.Run("model")) Toast.Error("The model picker is unavailable.")
+          return
         } else if (choice !== "default") {
           if (applied) {
             const model = Composer.Model()

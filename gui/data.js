@@ -1,6 +1,7 @@
 const { groupSessions } = require("./model")
 const { loomRpc } = require("./rpc")
 const { sessionIndex } = require("./sessions")
+const { trackAgents } = require("./track-agents")
 const { preferences } = require("./preferences")
 const { savedValue } = require("./stores")
 const { branchPrs } = require("./branch-prs")
@@ -49,6 +50,7 @@ function createData(ctx) {
   }
 
   const index = sessionIndex(ctx, cached, invalidate)
+  const agents = trackAgents(ctx, invalidate)
   const prs = branchPrs(rpc, git, Server.IsLive() ? snapshot.Get().prs : [], invalidate, () =>
     ctx.services.System.Now(),
   )
@@ -86,7 +88,7 @@ function createData(ctx) {
   function groups() {
     changed.Version()
     if (!model) {
-      model = groupSessions(index.list(), Tabs.List(), projects, pins.Get())
+      model = groupSessions(agents.aggregate(index.list()), Tabs.List(), projects, pins.Get())
     }
     return model
   }
@@ -302,6 +304,7 @@ function createData(ctx) {
     },
     invalidate,
     index,
+    agents,
     unread,
     prefs,
     generation: () => generation,

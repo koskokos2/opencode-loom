@@ -1,0 +1,199 @@
+"""Run two edits against the same disposable file through the loopback provider."""
+
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
+from sidebar import elements, seeded
+
+
+def check_activity(out, run, tap, key, menu, gui):
+    fitted = menu("sessions")
+    initial = run("activity", fitted, "sessions")
+    mark = next(
+        k
+        for k, row in initial.items()
+        if k and k.startswith("loom-agent-") and "Migrate config" in row["label"]
+    )
+    identity = mark.removeprefix("loom-agent-")
+    preview = fitted + [tap(mark, 1.45)]
+    pinned = run("pinned", preview, "sessions")
+    assert "loom-agent-open" in pinned and pinned["title-button"]["label"] == initial["title-button"]["label"]
+    assert "loom-agent-open" not in run("dismiss", preview + [key("Escape", 2.2)], "sessions")
+    opened = run("open-agent", preview + [tap("loom-agent-open", 2.1)], "sessions")
+    assert "Migrate config" in opened["title-button"]["label"]
+    hover = fitted + [{"type": "move", "t": 1.4, "key": "loom-session-" + identity}]
+    run("hover", hover, "sessions")
+
+    def has_age(name):
+        return any(
+            "loom-session-" in row["path"] and re.fullmatch(r"now|\d+(?:m|h|d|mo)", row.get("text", ""))
+            for row in elements(out, name)
+        )
+
+    assert not has_age("activity")
+    timed = seeded(out, gui, "time", {"activityTime": {"shown": True}})
+    run("time", fitted, "sessions", plugin=timed)
+    assert has_age("time")
+    for mode in ["click", "off"]:
+        plugin = seeded(out, gui, "preview-" + mode, {"agentPreview": {"mode": mode}})
+        result = run(mode, hover, "sessions", plugin=plugin)
+        assert (mark in result) == (mode == "click")
+
+
+def tool_reply(provider, payload):
+    messages = payload["messages"]
+    task = next(
+        (
+            text
+            for text in ["First edit", "Second edit"]
+            if any(m["role"] == "user" and text in str(m) for m in messages)
+        ),
+        None,
+    )
+    if not task:
+        return None
+    previous = sum(m["role"] == "tool" for m in messages)
+    if previous >= 2:
+        return None
+    path = provider.checkout / "demo.txt"
+    name = "read" if not previous else "write"
+    args = {"path": str(path)}
+    if previous and provider.replace:
+        name = "edit"
+        args.update({"oldString": "Original" if task == "First edit" else "First edit", "newString": task})
+    elif previous:
+        args["content"] = task + "\n"
+    call = {
+        "index": 0,
+        "id": "call_" + str(previous),
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(args)},
+    }
+    return [({"role": "assistant", "tool_calls": [call]}, None), ({}, "tool_calls")]
+
+
+def live_activity(out, run, tap, key, request, url, repo, provider):
+    file = repo / "demo.txt"
+
+    def session(title):
+        return request(
+            "session",
+            {
+                "title": title,
+                "location": {"directory": str(repo)},
+                "model": {"id": "test", "providerID": "fixture"},
+            },
+        )["data"]["id"]
+
+    parent = session("Review changes")
+    child = request(
+        "session",
+        {
+            "title": "Review helper",
+            "parentID": parent,
+            "model": {"id": "test", "providerID": "fixture"},
+            "permissions": [{"action": "edit", "resource": "*", "effect": "ask"}],
+        },
+    )["data"]["id"]
+    permission = f"session/{child}/permission"
+    # A live child keeps Desktop's family request discovery active across launches.
+    provider.replace = False
+    file.write_text("Original\n")
+    request(f"session/{child}/prompt", {"text": "First edit"})
+    for _ in range(80):
+        if request(permission)["data"]:
+            break
+        Event().wait(0.1)
+    else:
+        raise AssertionError("The child did not request edit permission")
+    preview = [tap("loom-agent-" + parent, 2.1)]
+    waiting = run("child-waiting", preview, live=(url, parent), at=3.1)
+    assert "loom-child-" + child in waiting and waiting["loom-agent-open"]["label"] == "Open request"
+    opened = preview + [tap("loom-agent-open", 2.8)]
+    routed = run("child-open", opened, live=(url, parent), at=4.1)
+    assert "perm-deny" in routed
+    once = (
+        [tap("perm-once", 4.1)]
+        if "perm-once" in routed
+        else [tap("perm-options", 4.1), tap("popup-item-once", 4.7)]
+    )
+    answered = run("child-answer", opened + once, live=(url, parent), at=8.5, writes=True)
+    assert not request(permission)["data"]
+    assert file.read_text().strip() == "First edit"
+    assert "perm-deny" not in answered and "loom-child-" + child not in answered
+
+    def edit(first, second):
+        Event().wait(1.6)
+        for sid, text in [(first, "First edit"), (second, "Second edit")]:
+            request("session/" + sid + "/prompt", {"text": text})
+            for _ in range(60):
+                if file.read_text().strip() == text:
+                    break
+                Event().wait(0.1)
+            else:
+                raise AssertionError((text, file.read_text(), request("session/" + sid)["data"].get("time")))
+
+    def journey(name, events):
+        provider.replace = name in ["compare", "move-edits"]
+        file.write_text("Original\n")
+        first, second = session("First editor"), session("Second editor")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            edits = pool.submit(edit, first, second)
+            duration = {"shared": 4.2, "moved": 9}.get(name, 6.8)
+            result = run(name, events(first, second), live=(url, first), at=duration)
+            edits.result()
+        return result, first, second
+
+    result, _, _ = journey("shared", lambda a, b: [])
+    assert "loom-overlap-" + str(repo) in result
+    assert len([e for e in elements(out, "shared") if "Agents edited" in e.get("text", "")]) == 1
+    inbox = [key("i", 4.25, cmd=True, alt=True)]
+    result, _, _ = journey("inbox", lambda a, b: inbox)
+    assert len([e for e in elements(out, "inbox") if e.get("key", "").startswith("choice-overlap-")]) == 1
+    result, a, b = journey("compare", lambda a, b: inbox + [key("Enter", 4.9)])
+    assert all("loom-compare-move-" + sid in result for sid in [a, b])
+    assert all("loom-compare-patch-" + sid in result for sid in [a, b])
+    assert any(e.get("text") == "Shared line numbers: 1" for e in elements(out, "compare"))
+
+    def move(second):
+        return [tap("loom-overlap-" + str(repo), 4.1), tap("loom-compare-move-" + second, 5.2)]
+
+    result, a, b = journey("move-edits", lambda a, b: move(b))
+    assert "popup-item-create" in result and file.read_text().strip() == "Second edit"
+    destination = out / "refunds"
+    option = next(
+        k
+        for k, row in result.items()
+        if k and k.startswith("popup-item-") and row.get("label") == str(destination)
+    )
+    result, a, b = journey("moved", lambda a, b: move(b) + [tap(option, 5.9), key("Enter", 7)])
+    assert request("session/" + b)["data"]["location"]["directory"] == str(destination)
+    assert file.read_text().strip() == "Second edit" and not (destination / file.name).exists()
+    assert "loom-overlap-" + str(repo) not in result
+    result, a, b = journey("preview", lambda a, b: [tap("loom-agent-" + b, 4.25)])
+    assert "loom-agent-open" in result
+    assert any(e.get("text") == "Last tool: write" for e in elements(out, "preview"))
+
+    held = session("Queued follow-up")
+    path = "session/" + held
+    request(path + "/prompt", {"text": "Keep this turn active"})
+    assert provider.started.wait(10)
+
+    def finish():
+        try:
+            Event().wait(2.3)
+            request(path + "/prompt", {"text": "Check the result"})
+            Event().wait(0.5)
+            assert any(entry["type"] == "user" for entry in request(path + "/inbox")["data"])
+        finally:
+            provider.release.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(finish)
+        result = run("finished", [tap("loom-agent-" + held, 1.65)], live=(url, held), at=8.5)
+        pending.result()
+    assert "loom-agent-open" in result and "loom-agent-" + held not in result
+    assert any(e.get("text", "").startswith("Idle") for e in elements(out, "finished"))
+    assert not request(path + "/inbox")["data"]

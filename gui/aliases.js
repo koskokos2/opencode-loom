@@ -1,6 +1,5 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
-const { installModelPicker } = require("./model-picker")
 const { available, decode, createDraftOpener } = require("./draft-model")
 
 /** @param {WindowContext} ctx */
@@ -15,7 +14,7 @@ function installAliases(ctx) {
   /** @type {StoreValue<{list:ModelAlias[]}>} */
   const aliases = savedValue(Store, "aliases", { list: [] })
   const remembered = savedValue(Store, "rememberAlias", { sidebar: "", popup: "" })
-  const open = createDraftOpener(ctx, installModelPicker(ctx))
+  const open = createDraftOpener(ctx)
   const changed = ctx.CreateSignal()
   /** @type {{folder:Folder,source:"popup"|"sidebar",remember:boolean}|undefined} */
   let pending

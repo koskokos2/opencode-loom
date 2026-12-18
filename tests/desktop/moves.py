@@ -17,7 +17,12 @@ def model(settings):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            for delta, finish in [({"role": "assistant", "content": "Done"}, None), ({}, "stop")]:
+            reply = [({"role": "assistant", "content": "Done"}, None), ({}, "stop")]
+            if hasattr(self.server, "checkout"):
+                from activity import tool_reply
+
+                reply = tool_reply(self.server, payload) or reply
+            for delta, finish in reply:
                 event = {
                     "id": "chatcmpl-test",
                     "model": "test",

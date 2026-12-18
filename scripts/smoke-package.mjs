@@ -36,7 +36,7 @@ const root = dirname(manifest)
 assert.equal(manifest, join(root, "plugin.toml"))
 const metadata = Bun.TOML.parse(readFileSync(manifest, "utf8"))
 assert.equal(metadata.id, server.id)
-assert.equal(metadata.contract, "1.21")
+assert.equal(metadata.contract, "1.22")
 const imports = new Map([
   ["@opencode/plugin", { defineWindow: (setup) => setup }],
   ["@opencode/ui", {}],

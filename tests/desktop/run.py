@@ -1,4 +1,4 @@
-"""Run the actual packaged Loom window in a disposable Desktop 2.6 profile."""
+"""Run the actual packaged Loom window in a disposable Desktop 2.6.4 profile."""
 
 import argparse
 import base64
@@ -31,6 +31,7 @@ parser.add_argument("--live-only", action="store_true", help="Skip fixture check
 parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
 parser.add_argument("--sidebar", action="store_true", help="Test sidebar search focus and fallback")
 parser.add_argument("--moves", action="store_true", help="Move a session while a local model is responding")
+parser.add_argument("--activity", action="store_true", help="Test agent previews and shared edits with --cli")
 parser.add_argument(
     "--groups",
     action="store_true",
@@ -63,6 +64,9 @@ if live_case and not args.cli:
 app = args.app.resolve()
 info = app.parent.parent / "Info.plist"
 desktop_version = plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] if info.exists() else ""
+TARGET = "2.6.4"
+if desktop_version and desktop_version != TARGET:
+    parser.error(f"Expected Desktop {TARGET}, got {desktop_version}")
 print("Desktop:", desktop_version or app.name, flush=True)
 fixture = args.checkout.resolve() / "packages/desktop/apps/desktop/assets/fixture.json"
 out = Path(tempfile.mkdtemp(prefix="loom-desktop-")).resolve()
@@ -94,7 +98,16 @@ def menu(item):
 
 
 def run(
-    name, events=(), mode="vertical", width=1200, live=None, at=4, source=fixture, height=800, plugin=True
+    name,
+    events=(),
+    mode="vertical",
+    width=1200,
+    live=None,
+    at=4,
+    source=fixture,
+    height=800,
+    plugin=True,
+    writes=False,
 ):
     case = out / name
     case.mkdir()
@@ -115,10 +128,11 @@ def run(
         tree,
     ]
     profile = case / "rune"
-    if live and args.installed:
+    if live and (args.installed or writes):
         assert live[0].startswith("http://127.0.0.1:")
-        profile = out / "isolated-profile"
         cmd += ["--harness-writes"]
+    if live and args.installed:
+        profile = out / "isolated-profile"
         if isinstance(plugin, Path):
             cmd += ["--plugin-dir", plugin]
     elif plugin:
@@ -211,6 +225,9 @@ def check_aliases():
     start = [key("e", cmd=True, shift=True)]
     assert "loom-history-filter" in run("reverse", start + [key("Tab", 0.9, shift=True)])
     assert "loom-choice-filter" in run("forward", start + [key("Tab", 0.9)])
+    jump = start + [key("5", 0.9, cmd=True)]
+    assert "loom-history-filter" in run("jump", jump)
+    assert "loom-tabs" not in run("close", jump + [key("w", 1.4, cmd=True)])
     hidden = start + [tap("loom-tabs", 0.8), tap("popup-item-active", 1.2), key("Tab", 1.6)]
     rows = run("skip-inbox", hidden)
     assert "loom-choice-filter" in rows and "loom-popup-active" not in rows
@@ -345,6 +362,10 @@ def check_layout():
 
 
 def check_live(cli):
+    version = subprocess.check_output([cli, "--version"], text=True, env=env).strip()
+    print(version, flush=True)
+    if version.split()[-1].removeprefix("v") != TARGET:
+        parser.error("Use the CLI bundled with Desktop " + TARGET)
     repo = out / "checkout"
     repo.mkdir()
     config = out / "config/opencode"
@@ -369,10 +390,12 @@ def check_live(cli):
             shutil.copytree(ROOT / entry, plugin_root / entry)
         (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
     settings = {"plugins": [str(plugin_root)], "mcp": {"servers": servers}}
-    if args.moves:
+    if args.moves or args.activity:
         from moves import check_moves, model
 
         provider = model(settings)
+        if args.activity:
+            provider.checkout = repo
     (config / "opencode.json").write_text(json.dumps(settings))
     if args.cold == "github":
         (out / "github-failure").touch()
@@ -436,6 +459,10 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.activity:
+                from activity import live_activity
+
+                return live_activity(out, run, tap, key, request, url, repo, provider)
             if args.moves:
                 return check_moves(out, run, tap, key, directories, git, request, url, provider)
             if args.sidebar:
@@ -461,11 +488,7 @@ def check_live(cli):
                 def launch(name, events=(), at=4, plugin=True):
                     return run(name, events, "sessions", live=(url, session["id"]), at=at, plugin=plugin)
 
-                version = subprocess.check_output([cli, "--version"], text=True, env=env).strip()
-                print(version, flush=True)
-                if desktop_version:
-                    assert version.endswith(desktop_version), "Use the matching bundled CLI"
-                return check_install(out, launch, tap, key, session, other, version.endswith("2.6.0"))
+                return check_install(out, launch, tap, key, session, other)
             if args.actions:
                 session = request(
                     "session", {"title": "Current checkout", "location": {"directory": str(repo)}}
@@ -742,14 +765,18 @@ def check_live(cli):
             )
             assert not any("Could not refresh" in e.get("text", "") for e in tree["elements"])
         finally:
-            if args.moves:
+            if args.moves or args.activity:
                 provider.shutdown()
                 provider.server_close()
             proc.terminate()
             proc.wait(timeout=10)
 
 
-if args.sidebar and not args.cli:
+if args.activity and not args.cli:
+    from activity import check_activity
+
+    check_activity(out, run, tap, key, menu, MANIFEST.parent)
+elif args.sidebar and not args.cli:
     from sidebar import check_sidebar
 
     check_sidebar(out, run, tap, key, menu, MANIFEST.parent)
@@ -765,7 +792,7 @@ elif args.aliases:
     check_aliases()
 elif args.stress:
     check_stress()
-elif not live_case and not args.sidebar and not args.groups:
+elif not live_case and not args.sidebar and not args.groups and not args.activity:
     check_layout()
 if args.cli:
     check_live(args.cli.resolve())

@@ -4192,13 +4192,15 @@
     <main id="top">
       <div class="wrap">
         <p class="lede">
-          The demos show Loom for Desktop 2.5. In the local 2.6 preview, choose <strong>Sidebar</strong> in Desktop,
+          The demos show Loom for Desktop 2.5. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop,
           then <strong>Fit Sidebar</strong> beside Loom search. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the
           search field or open session search when it’s hidden. Open the three-dot menu for New session, Search
           sessions, Automations and Settings. Choose <strong>Keep OpenCode list below</strong> for screen readers or
-          plugin footers. On 2.6.0, Search opens Loom’s All tab and Automations needs Enter to confirm. The preview also
-          supports dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity
-          filters, an Inbox for sessions, indexed History and a shared PR list. <strong>Refresh Git status</strong>
+          plugin footers. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR
+          number, recent searches, activity filters, indexed History and a shared PR list. Click a timer for
+          <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
+          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning.
+          <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
           edits in the original folder. PR cards open GitHub while native review tools are in development.
         </p>
@@ -4291,7 +4293,8 @@
               ><span style="width: 1.5px; height: 18px; border-radius: 1px; background: #a28af0"></span></span
             ><span
               ><b>Folder group</b>Drag one folder icon onto another folder to group them. Click the group to fold it
-              into one row with its most urgent marker. The 2.6 preview also suggests groups for shared branches.</span
+              into one row with its most urgent marker. The 2.6.4 preview also suggests groups for shared
+              branches.</span
             >
           </div>
         </div>
@@ -4352,7 +4355,7 @@
                 <div class="set-card">
                   <div class="set-row">
                     <div class="lab">
-                      <b>Worktree sidebar · 2.6 preview</b>
+                      <b>Worktree sidebar · 2.6.4 preview</b>
                       <span data-fit-hint>Keep the OpenCode list and its footer below Loom.</span>
                     </div>
                     <select aria-label="Worktree sidebar" data-fit-preview>
@@ -4671,14 +4674,14 @@
             <b>Find a session by what was said in it</b><kbd>History</kbd>
           </button>
           <p>
-            On Desktop 2.6, <kbd data-keys="mod alt S">⌘⌥S</kbd> selects the sidebar query and
+            On Desktop 2.6.4, <kbd data-keys="mod alt S">⌘⌥S</kbd> selects the sidebar query and
             <kbd data-keys="mod shift F">⌘⇧F</kbd> opens OpenCode’s search. On 2.5 the latter focuses Loom when it’s
             visible. <kbd>↑</kbd> and <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one.
             <kbd>⇧↵</kbd> or <kbd>⇧</kbd>-click opens it and keeps the search. <kbd>↑</kbd> in the empty box brings back
             your last search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100.
           </p>
           <p>
-            In the 2.6 preview, use <strong>Model aliases</strong> to save the composer’s model and reasoning level.
+            In the 2.6.4 preview, use <strong>Model aliases</strong> to save the composer’s model and reasoning level.
             <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
             Override with the folder menu’s <strong>New session</strong>, or use <strong>Choose alias</strong> or
             <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>. In the search field on <strong>All</strong>,
@@ -8971,7 +8974,7 @@
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
             "Keep the OpenCode list and its footer below Loom.",
-            "Search comes first. On 2.6.0, choose Automations in the three-dot menu, then press Enter. On 2.6.4 it opens directly.",
+            "Search comes first. Open New session, Search sessions, Automations or Settings directly from the three-dot menu.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
             "Restore native navigation. The Sessions picker stays available.",
@@ -10246,7 +10249,8 @@
             id: "tour-status",
             siteId: "sidebar",
             chapter: "Session status",
-            title: "Drag a folder icon onto another folder. Fold the group to see its most urgent session.",
+            title:
+              "Fold a group to see its most urgent session. Click a timer for Agent activity or compare overlapping edits in Inbox.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],
@@ -10265,7 +10269,7 @@
             siteId: "settings",
             chapter: "Settings",
             title:
-              "Try Fit Sidebar on 2.6. Refresh Git status discovers new worktrees. Keep both lists for screen readers and plugin footers.",
+              "Try Fit Sidebar on 2.6.4. Refresh Git status discovers new worktrees. Keep both lists for screen readers and plugin footers.",
             parts: ["settings"],
           },
           {
@@ -10273,7 +10277,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Focus sidebar search with ⌘⌥S or Ctrl+Alt+S on 2.6. Shift+Enter opens Session actions in All or chooses an alias in New.",
+              "Focus sidebar search with ⌘⌥S or Ctrl+Alt+S on 2.6.4. Shift+Enter opens Session actions in All or chooses an alias in New.",
             parts: ["keys", "pop"],
             split: true,
           },

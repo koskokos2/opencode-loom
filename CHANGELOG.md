@@ -4,10 +4,10 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-18
 
-- In the local Desktop 2.6 preview, choose **Fit Sidebar** or keep both lists. **Search sidebar** opens session search when the field is hidden.
-- Drag folder icons to group worktrees or accept shared-branch suggestions. **Refresh Git status** discovers added and removed worktrees. Search by PR number or revisit **Recent searches**.
-- Filter by activity, hide idle sessions and undo an archive. **Move session** checks for pending moves and leaves edits behind when the current step finishes.
-- Cycle through **Sessions** tabs, open **Session actions** in **All**, check **Inbox** and search indexed **History**.
+- The local preview targets Desktop 2.6.4. Choose **Fit Sidebar** or keep both lists. **Search sidebar** opens Desktop’s session search when the field is hidden.
+- Group worktrees by dragging folder icons or accepting branch suggestions. **Refresh Git status** discovers worktree changes. Search by PR number or revisit **Recent searches**.
+- Click a timer for **Agent activity**. When sessions edit the same file, open **Compare edits** from **Inbox** or the folder warning.
+- Filter idle sessions, undo an archive or **Move session** after a running step, leaving edits behind. Use **Session actions** in **All** and search indexed **History**.
 - Save models and reasoning levels in **Model aliases**. Remember separate choices for the sidebar and **New** or override either for one draft.
 - **Pull requests** opens on **Sprint** when Linear is enabled, otherwise **Mine**. Choose teams for both the popup and panel.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.

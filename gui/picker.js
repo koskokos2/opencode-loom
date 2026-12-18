@@ -37,7 +37,7 @@ function createChoices(ctx, data, tree) {
     const hidden = data.prefs.options().hidden
     const unread = data.unread()
     const folders = groups.filter((g) => g.path && !hidden.has(g.path))
-    /** @type {{group:Folder;item?:Item;kind?:NonNullable<ReturnType<typeof status>>;label:string;detail:string;key:string}[]} */
+    /** @type {{group:Folder;item?:Item;conflict?:Collision;kind?:NonNullable<ReturnType<typeof status>>;label:string;detail:string;key:string}[]} */
     const choices = []
     if (inbox) {
       const entries = [...pinned, ...folders.flatMap((group) => group.items.map((item) => ({ group, item })))]
@@ -56,6 +56,19 @@ function createChoices(ctx, data, tree) {
         (a, b) =>
           rank.indexOf(a.kind || "") - rank.indexOf(b.kind || "") || (b.item?.updated || 0) - (a.item?.updated || 0),
       )
+      for (const conflict of data.agents.conflicts().slice().reverse()) {
+        const group = folders.find((g) => g.path === conflict.directory)
+        const label = data.agents.title(conflict)
+        if (!group || (filter && !(label + " " + group.name).toLowerCase().includes(filter))) continue
+        choices.unshift({
+          group,
+          conflict,
+          label,
+          detail: group.name + " · Compare edits",
+          key: "overlap-" + group.path + "/" + conflict.file,
+          kind: "waiting",
+        })
+      }
     } else
       for (const group of folders) {
         const detail = [data.git.get(group.path)?.branch, group.path].filter(Boolean).join(" · ")
@@ -69,7 +82,8 @@ function createChoices(ctx, data, tree) {
     function pick(i, ask) {
       if (i < 0 || i >= choices.length) return
       const row = choices[i]
-      if (row.item) tree.select(row, true)
+      if (row.conflict) tree.compare(row.conflict)
+      else if (row.item) tree.select(row, true)
       else tree.draft(row.group, true, ask)
     }
     const selected = cursor

@@ -64,11 +64,12 @@ function sessionIndex(ctx, saved, invalidate) {
         projectId: row.projectID,
         status: live?.status,
         busy: live?.busy ?? (row.busy || 0) > (row.idle || 0),
+        started: row.busy && row.busy > (row.idle || 0) ? row.busy : undefined,
         idle: row.idle,
         updated: row.updated,
       })
     }
-    if (!ready || more) for (const s of known) if (!ready || !rows.has(s.id)) result.push(s)
+    for (const s of known) if (!ready || s.parentId || (more && !rows.has(s.id))) result.push(s)
     return result
   }
   /** @param {string} path */

@@ -7,6 +7,8 @@ const { createFolders } = require("./folders")
 const { installAliases } = require("./aliases")
 const { pickerKeys } = require("./picker-keys")
 const { folderDetails } = require("./folder-details")
+const { installPreview } = require("./agent-preview")
+const { installComparison } = require("./compare-edits")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createSearch(ctx, data) {
@@ -36,6 +38,76 @@ function createSearch(ctx, data) {
   return { search, popup, history, cursor, changed }
 }
 
+/** @param {TreeData} data @param {ReturnType<typeof installPreview>} preview @param {ReturnType<typeof sessionActions>["menu"]} sessionMenu @param {(row:TreeRow,dialog:boolean,keep?:boolean)=>void} select */
+function createSessionRow(data, preview, sessionMenu, select) {
+  /** @param {TreeRow} row @param {Item} item @param {boolean} dialog @param {boolean} active @param {Set<string>} marks */
+  return (row, item, dialog, active, marks) => {
+    const unread = marks.has(item.id)
+    const kind = status(item, marks)
+    const contents = [
+      ui.text(item.title, {
+        size: 13,
+        truncate: true,
+        grow: 1,
+        minW: 0,
+        weight: unread ? "semibold" : active ? "medium" : "regular",
+        color: active || unread ? "text-strong" : "text-muted",
+      }),
+    ]
+    if (row.flat) contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
+    if (item.pinned) contents.push(ui.icon("loom-pin", { size: 12, color: "icon-base" }))
+    if (kind) {
+      const elapsed = kind === "running" ? data.agents.elapsed(item.id) : ""
+      const indicator = [mark(kind), ...(elapsed ? [ui.text(elapsed, { size: 11, color: "text-muted" })] : [])]
+      if (preview.enabled())
+        contents.push(
+          ui.row(
+            {
+              key: (dialog ? "loom-popup-agent-" : "loom-agent-") + item.id,
+              align: "center",
+              gap: 4,
+              px: 2,
+              h: 22,
+              role: "button",
+              focusable: true,
+              label: "Agent activity: " + item.title,
+              help: "Agent activity",
+              radius: 4,
+              hover: "surface-hover",
+              onPress: () => preview.show(item.id),
+            },
+            indicator,
+          ),
+        )
+      else contents.push(...indicator)
+    } else if (!row.flat) {
+      const last = preview.lastActive(item, dialog)
+      if (last) contents.push(ui.text(last, { size: 11, color: "text-weak" }))
+    }
+    return ui.frame(
+      {
+        direction: "row",
+        key: (dialog ? "loom-popup-" : "loom-") + row.key,
+        w: "full",
+        h: 28,
+        pl: row.flat ? 8 : 39,
+        pr: 7,
+        align: "center",
+        gap: 6,
+        radius: 6,
+        role: "button",
+        label: item.title,
+        help: preview.help(item, marks),
+        focusable: true,
+        selected: active,
+        hover: "surface-hover",
+        onPress: (e) => select(row, dialog, e.shift),
+        onContextMenu: item.draft ? undefined : (e) => void sessionMenu(e, item, row.group, unread, dialog),
+      },
+      contents,
+    )
+  }
+}
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createTree(ctx, data) {
   const { Tabs, Sessions, Dialog, Menu } = ctx.services
@@ -51,7 +123,10 @@ function createTree(ctx, data) {
     suggestion,
   } = createFolders(ctx, data)
   const aliases = installAliases(ctx)
-  const sessionMenu = sessionActions(ctx, data, expand)
+  const preview = installPreview(ctx, data)
+  const { menu: sessionMenu, move: moveSession } = sessionActions(ctx, data, expand, preview)
+  const compare = installComparison(ctx, data, moveSession)
+  const sessionRow = createSessionRow(data, preview, sessionMenu, select)
   /** @type {Map<string,number>} */
   const limits = new Map()
   data.prefs.perFolder.Changed.Connect(() => limits.clear())
@@ -107,6 +182,7 @@ function createTree(ctx, data) {
   }
   /** @param {TreeRow} row @param {boolean} dialog @param {Set<string>} unread */
   function folderRow(row, dialog, unread) {
+    const warning = data.agents.conflicts().find((c) => c.directory === row.group.path)
     const { group, open: expanded } = row
     const details = folderDetails(data, group.path)
     return ui.col({ w: "full", pt: 7 }, [
@@ -163,6 +239,18 @@ function createTree(ctx, data) {
             ...(details.length ? [ui.row({ pl: 21, w: "full", align: "center", gap: 4 }, details)] : []),
           ]),
           ...(expanded ? [] : summary(group, unread)),
+          ...(warning
+            ? [
+                ui.button({
+                  key: (dialog ? "loom-popup-overlap-" : "loom-overlap-") + group.path,
+                  text: "!",
+                  size: "small",
+                  variant: "neutral",
+                  help: data.agents.title(warning),
+                  onPress: () => compare(warning),
+                }),
+              ]
+            : []),
           ui.iconButton({
             key: (dialog ? "loom-popup-add-" : "loom-add-") + group.path,
             icon: "plus",
@@ -174,46 +262,6 @@ function createTree(ctx, data) {
         ],
       ),
     ])
-  }
-  /** @param {TreeRow} row @param {Item} item @param {boolean} dialog @param {boolean} active @param {Set<string>} marks */
-  function sessionRow(row, item, dialog, active, marks) {
-    const unread = marks.has(item.id)
-    const kind = status(item, marks)
-    const contents = [
-      ui.text(item.title, {
-        size: 13,
-        truncate: true,
-        grow: 1,
-        minW: 0,
-        weight: unread ? "semibold" : active ? "medium" : "regular",
-        color: active || unread ? "text-strong" : "text-muted",
-      }),
-    ]
-    if (row.flat) contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
-    if (item.pinned) contents.push(ui.icon("loom-pin", { size: 12, color: "icon-base" }))
-    if (kind) contents.push(mark(kind))
-    return ui.frame(
-      {
-        direction: "row",
-        key: (dialog ? "loom-popup-" : "loom-") + row.key,
-        w: "full",
-        h: 28,
-        pl: row.flat ? 8 : 39,
-        pr: 7,
-        align: "center",
-        gap: 6,
-        radius: 6,
-        role: "button",
-        label: item.title,
-        help: item.title,
-        focusable: true,
-        selected: active,
-        hover: "surface-hover",
-        onPress: (e) => select(row, dialog, e.shift),
-        onContextMenu: item.draft ? undefined : (e) => void sessionMenu(e, item, row.group, unread, dialog),
-      },
-      contents,
-    )
   }
   /** @param {boolean} dialog @param {number|"full"} h @param {UiNode} [options] @param {UiNode} [footer] */
   function render(dialog, h, options, footer) {
@@ -303,7 +351,7 @@ function createTree(ctx, data) {
             minH: 0,
             count: rows.length,
             estimatedRowHeight: 30,
-            version: JSON.stringify([data.generation(), filter, selected, rows.length]),
+            version: JSON.stringify([data.generation(), filter, selected, rows.length, preview.version(dialog)]),
             rowKey: (i) => prefix + rows[i].key,
             renderRow: (i) => {
               const { item, collection, more, group } = rows[i]
@@ -341,7 +389,7 @@ function createTree(ctx, data) {
     if (footer) children.push(footer)
     return ui.col({ key: dialog ? "loom-popup" : "loom", w: "full", h, clip: true }, children)
   }
-  return { render, move, search, popup, currentMenu, select, sessionMenu, draft, aliases }
+  return { render, move, search, popup, currentMenu, select, sessionMenu, draft, aliases, compare }
 }
 
 module.exports = { createTree }

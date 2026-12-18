@@ -225,7 +225,7 @@ test("draft model selection requires the exact active tab and survives a delayed
   const models = []
   const changes = []
   const commands = []
-  let picker
+  const errors = []
   let model
   Object.assign(ctx.services, {
     Tabs: { Open: () => "new", List: () => [tab] },
@@ -239,11 +239,10 @@ test("draft model selection requires the exact active tab and survives a delayed
       },
     },
     Commands: { Run: (id) => commands.push(id) },
+    Toast: { Error: (message) => errors.push(message) },
     Models: { List: () => models },
   })
-  const open = createDraftOpener(ctx, (active) => {
-    picker = active
-  })
+  const open = createDraftOpener(ctx)
   open("/work", alias)
   await tick()
   expect(changes).toHaveLength(0)
@@ -261,14 +260,14 @@ test("draft model selection requires the exact active tab and survives a delayed
   open("/work", "picker")
   await tick()
   expect(commands).toEqual(["model"])
-  ctx.services.Commands.Run = () => {
-    throw new Error("Only the plugin's own commands can run")
-  }
+  ctx.services.Commands.Run = () => false
   open("/work", "picker")
   await tick()
-  expect(picker()).toBe(true)
+  expect(errors).toEqual(["The model picker is unavailable."])
+  open("/work", "picker")
   tab.id = "different"
-  expect(picker()).toBe(false)
+  await tick()
+  expect(errors).toHaveLength(1)
   open("/work", alias)
   ctx.Disposing.Fire()
   expect(jobs.size).toBe(0)

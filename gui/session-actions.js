@@ -1,7 +1,7 @@
 const { decodeSession } = require("./sessions")
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand */
-function sessionActions(ctx, data, expand) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand @param {ReturnType<typeof import("./agent-preview").installPreview>} preview */
+function sessionActions(ctx, data, expand, preview) {
   const { Server, Dialog, Tabs, Menu, Sessions, Toast } = ctx.services
   const pending = new Set()
   /** @type {string[]} */
@@ -75,7 +75,13 @@ function sessionActions(ctx, data, expand) {
   function anchor(dialog, e) {
     return e?.x !== undefined && e.y !== undefined
       ? { x: e.x, y: e.y }
-      : { anchorKey: dialog ? "loom-popup-actions" : "loom-options" }
+      : {
+          anchorKey: Dialog.IsOpen("compare-edits")
+            ? "loom-compare-heading"
+            : dialog
+              ? "loom-popup-actions"
+              : "loom-options",
+        }
   }
   /** @param {Folder} folder @param {string} path @param {Item} item @param {boolean} dialog @param {UiEvent|undefined} e */
   async function move(folder, path, item, dialog, e) {
@@ -206,11 +212,12 @@ function sessionActions(ctx, data, expand) {
     }
   }
   /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
-  return async (e, item, folder, unread, dialog) => {
+  async function menu(e, item, folder, unread, dialog) {
     const id = await Menu.OpenAsync({
       ...anchor(dialog, e),
       items: [
         { id: "read", title: unread ? "Mark read" : "Mark unread" },
+        ...(preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
         ...(Server.IsLive()
           ? [
               { id: "rename", title: "Rename" },
@@ -224,6 +231,7 @@ function sessionActions(ctx, data, expand) {
         ...(item.pinned ? [{ id: "unpin", title: "Unpin" }] : []),
       ],
     })
+    if (id === "activity") return preview.show(item.id)
     if (id === "read") {
       const ids = new Set(data.marks.Get().unread)
       if (unread) ids.delete(item.id)
@@ -247,6 +255,10 @@ function sessionActions(ctx, data, expand) {
     const next = { local: pins.local.filter((s) => s !== item.id), global: pins.global.filter((s) => s !== item.id) }
     if (id !== "unpin") next[id].push(item.id)
     data.pins.Set(next)
+  }
+  return {
+    menu,
+    move: (/** @type {Item} */ item, /** @type {Folder} */ folder) => perform("move", item, folder, true, undefined),
   }
 }
 

@@ -8,27 +8,14 @@ function installLayout(ctx, tree, data, openPanel, open) {
   const layout = Store.Value("sidebar-layout", "split")
   const changed = ctx.CreateSignal()
   let height = 0
-  let reveal = false
   const searchRequest = ctx.CreateSignal()
   let renderedRequest = -1
   /** @type {TaskHandle|undefined} */
   let searchFocus
   ctx.Disposing.Connect(() => searchFocus?.cancel())
-  /** @type {TaskHandle|undefined} */
-  let focus
-  /** @type {ToastHandle|undefined} */
-  let instruction
-  function stopReveal() {
-    reveal = false
-    focus?.cancel()
-    instruction?.Dismiss()
-    instruction = undefined
-  }
-  ctx.Disposing.Connect(stopReveal)
-  const fit = () => !reveal && height >= 430 && (layout.Get() === "side" || layout.Get() === "sessions")
+  const fit = () => height >= 430 && (layout.Get() === "side" || layout.Get() === "sessions")
   /** @param {string} value */
   const set = (value) => {
-    stopReveal()
     layout.Set(value)
     changed.Fire()
   }
@@ -68,34 +55,8 @@ function installLayout(ctx, tree, data, openPanel, open) {
   ]
   /** @param {typeof commands[number]} action */
   function navigate(action) {
-    try {
-      if (Commands.Run(action.command)) return
-    } catch {
-      // Some hosts restrict commands to the calling plugin.
-    }
-    if (action.id === "settings") return Layout.OpenSettings()
-    if (action.id === "new") {
-      const active = Tabs.List().find((tab) => tab.active)
-      Tabs.Open(active ? { server: active.server, directory: active.directory } : {})
-      return
-    }
-    if (action.id === "search") return open("all")
-    // Automations has no plugin API. Show the actual control and hand it
-    // focus without changing the saved fit or sending synthetic input.
-    reveal = true
-    changed.Fire()
-    focus = task.delay(0.08, () => {
-      if (!reveal) return
-      Layout.Focus("nav-automations")
-      instruction = ctx.services.Toast.Show({ title: "Press Enter to open Automations" })
-    })
+    if (!Commands.Run(action.command)) ctx.services.Toast.Error(action.title + " is unavailable.")
   }
-  Sessions.RoutedChanged.Connect(() => {
-    if (!reveal) return
-    stopReveal()
-    changed.Fire()
-    Layout.Focus("loom-options")
-  })
   async function options() {
     /** @type {MenuEntry[]} */
     const items = []
@@ -137,11 +98,11 @@ function installLayout(ctx, tree, data, openPanel, open) {
       [ui.text("•••", { size: 10, color: "text-weak" })],
     )
 
-  // A displaced native list still participates in Tab traversal on 2.6.0.
+  // A displaced native list still participates in Tab traversal.
   /** @param {boolean} forward */
   function guard(forward) {
     const editor = ctx.CreateEditor()
-    // Read-only bare fields are skipped by Tab on 2.6.0. Clear any input
+    // Read-only bare fields are skipped by Tab. Clear any input
     // delivered in the same frame as the focus handoff.
     editor.Changed.Connect(() => {
       if (editor.Text()) editor.SetText("")
@@ -195,13 +156,11 @@ function installLayout(ctx, tree, data, openPanel, open) {
     const available = height - header - 10 - (layout.Get() === "sessions" && fit() ? 0 : 147)
     const h = fit() ? Math.ceil(available) + 1 : Math.min(available - 105, Math.floor(available * 0.68))
     if (h < 92) return null
-    const footer = reveal
-      ? ui.button({ key: "loom-refit", text: "Fit Sidebar", size: "small", onPress: () => set("sessions") })
-      : fit()
-        ? afterTree()
-        : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
-            ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
-          ])
+    const footer = fit()
+      ? afterTree()
+      : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
+          ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
+        ])
     renderedRequest = searchRequest.Version()
     return tree.render(false, h, button(), footer)
   }

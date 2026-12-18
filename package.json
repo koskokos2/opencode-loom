@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "bun run build:rune && vite build && bun run build:demo-assets",
-    "build:rune": "bun build src/pr-queue.ts src/folder-groups.ts --format=cjs --target=browser --outdir=gui/generated && bun scripts/build-group-icons.ts",
+    "build:rune": "bun build src/pr-queue.ts src/folder-groups.ts src/agent-activity.ts --format=cjs --target=browser --outdir=gui/generated && bun scripts/build-group-icons.ts",
     "build:demo-assets": "node scripts/build-demo-assets.mjs",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests && tsc --noEmit -p gui",
@@ -29,7 +29,7 @@
   "devDependencies": {
     "@happy-dom/global-registrator": "21.0.4",
     "@opencode/client": "2.5.1",
-    "@opencode/rune-sdk": "npm:@opencode/plugin@2.6.0",
+    "@opencode/rune-sdk": "npm:@opencode/plugin@2.6.4",
     "@playwright/test": "1.65.2",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.11",

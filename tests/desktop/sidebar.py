@@ -26,18 +26,13 @@ def elements(out, name):
 
 
 def check_focus(out, run, tap, key, menu, gui):
-    # Four activity marks, six folder buttons and the roving selection
-    # precede the first displaced host action in this fixture.
+    # Four strip marks, six folder buttons, seven preview buttons and the
+    # roving selection precede the first displaced host action.
     fitted = menu("sessions")
-    forward = fitted + [key("Tab", 1.1 + i * 0.1) for i in range(12)]
+    forward = fitted + [key("Tab", 1.1 + i * 0.06) for i in range(19)]
     assert run("forward", forward, "sessions")["location-trigger"]["focused"]
     back = forward + [key("Tab", 2.45, shift=True)]
     previous = run("back", back, "sessions")
-    # 2.6.0 has an extra visible review button immediately before the header.
-    if previous.get("side-toggle", {}).get("focused"):
-        assert 0 <= previous["side-toggle"]["rect"][1] < 800
-        back.append(key("Tab", 2.65, shift=True))
-        previous = run("back-from-review", back, "sessions")
     assert previous["loom-options"]["focused"]
     assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 2.95)], "sessions")
     draft = fitted + [
@@ -46,7 +41,7 @@ def check_focus(out, run, tap, key, menu, gui):
         tap("loom-options", 1.7),
         key("Escape", 1.9),
     ]
-    draft += [key("Tab", 2.1 + i * 0.1) for i in range(12)]
+    draft += [key("Tab", 2.1 + i * 0.06) for i in range(19)]
     assert run("draft-tab", draft, "sessions")["prompt"]["focused"]
 
     plugins = out / "plugins"
@@ -54,7 +49,7 @@ def check_focus(out, run, tap, key, menu, gui):
     extra.mkdir(parents=True)
     shutil.copytree(gui, plugins / "loom")
     (extra / "plugin.toml").write_text(
-        'id = "test-footer"\nname = "Sample footer"\nversion = "0.1.0"\ncontract = "1.21"\n'
+        'id = "test-footer"\nname = "Sample footer"\nversion = "0.1.0"\ncontract = "1.22"\n'
     )
     (extra / "init.js").write_text(
         'const ui = require("@opencode/ui")\n'

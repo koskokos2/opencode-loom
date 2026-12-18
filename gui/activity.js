@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 
 const { status } = require("./model")
+const { savedValue } = require("./stores")
 
 /** @param {NonNullable<ReturnType<typeof status>>} kind */
 function mark(kind) {
@@ -23,12 +24,13 @@ function summary(group, unread) {
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select */
 function createStrip(ctx, data, select) {
-  const enabled = ctx.services.Store.Value("activityStrip", { shown: true })
-  const style = ctx.services.Store.Value("stripStyle", { by: "marks" })
+  const { Store, Menu, System } = ctx.services
+  const enabled = savedValue(Store, "activityStrip", { shown: true })
+  const style = savedValue(Store, "stripStyle", { by: "marks" })
   ctx.AddSetting({
     id: "strip-style",
     title: "Activity strip",
-    description: "Jump to waiting, running or unread sessions.",
+    description: "Jump to waiting, running or unread sessions and pull requests on local branches.",
     render: () =>
       ui.select({
         label: "Activity strip",
@@ -60,8 +62,17 @@ function createStrip(ctx, data, select) {
     for (const entry of pinned) add(entry.group, entry.item)
     for (const group of groups) for (const item of group.items) add(group, item)
     const total = by.waiting.length + by.running.length + by.unread.length
-    if (!total) return []
-    const compact = total > 8 || style.Get().by === "counts"
+    /** @type {Map<string,BranchPr>} */
+    const prs = new Map()
+    for (const [path, pr] of data.prs)
+      if (
+        !hidden.has(path) &&
+        pr.state !== "merged" &&
+        /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i.test(pr.url)
+      )
+        prs.set(pr.url, pr)
+    if (!total && !prs.size) return []
+    const compact = total > (prs.size ? 6 : 8) || style.Get().by === "counts"
     const controls = []
     for (const kind of /** @type {const} */ (["waiting", "running", "unread"])) {
       const matches = by[kind]
@@ -97,6 +108,23 @@ function createStrip(ctx, data, select) {
         )
       }
     }
+    if (prs.size)
+      controls.push(
+        ui.button({
+          key: "loom-strip-prs",
+          text: `PR ${prs.size}`,
+          help: "Open and draft pull requests on local branches",
+          variant: "ghost-muted",
+          size: "small",
+          onPress: () =>
+            void Menu.OpenAsync({
+              anchorKey: "loom-strip-prs",
+              items: Array.from(prs, ([id, pr]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
+            }).then((id) => {
+              if (id && prs.has(id)) System.OpenExternal(id)
+            }),
+        }),
+      )
     return [ui.row({ key: "loom-activity", h: 25, w: "full", align: "center", gap: 1, clip: true }, controls)]
   }
 }

@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import closing
 
 
-def check_install(out, launch, tap, key, session, other, baseline):
+def check_install(out, launch, tap, key, session, other):
     prompt = launch("discover")
     assert "plugin-trust-cap-server-write" in prompt and "loom-options" not in prompt
     content = json.loads((out / "discover/tree.json").read_text())["elements"]
@@ -34,15 +34,11 @@ def check_install(out, launch, tap, key, session, other, baseline):
     assert "switcher-input" not in filtered and "loom-popup-filter" not in filtered
     for item, expected in [
         ("new", "location-pickers"),
-        ("search", "loom-popup-filter" if baseline else "switcher-input"),
+        ("search", "switcher-input"),
         ("settings", "new-nav-mode-sessions"),
         ("automations", "automations-title"),
     ]:
         events = [tap("loom-options", 1.6), tap("popup-item-" + item, 2.1)]
-        if baseline and item == "automations":
-            revealed = launch("reveal", events)
-            assert revealed["nav-automations"]["focused"] and "loom-refit" in revealed
-            events.append(key("Enter", 2.7))
         rows = launch("installed-" + item, events)
         assert expected in rows, item
         assert not rows["nav-automations"]["focused"] or rows["nav-automations"]["rect"][1] < 800
@@ -57,7 +53,7 @@ def check_install(out, launch, tap, key, session, other, baseline):
         directory = out / ("writer-" + name)
         directory.mkdir()
         (directory / "plugin.toml").write_text(
-            'id = "opencode-worktree-sidebar"\nname = "Store fixture"\nversion = "0.1.0"\ncontract = "1.21"\n'
+            'id = "opencode-worktree-sidebar"\nname = "Store fixture"\nversion = "0.1.0"\ncontract = "1.22"\n'
             + "".join(f'[[stores]]\nname = "{k}"\n' for k in values)
         )
         (directory / "init.js").write_text(
@@ -139,17 +135,7 @@ def check_install(out, launch, tap, key, session, other, baseline):
     assert "location-pickers" not in cancelled and "loom-remember" not in cancelled
     assert read("rememberAlias") == {"sidebar": "alias:sample", "popup": "default"}
     picker = launch("installed-picker", choose + [tap("loom-other-model", 2.25)])
-    if baseline:
-        choices = [
-            e["label"] for k, e in picker.items() if k and k.startswith("loom-model-row-") and "label" in e
-        ]
-        assert "loom-model-search" in picker and len(choices) > 1
-        selected = launch(
-            "pick-model", choose + [tap("loom-other-model", 2.25), key("ArrowDown", 2.8), key("Enter", 3.1)]
-        )
-        assert selected["model-name"]["text"] == choices[1]
-    else:
-        assert "model-presets-search" in picker or "unpaid-models-dialog" in picker
+    assert "model-presets-search" in picker or "unpaid-models-dialog" in picker
     assert read("rememberAlias") == {"sidebar": "", "popup": "default"}
     assert read("idleSessions")["hide"]
     seed(
@@ -170,7 +156,4 @@ def check_install(out, launch, tap, key, session, other, baseline):
     restored = launch("restored-restart")
     assert "loom-show" in restored and restored["nav-automations"]["rect"][1] < 600
     fallback = launch("installed-fallback", search)
-    if baseline:
-        assert "loom-popup-filter" in fallback and "loom-popup-session-" + other["id"] in fallback
-    else:
-        assert fallback["switcher-input"]["text"] == other["title"]
+    assert fallback["switcher-input"]["text"] == other["title"]

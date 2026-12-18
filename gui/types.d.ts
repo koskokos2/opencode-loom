@@ -1,5 +1,6 @@
 type GitState = import("../src/rpc/git-types").GitState
 type BranchPr = import("../src/rpc/github-types").BranchPullRequest
+type Collision = import("../src/agent-activity").Collision
 type ModelAlias = { id: string; name: string; providerID: string; modelID: string; variant: string }
 type Sprint = import("../src/rpc/linear-types").SprintPullRequests
 type PullRequests = import("../src/rpc/github-types").PullRequests
@@ -52,6 +53,7 @@ type LocalSession = Pick<
   "id" | "title" | "directory" | "serverId" | "parentId" | "updated" | "status" | "projectId"
 > & {
   busy?: boolean
+  started?: number
   idle?: number
 }
 type Project = { id: string; name: string; canonical: string; directories: string[]; active: number }

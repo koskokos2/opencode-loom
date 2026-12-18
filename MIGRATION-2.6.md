@@ -1,6 +1,6 @@
-# Loom → OpenCode Desktop 2.6
+# Loom → OpenCode Desktop 2.6.4
 
-**Status: native preview running locally on Desktop 2.6.0 and 2.6.4.** First open checks: **01a** reference captures, **01b** failure cases and **03** session and layout recovery. Verify both the development and installed package tiers. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** First open checks: **01a** reference captures, **01b** failure cases and **03** session and layout recovery. Verify both the development and installed package tiers. Linear discovery **L01** passes simulated server and native journeys. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -21,8 +21,8 @@ Check a phase's **Done** box only when all four boxes for every feature are chec
 
 | Area              | Direction                                                                                                                                                                                                                                                                                |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release           | `main` moves to 2.6. Frozen builds and `opencode-2.5` at `13ba90d` serve 2.5. No runtime GUI version selector.                                                                                                                                                                           |
-| Host              | Target stock Desktop 2.6.0 (GUI contract 1.21) as the baseline. Test 2.6.4 (1.22) separately. Use newer capabilities only with a tested baseline path. Record any proposed minimum-version increase here before adopting it.                                                             |
+| Release           | `main` moves to 2.6.4. Frozen builds and `opencode-2.5` at `13ba90d` serve 2.5. No runtime GUI version selector.                                                                                                                                                                         |
+| Host              | Target stock Desktop 2.6.4 and its bundled CLI. Pin the Rune SDK to 2.6.4 and declare GUI contract 1.22. Earlier 2.6 releases are outside the support and verification matrix.                                                                                                           |
 | Identity and data | Keep `opencode-worktree-sidebar`, RPC names, store keys, panel identities and user data. Verify storage compatibility on disk; matching IDs alone cannot prove it.                                                                                                                       |
 | Architecture      | Native Rune UI from a Psychoscript CommonJS entry and `plugin.toml`. Share pure models, commands and selectors across views. Keep host calls, layout workarounds and browser transport in separate adapters. Reuse the server, Git, `gh`, RPC, scheduling and diff logic.                |
 | Navigation        | Prioritize Desktop **Sidebar** + Loom **Fit Sidebar**. Search goes immediately under the window header. Move the four native actions into the three-dot menu. Keep folder plus buttons. Offer explicit fit, coexistence, native restore, optional right dock and a narrow-window picker. |
@@ -68,7 +68,7 @@ Reference inventory at `13ba90d`. Compare `src/gui/stores.ts`, `src/gui/settings
 **01b — Runnable native package and isolated test harness**
 
 - [x] Implement: wire the manifest, CommonJS build, server entry, typed RPC/events and disposal. Add a repeatable isolated Desktop runner using [the repository instructions](AGENTS.md), synthetic fixtures, temporary Git repos, fake `gh` and controllable MCP.
-- [x] Verify: load the local checkout on 2.6.0. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
+- [x] Verify: load the local checkout on 2.6.4. Assert a Loom-specific tree node, invoke an action, inspect its result and receive a live RPC event. Save a sanitized screenshot and tree comparison.
 - [ ] Hunt: omit the manifest, load the legacy bundle, disconnect the server, reload twice and open two windows. Detect skipped GUI loads, duplicate registrations and leaked listeners.
 - [ ] Retest: rebuild from a clean checkout, rerun fixture and live cases, then disable Loom and confirm host navigation works.
 
@@ -105,9 +105,9 @@ First milestone. Use `src/gui/sidebar/`, `src/gui/sessions/`, `src/gui/stores.ts
 - [ ] Hunt: exercise first paint, continuous height changes, width drag, zoom, collapse/reopen, hover peek, light/dark and RTL. Test wrong fit and very short windows. Look for clipped rows, a second scrollbar, gaps and layout loops.
 - [ ] Retest: repeat across sizes and themes, including a 2,020-session fixture. Compare screenshots, search freshness, frame CPU and scroll anchors with the trial.
 
-Trial geometry: at 1200×800 on macOS the slot reported 792 usable points. Sidebar chrome consumed 60; **Tabs → Side** reserved 147 more for separate actions and spacing. The trial rounded up one point. Validate these observations per host. `grow` or full height alone failed inside the auto-height parent. See [sidebar layout](https://github.com/anomalyco/opencode/blob/v2.6.0/packages/desktop/apps/desktop/src/shell/view/sidebar.rs) and [slot bounds](https://github.com/anomalyco/opencode/blob/v2.6.0/packages/desktop/apps/desktop/src/shell/view/window_slots.rs).
+Trial geometry: at 1200×800 on macOS the slot reported 792 usable points. Sidebar chrome consumed 60; **Tabs → Side** reserved 147 more for separate actions and spacing. The trial rounded up one point. Validate these observations per platform. `grow` or full height alone failed inside the auto-height parent. See [sidebar layout](https://github.com/anomalyco/opencode/blob/v2.6.4/packages/desktop/apps/desktop/src/shell/view/sidebar.rs) and [slot bounds](https://github.com/anomalyco/opencode/blob/v2.6.4/packages/desktop/apps/desktop/src/shell/view/window_slots.rs).
 
-Installed commands: 2.6.0 limits packages to their own commands. Use `Tabs.Open` for drafts, **All** for session search, `Layout.OpenSettings` for settings and reveal the focused native **Automations** button for Enter. Restore the fit on route change or via **Fit Sidebar**. Desktop 2.6.4 allows the four host commands directly. The `--plugin-dir` development tier alone cannot establish this.
+Installed commands: use `Commands.Run` for `session.new`, `sessions`, `automations.open`, `settings` and the `model` picker. Verify through `--installed` because `--plugin-dir` grants additional privileges.
 
 **03c — Recovery, focus and alternate layouts**
 
@@ -139,9 +139,11 @@ The displaced list still exists. Full fit can shrink other footers and leave hid
 **04c — Activity strip, previews and overlapping edits**
 
 - [ ] Implement: waiting, running timers, unread marks and PR indicators; aggregate urgency, counts and filters. Port hover/pinned previews, tools, files, tasks, subagents, cost, stalled-run hints and links. Detect shared-file edits and offer comparison and move.
-- [ ] Verify: run queued prompts and handoffs. Answer a subagent permission, pin/dismiss a preview and compare two successful edits within ten minutes. Check a single warning and Inbox event.
-- [ ] Hunt: try duplicate/out-of-order events, failed edits, reads, different worktrees, time boundaries, missing usage and a session ending under a pinned preview.
-- [ ] Retest: confirm correct timer lifetime, no duplicate warning, collapsed urgency, preserved local edits and cleanup after closing the window.
+- [x] Verify: run queued prompts and handoffs. Answer a subagent permission, pin/dismiss a preview and compare two successful edits within ten minutes. Check a single warning and Inbox event.
+- [x] Hunt: try duplicate/out-of-order events, failed edits, reads, different worktrees, time boundaries, missing usage and a session ending under a pinned preview.
+- [x] Retest: confirm correct timer lifetime, no duplicate warning, collapsed urgency, preserved local edits and cleanup after closing the window.
+
+**04c remaining:** the preview opens sessions and active child requests. Its working-copy **Changes** link depends on **10a**. Summaries and edit warnings cover events observed in this window. On restart Desktop recovers a running child’s permission request, but an idle child’s synthetic request was absent from Desktop’s session status.
 
 - [ ] **04 Done** — session management, groups and live activity survive restarts and remain responsive during updates.
 
@@ -238,7 +240,7 @@ Trial notes: `OPENCODE_BROWSER_LIVE_TEST=1`, isolated `rune2`, `about:blank` plu
 **09a — Reading a PR**
 
 - [ ] Implement: responsive header, blockers, reviewers, CODEOWNERS locks, **Threads**, **Conversation**, **Checks** and **Description**. Preserve read state, pagination, thread filters, collapse, per-tab anchors and 30-second refresh. Render Markdown, alerts, linked images, mentions, hashes, checklists and suggestion diffs natively.
-- [ ] Verify: compare own and others' PRs, dismissed and repeated reviews, team approvals and missing write access. Test long threads, thin panels and link destinations on both contracts. Provide explicit link actions where richer Markdown interception is unavailable.
+- [ ] Verify: compare own and others' PRs, dismissed and repeated reviews, team approvals and missing write access. Test long threads, thin panels and Markdown link destinations on contract 1.22.
 - [ ] Hunt: refresh during reading, load older items out of order, try malformed Markdown, unsafe links, large suggestions and a changed base branch.
 - [ ] Retest: check unread boundaries, default filters, sticky replied threads, reviewer counts, locks and scroll after restart.
 
@@ -263,7 +265,7 @@ Trial notes: `OPENCODE_BROWSER_LIVE_TEST=1`, isolated `rune2`, `about:blank` plu
 **10a — Local and PR diffs**
 
 - [ ] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
-- [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
+- [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
 - [ ] Hunt: exercise binary/LFS, renames, deleted files, large multi-file diffs, a disappearing clone, delayed viewed marks, rewritten history, failed refresh and edits above the viewport.
 - [ ] Retest: run the [frame suite](tests/session-switch/README.md) plus native returns. Check every view across same/other folder, unmount, hide and rapid return. Reject wrong-session frames, blank rows, loading flashes and anchor jumps.
 
@@ -318,8 +320,7 @@ Trial notes: `OPENCODE_BROWSER_LIVE_TEST=1`, isolated `rune2`, `about:blank` plu
 
 Record results per environment. A package test covers packaging only. Distinguish simulated services from authenticated checks. Any unsupported or unavailable environment needs an explicit scope decision before release.
 
-- [ ] macOS Desktop 2.6.0 / contract 1.21: isolated fixture, live server, installed package, manual keyboard and assistive technology.
-- [ ] macOS Desktop 2.6.4 / contract 1.22: repeat native journeys and exercise any enhanced Markdown, editor or layout behavior.
+- [ ] macOS Desktop 2.6.4 / contract 1.22: isolated fixture, live server, installed package, manual keyboard, assistive technology, Markdown, editor and layout behavior.
 - [ ] Windows Desktop: package, paths, Ctrl/Alt and alternate-menu modifiers, focus, fit, scaling, browser and Git workflows.
 - [ ] Linux Desktop: package, paths, Ctrl/Alt, focus, fit, scaling, browser and Git workflows.
 - [ ] Services: simulated MCP and `gh`, disconnected/offline cases, then separately authorized GitHub and Linear OAuth checks in a test environment.
@@ -337,8 +338,8 @@ Record results per environment. A package test covers packaging only. Distinguis
 | L02 | 02a      | Blocking: the released server rejected a missing optional `message` sent as `undefined` on a discovery miss.                  | Omit the field. Real HTTP 500 before fix; `tests/desktop/run.py --live-only` passed after.                                                                                  |
 | S03 | 03a      | Blocking: `ui.row` rejected `onContextMenu`; project and worktree endpoints returned arrays directly.                         | Changed rows to frames and decoded arrays. Both fixture and live checks passed.                                                                                             |
 | S04 | 04a–b    | High: secondary menus without an anchor or pointer throw on Desktop even when SDK checks pass.                                | Supplied coordinates or the sidebar button. Replayed `--actions` through move and undo with server assertions.                                                              |
-| S05 | 03b, 04a | Blocking: package-tier `Commands.Run` denies built-ins on 2.6.0. The same calls succeed with `--plugin-dir` and on 2.6.4.     | Use public APIs and explicit fallbacks. Run `--installed` with each matching bundled CLI.                                                                                   |
-| S06 | 04a      | High: the 2.6.0 model dialog measured a virtual list at zero height. `model.choose` is a binding, not the command ID.         | Use a large dialog and `model` where allowed. Check actual visible rows, the new draft's model and reasoning.                                                               |
+| S05 | 03b, 04a | Retired: earlier package-tier command restrictions required a temporary native reveal.                                        | Desktop 2.6.4 allows all four menu commands directly. Keep the installed-package assertions.                                                                                |
+| S06 | 04a      | The custom model dialog measured a virtual list at zero height. `model.choose` is a binding.                                  | Removed the custom dialog. Use Desktop’s `model` command after verifying the active draft.                                                                                  |
 | S07 | 04a, 05a | Medium: a frame did not receive shortcuts while its search field had focus. Modified clicks also failed to override an alias. | Route keys through the editor. **Choose alias**, Shift+Enter and a folder menu override remembered choices. Tab and Shift+Tab verified on both hosts.                       |
 | S08 | 04b      | High: drag on a clickable row failed, and wrapping its entire label swallowed clicks.                                         | Use the folder icon as the handle. Replayed clicks, drag onto a collapsed group and removal on both hosts.                                                                  |
 | S09 | 04b      | High: deferred virtual rows reject `ui.image` and prebuilt nodes. Desktop limits plugins to 64 icons.                         | Generated 27 clipped SVG sheets for the 241 existing drawings. Inspected the native grid and saved icon.                                                                    |
@@ -347,6 +348,7 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S12 | 04a      | High: a second window could queue a conflicting move during the same step.                                                    | Recheck the session inbox and source after confirmation and worktree creation. Both hosts refused an existing move. The host has no atomic conditional move across clients. |
 | S13 | 03a      | High: manual refresh left removed Git worktrees visible and missed new checkouts.                                             | Request discovery before reading Desktop's saved inventory. Replaced an unoccupied worktree externally and retested on both hosts.                                          |
 | S14 | 03a      | Medium: the first session page could hide a rename received while loading.                                                    | Keep affected IDs through the load and recheck listed roots only. Reproduced and retested with a deferred page in `native-data.test.js`.                                    |
+| S15 | 04c      | High: treating `executed: false` as failure hid successful local writes.                                                      | Exclude provider-executed edits. Read line numbers from per-file patch metadata. Verified two live writes and two edits on line 1.                                          |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                 | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -355,7 +357,7 @@ Add a row per finding with feature ID, reproduction, expected/actual result, sev
 
 Append one row per feature pass. Link test files or a reproducible case and include what happened. Keep failures visible until retested.
 
-**Version correction:** early runs used the installed application, which changed to 2.6.4 during development. Treat 2.6.0 labels from before the version-logged reruns as provisional. The separate baseline executable comes from the checksum-verified macOS arm64 2.6.0 release archive. The runner now reports its app version and checks the CLI pairing for `--installed`.
+**Historical evidence:** “both hosts” below refers to earlier 2.6.0 and 2.6.4 runs. Early app labels before version logging were provisional. The current harness checks the macOS bundle version when available and requires the 2.6.4 CLI for every live journey. Only 2.6.4 counts toward release verification.
 
 | Date / revision      | Feature / pass   | Host, fixture and checks                                                                       | Result, defects and next action                                                                                                                                                                                                                                                                                |
 | -------------------- | ---------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -390,6 +392,10 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 04a              | Both hosts `--moves --cli`                                                                     | Held a real step on a loopback model, submitted two moves across Desktop launches and verified one delivery after the reply. Edits stayed at source. Changed source during confirmation, deleted destination and moved to a newly created worktree. See S12 for the remaining cross-client race.               |
 | 2026-12-18           | 04a–b            | Both hosts `--actions --cli`, `--sidebar`                                                      | At 680 points, opened **Session actions** by button and Shift+Enter, cancelled a move and marked a search result unread. Checked archive navigation, last-session draft location and undo. Delayed search clearing respected new input and focus. IME, continuous resizing and screen readers remain open.     |
 | 2026-12-18           | 04b              | Both hosts `--sidebar` and `--installed`                                                       | Checked newest group first, member order by name and recency in both views and Shift+Enter on the first match. Switched sessions via the popup before a delayed clear. Both hosts restored native navigation after a restart. Duplicate branches covered; real IME input remains for release testing.          |
+| 2026-12-18           | 01b, 02a, 03–04  | Desktop and CLI 2.6.4 `--installed`, `--navigate`, `--sidebar`                                 | Verified trust, restart, all four native menu actions, Desktop picker, persisted settings, restoration and native search. Opened ten sessions, detected external staging, checked pagination and measured Linear recovery in 0.94 s after registration.                                                        |
+| 2026-12-18           | 03b–c, 04a       | Desktop 2.6.4, contract 1.22, `--stress`, `--aliases`                                          | Forward and reverse traversal, second footer, draft focus, alias overrides and hidden-tab cycling passed. With 2,020 sessions, animating frame CPU p95 was 4.43 ms scrolling and 8.37 ms filtering; no over-budget frames after startup.                                                                       |
+| 2026-12-18           | 04c              | 2.6.4 `--activity --cli`, [activity tests](tests/unit/native-activity.test.js)                 | Two loopback sessions produced one warning and one Inbox row. Both patches and shared line 1 appeared. Moving one editor cleared the warning and preserved the original file. A queued follow-up completed with the preview open and its timer cleared. Simulated handoff, expiry and disposal passed.         |
+| 2026-12-18           | 04c, 05a         | Desktop 2.6.4 `--activity`, `--groups`, `--aliases` and live fixtures                          | **Open request** reached a running child. **Allow once** completed the edit and cleared the server request. Verified hover, pinned preview, idle times, collapsed group, PR menu, ⌘5 and ⌘W. Typecheck, lint, package smoke, build, all 11 parallel suites and 32 Solid browser tests passed.                  |
 
 ## After migration
 

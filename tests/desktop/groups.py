@@ -128,6 +128,9 @@ def check_branches(out, run, tap, key, request, url, first, second):
 
     base = check("branches")
     assert "loom-suggest" in base and "#17" in text(out, "branches")
+    assert "loom-strip-prs" in base
+    prs = check("strip-prs", [tap("loom-strip-prs", 3.2)])
+    assert any(k and k.startswith("popup-item-") and "#17" in row.get("label", "") for k, row in prs.items())
     assert "loom-suggest" not in check("dismiss", [tap("loom-dismiss-group", 3.2)])
     create = [tap("loom-suggest", 3.1), tap("loom-group-save", 3.8)]
     (group,) = matching(check("suggested", create), "loom-group-")
