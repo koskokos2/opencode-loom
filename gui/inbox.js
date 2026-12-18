@@ -8,8 +8,8 @@ const { mark } = require("./activity")
 /** @typedef {import("./inbox-model").Rule} Rule */
 /** @typedef {ReturnType<typeof import("./pr-data").createPrData>} Records */
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {Records} records */
-function inboxState(ctx, data, records) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {Records} records @param {TreeView} tree */
+function inboxState(ctx, data, records, tree) {
   const { Store, System, I18n } = ctx.services
   /** @type {StoreValue<{list:Rule[]}>} */
   const rules = savedValue(Store, "snoozed", { list: [] })
@@ -55,7 +55,7 @@ function inboxState(ctx, data, records) {
       cache.expires > now
     )
       return cache
-    const entries = notices(data, lists)
+    const entries = notices(data, lists, tree.git.failures.values())
     const { list } = rules.Get()
     const view = partition(entries, list, now)
     // Never mutate a store during render. Check the version again in case
@@ -89,7 +89,7 @@ function inboxState(ctx, data, records) {
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {Records} records @param {()=>void} open */
 function createInbox(ctx, data, tree, records, open) {
   const { Dialog, Menu, Tabs, Server, System } = ctx.services
-  const { read, snooze } = inboxState(ctx, data, records)
+  const { read, snooze } = inboxState(ctx, data, records, tree)
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
   let mode = "all"
@@ -136,6 +136,7 @@ function createInbox(ctx, data, tree, records, open) {
     const item = read().entries.find((e) => e.key === row.key)
     if (!item || item.version !== row.version) return
     if (item.kind === "collision") return tree.compare(item.conflict)
+    if (item.kind === "failure") return tree.git.show(item.run)
     if (item.kind === "git") return void tree.folderMenu(item.folder, true)
     if (item.kind === "session" && !item.request)
       return tree.select({ key: item.key, group: item.folder, item: item.item }, Dialog.IsOpen("switcher"))

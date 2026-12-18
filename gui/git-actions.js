@@ -1,0 +1,279 @@
+const ui = require("@opencode/ui")
+const { installWatcher } = require("./git-watcher")
+const { worktrees } = require("./worktrees")
+const { actions, labels, busyInside, branchOptions, sameCheckout, canStash } = require("./git-model")
+
+/** @typedef {import("./git-model").Plan} Plan */
+/** @typedef {import("./git-model").GitAction} GitAction */
+/** @typedef {{plan:Plan,runID:string,title:string,output:string,done?:RpcResults["gitPull"]}} Run */
+
+/** @param {Rpc} rpc @param {Plan} plan @param {string} runID */
+async function execute(rpc, plan, runID) {
+  const { action, directory, target, stash = false, base, branch } = plan
+  if (action === "pull") return rpc("gitPull", { directory, runID, stash })
+  if (action === "push") return rpc("gitPush", { directory, runID })
+  if (action === "switch" && target)
+    return rpc("gitSwitch", { directory, runID, branch: target.name, remote: target.remote, stash })
+  if ((action === "merge" || action === "rebase") && base && branch)
+    return rpc("gitMergeBase", { directory, runID, branch, base, stash, rebase: action === "rebase" })
+  throw new Error("Missing branch")
+}
+/** @param {WindowContext} ctx @param {TreeData} data */
+function installGit(ctx, data) {
+  const { Dialog, Server, System, Toast } = ctx.services
+  const changed = ctx.CreateSignal()
+  const preparing = new Set()
+  const trees = worktrees(ctx, data, (directory) => preparing.has(directory))
+  /** @type {Map<string,Run>} */
+  const running = new Map()
+  /** @type {Map<string,Run>} */
+  const failures = new Map()
+  /** @type {Run|undefined} */
+  let current
+  let disposed = false
+  const isDisposed = () => disposed
+  ctx.Disposing.Connect(() => {
+    disposed = true
+  })
+  Server.OnEvent("rpc.opencode-worktree-sidebar.output", { server: "local" }).Connect((event) => {
+    /** @type {unknown} */
+    const d = event.data
+    if (!d || typeof d !== "object" || !("runID" in d) || !("text" in d) || typeof d.text !== "string") return
+    for (const run of running.values()) {
+      if (run.runID !== d.runID) continue
+      run.output = (run.output + d.text).slice(-60000)
+      if (current === run) changed.Fire()
+    }
+  })
+  /** @param {Run} run */
+  function show(run) {
+    if (Dialog.IsOpen("switcher")) Dialog.Close()
+    else if (Dialog.AnyOpen() && !Dialog.IsOpen("git-output")) return
+    current = run
+    Dialog.Open("git-output")
+    changed.Fire()
+  }
+  /** @param {Plan} plan @param {string} title */
+  async function start(plan, title) {
+    const { directory, action } = plan
+    /** @type {Run} */
+    const run = { plan, title, runID: System.RandomId(), output: "" }
+    running.set(directory, run)
+    data.invalidate()
+    show(run)
+    try {
+      run.done = await execute(data.rpc, plan, run.runID)
+    } catch {
+      run.done = {
+        ok: false,
+        output: run.output + "\nLost contact with the Loom server. Check the checkout before retrying.",
+      }
+    }
+    if (disposed) return
+    running.delete(directory)
+    const key = JSON.stringify([directory, action])
+    failures.delete(key)
+    run.output = run.done.output.slice(-60000)
+    run.done.output = run.output
+    if (!run.done.ok) {
+      failures.set(key, run)
+      if (failures.size > 20) failures.delete(failures.keys().next().value || "")
+    }
+    if (current !== run || !Dialog.IsOpen("git-output"))
+      Toast.Show({
+        title: title + (run.done.ok ? " completed" : " failed"),
+        description: directory,
+        actions: [{ label: "Show output", run: () => show(run) }],
+      })
+    data.invalidate()
+    changed.Fire()
+    data.refreshFolder(directory)
+  }
+  /** @param {string} directory */
+  function busy(directory) {
+    data.groups()
+    return busyInside(directory, data.projects(), data.index.list(), new Set(data.agents.running.keys()))
+  }
+  /** @param {string} directory */
+  async function state(directory) {
+    const result = await data.rpc("gitState", { directories: [directory], fresh: true, priorities: { [directory]: 3 } })
+    const found = result.states.find((s) => s.directory === directory)
+    if (!found) throw new Error("Could not read Git status for this folder.")
+    return found
+  }
+  /** @param {GitState} git @param {GitAction} action @returns {Promise<Plan|undefined>} */
+  async function prepare(git, action) {
+    const { directory, branch, head, upstream } = git
+    const plan = { directory, branch, head, upstream, action }
+    const pr = data.prs.get(directory)
+    const preferred = pr?.branch === branch && pr?.state !== "merged" ? pr?.base : undefined
+    if (action === "switch") {
+      const list = await data.rpc("gitBranches", { directory })
+      if (disposed || Dialog.AnyOpen()) return
+      const branches = branchOptions(list, preferred)
+      if (!branches.length) throw new Error("There are no other branches to switch to.")
+      const id = await Dialog.SelectAsync({
+        title: "Switch branch",
+        body: directory,
+        placeholder: "Find a branch",
+        options: branches.map((b, i) => ({
+          value: String(i),
+          label: b.name,
+          group: b.remote ? "Remote branches" : "Local branches",
+          ...(b.worktree ? { description: `Open in ${b.worktree}` } : {}),
+        })),
+      })
+      if (!id) return
+      const target = branches.at(Number(id))
+      if (!target) return
+      if (target.worktree) throw new Error(`Already checked out in ${target.worktree}`)
+      return { ...plan, target }
+    }
+    if (action === "merge" || action === "rebase") {
+      const list = await data.rpc("gitBranches", { directory })
+      if (disposed || Dialog.AnyOpen()) return
+      const base =
+        preferred ||
+        git.base ||
+        list.defaultBranch ||
+        ["main", "master"].find((n) => list.branches.some((b) => b.name === "origin/" + n))
+      if (!base) throw new Error("No base branch found on origin.")
+      return { ...plan, base, stash: git.changes > 0 }
+    }
+    return plan
+  }
+  /** @param {GitAction} action @param {string} directory @param {Plan} [retry] */
+  async function request(action, directory, retry) {
+    if (isDisposed()) return
+    const run = running.get(directory)
+    if (run) return show(run)
+    if (preparing.has(directory) || trees.busy(directory)) return
+    if (Dialog.IsOpen("switcher") || Dialog.IsOpen("git-output")) Dialog.Close()
+    else if (Dialog.AnyOpen()) return
+    preparing.add(directory)
+    try {
+      const git = await state(directory)
+      if (disposed || Dialog.AnyOpen()) return
+      if (!actions(git).includes(action)) throw new Error("This action requires a checked-out branch.")
+      const plan = retry ? { ...retry, stash: true } : await prepare(git, action)
+      if (!plan || isDisposed() || Dialog.AnyOpen()) return
+      if (!sameCheckout(plan, git)) throw new Error("The checkout changed. Reopen the folder menu.")
+      const title = plan.base
+        ? `${labels[action]} ${action === "rebase" ? "onto " : ""}origin/${plan.base}`
+        : plan.target
+          ? `Switch to ${plan.target.name}`
+          : `${labels[action]} ${plan.branch}`
+      const agents = busy(directory)
+      const confirmed = await Dialog.ConfirmAsync({
+        title: title + "?",
+        body: [
+          directory,
+          `${plan.branch || "Detached HEAD"} · ${plan.head?.slice(0, 8) || "No commits"}`,
+          plan.upstream && `Upstream: ${plan.upstream}`,
+          action === "push" && "Git will push using the remote and refspec configured for this checkout.",
+          action === "rebase" && "Rebasing rewrites local commits.",
+          plan.stash
+            ? "Stash all changes including untracked files, reapply them afterward and keep the stash as a backup."
+            : git.changes
+              ? `${git.changes} files have local changes.`
+              : "",
+          agents && "An agent is still active in this checkout. Its work may be affected.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        confirmLabel: labels[action],
+      })
+      if (!confirmed || isDisposed()) return
+      const fresh = await state(directory)
+      if (isDisposed()) return
+      if (!sameCheckout(plan, fresh) || git.changes !== fresh.changes || (!agents && busy(directory)))
+        throw new Error("The checkout or agent activity changed. Review the folder and try again.")
+      await start(plan, title)
+    } catch (error) {
+      if (!disposed) Toast.Error(error instanceof Error ? error.message : "Could not start Git action.")
+    } finally {
+      preparing.delete(directory)
+    }
+  }
+  function close() {
+    current = undefined
+    Dialog.Close()
+  }
+  function render() {
+    changed.Version()
+    const run = current
+    if (!run) return ui.text("No Git action selected.")
+    const { done, output, title, plan } = run
+    const retry = done && !done.ok && canStash(plan, output)
+    const status = done ? (done.ok ? "Completed" : "Failed") : "Running…"
+    return ui.col({ w: "full", h: "full", pad: 12, gap: 9 }, [
+      ui.text(`${title} · ${status}`, { key: "loom-git-status", size: 16, weight: "semibold", wrap: true, w: "full" }),
+      ui.text(plan.directory, { size: 12, color: "text-muted", truncate: true, help: plan.directory }),
+      ui.col({ w: "full", minH: 0, grow: 1, scrollY: true }, [
+        ui.code({ key: "loom-git-log", content: output || status, w: "full", wrap: true }),
+      ]),
+      ...(done?.stashBackup
+        ? [ui.text(`Stash backup · ${done.stashBackup}`, { size: 12, wrap: true, w: "full" })]
+        : []),
+      ui.row({ w: "full", gap: 6, wrap: true }, [
+        ui.button({
+          key: "loom-git-close",
+          text: done ? "Close" : "Run in background",
+          variant: "neutral",
+          onPress: close,
+        }),
+        ...(retry
+          ? [
+              ui.button({
+                key: "loom-git-stash",
+                text: `Stash, ${plan.action} and reapply`,
+                onPress: () => void request(plan.action, plan.directory, plan),
+              }),
+            ]
+          : []),
+        ...(output
+          ? [
+              ui.button({
+                key: "loom-git-copy",
+                text: "Copy output",
+                variant: "ghost",
+                onPress: () => System.CopyText(output),
+              }),
+            ]
+          : []),
+      ]),
+    ])
+  }
+  ctx.AddDialog({
+    id: "git-output",
+    title: "Git output",
+    size: "large",
+    render,
+    onDismiss: () => {
+      current = undefined
+    },
+  })
+  /** @param {string} directory */
+  async function openIn(directory) {
+    if (Dialog.IsOpen("switcher")) Dialog.Close()
+    const { Workspace } = ctx.services
+    try {
+      const apps = Workspace.OpenInApps()
+      const id = await Dialog.SelectAsync({
+        title: "Open in editor",
+        body: directory,
+        options: [
+          ...apps.map((app) => ({ value: app.id, label: app.name })),
+          { value: "copy-path", label: "Copy path" },
+        ],
+      })
+      if (!id || disposed) return
+      if (id === "copy-path") System.CopyText(directory)
+      else if (apps.some((app) => app.id === id)) Workspace.OpenIn(id, directory)
+    } catch {
+      if (!disposed) Toast.Error("Could not open this folder. Try Reveal or Copy path.")
+    }
+  }
+  return { request, show, failures, running, openIn, watcher: installWatcher(ctx, data), trees }
+}
+module.exports = { installGit }

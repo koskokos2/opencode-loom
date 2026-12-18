@@ -3,7 +3,7 @@ name = "Loom"
 version = "0.1.0"
 contract = "1.22"
 description = "Browse local sessions by worktree and branch."
-capabilities = ["server-write"]
+capabilities = ["server-write", "workspace-write"]
 
 [[stores]]
 name = "sidebar-layout"
@@ -73,6 +73,9 @@ name = "groupSuggestions"
 
 [[stores]]
 name = "gitLine"
+
+[[stores]]
+name = "fetch"
 
 [[stores]]
 name = "afterArchive"

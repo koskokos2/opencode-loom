@@ -1,0 +1,172 @@
+"""Desktop Git journeys use one disposable checkout and a file-only bare remote."""
+
+import subprocess
+
+from sidebar import elements
+
+
+def check_git(out, run, tap, key, git, env, request, url, repo):
+    remote = out / "remote.git"
+    peer = out / "peer"
+    assert env["GIT_ALLOW_PROTOCOL"] == "file"
+
+    def command(folder, *args):
+        return subprocess.check_output(
+            ["git", *args], cwd=folder, env=env, stderr=subprocess.PIPE, text=True
+        ).strip()
+
+    def commit(folder, filename, text):
+        (folder / filename).write_text(text + "\n")
+        command(folder, "add", filename)
+        command(folder, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", text)
+
+    command(out, "init", "--bare", "-b", "main", str(remote))
+    git("remote", "add", "origin", str(remote))
+    git("push", "-u", "origin", "main")
+    command(out, "clone", str(remote), str(peer))
+    session = request("session", {"title": "Inspect checkout", "location": {"directory": str(repo)}})["data"][
+        "id"
+    ]
+
+    def launch(name, events, at=4.5):
+        return run(name, events, live=(url, session), at=at, writes=True)
+
+    def text(name):
+        return [e["text"] for e in elements(out, name) if e.get("text")]
+
+    def palette(query):
+        return [
+            key("e", 1.4, cmd=True, shift=True),
+            {"type": "type", "text": query, "t": 1.8, "every": 0.012},
+            key("Enter", 2.65),
+        ]
+
+    commit(repo, "one.txt", "First change")
+    original = command(remote, "rev-parse", "main")
+    folder = palette("has:unpushed branch:main")
+    check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text)
+    setup = launch("watcher", folder + [tap("popup-item-watcher", 3.3)], 5.1)
+    assert "loom-watcher-filter" in setup
+    assert any("Watcher:" in s for s in text("watcher")), text("watcher")[-10:]
+    editor = launch("open-in", folder + [tap("popup-item-open-in", 3.3)])
+    assert str(repo) in text("open-in") and "loom-popup-filter" not in editor
+    assert "Copy path" in text("open-in"), text("open-in")[-13:]
+    push = [tap("loom-push-" + str(repo), 1.85)]
+    launch("confirm-push", push)
+    assert "Push main?" in text("confirm-push"), text("confirm-push")[-10:]
+    assert command(remote, "rev-parse", "main") == original
+    # The first hook output should be visible while the child is still running.
+    hook = repo / ".git/hooks/pre-push"
+    hook.write_text("#!/bin/sh\necho 'Checking local push' >&2\nsleep 3\nexit 1\n")
+    hook.chmod(0o700)
+    streaming = launch("streaming", push + [key("Enter", 2.9)], 4.3)
+    assert "Running" in streaming["loom-git-status"]["text"]
+    assert "Checking local push" in text("streaming"), text("streaming")[-10:]
+    hook.unlink()
+    assert command(remote, "rev-parse", "main") == original
+    cancelled = launch("cancel-push", push + [key("Escape", 2.6)])
+    assert "loom-git-status" not in cancelled
+    assert command(remote, "rev-parse", "main") == original
+    sent = launch("push", push + [key("Enter", 2.9)])
+    assert sent["loom-git-status"]["text"] == "Push main · Completed"
+    assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "main")
+    assert "loom-push-" + str(repo) not in sent
+    command(peer, "pull", "--ff-only")
+    commit(peer, "two.txt", "Incoming")
+    command(peer, "push")
+    git("fetch")
+    pull = [tap("loom-pull-" + str(repo), 1.95), key("Enter", 2.85)]
+    received = launch("pull", pull)
+    assert received["loom-git-status"]["text"] == "Pull main · Completed"
+    assert (repo / "two.txt").read_text() == "Incoming\n"
+    assert "loom-pull-" + str(repo) not in received
+    git("branch", "topic")
+    launch("choose-branch", palette("> switch branch:main"))
+    assert "Switch branch" in text("choose-branch"), [s for s in text("choose-branch") if s][-10:]
+    switch = palette("> switch branch:main") + [
+        {"type": "type", "text": "topic", "t": 3.4},
+        key("Enter", 4.1),
+        key("Enter", 4.95),
+    ]
+    switched = launch("switch", switch, 6.3)
+    assert command(repo, "branch", "--show-current") == "topic", text("switch")[-12:]
+    assert "Completed" in switched["loom-git-status"]["text"]
+    commit(peer, "three.txt", "Update base")
+    command(peer, "push")
+    git("fetch")
+    merge = palette("> merge branch:topic") + [key("Enter", 3.55)]
+    merged = launch("merge", merge, 5.2)
+    assert "Completed" in merged["loom-git-status"]["text"]
+    assert (repo / "three.txt").read_text() == "Update base\n"
+    commit(repo, "extra.txt", "Local commit")
+    commit(peer, "four.txt", "Updated again")
+    command(peer, "push")
+    git("fetch")
+    rebase = palette("> rebase branch:topic") + [key("Enter", 3.55)]
+    rebased = launch("rebase", rebase, 5.4)
+    assert "Completed" in rebased["loom-git-status"]["text"], text("rebase")[-10:]
+    assert command(repo, "rev-parse", "HEAD^") == command(remote, "rev-parse", "main")
+    assert (repo / "extra.txt").read_text() == "Local commit\n"
+    git("switch", "main")
+    (repo / "two.txt").write_text("local\n")
+    commit(peer, "two.txt", "Incoming again")
+    command(peer, "push")
+    git("fetch")
+    failed = launch("blocked", pull)
+    assert "loom-git-stash" in failed and "Failed" in failed["loom-git-status"]["text"]
+    assert (repo / "two.txt").read_text() == "local\n"
+    inbox = launch(
+        "failure-inbox", pull + [tap("loom-git-close", 4.3), key("i", 5.1, cmd=True, alt=True)], 6.2
+    )
+    assert "loom-choice-failure:" + str(repo) + ":pull" in inbox
+    reopened = launch(
+        "failure-output",
+        pull + [tap("loom-git-close", 4.3), key("i", 5.1, cmd=True, alt=True), key("Enter", 5.9)],
+        7,
+    )
+    assert "loom-git-stash" in reopened
+    assert "Failed" in reopened["loom-git-status"]["text"]
+
+
+def check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text):
+    def paths():
+        return {
+            line.removeprefix("worktree ")
+            for line in command(repo, "worktree", "list", "--porcelain").splitlines()
+            if line.startswith("worktree ")
+        }
+
+    before = paths()
+    main = launch("main-menu", folder)
+    assert "popup-item-worktree-remove" not in main
+    assert "popup-item-worktree-create" in main
+    launch("worktree-create", folder + [tap("popup-item-worktree-create", 3.25), key("Enter", 4.1)], 6.3)
+    added = paths() - before
+    assert len(added) == 1, text("worktree-create")[-10:]
+    path = next(iter(added))
+    assert path.startswith(str(out) + "/")
+    assert command(path, "rev-parse", "HEAD") == command(repo, "rev-parse", "HEAD")
+    assert not command(path, "branch", "--show-current")
+    branch = "linked-checkout"
+    command(path, "switch", "-c", branch)
+    created = request("session", {"title": "Created worktree", "location": {"directory": path}})["data"]
+    remove = palette("branch:" + branch)[:-1] + [
+        tap("loom-popup-folder-" + path, 2.95),
+        tap("popup-item-worktree-remove", 3.6),
+    ]
+    launch("worktree-confirm", remove, 5)
+    assert "Delete linked worktree?" in text("worktree-confirm"), text("worktree-confirm")[-10:]
+    assert paths() == before | added
+    launch("worktree-remove", remove + [key("Enter", 4.4)], 6.4)
+    assert paths() == before, text("worktree-remove")[-10:]
+    assert request("session/" + created["id"])["data"]["time"]["archived"]
+    assert command(repo, "branch", "--list", branch)
+    dirty = palette("has:changes branch:refunds") + [
+        tap("popup-item-worktree-remove", 3.45),
+        key("Enter", 4.5),
+    ]
+    launch("dirty-confirm", dirty, 5.9)
+    assert "Discard local changes and delete this worktree?" in text("dirty-confirm"), text("dirty-confirm")[
+        -10:
+    ]
+    assert paths() == before and (out / "refunds/source.ts").exists()

@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 
-/** @param {TreeData} data @param {string} path */
-function folderDetails(data, path) {
+/** @param {TreeData} data @param {string} path @param {ReturnType<typeof import("./git-actions").installGit>} git @param {boolean} dialog */
+function folderDetails(data, path, git, dialog) {
   const state = data.git.get(path)
   const pr = data.prs.get(path)
   const branch = data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))
@@ -13,14 +13,36 @@ function folderDetails(data, path) {
     )
   }
   if (state && data.prefs.counts.Get().shown) {
-    /** @type {[string,number | undefined][]} */
+    /** @type {[string,number | undefined,import("./git-model").GitAction?][]} */
     const counts = [
-      ["↓", state.behind],
-      ["↑", state.ahead],
+      ["↓", state.behind, "pull"],
+      ["↑", state.ahead, "push"],
+      ["↙", state.baseBehind, "merge"],
       ["✱ ", state.changes],
     ]
-    for (const [symbol, count] of counts) {
-      if (count) details.push(ui.text(`${symbol}${count}`, { size: 11.5, color: "text-weak" }))
+    for (const [symbol, count, action] of counts) {
+      if (!count) continue
+      const text = ui.text(`${symbol}${count}`, { size: 11.5, color: "text-weak" })
+      if (!action) details.push(text)
+      else {
+        const label = action === "merge" ? `Merge origin/${state.base}` : action === "pull" ? "Pull" : "Push"
+        details.push(
+          ui.frame(
+            {
+              key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
+              role: "button",
+              label,
+              help: `${label} · ${path}`,
+              focusable: true,
+              hover: "surface-hover",
+              radius: 4,
+              px: 2,
+              onPress: (e) => void git.request(action === "merge" && (e.alt || e.shift) ? "rebase" : action, path),
+            },
+            [text],
+          ),
+        )
+      }
     }
   }
   if (pr)

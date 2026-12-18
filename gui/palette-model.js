@@ -1,12 +1,14 @@
 const { paletteQuery } = require("./generated/palette-query")
 const { prKey, asBranchPr, readiness } = require("./generated/pr-queue")
 const { status } = require("./model")
+const { actions, labels } = require("./git-model")
 
 /** @typedef {import("../src/gui/dialog/palette-query").SearchFields} Fields */
 /** @typedef {import("../src/rpc/session-types").SessionTextResult} HistoryMatch */
 /** @typedef {{key:string,title:string,detail?:string,section:string,heading?:string} & (
  * {kind:"session",group:Folder,item:Item,unread:boolean} |
  * {kind:"folder"|"new",group:Folder} |
+ * {kind:"git",action:import("./git-model").GitAction,group:Folder} |
  * {kind:"tab",tab:string,query?:string} |
  * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string} |
  * {kind:"history",id:string} |
@@ -65,7 +67,7 @@ function results(text, data, lists, sprint, history, current) {
     const detail = [branch, changes ? `${changes} changed` : "", unpushed ? `${unpushed} unpushed` : "", group.path]
       .filter(Boolean)
       .join(" · ")
-    if (query.matches({ title, detail, repo, branch, changes, unpushed }))
+    if (query.matches({ title, detail: query.commands ? group.path : detail, repo, branch, changes, unpushed }))
       folders.push({
         kind: query.commands ? "new" : "folder",
         key: "folder-" + group.path,
@@ -74,7 +76,23 @@ function results(text, data, lists, sprint, history, current) {
         group,
         section: query.commands ? "Commands" : "Folders",
       })
-    if (query.commands) continue
+    if (query.commands) {
+      if (state)
+        for (const action of actions(state)) {
+          const label = labels[action] + " · " + group.name
+          if (query.matches({ title: label, repo, branch, changes, unpushed }))
+            folders.push({
+              kind: "git",
+              key: `${action}-${group.path}`,
+              action,
+              title: label,
+              group,
+              detail,
+              section: "Commands",
+            })
+        }
+      continue
+    }
     /** @param {Item} item */
     function session(item) {
       const kind = status(item, unread)

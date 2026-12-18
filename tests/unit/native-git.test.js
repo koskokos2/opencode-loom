@@ -1,0 +1,79 @@
+import { expect, test } from "bun:test"
+import { sessionsIn } from "../../gui/worktrees"
+import { branchOptions, busyInside, canStash, sameCheckout, priorities, statusInput } from "../../gui/git-model"
+
+test("busy warnings cover the whole checkout, excluding nested and similarly named worktrees", () => {
+  const projects = [{ directories: ["/app", "/app/next"] }]
+  const busy = (dir, session) => busyInside(dir, projects, [{ directory: session, id: "x" }], new Set(["x"]))
+  expect(busy("/app/src", "/app/tests")).toBe(true)
+  expect(busy("/app", "/app/next/src")).toBe(false)
+  expect(busy("/app", "/application")).toBe(false)
+  expect(busy("/app/next", "/app")).toBe(false)
+  expect(busy("C:\\Work", "c:/work/src")).toBe(true)
+})
+test("switch suggests the home branch, avoids remote duplicates and retains occupancy", () => {
+  const branches = [
+    { name: "main", remote: false, worktree: "/app" },
+    { name: "current", remote: false },
+    { name: "topic", remote: false },
+    { name: "origin/current", remote: true },
+    { name: "origin/other", remote: true },
+    { name: "origin/topic", remote: true },
+  ]
+  expect(branchOptions({ branches, current: "current", home: "topic" }, "main")).toEqual([
+    branches[2],
+    branches[0],
+    branches[4],
+  ])
+  expect(branchOptions({ branches, current: "current" }, "other")[0]).toEqual(branches[4])
+})
+test("confirmations guard the checkout and only local-change failures offer one stashed retry", () => {
+  const plan = { directory: "/repo", head: "1", branch: "feature", upstream: "origin/feature", action: "pull" }
+  expect(sameCheckout(plan, { ...plan })).toBe(true)
+  for (const field of ["directory", "head", "branch", "upstream"])
+    expect(sameCheckout(plan, { ...plan, [field]: "changed" })).toBe(false)
+  const blocked = "Your local changes would be overwritten by merge"
+  expect(canStash(plan, blocked)).toBe(true)
+  expect(canStash({ ...plan, stash: true }, blocked)).toBe(false)
+  expect(canStash({ ...plan, action: "push" }, blocked)).toBe(false)
+  expect(canStash(plan, "remote offline")).toBe(false)
+})
+
+test("Git checks prioritize the routed checkout and active work, with no base hint from a merged PR", () => {
+  const rows = Array.from({ length: 15 }, (_, i) => ({ directory: `/repo/${i}`, idle: i + 1 }))
+  rows.push({ directory: "/busy", busy: true })
+  const ranks = priorities(rows, "/here", 100)
+  expect(ranks.size).toBe(12)
+  const prs = new Map([
+    ["/here", { state: "open", branch: "one", base: "release" }],
+    ["/busy", { state: "merged", base: "elsewhere" }],
+  ])
+  const paths = ["/busy", "/here", "/repo/1"]
+  const input = statusInput(paths, ranks, prs, false)
+  expect(input.priorities).toEqual({ "/busy": 1, "/here": 3, "/repo/1": 0 })
+  expect(input.bases).toEqual([{ directory: "/here", branch: "one", base: "release" }])
+  expect(statusInput(paths, ranks, prs, true).priorities).toEqual({ "/busy": 2, "/here": 3, "/repo/1": 2 })
+})
+test("deleting a worktree checks later pages and excludes siblings, archived sessions and children", async () => {
+  const item = (id, directory) => ({ id, location: { directory }, projectID: "p", time: {} })
+  const root = item("first", "/work")
+  const server = {
+    EncodeUri: encodeURIComponent,
+    RequestAsync: async (_, path) => ({
+      ok: true,
+      json: path.includes("cursor=next")
+        ? { data: [item("later", "/work/sub"), item("sibling", "/work-old")] }
+        : {
+            data: [
+              root,
+              { ...root, id: "archived", time: { archived: 5 } },
+              { ...root, id: "child", parentID: "first" },
+            ],
+            cursor: { next: "next" },
+          },
+    }),
+  }
+  expect(await sessionsIn(server, "p", "/work")).toEqual(["first", "later"])
+  root.time.busy = 8
+  await expect(sessionsIn(server, "p", "/work")).rejects.toThrow("Wait for active sessions")
+})

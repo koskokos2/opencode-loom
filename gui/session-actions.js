@@ -1,4 +1,5 @@
 const { decodeSession } = require("./sessions")
+const { createWorktree } = require("./worktrees")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand @param {ReturnType<typeof import("./agent-preview").installPreview>} preview
  * @param {ReturnType<typeof import("./checkpoints").installCheckpoints>} since */
@@ -103,7 +104,7 @@ function sessionActions(ctx, data, expand, preview, since) {
     if (
       !(await Dialog.ConfirmAsync({
         title: create ? "Move to a new worktree?" : "Move session?",
-        body: `${item.title} → ${target?.path || "New worktree from HEAD"}\nA running session moves after its current step. File edits stay in the original folder.`,
+        body: `${item.title} → ${target?.path || "New worktree with detached HEAD"}\nA running session moves after its current step. File edits stay in the original folder.`,
         confirmLabel: "Move",
       }))
     )
@@ -111,23 +112,7 @@ function sessionActions(ctx, data, expand, preview, since) {
     await checkMove(path, item.id, folder.path)
     let directory = target?.path
     if (create) {
-      const result = await Server.RequestAsync(
-        "POST",
-        "/api/worktree",
-        { projectID: create.id, from: folder.path, branch: "HEAD" },
-        { server: "local" },
-      )
-      /** @type {unknown} */
-      const json = result.json
-      if (
-        !result.ok ||
-        !json ||
-        typeof json !== "object" ||
-        !("directory" in json) ||
-        typeof json.directory !== "string"
-      )
-        throw new Error("Could not create a worktree")
-      directory = json.directory
+      directory = await createWorktree(Server, create.id, folder.path)
       void data.refresh()
       try {
         await checkMove(path, item.id, folder.path)

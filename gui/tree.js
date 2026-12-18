@@ -10,6 +10,8 @@ const { folderDetails } = require("./folder-details")
 const { installPreview } = require("./agent-preview")
 const { installComparison } = require("./compare-edits")
 const { installCheckpoints } = require("./checkpoints")
+const { installGit } = require("./git-actions")
+const { folderCommands } = require("./folder-commands")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createSearch(ctx, data) {
@@ -127,6 +129,7 @@ function createTree(ctx, data) {
   const aliases = installAliases(ctx)
   const preview = installPreview(ctx, data)
   const since = installCheckpoints(ctx, data)
+  const git = installGit(ctx, data)
   const { menu: sessionMenu, move: moveSession } = sessionActions(ctx, data, expand, preview, since)
   const compare = installComparison(ctx, data, moveSession)
   const sessionRow = createSessionRow(data, preview, sessionMenu, select)
@@ -178,11 +181,16 @@ function createTree(ctx, data) {
   async function folderMenu(group, dialog, event) {
     const closed = data.tree.Get().collapsed
     const collapsed = closed.includes(group.key) || closed.includes(group.path)
+    const commands = folderCommands(ctx, git, group.path, data.git.get(group.path), event)
     const id = await Menu.OpenAsync({
-      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
+      ...(event?.x !== undefined && event.y !== undefined
+        ? { x: event.x, y: event.y }
+        : { anchorKey: dialog ? "loom-popup-actions" : "loom-options" }),
       items: [
         { id: "new", title: "New session" },
         { id: "since", title: "Since I last looked" },
+        ...commands.items,
+        { kind: "separator" },
         { id: "toggle", title: collapsed ? "Expand folder" : "Collapse folder" },
         { id: "group", title: "Move to group" },
         { id: "hide", title: "Hide folder" },
@@ -190,6 +198,7 @@ function createTree(ctx, data) {
       ],
     })
     if (id === "new") draft(group, dialog, true)
+    if (id) commands.run(id)
     if (id === "since") since({ directory: group.path, id: "" })
     if (id === "toggle") expand(group)
     if (id === "group") void choose(group, event)
@@ -200,7 +209,7 @@ function createTree(ctx, data) {
   function folderRow(row, dialog, unread) {
     const warning = data.agents.conflicts().find((c) => c.directory === row.group.path)
     const { group, open: expanded } = row
-    const details = folderDetails(data, group.path)
+    const details = folderDetails(data, group.path, git, dialog)
     return ui.col({ w: "full", pt: 7 }, [
       ui.frame(
         {
@@ -390,7 +399,21 @@ function createTree(ctx, data) {
     if (footer) children.push(footer)
     return ui.col({ key: dialog ? "loom-popup" : "loom", w: "full", h, clip: true }, children)
   }
-  return { render, move, search, popup, currentMenu, select, sessionMenu, folderMenu, draft, aliases, compare, since }
+  return {
+    render,
+    move,
+    search,
+    popup,
+    currentMenu,
+    select,
+    sessionMenu,
+    folderMenu,
+    draft,
+    aliases,
+    compare,
+    since,
+    git,
+  }
 }
 
 module.exports = { createTree }

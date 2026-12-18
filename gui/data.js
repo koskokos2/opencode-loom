@@ -5,6 +5,7 @@ const { trackAgents } = require("./track-agents")
 const { preferences } = require("./preferences")
 const { savedValue } = require("./stores")
 const { branchPrs } = require("./branch-prs")
+const { priorities, statusInput } = require("./git-model")
 const { pruneGroups } = require("./generated/folder-groups")
 
 /** @param {WindowContext} ctx */
@@ -193,19 +194,20 @@ function createData(ctx) {
       const current = Sessions.Routed()
       const every = reloadProjects || allGit
       allGit = false
+      const hidden = prefs.options().hidden
       const known = groups()
         .groups.map((g) => g.path)
-        .filter(Boolean)
+        .filter((path) => !!path && !hidden.has(path))
       if (current?.serverId === "local" && current.directory) dirtyFolders.add(current.directory)
       const paths = every ? known : known.filter((path) => dirtyFolders.has(path))
       dirtyFolders.clear()
-      /** @type {Map<string,GitState>} */
-      const next = new Map()
-      for (let i = 0; i < paths.length; i += 100) {
-        const states = await rpc("gitState", { directories: paths.slice(i, i + 100), fresh: true })
-        if (isDisposed()) return
-        for (const state of states.states) next.set(state.directory, state)
-      }
+      const activity = priorities(
+        index.list(),
+        current?.serverId === "local" ? current.directory : "",
+        ctx.services.System.Now(),
+      )
+      const next = await readStatus(rpc, paths, activity, prs.byPath, scan, isDisposed)
+      if (isDisposed()) return
       if (every) git.clear()
       else for (const path of paths) git.delete(path)
       for (const [path, state] of next) {
@@ -304,6 +306,18 @@ function createData(ctx) {
     onBranchPrs: prs.onBranchPrs,
     rpc,
     refresh,
+    /** @param {string[]} [paths] */
+    pollGit: (paths) => {
+      if (pending || disposed) return
+      if (paths) for (const path of paths) dirtyFolders.add(path)
+      else allGit = true
+      schedule()
+    },
+    refreshFolder: (/** @type {string} */ directory) => {
+      dirtyFolders.add(directory)
+      forcePrs = true
+      schedule()
+    },
     discover: () => {
       if (!Server.IsLive() || discover || ctx.services.System.Now() - lastDiscovery < 30000) return
       discover = true
@@ -317,6 +331,19 @@ function createData(ctx) {
     generation: () => generation,
     error: () => error || index.error(),
   }
+}
+
+/** @param {Rpc} rpc @param {string[]} paths @param {ReturnType<typeof priorities>} activity
+ * @param {Map<string,BranchPr>} prs @param {boolean} scan @param {()=>boolean} disposed */
+async function readStatus(rpc, paths, activity, prs, scan, disposed) {
+  paths.sort((a, b) => (activity.get(b) || 0) - (activity.get(a) || 0))
+  /** @type {Map<string,GitState>} */
+  const next = new Map()
+  for (let i = 0; i < paths.length && !disposed(); i += 100) {
+    const states = await rpc("gitState", statusInput(paths.slice(i, i + 100), activity, prs, scan))
+    for (const state of states.states) next.set(state.directory, state)
+  }
+  return next
 }
 
 module.exports = { createData }

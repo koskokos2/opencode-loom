@@ -4208,7 +4208,9 @@
           <strong>Since I last looked</strong> to compare commits with your last visit.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
-          edits in the original folder. PR cards open GitHub while native review tools are in development.
+          edits in the original folder. PR cards open GitHub while native review tools are in development. Click ↓ to
+          pull or ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree or delete a
+          linked checkout. Confirm the target, follow Git’s output and reopen failures in <strong>Inbox</strong>.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -6463,14 +6465,15 @@
                 toast(`${title} finished · ${esc(f.name)}`)
               }, 1100)
             }
-            if (kind === "pull" && f.sessions.some((s) => s.status === "running"))
-              return desktopPreview.confirm(trigger, {
-                title: "Pull",
-                description: desktopText["git.runningWarning"],
-                label: "Continue",
-                onConfirm: run,
-              })
-            run()
+            const action = kind === "pull" ? "Pull" : "Push"
+            return desktopPreview.confirm(trigger, {
+              title: `${action} ${f.branch}?`,
+              description: [f.name, f.sessions.some((s) => s.status === "running") && desktopText["git.runningWarning"]]
+                .filter(Boolean)
+                .join(" · "),
+              label: action,
+              onConfirm: run,
+            })
           }
           function archive(fi, si, pg) {
             let item, undo
@@ -9519,7 +9522,7 @@
             if (folder.hidden) return
             const meta = { repo: folder.name, branch: folder.branch, hint: folder.branch }
             if (command) {
-              for (const action of ["Pull", "Switch branch", "Changes", "Git activity", ...(folder.up ? ["Push"] : [])])
+              for (const action of ["Pull", "Push", "Switch branch", "Merge", "Rebase", "Changes", "Git activity"])
                 add(`${action} · ${folder.name}`, `data-action="${action}" data-f="${fi}"`, meta)
               return
             }
@@ -9785,8 +9788,19 @@
               return popTab(0)
             }
             const folder = popM.folders[+row.dataset.f]
-            if (row.dataset.action === "Pull") folder.down = 0
-            if (row.dataset.action === "Push") folder.up = 0
+            if (["Pull", "Push", "Merge", "Rebase"].includes(row.dataset.action)) {
+              const action = row.dataset.action
+              return desktopPreview.confirm(row, {
+                title: `${action} · ${folder.branch}?`,
+                description: folder.name,
+                label: action,
+                onConfirm: () => {
+                  if (action === "Pull") folder.down = 0
+                  if (action === "Push") folder.up = 0
+                  toast(`${esc(action)} · ${esc(folder.name)}`)
+                },
+              })
+            }
             return toast(`${esc(row.dataset.action)} · ${esc(folder.name)}`)
           }
           if (row.dataset.alias) return startWithAlias(P.step, row.dataset.alias)
@@ -10336,7 +10350,8 @@
             id: "tour-recovery",
             siteId: "recovery",
             chapter: "Recovery",
-            title: "Recover from Inbox. Retry a failed push without repeating the commit.",
+            title:
+              "Confirm the checkout before pulling or pushing. Follow Git’s output and reopen failures from Inbox.",
             parts: ["recovery"],
             w: 1180,
           },

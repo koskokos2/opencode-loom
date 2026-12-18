@@ -6,17 +6,32 @@ const { githubLink } = require("./palette-model")
 /** @typedef {{key:string,version:string,title:string,detail:string,priority:"needs"|"ready"|"running",checking?:boolean} & (
  * {kind:"session",folder:Folder,item:Item,request?:string} |
  * {kind:"collision",conflict:Collision} |
+ * {kind:"failure",run:import("./git-actions").Run} |
  * {kind:"pr",url:string} |
  * {kind:"git",folder:Folder})} Notice */
 
-/** @param {TreeData} data @param {PullRequests|undefined} lists */
-function notices(data, lists) {
+/** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] */
+function notices(data, lists, failures = []) {
   const { groups, pinned } = data.groups()
   const hidden = data.prefs.options().hidden
   const unread = data.unread()
   /** @type {Notice[]} */
   const entries = []
   const folders = groups.filter((group) => group.path && !hidden.has(group.path))
+  for (const run of failures) {
+    const { directory, action } = run.plan
+    const folder = folders.find((f) => f.path === directory)
+    if (!folder) continue
+    entries.push({
+      kind: "failure",
+      priority: "needs",
+      key: `failure:${directory}:${action}`,
+      version: run.runID,
+      run,
+      title: `${folder.name} · ${run.title} failed`,
+      detail: run.output.trim().split("\n").at(-1) || "Show Git output",
+    })
+  }
   for (const conflict of data.agents.conflicts()) {
     const folder = folders.find((group) => group.path === conflict.directory)
     if (!folder) continue

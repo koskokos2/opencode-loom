@@ -104,6 +104,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     stop()
     if (row.kind === "next") return next()
     if (row.kind === "since") return tree.since()
+    if (row.kind === "git") return void tree.git.request(row.action, row.group.path)
     if (row.kind === "session") return tree.select(row, true)
     if (row.kind === "new") return tree.draft(row.group, true)
     Dialog.Close()

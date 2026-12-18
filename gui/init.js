@@ -4,9 +4,11 @@ const { createTree } = require("./tree")
 const { installLayout } = require("./layout")
 const { installPrs } = require("./prs")
 const { installPicker } = require("./picker")
+const { installRefresh } = require("./git-refresh")
 
 module.exports = plugin.defineWindow((ctx) => {
   const data = createData(ctx)
+  installRefresh(ctx, data)
   const tree = createTree(ctx, data)
   const prs = installPrs(ctx, data)
   const open = installPicker(ctx, data, tree, prs)

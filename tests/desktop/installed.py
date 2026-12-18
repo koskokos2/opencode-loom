@@ -8,6 +8,7 @@ from contextlib import closing
 def check_install(out, launch, tap, key, session, other):
     prompt = launch("discover")
     assert "plugin-trust-cap-server-write" in prompt and "loom-options" not in prompt
+    assert "plugin-trust-cap-workspace-write" in prompt
     content = json.loads((out / "discover/tree.json").read_text())["elements"]
     assert any('Enable plugin "Loom"' in e.get("text", "") for e in content)
     assert any(e.get("text") == "Package" for e in content)

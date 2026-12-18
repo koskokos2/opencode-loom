@@ -13,7 +13,14 @@ type RpcInput<K extends keyof RpcMethods> = import("../src/rpc/schema-type").Sch
 type RpcResults = {
   sessionTextSearch: import("../src/rpc/session-types").SessionTextSearch
   sessionTextRead: import("../src/rpc/session-types").SessionTextPreview
-  gitState: { states: GitState[] }
+  gitState: { states: GitState[]; checks?: import("../src/rpc/git-types").GitCheck[] }
+  gitInfo: import("../src/rpc/git-types").GitInfo
+  gitFetch: { fetched: string[] }
+  gitBranches: import("./git-model").Branches
+  gitPull: import("../src/rpc/git-types").GitResult
+  gitPush: import("../src/rpc/git-types").GitResult
+  gitSwitch: import("../src/rpc/git-types").GitResult
+  gitMergeBase: import("../src/rpc/git-types").GitResult
   gitCommits: import("../src/rpc/git-types").BranchCommits
   gitRangeFiles: { files: import("../src/rpc/git-types").ChangedFile[]; total: number }
   gitFileDiff: import("../src/rpc/git-types").FileDiff

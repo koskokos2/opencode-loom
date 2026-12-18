@@ -5,6 +5,7 @@ import { createDraftOpener, decode } from "../../gui/draft-model"
 import { decodeStore } from "../../gui/stores"
 import { branchPrs } from "../../gui/branch-prs"
 import { searchHistory } from "../../gui/search-history"
+import { installRefresh } from "../../gui/git-refresh"
 
 const original = globalThis.task
 afterEach(() => {
@@ -73,6 +74,42 @@ function fixture() {
   }
   return { ctx, jobs, tick, events }
 }
+test("Git maintenance pauses on blur, skips hidden folders and honors disabled fetch", async () => {
+  const { ctx, tick, jobs } = fixture()
+  const store = ctx.services.Store.Value("fetch", { minutes: 3 })
+  ctx.services.Store.Value = () => store
+  ctx.AddSetting = () => {}
+  ctx.services.Sessions.Routed = () => ({ serverId: "local", directory: "/repo" })
+  const requests = []
+  const polls = []
+  installRefresh(ctx, {
+    git: new Map([
+      ["/repo", {}],
+      ["/hidden", {}],
+    ]),
+    prefs: { options: () => ({ hidden: new Set(["/hidden"]) }) },
+    index: { list: () => [{ directory: "/other", busy: true }] },
+    rpc: async (method, input) => requests.push({ method, input }),
+    pollGit: (paths) => polls.push(paths),
+  })
+  expect(jobs.size).toBe(0)
+  ctx.FocusChanged.Fire(true)
+  await tick()
+  expect(requests).toEqual([{ method: "gitFetch", input: { directories: ["/repo"], periodMs: 180000 } }])
+  expect(polls).toEqual([["/repo"]])
+  await tick()
+  expect(polls[1]).toEqual(["/other", "/repo"])
+  ctx.FocusChanged.Fire(false)
+  expect(jobs.size).toBe(0)
+  store.Set({ minutes: 0 })
+  ctx.FocusChanged.Fire(true)
+  for (let i = 0; i < 4; i++) await tick()
+  expect(polls[5]).toBeUndefined()
+  expect(requests).toHaveLength(1)
+  ctx.Disposing.Fire()
+  expect(jobs.size).toBe(0)
+})
+
 test("branch PRs discard late checkouts, keep results through a failed refresh and stop after disposal", async () => {
   const { jobs, tick } = fixture()
   const git = new Map([["/work", { directory: "/work", branch: "a" }]])

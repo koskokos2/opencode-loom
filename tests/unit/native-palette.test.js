@@ -70,6 +70,9 @@ test("typed search combines Git, project and activity filters across pinned sess
   expect(keys("is:running repo:app")).toEqual([])
   expect(keys("has:changes has:unpushed branch:retry")).toEqual(["folder-/app"])
   expect(keys("> new repo:tools branch:retry")).toEqual(["folder-/app"])
+  expect(keys("> pull repo:tools branch:retry")).toEqual(["pull-/app"])
+  expect(keys("> push has:unpushed")).toEqual(["push-/app"])
+  expect(keys("> switch branch:missing")).toEqual([])
   expect(keys("> inbox")).toEqual(["tab-active"])
 })
 test("a PR shared by a branch and the dashboard retains reviewers without duplicating results", () => {

@@ -31,6 +31,7 @@ parser.add_argument("--live-only", action="store_true", help="Skip fixture check
 parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
 parser.add_argument("--sidebar", action="store_true", help="Test sidebar search focus and fallback")
 parser.add_argument("--search", action="store_true", help="Exercise combined search and indexed messages")
+parser.add_argument("--git", action="store_true", help="Test native Git actions using only file remotes")
 parser.add_argument(
     "--inbox", action="store_true", help="Test Inbox and saved checkpoints in a disposable repository"
 )
@@ -72,6 +73,7 @@ live_case = any(
         args.moves,
         args.search,
         args.inbox,
+        args.git,
     )
 )
 if live_case and not args.cli:
@@ -383,7 +385,7 @@ def check_live(cli):
             shutil.copytree(ROOT / entry, plugin_root / entry)
         (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
     settings = {"plugins": [str(plugin_root)], "mcp": {"servers": servers}}
-    if args.moves or args.activity:
+    if args.moves or args.activity or args.git:
         from moves import check_moves, model
 
         provider = model(settings)
@@ -399,6 +401,10 @@ def check_live(cli):
         subprocess.run(["git", *argv], cwd=repo, env=env, check=True, capture_output=True)
 
     git("init", "-b", "main")
+    if args.git:
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.invalid")
     git(
         "-c",
         "user.name=Test",
@@ -452,6 +458,10 @@ def check_live(cli):
             else:
                 raise RuntimeError("Loom server did not register")
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
+            if args.git:
+                from git_actions import check_git
+
+                return check_git(out, run, tap, key, git, env, request, url, repo)
             if args.inbox:
                 from inbox import live_inbox
 
@@ -775,7 +785,7 @@ def check_live(cli):
             assert not any("Could not refresh" in e.get("text", "") for e in tree["elements"])
             disconnect(out, run, menu, tap, url, sessions[0], proc)
         finally:
-            if args.moves or args.activity:
+            if args.moves or args.activity or args.git:
                 provider.shutdown()
                 provider.server_close()
             proc.terminate()
