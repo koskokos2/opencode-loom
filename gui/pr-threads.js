@@ -17,10 +17,12 @@ function more(history, id, label) {
 /** @param {import("./pr-history").Detail} pr @param {History} history
  * @param {ReturnType<typeof import("./pr-reading").threadState>} view
  * @param {ReturnType<typeof import("./pr-markdown").markdownRenderer>} markdown @param {()=>void} change
- * @param {ReturnType<typeof import("./pr-conversations").conversations>} comments @returns {import("./pr-scroll").Row[]} */
-function threads(pr, history, view, markdown, change, comments) {
+ * @param {ReturnType<typeof import("./pr-conversations").conversations>} comments
+ * @param {ReturnType<typeof import("./pr-comments").commentActions>} actions @returns {import("./pr-scroll").Row[]} */
+function threads(pr, history, view, markdown, change, comments, actions) {
   const fresh = comments.fresh(pr)
   const { visible, counts, groups, toggle } = view.rows(pr)
+  const open = visible.filter((t) => !t.resolved)
   const labels = /** @type {const} */ ([
     ["you", "Waiting for you"],
     ["others", "Waiting on others"],
@@ -41,6 +43,7 @@ function threads(pr, history, view, markdown, change, comments) {
           },
         }),
       ),
+      ...(open.length > 1 ? actions.agent(pr, open, "all") : []),
       ...(fresh.size
         ? [
             ui.button({
@@ -115,7 +118,9 @@ function threads(pr, history, view, markdown, change, comments) {
                   weight: "medium",
                 }),
                 markdown.body(c.body, pr.repo, t),
+                ...actions.actions(pr, c, t),
                 ...(i === 0 && t.earlier ? more(history, t.id, `Earlier replies · ${t.earlier.count}`) : []),
+                ...(i === t.comments.length - 1 ? [actions.footer(pr, t)] : []),
               ],
             }))),
       ]

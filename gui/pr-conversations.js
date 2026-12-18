@@ -85,6 +85,33 @@ function conversations(ctx, invalidate) {
     const count = match(counts.Get().list, key)?.count
     return count ? `${count} unread` : ""
   }
-  return { observed, unread, mark, label, fresh, seen: markSeen, version: () => threads.Version() }
+  /** @param {Detail} pr @param {Detail["conversation"][number]} c @param {boolean} isNew @param {()=>void} change */
+  function header(pr, c, isNew, change) {
+    const ui = require("@opencode/ui")
+    return ui.row({ w: "full", align: "center", gap: 6 }, [
+      ui.text((isNew ? "● " : "") + "@" + c.author + (c.role ? " · " + c.role : ""), {
+        grow: 1,
+        minW: 0,
+        truncate: true,
+        size: 13,
+        weight: "semibold",
+      }),
+      ...(pr.viewer === c.author
+        ? []
+        : [
+            ui.button({
+              key: "loom-comment-" + c.id,
+              size: "small",
+              variant: "ghost-muted",
+              text: isNew ? "Mark read" : "Mark unread",
+              onPress: () => {
+                mark(pr, c, isNew)
+                change()
+              },
+            }),
+          ]),
+    ])
+  }
+  return { observed, unread, mark, label, fresh, seen: markSeen, version: () => threads.Version(), header }
 }
 module.exports = { conversations }

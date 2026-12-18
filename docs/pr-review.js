@@ -361,7 +361,7 @@ window.mountPrReview = function ({
       ${iconButton(`data-copy-thread="${t.id}"`, "copy", "Copy file path")}<button type="button" class="ibtn" data-open-file="${esc(t.path)}"></button><span data-thread-status></span><span class="wpr-collapsed-meta" data-thread-meta hidden></span><span class="wpr-collapsed-preview" data-thread-preview hidden></span></div>
       <div class="wpr-subthread" data-thread-body>${desktopPreview.hunk(t.hunk)}
       <div data-comments></div>
-      ${t.fix?.old && t.fix.next ? `<div class="wpr-markdown"><strong>Suggested change</strong><pre><code><span class="wpr-deleted">− ${esc(t.fix.old)}</span>\n<span class="wpr-added">+ ${esc(t.fix.next)}</span></code></pre></div>` : ""}
+      ${t.fix?.old && t.fix.next ? `<div class="wpr-markdown"><strong>Suggested change</strong><pre><code><span class="wpr-deleted">− ${esc(t.fix.old)}</span>\n<span class="wpr-added">+ ${esc(t.fix.next)}</span></code></pre>${action("Commit suggestion", `data-suggest="${t.id}"`, "check")}</div>` : ""}
       <form class="wpr-reply-box" data-reply-form="${t.id}" hidden><textarea class="wpr-reply-input" aria-label="Reply to thread on line ${t.line}" placeholder="Write a reply on GitHub…"></textarea>
         <div class="wpr-reply-foot"><span class="sp"></span><button type="button" class="wpr-reply-ghost" data-cancel>Cancel</button><button type="submit" class="wpr-reply-btn" data-and-resolve disabled>Reply &amp; resolve</button>
         <button type="submit" class="wpr-reply-btn wpr-reply-primary" disabled>Post reply${desktopPreview.keyHint()}</button></div></form>
@@ -1238,6 +1238,22 @@ window.mountPrReview = function ({
     if (d.cancel !== undefined) {
       b.form.hidden = true
       return
+    }
+    if (d.suggest) {
+      const thread = pr.threads.find((t) => t.id === Number(d.suggest))
+      if (!thread?.fix || pr.merged || pr.incoming || !fixCommit([thread], thread.fix.subject))
+        return feedback("The branch changed. Check the latest lines.")
+      return desktopPreview.confirm(b, {
+        title: "Commit suggestion",
+        description: `Apply the suggested change to ${thread.path} on ${pr.branch}.`,
+        label: "Commit suggestion",
+        onConfirm() {
+          addFixes([thread], thread.fix.subject)
+          b.disabled = true
+          paint()
+          feedback("Suggestion applied in the demo")
+        },
+      })
     }
     if (d.prAsk || d.prFix) {
       const id = d.prAsk || d.prFix

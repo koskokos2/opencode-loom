@@ -8,6 +8,9 @@ const { readingViews, tabs } = require("./pr-reading")
 const { threads, more } = require("./pr-threads")
 const { reviewerRows } = require("./pr-reviewers")
 const { markdownRenderer } = require("./pr-markdown")
+const { commentActions } = require("./pr-comments")
+const { writeDialog } = require("./pr-write-dialog")
+const { handoff } = require("./pr-handoff")
 
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
@@ -45,8 +48,8 @@ function reviewTab(id) {
       : `#${route.number} ${route.repo.split("/")[1]}`
   return [{ instance: id, title }]
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review */
-function installReader(ctx, data, panels, review) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review @param {()=>void} refreshLists */
+function installReader(ctx, data, panels, review, refreshLists) {
   const { Layout, Sessions, System, Server, Dialog } = ctx.services
   const changed = ctx.CreateSignal()
   const comments = conversations(ctx, data.invalidate)
@@ -56,6 +59,13 @@ function installReader(ctx, data, panels, review) {
   /** @type {TaskHandle|undefined} */
   let timer
   let disposed = false
+  const write = writeDialog(ctx, data.rpc, panels.exit, (pr) => {
+    pages.delete(prKey(pr))
+    void load(pr, true)
+    refreshLists()
+    data.invalidate()
+  })
+  const actions = commentActions(data.rpc, write, handoff(ctx, data, panels.exit))
   /** @param {Ref} ref @param {boolean} [force] */
   async function load(ref, force = false) {
     if (disposed || !valid(ref)) return
@@ -120,46 +130,28 @@ function installReader(ctx, data, panels, review) {
   /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @returns {import("./pr-scroll").Row[]} */
   function body(pr, view, history) {
     const { tab } = view
-    if (tab === "Checks") return checkRows(pr)
+    if (tab === "Checks") return checkRows(pr, actions)
     if (tab === "Conversation") {
       const unread = comments.unread(pr)
       return [
+        { id: "compose", render: () => [actions.comment(pr)] },
         ...(pr.conversationMore ? [{ id: "older", render: () => more(history, "", "Older comments") }] : []),
         ...(pr.conversation.length
           ? pr.conversation.map((c) => ({
               id: c.id,
               render: () => [
-                ui.row({ w: "full", align: "center", gap: 6 }, [
-                  ui.text((unread.has(c.id) ? "● " : "") + "@" + c.author, {
-                    grow: 1,
-                    minW: 0,
-                    truncate: true,
-                    size: 13,
-                    weight: "semibold",
-                  }),
-                  ...(pr.viewer === c.author
-                    ? []
-                    : [
-                        ui.button({
-                          key: "loom-comment-" + c.id,
-                          size: "small",
-                          variant: "ghost-muted",
-                          text: unread.has(c.id) ? "Mark read" : "Mark unread",
-                          onPress: () => {
-                            comments.mark(pr, c, unread.has(c.id))
-                            changed.Fire()
-                          },
-                        }),
-                      ]),
-                ]),
+                comments.header(pr, c, unread.has(c.id), () => changed.Fire()),
                 markdown.body(c.body, pr.repo),
+                ...actions.actions(pr, c),
               ],
             }))
           : [{ id: "empty", render: () => [heading("No conversation yet")] }]),
       ]
     }
-    if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire(), comments)
-    return markdown.description(pr.description || "No description provided.", pr.repo)
+    if (tab === "Threads") return threads(pr, history, view.threads, markdown, () => changed.Fire(), comments, actions)
+    const rows = markdown.description(pr.description || "No description provided.", pr.repo)
+    if (pr.canEditDescription) rows.push({ id: "tasks", render: () => actions.description(pr) })
+    return rows
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] */
   function render(ref, surface, back) {
@@ -256,6 +248,7 @@ function installReader(ctx, data, panels, review) {
           }),
         ]),
         ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
+        ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
         ui.row(
           { w: "full", gap: 4, wrap: true },
           tabs.map((name) =>
@@ -353,19 +346,24 @@ function installReader(ctx, data, panels, review) {
     branch: (/** @type {Ref} */ ref) => pages.get(prKey(ref))?.pr?.branch,
   }
 }
-/** @param {Detail} pr @returns {import("./pr-scroll").Row[]} */
-function checkRows(pr) {
+/** @param {Detail} pr @param {ReturnType<typeof commentActions>} actions @returns {import("./pr-scroll").Row[]} */
+function checkRows(pr, actions) {
   if (!pr.checkItems.length) return [{ id: "empty", render: () => [ui.text("No checks reported", { size: 13 })] }]
-  return pr.checkItems.map((c, i) => ({
-    id: `check:${c.jobId || c.name}:${i}`,
-    render: () => [
-      ui.text(`${c.status} · ${c.name}`, {
-        size: 13,
-        color: c.status === "pass" ? "status-success" : c.status === "fail" ? "status-danger" : "text-muted",
-        wrap: true,
-        w: "full",
-      }),
-    ],
-  }))
+  return [
+    ...(pr.checkItems.some((c) => c.status === "fail") && pr.state === "OPEN"
+      ? [{ id: "fix-ci", render: () => actions.agent(pr, "ci", "ci") }]
+      : []),
+    ...pr.checkItems.map((c, i) => ({
+      id: `check:${c.jobId || c.name}:${i}`,
+      render: () => [
+        ui.text(`${c.status} · ${c.name}`, {
+          size: 13,
+          color: c.status === "pass" ? "status-success" : c.status === "fail" ? "status-danger" : "text-muted",
+          wrap: true,
+          w: "full",
+        }),
+      ],
+    })),
+  ]
 }
 module.exports = { installReader }

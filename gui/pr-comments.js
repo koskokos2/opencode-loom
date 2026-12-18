@@ -1,0 +1,207 @@
+const { taskMarks, splitSuggestions, suggestionTarget } = require("./generated/reader-text")
+/** @typedef {import("./pr-history").Detail} Detail */
+/** @typedef {Detail["threads"][number]} Thread */
+/** @typedef {Detail["conversation"][number]|Thread["comments"][number]} Comment */
+/** @typedef {import("./pr-write").Intent} Intent */
+/** @param {Detail} latest @param {Thread} thread */
+function currentThread(latest, thread) {
+  const next = latest.threads.find((t) => t.id === thread.id)
+  if (
+    !next ||
+    next.replyTo !== thread.replyTo ||
+    next.resolved !== thread.resolved ||
+    next.outdated !== thread.outdated
+  )
+    throw new Error("The thread changed. Refresh and try again.")
+  return next
+}
+/** @param {Rpc} rpc @param {Detail} pr @param {Thread} [thread] @returns {Intent} */
+function compose(rpc, pr, thread) {
+  const { repo, number } = pr
+  return {
+    title: thread ? "Reply to review thread" : "Comment on pull request",
+    action: thread ? "Post reply" : "Post comment",
+    context: thread ? `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}` : pr.title,
+    draft: { key: thread ? "reply:" + thread.id : "comment", initial: "" },
+    write(body, latest) {
+      if (!thread) return rpc("githubCommentPullRequest", { repo, number, body })
+      const { replyTo } = currentThread(latest, thread)
+      return rpc("githubReplyThread", { repo, number, replyTo, body })
+    },
+  }
+}
+/** @param {Rpc} rpc @param {Thread} thread @returns {Intent} */
+function resolve(rpc, thread) {
+  const action = thread.resolved ? "Reopen thread" : "Resolve thread"
+  return {
+    title: action,
+    action,
+    context: `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}`,
+    write(_, latest) {
+      const next = currentThread(latest, thread)
+      if (next.comments.at(-1)?.id !== thread.comments.at(-1)?.id)
+        throw new Error("A new reply arrived. Read it before updating the thread.")
+      return rpc("githubResolveThread", { threadId: thread.id, resolved: !thread.resolved })
+    },
+  }
+}
+/** Verify older comments against fresh pages without trusting the cached author or permissions.
+ * @param {Rpc} rpc @param {Detail} pr @param {Thread|undefined} thread @param {string} id @param {()=>boolean} active */
+async function findComment(rpc, pr, thread, id, active) {
+  const current = thread && currentThread(pr, thread)
+  let items = current?.comments ?? pr.conversation
+  let cursor = current?.earlier?.cursor
+  let cursors = pr.conversationMore
+  for (let page = 0; page <= 8 && active(); page++) {
+    const match = items.find((c) => c.id === id)
+    if (match || page === 8) return match
+    if (current && cursor) {
+      const result = await rpc("githubEarlierThreadComments", { threadId: current.id, cursor })
+      if (result.status !== "ok") return
+      items = result.comments
+      cursor = result.cursor
+    } else if (!current && cursors) {
+      const result = await rpc("githubOlderConversation", { repo: pr.repo, number: pr.number, cursors })
+      if (result.status !== "ok") return
+      items = result.conversation || []
+      cursors = result.more
+    } else return
+  }
+}
+/** @param {Rpc} rpc @param {Comment} c @param {boolean} remove @param {Thread} [thread] @returns {Intent} */
+function edit(rpc, c, remove, thread) {
+  const expected = c.body
+  return {
+    title: remove ? "Delete comment?" : "Edit comment",
+    action: remove ? "Delete" : "Save changes",
+    danger: remove,
+    context: remove ? `@${c.author}\n${expected}` : `@${c.author} · ${thread?.path || "Conversation"}`,
+    draft: remove ? undefined : { key: "edit:" + c.id, initial: expected },
+    async write(body, latest, active) {
+      const now = await findComment(rpc, latest, thread, c.id, active)
+      if (!active()) return { ok: false, output: "Review cancelled." }
+      if (
+        c.author !== latest.viewer ||
+        !now ||
+        now.body !== expected ||
+        now.author !== c.author ||
+        !(remove ? now.canDelete : now.canEdit)
+      )
+        throw new Error(
+          "The comment changed, is outside the latest page or can no longer be updated. Refresh and try again.",
+        )
+      return remove ? rpc("githubDeleteComment", { id: c.id }) : rpc("githubEditComment", { id: c.id, body, expected })
+    },
+  }
+}
+/** @param {Rpc} rpc @param {Detail} pr @param {Thread} thread @param {Thread["comments"][number]} c @param {string[]} replacement @returns {Intent|undefined} */
+function suggestion(rpc, pr, thread, c, replacement) {
+  const target = suggestionTarget(thread)
+  if (
+    !target?.atHead ||
+    pr.state !== "OPEN" ||
+    pr.fork ||
+    !pr.merge?.canMerge ||
+    c.pending ||
+    !pr.headSha ||
+    c.body.length > 64000
+  )
+    return
+  const coAuthor =
+    c.authorId && !c.isBot && c.author !== pr.viewer
+      ? `\n\nCo-authored-by: ${c.author} <${c.authorId}+${c.author}@users.noreply.github.com>`
+      : ""
+  return {
+    title: "Commit suggestion",
+    action: "Commit suggestion",
+    context: `Commit directly to ${pr.branch} on GitHub.\n${thread.path}:${target.start}\n${target.lines
+      .map((l) => "- " + l)
+      .concat(replacement.map((l) => "+ " + l))
+      .join("\n")}`,
+    async write(_, latest, active) {
+      const next = currentThread(latest, thread)
+      const current = await findComment(rpc, latest, thread, c.id, active)
+      if (
+        !active() ||
+        !latest.merge?.canMerge ||
+        latest.fork ||
+        next.path !== thread.path ||
+        !current ||
+        ("pending" in current && current.pending) ||
+        current.body !== c.body ||
+        JSON.stringify(suggestionTarget(next)) !== JSON.stringify(target)
+      )
+        throw new Error("The suggestion no longer matches. Refresh or use Fix.")
+      return rpc("githubCommitSuggestion", {
+        repo: pr.repo,
+        branch: pr.branch,
+        path: thread.path,
+        startLine: target.start,
+        endLine: target.start + target.lines.length - 1,
+        original: target.lines,
+        replacement,
+        message: `Apply suggestion from @${c.author}${coAuthor}`,
+      })
+    },
+  }
+}
+/** @param {Rpc} rpc @param {(pr:Detail,intent:Intent)=>void} open @param {ReturnType<typeof import("./pr-handoff").handoff>} agent */
+function commentActions(rpc, open, agent) {
+  const ui = require("@opencode/ui")
+  /** @param {Detail} pr @param {string} id @param {string} label @param {()=>Intent} intent */
+  const button = (pr, id, label, intent) =>
+    ui.button({
+      key: "loom-pr-" + id,
+      text: label,
+      size: "small",
+      variant: "ghost-muted",
+      onPress: () => open(pr, intent()),
+    })
+  /** @param {Detail} pr @param {{id:string,body:string}} item */
+  function tasks(pr, item) {
+    return taskMarks(item.body).map((at, index) => {
+      const checked = item.body[at] === " "
+      const label = checked ? "Check" : "Uncheck"
+      const end = item.body.indexOf("\n", at)
+      const value = item.body.slice(at + 2, end < 0 ? undefined : end).trim()
+      return button(pr, `task-${item.id}-${index}`, `${label} · ${value.slice(0, 40)}`, () => ({
+        title: `${label} task`,
+        action: label,
+        context: value,
+        write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: item.body }),
+      }))
+    })
+  }
+  /** @param {Detail} pr @param {Comment} c @param {Thread} [thread] */
+  function actions(pr, c, thread) {
+    const own = pr.viewer === c.author
+    const list = thread ? [] : agent(pr, c, c.id)
+    if (own && c.canEdit) list.push(button(pr, "edit-" + c.id, "Edit", () => edit(rpc, c, false, thread)))
+    if (own && c.canDelete) list.push(button(pr, "delete-" + c.id, "Delete", () => edit(rpc, c, true, thread)))
+    if (c.canEdit) list.push(...tasks(pr, c))
+    if (thread && c.body.length <= 64000 && (c.body.includes("```") || c.body.includes("~~~"))) {
+      for (const [i, part] of splitSuggestions(c.body).entries()) {
+        if (part.kind !== "suggestion") continue
+        const intent = suggestion(rpc, pr, thread, c, part.lines)
+        if (intent) list.push(button(pr, `suggest-${c.id}-${i}`, "Commit suggestion", () => intent))
+      }
+    }
+    return list.length ? [ui.row({ w: "full", gap: 5, wrap: true }, list)] : []
+  }
+  /** @param {Detail} pr @param {Thread} t */
+  function footer(pr, t) {
+    return ui.row({ w: "full", gap: 5, wrap: true }, [
+      ...(t.replyTo > 0 ? [button(pr, "reply-" + t.id, "Reply", () => compose(rpc, pr, t))] : []),
+      button(pr, "resolve-" + t.id, t.resolved ? "Reopen" : "Resolve", () => resolve(rpc, t)),
+      ...agent(pr, [t], t.id),
+    ])
+  }
+  return {
+    agent,
+    actions,
+    footer,
+    comment: (/** @type {Detail} */ pr) => button(pr, "comment", "Comment", () => compose(rpc, pr)),
+    description: (/** @type {Detail} */ pr) => tasks(pr, { id: pr.id, body: pr.description }),
+  }
+}
+module.exports = { compose, resolve, edit, suggestion, commentActions }

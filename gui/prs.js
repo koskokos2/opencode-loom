@@ -21,7 +21,10 @@ function installPrs(ctx, data, panels, review) {
     ((searchingSprint || (showingPrs && popup.source === "sprint")) && Dialog.IsOpen("switcher")) || panel.watching()
   const records = createPrData(ctx, data, watching)
   const account = installLinear(ctx, data.rpc, records)
-  const reader = installReader(ctx, data, panels, review)
+  const reader = installReader(ctx, data, panels, review, () => {
+    void records.readLists(true)
+    if (records.enabled.Get().shown && watching()) void records.readSprint(true)
+  })
   const panel = installDashboard(ctx, data, panels, records, account, reader)
   popup.editor.Submitted.Connect(() => {
     const ref = pasted(popup.editor.Text())

@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** **09a** PR reading passes installed Desktop checks with simulated GitHub. Next: **09b** comments, suggestions and agent handoff. **05a–c**, **06** and **07** retain integration checks, including merge, panel ownership, write recovery and commit failures. **08c** still needs the macOS Quick Action entry check. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** **09a–b** PR reading and comments pass installed Desktop checks with simulated GitHub. Next: **09c** reviews, checks and merges. **05a–c**, **06** and **07** retain integration checks, including merge, panel ownership, write recovery and commit failures. **08c** still needs the macOS Quick Action entry check. Authenticated OAuth remains a separate release check.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -266,9 +266,9 @@ The native reader loads older conversation comments, review summaries and omitte
 
 **09b — Comments, suggestions and agent handoff**
 
-- [ ] Implement: reply, resolve/reopen, task toggle, edit own comments/replies/review summaries, confirmed deletion, **Commit suggestion**, **Ask**, **Fix**, **Fix all**, **Fix CI** and **Fix conflicts**. Preserve editable prompts and draft recovery.
-- [ ] Verify: inspect exact `gh` calls, revision and agent destination. Apply unchanged suggestions and route stale ones to a safe alternative. Test cancellation and failed saves.
-- [ ] Hunt: change lines between render and submit, revoke access, refresh while typing, double-submit, delete remotely and switch sessions during handoff.
+- [x] Implement: reply, resolve/reopen, task toggle, edit own comments/replies/review summaries, confirmed deletion, **Commit suggestion**, **Ask**, **Fix**, **Fix all**, **Fix CI** and **Fix conflicts**. Preserve editable prompts and draft recovery.
+- [x] Verify: inspect exact `gh` calls, revision and agent destination. Apply unchanged suggestions and route stale ones to a safe alternative. Test cancellation and failed saves.
+- [x] Hunt: change lines between render and submit, revoke access, refresh while typing, double-submit, delete remotely and switch sessions during handoff.
 - [ ] Retest: confirm correct author permissions, one write per intent, intact draft on failure and matching Inbox state.
 
 **09c — Review, checks and merge**
@@ -478,6 +478,8 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 09a              | Desktop 2.6.4 `--reader` repeat and `--dashboard`                                              | Repeated restarts retained the same visible comment and thread IDs after ignoring the initial 450 ms of automatic scroll events. Rechecked pagination, reviewer locks, failure recovery, and dashboard expansion.                                                                                                                |
 | 2026-12-18           | 09a              | Desktop 2.6.4 `--reader`, [Markdown cases](tests/unit/native-markdown.test.js)                 | Read alerts, checked and unchecked tasks, inline code and old/new suggestion lines. Recorded profile, issue and commit destinations in a disposable GUI. Unit cases rejected unsafe schemes, malformed hosts and non-GitHub images, and exercised malformed fences and oversized suggestions.                                    |
 | 2026-12-18           | 09a              | Desktop 2.6.4 `--reader`, `--dashboard`                                                        | Retested linked image activation with embedded PNG bytes, changed base and malformed Markdown. Verified **Mark seen** survived restart after a simulated incoming reply. GitHub responses, link dispatch and image bytes were isolated from real services.                                                                       |
+| 2026-12-18           | 09b              | Desktop 2.6.4 [comment journey](tests/desktop/comments.py), simulated GitHub                   | Verified denial and draft recovery, task edit, comment edit, delete cancellation and confirmation, reply, resolve and reopen. A changed line blocked the suggestion. The matching case wrote the expected file bytes. **Fix** left an editable, unsent draft on the matching branch.                                             |
+| 2026-12-18           | 09b              | [Write tests](tests/unit/native-pr-write.test.js)                                              | Changed author permissions, PR head, base, user, thread and session. Rejected double submission, missing comments, obsolete suggestions and new replies before resolution. Verified custom prompts and fork tracking.                                                                                                            |
 
 ## After migration
 

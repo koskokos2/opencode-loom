@@ -1,4 +1,6 @@
 import type { ReviewThread } from "../../src/rpc/github-types"
+export function threadText(thread: ReviewThread): string
+export function handles(pr: { repo: string; number: number }, thread: ReviewThread): string
 export function alertMarker(text: string): { kind: string; length: number } | undefined
 export function githubRefs(text: string, repo: string): { start: number; end: number; url: string; text: string }[]
 export function splitSuggestions(

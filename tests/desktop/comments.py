@@ -1,0 +1,99 @@
+"""Native review actions against a simulated GitHub CLI."""
+
+import json
+import subprocess
+
+
+def check_comments(out, launch, tap, key, repo, env, git):
+    assert env["GIT_ALLOW_PROTOCOL"] == "file" and repo.resolve().is_relative_to(out)
+    body = out / "comment-test"
+    body.write_text("- [ ] Verify tests")
+    log = out / "writes"
+
+    def writes():
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def type_text(value, t):
+        return {"type": "type", "text": value, "every": 0.01, "t": t}
+
+    assert "plugin-trust-enable" in launch("discover")
+    launch(
+        "trust",
+        [
+            tap("plugin-trust-enable", 1.5),
+            key(",", 2, cmd=True),
+            tap("new-nav-mode-sessions", 2.5),
+            key("Escape", 3),
+        ],
+    )
+    launch(
+        "open",
+        [
+            tap("loom-options", 1.7),
+            tap("popup-item-prs", 2.2),
+            tap("loom-pr-example/demo#17", 4),
+            tap("loom-preview-conversation", 5.4),
+        ],
+        7,
+    )
+    confirm = "loom-write-confirm"
+    start = [tap("loom-pr-comment", 2.7), type_text("Check cache limits", 3.4)]
+    (out / "deny").touch()
+    failed = launch("failure", start + [tap(confirm, 4.2)], 6)
+    assert "Posting denied" in failed["loom-write-error"]["text"] and not writes()
+    (out / "deny").touch()
+    launch(
+        "retry",
+        start
+        + [tap(confirm, 4.2), tap("loom-write-cancel", 5.4), tap("loom-pr-comment", 6), tap(confirm, 6.7)],
+        9,
+    )
+    assert writes() == [["comment", "Check cache limits"]], writes()
+    launch("task", [tap("loom-pr-task-sample-0", 2.7), tap(confirm, 3.5)], 6)
+    assert body.read_text() == "- [x] Verify tests"
+    launch(
+        "edit",
+        [
+            tap("loom-pr-edit-sample", 2.7),
+            key("a", 3.4, cmd=True),
+            type_text("Verified", 3.7),
+            tap(confirm, 4.6),
+        ],
+        7,
+    )
+    assert body.read_text() == "Verified"
+    launch("cancel", [tap("loom-pr-delete-sample", 2.7), tap("loom-write-cancel", 3.5)], 5)
+    assert len(writes()) == 3
+    launch("delete", [tap("loom-pr-delete-sample", 2.7), tap(confirm, 3.5)], 6)
+    assert writes()[-1] == ["delete", ""]
+    launch(
+        "reply",
+        [
+            tap("loom-preview-threads", 2.7),
+            tap("loom-pr-reply-thread2", 3.5),
+            type_text("Rechecked", 4.2),
+            tap(confirm, 5),
+        ],
+        7,
+    )
+    assert writes()[-1] == ["reply", "Rechecked"]
+    launch("resolve", [tap("loom-pr-resolve-thread2", 2.7), tap(confirm, 3.5)], 6)
+    assert writes()[-1] == ["resolve", ""] and len(writes()) == 6
+    launch(
+        "reopen",
+        [tap("loom-threads-resolved", 2.7), tap("loom-pr-resolve-thread5", 3.5), tap(confirm, 4.3)],
+        6,
+    )
+    assert writes()[-1] == ["reopen", ""]
+    git("switch", "-c", "test")
+    (out / "suggestion").write_bytes(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=env))
+    commit = [tap("loom-pr-suggest-reply2-0", 2.9), tap(confirm, 3.7)]
+    (out / "changed-line").touch()
+    stale = launch("stale", commit, 6)
+    assert "code changed" in stale["loom-write-error"]["text"] and len(writes()) == 7
+    (out / "changed-line").unlink()
+    launch("committed", commit, 6)
+    assert writes()[-1] == ["suggestion", "// cache\nreplacement\n"]
+    launch("agent", [tap("loom-fix-thread2", 3)], 6)
+    assert "Address the attached review feedback" in (out / "agent/tree.json").read_text()
+    assert len(writes()) == 8

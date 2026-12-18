@@ -9,7 +9,9 @@ await writeFile(
   "gui/generated/git-text.js",
   `// Generated from sidebarText by build:rune.\nmodule.exports = ${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`,
 )
-const reviewer = Object.entries(prPanelText).filter(([key]) => key.startsWith("pr.reviewer."))
+const reviewer = Object.entries(prPanelText).filter(
+  ([key]) => key.startsWith("pr.reviewer.") || key.endsWith("Prompt") || key === "pr.forkPushNote",
+)
 await writeFile(
   "gui/generated/reviewer-text.js",
   `// Generated from prPanelText by build:rune.\nmodule.exports = ${JSON.stringify(Object.fromEntries(reviewer), null, 2)}\n`,

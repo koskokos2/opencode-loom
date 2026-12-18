@@ -9,6 +9,7 @@ type LinearTeam = import("../src/rpc/linear-types").LinearTeamInfo
 type LinearAccount = import("../src/rpc/linear-types").LinearAuth
 type Login = import("../src/rpc/linear-types").LinearSignIn
 type RpcMethods = typeof import("../src/rpc").Loom.methods
+type GithubWrite = { ok: boolean; output: string }
 type RpcInput<K extends keyof RpcMethods> = import("../src/rpc/schema-type").SchemaType<RpcMethods[K]["input"]>
 type RpcResults = {
   sessionTextSearch: import("../src/rpc/session-types").SessionTextSearch
@@ -45,6 +46,13 @@ type RpcResults = {
   githubPullRequestStatuses: import("../src/rpc/github-types").PullRequestStatuses
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
+  githubCommentPullRequest: GithubWrite
+  githubReplyThread: GithubWrite
+  githubResolveThread: GithubWrite
+  githubEditComment: GithubWrite
+  githubDeleteComment: GithubWrite
+  githubSetCommentTask: GithubWrite
+  githubCommitSuggestion: GithubWrite
   githubOlderConversation: import("../src/rpc/github-types").OlderConversation
   githubEarlierThreadComments: import("../src/rpc/github-types").EarlierThreadComments
   githubPrFiles: import("../src/rpc/github-types").PrFilePatches

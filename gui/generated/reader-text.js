@@ -29,10 +29,12 @@ var __export = (target, all) => {
 // src/pr-panel/reader-text.ts
 var exports_reader_text = {};
 __export(exports_reader_text, {
+  threadText: () => threadText,
   taskMarks: () => taskMarks,
   suggestionTarget: () => suggestionTarget,
   splitSuggestions: () => splitSuggestions,
   parseHunkTail: () => parseHunkTail,
+  handles: () => handles,
   githubRefs: () => githubRefs,
   alertMarker: () => alertMarker
 });
@@ -86,6 +88,7 @@ function splitSuggestions(markdown) {
   flush();
   return parts;
 }
+var suggestionsOf = (markdown) => splitSuggestions(markdown).flatMap((part) => part.kind === "suggestion" ? [part.lines] : []);
 function hunkLines(hunk) {
   const out = [];
   let oldLine = 0;
@@ -177,6 +180,38 @@ var suggestionTarget = (thread) => {
   const atHead = current !== undefined && thread.line - current + 1 === lines.length;
   return { start: atHead ? current : thread.originalStartLine ?? thread.originalLine, lines, atHead };
 };
+var suggestionText = (thread, body) => {
+  const target = suggestionTarget(thread);
+  return suggestionsOf(body).map((lines) => {
+    const range = target ? `lines ${target.start}-${target.start + target.lines.length - 1}` : "the commented lines";
+    const when = target && !target.atHead ? " as they were when the comment was made" : "";
+    const diff = [...(target?.lines ?? []).map((line) => `-${line}`), ...lines.map((line) => `+${line}`)];
+    return `This comment is a GitHub suggested change: it replaces ${range} of ${thread.path}${when} with the suggestion block's content. As a diff:
+\`\`\`diff
+${diff.join(`
+`)}
+\`\`\``;
+  }).join(`
+
+`);
+};
+var handles = (pr, thread) => [
+  `Reply: gh api repos/${pr.repo}/pulls/${pr.number}/comments/${thread.replyTo}/replies -f body='<reply>'`,
+  `Resolve: gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "${thread.id}"}) { thread { isResolved } } }'`
+].join(`
+`);
+var threadText = (thread) => [
+  `File: ${thread.path}${thread.line ? `:${thread.line}` : ""}${thread.outdated ? " (outdated: the code has changed since)" : ""}`,
+  ...thread.comments.flatMap((comment, index) => [
+    [`@${comment.author} (${comment.url}):
+${comment.body.trim()}`, suggestionText(thread, comment.body)].filter(Boolean).join(`
+
+`),
+    ...index === 0 && thread.earlier ? [`(${thread.earlier.count} earlier replies left out here; read them on GitHub if they matter.)`] : []
+  ])
+].join(`
+
+`);
 // src/task-list.ts
 var TASK_LINE = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\][ \t]+\S)/;
 var FENCE = /^(?:[ \t]*>)*[ \t]{0,3}(`{3,}|~{3,})/;

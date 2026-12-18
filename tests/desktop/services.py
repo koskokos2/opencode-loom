@@ -1,5 +1,6 @@
 """Linear MCP and GitHub fixtures. Only the isolated review test can switch branches."""
 
+import base64
 import json
 import re
 import subprocess
@@ -96,6 +97,59 @@ if sys.argv[1] == "gh":
         print("GitHub unavailable", file=sys.stderr)
         sys.exit(1)
     query = next((arg for arg in sys.argv if arg.startswith("query=")), "")
+    writes = Path.home() / "comment-test"
+    if writes.exists():
+
+        def record(kind, body=""):
+            with (Path.home() / "writes").open("a") as log:
+                print(json.dumps([kind, body]), file=log)
+            print("{}")
+            sys.exit()
+
+        body = next((arg[5:] for arg in sys.argv if arg.startswith("body=")), "")
+        if sys.argv[2:4] == ["api", "repos/example/demo/contents/cache.ts?ref=test"]:
+            content = (
+                b"// cache\nold\n" if not (Path.home() / "changed-line").exists() else b"// cache\nchanged\n"
+            )
+            print(
+                json.dumps(
+                    {
+                        "type": "file",
+                        "encoding": "base64",
+                        "sha": "b" * 40,
+                        "content": base64.b64encode(content).decode(),
+                    }
+                )
+            )
+            sys.exit()
+        if sys.argv[2:7] == ["api", "-X", "PUT", "repos/example/demo/contents/cache.ts", "--input"]:
+            payload = json.loads(Path(sys.argv[7]).read_text())
+            assert payload["sha"] == "b" * 40 and payload["branch"] == "test"
+            record("suggestion", base64.b64decode(payload["content"]).decode())
+        if sys.argv[2:4] == ["api", "repos/example/demo/issues/17/comments"]:
+            if (Path.home() / "deny").exists():
+                (Path.home() / "deny").unlink()
+                sys.exit("Posting denied")
+            record("comment", body)
+        if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17/comments/2/replies"]:
+            record("reply", body)
+        if "unresolveReviewThread(input" in query:
+            assert "id=thread5" in sys.argv
+            record("reopen")
+        if "resolveReviewThread(input" in query:
+            assert "id=thread2" in sys.argv
+            record("resolve")
+        if "node(id: $id)" in query and "IssueComment" in query:
+            assert "id=sample" in sys.argv
+            print(json.dumps({"data": {"node": {"__typename": "IssueComment", "body": writes.read_text()}}}))
+            sys.exit()
+        if "updateIssueComment(input" in query:
+            assert "id=sample" in sys.argv
+            writes.write_text(body)
+            record("edit", body)
+        if "deleteIssueComment(input" in query:
+            assert "id=sample" in sys.argv
+            record("delete")
 
     def comment(index, author="reviewer"):
         return {
@@ -244,6 +298,20 @@ if sys.argv[1] == "gh":
                 }
 
             pr["reviewThreads"]["nodes"] = [thread(2, False), thread(5, True)]
+            if writes.exists():
+                if (Path.home() / "suggestion").exists():
+                    pr["headRefOid"] = (Path.home() / "suggestion").read_text().strip()
+                    pr["reviewThreads"]["nodes"][0]["head"]["nodes"][0].update(
+                        body="```suggestion\nreplacement\n```",
+                        diffHunk="@@ -1,2 +1,2 @@\n // cache\n old",
+                        author={"login": "reviewer"},
+                    )
+                pr["comments"]["nodes"][0].update(
+                    author={"login": "test"},
+                    body=writes.read_text(),
+                    viewerCanUpdate=True,
+                    viewerCanDelete=True,
+                )
             if (Path.home() / "new-reply").exists():
                 latest = pr["reviewThreads"]["nodes"][0]["comments"]["nodes"][0]
                 latest.update(createdAt="2099-01-01T00:00:00Z", url=link + "#discussion_r999", id="incoming")
@@ -280,7 +348,10 @@ if sys.argv[1] == "gh":
                 {
                     "data": {
                         "viewer": {"login": "test"},
-                        "repository": {"viewerPermission": "READ", "pullRequest": pr},
+                        "repository": {
+                            "viewerPermission": "WRITE" if writes.exists() else "READ",
+                            "pullRequest": pr,
+                        },
                     }
                 }
             )
