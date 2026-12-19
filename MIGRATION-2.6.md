@@ -319,7 +319,8 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 
 - [x] Implement: reconcile every entry in the frozen `src/gui/settings/settings-entries.ts` and `src/gui/stores.ts`. Complete settings search, appearance, shortcuts, aliases, prompts, maintenance, integrations, changelog and redacted diagnostics. Preserve open-panel state and safe session retention.
 - [x] Verify: upgrade a seeded 2.5 profile copy, restart twice and compare stored values. Exercise more than 45 tabs with pins, unknown drafts, active, running and waiting sessions. Only unload when text is known cleared or sent. Never save composer text.
-- [ ] Hunt: use corrupt/old data, missing fields, unavailable storage, concurrent windows and interrupted migration. Check diagnostics for paths, names, credentials and draft text.
+- [x] Hunt: use corrupt/old data, missing fields, unavailable storage, concurrent windows and interrupted migration. Check diagnostics for paths, names, credentials and draft text.
+- [x] Resume a partially completed model-picker migration and repeat the launch. Restore a clean profile backup twice and verify sidebar layout and package trust.
 - [ ] Retest: confirm idempotent migration, safe rollback from an untouched copy, no silent resets and exact panel/tab/view restoration.
 
 **11b — Visual, accessibility and performance checks**
@@ -541,6 +542,8 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 - **11c** — Two local packs produced SHA-256 `1bad6233be8e3a8f3bcad16521f4ce3aedc2c0eb8369d5ac4dc298775d5c767d`. `--packed` verified discovery, trust and **Fit Sidebar**, one sidebar with duplicate entries, native search after removal and two launches after copying back a saved isolated profile. The smoke check rejected contract 1.99, a missing renderer and altered settings text, then passed with the original files.
 
 ### Package verification boundary
+
+Local implementation commit `c5b1f813c576dd36bd3ea6009c49c28ad0209248` includes the tested GUI and package checks. `--installed` resumed a seeded partial model-picker migration, cleared the old flag and kept the chosen mode through the next launch. All 1,424 tests in 11 suites, 32 Chromium journeys, typecheck, lint, Ruff, build and package smoke checks passed during this pass. The Chromium tests use the shared renderer and reference UI; native evidence is listed separately above. Exact pixel-level restoration, real service integration and the full platform matrix are still open.
 
 The local archive passed the package smoke test after extraction and an offline production install using the checkout lockfile. Removing the embedded renderer from a disposable copy failed the check, and restoring it passed. A fresh unlocked install remains unverified: npm was unavailable and offline Bun dependency resolution stalled. The scheduled promotion job is unchanged; its metadata still identifies the reference bundle. Record the Rune package digest separately before release.
 
