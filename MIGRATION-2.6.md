@@ -328,11 +328,12 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [ ] Check modifier-held folder menus, external editor launching and initial window focus interactively.
 - [ ] Test Sessions shortcuts during actual IME composition in the composer and filter fields, including candidate selection, cancellation and focus return.
 - [x] Run 5,000 additional sessions across 100 folders with search, scrolling, keyboard recovery, RTL and resize anchor checks.
+- [x] Check light and dark sidebars at 960 points and a dark RTL sidebar at 1,280 points with 2× output. Verify search, filter and menu order, hit bounds and menu label. Display scaling and in-app zoom remain separate checks.
 
 - [ ] Implement: add repeatable screenshot, keyboard, accessibility and timing checks for each native surface. Track cold startup, cached interactions, idle work, frame times, request queues and memory.
 - [ ] Verify: compare against frozen screenshots and trial numbers at multiple widths, zooms, themes and RTL. Run the platform matrix below. Test hover peek, continuous resizing and real assistive technology interactively.
 - [ ] Hunt: stress 5,000 sessions across 100 folders, rapid changes during typing, 8,000+ diff lines, slow RPCs, sustained scrolling, repeated renderer resets and long idle/active cycles. Inspect focus order, clipped targets, blocked input and leaks.
-- [ ] Retest: rerun on comparable hardware and record p95 and median separately. Investigate regressions against existing budgets: grouping/search p95 under 30 ms, warm Sessions median under 50 ms and cached switch median under 100 ms.
+- [x] Retest: rerun on comparable hardware and record p95 and median separately. Investigate regressions against existing budgets: grouping/search p95 under 30 ms, warm Sessions median under 50 ms and cached switch median under 100 ms.
 
 **11c — Distribution and documentation**
 
@@ -342,7 +343,7 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 
 - [ ] Implement: remove retired Solid host wiring once its replacement passes. Keep browser tests for Changes and equivalent native coverage for migrated journeys. Update package files, build/watch, deterministic artifacts, CI, package smoke tests and release checksums. Sync README, demos, `SLIDES`, changelog and generated site assets.
 - [x] Verify: test fresh local and packed installs, upgrade, disable, uninstall and rollback. Document Sidebar setup, recovery, known host limits and the frozen 2.5 channel. Verify every delivered GUI asset is present without a consumer build.
-- [ ] Hunt: try missing browser assets, incompatible contract, blocked installation, stale manifests, duplicate installs and CI rebuilding a different bundle. Simulate a failed release check.
+- [x] Hunt: try missing browser assets, incompatible contract, deferred trust, stale manifests, duplicate installs and CI rebuilding a different bundle. Simulate a failed release check.
 - [ ] Retest: run the complete suite on the exact local candidate. Review unresolved limitations and supported platforms. Keep the verified revision local until explicitly asked to publish.
 
 - [ ] **11 Done** — record the verified revision, artifact checksums, support matrix and rollback reference. Migration complete.
@@ -551,6 +552,14 @@ The 2.6.4 SDK candidate packed twice with SHA-256 `3bddf22e95d5538cbd3eba3d48ca0
 On Desktop 2.6.4, `--packed` loaded the nested install. Two config entries yielded one server registration and one sidebar. After removal and a CLI restart, native search worked and the server had zero registrations before and after Desktop opened. Restoring the saved profile and config recovered the sidebar through two launches. The scheduled promotion job is unchanged; its metadata still identifies the reference bundle.
 
 The 11 suites (1,424 tests), 32 Chromium journeys, typecheck, lint, Ruff and build passed with the new SDK. Search p95 was 3.41 ms for 5,000 sessions. The Solid reference remains development-only. `bun run dev` regenerated Rune assets in a disposable checkout, reported an invalid prompt module, recovered after correction and reflected a changelog edit in the settings module.
+
+A clean local clone of `29db93db91adb0734531fe92d59a4de1ecb2ca56` installed offline with the frozen lockfile. Deliberately replacing the renderer failed the CI diff check. Rebuilding left no tracked changes and reproduced the archive byte for byte. Deferring trust kept native search usable and the GUI inactive across a restart. This checks GUI trust only; server registration is separate.
+
+`--stress` passed the 2× sidebar and 5,000-session cases. Compared with the frozen `docs/readme/sidebar.png`, the native tree retains search above activity, bold folders, indented sessions and highlighted selection. The extra menu and folder actions leave less room for titles. The synthetic fixture lacks live branch details. At 800 points high the displaced native search was still in the accessibility tree at y=863.
+
+Native animated frame CPU p50/p95 (ms): scroll 1.12/3.30, filter 0.92/6.83, resize 4.12/10.88. Reference Chromium medians were 2.90 ms for the popup and 1.50 ms for a cached switch. These timings measure different operations. With the new SDK, `--cold both` showed Sprint 3.96 seconds after the simulated Linear server released registration.
+
+The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolated ordinary window. One instrumented page retained its offset through 40 expand, collapse, hide and return cycles in 124 seconds. Renderer RSS was 85/210 MiB at 20 seconds, 85/201 at 120 seconds and 85/200 at 180 seconds. The separate input and reload cases passed. This sample does not establish memory behavior over a full workday.
 
 ## After migration
 

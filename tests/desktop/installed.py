@@ -9,6 +9,14 @@ from contextlib import closing
 def check_packed(out, launch, tap, key, config, restart, check_registration):
     assert config.resolve().is_relative_to(out)
     assert "plugin-trust-enable" in launch("packed-discovery")
+    profile = out / "isolated-profile"
+    before = out / "before-trust"
+    shutil.copytree(profile, before, symlinks=True)
+    deferred = launch("packed-later", [tap("plugin-trust-later", 1.5), key("f", 2.2, cmd=True, shift=True)])
+    assert "switcher-input" in deferred and "loom-options" not in deferred
+    assert "loom-options" not in launch("packed-deferred-restart")
+    profile.rename(out / "deferred-profile")
+    shutil.copytree(before, profile, symlinks=True)
     trust = [
         tap("plugin-trust-enable", 1.5),
         key(",", 2.2, cmd=True),
@@ -18,7 +26,6 @@ def check_packed(out, launch, tap, key, config, restart, check_registration):
     assert "loom-options" in launch("packed-trust", trust, 5)
     fitted = launch("packed-fit", [tap("loom-options", 1.7), tap("popup-item-sessions", 2.3)])
     assert "loom-next" in fitted
-    profile = out / "isolated-profile"
     backup = out / "saved-profile"
     shutil.copytree(profile, backup, symlinks=True)
     original = config.read_bytes()

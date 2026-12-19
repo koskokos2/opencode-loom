@@ -177,6 +177,8 @@ def run(
     language=None,
     fixture_at=None,
     reloads=0,
+    scale=1,
+    scheme="light",
 ):
     case = out / name
     case.mkdir()
@@ -188,7 +190,7 @@ def run(
         "--size",
         f"{width}x{height}",
         "--scale",
-        "1",
+        str(scale),
         "--script",
         script,
         "--snap",
@@ -225,7 +227,7 @@ def run(
             str(fixture_at),
         ]
     if mode == "sessions":
-        cmd += ["--scheme", "light"]
+        cmd += ["--scheme", scheme]
     else:
         cmd += ["--tab-layout", mode]
     result = subprocess.run(

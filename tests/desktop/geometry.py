@@ -70,6 +70,21 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
     rtl = render("rtl", language="ar")
     assert_fit(rtl)
     assert rtl["loom-filter"]["rect"][0] > rtl["loom-options"]["rect"][0] > 900
+    for scheme, width, language in [("light", 960, None), ("dark", 960, None), ("dark", 1280, "ar")]:
+        name = f"{scheme}-{width}"
+        rows = render(name, scheme=scheme, width=width, language=language, scale=2)
+        assert_fit(rows)
+        png = (out / name / "shot.png").read_bytes()
+        assert int.from_bytes(png[16:20], "big") == width * 2
+        sidebar, _, size, _ = rows["sidebar"]["rect"]
+        controls = ["loom-filter", "loom-filter-options", "loom-options"]
+        edge = sidebar
+        for target in reversed(controls) if language else controls:
+            left, _, w, h = rows[target]["rect"]
+            assert edge <= left and w > 0 and h > 0, (name, target, rows[target]["rect"])
+            edge = left + w
+        assert edge <= sidebar + size
+        assert rows["loom-options"]["label"] == "Worktree options"
     for name, dx in [("minimum", -120), ("wide", 165)]:
         drag = {"type": "drag", "x": 244, "y": 411, "dx": dx, "dy": 0, "dur": 0.5, "t": 0.5}
         rows = render(name, [drag])

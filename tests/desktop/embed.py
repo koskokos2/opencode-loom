@@ -64,7 +64,7 @@ def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
         )
         try:
             elapsed = 0
-            for interval in ([20] * 9 if SOAK else [32, 13]):
+            for interval in [20] * 9 if SOAK else [32, 13]:
                 try:
                     child.wait(timeout=interval)
                 except subprocess.TimeoutExpired:
