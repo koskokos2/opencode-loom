@@ -321,14 +321,16 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [x] Verify: upgrade a seeded 2.5 profile copy, restart twice and compare stored values. Exercise more than 45 tabs with pins, unknown drafts, active, running and waiting sessions. Only unload when text is known cleared or sent. Never save composer text.
 - [x] Hunt: use corrupt/old data, missing fields, unavailable storage, concurrent windows and interrupted migration. Check diagnostics for paths, names, credentials and draft text.
 - [x] Resume a partially completed model-picker migration and repeat the launch. Restore a clean profile backup twice and verify sidebar layout and package trust.
-- [ ] Retest: confirm idempotent migration, safe rollback from an untouched copy, no silent resets and exact panel/tab/view restoration.
+- [x] Retest: confirm idempotent migration, safe rollback from an untouched copy, no silent resets and exact panel/tab/view restoration. PR scroll restoration is approximate at row granularity.
 
 **11b — Visual, accessibility and performance checks**
 
 - [ ] Check modifier-held folder menus, external editor launching and initial window focus interactively.
 - [ ] Test Sessions shortcuts during actual IME composition in the composer and filter fields, including candidate selection, cancellation and focus return.
 - [x] Run 5,000 additional sessions across 100 folders with search, scrolling, keyboard recovery, RTL and resize anchor checks.
-- [x] Check light and dark sidebars at 960 points and a dark RTL sidebar at 1,280 points with 2× output. Verify search, filter and menu order, hit bounds and menu label. Display scaling and in-app zoom remain separate checks.
+- [x] Check light and dark sidebars at 960 points and a dark RTL sidebar at 1,280 points with 2× output. Verify search, filter and menu order, hit bounds and menu label.
+- [x] Zoom Desktop to 125%, 80% and back to 100%. Check fitted height, keyboard focus and the filtered result at each zoom.
+- [x] Interrupt three consecutive Changes renderers, choose **Retry** after each interruption and verify one visible embed with a rendered diff.
 
 - [ ] Implement: add repeatable screenshot, keyboard, accessibility and timing checks for each native surface. Track cold startup, cached interactions, idle work, frame times, request queues and memory.
 - [ ] Verify: compare against frozen screenshots and trial numbers at multiple widths, zooms, themes and RTL. Run the platform matrix below. Test hover peek, continuous resizing and real assistive technology interactively.
@@ -560,6 +562,10 @@ A clean local clone of `29db93db91adb0734531fe92d59a4de1ecb2ca56` installed offl
 Native animated frame CPU p50/p95 (ms): scroll 1.12/3.30, filter 0.92/6.83, resize 4.12/10.88. Reference Chromium medians were 2.90 ms for the popup and 1.50 ms for a cached switch. These timings measure different operations. With the new SDK, `--cold both` showed Sprint 3.96 seconds after the simulated Linear server released registration.
 
 The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolated ordinary window. One instrumented page retained its offset through 40 expand, collapse, hide and return cycles in 124 seconds. Renderer RSS was 85/210 MiB at 20 seconds, 85/201 at 120 seconds and 85/200 at 180 seconds. The separate input and reload cases passed. This sample does not establish memory behavior over a full workday.
+
+**11a** — `--installed` and `--panels` passed. A fresh session restored five ordered tabs with two repositories’ #17s. The fourth tab, the second repository’s PR, stayed selected. **Threads** and the unsent draft survived restart and closing the session with <kbd>⌘⌥W</kbd> before reopening it. When Desktop already had a dashboard selected, Loom preserved that selection. The first fixture accidentally exercised this case; the regression now seeds a session before its first visit.
+
+**11b** — `--stress` kept search focused and returned the expected single result at logical heights 640, 1,000 and 800 after zooming. The ordinary `--embed` repeat passed five cycles and the separate offscreen run recovered from three successive reloads. The harness allows 12 seconds between retry clicks because the renderer monitor checks every five seconds. The final capture showed one diff with literal markup in its lines.
 
 ## After migration
 

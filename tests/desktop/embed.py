@@ -98,10 +98,14 @@ def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
         reload_session = request(
             "session", {"title": "Check Changes reload", "location": {"directory": str(repo)}}
         )["data"]
-        rows = run("browser-reload", [tap("loom-retry-embed", 10.0)], live=(url, reload_session["id"]), at=14)
+        retry = [tap("loom-retry-embed", t) for t in (12, 24, 36)]
+        try:
+            rows = run("browser-reload", retry, live=(url, reload_session["id"]), at=42)
+        finally:
+            result = request("session/" + reload_session["id"])["data"]["title"]
+            print("Reload:", result, flush=True)
         assert "loom-retry-embed" not in rows
-        result = request("session/" + reload_session["id"])["data"]["title"]
-        print("Reload:", result, flush=True)
-        assert result.startswith("Recovered")
+        assert len([k for k in rows if k and k.startswith("plugin-embed-")]) == 1
+        assert result.startswith("Recovered after three reloads")
     finally:
         del env["OPENCODE_BROWSER_LIVE_TEST"]

@@ -2,7 +2,7 @@
 
 import json
 
-from sidebar import seeded, titles
+from sidebar import elements, seeded, titles
 
 
 def check_boundaries(run, key):
@@ -70,6 +70,14 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
     rtl = render("rtl", language="ar")
     assert_fit(rtl)
     assert rtl["loom-filter"]["rect"][0] > rtl["loom-options"]["rect"][0] > 900
+    for name, keys, height in [("zoom-in", "==", 640), ("zoom-out", "--", 1000), ("zoom-reset", "==0", 800)]:
+        zoom = [key(k, 0.4 + i * 0.35, cmd=True) for i, k in enumerate(keys)]
+        search = [key("s", 1.6, cmd=True, alt=True), {"type": "type", "text": "retry", "t": 1.95}]
+        rows = render(name, zoom + search, fixture_at=3)
+        assert_fit(rows)
+        assert abs(rows["sidebar"]["rect"][3] - height) < 1
+        assert any(e["focused"] and "loom-filter/" in e["path"] for e in elements(out, name))
+        assert len(titles(rows)) == 1 and "Retry uploads" in titles(rows)[0]
     for scheme, width, language in [("light", 960, None), ("dark", 960, None), ("dark", 1280, "ar")]:
         name = f"{scheme}-{width}"
         rows = render(name, scheme=scheme, width=width, language=language, scale=2)

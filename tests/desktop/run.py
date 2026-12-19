@@ -599,8 +599,8 @@ def check_live(cli):
                     "session", {"title": "Other session", "location": {"directory": str(directories[1])}}
                 )["data"]
 
-                def launch(name, events=(), at=4, plugin=True):
-                    return run(name, events, "sessions", live=(url, session["id"]), at=at, plugin=plugin)
+                def launch(name, events=(), at=4, plugin=True, active=session["id"]):
+                    return run(name, events, "sessions", live=(url, active), at=at, plugin=plugin)
 
                 if args.packed:
                     from installed import check_packed
@@ -635,7 +635,7 @@ def check_live(cli):
                 if args.panels:
                     from panels import check_panels
 
-                    return check_panels(out, launch, tap, key, session, other)
+                    return check_panels(out, launch, tap, key, session, other, request)
                 if args.decisions:
                     from decisions import check_decisions
 

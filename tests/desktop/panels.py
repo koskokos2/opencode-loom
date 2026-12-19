@@ -4,6 +4,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 from geometry import resize
+from installed import seed_stores
 from sidebar import seeded
 
 
@@ -58,7 +59,7 @@ def check_panel_windows(out, run, tap, key, request, url, directories):
     assert not any(k in disabled for k in ("loom-collapse", "loom-options", "loom-pr-search"))
 
 
-def check_panels(out, launch, tap, key, session, other):
+def check_panels(out, launch, tap, key, session, other, request):
     def elements(name):
         return json.loads((out / name / "tree.json").read_text())["elements"]
 
@@ -147,6 +148,43 @@ def check_panels(out, launch, tap, key, session, other):
         assert tiny["loom-pr-search"]["rect"][0] >= 660
     assert tiny["prompt"]["focused"] and tiny["prompt"]["text"] == "unsent"
     check_ownership(out, launch, session, other)
+    fresh = request("session", {"title": "Restore tabs", "location": session["location"]})["data"]
+    check_tab_restore(out, launch, tap, key, fresh, other)
+
+
+def check_tab_restore(out, launch, tap, key, session, other):
+    # Start with a closed legacy session: two repositories share the same
+    # number and the selected tab isn't first or last in the strip.
+    ids = ["prs", "pr/example/demo/17", "changes/example/demo/17", "pr/example/second/17", "changes"]
+    saved = {"session": session["id"], "ids": ids, "selected": ids[3]}
+    # Seed before the first visit: an already-open panel takes precedence.
+    seed_stores(out, launch, "strip", {"closedPanels": {"list": [saved]}})
+    prefix = "side-tab-opencode-worktree-sidebar-"
+    expected = [prefix + i.replace("/", "_") for i in ids]
+
+    def verify(name, rows):
+        actual = [k for k in rows if k and k.startswith(prefix)]
+        assert actual == expected, actual
+        assert [k for k in actual if rows[k].get("itemSelected")] == [expected[3]]
+        assert "Second repository" in (out / name / "tree.json").read_text()
+        assert rows["prompt"]["text"] == "unsent"
+        if name != "restore-strip":
+            assert "loom-threads-you" in rows
+
+    for name, events in [
+        ("restore-strip", [tap("prompt", 3), {"type": "type", "text": "unsent", "t": 3.4}]),
+        ("restart-strip", [tap("loom-detail-threads", 3)]),
+        ("restore-threads", []),
+    ]:
+        rows = launch(name, events, 6, active=session["id"])
+        verify(name, rows)
+    # Cmd+W closes the selected panel. Cmd+Option+W closes its whole session.
+    row = "loom-session-" + session["id"]
+    close = [tap("loom-session-" + other["id"], 2), tap(row, 3), key("w", 4.5, cmd=True, alt=True)]
+    closed = launch("close-session", close, 6, active=session["id"])
+    assert "title-" + other["id"] + ":" + other["title"] in closed
+    assert expected[3] not in closed
+    verify("reopen-session", launch("reopen-session", [], 6, active=session["id"]))
 
 
 def check_ownership(out, launch, session, other):

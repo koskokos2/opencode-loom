@@ -52,6 +52,22 @@ def check_packed(out, launch, tap, key, config, restart, check_registration):
         assert rows["nav-sessions-actions"]["rect"][1] >= 800
 
 
+def seed_stores(out, launch, name, values):
+    # Seed via Store so Desktop's startup cache agrees with its database.
+    directory = out / ("writer-" + name)
+    directory.mkdir()
+    (directory / "plugin.toml").write_text(
+        'id = "opencode-worktree-sidebar"\nname = "Store fixture"\nversion = "0.1.0"\ncontract = "1.22"\n'
+        + "".join(f'[[stores]]\nname = "{k}"\n' for k in values)
+    )
+    (directory / "init.js").write_text(
+        'module.exports = require("@opencode/plugin").defineWindow((ctx) => {\n'
+        + "".join(f'ctx.services.Store.Value("{k}", {{}}).Set({json.dumps(v)})\n' for k, v in values.items())
+        + "})\n"
+    )
+    launch("seed-" + name, plugin=directory)
+
+
 def check_install(out, launch, tap, key, session, other):
     prompt = launch("discover")
     assert "plugin-trust-cap-server-write" in prompt and "loom-options" not in prompt
@@ -99,21 +115,7 @@ def check_install(out, launch, tap, key, session, other):
     namespace = "plugin.opencode-worktree-sidebar"
 
     def seed(name, values):
-        # Seed via Store so Desktop's startup cache agrees with its database.
-        directory = out / ("writer-" + name)
-        directory.mkdir()
-        (directory / "plugin.toml").write_text(
-            'id = "opencode-worktree-sidebar"\nname = "Store fixture"\nversion = "0.1.0"\ncontract = "1.22"\n'
-            + "".join(f'[[stores]]\nname = "{k}"\n' for k in values)
-        )
-        (directory / "init.js").write_text(
-            'module.exports = require("@opencode/plugin").defineWindow((ctx) => {\n'
-            + "".join(
-                f'ctx.services.Store.Value("{k}", {{}}).Set({json.dumps(v)})\n' for k, v in values.items()
-            )
-            + "})\n"
-        )
-        launch("seed-" + name, plugin=directory)
+        seed_stores(out, launch, name, values)
 
     def read(name):
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:

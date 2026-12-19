@@ -9,7 +9,7 @@ module.exports = function probe(ctx, panels) {
   let reads
   let input = false
   let reload = false
-  let interrupted = false
+  let interruptions = 0
   let cycles = 0
   let readyAt = 0
   let echoedAt = 0
@@ -40,7 +40,7 @@ module.exports = function probe(ctx, panels) {
     {
       failed: (message) => {
         reads?.close()
-        if (reload && created === 1) interrupted = true
+        if (reload) interruptions++
         log(message)
       },
       ready: async (binding) => {
@@ -77,10 +77,11 @@ module.exports = function probe(ctx, panels) {
         if (kind === "failure") return log(message.message)
         if (reload) {
           if (kind !== "rendered") return
-          if (created === 1) {
+          if (created !== interruptions + 1 || message.top !== 240) return log("Unexpected renderer state")
+          if (created <= 3) {
             log("Reload")
             embed.send(binding, "reload")
-          } else if (interrupted && created === 2) log("Recovered")
+          } else if (created === 4) log("Recovered after three reloads")
           return
         }
         if (input) {
