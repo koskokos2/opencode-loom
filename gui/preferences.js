@@ -156,6 +156,31 @@ function preferences(ctx, invalidate) {
       folders.Set({ hidden: folders.Get().hidden.filter((path) => id !== "all" && path !== hidden[Number(id)]) })
   }
   ctx.AddCommand({ id: "hidden-folders", title: "Loom: Hidden folders", run: () => void restore() })
+  ctx.AddSetting({
+    id: "hidden-folders",
+    title: "Hidden folders",
+    description: "Show a hidden folder in the sidebar and Sessions again.",
+    keywords: "Loom restore worktree",
+    render: () => {
+      const paths = folders.Get().hidden
+      if (!paths.length) return ui.text("None", { size: 13, color: "text-muted" })
+      return ui.select({
+        key: "loom-hidden-folders",
+        label: "Hidden folders",
+        value: "",
+        options: [
+          { value: "", label: `Show folder (${paths.length})` },
+          { value: "all", label: "Show all folders" },
+          ...paths.map((label) => ({ label, value: "folder:" + label })),
+        ],
+        onChange: ({ value }) => {
+          if (!value) return
+          const selected = new Set(paths.filter((path) => value === "all" || value === "folder:" + path))
+          folders.Set({ hidden: folders.Get().hidden.filter((path) => !selected.has(path)) })
+        },
+      })
+    },
+  })
   /** @param {string} kind */
   function narrow(kind) {
     only = only === kind ? "" : kind

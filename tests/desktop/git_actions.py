@@ -1,8 +1,9 @@
 """Desktop Git journeys use one disposable checkout and a file-only bare remote."""
 
 import subprocess
+from pathlib import Path
 
-from sidebar import elements
+from sidebar import elements, seeded
 
 
 def check_git(out, run, tap, key, git, env, request, url, repo):
@@ -28,8 +29,8 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
         "id"
     ]
 
-    def launch(name, events, at=4.5):
-        return run(name, events, live=(url, session), at=at, writes=True)
+    def launch(name, events, at=4.5, **options):
+        return run(name, events, live=(url, session), at=at, writes=True, **options)
 
     def text(name):
         return [e["text"] for e in elements(out, name) if e.get("text")]
@@ -67,10 +68,56 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     cancelled = launch("cancel-push", push + [key("Escape", 2.6)])
     assert "loom-git-status" not in cancelled
     assert command(remote, "rev-parse", "main") == original
+    offline = out / "unavailable.git"
+    remote.rename(offline)
+    try:
+        failed = launch("offline-push", push + [key("Enter", 2.9)], 5)
+        assert "Failed" in failed["loom-git-status"]["text"]
+        assert "loom-push-" + str(repo) in failed
+        assert command(offline, "rev-parse", "main") == original
+    finally:
+        offline.rename(remote)
     sent = launch("push", push + [key("Enter", 2.9), key("Enter", 2.96)])
     assert sent["loom-git-status"]["text"] == "Push main · Completed"
     assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "main")
     assert "loom-push-" + str(repo) not in sent
+    # Drop only the acknowledgement, after Git has updated the remote.
+    # Even a second Enter must not replay an operation with an unknown result.
+    commit(repo, "ack.txt", "Lost acknowledgement")
+    expected = command(repo, "rev-parse", "HEAD")
+    plugin = seeded(out, Path(__file__).resolve().parents[2] / "gui", "lost-push", {})
+    actions = plugin / "git-actions.js"
+    source = actions.read_text()
+    call = "run.done = await execute(data.rpc, plan, run.runID)"
+    assert source.count(call) == 1
+    actions.write_text(
+        source.replace(call, 'await execute(data.rpc, plan, run.runID)\nthrow Error("lost reply")')
+    )
+    hook.write_text("#!/bin/sh\necho push >> .git/push-attempts\n")
+    hook.chmod(0o700)
+    try:
+        lost = launch("lost-push", push + [key("Enter", 2.9), key("Enter", 2.96)], 5.5, plugin=plugin)
+        assert "Result unknown" in lost["loom-git-status"]["text"]
+        assert "loom-git-dismiss" in lost and "loom-git-fix" not in lost
+        assert "Check the checkout before retrying" in "\n".join(text("lost-push"))
+        assert "loom-push-" + str(repo) not in lost
+        assert (repo / ".git/push-attempts").read_text().splitlines() == ["push"]
+        assert command(remote, "rev-parse", "main") == expected == command(repo, "rev-parse", "HEAD")
+        commit(repo, "dismiss.txt", "Check dismissal")
+        dismissed = launch(
+            "dismiss-unknown",
+            push + [key("Enter", 2.9), tap("loom-git-dismiss", 4.6), key("i", 5.3, cmd=True, alt=True)],
+            6.5,
+            plugin=plugin,
+        )
+        assert (
+            "loom-choice-filter" in dismissed
+            and "loom-choice-failure:" + str(repo) + ":push" not in dismissed
+        )
+        assert (repo / ".git/push-attempts").read_text().splitlines() == ["push", "push"]
+        assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "HEAD")
+    finally:
+        hook.unlink()
     command(peer, "pull", "--ff-only")
     commit(peer, "two.txt", "Incoming")
     command(peer, "push")

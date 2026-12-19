@@ -10,7 +10,7 @@ const { actions, labels, busyInside, branchOptions, sameCheckout, canStash } = r
 
 /** @typedef {import("./git-model").Plan} Plan */
 /** @typedef {import("./git-model").GitAction} GitAction */
-/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"],recovery?:"push"|"changes"}} Run */
+/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"],recovery?:"push"|"changes",unconfirmed?:boolean}} Run */
 
 /** @param {Rpc} rpc @param {Plan} plan @param {string} runID */
 async function execute(rpc, plan, runID) {
@@ -73,6 +73,7 @@ function installGit(ctx, data) {
     try {
       run.done = await execute(data.rpc, plan, run.runID)
     } catch {
+      run.unconfirmed = true
       run.done = {
         ok: false,
         output: run.output + "\nLost contact with the Loom server. Check the checkout before retrying.",
@@ -94,7 +95,7 @@ function installGit(ctx, data) {
     }
     if (current !== run || !Dialog.IsOpen("git-output"))
       Toast.Show({
-        title: title + (run.done.ok ? " completed" : " failed"),
+        title: title + (run.unconfirmed ? " · Result unknown" : run.done.ok ? " completed" : " failed"),
         description: directory,
         actions: [{ label: "Show output", run: () => show(run) }],
       })
@@ -226,8 +227,8 @@ function installGit(ctx, data) {
     const run = current
     if (!run) return ui.text("No Git action selected.")
     const { done, output, title, plan } = run
-    const retry = done && !done.ok && canStash(plan, output)
-    const status = done ? (done.ok ? "Completed" : "Failed") : "Running…"
+    const retry = done && !done.ok && !run.unconfirmed && canStash(plan, output)
+    const status = run.unconfirmed ? "Result unknown" : done ? (done.ok ? "Completed" : "Failed") : "Running…"
     return ui.col({ w: "full", h: "full", pad: 12, gap: 9 }, [
       ui.text(`${title} · ${status}`, { key: "loom-git-status", size: 16, weight: "semibold", wrap: true, w: "full" }),
       ui.text(plan.directory, { size: 12, color: "text-muted", truncate: true, help: plan.directory }),
@@ -257,29 +258,31 @@ function installGit(ctx, data) {
               }),
             ]
           : []),
-        ...(done && !done.ok
-          ? [
-              ui.button({
-                key: "loom-git-fix",
-                text: "Fix in new session",
-                size: "small",
-                variant: "ghost",
-                onPress: () =>
-                  reports.fix(
-                    {
-                      action: title,
-                      source: "Loom's " + labels[plan.action],
-                      directory: plan.directory,
-                      at: run.at,
-                      state: run.state,
-                      output,
-                      ...(done.stashBackup ? { details: [{ label: "Backup", text: done.stashBackup }] } : {}),
-                    },
-                    done,
-                  ),
-              }),
-            ]
-          : []),
+        ...(run.unconfirmed
+          ? [dismissNotice(run, failures, data, close)]
+          : done && !done.ok
+            ? [
+                ui.button({
+                  key: "loom-git-fix",
+                  text: "Fix in new session",
+                  size: "small",
+                  variant: "ghost",
+                  onPress: () =>
+                    reports.fix(
+                      {
+                        action: title,
+                        source: "Loom's " + labels[plan.action],
+                        directory: plan.directory,
+                        at: run.at,
+                        state: run.state,
+                        output,
+                        ...(done.stashBackup ? { details: [{ label: "Backup", text: done.stashBackup }] } : {}),
+                      },
+                      done,
+                    ),
+                }),
+              ]
+            : []),
         ...recoveryAction(run, close, data, request),
         ...(retry
           ? [
@@ -331,6 +334,20 @@ function installGit(ctx, data) {
     backups,
     maintenance: installMaintenance(ctx, data, reports.maintain),
   }
+}
+/** @param {Run} run @param {Map<string,Run>} failures @param {TreeData} data @param {()=>void} close */
+function dismissNotice(run, failures, data, close) {
+  return ui.button({
+    key: "loom-git-dismiss",
+    text: "Dismiss notice",
+    size: "small",
+    onPress: () => {
+      const key = JSON.stringify([run.plan.directory, run.plan.action])
+      if (failures.get(key) === run) failures.delete(key)
+      data.invalidate()
+      close()
+    },
+  })
 }
 /** @param {Run} run @param {()=>void} close @param {TreeData} data @param {(action:GitAction,directory:string)=>Promise<void>} request */
 function recoveryAction(run, close, data, request) {

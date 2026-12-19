@@ -8,6 +8,11 @@ function record(value) {
 
 /** @param {string} name @param {string} field @param {unknown} row */
 function validRow(name, field, row) {
+  if (name === "prTabs")
+    return (
+      record(row) && typeof row.session === "string" && typeof row.repo === "string" && Number.isSafeInteger(row.number)
+    )
+  if (name === "viewedAt") return record(row) && typeof row.key === "string" && Number.isFinite(row.at)
   if (name === "prChangesSources")
     return record(row) && typeof row.key === "string" && typeof row.directory === "string"
   if (name === "mergeMethods" || name === "updateMethods")

@@ -1,5 +1,5 @@
 /** @typedef {{tab:string,anchor?:string,top:number,offset:number}} Spot */
-/** @typedef {{id:string,render:()=>ReturnType<typeof import("@opencode/ui").col>[]}} Row */
+/** @typedef {{id:string,path?:string,render:()=>ReturnType<typeof import("@opencode/ui").col>[]}} Row */
 /** @param {unknown} value @returns {value is Spot} */
 function validSpot(value) {
   return (
@@ -85,6 +85,10 @@ function scrollMemory(ctx, store) {
           if (top) save()
         },
       }
+    }
+    props.jump = (/** @type {number} */ index) => {
+      target = index
+      restoringUntil = 0
     }
     return props
   }

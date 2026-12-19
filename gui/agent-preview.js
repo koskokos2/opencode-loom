@@ -1,12 +1,14 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { status } = require("./model")
+const { titleScroll } = require("./title-scroll")
 const { relativeTime, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installPreview(ctx, data) {
   const { Sessions, Tabs, Dialog, Store, System } = ctx.services
   const { agents } = data
+  const titles = titleScroll(ctx)
   const preference = savedValue(Store, "agentPreview", { mode: "hover" })
   const time = savedValue(Store, "activityTime", { shown: false })
   const labels = ctx.CreateSignal()
@@ -32,7 +34,13 @@ function installPreview(ctx, data) {
         refresh = undefined
         labels.Fire()
       })
-    return [agents.clockVersion(), agents.detail.Version(), preference.Version(), showTime ? labels.Version() : -1]
+    return [
+      agents.clockVersion(),
+      agents.detail.Version(),
+      preference.Version(),
+      showTime ? labels.Version() : -1,
+      titles.version(),
+    ]
   }
   /** @param {Item} item @param {boolean} dialog */
   function lastActive(item, dialog) {
@@ -192,6 +200,6 @@ function installPreview(ctx, data) {
     if (item.draft || preference.Get().mode !== "hover") return item.title
     return [item.title, ...summary(item, marks)].join("\n")
   }
-  return { show, enabled, help, version, lastActive }
+  return { show, enabled, help, version, lastActive, titles }
 }
 module.exports = { installPreview }

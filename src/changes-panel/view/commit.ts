@@ -166,6 +166,12 @@ export function createCommit(input: CommitDeps) {
     setCommitting(push ? "push" : "commit")
     try {
       const res = await rpc.gitCommit({ directory, message, push, ...(snapshot ? { snapshot } : {}) })
+      if ("unconfirmed" in res && res.unconfirmed) {
+        ctx.toast.show({ title: "Commit · Result unknown", description: res.output })
+        await load()
+        void loadCommits({ fresh: true })
+        return
+      }
       if ("changed" in res && res.changed) {
         const review = () => deps.reviewChanges(directory)
         report(directory, "commit", {

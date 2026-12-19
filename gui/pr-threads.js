@@ -76,6 +76,7 @@ function threads(pr, history, view, markdown, change, comments, actions, reveal)
       return [
         {
           id: t.id,
+          path: t.path,
           render: () => [
             ui.row({ w: "full", gap: 5, align: "center", mt: 6 }, [
               ui.button({

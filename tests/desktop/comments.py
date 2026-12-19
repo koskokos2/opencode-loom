@@ -77,8 +77,20 @@ def check_comments(out, launch, tap, key, repo, env, git):
         7,
     )
     assert writes()[-1] == ["reply", "Rechecked"]
-    launch("resolve", [tap("loom-pr-resolve-thread2", 2.7), tap(confirm, 3.5)], 6)
+    state = out / "thread-state"
+    state.write_text("waiting")
+    inbox = "loom-choice-pr:example/demo#17"
+    waiting = launch("waiting", [key("i", 3.5, cmd=True, alt=True)], 5.5)
+    assert inbox in waiting and "Awaiting your reply" in (out / "waiting/tree.json").read_text()
+    resolved = launch(
+        "resolve",
+        [tap("loom-pr-resolve-thread2", 2.7), tap(confirm, 3.5), key("i", 5.8, cmd=True, alt=True)],
+        7.5,
+    )
     assert writes()[-1] == ["resolve", ""] and len(writes()) == 6
+    assert state.read_text() == "resolved" and "loom-choice-filter" in resolved
+    assert inbox not in resolved
+    state.unlink()
     launch(
         "reopen",
         [tap("loom-threads-resolved", 2.7), tap("loom-pr-resolve-thread5", 3.5), tap(confirm, 4.3)],

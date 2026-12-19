@@ -25,10 +25,14 @@ parser = argparse.ArgumentParser()
 parser.add_argument("app", type=Path)
 parser.add_argument("checkout", type=Path)
 parser.add_argument(
+    "--packed", type=Path, help="Check a trusted unpacked Loom directory with its production node_modules"
+)
+parser.add_argument(
     "--cli", type=Path, help="Also run live Git and session checks with this server executable"
 )
 parser.add_argument("--live-only", action="store_true", help="Skip fixture checks")
 parser.add_argument("--linear", action="store_true", help="Simulate switching accounts in the native dialog")
+parser.add_argument("--settings", action="store_true", help="Check native settings and redacted diagnostics")
 parser.add_argument("--sidebar", action="store_true", help="Test sidebar search focus and fallback")
 parser.add_argument("--search", action="store_true", help="Exercise combined search and indexed messages")
 parser.add_argument("--git", action="store_true", help="Test native Git actions using only file remotes")
@@ -85,10 +89,21 @@ parser.add_argument(
 )
 parser.add_argument("--diff-review", action="store_true", help="Exercise review actions in the embedded diff")
 parser.add_argument(
+    "--panel-windows", action="store_true", help="Check expanded panel ownership across two isolated windows"
+)
+parser.add_argument(
+    "--images", action="store_true", help="Compare two local PNG revisions in the embedded diff"
+)
+parser.add_argument(
     "--diff-write", action="store_true", help="Exercise embedded staging and commits in a disposable checkout"
 )
+parser.add_argument(
+    "--retention", action="store_true", help="Open 49 local session tabs and check draft protection"
+)
 args = parser.parse_args()
-if args.diff_review or args.diff_write:
+if args.retention or args.packed:
+    args.installed = True
+if args.diff_review or args.diff_write or args.images:
     args.changes = True
 if args.reader or args.comments or args.decisions:
     args.dashboard = True
@@ -97,6 +112,7 @@ if args.panels or args.embed or args.changes or args.dashboard or args.review:
 live_case = any(
     (
         args.live_only,
+        args.panel_windows,
         args.cold,
         args.actions,
         args.navigate,
@@ -411,11 +427,14 @@ def check_live(cli):
         # stable snapshot using the same file set as the distributable.
         plugin_root = out / "plugin"
         plugin_root.mkdir()
+        package = args.packed.resolve() if args.packed else ROOT
         for entry in ("package.json", "CHANGELOG.md"):
-            shutil.copy2(ROOT / entry, plugin_root / entry)
+            shutil.copy2(package / entry, plugin_root / entry)
         for entry in ("src", "gui"):
-            shutil.copytree(ROOT / entry, plugin_root / entry)
-        (plugin_root / "node_modules").symlink_to(ROOT / "node_modules", target_is_directory=True)
+            shutil.copytree(package / entry, plugin_root / entry)
+        (plugin_root / "node_modules").symlink_to(
+            (package / "node_modules").resolve(strict=True), target_is_directory=True
+        )
         if args.review:
             # Never inspect or modify the user's clipboard.
             picker = plugin_root / "gui/review-picker.js"
@@ -445,7 +464,7 @@ def check_live(cli):
         subprocess.run(["git", *argv], cwd=repo, env=env, check=True, capture_output=True)
 
     git("init", "-b", "main")
-    if args.dashboard or args.review or args.changes:
+    if args.dashboard or args.review or args.changes or args.panel_windows:
         env["GIT_ALLOW_PROTOCOL"] = "file"
         if args.dashboard:
             (out / "dashboard").touch()
@@ -515,6 +534,10 @@ def check_live(cli):
                 from recovery import check_recovery
 
                 return check_recovery(out, run, tap, key, git, env, request, url, repo, MANIFEST.parent)
+            if args.panel_windows:
+                from panels import check_panel_windows
+
+                return check_panel_windows(out, run, tap, key, request, url, directories)
             if args.git:
                 from git_actions import check_git
 
@@ -556,11 +579,23 @@ def check_live(cli):
                 def launch(name, events=(), at=4, plugin=True):
                     return run(name, events, "sessions", live=(url, session["id"]), at=at, plugin=plugin)
 
+                if args.packed:
+                    from installed import check_packed
+
+                    return check_packed(out, launch, tap, key, config / "opencode.json")
+                if args.retention:
+                    from settings import check_retention
+
+                    return check_retention(out, launch, request, repo, session)
                 if args.embed:
                     from embed import check_embed
 
                     return check_embed(out, app, env, url, repo, request, launch, tap, run, key)
                 if args.changes:
+                    if args.images:
+                        from images import check_images
+
+                        return check_images(out, env, repo, git, launch, tap, key)
                     if args.diff_write:
                         from diff_write import check_diff_write
 
@@ -897,6 +932,10 @@ elif args.sidebar and not args.cli:
     from sidebar import check_sidebar
 
     check_sidebar(out, run, tap, key, menu, MANIFEST.parent)
+elif args.settings:
+    from settings import check_settings
+
+    check_settings(out, run, tap, key)
 elif args.linear:
     from linear import check_linear
 

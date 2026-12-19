@@ -9,10 +9,16 @@ function diffReview(rpc, binding, pr, ctx, exit, refresh) {
   let version = 0
   /** @param {unknown} method @param {Record<string,unknown>} input @param {()=>boolean} current */
   async function request(method, input, current) {
-    const active = () =>
-      current() &&
-      Sessions.Routed()?.id === binding.sessionId &&
-      Layout.PanelState(binding.tab, binding.sessionId) === "visible"
+    const active = () => {
+      const session = Sessions.Routed()
+      return (
+        current() &&
+        session?.serverId === "local" &&
+        session.id === binding.sessionId &&
+        session.directory === binding.directory &&
+        Layout.PanelState(binding.tab, binding.sessionId) === "visible"
+      )
+    }
     if (!pr.viewer || !pr.id || !pr.headSha || !active()) throw Error("Unavailable review")
     if (method === "githubViewedFiles") {
       if (

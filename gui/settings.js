@@ -1,0 +1,112 @@
+const { savedValue } = require("./stores")
+const { promptSettings } = require("./prompt-settings")
+const { tabRetention } = require("./tab-retention")
+/** @param {TreeData} data @param {ReturnType<ReturnType<typeof tabRetention>>} counts @param {boolean} connected */
+function diagnostics(data, counts, connected) {
+  const projects = data.projects()
+  const state = data.rpc.metrics()
+  return [
+    `Local server: ${connected ? "Connected" : "Disconnected"}`,
+    `Session tabs: ${counts.tabs} / ${counts.limit}`,
+    `Protected drafts: ${counts.drafts}`,
+    `Unknown draft state: ${counts.unknown}`,
+    `Listed sessions: ${data.index.list().length}`,
+    `Running sessions: ${data.agents.running.size}`,
+    `Projects: ${projects.length}`,
+    `Folders: ${projects.reduce((sum, p) => sum + p.directories.length, 0)}`,
+    `Git states: ${data.git.size}`,
+    `Branch pull requests: ${data.prs.size}`,
+    `Active requests: ${state.active}`,
+    `Active GitHub requests: ${state.github}`,
+    `Completed requests: ${state.completed}`,
+    `Failed requests: ${state.failed}`,
+    `Last request: ${state.last} ms`,
+  ].join("\n")
+}
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-data").createPrData>} records */
+function installSettings(ctx, data, records) {
+  const ui = require("@opencode/ui")
+  const { Store, Server, Dialog, System } = ctx.services
+  const counts = tabRetention(ctx, data)
+  promptSettings(ctx)
+  const polish = savedValue(Store, "polishButton", { enabled: true })
+  ctx.AddSetting({
+    id: "polish-button",
+    title: "Show polish wand",
+    keywords: "Loom writing grammar",
+    description: "Show the wand in new Changes views. Only the selection or field contents are sent to the model.",
+    render: () =>
+      ui.switch({
+        key: "loom-polish",
+        label: "Show polish wand",
+        checked: polish.Get().enabled,
+        onChange: () => polish.Set({ enabled: !polish.Get().enabled }),
+      }),
+  })
+  ctx.AddSetting({
+    id: "sprint-prs",
+    title: "Show Sprint in Pull requests",
+    keywords: "Linear teams",
+    render: () =>
+      ui.switch({
+        key: "loom-sprint-enabled",
+        label: "Show Sprint",
+        checked: records.enabled.Get().shown,
+        onChange: () => records.enabled.Set({ shown: !records.enabled.Get().shown }),
+      }),
+  })
+  const changed = ctx.CreateSignal()
+  /** @type {{date:string,lines:string[]}[]} */
+  const days = require("./generated/settings-text").days
+  const report = () => diagnostics(data, counts(), Server.IsLive())
+  ctx.AddDialog({
+    id: "diagnostics",
+    title: "Loom diagnostics",
+    size: "large",
+    render: () => {
+      changed.Version()
+      const text = report()
+      return ui.col({ w: "full", h: "full", pad: 16, gap: 10, scrollY: true }, [
+        ui.text("Counts and timings for this window. No names, folder paths, prompts or credentials.", {
+          wrap: true,
+          w: "full",
+          size: 13,
+        }),
+        ui.code({ key: "loom-diagnostics-output", content: text, w: "full", wrap: true }),
+        ui.row({ gap: 6 }, [
+          ui.button({ key: "loom-diagnostics-refresh", text: "Refresh", onPress: () => changed.Fire() }),
+          ui.button({ key: "loom-diagnostics-copy", text: "Copy diagnostics", onPress: () => System.CopyText(text) }),
+        ]),
+      ])
+    },
+  })
+  ctx.AddDialog({
+    id: "changelog",
+    title: "Loom changelog",
+    size: "large",
+    render: () =>
+      ui.col(
+        { key: "loom-release-notes", w: "full", h: "full", scrollY: true, gap: 8, pad: 16 },
+        days.flatMap((day) => [
+          ui.text(day.date, { weight: "semibold", size: 15, mt: 8 }),
+          ...day.lines.map((line) => ui.text(line, { size: 13, w: "full", wrap: true })),
+        ]),
+      ),
+  })
+  for (const [id, title, description] of [
+    ["diagnostics", "Diagnostics", "Check session, Git and request activity in this window."],
+    ["changelog", "Changelog", `Latest update: ${days[0]?.date || ""}`],
+  ]) {
+    const open = () => Dialog.Open(id)
+    ctx.AddSetting({
+      id,
+      title,
+      description,
+      keywords: "Loom performance activity release notes",
+      render: () =>
+        ui.button({ key: "loom-show-" + id, text: "View " + title.toLowerCase(), size: "small", onPress: open }),
+    })
+    ctx.AddCommand({ id, title: "Loom: " + title, run: open })
+  }
+}
+module.exports = { installSettings, diagnostics }

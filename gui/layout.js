@@ -239,6 +239,13 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
   command("toggle", "Sessions", () => open(), "mod+shift+e")
+  ctx.AddSetting({
+    id: "popup-shortcut",
+    title: "Sessions shortcut",
+    description: "To change this shortcut, open Settings → Shortcuts and search for Loom: Sessions.",
+    keywords: "Loom pop-up hotkey keybind",
+    render: () => ui.text(Commands.Keybind(ctx.id + ".toggle") || "Unassigned", { size: 13 }),
+  })
   // A persistent titlebar contribution adds a row even in Sidebar mode.
   // Let Desktop place this item, hiding it when the footer is displaced.
   ctx.AddTitlebarItem({

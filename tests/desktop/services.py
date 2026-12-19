@@ -137,6 +137,12 @@ if sys.argv[1] == "gh":
             print("{}")
             sys.exit()
     writes = Path.home() / "comment-test"
+    thread_state = Path.home() / "thread-state"
+    if thread_state.exists() and "p0: repository(" in query and "reviewThreads(" in query:
+        turns = [{"id": "first", "viewerDidAuthor": True}, {"id": "reply", "viewerDidAuthor": False}]
+        thread = {"isResolved": thread_state.read_text() == "resolved", "comments": {"nodes": turns}}
+        print(json.dumps({"data": {"p0": {"pullRequest": {"reviewThreads": {"nodes": [thread]}}}}}))
+        sys.exit()
     decisions = Path.home() / "decision-test"
     scenario = decisions.read_text() if decisions.exists() else ""
     if scenario:
@@ -218,6 +224,8 @@ if sys.argv[1] == "gh":
             record("reopen")
         if "resolveReviewThread(input" in query:
             assert "id=thread2" in sys.argv
+            if thread_state.exists():
+                thread_state.write_text("resolved")
             record("resolve")
         if "node(id: $id)" in query and "IssueComment" in query:
             assert "id=sample" in sys.argv
@@ -411,6 +419,9 @@ if sys.argv[1] == "gh":
                     ]
                 }
                 pr["reviewThreads"]["nodes"] = [thread(i, False) for i in range(2, 40)]
+                for item in pr["reviewThreads"]["nodes"][22:]:
+                    item["path"] = "lib/expiry.ts"
+                    item["head"]["nodes"][0]["path"] = "lib/expiry.ts"
                 first = pr["reviewThreads"]["nodes"][0]["head"]["nodes"][0]
                 first.update(
                     body="Use a smaller limit.\n```suggestion\nconst limit = 40\n```",
@@ -543,6 +554,9 @@ if sys.argv[1] == "gh":
         )
     elif branches:
         pr["headRefName"] = "feat/refunds"
+        if thread_state.exists():
+            pr["mergeStateStatus"] = "BLOCKED"
+            pr["reviewThreads"]["nodes"] = [{"isResolved": thread_state.read_text() == "resolved"}]
         print(
             json.dumps(
                 {"data": {"viewer": {"login": "test"}, "r0": {alias: {"nodes": [pr]} for alias in branches}}}

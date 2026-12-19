@@ -1,8 +1,44 @@
 """Package-tier checks against a fresh, writable, isolated Desktop profile."""
 
 import json
+import shutil
 import sqlite3
 from contextlib import closing
+
+
+def check_packed(out, launch, tap, key, config):
+    assert config.resolve().is_relative_to(out)
+    assert "plugin-trust-enable" in launch("packed-discovery")
+    trust = [
+        tap("plugin-trust-enable", 1.5),
+        key(",", 2.2, cmd=True),
+        tap("new-nav-mode-sessions", 2.8),
+        key("Escape", 3.4),
+    ]
+    assert "loom-options" in launch("packed-trust", trust, 5)
+    fitted = launch("packed-fit", [tap("loom-options", 1.7), tap("popup-item-sessions", 2.3)])
+    assert "loom-next" in fitted
+    profile = out / "isolated-profile"
+    backup = out / "saved-profile"
+    shutil.copytree(profile, backup, symlinks=True)
+    original = config.read_bytes()
+    settings = json.loads(original)
+    try:
+        config.write_text(json.dumps({**settings, "plugins": settings["plugins"] * 2}))
+        launch("duplicate")
+        elements = json.loads((out / "duplicate/tree.json").read_text())["elements"]
+        assert sum(e.get("key") == "loom-options" for e in elements) == 1
+        config.write_text(json.dumps({**settings, "plugins": []}))
+        native = launch("unregistered", [key("f", 2, cmd=True, shift=True)])
+        assert "switcher-input" in native and "loom-options" not in native
+    finally:
+        config.write_bytes(original)
+    profile.rename(out / "after-removal")
+    shutil.copytree(backup, profile, symlinks=True)
+    for name in ["rollback", "rollback-restart"]:
+        rows = launch(name)
+        assert "loom-next" in rows and "plugin-trust-enable" not in rows
+        assert rows["nav-sessions-actions"]["rect"][1] >= 800
 
 
 def check_install(out, launch, tap, key, session, other):
@@ -76,9 +112,16 @@ def check_install(out, launch, tap, key, session, other):
     here = session["location"]["directory"]
     there = other["location"]["directory"]
     alias = {"id": "sample", "name": "Review", "providerID": "offline", "modelID": "missing", "variant": ""}
+    preferences = {
+        "prompts": {"list": [{"key": "changes.explainPrompt", "text": "Explain this example."}]},
+        "marquee": {"enabled": False},
+        "polishButton": {"enabled": False},
+    }
     seed(
         "legacy",
         {
+            **preferences,
+            "viewedAt": {"list": [{"key": other["id"], "at": 123}]},
             "pins": {"local": [session["id"]], "global": [other["id"]]},
             "marks": {"unread": [other["id"]]},
             "aliases": {"list": [alias]},
@@ -106,6 +149,8 @@ def check_install(out, launch, tap, key, session, other):
     assert "loom-dir-" + there not in saved and "loom-jump-" + other["id"] not in saved
     assert saved["loom-group-stored"]["label"] == "Saved group"
     assert read("folderGroups")["list"][0]["members"] == [here, there]
+    for name, value in preferences.items():
+        assert read(name) == value
     exposed = launch(
         "unhide",
         [
@@ -119,6 +164,9 @@ def check_install(out, launch, tap, key, session, other):
     assert exposed["loom-session-" + other["id"]]["rect"][1] < exposed["loom-dir-" + here]["rect"][1]
     assert "loom-session-" + session["id"] in exposed
     assert not read("tree")["collapsed"] and not read("folders")["hidden"]
+    for name, value in preferences.items():
+        assert read(name) == value
+    assert {"key": other["id"], "at": 123} in read("viewedAt")["list"]
     for action in ["unpin", "global", "local"]:
         launch(
             "pin-" + action,
@@ -160,3 +208,24 @@ def check_install(out, launch, tap, key, session, other):
     assert "loom-show" in restored and restored["nav-automations"]["rect"][1] < 600
     fallback = launch("installed-fallback", search)
     assert fallback["switcher-input"]["text"] == other["title"]
+    target = {"session": session["id"], "repo": "Example/Demo", "number": 17}
+    seed(
+        "single-pr",
+        {
+            "prTabs": {"list": [target]},
+            "closedPanels": {"list": [{"session": session["id"], "ids": ["pr"], "selected": "pr"}]},
+        },
+    )
+    launch("single-pr")
+    assert any(
+        "pr/example/demo/17" in e.get("key", "")
+        for e in json.loads((out / "single-pr/tree.json").read_text())["elements"]
+    )
+    assert read("prTabs") == {"list": [target]}
+    # Restart between the old model picker migration's two writes. The
+    # destination already exists while the old flag still requests migration.
+    seed("interrupted", {"settings": {"modelPicker": True}, "afterCreate": {"do": "picker"}})
+    for name in ["migration-resume", "migration-repeat"]:
+        launch(name)
+        assert read("settings") == {"modelPicker": False}
+        assert read("afterCreate") == {"do": "picker"}

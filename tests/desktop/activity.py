@@ -25,6 +25,19 @@ def check_activity(out, run, tap, key, menu, gui):
     assert "Migrate config" in opened["title-button"]["label"]
     hover = fitted + [{"type": "move", "t": 1.4, "key": "loom-session-" + identity}]
     run("hover", hover, "sessions")
+    session_key = "loom-session-" + identity
+    title = initial[session_key]["label"]
+
+    def displayed(name, events, plugin=True):
+        rows = run(name, events, "sessions", fixture_at=3.1, plugin=plugin)
+        assert rows[session_key]["label"] == title
+        return next(row["text"] for row in elements(out, name) if row["path"].endswith(session_key + "/#0"))
+
+    moving = displayed("title-hover", hover)
+    assert moving and moving != title and title.endswith(moving), moving
+    assert displayed("title-leave", hover + [{"type": "move", "t": 2.7, "x": 500, "y": 500}]) == title
+    still = seeded(out, gui, "title-still", {"marquee": {"enabled": False}})
+    assert displayed("title-still", hover, still) == title
 
     def has_age(name):
         return any(

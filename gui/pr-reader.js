@@ -12,7 +12,24 @@ const { commentActions } = require("./pr-comments")
 const { writeDialog } = require("./pr-write-dialog")
 const { handoff } = require("./pr-handoff")
 const { decisions } = require("./pr-decisions")
+const { reviewFiles } = require("./pr-files")
 
+/** @param {string} prefix @param {string} tab @param {boolean} unread @param {(name:string)=>void} select */
+function sectionTabs(prefix, tab, unread, select) {
+  return ui.row(
+    { w: "full", gap: 4, wrap: true },
+    tabs.map((name) =>
+      ui.button({
+        key: prefix + name.toLowerCase(),
+        text: name === "Threads" && unread ? "● Threads" : name,
+        size: "small",
+        variant: tab === name ? "neutral" : "ghost-muted",
+        pressed: tab === name,
+        onPress: () => select(name),
+      }),
+    ),
+  )
+}
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
 /** @typedef {{loading:boolean,at:number,error:string,pr?:Detail,history:ReturnType<typeof historyPages>}} Page */
@@ -57,15 +74,22 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   /** @type {Map<string,Page>} */
   const pages = new Map()
   const viewOf = readingViews(ctx)
+  const files = reviewFiles(ctx)
   /** @type {TaskHandle|undefined} */
   let timer
   let disposed = false
-  const write = writeDialog(ctx, data.rpc, panels.exit, (pr) => {
+  /** @param {Ref} pr */
+  function afterWrite(pr) {
+    if (disposed) return
     pages.delete(prKey(pr))
     void load(pr, true)
+    // A checked-out branch takes precedence over the list result in Inbox.
+    // Both can still contain the thread state from before this write.
+    data.refreshBranches()
     refreshLists()
     data.invalidate()
-  })
+  }
+  const write = writeDialog(ctx, data.rpc, panels.exit, afterWrite)
   const actions = commentActions(data.rpc, write, handoff(ctx, data, panels.exit))
   const reviews = decisions(ctx, data.rpc, write, merges)
   /** @param {Ref} ref @param {boolean} [force] */
@@ -162,8 +186,8 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     if (pr.canEditDescription) rows.push({ id: "tasks", render: () => actions.description(pr) })
     return rows
   }
-  /** @param {Ref} ref @param {string} surface @param {()=>void} [back] */
-  function render(ref, surface, back) {
+  /** @param {Ref} ref @param {string} surface @param {()=>void} [back] @param {number} [width] */
+  function render(ref, surface, back, width = 0) {
     changed.Version()
     const page = pages.get(prKey(ref))
     const pr = page?.pr
@@ -259,38 +283,32 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         ui.row({ w: "full", gap: 6, align: "center", wrap: true }, reviews.header(pr, prefix)),
         ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
-        ui.row(
-          { w: "full", gap: 4, wrap: true },
-          tabs.map((name) =>
-            ui.button({
-              key: prefix + name.toLowerCase(),
-              text: name === "Threads" && comments.fresh(pr).size ? "● Threads" : name,
-              size: "small",
-              variant: tab === name ? "neutral" : "ghost-muted",
-              pressed: tab === name,
-              onPress: () => {
-                view.select(name)
-                changed.Fire()
-              },
-            }),
-          ),
-        ),
+        sectionTabs(prefix, tab, !!comments.fresh(pr).size, (name) => {
+          view.select(name)
+          changed.Fire()
+        }),
       ]
       const rows = [{ id: "header", render: details }, ...body(pr, view, page.history)]
+      const list = ui.virtualList({
+        key: key + ":" + tab,
+        w: "full",
+        grow: 1,
+        minH: 0,
+        gap: 8,
+        count: rows.length,
+        estimatedRowHeight: 90,
+        version: `${changed.Version()}:${comments.version()}:${git?.branch}:${git?.head}:${git?.behind}`,
+        rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
+        renderRow: (i) => ui.col({ w: "full", gap: 8 }, rows[i].render()),
+        ...view.position(rows),
+      })
       content.push(
-        ui.virtualList({
-          key: key + ":" + tab,
-          w: "full",
-          grow: 1,
-          minH: 0,
-          gap: 8,
-          count: rows.length,
-          estimatedRowHeight: 90,
-          version: `${changed.Version()}:${comments.version()}:${git?.branch}:${git?.head}:${git?.behind}`,
-          rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
-          renderRow: (i) => ui.col({ w: "full", gap: 8 }, rows[i].render()),
-          ...view.position(rows),
-        }),
+        tab === "Threads" && (width >= 680 || Dialog.IsOpen("full-width"))
+          ? files(rows, list, (index) => {
+              view.position.jump(index)
+              changed.Fire()
+            })
+          : list,
       )
     } else if (!page?.error) content.push(ui.text("Loading pull request…", { size: 13, color: "text-muted" }))
     return ui.col({ key: prefix + "page", w: "full", h: "full", pad: 10, gap: 9, clip: true }, content)
@@ -341,7 +359,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       render: (props) => {
         const ref = identity(props.instance || "")
         if (!ref || Sessions.Routed()?.serverId !== "local") return ui.text("Open a pull request from a local session.")
-        return render(ref, props.instance || "pr")
+        return render(ref, props.instance || "pr", undefined, props.width)
       },
     },
     "Read a pull request without switching branches",
@@ -349,6 +367,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   return {
     render,
     load,
+    afterWrite,
     open,
     github,
     comments,

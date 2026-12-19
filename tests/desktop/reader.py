@@ -104,3 +104,13 @@ def check_reader(out, launch, tap, key):
     again = threads(launch("thread-restored", [], 5))
     assert down.intersection(again), (down, again)
     assert threads(launch("thread-repeat", [], 5)) == again
+    wide = launch("thread-files", [key("f", 3, cmd=True, alt=True)], 5)
+    assert "loom-thread-files" in wide
+    files = [k for k in wide if k and k.startswith("loom-thread-file-")]
+    assert len(files) == 2
+    jumped = launch("thread-jump", [tap(files[-1], 3)], 5)
+    assert "loom-fold-thread24" in threads(jumped)
+    hidden = launch("thread-hide", [tap("loom-thread-files", 3)], 5)
+    assert files[-1] not in hidden
+    assert files[-1] not in launch("thread-hidden", [], 5)
+    assert files[-1] in launch("thread-show", [tap("loom-thread-files", 3)], 5)

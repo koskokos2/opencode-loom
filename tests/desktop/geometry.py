@@ -118,13 +118,13 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
 def check_large(out, run, tap, fixture, render, menu):
     data = json.loads(fixture.read_text())
     sample = data["sessions"][0]
-    for i in range(2000):
+    for i in range(5000):
         data["sessions"].append(
             {
                 **sample,
                 "id": "ses_" + str(i).zfill(24),
                 "title": f"Review batch {i}",
-                "location": {"directory": f"/demo/project-{i // 10}"},
+                "location": {"directory": f"/demo/project-{i // 50}"},
                 "time": {k: v - i * 1000 for k, v in sample["time"].items()},
             }
         )
@@ -136,10 +136,10 @@ def check_large(out, run, tap, fixture, render, menu):
     results = run(
         "large-filter",
         menu("side")
-        + [tap("loom-filter", 1.15), {"type": "type", "t": 1.34, "text": "batch 1999", "every": 0.05}],
+        + [tap("loom-filter", 1.15), {"type": "type", "t": 1.34, "text": "batch 4999", "every": 0.05}],
         source=large,
     )
-    assert titles(results) == ["Review batch 1999"]
+    assert titles(results) == ["Review batch 4999"]
 
     def anchor(rows):
         assert_fit(rows)

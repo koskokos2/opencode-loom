@@ -4223,7 +4223,9 @@
           local clone under <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this
           session. <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose
           <strong>Review PR</strong> for a new worktree or <strong>No checkout</strong>. The shortcut
-          <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. Agent-created PRs can open
+          <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
+          <strong>Review PR in Loom</strong> service copies a selected link and checks that OpenCode is in front before
+          sending the shortcut. Choose <strong>Set up → Replace</strong> to update it. Agent-created PRs can open
           automatically or appear above the composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle
           <strong>Full width</strong>. Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches,
           merge, rebase, create a worktree or delete a linked checkout. Confirm the target, follow Git’s output and
@@ -4363,8 +4365,7 @@
                     <div class="lab">
                       <b>Diagnostics</b
                       ><span
-                        >Check session counts, request delays and sidebar compatibility. Copy a report without names,
-                        paths or prompts.</span
+                        >Check session counts and request times. Copy a report without names, paths or prompts.</span
                       >
                     </div>
                     <button
@@ -4709,6 +4710,10 @@
           </p>
           <p>
             In the 2.6.4 preview, use <strong>Model aliases</strong> to save the composer’s model and reasoning level.
+            Restore <strong>Hidden folders</strong> or check the current <strong>Sessions shortcut</strong> in Loom’s
+            plugin settings. Under <strong>Extensions → Plugins → Loom</strong>, edit <strong>Agent prompts</strong>,
+            toggle the polish wand, Sprint and title scrolling, or view recent changes and diagnostics. Above 45 local
+            session tabs, Loom keeps pins, active sessions, unknown drafts and drafts with attachments open.
             <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
             Override with the folder menu’s <strong>New session</strong>, or use <strong>Choose alias</strong> or
             <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>. In the search field on <strong>All</strong>,
@@ -4865,7 +4870,9 @@
                 ↵ opens the PR panel in the folder that has the branch, right in the current session if you’re already
                 there. What’s holding it up sits under the header, each with its fix. The Threads tab opens on the
                 threads <strong>Waiting for you</strong>; the chips beside it add <strong>Waiting on others</strong> and
-                <strong>Resolved</strong>, which start collapsed.
+                <strong>Resolved</strong>, which start collapsed. In a wide 2.6.4 review, choose a file to jump to its
+                first matching thread. <strong>Hide files</strong> gives the discussion more room. Resolving a thread
+                refreshes <strong>Inbox</strong> even when the branch is checked out.
               </p>
             </li>
             <li>
@@ -5114,7 +5121,9 @@
               hunk is still unstaged. Check the file to stage the rest, or open the commit box and click
               <strong>Stage all</strong> to stage the remaining hunk, test, and docs together. Try
               <strong>Draft</strong> and <strong>Commit &amp; Push</strong> to recover a rejected push. To try a commit
-              hook rejection, use <code>wip: refund cap</code> as the message and click <strong>Commit</strong>.
+              hook rejection, use <code>wip: refund cap</code> as the message and click <strong>Commit</strong>. If
+              Desktop loses a Git reply, <strong>Inbox</strong> shows <strong>Result unknown</strong>. Check the
+              checkout and remote before retrying, then choose <strong>Dismiss notice</strong>.
               <strong data-stage-progress role="status"></strong>
             </p>
           </div>
@@ -10352,7 +10361,7 @@
             siteId: "settings",
             chapter: "Settings",
             title:
-              "Fit Sidebar on 2.6.4 restores the tree as a short window grows. Keep both lists for screen readers and plugin footers. Refresh Git status discovers new worktrees.",
+              "Restore Hidden folders, check the Sessions shortcut and edit Agent prompts in Loom settings. Diagnostics counts protected drafts, including attached notes.",
             parts: ["settings"],
           },
           {
@@ -10368,7 +10377,8 @@
             id: "tour-review-flow",
             siteId: "review",
             chapter: "Review flow",
-            title: "Add a Sprint ticket to the composer, review the latest commit and track merges in Inbox.",
+            title:
+              "Start from a Sprint ticket or the macOS Review PR in Loom service. Jump between files in Threads and see Inbox update after a resolution.",
             parts: ["review-flow"],
             w: 1180,
           },
@@ -10402,7 +10412,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Inspect the last agent turn, stage selected lines and confirm a commit. Jump from a thread to mark files viewed.",
+              "Inspect the last agent turn, stage selected lines and confirm a commit. If Inbox shows Result unknown, check Git history before retrying.",
             parts: ["changes"],
             fit: false,
           },

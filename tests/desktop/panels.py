@@ -1,9 +1,61 @@
 """Exercise real session panels across routes and Desktop restarts."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 from geometry import resize
 from sidebar import seeded
+
+
+def check_panel_windows(out, run, tap, key, request, url, directories):
+    def open_prs(query, expand):
+        return [
+            tap("loom-options", 1.5),
+            tap("popup-item-prs", 2.1),
+            tap("loom-pr-search", 3.1),
+            {"type": "type", "text": query, "t": 3.45, "every": 0.03},
+            *([key("f", 4.4, cmd=True, alt=True)] if expand else []),
+        ]
+
+    def session(index):
+        return request(
+            "session", {"title": f"Window {index}", "location": {"directory": str(directories[index])}}
+        )["data"]["id"]
+
+    first, second = session(0), session(1)
+
+    def window(name, active, events, at=6):
+        return run(name, events, live=(url, active), writes=True, at=at)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        right = pool.submit(window, "narrow-panel", second, open_prs("beta", False))
+        wide = window("wide-panel", first, open_prs("alpha", True))
+        narrow = right.result()
+    assert "loom-collapse" in wide and "loom-collapse" not in narrow
+    for name, query in [("wide-panel", "alpha"), ("narrow-panel", "beta")]:
+        rows = json.loads((out / name / "tree.json").read_text())["elements"]
+        assert [
+            row["text"] for row in rows if row.get("label") == "Search pull requests" and "text" in row
+        ] == [query]
+    settings = open_prs("alpha", True) + [key(",", 5.2, cmd=True)]
+    opened = window("expanded-settings", first, settings, 7)
+    assert "loom-collapse" in opened and "settings-nav-extensions" in opened
+    disabled = window(
+        "disable-after-expand",
+        first,
+        settings
+        + [
+            tap("loom-collapse", 6),
+            tap("settings-nav-extensions", 6.6),
+            tap("settings-extensions-tab-plugins", 7.2),
+            tap("plugin-switch-opencode-worktree-sidebar", 8),
+            key("Escape", 8.7),
+            key("f", 9.3, cmd=True, shift=True),
+        ],
+        10,
+    )
+    assert "switcher-input" in disabled
+    assert not any(k in disabled for k in ("loom-collapse", "loom-options", "loom-pr-search"))
 
 
 def check_panels(out, launch, tap, key, session, other):

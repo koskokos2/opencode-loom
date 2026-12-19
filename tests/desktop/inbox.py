@@ -147,3 +147,9 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
     result = launch("review", review, at=4.7)
     assert "loom-since-pr" in result and "loom-since-resume" not in result
     assert "example/demo #19" in texts("review")
+    opened = launch("inbox-pr", start + [tap("loom-choice-" + ci, 2.75)], at=5.5)
+    assert "side-tab-opencode-worktree-sidebar-pr_example_demo_19" in opened
+    assert "loom-choice-filter" not in opened
+    working = launch("inbox-git", start + [tap("loom-choice-git:" + str(repo), 2.75)], at=5)
+    assert "side-tab-opencode-worktree-sidebar-changes" in working
+    assert "loom-choice-filter" not in working

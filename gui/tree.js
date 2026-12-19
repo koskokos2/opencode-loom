@@ -48,7 +48,7 @@ function createSessionRow(data, preview, sessionMenu, select) {
     const unread = marks.has(item.id)
     const kind = status(item, marks)
     const contents = [
-      ui.text(item.title, {
+      ui.text(preview.titles.title(item), {
         size: 13,
         truncate: true,
         grow: 1,
@@ -101,6 +101,7 @@ function createSessionRow(data, preview, sessionMenu, select) {
         role: "button",
         label: item.title,
         help: preview.help(item, marks),
+        onHover: (e) => preview.titles.hover(item, !!e.entered),
         focusable: true,
         selected: active,
         hover: "surface-hover",
@@ -415,7 +416,7 @@ function createTree(ctx, data, reader, git) {
     compare,
     since,
     openPr: reader.open,
-    reloadPr: (/** @type {import("./pr-dashboard-model").Ref} */ ref) => reader.load(ref, true),
+    reloadPr: reader.afterWrite,
     git,
   }
 }

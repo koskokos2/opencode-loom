@@ -12,6 +12,19 @@ function panelRoute(id) {
 function diffInstance(ref) {
   return `changes/${ref.repo.toLowerCase()}/${ref.number}`
 }
+/** @param {PanelStrip} strip @param {{session:string,repo:string,number:number}[]} targets */
+function restoreTarget(strip, targets) {
+  if (!strip.ids.includes("pr")) return strip
+  const target = targets.find((t) => t.session === strip.session)
+  if (!target) return strip
+  const id = `pr/${target.repo.toLowerCase()}/${target.number}`
+  if (!panelRoute(id)?.repo) return strip
+  return {
+    ...strip,
+    ids: strip.ids.map((item) => (item === "pr" ? id : item)),
+    selected: strip.selected === "pr" ? id : strip.selected,
+  }
+}
 /** @param {LayoutService} layout @param {import("./pr-dashboard-model").Ref} ref @param {string} [sessionId] */
 function openReviewPanels(layout, ref, sessionId) {
   layout.OpenPanel("pr", { instance: `pr/${ref.repo.toLowerCase()}/${ref.number}`, sessionId })
@@ -22,6 +35,9 @@ function openReviewPanels(layout, ref, sessionId) {
 function installPanelHistory(ctx, registered) {
   const { Layout, Tabs, Store, Sessions } = ctx.services
   const saved = savedValue(Store, "closedPanels", { list: /** @type {PanelStrip[]} */ ([]) })
+  const targets = savedValue(Store, "prTabs", {
+    list: /** @type {{session:string,repo:string,number:number}[]} */ ([]),
+  })
   const prefix = ctx.id + ":"
   /** @type {Map<string,PanelStrip>} */
   const known = new Map()
@@ -40,8 +56,9 @@ function installPanelHistory(ctx, registered) {
     const here = Sessions.Routed()
     if (!here || here.serverId !== "local") return
     const list = saved.Get().list
-    const row = list.find((item) => item.session === here.id)
-    if (!row) return
+    const original = list.find((item) => item.session === here.id)
+    if (!original) return
+    const row = restoreTarget(original, targets.Get().list)
     const present = new Set(Layout.StoredPanels(here.id))
     /** @type {string[]} */
     const remaining = []
@@ -74,7 +91,7 @@ function installPanelHistory(ctx, registered) {
         })
     }
     saved.Set({
-      list: list.flatMap((item) => (item !== row ? [item] : remaining.length ? [{ ...row, ids: remaining }] : [])),
+      list: list.flatMap((item) => (item !== original ? [item] : remaining.length ? [{ ...row, ids: remaining }] : [])),
     })
   }
   function sync() {
@@ -117,4 +134,4 @@ function installPanelHistory(ctx, registered) {
   }
   return { changed }
 }
-module.exports = { installPanelHistory, panelRoute, diffInstance, openReviewPanels }
+module.exports = { installPanelHistory, panelRoute, diffInstance, openReviewPanels, restoreTarget }

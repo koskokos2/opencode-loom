@@ -111,6 +111,18 @@ name = "popupTabVisibility"
 name = "popupHints"
 
 [[stores]]
+name = "viewedAt"
+
+[[stores]]
+name = "marquee"
+
+[[stores]]
+name = "prFilesRail"
+
+[[stores]]
+name = "prTabs"
+
+[[stores]]
 name = "prChangesSources"
 
 [[stores]]

@@ -11,6 +11,7 @@ const { installGit } = require("./git-actions")
 const { installReview } = require("./review-picker")
 const { quickAction } = require("./quick-action")
 const { agentPrs } = require("./agent-prs")
+const { installSettings } = require("./settings")
 
 module.exports = plugin.defineWindow((ctx) => {
   const data = createData(ctx)
@@ -18,6 +19,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const git = installGit(ctx, data)
   const review = installReview(ctx, data, git)
   const prs = installPrs(ctx, data, panels, review)
+  installSettings(ctx, data, prs.records)
   const tree = createTree(ctx, data, prs.reader, git)
   quickAction(ctx, data.rpc)
   agentPrs(ctx, data.rpc)

@@ -136,11 +136,10 @@ const DOCUMENT = String.raw`<?xml version="1.0" encoding="UTF-8"?>
 				<key>ActionParameters</key>
 				<dict>
 					<key>COMMAND_STRING</key>
-					<string># Copies the selected pull request link, brings OpenCode forward and presses Review pull request (⌘⌥⇧E),
-# which opens the Sessions pop-up on PRs with the copied link as its search.
+					<string># Copy a pull request link and open Review PR (⌘⌥⇧E) in Desktop.
 text=$(printf '%s\n' "$@")
-url=$(printf '%s\n' "$text" | grep -Eo 'https?://(www\.)?github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' | head -n 1)
-# Chat apps such as Slack pass a link's text, like owner/repo#123, rather than its URL.
+url=$(printf '%s\n' "$text" | grep -Eo 'https?://(www\.)?github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*' | head -n 1 | sed -E 's|^https?://(www\.)?|https://|')
+# Chat apps can pass a link's display text, such as owner/repo#123.
 if [ -z "$url" ]; then
   url=$(printf '%s\n' "$text" | grep -Eo '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+' | head -n 1 | sed -E 's|^(.+)#([0-9]+)$|https://github.com/\1/pull/\2|')
 fi
@@ -149,7 +148,7 @@ if [ -z "$url" ]; then
   print -u2 "No GitHub pull request link in the selection."
   exit 1
 fi
-printf '%s' "$url" | pbcopy
+printf '%s' "$url" | pbcopy || exit 1
 osascript &lt;&lt;'EOF'
 tell application id "ai.opencode.desktop" to activate
 tell application "System Events"
@@ -160,6 +159,7 @@ tell application "System Events"
     delay 0.1
   end repeat
   delay 0.3
+  if not (frontmost of (first process whose bundle identifier is "ai.opencode.desktop")) then error "OpenCode is not in front. Open it and try again."
   keystroke "e" using {command down, option down, shift down}
 end tell
 EOF</string>

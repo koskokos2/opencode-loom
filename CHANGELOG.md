@@ -2,14 +2,22 @@
 
 Changes are listed by the day they land on `main`, newest first. The `stable` branch follows verified builds.
 
+## 2026-12-19
+
+- Restore one or all **Hidden folders** and check the current **Sessions shortcut** in Loom’s plugin settings.
+- Fixed tabs closing above the 45-session target when you cleared the composer, then attached a note without typing again.
+- Fixed lost Git replies appearing as failures. **Result unknown** in **Inbox** lets you check what happened before retrying and choose **Dismiss notice** afterward.
+- Fixed **Inbox** still showing **Awaiting your reply** on a checked-out PR after you resolved the thread.
+- Fixed the macOS **Review PR in Loom** Quick Action sending a shortcut after copying failed or while another app was in front. Replace the installed action to update it.
+
 ## 2026-12-18
 
 - In Desktop 2.6.4, click ✱ to inspect the **Last agent turn**, stage lines and confirm commits. Jump from threads to PR diffs, mark files **Viewed** and comment on code.
 - **Fit Sidebar** restores the tree and keyboard navigation after resizing. **Search sidebar** opens Desktop’s search when hidden.
 - Create, group or remove worktrees. Confirm Git actions, inspect failures in **Inbox** and restore backups from **Git activity**. Review cleanup drafts in **Repository maintenance**.
 - Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.
-- Combine filters in **All**, run **Loom commands** or reference a **History** match in a draft. **Model aliases** save model and reasoning choices.
-- Review **Pull requests** with or without checkout. Reply, resolve threads, commit suggestions, prepare a **Fix** draft, rerun checks and submit reviews. Track pending merges in **Inbox**.
+- Combine filters in **All**, run **Loom commands** or reference a **History** match in a draft. Customize **Model aliases** and **Agent prompts**. Check session counts in **Diagnostics**.
+- Review **Pull requests** with or without checkout. Jump between files in **Threads**, reply, resolve, commit suggestions, prepare a **Fix** draft, rerun checks and submit reviews. Track pending merges in **Inbox**.
 - Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
 
 ## 2026-12-15

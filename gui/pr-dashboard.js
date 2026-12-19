@@ -292,7 +292,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
                 pt: 6,
                 help: ticket.title,
               }),
-              ticketButton(ctx,panels.exit,current.key,ticket,row.key),
+              ticketButton(ctx, panels.exit, current.key, ticket, row.key),
             ]),
           ]
         : []),
@@ -493,6 +493,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     if (!current.selected) return list()
     if (!full && props.width < 580) return reader.render(current.selected, "queue", back)
     const max = full ? 620 : Math.max(232, props.width - 320)
+    const size = Math.max(232, Math.min(max, current.width || 350))
     return ui.splitPane(
       {
         key: "loom-pr-split",
@@ -500,12 +501,12 @@ function installDashboard(ctx, data, panels, records, account, reader) {
         h: "full",
         minSize: 232,
         maxSize: max,
-        size: Math.max(232, Math.min(max, current.width || 350)),
+        size,
         onResize: (e) => {
           if (e.size !== undefined && Number.isFinite(e.size)) update({ width: e.size })
         },
       },
-      [list(), reader.render(current.selected, "queue", back)],
+      [list(), reader.render(current.selected, "queue", back, props.width - size)],
     )
   }
   panels.register(
@@ -515,18 +516,21 @@ function installDashboard(ctx, data, panels, records, account, reader) {
   return { carry, watching }
 }
 /** @param {WindowContext} ctx @param {()=>void} exit @param {string} sessionId @param {import("../src/rpc/linear-types").SprintTicket} ticket @param {string} key */
-function ticketButton(ctx,exit,sessionId,ticket,key){
-  const {Sessions,Composer,Toast}=ctx.services
+function ticketButton(ctx, exit, sessionId, ticket, key) {
+  const { Sessions, Composer, Toast } = ctx.services
   return ui.button({
-    key:"loom-ticket-"+ticket.id+"-"+key,size:"small",text:"Add to composer",variant:"ghost-muted",
-    onPress:()=>{
-      const session=Sessions.Routed()
-      if(session?.serverId!=="local"||session.id!==sessionId)return
-      if(!Composer.Active()||Composer.Composing())return Toast.Error("Finish editing the current message first.")
+    key: "loom-ticket-" + ticket.id + "-" + key,
+    size: "small",
+    text: "Add to composer",
+    variant: "ghost-muted",
+    onPress: () => {
+      const session = Sessions.Routed()
+      if (session?.serverId !== "local" || session.id !== sessionId) return
+      if (!Composer.Active() || Composer.Composing()) return Toast.Error("Finish editing the current message first.")
       exit()
       Composer.InsertText(`${ticket.id} · ${ticket.title}\n`)
       Composer.Focus()
-    }
+    },
   })
 }
 module.exports = { installDashboard }

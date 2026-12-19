@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { operation, workingWrites } from "../../gui/changes-write"
 import { diffReview } from "../../gui/changes-review"
+import { changesReads } from "../../gui/changes-reads"
 
 const directory = "checkout"
 const file = { path: "a.ts", staged: "M", unstaged: "M" }
@@ -21,7 +22,7 @@ function fixture() {
   const env = { state, unchanged: true, busy: false, session: "current", ok: true, confirm: () => true }
   const ctx = {
     services: {
-      Sessions: { Routed: () => ({ id: env.session, directory }) },
+      Sessions: { Routed: () => ({ id: env.session, directory, serverId: env.serverId ?? "local" }) },
       Layout: { PanelState: () => "visible" },
       Dialog: { ConfirmAsync: () => env.confirm() },
       Toast: { Error() {}, Show() {} },
@@ -36,6 +37,8 @@ function fixture() {
       if (method === "gitState") return { states: [env.state] }
       if (method === "gitChanges") return { unchanged: env.unchanged }
       calls.push([method, input])
+      if (env.inFlight) return env.inFlight()
+      if (env.disconnect) throw Error("private transport error")
       if (method === "gitDraftCommit") return { ok: true, message: "Change", snapshot: "a".repeat(64) }
       return { ok: env.ok, output: env.ok ? "" : "Hook failed", committed: env.ok, pushed: false }
     },
@@ -47,14 +50,50 @@ function fixture() {
     env,
     calls,
     git,
+    submit,
     send: (method, input = {}, version = "one") => submit(method, { directory, ...input }, files, version, () => true),
   }
 }
+test("renderer loss before and after Git dispatch drops late replies and never replays a write", async () => {
+  for (const dispatched of [false, true]) {
+    const { env, submit, calls, git } = fixture()
+    const entered = Promise.withResolvers(),
+      resume = Promise.withResolvers()
+    const replies = []
+    const listing = async () => ({ files: [file], version: "v1" })
+    const bridge = () =>
+      changesReads(listing, binding, (reply) => !!replies.push(reply), undefined, undefined, undefined, submit)
+    const page = bridge()
+    const read = { kind: "read", sessionId: binding.sessionId, id: 1, method: "gitChanges", input: { directory } }
+    await page.receive(read)
+    const commit = { ...read, id: 2, method: "gitCommit", input: { directory, message: "Only once" } }
+    const hold = () => {
+      entered.resolve()
+      return resume.promise
+    }
+    if (dispatched) env.inFlight = hold
+    else env.confirm = hold
+    const pending = page.receive(commit)
+    await entered.promise
+    await page.receive(commit)
+    page.close()
+    const replacement = bridge()
+    await replacement.receive(read)
+    resume.resolve(dispatched ? { ok: true, committed: true, pushed: false, output: "" } : true)
+    await pending
+    await page.receive({ ...commit, id: 3 })
+    expect(calls.map(([method]) => method)).toEqual(dispatched ? ["gitCommit"] : [])
+    expect(replies.map((r) => r.id)).toEqual([1, 1])
+    expect(git.failures.size).toBe(0)
+    replacement.close()
+  }
+})
 test("a Git confirmation is invalidated by activity, branch, index or session changes", async () => {
   for (const change of [
     { busy: true },
     { unchanged: false },
     { session: "other" },
+    { serverId: "remote" },
     { state: { ...state, head: "b".repeat(40) } },
   ]) {
     const { env, calls, send } = fixture()
@@ -65,6 +104,18 @@ test("a Git confirmation is invalidated by activity, branch, index or session ch
     expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(false)
     expect(calls).toEqual([])
   }
+})
+test("a lost commit reply leaves one review notice without a push retry", async () => {
+  const { env, git, calls, send } = fixture()
+  env.disconnect = true
+  const result = await send("gitCommit", { push: true, message: "Change" })
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain("Check the checkout")
+  expect(result.output).not.toContain("private")
+  expect(calls).toHaveLength(1)
+  expect([...git.failures.values()]).toMatchObject([
+    { unconfirmed: true, recovery: "changes", plan: { action: "commit" } },
+  ])
 })
 test("shipping accepts only the issued snapshot and failures clear on retry", async () => {
   const { env, git, calls, send } = fixture()
@@ -111,6 +162,12 @@ test("line comments and viewed marks require a listed path and fresh revision an
     expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
   }
   latest = pr
+  env.confirm = () => {
+    env.serverId = "remote"
+    return true
+  }
+  expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
+  env.serverId = "local"
   env.confirm = () => false
   await review("githubCommentLines", comment, active)
   expect(calls).toEqual([])

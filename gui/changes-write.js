@@ -123,12 +123,17 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
   let draft
   /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {()=>boolean} current */
   async function write(method, input, files, version, current) {
-    const active = () =>
-      current() &&
-      binding.tab === "changes" &&
-      Sessions.Routed()?.id === sessionId &&
-      Sessions.Routed()?.directory === directory &&
-      Layout.PanelState(binding.tab, sessionId) === "visible"
+    const active = () => {
+      const session = Sessions.Routed()
+      return (
+        current() &&
+        binding.tab === "changes" &&
+        session?.serverId === "local" &&
+        session.id === sessionId &&
+        session.directory === directory &&
+        Layout.PanelState(binding.tab, sessionId) === "visible"
+      )
+    }
     if (!active() || !version) throw Error("Inactive checkout")
     const release = git.reserve(directory)
     const check = async () => {
@@ -169,7 +174,15 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
         return { ok: false, output: "Cancelled.", committed: false, pushed: false }
       if (!active() || !sameCheckout(state, await check()) || (!warned && overlap()))
         throw Error("The checkout changed.")
-      const result = await op.run()
+      const result = await op.run().catch(() => {
+        return {
+          ok: false,
+          unconfirmed: true,
+          output:
+            "Lost contact with the Loom server. Check the checkout and remote before retrying. Loom did not repeat the request.",
+        }
+      })
+      const unconfirmed = "unconfirmed" in result
       if (result.ok && "message" in result) draft = { version, snapshot: result.snapshot }
       if ("committed" in result && result.committed) draft = undefined
       const action = failureAction(method, input.target, result)
@@ -190,12 +203,13 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
           state,
           output,
           done: { ok: false, output },
+          unconfirmed,
           recovery: action === "push" ? "push" : "changes",
         }
         git.failures.set(key, run)
         if (git.failures.size > 20) git.failures.delete(git.failures.keys().next().value || "")
         Toast.Show({
-          title: run.title + " failed",
+          title: run.title + (unconfirmed ? " · Result unknown" : " failed"),
           description: output.slice(0, 220),
           actions: [{ label: "Show output", run: () => git.show(run) }],
         })

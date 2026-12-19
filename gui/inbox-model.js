@@ -29,7 +29,7 @@ function notices(data, lists, failures = [], merges = []) {
       key: `failure:${directory}:${action}`,
       version: run.runID,
       run,
-      title: `${folder.name} · ${run.title} failed`,
+      title: `${folder.name} · ${run.title}${run.unconfirmed ? " · Result unknown" : " failed"}`,
       detail: failureHeadline(run.output) || "Show Git output",
     })
   }

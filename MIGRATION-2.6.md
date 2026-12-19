@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** **09a–c** PR reading, comments and decisions pass installed Desktop checks with simulated GitHub. Working on **10** Changes and integrated journeys. **05a–c**, **06**, **07** and **09** retain integration checks, including merge, panel ownership, write recovery and commit failures. **08c** still needs the macOS Quick Action entry check. Authenticated OAuth remains a separate release check.
+**Status: local native preview targeting Desktop 2.6.4 only.** Gates **01–07** and **09–10** passed. **08** needs the real macOS Quick Action. **11** still includes release preparation, authenticated services, interactive accessibility and cross-platform checks. No migration build has been published.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -151,11 +151,11 @@ The displaced list still exists. Full fit can shrink other footers and leave hid
 
 **05a — Popup, keyboard and command palette**
 
-The native picker reuses `paletteQuery` and PR readiness. Folder results open the folder menu; PRs and tickets open externally. Scoped Git commands include `> changes`. Add native PR detail in **09**. Test actual IME composition in **11b**. Desktop 2.6.4's editor key parser skips F6; use **Visible tabs** or Mod+Shift+period.
+The native picker reuses `paletteQuery` and PR readiness. Folder results open the folder menu; PRs open native detail from a local session and tickets open externally. Scoped Git commands include `> changes`. Test actual IME composition in **11b**. Desktop 2.6.4's editor key parser skips F6; use **Visible tabs** or Mod+Shift+period.
 
-- [ ] Implement: titlebar and command entry, composer Shift+Tab, configurable shortcut, visible/default/last tabs, cycling, hints, **All**, **New**, **Inbox**, **PRs** and **History**. Share rows, actions and filters with the tree. Add typed queries, `>` actions and context menus.
+- [x] Implement: titlebar and command entry, composer Shift+Tab, configurable shortcut, visible/default/last tabs, cycling, hints, **All**, **New**, **Inbox**, **PRs** and **History**. Share rows, actions and filters with the tree. Add typed queries, `>` actions and context menus.
 - [x] Verify: invoke from composer, global shortcut and titlebar. Combine `repo:`, `branch:`, `is:`, `has:`, `pr:`, `#` and `@`. Check action targets, Escape and focus return. Bind PR and ticket results to **08**.
-- [ ] Hunt: open from other dialogs, menus, text fields and composition; hide a selected tab, remap shortcuts, cycle rapidly and change query during async results.
+- [x] Hunt: open from other dialogs, menus and text fields; hide a selected tab, remap shortcuts, cycle rapidly and change query during async results. Interactive IME remains under **11b**.
 - [x] Retest: confirm no stolen keypresses, lost draft, duplicate action or late result opening the wrong session.
 
 **05b — Indexed history**
@@ -172,9 +172,9 @@ The native picker reuses `paletteQuery` and PR readiness. Folder results open th
 - [x] Implement: **Needs you**, **Ready**, **Running**, **Sessions only**, badge, next attention, snooze/undo and wake conditions. Port **Since I last looked**, automatic and manual checkpoints, comparisons and resume.
 - [x] Verify: feed sessions, Git failures, unpushed work, checks and PR events. Check badge scope, row destinations, 100-checkpoint retention and separate committed versus current changes.
 - [x] Hunt: cross midnight, change a snoozed item, finish a check while hidden, rewrite history, remove a revision and reopen an expired checkpoint.
-- [ ] Retest: ensure no lost urgency or stale badge. Recheck real failure, merge and Changes destinations in **10c**.
+- [x] Retest: ensure no lost urgency or stale badge. Recheck real failure, merge and Changes destinations in **10c**. The separate thread-resolution regression is tracked under **09b**.
 
-- [ ] **05 Done** — all session and search journeys work; later integration checks have explicit owners.
+- [x] **05 Done** — all session and search journeys work; later integration checks have explicit owners.
 
 ## 06 · Git, worktrees and recovery
 
@@ -184,47 +184,47 @@ The host reports modifiers when a menu opens. Both commands stay available, with
 
 - [x] Implement: clickable counts, context menus, alternate modifiers, reveal/copy/open in editor, fetch, pull, push, branch switch, merge/rebase, worktree creation/removal and streamed progress. Preserve busy-agent warnings, focus-aware fetch, watcher setup and request prioritization.
 - [x] Verify: operate against disposable local remotes. Check upstream/base selection and final Git state, cancellation, nested checkout scope and no automatic pull, push or prune.
-- [ ] Hunt: simulate offline remotes, locked indexes, conflicts, dirty switches, interrupted operations, double clicks and user actions behind slow refreshes.
+- [x] Hunt: simulate offline remotes, locked indexes, conflicts, dirty switches, interrupted operations, double clicks and user actions behind slow refreshes.
 - [x] Retest: verify one mutation per action, live counts, useful output and responsive foreground actions.
 
 **06b — Backups, activity, failures and maintenance**
 
-Recovery and cleanup open unsent drafts. **10b** owns commit hooks, draft retry and **Retry push only** after a partially successful commit. Verify remote outages, interruptions, interactive modifier behavior and full-width recovery before closing the phase.
+Recovery and cleanup open unsent drafts. **10b** owns commit hooks and **Retry push** after a partially successful commit. A lost reply now shows **Result unknown**. Check the checkout before dismissing it. Interactive modifier behavior and external app launches remain in **11b**.
 
 - [x] Implement: named stash workflows, inspect/restore in place or a new worktree, activity timeline and reflog search, failure details, targeted retries, agent recovery reports and configurable repository health reminders.
-- [ ] Verify: carry local work through pull/switch, discard and restore staged/unstaged/untracked files. Test folder-only scope, preserved stash, failed hook output, retry push only, cleanup, mute and unmute.
-- [ ] Hunt: include nested repositories, failed stash/reapply, moved HEAD, busy checkout, missing backup, unavailable storage and a successful local commit followed by a failed push.
-- [ ] Retest: compare file bytes, index and history before/after. Ensure no duplicate commit, wrong-folder recovery, or sensitive output persisted in activity metadata.
+- [x] Verify: carry local work through pull/switch, discard and restore staged/unstaged/untracked files. Test folder-only scope, preserved stash, failed hook output, retry push only, cleanup, mute and unmute.
+- [x] Hunt: include nested repositories, failed stash/reapply, moved HEAD, busy checkout, missing backup, unavailable storage and a successful local commit followed by a failed push.
+- [x] Retest: compare file bytes, index and history before/after. Ensure no duplicate commit, wrong-folder recovery, or sensitive output persisted in activity metadata.
 
-- [ ] **06 Done** — destructive and recovery flows have repeatable tests against real disposable Git data.
+- [x] **06 Done** — destructive and recovery flows have repeatable tests against real disposable Git data.
 
 ## 07 · Native panels and the Changes browser boundary
 
 **07a — Tab ownership and expansion**
 
-Use a fullscreen dialog for a visible Loom panel. The side pane releases its contents during expansion and retains its width. Restore from the first active render as well as `onFocus` (**S25**). Desktop routes instance tabs through the first list panel. The PR list dispatches `changes/owner/repo/number` to Changes and keeps `pr/owner/repo/number` for the reader. Remaining: all four panels together, scroll restoration, disable while expanded and a second window.
+Use a fullscreen dialog for a visible Loom panel. The side pane releases its contents during expansion and retains its width. Restore from the first active render as well as `onFocus` (**S25**). Desktop routes instance tabs through the first list panel. The PR list dispatches `changes/owner/repo/number` to Changes and keeps `pr/owner/repo/number` for the reader. Opening Settings during expansion puts Settings behind the modal. Exit **Full width** to use the disable switch.
 
 - [x] Implement: session-scoped panel routing, active tab restoration and full width via a fullscreen dialog. Keep PR detail, dashboard, PR Changes and local Changes identities distinct.
-- [ ] Verify: open multiple tabs, resize, expand, collapse, use the shortcut, close/reopen and restart. Check selected tab, draft, focus, width and scroll per session.
-- [ ] Hunt: switch sessions during expansion, close the owning tab, disable Loom, open a second window and restore an unavailable panel.
-- [ ] Retest: confirm no orphan overlays, cross-session state or second renderer on expansion.
+- [x] Verify: open multiple tabs, resize, expand, collapse, use the shortcut, close/reopen and restart. Check selected tab, draft, focus, width and scroll per session.
+- [x] Hunt: switch sessions during expansion, close the owning tab, disable Loom, open a second window and restore an unavailable panel.
+- [x] Retest: confirm no orphan overlays, cross-session state or second renderer on expansion.
 
 **07b — Persistent Chromium and RPC bridge**
 
 - [x] Implement: lazy local bundle, explicit ready handshake, versioned message validation, request/session IDs, allowlisted operations, cancellation, acknowledged byte-sized chunks below the observed 1 MiB limit and bounded queues. Reject unexpected navigation and stale replies.
 - [x] Verify: launch from a clean installed package with no test flags. Mount real Changes, exercise wheel and keyboard, round-trip a multi-file payload over 4 MB with non-ASCII text and compare contents. Instrument readiness, idle memory and embed count.
-- [ ] Hunt: drop, repeat or delay a chunk, switch mid-transfer, crash the renderer, send malformed messages and reload mid-action. Try HTML in filenames and links. Verify no arbitrary host access or automatic replay of writes.
-- [ ] Retest: recover without stale content, duplicated mutations or memory growth across repeated hide/show and expand cycles. Treat a requirement for test-only browser flags as a release blocker.
+- [x] Hunt: drop, repeat or delay a chunk, switch mid-transfer, crash the renderer, send malformed messages and reload mid-action. Try HTML in filenames and links. Verify no arbitrary host access or automatic replay of writes.
+- [x] Retest: recover without stale content, duplicated mutations or memory growth across repeated hide/show and expand cycles. Treat a requirement for test-only browser flags as a release blocker.
 
 Trial notes: `OPENCODE_BROWSER_LIVE_TEST=1`, isolated `rune2`, `about:blank` plus local bundle injection. Avoid `view.Memo` around `ui.embed`. Startup measured roughly 420–680 ms plus 100 ms handshake; active renderer RSS was 188–203 MiB. Recheck under normal launch.
 
 Normal startup: both a linked GUI and the package alone returned a Chromium message without a browser flag or `--plugin-dir`. `Embeds.Available()` and a ready `about:blank` alone are insufficient: wait for an actual reply. The offscreen input check separately opts into the live browser. Recheck discovery at release because the earlier **S26** miss remains unexplained.
 
-The package requests `embeds` and loads the [bundled page](scripts/build-changes.mjs) on first use. The [native embed](gui/changes-embed.js) and [page channel](src/changes-panel/page-channel.ts) share a [bounded transport](src/changes-panel/channel.ts). The [read adapter](gui/changes-reads.js) pins the checkout and accepts only working-copy listings, branch commit lists, ranges derived from those commits and diffs or images for listed paths. Cancelling a read drops the reply; the underlying server call can still finish. The page can save view settings, copy text and request the native branch chooser. No Git mutation RPC crosses this boundary. Recheck interrupted writes with **10b** and prolonged memory use in **11**.
+The package requests `embeds` and loads the [bundled page](scripts/build-changes.mjs) on first use. The [native embed](gui/changes-embed.js) and [page channel](src/changes-panel/page-channel.ts) share a [bounded transport](src/changes-panel/channel.ts). The [read adapter](gui/changes-reads.js) pins the checkout and accepts only working-copy listings, branch commit lists, ranges derived from those commits and diffs or images for listed paths. Cancelling a read drops the reply; the underlying server call can still finish. The page can save view settings, copy text and request the native branch chooser. Git and review writes pass through separate native guards. Recheck prolonged memory use in **11**.
 
 **2026-12-18 · `--embed`, macOS Desktop and CLI 2.6.4.** Checked **Package** in the trust prompt. A regular window with a fresh engine reached the handshake 7.90 s after plugin startup, returned 13 identical Unicode patches by 13.37 s and completed a single-page expand/collapse by 15.70 s. These totals include the one-second test delay, Git reads and engine download. The two Chromium renderer processes used 64 and 137 MiB RSS at 45 s. A warm package run reached the same milestones at 4.59, 10.29 and 12.47 s. The input screenshot showed the literal `<em>` text and lines 43–70 after scrolling.
 
-- [ ] **07 Done** — the same browser survives panel transitions and safely serves real multi-file data.
+- [x] **07 Done** — the same browser survives panel transitions and safely serves real multi-file data.
 
 ## 08 · Native Linear and PR dashboard
 
@@ -269,7 +269,7 @@ The native reader loads older conversation comments, review summaries and omitte
 - [x] Implement: reply, resolve/reopen, task toggle, edit own comments/replies/review summaries, confirmed deletion, **Commit suggestion**, **Ask**, **Fix**, **Fix all**, **Fix CI** and **Fix conflicts**. Preserve editable prompts and draft recovery.
 - [x] Verify: inspect exact `gh` calls, revision and agent destination. Apply unchanged suggestions and route stale ones to a safe alternative. Test cancellation and failed saves.
 - [x] Hunt: change lines between render and submit, revoke access, refresh while typing, double-submit, delete remotely and switch sessions during handoff.
-- [ ] Retest: confirm correct author permissions, one write per intent, intact draft on failure and matching Inbox state.
+- [x] Retest: confirm correct author permissions, one write per intent, intact draft on failure and matching Inbox state.
 
 **09c — Review, checks and merge**
 
@@ -278,7 +278,7 @@ The native reader loads older conversation comments, review summaries and omitte
 - [x] Hunt: force-push mid-review, lose the response after submission, change permissions, fail checks or close the PR elsewhere. Interrupt a request-changes summary.
 - [x] Retest: ensure no duplicate submission, false success or premature deletion. Confirm recovery of the correct revision's comments and summary.
 
-- [ ] **09 Done** — PR reading and actions work in native detail tabs and the dashboard with the same state.
+- [x] **09 Done** — PR reading and actions work in native detail tabs and the dashboard with the same state.
 
 ## 10 · Changes parity and integrated journeys
 
@@ -287,7 +287,7 @@ The native reader loads older conversation comments, review summaries and omitte
 The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.tsx) with Desktop theme colours, isolated access to saved preferences, file search, working modes and branch comparisons. The count, activity and folder actions recheck Git to pick the mode. The panel launcher restores a session’s view. **Last agent turn** reads the routed session’s snapshot. PR tabs start on GitHub. **Source** offers matching clones. Native code verifies the PR head and base and supplies the allowed comparison ranges. **Refresh** retries the selected source.
 
 - [x] Implement: connect `src/changes-panel/` to the bridge. Preserve working-copy modes, last turn, ranges, commits, PR-specific tabs, clone selection, GitHub fallback, source upgrades and retry. Keep file tree, minimap, wrapping, context, whitespace, moved blocks, highlighting, gaps and image modes.
-- [ ] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
+- [x] Verify: compare unified/split, side-by-side/swipe/onion images, file navigation, copy and selection. Open working changes from **Agent activity** (04c). Open two PRs plus local changes in one session. Jump from a thread to its line, mark **Viewed** and switch a remote diff to a local clone.
 - [x] Hunt: exercise binary/LFS, renames, deleted files, large multi-file diffs, a disappearing clone, delayed viewed marks, rewritten history, failed refresh and edits above the viewport.
 - [x] Retest: run the [frame suite](tests/session-switch/README.md) plus native returns. Check every view across same/other folder, unmount, hide and rapid return. Reject wrong-session frames, blank rows, loading flashes and anchor jumps.
 
@@ -302,21 +302,31 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 
 - [x] Implement: finish cross-panel routing and state synchronization for 04–09. Add repeatable tests for ticket → session → commit → PR, review → Changes → comment → approval and failure → Inbox → recovery.
 - [x] Verify: run all three in isolated Desktop. Compare visible counts, pending actions, selected file, revision and final Git/server state at every boundary.
-- [ ] Hunt: interrupt each journey with a window switch, stale response, session close, restart or network failure. Reopen from another entry point.
-- [ ] Retest: replay from cold start and restored state. Confirm no lost draft, duplicate operation, wrong repository or stale selection.
+- [x] Hunt: interrupt each journey with a window switch, stale response, session close, restart or network failure. Reopen from another entry point.
+- [x] Retest: replay from cold start and restored state. Confirm no lost draft, duplicate operation, wrong repository or stale selection.
 
-- [ ] **10 Done** — integrated review and local Git journeys pass with the reused Changes renderer.
+- [x] **10 Done** — integrated review and local Git journeys pass with the reused Changes renderer.
 
 ## 11 · Settings, restoration and release
 
 **11a — Settings and durable data**
 
-- [ ] Implement: reconcile every entry in the frozen `src/gui/settings/settings-entries.ts` and `src/gui/stores.ts`. Complete settings search, appearance, shortcuts, aliases, prompts, maintenance, integrations, changelog and redacted diagnostics. Preserve open-panel state and safe session retention.
-- [ ] Verify: upgrade a seeded 2.5 profile copy, restart twice and compare stored values. Exercise more than 45 tabs with pins, unknown drafts, active, running and waiting sessions. Only unload when text is known cleared or sent. Never save composer text.
+- [x] Edit, save, reopen and reset agent instructions. Keep the stored default and warn about changed defaults.
+- [x] Refresh redacted diagnostics and open release notes from the native Plugins settings. Verify prompt search results.
+- [x] Restore a legacy single PR target, toggle the thread file list across restarts and test tab retention with 49 live local tabs.
+- [x] Protect a note attached after clearing composer text and verify it is still attached when the session reopens.
+- [x] Verify long-title hover, pointer exit, the unchanged accessible label and the disabled preference with scripted Desktop input. Desktop Settings search can land on the Extensions page with MCPs selected; open **Plugins** to reach Loom.
+
+- [x] Implement: reconcile every entry in the frozen `src/gui/settings/settings-entries.ts` and `src/gui/stores.ts`. Complete settings search, appearance, shortcuts, aliases, prompts, maintenance, integrations, changelog and redacted diagnostics. Preserve open-panel state and safe session retention.
+- [x] Verify: upgrade a seeded 2.5 profile copy, restart twice and compare stored values. Exercise more than 45 tabs with pins, unknown drafts, active, running and waiting sessions. Only unload when text is known cleared or sent. Never save composer text.
 - [ ] Hunt: use corrupt/old data, missing fields, unavailable storage, concurrent windows and interrupted migration. Check diagnostics for paths, names, credentials and draft text.
 - [ ] Retest: confirm idempotent migration, safe rollback from an untouched copy, no silent resets and exact panel/tab/view restoration.
 
 **11b — Visual, accessibility and performance checks**
+
+- [ ] Check modifier-held folder menus, external editor launching and initial window focus interactively.
+- [ ] Test Sessions shortcuts during actual IME composition in the composer and filter fields, including candidate selection, cancellation and focus return.
+- [x] Run 5,000 additional sessions across 100 folders with search, scrolling, keyboard recovery, RTL and resize anchor checks.
 
 - [ ] Implement: add repeatable screenshot, keyboard, accessibility and timing checks for each native surface. Track cold startup, cached interactions, idle work, frame times, request queues and memory.
 - [ ] Verify: compare against frozen screenshots and trial numbers at multiple widths, zooms, themes and RTL. Run the platform matrix below. Test hover peek, continuous resizing and real assistive technology interactively.
@@ -324,6 +334,9 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [ ] Retest: rerun on comparable hardware and record p95 and median separately. Investigate regressions against existing budgets: grouping/search p95 under 30 ms, warm Sessions median under 50 ms and cached switch median under 100 ms.
 
 **11c — Distribution and documentation**
+
+- [x] Compare packed assets, smoke-test the extracted package with production dependencies and open it in a clean Desktop profile. Reject missing, incompatible and stale GUI assets. Check duplicate registration, removal, restored profile and a second restart.
+- [ ] Repeat an unlocked install and verify removal of the server entry after restarting the CLI. The packed test removes the GUI registration while its isolated CLI is still running.
 
 - [ ] Implement: remove retired Solid host wiring once its replacement passes. Keep browser tests for Changes and equivalent native coverage for migrated journeys. Update package files, build/watch, deterministic artifacts, CI, package smoke tests and release checksums. Sync README, demos, `SLIDES`, changelog and generated site assets.
 - [ ] Verify: test fresh local and packed installs, upgrade, disable, uninstall and rollback. Document Sidebar setup, recovery, known host limits and the frozen 2.5 channel. Verify every delivered GUI asset is present without a consumer build.
@@ -396,6 +409,10 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S38 | 10a      | High: switching to a working request in the same folder briefly restored the old 20-file list when Git already had 21 files.                                        | Evict the cached list on the explicit request and only reuse a read started for that request. All seven working-request scenarios passed on repeat.                         |
 | S39 | 10b      | High: an explicitly undefined image stamp on text files broke Desktop RPC validation.                                                                               | Omit the field for ordinary text. Installed Desktop now lists and stages the edited file.                                                                                   |
 | S40 | 10b      | High: staging a filename containing a wildcard could match other files, and identical counts could mask a changed index.                                            | Use literal Git pathspecs and include porcelain status and working file timestamps in the listing version. Regression tested against a disposable repository.               |
+| S41 | 06a, 10b | High: dropping the server reply after a successful push showed a failure; a missing commit reply left no Inbox entry.                                               | Show **Result unknown**, allow inspection and dismissal, and suppress automated recovery. Dropped push and commit replies each produced exactly one mutation.               |
+| S42 | 09b      | Medium: a successful resolution refreshed the lists but left the higher-priority branch snapshot at **Awaiting your reply**.                                        | Refresh branch PRs as well as lists after a write. The native `--comments` regression failed before the change and passed afterward.                                        |
+| S43 | 11a      | High: adding a note after clearing text left the tab eligible for automatic closure.                                                                                | Observe active composer emptiness during rendering. The 49-tab test now returns to the note and checks the empty text field still has an attachment.                        |
+| S44 | 08c      | High: the Quick Action could send its shortcut after a failed copy or a timeout waiting for the app to come forward.                                                | Stop on copy failure and check the frontmost app again. Tested parser and simulated copy failure. Actual macOS Services invocation remains open.                            |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -484,23 +501,48 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 | 2026-12-18           | 09b              | Desktop 2.6.4 [comment journey](tests/desktop/comments.py), simulated GitHub                   | Verified denial and draft recovery, task edit, comment edit, delete cancellation and confirmation, reply, resolve and reopen. A changed line blocked the suggestion. The matching case wrote the expected file bytes. **Fix** left an editable, unsent draft on the matching branch.                                             |
 | 2026-12-18           | 09b              | [Write tests](tests/unit/native-pr-write.test.js)                                              | Changed author permissions, PR head, base, user, thread and session. Rejected double submission, missing comments, obsolete suggestions and new replies before resolution. Verified custom prompts and fork tracking.                                                                                                            |
 
-| 2026-12-18 | 09c | Desktop 2.6.4 [review decisions](tests/desktop/decisions.py), simulated GitHub | A changed SHA stopped approval. Verified a pinned approval, a pending review submission, draft promotion, branch rebase, close/reopen and three rerun scopes. Only the confirmed squash merge deleted the branch. The other showed **Awaiting merge confirmation**. |
-| 2026-12-18 | 09c | [Merge and review tests](tests/unit/native-decisions.test.js) | Checked queued and automatic states, lost responses, stale refreshes, rewritten heads, duplicate merges, fork deletion and changed job lists. The native dashboard journey also passed. |
+### Integrated review and release checks
 
-| 2026-12-18 | 09c | Desktop 2.6.4 repeat | Cancelled and reopened **Request changes**. The pending review received the intact summary exactly once. The fixture recorded twelve expected actions, including one branch deletion. Native Inbox and separate-tab write integration remain for 10c. |
+| Date       | Phase    | Check                                                                                              | Result                                                                                                                                                                                                                                                                                                                                                               |
+| ---------- | -------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-18 | 09c      | Desktop 2.6.4 [review decisions](tests/desktop/decisions.py), simulated GitHub                     | A changed SHA stopped approval. Verified a pinned approval, a pending review submission, draft promotion, branch rebase, close/reopen and three rerun scopes. Only the confirmed squash merge deleted the branch. The other showed **Awaiting merge confirmation**.                                                                                                  |
+| 2026-12-18 | 09c      | [Merge and review tests](tests/unit/native-decisions.test.js)                                      | Checked queued and automatic states, lost responses, stale refreshes, rewritten heads, duplicate merges, fork deletion and changed job lists. The native dashboard journey also passed.                                                                                                                                                                              |
+| 2026-12-18 | 09c      | Desktop 2.6.4 repeat                                                                               | Cancelled and reopened **Request changes**. The pending review received the intact summary exactly once. The fixture recorded twelve expected actions, including one branch deletion.                                                                                                                                                                                |
+| 2026-12-18 | 10a      | Desktop 2.6.4 [Changes](tests/desktop/changes.py)                                                  | Verified **Last agent turn** with an empty session, return to a single commit and switching a GitHub diff to a local clone. The capture showed the committed value 10 while the working copy contained 12. The index and working changes remained intact.                                                                                                            |
+| 2026-12-18 | 10a      | [Bridge tests](tests/unit/changes-source.test.js)                                                  | Verified nonempty turn data and truncation handling. Rejected cross-session reads, changed PR head or base, cancelled discovery, arbitrary commits and working-copy reads from PR tabs.                                                                                                                                                                              |
+| 2026-12-18 | 10a      | Desktop 2.6.4 repeat                                                                               | **View diff** placed line 70 second in the viewport in a 120-line file. A missing head in the chosen clone restored GitHub patches and displayed the fallback status. Reopening local changes preserved the original working mode.                                                                                                                                   |
+| 2026-12-18 | 10b      | Desktop 2.6.4 [embedded review](tests/desktop/diff_review.py)                                      | Twice selected line 3, posted a simulated right-side comment bound to the reviewed SHA, inserted **Explain** into the composer and marked the file **Viewed**. No real GitHub account or clipboard was used.                                                                                                                                                         |
+| 2026-12-18 | 10a      | [Frame suite](tests/session-switch/README.md) and native returns                                   | All 141 Chromium scenarios passed after S38, including two PRs plus local changes, slow and evicted diffs, delayed marks, pushes, edits and rapid switches. Installed Desktop repeated the working, turn, commit, PR, clone and fallback sequence. The frame-by-frame assertions run on the shared renderer.                                                         |
+| 2026-12-18 | 10b–c    | Desktop 2.6.4 [commit and failure journey](tests/desktop/diff_write.py)                            | Inserted a Sprint ticket into the composer. Cancel left the index empty; confirmed staging moved the expected bytes. A rejected hook kept HEAD unchanged. Inbox opened **Review changes** for the hook and **Retry push** for a rejected push. Compared the pushed revision with the bare remote and the linked PR.                                                  |
+| 2026-12-18 | 09c, 10c | Desktop 2.6.4 [embedded review](tests/desktop/diff_review.py)                                      | Opened the embedded diff from the preview, commented on line 3, returned to the dashboard and approved in an independent detail tab. The simulated review and comment each targeted the same SHA.                                                                                                                                                                    |
+| 2026-12-18 | 10b–c    | Installed Desktop repeat and [guard tests](tests/unit/changes-write.test.js)                       | Rejected the first push after a commit, opened the failure from **Inbox** and chose **Retry push**. The remote matched HEAD and the range contained one new commit. Checked wrong paths, repeated patches, sessions, activity, SHA, index, account, snapshot and cancellation guards separately. Model-backed generation and polishing still need live verification. |
+| 2026-12-18 | 09c, 10a | Desktop 2.6.4 repeat                                                                               | An unconfirmed merge appeared in Inbox. Restarting with a saved clone rechecked its revision, fell back to GitHub and allowed local comparison again. All 141 Chromium frame scenarios passed on repeat.                                                                                                                                                             |
+| 2026-12-18 | 11a      | [Settings](tests/desktop/settings.py) and [guard tests](tests/unit/rune-settings.test.js)          | Found Agent prompts in Settings search. Opened the Plugins tab explicitly, edited, saved, reopened and reset Explain. Refreshed diagnostics and opened the changelog. Checked all prompt defaults, failed requests and 50 synthetic tabs. Still need interactive hover checks.                                                                                       |
+| 2026-12-18 | 11a      | [Installed profile](tests/desktop/installed.py) and instrumented live `--retention`                | Legacy prompt, polish and title settings survived two launches. In 49 real local tabs only the cleared idle tab closed. The cleared pin and unknown tabs stayed, and returning to a draft restored its text. Desktop exposes attachment state only on the active composer.                                                                                           |
+| 2026-12-18 | 11a      | [Native reader](tests/desktop/reader.py) and installed upgrade                                     | Jumped to the first visible thread in a second file, hid the file list, restarted and restored it. A seeded single PR reopened as its repository and number. The old `prDetails` cache is ignored in favor of fresh revision checks. Legacy `nav` and `left` cannot opt users into displacing native controls.                                                       |
+| 2026-12-18 | 11b      | Desktop 2.6.4 [stress fixture](tests/desktop/geometry.py), 5,000 extra sessions across 100 folders | Frame CPU p50/p95: scrolling 1.03/3.29 ms, typing a unique result 0.89/9.59 ms, resize round trip 2.96/10.64 ms. The first visible row stayed in place. RTL, keyboard, footer and reload checks passed. Displaced native controls still appear in the accessibility tree. These timings measure frames, not input latency.                                           |
+| 2026-12-18 | 11c      | Local package checks                                                                               | Compared packed GUI modules and manifest against the checkout, loaded the server and parsed the embedded renderer with local dependencies. Search p95 0.63 ms. All 11 suites and 32 Chromium journeys passed with commit signing disabled for disposable fixture processes only. Chromium logged ResizeObserver and Solid lifecycle warnings.                        |
 
-| 2026-12-18 | 10a | Desktop 2.6.4 [Changes](tests/desktop/changes.py) | Verified **Last agent turn** with an empty session, return to a single commit and switching a GitHub diff to a local clone. The capture showed the committed value 10 while the working copy contained 12. The index and working changes remained intact. |
-| 2026-12-18 | 10a | [Bridge tests](tests/unit/changes-source.test.js) | Verified nonempty turn data and truncation handling. Rejected cross-session reads, changed PR head or base, cancelled discovery, arbitrary commits and working-copy reads from PR tabs. |
+### 2026-12-19 · Desktop and bundled CLI 2.6.4, macOS
 
-| 2026-12-18 | 10a | Desktop 2.6.4 repeat | **View diff** placed line 70 second in the viewport in a 120-line file. A missing head in the chosen clone restored GitHub patches and displayed the fallback status. Reopening local changes preserved the original working mode. |
+- **05** — Default fixture and live `--inbox` passed. Checked focus return, rapid cycling, remapping, hiding the active tab, badge updates, snooze expiry and both PR and local Changes destinations. Actual IME input remains in 11b.
+- **06** — `--git` and `--recovery` passed against disposable data. Moved the bare remote offline, restored it and dropped a successful push response. The hook counted one attempt despite repeated Enter. Dismissing the notice cleared Inbox. Stash recovery restored staged, unstaged and untracked bytes. Locked indexes and a changed checkout prevented discards.
+- **07a, 10** — `--diff-review` opened dashboard, detail, PR diff and working diff together. On restart and return, checked the unsent explanation, active source and a single visible embed. `--activity` opened Changes from the live agent preview.
+- **09b** — `--comments` reproduced S42 with a checked-out branch. After the fix, resolving the thread removed the notice. Eight writes matched the expected operations, including a denied comment retried from its saved draft.
+- **10b–c** — `--diff-write` dropped the commit response after a real successful local commit. Inbox offered **Review changes**, the remote did not move and the range contained one commit. The ordinary rejection and confirmed push retry also passed.
+- **07a** — `--panel-windows` ran two Desktop processes on one local server. Each retained its own search; one expanded. Opened Settings behind the modal, collapsed the panel, disabled Loom and verified native search. This does not exercise forced unloading while the modal is still visible.
+- **10a** — `--images` showed both PNG revisions, moved the swipe divider and restored the blended onion view on restart. `--diff-review` intercepted the selection’s copy destination with an alert and checked the exact third line without using the system clipboard. Two distinct repositories’ #17 tabs coexisted with the local diff, the original PR diff and the unsent explanation.
 
-| 2026-12-18 | 10b | Desktop 2.6.4 [embedded review](tests/desktop/diff_review.py) | Twice selected line 3, posted a simulated right-side comment bound to the reviewed SHA, inserted **Explain** into the composer and marked the file **Viewed**. No real GitHub account or clipboard was used. |
+- **07b** — A normal installed package window completed five expand/collapse and hide/show cycles, restoring the 240 px offset in a single page. The 13-file Unicode round trip took 10.81 s from startup. Renderer RSS at 32/45 seconds was 86/211 and 86/190 MiB. The live offscreen input and reload cases passed. All 21 focused channel, embed, read and write tests passed, including renderer loss before and after dispatch.
+- **11a** — 72 of 75 legacy store names are registered. Desktop owns navigation; `left` and `nav` are untouched and `prDetails` is superseded by fresh reads. Desktop Shortcuts edits the effective binding shown in **Sessions shortcut**. Linear account and team settings share a dialog. Restored a seeded hidden folder from Plugins. The 49-tab attachment test failed before observing `Composer.IsEmpty()` during rendering; it now keeps the note through a switch away and back. Busy and waiting cases use synthetic rows.
+- **11a** — `--settings` preserved unsaved edits when a simulated concurrent change arrived or storage rejected the save. Fixture `--activity` checked the rendered title during and after hover and with scrolling disabled. Its accessible name always contained the full title.
 
-| 2026-12-18 | 10a | [Frame suite](tests/session-switch/README.md) and native returns | All 141 Chromium scenarios passed after S38, including two PRs plus local changes, slow and evicted diffs, delayed marks, pushes, edits and rapid switches. Installed Desktop repeated the working, turn, commit, PR, clone and fallback sequence. The frame-by-frame assertions run on the shared renderer. |
-| 2026-12-18 | 10b–c | Desktop 2.6.4 [commit and failure journey](tests/desktop/diff_write.py) | Inserted a Sprint ticket into the composer. Cancel left the index empty; confirmed staging moved the expected bytes. A rejected hook kept HEAD unchanged. Inbox opened **Review changes** for the hook and **Retry push** for a rejected push. Compared the pushed revision with the bare remote and the linked PR. |
-| 2026-12-18 | 09c, 10c | Desktop 2.6.4 [embedded review](tests/desktop/diff_review.py) | Opened the embedded diff from the preview, commented on line 3, returned to the dashboard and approved in an independent detail tab. The simulated review and comment each targeted the same SHA. |
+- **08c** — `--review` ran the packaged workflow's Zsh parser with a simulated copy destination. Canonical, HTTP, `www` and shorthand links reached the same URL. Invalid text and a failed copy stopped before automation. The default shortcut opened that URL in Desktop with GitHub and clipboard reads simulated. The installed bundle identifier matches the workflow. No service was installed or invoked.
+- **11c** — Two local packs produced SHA-256 `1bad6233be8e3a8f3bcad16521f4ce3aedc2c0eb8369d5ac4dc298775d5c767d`. `--packed` verified discovery, trust and **Fit Sidebar**, one sidebar with duplicate entries, native search after removal and two launches after copying back a saved isolated profile. The smoke check rejected contract 1.99, a missing renderer and altered settings text, then passed with the original files.
 
-| 2026-12-18 | 10b–c | Installed Desktop repeat and [guard tests](tests/unit/changes-write.test.js) | Rejected the first push after a commit, opened the failure from **Inbox** and chose **Retry push**. The remote matched HEAD and the range contained one new commit. Checked wrong paths, repeated patches, sessions, activity, SHA, index, account, snapshot and cancellation guards separately. Model-backed generation and polishing still need live verification. |
+### Package verification boundary
+
+The local archive passed the package smoke test after extraction and an offline production install using the checkout lockfile. Removing the embedded renderer from a disposable copy failed the check, and restoring it passed. A fresh unlocked install remains unverified: npm was unavailable and offline Bun dependency resolution stalled. The scheduled promotion job is unchanged; its metadata still identifies the reference bundle. Record the Rune package digest separately before release.
 
 ## After migration
 

@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert"
-import { readFileSync, realpathSync } from "node:fs"
+import { readFileSync, realpathSync, readdirSync } from "node:fs"
 import { dirname, join, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { Script } from "node:vm"
@@ -37,6 +37,20 @@ assert.equal(manifest, join(root, "plugin.toml"))
 const metadata = Bun.TOML.parse(readFileSync(manifest, "utf8"))
 assert.equal(metadata.id, server.id)
 assert.equal(metadata.contract, "1.22")
+const stores = metadata.stores.map(({ name }) => name)
+assert.equal(new Set(stores).size, stores.length, "Duplicate store declaration")
+// Compare every shipped Rune module, including deferred imports that never
+// execute during plugin registration. A consumer should need no build step.
+const checkout = resolve(import.meta.dir, "../gui")
+for (const folder of ["", "generated"]) {
+  for (const name of readdirSync(join(checkout, folder))) {
+    if (!name.endsWith(".js") && name !== "plugin.toml") continue
+    const source = join(checkout, folder, name)
+    const shipped = join(root, folder, name)
+    assert.ok(realpathSync(shipped).startsWith(root + sep))
+    assert.ok(readFileSync(source).equals(readFileSync(shipped)), `Stale package asset: ${name}`)
+  }
+}
 const imports = new Map([
   ["@opencode/plugin", { defineWindow: (setup) => setup }],
   ["@opencode/ui", {}],
@@ -55,3 +69,7 @@ function load(filename) {
   return mod.exports
 }
 assert.equal(typeof load(join(root, metadata.entry ?? "init.js")), "function")
+const renderer = load(join(root, "generated", "changes-page.js"))
+assert.equal(typeof renderer, "string")
+assert.ok(renderer.includes("document.createElement"))
+new Script(renderer, { filename: "changes-page.js" })

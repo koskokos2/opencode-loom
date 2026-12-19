@@ -1,5 +1,6 @@
 """Exercise real Git writes only under the isolated test directory."""
 
+import shutil
 import subprocess
 
 
@@ -97,3 +98,30 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     (out / "diff-head").write_text(read("rev-parse", "HEAD"))
     launch("linked", [tap("side-tab-opencode-worktree-sidebar-prs", 3), tap("loom-pr-example/demo#17", 5)], 7)
     assert read("rev-parse", "--short=8", "HEAD") in (out / "linked/tree.json").read_text()
+    # A successful local commit can outlive its RPC reply. The result must
+    # lead to inspection, never a second commit or an implicit push.
+    pushed = read("rev-parse", "HEAD")
+    file.write_text("export const size = 30\n")
+    git("add", "size.ts")
+    plugin = out / "lost-commit"
+    shutil.copytree(out / "plugin/gui", plugin)
+    rpc = plugin / "rpc.js"
+    source = rpc.read_text()
+    assert source.count("return reply.json.output") == 1
+    rpc.write_text(
+        source.replace(
+            "return reply.json.output",
+            'if(method==="gitCommit")throw Error("lost")\nreturn reply.json.output',
+        )
+    )
+    lost = launch(
+        "unconfirmed",
+        [tap("side-tab-opencode-worktree-sidebar-changes", 2), *submit, *recovery("commit")],
+        13,
+        plugin=plugin,
+    )
+    assert "Result unknown" in lost["loom-git-status"]["text"]
+    assert lost["loom-recover-change"]["label"] == "Review changes"
+    assert "loom-git-fix" not in lost
+    assert read("rev-list", "--count", pushed + "..HEAD") == "1"
+    assert read("--git-dir", str(remote), "rev-parse", "main") == pushed

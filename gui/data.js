@@ -45,7 +45,7 @@ function createData(ctx) {
   /** @type {TaskHandle | undefined} */
   let timer
   let error = ""
-  const rpc = loomRpc(Server)
+  const rpc = loomRpc(Server, () => ctx.services.System.Now())
   if (Server.IsLive()) {
     const previous = snapshot.Get()
     for (const entry of previous.git) git.set(entry.directory, entry)

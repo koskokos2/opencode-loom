@@ -1,8 +1,48 @@
 """Exercise Review PR on a disposable repo with local-only Git and a denied clipboard."""
 
+import json
+import plistlib
 import shutil
 import subprocess
 from pathlib import Path
+
+
+def workflow_link(out):
+    """Run the workflow's parser without invoking Services, AppleScript or the clipboard."""
+    source = (out / "plugin/src/quick-action.ts").read_text()
+    document = source.split("const DOCUMENT = String.raw`")[1].split("`")[0]
+    params = plistlib.loads(document.encode())["actions"][0]["action"]["ActionParameters"]
+    assert params["shell"] == "/bin/zsh"
+    script = params["COMMAND_STRING"]
+    shell, automation = script.split("osascript <<'EOF'")
+    assert 'tell application id "ai.opencode.desktop" to activate' in automation
+    assert automation.index("if not (frontmost") < automation.index(
+        'keystroke "e" using {command down, option down, shift down}'
+    )
+    assert shell.count("pbcopy") == 1
+
+    def extract(value, copy="cat"):
+        command = shell.replace("pbcopy", copy) + "\necho reached-automation >&2"
+        return subprocess.run(
+            ["/bin/zsh", "-f", "-c", command, "workflow", value],
+            cwd=out,
+            env={"HOME": str(out), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    url = "https://github.com/example/second/pull/17"
+    for text in [
+        "example/second#17",
+        url + "/files",
+        "http://www.github.com/example/second/pull/17#discussion",
+    ]:
+        result = extract(text)
+        assert result.returncode == 0 and result.stdout == url and "reached-automation" in result.stderr
+    for failed in [extract("unrelated text"), extract(url, "false")]:
+        assert failed.returncode and not failed.stdout and "reached-automation" not in failed.stderr
+    return result.stdout
 
 
 def check_review(out, env, repo, launch, tap, key, request):
@@ -69,7 +109,7 @@ def check_review(out, env, repo, launch, tap, key, request):
     picker.write_text(
         picker.read_text().replace(
             'Promise.reject(new Error("Denied"))',
-            'Promise.resolve("https://github.com/example/second/pull/17")',
+            f"Promise.resolve({json.dumps(workflow_link(out))})",
         )
     )
     init = fixture / "init.js"
