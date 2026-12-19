@@ -1,10 +1,13 @@
 """Start an actual isolated macOS window. No mock browser or forced live browser flags."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+SOAK = os.getenv("LOOM_EMBED_SOAK") == "1"
 
 
 def prepare_embed(out, gui, repo):
@@ -14,6 +17,7 @@ def prepare_embed(out, gui, repo):
         ["bun", root.parents[1] / "scripts/build-changes.mjs", gui / "generated/changes-page.js"], check=True
     )
     (gui / "probe-directory.js").write_text("module.exports=" + json.dumps(str(repo)))
+    (gui / "probe-cycles.js").write_text(f"module.exports={40 if SOAK else 5}")
     shutil.copy2(root / "embed-probe.js", gui)
     init = gui / "init.js"
     init.write_text(
@@ -59,13 +63,15 @@ def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
             stderr=logs,
         )
         try:
-            child.wait(timeout=32)
-        except subprocess.TimeoutExpired:
-            print("RSS MiB:", memory(child.pid), flush=True)
-            try:
-                child.wait(timeout=13)
-            except subprocess.TimeoutExpired:
-                print("Idle RSS MiB:", memory(child.pid), flush=True)
+            elapsed = 0
+            for interval in ([20] * 9 if SOAK else [32, 13]):
+                try:
+                    child.wait(timeout=interval)
+                except subprocess.TimeoutExpired:
+                    elapsed += interval
+                    print(f"RSS MiB at {elapsed}s:", memory(child.pid), flush=True)
+                else:
+                    raise RuntimeError("Desktop exited during the embed check")
         finally:
             if child.poll() is None:
                 child.terminate()

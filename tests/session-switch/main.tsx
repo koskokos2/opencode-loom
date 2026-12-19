@@ -182,7 +182,7 @@ type WorkMode = "unstaged" | "staged" | "all"
 const [workingTarget, setWorkingTarget] = createSignal<{ sessionID: string; seq: number; mode: WorkMode }>()
 let seq = 0
 
-const panel = createChangesPanel(ctx as never, {
+const panel = createChangesPanel(ctx, {
   PolishField: PolishField as never,
   rpc: () => rpc as never,
   // As in the app, the panel's reads share one window's scheduler.
@@ -199,7 +199,7 @@ const panel = createChangesPanel(ctx as never, {
     filter: "filter",
     split: "split",
     pr: "pr",
-  } as never,
+  },
   scrollSpots: {
     get: (key, view) => spots.get(`${key}\n${view}`),
     set: (key, view, spot) => void spots.set(`${key}\n${view}`, spot),

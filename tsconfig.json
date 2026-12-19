@@ -3,6 +3,9 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "paths": {
+      "@opencode/plugin/gui": ["./node_modules/@opencode/solid-reference/dist/gui/index"]
+    },
     "jsx": "preserve",
     "jsxImportSource": "solid-js",
     "strict": true,

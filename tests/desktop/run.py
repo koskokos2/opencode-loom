@@ -498,17 +498,26 @@ def check_live(cli):
         (directory / "source.ts").write_text("export const value = true")
         directories.append(directory)
     with (out / "server.log").open("w") as log:
-        proc = subprocess.Popen(
-            [cli, "serve", "--hostname", "127.0.0.1", "--port", "0"],
-            cwd=out,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=log,
-            text=True,
-        )
+
+        def start_server():
+            return subprocess.Popen(
+                [cli, "serve", "--hostname", "127.0.0.1", "--port", "0"],
+                cwd=out,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=log,
+                text=True,
+            )
+
+        def endpoint(process):
+            line = process.stdout.readline().strip()
+            if not line or not line.split()[-1].startswith("http://127.0.0.1:"):
+                raise RuntimeError("No local endpoint; check the isolated server log")
+            return line.split()[-1]
+
+        proc = start_server()
         try:
-            url = proc.stdout.readline().strip().split()[-1]
-            assert url.startswith("http://127.0.0.1:")
+            url = endpoint(proc)
             auth = base64.b64encode(("opencode:" + password).encode()).decode()
 
             def request(path, payload=None):
@@ -523,12 +532,24 @@ def check_live(cli):
                 except urllib.error.HTTPError as error:
                     raise RuntimeError(path, error.code, error.read(800)) from None
 
-            for _ in range(50):
-                if any(p["id"] == "opencode-worktree-sidebar" for p in request("plugin")["data"]):
-                    break
-                Event().wait(0.1)
-            else:
-                raise RuntimeError("Loom server did not register")
+            def check_registration(expected=True):
+                for _ in range(50):
+                    plugins = request("plugin")["data"]
+                    count = sum(p["id"] == "opencode-worktree-sidebar" for p in plugins)
+                    if count == int(expected):
+                        return
+                    Event().wait(0.1)
+                raise RuntimeError(f"Expected {int(expected)} Loom server registrations, found {count}")
+
+            def restart(expected):
+                nonlocal proc, url
+                proc.terminate()
+                proc.wait(timeout=10)
+                proc = start_server()
+                url = endpoint(proc)
+                check_registration(expected)
+
+            check_registration()
             sprint = "rpc/opencode-worktree-sidebar/linearSprintPrs"
             if args.recovery:
                 from recovery import check_recovery
@@ -582,7 +603,9 @@ def check_live(cli):
                 if args.packed:
                     from installed import check_packed
 
-                    return check_packed(out, launch, tap, key, config / "opencode.json")
+                    return check_packed(
+                        out, launch, tap, key, config / "opencode.json", restart, check_registration
+                    )
                 if args.retention:
                     from settings import check_retention
 

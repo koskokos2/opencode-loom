@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 
 
-def check_packed(out, launch, tap, key, config):
+def check_packed(out, launch, tap, key, config, restart, check_registration):
     assert config.resolve().is_relative_to(out)
     assert "plugin-trust-enable" in launch("packed-discovery")
     trust = [
@@ -25,16 +25,20 @@ def check_packed(out, launch, tap, key, config):
     settings = json.loads(original)
     try:
         config.write_text(json.dumps({**settings, "plugins": settings["plugins"] * 2}))
+        restart(True)
         launch("duplicate")
         elements = json.loads((out / "duplicate/tree.json").read_text())["elements"]
         assert sum(e.get("key") == "loom-options" for e in elements) == 1
         config.write_text(json.dumps({**settings, "plugins": []}))
+        restart(False)
         native = launch("unregistered", [key("f", 2, cmd=True, shift=True)])
         assert "switcher-input" in native and "loom-options" not in native
+        check_registration(False)
     finally:
         config.write_bytes(original)
     profile.rename(out / "after-removal")
     shutil.copytree(backup, profile, symlinks=True)
+    restart(True)
     for name in ["rollback", "rollback-restart"]:
         rows = launch(name)
         assert "loom-next" in rows and "plugin-trust-enable" not in rows

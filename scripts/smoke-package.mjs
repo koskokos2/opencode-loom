@@ -42,9 +42,9 @@ assert.equal(new Set(stores).size, stores.length, "Duplicate store declaration")
 // Compare every shipped Rune module, including deferred imports that never
 // execute during plugin registration. A consumer should need no build step.
 const checkout = resolve(import.meta.dir, "../gui")
-for (const folder of ["", "generated"]) {
+for (const folder of ["", "generated", "icons"]) {
   for (const name of readdirSync(join(checkout, folder))) {
-    if (!name.endsWith(".js") && name !== "plugin.toml") continue
+    if (!name.endsWith(".js") && !name.endsWith(".svg") && name !== "plugin.toml") continue
     const source = join(checkout, folder, name)
     const shipped = join(root, folder, name)
     assert.ok(realpathSync(shipped).startsWith(root + sep))

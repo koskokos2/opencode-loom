@@ -4,7 +4,7 @@
 // the stand-in DOM would leak into other tests.
 // Usage: bun --conditions=browser tests/contract/gui-definition.ts <output directory>
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { gui } from "@opencode/plugin/gui/vite"
+import { gui } from "@opencode/solid-reference/gui/vite"
 import { Schema } from "effect"
 import { join, resolve } from "node:path"
 import { build, type Plugin } from "vite"

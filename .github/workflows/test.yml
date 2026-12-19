@@ -33,8 +33,8 @@ jobs:
       - run: bun run build
       - name: Check committed desktop modules, reference bundle and demo assets
         run: |
-          git diff --exit-code --stat -- gui/generated dist docs
-          test -z "$(git ls-files --others --exclude-standard -- gui/generated)"
+          git diff --exit-code --stat -- gui/generated gui/icons dist docs
+          test -z "$(git ls-files --others --exclude-standard -- gui/generated gui/icons)"
       - run: bun tests/performance/search.ts
       # In CI, Bun fails on a missing snapshot instead of writing it, so contract snapshots can't be created silently.
       # The integration tests mostly wait on git, so more folders run at once than the runner has cores.

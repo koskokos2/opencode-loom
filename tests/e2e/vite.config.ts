@@ -8,6 +8,7 @@ import { loomBridge } from "./server/bridge"
 
 export default defineConfig({
   root: fileURLToPath(new URL("./host", import.meta.url)),
+  resolve: { alias: { "@opencode/plugin/gui": "@opencode/solid-reference/gui" } },
   plugins: [solid(), loomBridge()],
   server: {
     port: Number(process.env.LOOM_E2E_PORT ?? 5310),

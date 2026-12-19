@@ -1,5 +1,5 @@
 {
-  "extends": "@opencode/rune-sdk/gui-experimental/tsconfig.json",
+  "extends": "@opencode/plugin/gui-experimental/tsconfig.json",
   "compilerOptions": {
     "checkJs": true,
     "strict": true,

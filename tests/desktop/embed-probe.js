@@ -130,7 +130,8 @@ module.exports = function probe(ctx, panels) {
           message.top === 240 &&
           created === 1
         ) {
-          if (++cycles === 5) return log(`Verified · ready ${readyAt} ms · echoed ${echoedAt} ms`)
+          if (++cycles === require("./probe-cycles"))
+            return log(`Verified · ready ${readyAt} ms · echoed ${echoedAt} ms · ${cycles} cycles`)
           panels.toggle()
           task.delay(0.6, () => embed.send(binding, "expanded"))
         } else log(`Unexpected ${sequence}, ${width}, ${firstWidth}, ${created}, ${message.top}`)

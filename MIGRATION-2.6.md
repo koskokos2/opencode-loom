@@ -337,10 +337,11 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 **11c — Distribution and documentation**
 
 - [x] Compare packed assets, smoke-test the extracted package with production dependencies and open it in a clean Desktop profile. Reject missing, incompatible and stale GUI assets. Check duplicate registration, removal, restored profile and a second restart.
-- [ ] Repeat an unlocked install and verify removal of the server entry after restarting the CLI. The packed test removes the GUI registration while its isolated CLI is still running.
+- [x] Repeat unlocked installs with both default and nested npm dependencies. Verify duplicate registration, removal and restoration after restarting the bundled CLI for each configuration.
+- [x] Use SDK 2.6.4 for server and GUI. Exclude the Solid window implementation and build tools from the archive. Exercise watch mode through a failing edit, correction and changelog refresh.
 
 - [ ] Implement: remove retired Solid host wiring once its replacement passes. Keep browser tests for Changes and equivalent native coverage for migrated journeys. Update package files, build/watch, deterministic artifacts, CI, package smoke tests and release checksums. Sync README, demos, `SLIDES`, changelog and generated site assets.
-- [ ] Verify: test fresh local and packed installs, upgrade, disable, uninstall and rollback. Document Sidebar setup, recovery, known host limits and the frozen 2.5 channel. Verify every delivered GUI asset is present without a consumer build.
+- [x] Verify: test fresh local and packed installs, upgrade, disable, uninstall and rollback. Document Sidebar setup, recovery, known host limits and the frozen 2.5 channel. Verify every delivered GUI asset is present without a consumer build.
 - [ ] Hunt: try missing browser assets, incompatible contract, blocked installation, stale manifests, duplicate installs and CI rebuilding a different bundle. Simulate a failed release check.
 - [ ] Retest: run the complete suite on the exact local candidate. Review unresolved limitations and supported platforms. Keep the verified revision local until explicitly asked to publish.
 
@@ -545,7 +546,11 @@ Append one row per feature pass. Link test files or a reproducible case and incl
 
 Local implementation commit `c5b1f813c576dd36bd3ea6009c49c28ad0209248` includes the tested GUI and package checks. `--installed` resumed a seeded partial model-picker migration, cleared the old flag and kept the chosen mode through the next launch. All 1,424 tests in 11 suites, 32 Chromium journeys, typecheck, lint, Ruff, build and package smoke checks passed during this pass. The Chromium tests use the shared renderer and reference UI; native evidence is listed separately above. Exact pixel-level restoration, real service integration and the full platform matrix are still open.
 
-The local archive passed the package smoke test after extraction and an offline production install using the checkout lockfile. Removing the embedded renderer from a disposable copy failed the check, and restoring it passed. A fresh unlocked install remains unverified: npm was unavailable and offline Bun dependency resolution stalled. The scheduled promotion job is unchanged; its metadata still identifies the reference bundle. Record the Rune package digest separately before release.
+The 2.6.4 SDK candidate packed twice with SHA-256 `3bddf22e95d5538cbd3eba3d48ca04eb08bb65b2cfde32919123b93aeab711d2`. Both clean npm 11 installs (default and nested, run via Bun without a consumer lockfile or install scripts) passed package smoke. All 62 server runtime inputs and four additional RPC type files were present. A missing icon sheet or renderer and contract 1.99 each failed the check. The restored package passed.
+
+On Desktop 2.6.4, `--packed` loaded the nested install. Two config entries yielded one server registration and one sidebar. After removal and a CLI restart, native search worked and the server had zero registrations before and after Desktop opened. Restoring the saved profile and config recovered the sidebar through two launches. The scheduled promotion job is unchanged; its metadata still identifies the reference bundle.
+
+The 11 suites (1,424 tests), 32 Chromium journeys, typecheck, lint, Ruff and build passed with the new SDK. Search p95 was 3.41 ms for 5,000 sessions. The Solid reference remains development-only. `bun run dev` regenerated Rune assets in a disposable checkout, reported an invalid prompt module, recovered after correction and reflected a changelog edit in the settings module.
 
 ## After migration
 

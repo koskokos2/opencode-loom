@@ -8,6 +8,8 @@ The [native migration](MIGRATION-2.6.md) targets Desktop **2.6.4** (GUI contract
 
 Desktop can ask for permission again when the checkout changes. The package entry alone worked in cold and warm macOS tests. If Desktop skips the GUI, a fallback is to keep the server entry and link the trusted checkout’s `gui` folder as `plugins/loom` under Desktop’s data directory.
 
+To remove Loom, quit Desktop, remove its `plugins` entry and any fallback link you created, then restart Desktop and any separately running OpenCode server. To roll back, restore the previous checkout and config together. Keep a backup of your profile before upgrading.
+
 - Choose **Sidebar** in Desktop navigation, then **Fit Sidebar** in the three-dot menu beside Loom search. The menu now holds **New session**, **Search sessions**, **Automations** and **Settings**. With **Tabs → Side**, choose **Fit side tabs** instead.
 - Open **Settings → Extensions → Plugins → Loom**. In **Agent prompts**, choose an action, edit its instructions and **Save**. **Reset to default** previews the current wording; **Cancel** keeps the saved version. Changes views pick up new instructions and **Show polish wand** when reopened. You can also toggle **Show Sprint in Pull requests** and **Scroll long session titles on hover**.
 - **View diagnostics** shows session, draft, folder and request counts and the last request duration. **Copy diagnostics** copies just those metrics and connection status. **View changelog** shows the eight most recent entries.
@@ -302,7 +304,7 @@ To switch channels, change the suffix on the existing entry in your global `open
 ## Development
 
 - Run `bun install` before working on the plugin. To use a development checkout, add its absolute path to `plugins` in your global `opencode.json(c)`.
-- `gui/` is the Desktop 2.6.4 window entry. `bun run typecheck` checks it against Rune contract 1.22. The old `dist/gui-experimental.cjs` build remains a comparison fixture during the migration. `bun run build` refreshes it and the demo assets.
+- `gui/` is the Desktop 2.6.4 window entry. `bun run typecheck` checks it against Rune contract 1.22. Use `bun run dev` to rebuild shared modules, icons, settings text and the Changes renderer as you edit. Desktop loads handwritten `gui/` modules directly. Reopen Desktop to load edits. `bun run build` also refreshes the Solid comparison fixture and demo assets.
 - The **Test** workflow checks the packed plugin on Linux, macOS and Windows. Nightly runs and manual runs with **Advance stable after verification on main** promote the tested `main` commit only if it's still current and all checks pass. Each promotion creates a `stable-YYYYMMDD-<short SHA>` tag with the SDK version, desktop bundle checksum and verification link.
 - Run `bun run test:parallel` for the unit, integration and contract tests, and `bun run test:e2e` for the Playwright smoke tests (run `bunx playwright install chromium` once first). CI runs both on every push and pull request. [`tests/README.md`](tests/README.md) explains the layout and how to check a refactor against the suite.
 - The plugin's internal id is still `opencode-worktree-sidebar`, its original name. OpenCode stores pins, unread marks and settings under that id, so changing it would reset them. It also appears in the RPC routes, such as `/api/rpc/opencode-worktree-sidebar/<method>`.
