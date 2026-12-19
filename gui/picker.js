@@ -2,7 +2,7 @@ const ui = require("@opencode/ui")
 const { createInbox } = require("./inbox")
 const { createHistory } = require("./history")
 const { createPalette } = require("./palette")
-const { pickerKeys } = require("./picker-keys")
+const { pickerKeys, sessionKeys, registerSessions } = require("./picker-keys")
 const { savedValue } = require("./stores")
 
 const tabs = [
@@ -62,7 +62,15 @@ function createChoices(ctx, data, tree) {
         clearable: !!filter,
         icon: "magnifying-glass",
         placeholder: "Find a folder or branch",
-        keys: [...pickerKeys, "ArrowUp", "ArrowDown", ...(filter ? ["Escape"] : []), "alt+Enter", "Shift+Enter"],
+        keys: [
+          ...pickerKeys,
+          ...sessionKeys(ctx),
+          "ArrowUp",
+          "ArrowDown",
+          ...(filter ? ["Escape"] : []),
+          "alt+Enter",
+          "Shift+Enter",
+        ],
         onSubmit: (e) => pick(selected, e.alt),
       }),
       choices.length
@@ -281,6 +289,7 @@ function installPicker(ctx, data, tree, prs) {
     const from = i < 0 && reverse ? 0 : i
     choose(shown[(from + (reverse ? -1 : 1) + shown.length) % shown.length].id)
   }
+  registerSessions(ctx, [tree.search, ...new Set(editors.values())], () => open())
   for (const editor of new Set(editors.values())) {
     editor.KeyPressed.Connect(shortcut)
     editor.Submitted.Connect(usedKeyboard)

@@ -5,7 +5,7 @@ const { createStrip, status, mark, summary } = require("./activity")
 const { searchHistory } = require("./search-history")
 const { createFolders } = require("./folders")
 const { installAliases } = require("./aliases")
-const { pickerKeys } = require("./picker-keys")
+const { treeKeys } = require("./picker-keys")
 const { folderDetails } = require("./folder-details")
 const { installPreview } = require("./agent-preview")
 const { installComparison } = require("./compare-edits")
@@ -314,12 +314,7 @@ function createTree(ctx, data, reader, git) {
         grow: 1,
         minW: 0,
         clearable: !!filter,
-        keys: [
-          "Shift+Enter",
-          "alt+Enter",
-          ...(dialog ? [...pickerKeys, "mod+."] : ["alt+ArrowUp", "alt+ArrowDown"]),
-          ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
-        ],
+        keys: treeKeys(ctx, dialog, !!filter),
         focusDown: filter ? undefined : prefix + "tree",
         onSubmit: (e) => submit(e.shift),
       }),

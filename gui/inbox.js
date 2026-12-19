@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { notices, partition, midnight, afterChecks } = require("./inbox-model")
-const { pickerKeys } = require("./picker-keys")
+const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { mark } = require("./activity")
 
 /** @typedef {import("./inbox-model").Notice} Notice */
@@ -242,7 +242,15 @@ function createInbox(ctx, data, tree, records, open) {
           clearable: !!filter,
           placeholder: "Search Inbox",
           icon: "magnifying-glass",
-          keys: [...pickerKeys, "ArrowUp", "ArrowDown", "Shift+Enter", "mod+.", ...(filter ? ["Escape"] : [])],
+          keys: [
+            ...pickerKeys,
+            ...sessionKeys(ctx),
+            "ArrowUp",
+            "ArrowDown",
+            "Shift+Enter",
+            "mod+.",
+            ...(filter ? ["Escape"] : []),
+          ],
           onSubmit: () => {
             if (selected) visit(selected)
           },

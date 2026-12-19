@@ -1,5 +1,5 @@
 const ui = require("@opencode/ui")
-const { pickerKeys } = require("./picker-keys")
+const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
 const { excerpt } = require("./history-preview")
 
@@ -236,6 +236,7 @@ function createHistory(ctx, data, tree) {
     const revision = changed.Version()
     editor.Version()
     return renderHistory({
+      sessionKeys: sessionKeys(ctx),
       revision,
       editor,
       rows,
@@ -268,7 +269,7 @@ function createHistory(ctx, data, tree) {
 }
 
 /** @param {{
- * revision:number, editor:Editor, rows:Match[], cursor:number, expanded:string,
+ * revision:number, editor:Editor, rows:Match[], cursor:number, expanded:string, sessionKeys:string[],
  * preview?:RpcResults["sessionTextRead"], full:boolean,toggleFull:()=>void,newest:boolean, wider:string,message:string,
  * projects:Project[],project?:Project,scope:(project?:Project)=>void,
  * open:(row:Match)=>void, menu:(row:Match,event?:UiEvent)=>Promise<void>,show:(row:Match)=>Promise<void>,
@@ -403,6 +404,7 @@ function renderHistory(view) {
         icon: "magnifying-glass",
         keys: [
           ...pickerKeys,
+          ...view.sessionKeys,
           "alt+Enter",
           "alt+p",
           "alt+Shift+p",

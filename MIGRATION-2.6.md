@@ -325,7 +325,9 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 
 **11b — Visual, accessibility and performance checks**
 
-- [ ] Check modifier-held folder menus, external editor launching and initial window focus interactively.
+- [x] Open a real folder menu with and without Option held. Verify **Rebase** and **Copy path** order after releasing Option. Check editor selection and the launch arguments in a disposable copy.
+- [ ] Check external editor launching and initial window focus interactively.
+- [x] Replay Desktop IME events in the composer, sidebar search and all five Sessions filters. Test candidate updates, commit, cancellation and remapping the Sessions shortcut.
 - [ ] Test Sessions shortcuts during actual IME composition in the composer and filter fields, including candidate selection, cancellation and focus return.
 - [x] Run 5,000 additional sessions across 100 folders with search, scrolling, keyboard recovery, RTL and resize anchor checks.
 - [x] Check light and dark sidebars at 960 points and a dark RTL sidebar at 1,280 points with 2× output. Verify search, filter and menu order, hit bounds and menu label.
@@ -418,6 +420,7 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S42 | 09b      | Medium: a successful resolution refreshed the lists but left the higher-priority branch snapshot at **Awaiting your reply**.                                        | Refresh branch PRs as well as lists after a write. The native `--comments` regression failed before the change and passed afterward.                                        |
 | S43 | 11a      | High: adding a note after clearing text left the tab eligible for automatic closure.                                                                                | Observe active composer emptiness during rendering. The 49-tab test now returns to the note and checks the empty text field still has an attachment.                        |
 | S44 | 08c      | High: the Quick Action could send its shortcut after a failed copy or a timeout waiting for the app to come forward.                                                | Stop on copy failure and check the frontmost app again. Tested parser and simulated copy failure. Actual macOS Services invocation remains open.                            |
+| S45 | 11b      | High: toggling Sessions during IME preedit sent the committed candidate to a different field or dismissed the popup.                                                | Delegate supported shortcuts to the focused editor, which suppresses them during composition. Tested the default and a remapped shortcut in Desktop.                        |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -566,6 +569,12 @@ The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolat
 **11a** — `--installed` and `--panels` passed. A fresh session restored five ordered tabs with two repositories’ #17s. The fourth tab, the second repository’s PR, stayed selected. **Threads** and the unsent draft survived restart and closing the session with <kbd>⌘⌥W</kbd> before reopening it. When Desktop already had a dashboard selected, Loom preserved that selection. The first fixture accidentally exercised this case; the regression now seeds a session before its first visit.
 
 **11b** — `--stress` kept search focused and returned the expected single result at logical heights 640, 1,000 and 800 after zooming. The ordinary `--embed` repeat passed five cycles and the separate offscreen run recovered from three successive reloads. The harness allows 12 seconds between retry clicks because the renderer monitor checks every five seconds. The final capture showed one diff with literal markup in its lines.
+
+**11b · S45** — The fixture reproduced `かな` remaining in sidebar search while `仮名` went to Sessions, and the inverse shortcut dismissed Sessions. After the fix, the original editor received the candidate. The remapped shortcut worked after commit; cancelling also restored normal handling. Rune exposes `Composer.Composing()` but no equivalent for plugin editors. Filters delegate Command/Ctrl plus Shift or Option/Alt and a Latin letter to the field. Other bindings still use global dispatch. OS candidate windows need a separate check.
+
+`--git` exercised native secondary clicks with Option down and up. `--settings` checked the editor chooser, preferred app, missing app fallback and disabled option. The harness replaced the application list and intercepted launch and clipboard services in a temporary plugin copy. No external app was launched.
+
+**11c · S45 candidate** — Two local packs matched at SHA-256 `e96e43eb746ed9796f9b73f1808863d9bc0a07192af144f1b513b1e29407cb84`. A fresh nested npm install passed the package smoke check and `--packed` including deferred trust, duplicate registration, removal and rollback. All 1,425 tests across 11 suites and 32 Chromium journeys passed. The earlier archive digest above identifies the build before the IME fix.
 
 ## After migration
 

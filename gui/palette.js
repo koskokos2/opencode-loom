@@ -1,5 +1,5 @@
 const ui = require("@opencode/ui")
-const { pickerKeys } = require("./picker-keys")
+const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { paletteQuery } = require("./generated/palette-query")
 const { results } = require("./palette-model")
 
@@ -157,7 +157,16 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         icon: "magnifying-glass",
         placeholder: "Search sessions",
         clearable: true,
-        keys: [...pickerKeys, "ArrowUp", "ArrowDown", "Shift+Enter", "mod+.", "alt+Enter", "Escape"],
+        keys: [
+          ...pickerKeys,
+          ...sessionKeys(ctx),
+          "ArrowUp",
+          "ArrowDown",
+          "Shift+Enter",
+          "mod+.",
+          "alt+Enter",
+          "Escape",
+        ],
         onSubmit: () => {
           if (selected) open(selected)
         },

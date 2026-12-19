@@ -8,6 +8,16 @@ import { disposable } from "../../gui/tab-retention"
 import { decodeStore } from "../../gui/stores"
 import { restoreTarget } from "../../gui/panel-history"
 import { fileIndex } from "../../gui/pr-files"
+import { sessionChord } from "../../gui/picker-keys"
+
+test("Sessions delegates only supported single chords to composing search fields", () => {
+  for (const label of ["⇧⌘E", "Ctrl+Shift+E"]) expect(sessionChord(label)).toBe("mod+Shift+e")
+  for (const label of ["⌥⇧⌘J", "Ctrl+Alt+Shift+J", "Ctrl+Shift+Alt+J"])
+    expect(sessionChord(label)).toBe("mod+Shift+alt+j")
+  expect(sessionChord("⌥⌘S")).toBe("mod+alt+s")
+  for (const label of [null, "", "⌘F", "Ctrl+K Ctrl+E", "⇧⌘F6", "Shift+E", "Ctrl+1"])
+    expect(sessionChord(label)).toBeUndefined()
+})
 
 test("legacy single PR panels retain their own session target and selected tab", () => {
   const strip = { session: "one", ids: ["pr", "changes"], selected: "pr" }

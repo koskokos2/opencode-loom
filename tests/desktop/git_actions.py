@@ -1,6 +1,7 @@
 """Desktop Git journeys use one disposable checkout and a file-only bare remote."""
 
 import subprocess
+import sys
 from pathlib import Path
 
 from sidebar import elements, seeded
@@ -45,6 +46,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     commit(repo, "one.txt", "First change")
     original = command(remote, "rev-parse", "main")
     folder = palette("has:unpushed branch:main")
+    check_folder_modifiers(launch, folder, repo, tap)
     check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text)
     setup = launch("watcher", folder + [tap("popup-item-watcher", 3.3)], 5.1)
     assert "loom-watcher-filter" in setup
@@ -180,6 +182,24 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     assert command(repo, "rev-parse", "HEAD") == command(remote, "rev-parse", "main")
     assert command(repo, "show", "stash:two.txt") == "local"
     assert "UU two.txt" in command(repo, "status", "--porcelain")
+
+
+def check_folder_modifiers(launch, folder, repo, tap):
+    modifier = "alt" if sys.platform == "darwin" else "shift"
+    for held in ("", modifier):
+        menu = launch(
+            "folder-modifier-" + (held or "plain"),
+            folder[:-1]
+            + [
+                {"t": 2.55, "hold": held},
+                {**tap("loom-popup-folder-" + str(repo), 2.95), "type": "secondary-click"},
+                {"t": 3.5, "hold": ""},
+            ],
+        )
+
+        for a, b in [("rebase", "merge"), ("copy", "reveal")]:
+            above = menu["popup-item-" + a]["rect"][1] < menu["popup-item-" + b]["rect"][1]
+            assert above == bool(held)
 
 
 def check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text):

@@ -1,5 +1,5 @@
 const ui = require("@opencode/ui")
-const { pickerKeys } = require("./picker-keys")
+const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { clusterByTicket } = require("./generated/pr-queue")
 const { queue, filter, pasted, facts } = require("./pr-dashboard-model")
 const { prMark } = require("./pr-mark")
@@ -145,7 +145,7 @@ function installPrs(ctx, data, panels, review) {
         ui.field({
           key: prefix + "pr-search",
           editor: view.editor,
-          keys: pickerKeys,
+          keys: [...pickerKeys, ...sessionKeys(ctx)],
           grow: 1,
           minW: 0,
           placeholder: "Search pull requests",

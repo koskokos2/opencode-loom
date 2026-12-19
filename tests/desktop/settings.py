@@ -6,6 +6,42 @@ from pathlib import Path
 from sidebar import elements, seeded
 
 
+def check_editor(out, run, tap, key, gui, folder):
+    for preferred in ("auto", "example", "missing", "none"):
+        name = "editor-" + preferred
+        plugin = seeded(out, gui, name, {"openIn": {"app": preferred}, "sidebar-layout": "sessions"})
+        module = plugin / "open-folder.js"
+        source = module.read_text()
+        marker = "const { Dialog, Toast, System, Workspace, Store } = ctx.services"
+        assert source.count(marker) == 1
+        module.write_text(
+            source.replace(
+                marker,
+                """
+          const { Dialog, Toast, Store } = ctx.services
+          const Workspace = {
+            OpenInApps: () => [{id:"example",name:"Test editor"}],
+            OpenIn: (id, directory) => Dialog.AlertAsync({title:id,body:directory})
+          }
+          const System = { CopyText: () => { throw Error("Unexpected copy") } }
+        """,
+            )
+        )
+        context = [{**tap("loom-dir-" + folder, 0.6), "type": "secondary-click"}]
+        if preferred == "none":
+            rows = run(name, context, "sessions", plugin=plugin)
+            assert "popup-item-reveal" in rows and "popup-item-open-in" not in rows
+            continue
+        events = context + [tap("popup-item-open-in", 1.1)]
+        if preferred != "example":
+            chooser = run(name + "-chooser", events, "sessions", plugin=plugin)
+            assert chooser["plugin-prompt-opt-0"]["label"] == "Test editor"
+            events.append(key("Enter", 1.65))
+        opened = run(name, events, "sessions", plugin=plugin)
+        assert opened["plugin-prompt-card"]["label"] == "example"
+        assert any(e.get("text") == folder for e in elements(out, name))
+
+
 def check_settings(out, run, tap, key):
     settings = [
         key(",", 0.4, cmd=True),
@@ -16,6 +52,7 @@ def check_settings(out, run, tap, key):
     assert "plugin-switch-opencode-worktree-sidebar" in rows
     folder = next(k.removeprefix("loom-dir-") for k in rows if k and k.startswith("loom-dir-"))
     gui = Path(__file__).resolve().parents[2] / "gui"
+    check_editor(out, run, tap, key, gui, folder)
     plugin = seeded(out, gui, "hidden-settings", {"folders": {"hidden": [folder]}})
     hidden = run("hidden-settings", settings, "sessions", height=3600, plugin=plugin)
     assert "loom-dir-" + folder not in hidden

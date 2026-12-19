@@ -91,3 +91,43 @@ def check_shortcuts(run, tap, key):
     ]
     assert "loom-tabs" not in run("old-binding", remap + [toggle(4.15)])
     assert "loom-tabs" in run("new-binding", remap + [key("j", 4.15, cmd=True, alt=True, shift=True)])
+    check_composition(run, tap, key, toggle, remap)
+
+
+def check_composition(run, tap, key, toggle, remap):
+    def preedit(t, text):
+        return {"type": "ime", "preedit": text, "t": t}
+
+    def commit(t):
+        return {"type": "ime", "commit": "仮名", "t": t}
+
+    for target in ["prompt", "loom-filter", "loom-popup-filter"]:
+        popup = target == "loom-popup-filter"
+        start = [toggle(0.4) if popup else tap(target, 0.4), preedit(0.85, "かな")]
+        events = start + [toggle(1.1), preedit(1.45, "仮名"), commit(1.8)]
+        rows = run("ime-" + target, events)
+        assert ("loom-tabs" in rows) == popup
+        field = rows["prompt" if target == "prompt" else "input"]
+        assert field["focused"] and field["text"] == "仮名"
+        cancelled = run("ime-cancel-" + target, start + [preedit(1.2, ""), toggle(1.7)])
+        assert ("loom-tabs" in cancelled) != popup
+
+    for tab in ("active", "new", "prs", "messages"):
+        events = [
+            toggle(0.4),
+            tap("loom-popup-" + tab, 0.85),
+            preedit(1.2, "かな"),
+            toggle(1.6),
+            commit(2.1),
+        ]
+        rows = run("ime-" + tab, events)
+        assert "loom-tabs" in rows and rows["input"]["focused"] and rows["input"]["text"] == "仮名"
+        assert "loom-tabs" not in run("ime-close-" + tab, events + [toggle(2.55)])
+
+    def custom(t):
+        return key("j", t, cmd=True, alt=True, shift=True)
+
+    start = remap + [tap("loom-filter", 4.3), preedit(4.7, "かな"), custom(5), commit(5.4)]
+    stayed = run("ime-remap", start)
+    assert "loom-tabs" not in stayed and stayed["input"]["text"] == "仮名"
+    assert "loom-tabs" in run("ime-remap-finished", start + [custom(5.85)])

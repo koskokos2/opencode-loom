@@ -4275,6 +4275,7 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 ## 2026-12-19
 
 - Restore one or all **Hidden folders** and check the current **Sessions shortcut** in Loom’s plugin settings.
+- Fixed the default **Sessions** shortcut moving focus or closing search while you were choosing an input method candidate.
 - Fixed tabs closing above the 45-session target when you cleared the composer, then attached a note without typing again.
 - Fixed lost Git replies appearing as failures. **Result unknown** in **Inbox** lets you check what happened before retrying and choose **Dismiss notice** afterward.
 - Fixed **Inbox** still showing **Awaiting your reply** on a checked-out PR after you resolved the thread.

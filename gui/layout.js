@@ -238,7 +238,6 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("left-sidebar", "Switch between worktrees and OpenCode list", restore, "mod+alt+l")
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
-  command("toggle", "Sessions", () => open(), "mod+shift+e")
   ctx.AddSetting({
     id: "popup-shortcut",
     title: "Sessions shortcut",
