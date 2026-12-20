@@ -169,7 +169,7 @@ function createFolders(ctx, data) {
     const member = groupOf(groups(), group.path)
     const match = sameBranch([]).find((item) => item.directories.includes(group.path))
     const choice = await Menu.OpenAsync({
-      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
         ...(match ? [{ id: "shared", title: `Group ${match.directories.length} folders on ${match.branch}` }] : []),
         { id: "new", title: "New group" },

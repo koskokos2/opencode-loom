@@ -101,6 +101,10 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     assert "popup-item-new" in folder and "loom-popup-folder-" + str(refunds) in folder
     ticket = "loom-popup-ticket-DEMO-1"
     assert ticket in search("ticket", "DEMO-1")
+    ticket_menu = search("ticket-actions", "DEMO-1", [tap(ticket, 2.7, secondary=True)])
+    assert ticket_menu["popup-item-copy"]["label"] == "Copy ticket link"
+    pr_menu = search("pr-actions", "pr:ready #17", [tap(pr, 2.7, secondary=True)])
+    assert "popup-item-reader" in pr_menu and "popup-item-since" in pr_menu
     hidden = seeded(out, gui, "hidden-team", {"sprintTeams": {"hidden": ["team"]}})
     assert ticket not in search("hidden-team", "DEMO-1", plugin=hidden)
     preview = [key("ArrowRight", 2.7)]
@@ -268,7 +272,13 @@ def check_edges(search, tap, key, out, gui, request, outside):
         result = search(
             action.lower() + "-history",
             "agate",
-            [tap("loom-popup-actions", 2.7), tap("popup-item-archive", 3.15), key("Enter", 3.8)],
+            [
+                tap("loom-history-" + outside["id"], 2.7, secondary=True)
+                if action == "Archive"
+                else key(".", 2.7, cmd=True),
+                tap("popup-item-archive", 3.15),
+                key("Enter", 3.8),
+            ],
             history=True,
             at=4.8,
         )

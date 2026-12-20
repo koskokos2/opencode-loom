@@ -28,23 +28,29 @@ function stateIcon(state, size = 14) {
 /** @param {WindowContext} ctx @param {(pr:BranchPr)=>void} open @param {(pr:BranchPr)=>void} github */
 function createMarkMenu(ctx, open, github) {
   const { Menu, System } = ctx.services
-  /** @param {BranchPr} pr @param {UiEvent} event */
-  return async function markMenu(pr, event) {
+  /** @param {BranchPr} pr @param {UiEvent|undefined} event @param {QueueItem["tickets"]} [tickets] @param {()=>boolean} [current] */
+  return async function markMenu(pr, event, tickets = [], current = () => true) {
     if (!valid(pr)) return
     const choice = await Menu.OpenAsync({
-      x: event.x,
-      y: event.y,
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-pr-search", align: "end" }),
       items: [
         { id: "open-pr", title: `Open PR #${pr.number}`, icon: "review" },
         { id: "github", title: "Open on GitHub", icon: "github" },
         { id: "copy-pr", title: "Copy PR link", icon: "copy" },
-        { id: "copy-branch", title: "Copy branch name", icon: "branch" },
+        ...(pr.branch ? [{ id: "copy-branch", title: "Copy branch name", icon: "branch" }] : []),
+        ...tickets.map((ticket, i) => ({ id: `ticket-${i}`, title: `Open ${ticket.id}`, icon: "arrow-up-right" })),
       ],
     })
+    if (!choice || !current()) return
     if (choice === "open-pr") open(pr)
     if (choice === "github") github(pr)
-    if (choice === "copy-pr") System.CopyText(pr.url)
+    if (choice === "copy-pr") System.CopyText(`https://github.com/${pr.repo}/pull/${pr.number}`)
     if (choice === "copy-branch") System.CopyText(pr.branch)
+    if (choice.startsWith("ticket-")) {
+      const ticket = tickets.at(Number(choice.slice(7)))
+      if (ticket && /^https:\/\/linear\.app\/[\w-]+\/issue\/[\w-]+(?:\/[^\s\\]*)?$/i.test(ticket.url))
+        System.OpenExternal(ticket.url)
+    }
   }
 }
 module.exports = { prMark, stateIcon, createMarkMenu }

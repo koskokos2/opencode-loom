@@ -2,6 +2,8 @@
 
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 from sidebar import seeded
 
@@ -178,7 +180,41 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     choose = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-new", 1.6)]
     branch = "loom-choice-pr-" + str(first)
     assert "#17" in check("new-branch", choose)[branch]["label"]
+    assert "popup-item-copy-pr" in check("new-branch-menu", choose + [tap(branch, 3.2, secondary=True)])
     assert "loom-detail-title" in check("new-branch-open", choose + [tap(branch, 3.2)])
+
+    # The second folder was active more recently. Select the first folder,
+    # then give it a new session while the picker is open.
+    def bump_first():
+        Event().wait(3.4)
+        request("session", {"title": "Updated task", "location": {"directory": str(first)}})
+
+    def folders(rows):
+        return [e for e in matching(rows, "choice-") if e.get("label") in (first.name, second.name)]
+
+    down_to_first = choose + [key("ArrowDown", 2.6)]
+    before = folders(check("new-order", down_to_first))
+    assert before[1]["label"] == first.name and before[1]["itemSelected"]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        change = pool.submit(bump_first)
+        after = folders(check("new-reordered", down_to_first))
+        change.result()
+    assert after[0]["label"] == first.name and after[0]["itemSelected"]
+    requests = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-prs", 1.6)]
+    cards = check("picker-prs", requests)
+    first_pr, second_pr = matching(cards, "loom-popup-pr-example/")
+    assert first_pr["itemSelected"]
+    down = requests + [key("ArrowDown", 3.6)]
+    selected = check("picker-pr-actions", down + [key(".", 4.05, cmd=True)])
+    assert selected[second_pr["key"]]["itemSelected"]
+    assert selected["popup-item-open-pr"]["label"] == "Open PR #" + second_pr["key"].split("#")[-1]
+    assert selected["popup-item-open-pr"]["rect"][0] > selected[second_pr["key"]]["rect"][0] + 200
+    refreshed = check("picker-pr-refresh", down + [tap("loom-popup-refresh", 3.95)])
+    assert refreshed[second_pr["key"]]["itemSelected"]
+    assert "popup-item-copy-branch" in check(
+        "picker-pr-context", requests + [tap(first_pr["key"], 3.6, secondary=True)]
+    )
+    assert "loom-detail-title" in check("picker-pr-open", down + [key("Enter", 3.95)])
     plugin = seeded(out, gui, "counts", {"stripStyle": {"by": "counts"}})
     prs = run("strip-prs", [tap("loom-strip-prs", 3.2)], live=(url, sessions[0]["id"]), at=5, plugin=plugin)
     assert any(k and k.startswith("popup-item-") and "#17" in row.get("label", "") for k, row in prs.items())

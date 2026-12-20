@@ -100,7 +100,9 @@ def check_appearance(out, run, tap, key, fixture):
     assert picker["loom-all"]["rect"][3] == 28 and picker["loom-inbox-count"]["rect"][3] == 16
     assert picker["loom-all"]["rect"][0] == picker["loom-popup-filter"]["rect"][0]
     assert picker["loom-history-toggle"]["rect"][1] > picker["loom-tabs"]["rect"][1]
-    assert picker["loom-history-toggle"]["rect"][0] < picker["loom-popup-actions"]["rect"][0]
+    assert "loom-popup-actions" not in picker
+    x, _, width, _ = picker["loom-picker-search"]["rect"]
+    assert picker["loom-history-toggle"]["rect"][0] == x + width - 24
     caps = {e.get("text") for e in elements(out, "appearance-picker") if "loom-shortcuts" in e["path"]}
     assert {"⇥", "↑", "↓", "⏎", "⌘"} <= caps
     assert (
@@ -117,6 +119,11 @@ def check_appearance(out, run, tap, key, fixture):
     assert narrow["loom-panel-open"]["rect"][1] > narrow["loom-popup-pr-search"]["rect"][1]
     new = start + [tap("loom-popup-new", 0.9)]
     choices = run("appearance-new", new, "sessions", scheme="dark")
+    folders = [v for k, v in choices.items() if k and k.startswith("choice-") and v.get("label")]
+    assert folders[0]["label"] == "lumen" and folders[0]["itemSelected"]
+    assert folders[1]["label"] == "harbor"
+    folder_menu = run("appearance-new-menu", new + [key(".", 1.4, cmd=True)], "sessions")
+    assert "popup-item-new" in folder_menu and "popup-item-group" in folder_menu
     activity = next(
         v
         for k, v in choices.items()

@@ -5,7 +5,7 @@ const { createPalette } = require("./palette")
 const { pickerKeys, sessionKeys, registerSessions } = require("./picker-keys")
 const { savedValue } = require("./stores")
 const { pickerTab, pickerFooter, historyButton } = require("./picker-controls")
-const { folderChoices, choiceRow } = require("./picker-folders")
+const { recentFolders, folderChoices, choiceRow } = require("./picker-folders")
 
 const tabs = [
   { id: "all", label: "All" },
@@ -20,53 +20,71 @@ function createChoices(ctx, data, tree, reader) {
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
   let cursor = 0
-  let count = 0
+  let selectedPath = ""
+  /** @type {ReturnType<typeof folderChoices>} */
+  let choices = []
+  /** @type {{model:Groups,folders:ReturnType<typeof recentFolders>}|undefined} */
+  let cache
   editor.Changed.Connect(() => {
     cursor = 0
+    selectedPath = ""
+    choices = []
   })
-  /** @type {(()=>void)|undefined} */
-  let override
   editor.KeyPressed.Connect((key) => {
     if (key === "Escape") return editor.SetText("")
+    if (key === "mod+." && choices[cursor]) return void tree.folderMenu(choices[cursor].group, true)
     if (key !== "ArrowUp" && key !== "ArrowDown") return
-    if (count) cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + count) % count
+    if (!choices.length) return
+    cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + choices.length) % choices.length
+    selectedPath = choices[cursor].key
     changed.Fire()
   })
   function render() {
     changed.Version()
     const filter = editor.Text().trim().toLowerCase()
-    const choices = folderChoices(data.groups(), data, filter)
+    const model = data.groups()
+    if (cache?.model !== model) cache = { model, folders: recentFolders(model, data) }
+    const rows = folderChoices(cache.folders, data, filter)
+    choices = rows
     const now = ctx.services.System.Now()
-    count = choices.length
+    const count = rows.length
     const canAsk = tree.aliases.remembered()
-    if (cursor >= count) cursor = 0
+    cursor = selectedPath
+      ? Math.max(
+          0,
+          rows.findIndex((row) => row.key === selectedPath),
+        )
+      : 0
+    selectedPath = rows[cursor]?.key || ""
     /** @param {number} i @param {boolean} [ask] */
     function pick(i, ask) {
-      if (i < 0 || i >= choices.length) return
-      const row = choices[i]
+      if (!rows[i] || rows[i].key !== choices[i]?.key) return
+      const row = rows[i]
       tree.draft(row.group, true, ask)
     }
     const selected = cursor
-    override = () => pick(selected, true)
     return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
-      ui.field({
-        key: "loom-choice-filter",
-        editor,
-        w: "full",
-        clearable: !!filter,
-        placeholder: "Find a folder or branch",
-        keys: [
-          ...pickerKeys,
-          ...sessionKeys(ctx),
-          "ArrowUp",
-          "ArrowDown",
-          ...(filter ? ["Escape"] : []),
-          "alt+Enter",
-          "Shift+Enter",
-        ],
-        onSubmit: (e) => pick(selected, e.alt),
-      }),
-      choices.length
+      ui.row({ key: "loom-picker-search", w: "full" }, [
+        ui.field({
+          key: "loom-choice-filter",
+          editor,
+          w: "full",
+          clearable: !!filter,
+          placeholder: "Find a folder or branch",
+          keys: [
+            ...pickerKeys,
+            ...sessionKeys(ctx),
+            "ArrowUp",
+            "ArrowDown",
+            ...(filter ? ["Escape"] : []),
+            "alt+Enter",
+            "Shift+Enter",
+            "mod+.",
+          ],
+          onSubmit: (e) => pick(selected, e.alt),
+        }),
+      ]),
+      rows.length
         ? ui.virtualList({
             key: "loom-choice-list",
             count,
@@ -76,8 +94,18 @@ function createChoices(ctx, data, tree, reader) {
             estimatedRowHeight: 36,
             version: JSON.stringify([filter, selected, data.generation(), canAsk]),
             scrollToIndex: selected,
-            rowKey: (i) => "choice-" + choices[i].key,
-            renderRow: (i) => choiceRow(choices[i], data, reader, now, i === selected, canAsk, (ask) => pick(i, ask)),
+            rowKey: (i) => "choice-" + rows[i].key,
+            renderRow: (i) =>
+              choiceRow(
+                rows[i],
+                data,
+                reader,
+                now,
+                i === selected,
+                canAsk,
+                (ask) => pick(i, ask),
+                (e) => void tree.folderMenu(rows[i].group, true, e),
+              ),
           })
         : ui.text(filter ? "No matches" : "No local folders", {
             pad: 10,
@@ -88,9 +116,14 @@ function createChoices(ctx, data, tree, reader) {
   return {
     editor,
     render,
-    ask: () => override?.(),
+    ask: () => {
+      if (choices[cursor]) tree.draft(choices[cursor].group, true, true)
+    },
     reset: () => {
       cursor = 0
+      selectedPath = ""
+      choices = []
+      cache = undefined
       editor.SetText("")
     },
   }
@@ -309,7 +342,7 @@ function installPicker(ctx, data, tree, prs) {
               key: "loom-keyboard",
               icon: "opencode-worktree-sidebar:loom-keyboard",
               label: "Keyboard shortcuts",
-              help: "⇥ Switch tabs · ⌘1–5 Jump to tab\n⌘F Focus search · ⌘⇧. Visible tabs\n⌥↵ Switch between titles and history\n⌘W Close",
+              help: "⇥ Switch tabs · ⌘1–5 Jump to tab\n⌘F Focus search · ⌘⇧. Visible tabs\n⌘. Actions · ⌥↵ Switch between titles and history\n⌘W Close",
               size: "small",
               variant: "ghost-muted",
               onPress: () => {

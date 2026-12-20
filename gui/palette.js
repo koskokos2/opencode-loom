@@ -84,14 +84,23 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (row.kind !== "link") return
     const token = revision
     const id = await Menu.OpenAsync({
-      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
-        { id: "open", title: row.section === "PRs" ? "Open on GitHub" : "Open in Linear" },
-        ...(row.review ? [{ id: "since", title: "Since I last looked" }] : []),
+        ...(row.review ? [{ id: "reader", title: `Open PR #${row.review.pr.number}`, icon: "review" }] : []),
+        {
+          id: "open",
+          title: row.review ? "Open on GitHub" : "Open in Linear",
+          icon: row.review ? "github" : "arrow-up-right",
+        },
+        { id: "copy", title: row.review ? "Copy PR link" : "Copy ticket link", icon: "copy" },
+        ...(row.review ? [{ id: "since", title: "Since I last looked", icon: "clock" }] : []),
       ],
     })
-    if (id === "open" && token === revision && valid(row)) System.OpenExternal(row.url)
-    if (id === "since" && row.review && token === revision && valid(row)) {
+    if (token !== revision || !valid(row)) return
+    if (id === "reader" && row.review) return open(row)
+    if (id === "copy") System.CopyText(row.url)
+    if (id === "open") System.OpenExternal(row.url)
+    if (id === "since" && row.review) {
       const { pr } = row.review
       tree.since({ id: `pr:${pr.repo.toLowerCase()}#${pr.number}`, directory: row.directory || "" }, row.review)
     }
@@ -145,9 +154,6 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         )
       : 0
     const selected = items.at(cursor)
-    const menu =
-      selected &&
-      ((selected.kind === "session" && !selected.item.draft) || selected.kind === "folder" || selected.kind === "link")
     const index = cursor
     const header = [
       ui.field({
@@ -173,19 +179,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
       }),
     ]
     header.push(toggle)
-    if (menu)
-      header.push(
-        ui.iconButton({
-          key: "loom-popup-actions",
-          label: selected.kind === "session" ? "Session actions" : "Actions",
-          icon: "opencode-worktree-sidebar:loom-more",
-          size: "small",
-          variant: "ghost-muted",
-          help: `Shift+Enter · ${selected.title}`,
-          onPress: () => void actions(selected),
-        }),
-      )
-    const body = [ui.row({ gap: 4, mb: 8, w: "full", h: 32, align: "center" }, header)]
+    const body = [ui.row({ key: "loom-picker-search", gap: 4, mb: 8, w: "full", h: 28, align: "center" }, header)]
     if (items.length)
       body.push(
         ui.virtualList({

@@ -78,10 +78,11 @@ function sessionActions(ctx, data, expand, preview, since) {
     return e?.x !== undefined && e.y !== undefined
       ? { x: e.x, y: e.y }
       : {
+          align: /** @type {const} */ ("end"),
           anchorKey: Dialog.IsOpen("compare-edits")
             ? "loom-compare-heading"
             : dialog
-              ? "loom-popup-actions"
+              ? "loom-picker-search"
               : "loom-filter-options",
         }
   }

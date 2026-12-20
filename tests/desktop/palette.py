@@ -12,7 +12,11 @@ def check_palette(run, tap, key):
     match = query("palette-title", "repo:harbor retry")
     sessions = [v["label"] for k, v in match.items() if k and k.startswith("loom-popup-session-")]
     assert len(sessions) == 1 and "Retry uploads" in sessions[0]
-    assert "loom-popup-actions" in match and "loom-hide-hints" in match
+    assert "loom-popup-actions" not in match and "loom-hide-hints" in match
+    assert (
+        match["loom-popup-filter"]["rect"]
+        == query("palette-geometry", "repo:missing")["loom-popup-filter"]["rect"]
+    )
     clear = query("palette-clear", "repo:harbor retry", key("Escape", 1.55))
     assert "loom-popup-rows" in clear and "loom-palette" not in clear and clear["input"]["focused"]
     closed = query("palette-close", "retry", key("Escape", 1.5), key("Escape", 1.95))

@@ -64,14 +64,14 @@ function hint(keys, label) {
 
 /** @param {string} tab @param {()=>void} hide */
 function pickerFooter(tab, hide) {
-  const prs = tab === "prs"
   return ui.row({ key: "loom-shortcuts", w: "full", align: "center", px: 8, pt: 7, gap: 8 }, [
     ui.box({ pin: { top: 0, left: 0, right: 0 }, h: 1, fill: "border-weak" }, []),
     ui.row({ grow: 1, minW: 0, align: "center", gap: 14, wrap: true }, [
       hint(["Tab"], "Switch tabs"),
-      ...(prs ? [] : [hint(["ArrowUp", "ArrowDown"], "Move")]),
-      hint(["Enter"], tab === "new" ? "Create" : prs ? "Open link" : "Open"),
-      ...(prs ? [] : [tab === "new" ? hint(["Shift+Enter"], "Choose alias") : hint(["mod+."], "Actions")]),
+      hint(["ArrowUp", "ArrowDown"], "Move"),
+      hint(["Enter"], tab === "new" ? "Create" : "Open"),
+      hint(["mod+."], "Actions"),
+      ...(tab === "new" ? [hint(["Shift+Enter"], "Choose alias")] : []),
     ]),
     ui.button({ key: "loom-hide-hints", text: "Hide", size: "small", variant: "ghost-muted", onPress: hide }),
   ])

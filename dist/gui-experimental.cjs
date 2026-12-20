@@ -4278,7 +4278,7 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 - Stage and unstage files, hunks and lines without a confirmation. Hold Option when opening folder menus for alternate Git actions.
 - Click a timer for **Agent activity**, task progress and reported files. **Show more** flags waiting and unread sessions. Browse group icons by category.
 - PR tabs show thread counts, reading progress and checks. Comments show initials and age. Copy PR links and thread paths.
-- Restored original icons, full-width titles and hover actions. Click pins to unpin. **Sessions** shows shortcut hints and folder activity in **New**.
+- In **Sessions**, right-click results for actions, browse recent folders in **New** and navigate **PRs** with the arrow keys. Restored original icons, hover actions and click-to-unpin.
 - Fixed rapid Tab navigation and reopening **Sessions** after keyboard dismissal.
 - Fixed premature timeouts in **Git changes** and process selection in **Review PR in Loom**. Replace the installed Quick Action to update it.
 

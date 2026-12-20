@@ -9,6 +9,7 @@ const { createPrData } = require("./pr-data")
 const { installLinear } = require("./linear")
 const { installReader } = require("./pr-reader")
 const { installDashboard } = require("./pr-dashboard")
+const { prSelection } = require("./pr-selection")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review */
 function installPrs(ctx, data, panels, review) {
@@ -27,10 +28,12 @@ function installPrs(ctx, data, panels, review) {
     if (records.enabled.Get().shown && watching()) void records.readSprint(true)
   })
   const panel = installDashboard(ctx, data, panels, records, account, reader)
-  popup.editor.Submitted.Connect(() => {
-    const ref = pasted(popup.editor.Text())
-    if (ref && showingPrs && Dialog.IsOpen("switcher")) reader.open(ref)
-  })
+  const selection = prSelection(
+    popup.editor,
+    reader,
+    () => showingPrs && Dialog.IsOpen("switcher"),
+    () => changed.Fire(),
+  )
   /** @param {typeof popup} view @param {boolean} [force] @param {boolean} [recheck] */
   function load(view, force = false, recheck = false) {
     if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force, false, recheck)
@@ -52,8 +55,8 @@ function installPrs(ctx, data, panels, review) {
     }
     Layout.OpenPanel("prs")
   }
-  /** @param {QueueItem} row @param {string} prefix */
-  function card(row, prefix) {
+  /** @param {QueueItem} row @param {string} prefix @param {boolean} selected */
+  function card(row, prefix, selected) {
     const pr = row.pr
     const unread = reader.comments.label(pr)
     const details = [...facts(pr, row.sources.has("requested"), unread), row.author ? "@" + row.author : ""].filter(
@@ -71,10 +74,12 @@ function installPrs(ctx, data, panels, review) {
         py: 4,
         gap: 6,
         radius: 8,
+        selected,
         hover: "surface-hover",
         label: pr.title,
         help: [pr.title, `${pr.repo} #${pr.number}`, pr.branch, ...details].join("\n"),
         onPress: () => reader.open(pr),
+        onContextMenu: (e) => selection.actions(row, e),
       },
       [
         prMark(pr, unread),
@@ -115,6 +120,7 @@ function installPrs(ctx, data, panels, review) {
     const all = queue(data, lists, enabled ? sprint : undefined)
     const rows = filter(all, [source], query)
     const clusters = clusterByTicket(rows)
+    const { highlighted, clusterIndex } = selection.update(query, clusters)
     const result = linear ? sprint : lists
     let message = !source ? "Loading pull requests…" : linear ? sprintError : listError
     if (!message && result?.status !== "ok") {
@@ -150,6 +156,8 @@ function installPrs(ctx, data, panels, review) {
         source === id,
         () => {
           view.source = id
+          selection.reset()
+          view.editor.Focus()
           changed.Fire()
           load(view, false, true)
         },
@@ -161,7 +169,15 @@ function installPrs(ctx, data, panels, review) {
         ui.field({
           key: prefix + "pr-search",
           editor: view.editor,
-          keys: [...pickerKeys, ...sessionKeys(ctx)],
+          keys: [
+            ...pickerKeys,
+            ...sessionKeys(ctx),
+            "ArrowUp",
+            "ArrowDown",
+            "Shift+Enter",
+            "mod+.",
+            ...(query ? ["Escape"] : []),
+          ],
           grow: 1,
           minW: 0,
           placeholder: "Search pull requests",
@@ -233,7 +249,8 @@ function installPrs(ctx, data, panels, review) {
               w: "full",
               count: clusters.length,
               estimatedRowHeight: 42,
-              version: JSON.stringify([version, source, query, data.generation()]),
+              version: JSON.stringify([version, source, query, data.generation(), highlighted]),
+              scrollToIndex: clusterIndex,
               rowKey: (i) => prefix + "cluster-" + clusters[i].key,
               renderRow: (i) => {
                 const { ticket, rows: items } = clusters[i]
@@ -249,7 +266,7 @@ function installPrs(ctx, data, panels, review) {
                         }),
                       ]
                     : []),
-                  ...items.map((item) => card(item, prefix)),
+                  ...items.map((item) => card(item, prefix, item.key === highlighted)),
                 ])
               },
             }),
@@ -271,6 +288,7 @@ function installPrs(ctx, data, panels, review) {
     /** @param {boolean} visible */
     show(visible) {
       showingPrs = visible
+      if (!visible) selection.reset()
       if (visible) load(popup, false, true)
     },
   }

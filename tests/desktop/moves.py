@@ -59,7 +59,7 @@ def model(settings):
 def popup_actions(run, tap, key, active, target):
     search = [key("e", 1.15, cmd=True, shift=True), {"type": "type", "t": 1.65, "text": target["title"]}]
     for case, event in [
-        ("popup-actions", tap("loom-popup-actions", 2.4)),
+        ("popup-actions", tap("loom-popup-session-" + target["id"], 2.4, secondary=True)),
         ("popup-key", key("Enter", 2.4, shift=True)),
     ]:
         result = run(case, search + [event], live=active, width=680)

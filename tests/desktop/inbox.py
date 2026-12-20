@@ -12,6 +12,9 @@ def check_inbox(out, run, tap, key):
     assert "Needs you · 6" in labels and "Running · 2" in labels
     choices = [(k, v["label"]) for k, v in rows.items() if k and k.startswith("loom-choice-ses_")]
     first, title = choices[0]
+    context = run("inbox-actions", start + [tap(first, 1, secondary=True)])
+    assert "popup-item-open" in context and "popup-item-actions" in context
+    assert rows["loom-inbox-all"]["rect"][3] == 22
     next_item = key("n", 0.45, cmd=True, alt=True)
     assert run("inbox-next", [next_item])["title-button"]["label"] == title
     assert (
@@ -26,6 +29,8 @@ def check_inbox(out, run, tap, key):
     sleeping = run("inbox-sleeping", show)
     later = first.replace("loom-choice-", "loom-later-")
     assert first in sleeping and sleeping[later]["label"] == "Restore"
+    restore_menu = run("inbox-restore-menu", show + [tap(first, 2.45, secondary=True)])
+    assert "popup-item-restore" in restore_menu and "popup-item-tomorrow" not in restore_menu
     restored = run("inbox-restore", show + [tap(later, 2.45), tap("loom-inbox-all", 2.85)])
     assert first in restored and restored["loom-popup-active"]["label"] == "Inbox · 6"
     tomorrow = run("inbox-tomorrow", start + [tap(later, 1), tap("popup-item-tomorrow", 1.55)])
@@ -90,6 +95,8 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
     assert "Needs you · 1" in texts("notices")
     only = launch("sessions", start + [tap("loom-inbox-sessions", 2.45)])
     assert "loom-choice-git:" + str(repo) not in only and only["loom-popup-active"]["label"] == "Inbox · 1"
+    context = launch("pr-actions", start + [tap("loom-choice-pr:example/demo#18", 2.65, secondary=True)])
+    assert context["popup-item-copy"]["label"] == "Copy PR link"
     later = start + [tap("loom-later-pr:example/demo#18", 2.65), tap("popup-item-update", 3.15)]
     assert "loom-choice-pr:example/demo#18" not in launch("later", later)
     assert "loom-choice-pr:example/demo#18" in launch(

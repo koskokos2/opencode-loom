@@ -163,13 +163,16 @@ function createHistory(ctx, data, tree) {
     const group = pin?.group || groups.find((g) => g.path === row.directory)
     const item = pin?.item || group?.items.find((i) => i.id === row.sessionID)
     const choice = await Menu.OpenAsync({
-      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-actions" }),
+      ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
-        { id: "open", title: "Open session" },
-        ...(match ? [{ id: "preview", title: "Preview" }] : []),
-        ...(canReference ? [{ id: "reference", title: "Reference in current session" }] : []),
-        ...(item && !row.archived ? [{ id: "session", title: "Session actions" }] : []),
-        { id: "archive", title: row.archived ? "Unarchive" : "Archive" },
+        { id: "open", title: "Open session", icon: "arrow-up-right" },
+        ...(match
+          ? [{ id: "preview", title: expanded === row.sessionID ? "Collapse preview" : "Preview", icon: "eye" }]
+          : []),
+        ...(canReference ? [{ id: "reference", title: "Reference in current session", icon: "edit" }] : []),
+        ...(item && !row.archived ? [{ id: "session", title: "Session actions", icon: "checklist" }] : []),
+        { kind: "separator" },
+        { id: "archive", title: row.archived ? "Unarchive" : "Archive", icon: "archive" },
       ],
     })
     if (token !== version || !Dialog.IsOpen("switcher")) return
@@ -415,7 +418,7 @@ function renderHistory(view) {
     ),
   )
   return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
-    ui.row({ w: "full", gap: 4, align: "center" }, [
+    ui.row({ key: "loom-picker-search", w: "full", gap: 4, align: "center" }, [
       ui.field({
         editor,
         key: "loom-history-filter",
@@ -441,19 +444,6 @@ function renderHistory(view) {
         },
       }),
       view.toggle,
-      ...(selected
-        ? [
-            ui.iconButton({
-              key: "loom-popup-actions",
-              label: "Actions",
-              icon: "opencode-worktree-sidebar:loom-more",
-              size: "small",
-              variant: "ghost-muted",
-              help: "Shift+Enter · " + selected.title,
-              onPress: () => void menu(selected),
-            }),
-          ]
-        : []),
     ]),
     ui.row({ w: "full", align: "center", gap: 6 }, [
       ui.frame(

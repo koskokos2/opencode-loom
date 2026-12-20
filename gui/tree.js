@@ -243,7 +243,7 @@ function createTree(ctx, data, reader, git) {
     const id = await Menu.OpenAsync({
       ...(event?.x !== undefined && event.y !== undefined
         ? { x: event.x, y: event.y }
-        : { anchorKey: dialog ? "loom-popup-actions" : "loom-filter-options" }),
+        : { anchorKey: dialog ? "loom-picker-search" : "loom-filter-options", align: "end" }),
       items: [
         { id: "new", title: "New session", icon: "edit" },
         ...commands.items,
@@ -386,21 +386,18 @@ function createTree(ctx, data, reader, git) {
       }),
     ]
     if (options) header.push(options)
-    if (dialog && highlighted?.item && !highlighted.item.draft)
-      header.push(
-        ui.iconButton({
-          key: "loom-popup-actions",
-          label: "Session actions",
-          icon: "opencode-worktree-sidebar:loom-more",
-          size: "small",
-          variant: "ghost-muted",
-          help: `Shift+Enter · ${highlighted.item.title}`,
-          onPress: actions,
-        }),
-      )
     const children = [
       ui.row(
-        { gap: 4, pl: dialog ? 0 : 8, pr: dialog ? 0 : 2, mb: 8, w: "full", h: dialog ? 32 : 34, align: "center" },
+        {
+          key: dialog ? "loom-picker-search" : undefined,
+          gap: 4,
+          pl: dialog ? 0 : 8,
+          pr: dialog ? 0 : 2,
+          mb: 8,
+          w: "full",
+          h: dialog ? 28 : 34,
+          align: "center",
+        },
         header,
       ),
     ]

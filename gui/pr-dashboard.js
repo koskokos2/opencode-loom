@@ -11,7 +11,7 @@ const { valid, queue, filter, pasted, organize, lane, sorts, facts } = require("
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels
  * @param {Records} records @param {Reader} reader */
 function dashboardState(ctx, data, panels, records, reader) {
-  const { Sessions, Layout, Menu, System, Server } = ctx.services
+  const { Sessions, Layout, Menu, Server } = ctx.services
   const changed = ctx.CreateSignal()
   const views = panelViews(ctx)
   const editor = ctx.CreateEditor()
@@ -159,23 +159,7 @@ function dashboardState(ctx, data, panels, records, reader) {
   /** @param {QueueItem} row @param {UiEvent} event */
   async function menu(row, event) {
     const session = current.key
-    const choice = await Menu.OpenAsync({
-      x: event.x,
-      y: event.y,
-      items: [
-        { id: "open", title: "Open in tab" },
-        { id: "github", title: "Open on GitHub" },
-        ...row.tickets.map((ticket, i) => ({ id: `ticket-${i}`, title: `Open ${ticket.id}` })),
-      ],
-    })
-    if (session !== current.key || !here()) return
-    if (choice === "open") reader.open(row.pr)
-    else if (choice === "github") reader.github(row.pr)
-    else if (choice?.startsWith("ticket-")) {
-      const ticket = row.tickets.at(Number(choice.slice(7)))
-      if (ticket && /^https:\/\/linear\.app\/[\w-]+\/issue\/[\w-]+(?:\/[^\s\\]*)?$/i.test(ticket.url))
-        System.OpenExternal(ticket.url)
-    }
+    await reader.markMenu(row.pr, event, row.tickets, () => session === current.key && here())
   }
   /** @param {string} id */
   function toggle(id) {

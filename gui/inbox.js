@@ -3,6 +3,7 @@ const { savedValue } = require("./stores")
 const { notices, partition, midnight, afterChecks } = require("./inbox-model")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { mark } = require("./activity")
+const { choiceChip } = require("./picker-controls")
 
 /** @typedef {import("./inbox-model").Notice} Notice */
 /** @typedef {import("./inbox-model").Rule} Rule */
@@ -109,24 +110,53 @@ function createInbox(ctx, data, tree, records, open) {
     reset()
     if (Server.IsLive()) void records.readLists()
   }
-  /** @param {Notice} row @param {UiEvent} [event] */
-  async function menu(row, event) {
-    if (mode === "snoozed") return snooze(row, "restore")
+  /** @param {Notice} row @param {UiEvent} [event] @param {boolean} [later] */
+  async function menu(row, event, later = false) {
+    const sleeping = mode === "snoozed"
+    if (sleeping && later) return snooze(row, "restore")
+    const title =
+      row.kind === "pr"
+        ? `Open PR #${row.pr.number}`
+        : row.kind === "failure"
+          ? "Show Git output"
+          : row.kind === "collision"
+            ? "Compare edits"
+            : row.kind === "git"
+              ? "Changes"
+              : row.request
+                ? "Open request"
+                : "Open session"
     const choice = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-later-" + noticeKey(row) }),
       items: [
-        { id: "tomorrow", title: "Until tomorrow" },
-        { id: "update", title: "Until next update" },
-        ...(row.checking ? [{ id: "checks", title: "Until checks finish" }] : []),
-        ...(row.kind === "session" ? [{ id: "actions", title: "Session actions" }] : []),
+        ...(later
+          ? []
+          : /** @type {MenuEntry[]} */ ([
+              { id: "open", title, icon: "arrow-up-right" },
+              ...(row.kind === "session" ? [{ id: "actions", title: "Session actions", icon: "checklist" }] : []),
+              ...(row.kind === "git" ? [{ id: "folder", title: "Folder actions", icon: "folder" }] : []),
+              ...(row.kind === "pr" ? [{ id: "copy", title: "Copy PR link", icon: "copy" }] : []),
+              { kind: "separator" },
+            ])),
+        ...(sleeping
+          ? [{ id: "restore", title: "Restore", icon: "arrow-undo-down" }]
+          : [
+              { id: "tomorrow", title: "Until tomorrow", icon: "clock" },
+              { id: "update", title: "Until next update", icon: "refresh" },
+              ...(row.checking ? [{ id: "checks", title: "Until checks finish", icon: "check" }] : []),
+            ]),
       ],
     })
     if (
       !choice ||
+      sleeping !== (mode === "snoozed") ||
       !Dialog.IsOpen("switcher") ||
       !read().entries.some((item) => item.key === row.key && item.version === row.version)
     )
       return
+    if (choice === "open") return visit(row)
+    if (choice === "copy" && row.kind === "pr") return ctx.services.System.CopyText(row.pr.url)
+    if (choice === "folder" && row.kind === "git") return tree.folderMenu(row.folder, true, event)
     if (choice === "actions" && row.kind === "session")
       return tree.sessionMenu(event, row.item, row.folder, data.unread().has(row.item.id), true)
     snooze(row, choice)
@@ -210,30 +240,17 @@ function createInbox(ctx, data, tree, records, open) {
       ["snoozed", "Snoozed"],
     ]
     return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
-      ui.row({ w: "full", gap: 4, wrap: true }, [
+      ui.row({ w: "full", gap: 4, px: 8, pt: 4, wrap: true }, [
         ...modes.map(([id, title]) =>
-          ui.button({
-            key: "loom-inbox-" + id,
-            text: title,
-            pressed: mode === id,
-            variant: mode === id ? "neutral" : "ghost",
-            size: "small",
-            onPress: () => {
-              mode = id
-              reset()
-              editor.Focus()
-            },
+          choiceChip("loom-inbox-" + id, title, mode === id, () => {
+            mode = id
+            reset()
+            editor.Focus()
           }),
         ),
-        ui.button({
-          key: "loom-inbox-since",
-          text: "Since I last looked",
-          variant: "ghost",
-          size: "small",
-          onPress: () => tree.since(),
-        }),
+        choiceChip("loom-inbox-since", "Since I last looked", false, () => tree.since()),
       ]),
-      ui.row({ key: "loom-popup-actions", w: "full", gap: 4, align: "center" }, [
+      ui.row({ key: "loom-picker-search", w: "full", gap: 4, align: "center" }, [
         ui.field({
           key: "loom-choice-filter",
           editor,
@@ -306,13 +323,7 @@ function createInbox(ctx, data, tree, records, open) {
                       ]),
                     ],
                   ),
-                  ui.button({
-                    key: "loom-later-" + key,
-                    text: action,
-                    variant: "ghost-muted",
-                    size: "small",
-                    onPress: () => void menu(row),
-                  }),
+                  choiceChip("loom-later-" + key, action, false, () => void menu(row, undefined, true)),
                 ]),
               ])
             },

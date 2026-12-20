@@ -4205,15 +4205,16 @@
           navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for screen
           readers or plugin footers. Hover a folder for <strong>+</strong> or a session for <strong>Archive</strong>.
           Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and the eye controls tab
-          visibility. In <strong>New</strong>, hover a folder to replace its session count and last activity with
-          <strong>+</strong>. Switch between titles and history beside the search field. Click a PR mark in the activity
-          strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the path beside a
-          thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR number,
-          recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>, try
-          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
-          <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
-          and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
-          a sidebar timer to open <strong>Agent activity</strong> beside the session. Check task progress or expand
+          visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR for its menu.
+          In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between titles and
+          history beside the search field. Click a PR mark in the activity strip to open it or a grouped count to choose
+          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folder
+          icons to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History
+          and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
+          <code>&gt;</code> for <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a
+          search into <strong>History</strong>, narrow it to a project and preview the matching conversation.
+          Right-click a match to insert a reference in your draft. Click a sidebar timer to open
+          <strong>Agent activity</strong> beside the session. Check task progress or expand
           <strong>Files reported this run</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
@@ -6297,7 +6298,7 @@
             return psGo(index)
           }
           if (id === "prs") selectReviewDemo("prs")
-          document.getElementById(id).scrollIntoView()
+          document.getElementById(id === "changes" ? "diff-workspace" : id).scrollIntoView()
         }
 
         /* tree interactions, shared by the demo trees */
@@ -10271,8 +10272,27 @@
         paintPop()
         // Right-click works in the pop-up's lists too, with the same menus as the sidebar.
         bindTree(pop, popM, () => paintPop(true), { clicks: false })
-        // History results get Open, Reference in current session and, for archived ones, Unarchive.
+        // Keep sample paths and links out of the visitor's clipboard.
         pop.addEventListener("contextmenu", (e) => {
+          const folder = e.target.closest("[data-newf]")
+          if (folder) {
+            e.preventDefault()
+            return openMenu(e.clientX, e.clientY, [
+              ["New session", () => popActivate(folder, true)],
+              ["Changes", () => showSection("changes")],
+              ["Copy path", () => toast(`Example path: ~/dev/${esc(folder.dataset.newf)}`)],
+            ])
+          }
+          const pr = e.target.closest("[data-prn]")
+          if (pr) {
+            e.preventDefault()
+            const number = Number(pr.dataset.prn)
+            return openMenu(e.clientX, e.clientY, [
+              [`Open PR #${number}`, () => openDemoPr(number)],
+              ["Copy PR link", () => toast(`In Loom this copies the GitHub link for PR #${number}`)],
+              ["Copy branch name", () => toast(`In Loom this copies the branch name for PR #${number}`)],
+            ])
+          }
           const row = e.target.closest("[data-msg]")
           if (!row) return
           e.preventDefault()
@@ -10397,7 +10417,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Press ⌘⇧E for Sessions. Right-click the filter for sidebar actions, a group to edit it or a session for Changes.",
+              "Press ⌘⇧E for Sessions. Browse recent folders in New or use the arrows to select a PR. Right-click or press ⌘. for actions.",
             parts: ["keys", "pop"],
             split: true,
           },

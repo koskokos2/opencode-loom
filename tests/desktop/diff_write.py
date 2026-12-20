@@ -54,9 +54,11 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     # The staged file has left Unstaged. Switch to All before toggling it back.
     launch("unstage", [click(770, 75, 4.5), click(770, 162, 5.2), click(741, 112, 6.5)], 9)
     assert read("diff", "--cached", "--name-only") == ""
-    launch("restage", stage, 8)
+    full = launch("restage", [tap("loom-full-width-side", 4.5), click(59, 107, 6)], 8)
+    assert "loom-collapse" in full
     assert read("diff", "--cached", "--name-only") == "size.ts"
     assert read("show", ":size.ts") == "export const size = 20"
+    launch("collapse-after-stage", [tap("loom-collapse", 4.5)], 6)
     hooks = out / "test-hooks"
     hooks.mkdir()
     git("config", "core.hooksPath", str(hooks))
