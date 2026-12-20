@@ -245,11 +245,10 @@ function installLayout(ctx, tree, data, openPanel, open) {
     keywords: "Loom pop-up hotkey keybind",
     render: () => ui.text(Commands.Keybind(ctx.id + ".toggle") || "Unassigned", { size: 13 }),
   })
-  // A persistent titlebar contribution adds a row even in Sidebar mode.
-  // Let Desktop place this item, hiding it when the footer is displaced.
+  // Desktop moves titlebar items to the sidebar footer in wide windows.
   ctx.AddTitlebarItem({
     id: "sessions",
-    show: () => (Layout.Narrow() || !fit() ? { label: "Sessions", icon: "magnifying-glass" } : null),
+    show: () => (Layout.Narrow() ? { label: "Sessions", icon: "magnifying-glass" } : null),
     run: () => open(),
   })
   ctx.AddCommand({

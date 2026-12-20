@@ -331,10 +331,17 @@ def check_layout():
     from palette import check_palette
 
     check_palette(run, tap, key)
+    launcher = "plugin-titlebar-opencode-worktree-sidebar.sessions"
     split = run("split")
+    assert launcher not in split
+    sidebar = run("sidebar-default", mode="sessions")
+    assert launcher not in sidebar and "loom-options" in sidebar
+    via_menu = run("sidebar-sessions", menu("switcher"), "sessions")
+    assert "loom-popup-filter" in via_menu
     assert split["loom-rows"]["rect"][3] > 0 and split["sidebar-list"]["rect"][3] > 0
     for fit, layout in [("side", "vertical"), ("sessions", "sessions")]:
         full = run(fit, menu(fit), layout)
+        assert launcher not in full
         assert full["loom-rows"]["rect"][3] > 450 and full["sidebar-list"]["rect"][3] == 0
         if layout == "sessions":
             assert full["loom-filter"]["rect"][1] < 80 and "sidebar-actions" not in full
@@ -363,6 +370,7 @@ def check_layout():
         elements = json.loads((out / name / "tree.json").read_text())["elements"]
         assert any(e.get("text") == expected and e["rect"][0] > 250 for e in elements)
     restored = run("native", menu("side") + [key("l", 1.35, cmd=True, alt=True)])
+    assert launcher not in restored
     assert "loom-show" in restored and restored["sidebar-list"]["rect"][3] > 400
     dock = run("right", [key("r", cmd=True, alt=True)], "horizontal")
     assert dock["loom-rows"]["rect"][0] > 800

@@ -4193,16 +4193,18 @@
       <div class="wrap">
         <p class="lede">
           The demos show Loom for Desktop 2.5. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop,
-          then <strong>Fit Sidebar</strong> beside Loom search. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the
-          search field or open session search when it’s hidden. Open the three-dot menu for New session, Search
-          sessions, Automations and Settings. Very short windows show native navigation until there’s room for Loom
-          again. Choose <strong>Keep OpenCode list below</strong> for screen readers or plugin footers. The preview also
-          supports dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity
-          filters, indexed History and a shared PR list. In <strong>All</strong>, try
-          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
-          <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
-          and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
-          a timer for <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
+          then <strong>••• → Fit Sidebar</strong> beside Loom search to hide the built-in list. Open
+          <strong>Loom: Sessions</strong> from the same menu. The separate magnifier appears only in narrow windows.
+          Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s hidden.
+          Open the three-dot menu for New session, Search sessions, Automations and Settings. Very short windows show
+          native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
+          screen readers or plugin footers. The preview also supports dragging folder icons to group worktrees, finding
+          checkouts by PR number, recent searches, activity filters, indexed History and a shared PR list. In
+          <strong>All</strong>, try <code>repo:tools is:unread</code> or type <code>&gt;</code> for
+          <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into
+          <strong>History</strong>, narrow it to a project and preview the matching conversation. Use
+          <strong>Actions</strong> to insert a reference in your draft. Click a timer for
+          <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
           <strong>Since I last looked</strong> to compare commits with your last visit.
@@ -4384,7 +4386,9 @@
                   <div class="set-row">
                     <div class="lab">
                       <b>Worktree sidebar · 2.6.4 preview</b>
-                      <span data-fit-hint>Keep the OpenCode list and its footer below Loom.</span>
+                      <span data-fit-hint
+                        >Keep the OpenCode list below Loom. Open Sessions from the three-dot menu.</span
+                      >
                     </div>
                     <select aria-label="Worktree sidebar" data-fit-preview>
                       <option>Keep OpenCode list below</option>
@@ -9030,7 +9034,7 @@
         const fitPreview = $("[data-fit-preview]")
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
-            "Keep the OpenCode list and its footer below Loom.",
+            "Keep the OpenCode list below Loom. Open Sessions from the three-dot menu.",
             "Open Loom: Sessions from the three-dot menu. In All, combine repo:tools with is:unread or type > for commands. Very short windows temporarily show native navigation.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
@@ -10373,7 +10377,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Focus sidebar search with ⌘⌥S or Ctrl+Alt+S. Alt+Enter carries your query into History. After closing History, use the Sessions shortcut to return.",
+              "Choose Fit Sidebar beside search to hide the built-in list. Open Loom: Sessions from the same menu or press ⌘⇧E. Narrow windows keep the titlebar magnifier.",
             parts: ["keys", "pop"],
             split: true,
           },
