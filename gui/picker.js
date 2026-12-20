@@ -289,7 +289,13 @@ function installPicker(ctx, data, tree, prs) {
     const from = i < 0 && reverse ? 0 : i
     choose(shown[(from + (reverse ? -1 : 1) + shown.length) % shown.length].id)
   }
-  registerSessions(ctx, [tree.search, ...new Set(editors.values())], () => open())
+  registerSessions(
+    ctx,
+    tree.search,
+    editors,
+    () => selected,
+    () => open(),
+  )
   for (const editor of new Set(editors.values())) {
     editor.KeyPressed.Connect(shortcut)
     editor.Submitted.Connect(usedKeyboard)

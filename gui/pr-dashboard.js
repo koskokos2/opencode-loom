@@ -497,6 +497,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     return ui.splitPane(
       {
         key: "loom-pr-split",
+        label: "Pull requests and preview. Focus the divider and use Shift plus an arrow key to resize.",
         w: "full",
         h: "full",
         minSize: 232,

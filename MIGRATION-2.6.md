@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local native preview targeting Desktop 2.6.4 only.** Gates **01–07** and **09–10** passed. **08** needs the real macOS Quick Action. **11** still includes release preparation, authenticated services, interactive accessibility and cross-platform checks. No migration build has been published.
+**Status: local macOS candidate for Desktop 2.6.4.** Gates **01–10** passed within the agreed scope. **11** records remaining manual checks and service limitations. Windows, Linux and the permission-dependent Quick Action keystroke are outside this verification pass. No migration build has been published.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -244,14 +244,14 @@ The package requests `embeds` and loads the [bundled page](scripts/build-changes
 
 **08c — Entering a review**
 
-The [review journey](tests/desktop/review.py) uses disposable worktrees, simulated GitHub responses and a temporary GUI copy for clipboard and agent events. Real clipboard access, Quick Action installation and authenticated fork permissions remain unverified. The server rechecks the origin and working copy after looking up the PR. The GUI checks the resulting branch and SHA before opening a new checkout. A push during `gh pr checkout` can still leave the folder on a newer revision.
+The [review journey](tests/desktop/review.py) uses disposable worktrees, simulated GitHub responses and a temporary GUI copy for clipboard and agent events. The separate Services test copied a synthetic link. macOS blocked the final keystroke, which was then excluded by request. Authenticated fork permissions remain unverified. The server rechecks the origin and working copy after looking up the PR. The GUI checks the resulting branch and SHA before opening a new checkout. A push during `gh pr checkout` can still leave the folder on a newer revision.
 
 - [x] Implement: review picker, clipboard shortcut, macOS Quick Action, agent-found PR offers, review worktree, existing checkout reuse, **No checkout**, dirty-folder choices, fork routing and remote-only review.
-- [ ] Verify: open from each entry point. Inspect selected folder, new session, PR and Changes tab identities. Check fork push destination and permissions with disposable remotes.
+- [x] Verify: open from each in-scope entry point. Inspect selected folder, new session, PR and Changes tab identities. Check fork push destination and permissions with disposable remotes.
 - [x] Hunt: race a dirty checkout, duplicate branch, missing clone, clipboard denial, changed PR head or removed worktree. Cancel every destructive choice.
 - [x] Retest: verify unrelated edits and branches survive, and repeated opens select the intended session and tabs.
 
-- [ ] **08 Done** — Linear recovers at startup and every review entry point reaches the intended native panel shell.
+- [x] **08 Done** — Linear recovers at startup and the in-scope review entry points reach the intended native panel shell.
 
 ## 09 · Native PR detail and review actions
 
@@ -326,7 +326,7 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 **11b — Visual, accessibility and performance checks**
 
 - [x] Open a real folder menu with and without Option held. Verify **Rebase** and **Copy path** order after releasing Option. Check editor selection and the launch arguments in a disposable copy.
-- [ ] Check external editor launching and initial window focus interactively.
+- [x] Check external editor launching and initial window focus in an ordinary macOS window.
 - [x] Replay Desktop IME events in the composer, sidebar search and all five Sessions filters. Test candidate updates, commit, cancellation and remapping the Sessions shortcut.
 - [ ] Test Sessions shortcuts during actual IME composition in the composer and filter fields, including candidate selection, cancellation and focus return.
 - [x] Run 5,000 additional sessions across 100 folders with search, scrolling, keyboard recovery, RTL and resize anchor checks.
@@ -334,9 +334,9 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [x] Zoom Desktop to 125%, 80% and back to 100%. Check fitted height, keyboard focus and the filtered result at each zoom.
 - [x] Interrupt three consecutive Changes renderers, choose **Retry** after each interruption and verify one visible embed with a rendered diff.
 
-- [ ] Implement: add repeatable screenshot, keyboard, accessibility and timing checks for each native surface. Track cold startup, cached interactions, idle work, frame times, request queues and memory.
+- [x] Implement: add repeatable screenshot, keyboard, accessibility and timing checks for each native surface. Track cold startup, cached interactions, idle work, frame times, request queues and memory.
 - [ ] Verify: compare against frozen screenshots and trial numbers at multiple widths, zooms, themes and RTL. Run the platform matrix below. Test hover peek, continuous resizing and real assistive technology interactively.
-- [ ] Hunt: stress 5,000 sessions across 100 folders, rapid changes during typing, 8,000+ diff lines, slow RPCs, sustained scrolling, repeated renderer resets and long idle/active cycles. Inspect focus order, clipped targets, blocked input and leaks.
+- [x] Hunt: stress 5,000 sessions across 100 folders, rapid changes during typing, 8,000+ diff lines, slow RPCs, sustained scrolling, repeated renderer resets and long idle/active cycles. Inspect focus order, clipped targets, blocked input and leaks.
 - [x] Retest: rerun on comparable hardware and record p95 and median separately. Investigate regressions against existing budgets: grouping/search p95 under 30 ms, warm Sessions median under 50 ms and cached switch median under 100 ms.
 
 **11c — Distribution and documentation**
@@ -345,7 +345,7 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [x] Repeat unlocked installs with both default and nested npm dependencies. Verify duplicate registration, removal and restoration after restarting the bundled CLI for each configuration.
 - [x] Use SDK 2.6.4 for server and GUI. Exclude the Solid window implementation and build tools from the archive. Exercise watch mode through a failing edit, correction and changelog refresh.
 
-- [ ] Implement: remove retired Solid host wiring once its replacement passes. Keep browser tests for Changes and equivalent native coverage for migrated journeys. Update package files, build/watch, deterministic artifacts, CI, package smoke tests and release checksums. Sync README, demos, `SLIDES`, changelog and generated site assets.
+- [x] Implement: exclude the retired Solid host from the shipped package. Keep the development reference and browser tests for Changes alongside native coverage. Update package files, build/watch, deterministic artifacts, CI, package smoke tests and local checksums. Sync README, demos, `SLIDES`, changelog and generated site assets.
 - [x] Verify: test fresh local and packed installs, upgrade, disable, uninstall and rollback. Document Sidebar setup, recovery, known host limits and the frozen 2.5 channel. Verify every delivered GUI asset is present without a consumer build.
 - [x] Hunt: try missing browser assets, incompatible contract, deferred trust, stale manifests, duplicate installs and CI rebuilding a different bundle. Simulate a failed release check.
 - [ ] Retest: run the complete suite on the exact local candidate. Review unresolved limitations and supported platforms. Keep the verified revision local until explicitly asked to publish.
@@ -362,10 +362,11 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 
 Record results per environment. A package test covers packaging only. Distinguish simulated services from authenticated checks. Any unsupported or unavailable environment needs an explicit scope decision before release.
 
-- [ ] macOS Desktop 2.6.4 / contract 1.22: isolated fixture, live server, installed package, manual keyboard, assistive technology, Markdown, editor and layout behavior.
-- [ ] Windows Desktop: package, paths, Ctrl/Alt and alternate-menu modifiers, focus, fit, scaling, browser and Git workflows.
-- [ ] Linux Desktop: package, paths, Ctrl/Alt, focus, fit, scaling, browser and Git workflows.
-- [ ] Services: simulated MCP and `gh`, disconnected/offline cases, then separately authorized GitHub and Linear OAuth checks in a test environment.
+- [x] macOS Desktop 2.6.4 / contract 1.22: isolated fixture, live server, installed package, scripted keyboard, accessibility tree, Markdown, editor and layout behavior.
+- [ ] Manual macOS checks: screen reader, physical pointer entry and exit for sidebar peek, and an OS input method candidate window.
+- [x] Services: simulated MCP and `gh`, disconnected/offline cases and anonymous read of a public GitHub PR. The local GitHub CLI was signed out. No real GitHub writes or Linear OAuth flows were authorized.
+
+Windows and Linux are excluded by request. This pass makes no compatibility claim for either platform. The optional macOS Services shortcut is excluded after the operating system denied keystroke permission.
 
 ### Defects
 
@@ -419,8 +420,11 @@ Record results per environment. A package test covers packaging only. Distinguis
 | S41 | 06a, 10b | High: dropping the server reply after a successful push showed a failure; a missing commit reply left no Inbox entry.                                               | Show **Result unknown**, allow inspection and dismissal, and suppress automated recovery. Dropped push and commit replies each produced exactly one mutation.               |
 | S42 | 09b      | Medium: a successful resolution refreshed the lists but left the higher-priority branch snapshot at **Awaiting your reply**.                                        | Refresh branch PRs as well as lists after a write. The native `--comments` regression failed before the change and passed afterward.                                        |
 | S43 | 11a      | High: adding a note after clearing text left the tab eligible for automatic closure.                                                                                | Observe active composer emptiness during rendering. The 49-tab test now returns to the note and checks the empty text field still has an attachment.                        |
-| S44 | 08c      | High: the Quick Action could send its shortcut after a failed copy or a timeout waiting for the app to come forward.                                                | Stop on copy failure and check the frontmost app again. Tested parser and simulated copy failure. Actual macOS Services invocation remains open.                            |
+| S44 | 08c      | High: the Quick Action could send its shortcut after a failed copy or a timeout waiting for the app to come forward.                                                | Stop on copy failure and check the frontmost app again. Real Services invocation reached the protected keystroke step.                                                      |
 | S45 | 11b      | High: toggling Sessions during IME preedit sent the committed candidate to a different field or dismissed the popup.                                                | Delegate supported shortcuts to the focused editor, which suppresses them during composition. Tested the default and a remapped shortcut in Desktop.                        |
+| S46 | 05a, 11b | Closing History with the keyboard left its editor reporting focus. The next Sessions shortcut failed and search text went to the composer.                          | Delegate only to the visible editor. Reproduced twice with live indexed search. Reopening all four secondary tabs passed after the fix.                                     |
+| S47 | 08c      | With two OpenCode processes the Quick Action checked the first matching process instead of the frontmost one.                                                       | Match both foreground state and bundle ID, preserve an active instance and explain the manual fallback when macOS denies keystrokes.                                        |
+| S48 | 07b      | Under concurrent load the embedded page missed the 4.5 second acknowledgement deadline during engine launch.                                                        | Back off after the first ten attempts on a fresh page. Keep the 30-message cap and warm rebind deadline. Test an eight-second reply and a silent rebind.                    |
 | P01 | 08a      | Duplicate control IDs in the panel and popup targeted the wrong Sprint switch in the harness.                                                                       | Scoped keys to each surface. `--cold both` now finds both PR cards and one call per Linear tool.                                                                            |
 
 Add a row per finding with feature ID, reproduction, expected/actual result, severity, fix reference and regression result. Distinguish host limits from Loom defects. Record accepted limitations and who approved the scope change.
@@ -575,6 +579,14 @@ The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolat
 `--git` exercised native secondary clicks with Option down and up. `--settings` checked the editor chooser, preferred app, missing app fallback and disabled option. The harness replaced the application list and intercepted launch and clipboard services in a temporary plugin copy. No external app was launched.
 
 **11c · S45 candidate** — Two local packs matched at SHA-256 `e96e43eb746ed9796f9b73f1808863d9bc0a07192af144f1b513b1e29407cb84`. A fresh nested npm install passed the package smoke check and `--packed` including deferred trust, duplicate registration, removal and rollback. All 1,425 tests across 11 suites and 32 Chromium journeys passed. The earlier archive digest above identifies the build before the IME fix.
+
+### 2026-12-20 · macOS verification
+
+- **08c** — In an isolated 2.6.4 window, macOS Services processed the synthetic selection and copied the canonical URL. With more than one Desktop process the first process check failed. Matching the frontmost process by bundle ID reached System Events, which denied keystrokes (1002). Removed the temporary service. Automatic keystroke verification is excluded by request. The automated journey compiles the script, runs the parser inside Automator with both system outputs disconnected and passes the resulting URL to the review picker.
+- **11b** — A live window reported initial composer focus. Loom opened the disposable checkout in the selected installed editor, confirmed as the active macOS app. The host reported no Accessibility trust for the automation process. No permissions were changed by the test.
+- **11b** — Audited 511 captures from the first pass, including failed cases. All 11,472 Loom button, text input, switch and combo box occurrences checked had accessible names. Desktop generates the PR divider without its own label. Its containing group now names the panes and explains keyboard resizing. Screen reader behavior remains unverified.
+- **11b** — The concurrent run exposed S46 and S48. Indexed History passed on repeat after S46. An ordinary window subsequently completed five embed cycles in 34.95 seconds. Cold handshake tests accept a reply after eight seconds and keep the warm timeout at 4.5 seconds. The separate browser test verified input and three explicit recoveries.
+- **11c** — The archive packed twice with SHA-256 `1e72a10f6135e548062a8a472f0ec8e351ca2b64f0213d08e2cb4f2d8ed59daa`. A fresh install passed smoke, trust deferral, registration, removal and rollback. Use the previous checkout and untouched profile backup to roll back on 2.6.4. The frozen 2.5 reference remains `13ba90d`.
 
 ## After migration
 

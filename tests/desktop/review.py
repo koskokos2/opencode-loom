@@ -4,21 +4,25 @@ import json
 import plistlib
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
 def workflow_link(out):
-    """Run the workflow's parser without invoking Services, AppleScript or the clipboard."""
+    """Run a disposable Quick Action with the clipboard and keystroke steps disconnected."""
     source = (out / "plugin/src/quick-action.ts").read_text()
     document = source.split("const DOCUMENT = String.raw`")[1].split("`")[0]
-    params = plistlib.loads(document.encode())["actions"][0]["action"]["ActionParameters"]
+    workflow = plistlib.loads(document.encode())
+    [action] = workflow["actions"]
+    params = action["action"]["ActionParameters"]
     assert params["shell"] == "/bin/zsh"
     script = params["COMMAND_STRING"]
     shell, automation = script.split("osascript <<'EOF'")
     assert 'tell application id "ai.opencode.desktop" to activate' in automation
-    assert automation.index("if not (frontmost") < automation.index(
-        'keystroke "e" using {command down, option down, shift down}'
-    )
+    assert "if not alreadyActive then tell application" in automation
+    assert automation.index(
+        'if not (exists (first application process whose frontmost is true and bundle identifier is "ai.opencode.desktop"))'
+    ) < automation.index('keystroke "e" using {command down, option down, shift down}')
     assert shell.count("pbcopy") == 1
 
     def extract(value, copy="cat"):
@@ -42,6 +46,37 @@ def workflow_link(out):
         assert result.returncode == 0 and result.stdout == url and "reached-automation" in result.stderr
     for failed in [extract("unrelated text"), extract(url, "false")]:
         assert failed.returncode and not failed.stdout and "reached-automation" not in failed.stderr
+    if sys.platform == "darwin":
+        # Compile the original AppleScript without running it. Only the shell
+        # parser runs inside Automator, with its output sent to stdout.
+        env = {"HOME": str(out), "TMPDIR": str(out), "PATH": "/usr/bin:/bin"}
+        subprocess.run(
+            ["/usr/bin/osacompile", "-o", out / "review.scpt", "-"],
+            input=automation.rsplit("\nEOF", 1)[0],
+            env=env,
+            text=True,
+            check=True,
+            timeout=15,
+        )
+        info = source.split("const INFO_PLIST = String.raw`")[1].split("`")[0]
+        [service] = plistlib.loads(info.encode())["NSServices"]
+        assert service["NSMessage"] == "runWorkflowAsService"
+        assert service["NSMenuItem"]["default"] == "Review PR in Loom"
+        contents = out / "Review PR in Loom.workflow/Contents"
+        contents.mkdir(parents=True)
+        params["COMMAND_STRING"] = shell.replace("pbcopy", "cat")
+        assert "pbcopy" not in str(workflow) and "osascript" not in str(workflow)
+        (contents / "Info.plist").write_text(info)
+        (contents / "document.wflow").write_bytes(plistlib.dumps(workflow))
+        output = subprocess.check_output(
+            ["/usr/bin/automator", "-i", "example/second#17", contents.parent],
+            env=env,
+            text=True,
+            timeout=30,
+        )
+        [link] = [s.strip().strip('"') for s in output.splitlines() if "https://" in s]
+        assert link == url
+        return link
     return result.stdout
 
 

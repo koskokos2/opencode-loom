@@ -181,7 +181,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
     watch()
     handlers.ready(binding)
   })
-  function connect() {
+  function connect(startingPage = false) {
     const token = scope
     let attempts = 0
     function hello() {
@@ -196,7 +196,9 @@ function createChangesEmbed(ctx, bundle, handlers) {
         tab: current.tab,
         directory: current.directory,
       })
-      handshake = task.delay(0.15, hello)
+      // A newly launched engine can take several seconds to deliver its
+      // first page messages. Back off without increasing the message count.
+      handshake = task.delay(startingPage && attempts > 10 ? 0.5 : 0.15, hello)
     }
     hello()
   }
@@ -250,7 +252,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
         }
         installed = true
         starting = false
-        if (current) connect()
+        if (current) connect(true)
         return
       }
       if (!obsolete(token)) fail("Desktop’s browser engine is still starting. Try again shortly.")

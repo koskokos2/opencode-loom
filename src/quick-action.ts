@@ -150,17 +150,23 @@ if [ -z "$url" ]; then
 fi
 printf '%s' "$url" | pbcopy || exit 1
 osascript &lt;&lt;'EOF'
-tell application id "ai.opencode.desktop" to activate
+tell application "System Events" to set alreadyActive to (exists (first application process whose frontmost is true and bundle identifier is "ai.opencode.desktop"))
+if not alreadyActive then tell application id "ai.opencode.desktop" to activate
 tell application "System Events"
   repeat 50 times
     try
-      if frontmost of (first process whose bundle identifier is "ai.opencode.desktop") then exit repeat
+      if exists (first application process whose frontmost is true and bundle identifier is "ai.opencode.desktop") then exit repeat
     end try
     delay 0.1
   end repeat
   delay 0.3
-  if not (frontmost of (first process whose bundle identifier is "ai.opencode.desktop")) then error "OpenCode is not in front. Open it and try again."
-  keystroke "e" using {command down, option down, shift down}
+  if not (exists (first application process whose frontmost is true and bundle identifier is "ai.opencode.desktop")) then error "PR link copied. Bring OpenCode to the front and press ⌘⌥⇧E."
+  try
+    keystroke "e" using {command down, option down, shift down}
+  on error reason number code
+    if code is 1002 or code is -1719 then error "PR link copied. Press ⌘⌥⇧E in OpenCode or allow the Quick Action in System Settings → Privacy &amp; Security → Accessibility."
+    error reason number code
+  end try
 end tell
 EOF</string>
 					<key>CheckedForUserDefaultShell</key>

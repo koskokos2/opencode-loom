@@ -14,7 +14,8 @@ function signal() {
 function fixture() {
   const jobs = new Set()
   globalThis.task = {
-    delay: (_, fn) => {
+    delay: (seconds, fn) => {
+      fn.seconds = seconds
       jobs.add(fn)
       return { cancel: () => jobs.delete(fn) }
     },
@@ -85,6 +86,33 @@ function fixture() {
     },
   }
 }
+
+test("a cold renderer can reply late without extending a warm rebind or sending unbounded retries", async () => {
+  const { page, binding, ready, jobs, frames, errors, closed } = fixture()
+  function advance(seconds) {
+    let elapsed = 0
+    while (elapsed < seconds && jobs.size) {
+      const [next] = jobs
+      jobs.delete(next)
+      elapsed += next.seconds
+      next()
+    }
+    return elapsed
+  }
+  page.bind(binding)
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(advance(8)).toBeGreaterThanOrEqual(8)
+  expect(errors).toEqual([])
+  expect((await ready()).sessionId).toBe(binding.sessionId)
+  page.unbind()
+  const start = frames.length
+  page.bind(binding)
+  expect(advance(20)).toBeCloseTo(4.5)
+  expect(frames.length - start).toBe(30)
+  expect(closed).toEqual(["1"])
+  expect(errors).toHaveLength(1)
+})
 
 test("one embed survives tab reuse and rejects a late result even after returning to the original binding", async () => {
   const { page, binding, ready, ctx, routed, frames, Embeds, received, count } = fixture()

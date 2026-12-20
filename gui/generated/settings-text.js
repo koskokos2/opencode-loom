@@ -15,6 +15,14 @@ module.exports = {
   },
   "days": [
     {
+      "date": "2026-12-20",
+      "lines": [
+        "• Fixed the Sessions shortcut failing to reopen the picker after closing History or another tab with the keyboard.",
+        "• Fixed Git changes giving up too soon when the browser engine starts slowly.",
+        "• Fixed Review PR in Loom checking the wrong OpenCode process when several were running. Replace the installed Quick Action to update it."
+      ]
+    },
+    {
       "date": "2026-12-19",
       "lines": [
         "• Restore one or all Hidden folders and check the current Sessions shortcut in Loom’s plugin settings.",
@@ -100,15 +108,6 @@ module.exports = {
         "• Jump to sidebar search with ⌘⇧F (Ctrl+Shift+F). Clear sidebar search controls how long your search stays after opening a session.",
         "• Fix in new session now covers failed worktree and PR actions, staging and discarding changes.",
         "• Fixed long diffs showing outdated lines after small edits."
-      ]
-    },
-    {
-      "date": "2026-12-10",
-      "lines": [
-        "• Rows in the PRs tab and the Review PR picker show the same PR icon and status dot as the sidebar, plus when the PR was last updated.",
-        "• Review PR checks the PR out in the folder. Hold ⇧ or turn on No checkout to open it beside the current branch instead. If the folder has uncommitted changes, Loom asks before discarding them.",
-        "• ✱ and Changes always open on the folder's current uncommitted files.",
-        "• The blue unread-comments dot only appears on PRs you opened."
       ]
     }
   ]

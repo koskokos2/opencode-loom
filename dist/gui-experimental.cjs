@@ -4272,6 +4272,12 @@
 
 Changes are listed by the day they land on \`main\`, newest first. The \`stable\` branch follows verified builds.
 
+## 2026-12-20
+
+- Fixed the **Sessions** shortcut failing to reopen the picker after closing **History** or another tab with the keyboard.
+- Fixed **Git changes** giving up too soon when the browser engine starts slowly.
+- Fixed **Review PR in Loom** checking the wrong OpenCode process when several were running. Replace the installed Quick Action to update it.
+
 ## 2026-12-19
 
 - Restore one or all **Hidden folders** and check the current **Sessions shortcut** in Loom’s plugin settings.

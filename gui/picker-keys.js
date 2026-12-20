@@ -24,18 +24,21 @@ function sessionKeys(ctx) {
   return chord ? [chord] : []
 }
 
-/** @param {WindowContext} ctx @param {Editor[]} fields @param {()=>void} open */
-function registerSessions(ctx, fields, open) {
+/** @param {WindowContext} ctx @param {Editor} sidebar @param {Map<string,Editor>} editors
+ * @param {()=>string} selected @param {()=>void} open */
+function registerSessions(ctx, sidebar, editors, selected, open) {
+  // Desktop can leave Focused() true on a field after its dialog closes.
+  // Only the editor on the visible surface can receive the delegated chord.
+  const current = () => (ctx.services.Dialog.IsOpen("switcher") ? editors.get(selected()) : sidebar)
   ctx.AddCommand({
     id: "toggle",
     title: "Loom: Sessions",
     bind: "mod+shift+e",
     editable: true,
-    enabled: () =>
-      !ctx.services.Composer.Composing() && !(fields.some((field) => field.Focused()) && sessionKeys(ctx).length),
+    enabled: () => !ctx.services.Composer.Composing() && !(current()?.Focused() && sessionKeys(ctx).length),
     run: open,
   })
-  for (const field of fields)
+  for (const field of new Set([sidebar, ...editors.values()]))
     field.KeyPressed.Connect((key) => {
       if (key.startsWith("mod+") && sessionKeys(ctx).includes(key)) open()
     })

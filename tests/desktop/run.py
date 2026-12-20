@@ -19,6 +19,8 @@ from pathlib import Path
 from threading import Event
 from time import monotonic
 
+from capture import check_capture
+
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / json.loads((ROOT / "package.json").read_text())["exports"]["./gui-experimental"]
 parser = argparse.ArgumentParser()
@@ -243,7 +245,9 @@ def run(
     logs = [line for line in result.stderr.splitlines() if "plugin opencode-worktree-sidebar:" in line]
     if result.returncode or len(logs) != reloads or any("reloaded: compile " not in line for line in logs):
         raise RuntimeError(result.stderr[:1000])
-    elements = json.loads(tree.read_text())["elements"]
+    capture = json.loads(tree.read_text())
+    check_capture(case, capture, result.stderr)
+    elements = capture["elements"]
     print(name, flush=True)
     return {e.get("key"): e for e in elements}
 

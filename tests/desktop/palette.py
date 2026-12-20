@@ -123,6 +123,8 @@ def check_composition(run, tap, key, toggle, remap):
         rows = run("ime-" + tab, events)
         assert "loom-tabs" in rows and rows["input"]["focused"] and rows["input"]["text"] == "仮名"
         assert "loom-tabs" not in run("ime-close-" + tab, events + [toggle(2.55)])
+        reopened = run("ime-reopen-" + tab, events + [key("w", 2.55, cmd=True), toggle(3.2)])
+        assert "loom-tabs" in reopened and reopened["input"]["focused"]
 
     def custom(t):
         return key("j", t, cmd=True, alt=True, shift=True)

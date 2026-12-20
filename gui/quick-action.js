@@ -13,7 +13,7 @@ function quickAction(ctx, rpc) {
       if (
         !(await Dialog.ConfirmAsync({
           title: `${installed ? "Replace" : "Install"} Review PR in Loom?`,
-          body: "Adds a macOS service that copies a selected PR link, opens Desktop and presses ⌘⌥⇧E. Keep the default Review PR shortcut for this service.",
+          body: "Adds a macOS service that copies a selected PR link and presses ⌘⌥⇧E in OpenCode. Keep the default Review PR shortcut. If macOS blocks the keystroke, press it yourself or allow the service in Privacy & Security → Accessibility.",
           confirmLabel: installed ? "Replace" : "Install",
           destructive: installed,
         }))
