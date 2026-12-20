@@ -1,0 +1,25 @@
+.wts-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-right: 2px;
+  border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: wts-spin 0.8s linear infinite;
+}
+
+@keyframes wts-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wts-spinner {
+    animation-duration: 2.4s;
+  }
+}

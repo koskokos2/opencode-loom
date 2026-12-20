@@ -6,6 +6,8 @@
 @import "./styles/tree/folder-rows.css";
 @import "./styles/tree/folder-groups.css";
 @import "./styles/tree/session-rows.css";
+@import "./styles/tree/spinner.css";
+@import "./styles/tree/row-details.css";
 @import "./styles/tree/model-aliases.css";
 @import "./styles/tree/popup-lists.css";
 @import "./styles/tree/inbox.css";

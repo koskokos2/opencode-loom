@@ -678,6 +678,13 @@ This supersedes the initial three-dot navigation and index confirmation choices.
 
 Native tests used isolated profiles and disposable repositories. Clipboard checks covered menu availability only. The site demos illustrate copy actions without changing the clipboard.
 
+### 2026-12-20 · Git changes spacing on 2.6.6
+
+- [x] **Implement** — Centered startup and retry content with the original 36-point top and 20-point side padding. Inset local-session notices in Changes and the PR reader.
+- [x] **Verify** — Measured startup text in 486-point and 1,152-point panels. Both were centered 36 points below their headers. The loaded viewer keeps its full width.
+- [x] **Hunt** — The embedded page lacked the spinner and loading label styles. Shared them with the original GUI and held reads in a disposable copy to inspect the spinner below the toolbar.
+- [x] **Retest** — Preserved the original CSS order and contract snapshot. Passed the native appearance and live Changes runs, 1,432 automated tests, 32 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

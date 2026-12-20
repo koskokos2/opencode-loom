@@ -383,7 +383,8 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       },
       render: (props) => {
         const ref = identity(props.instance || "")
-        if (!ref || Sessions.Routed()?.serverId !== "local") return ui.text("Open a pull request from a local session.")
+        if (!ref || Sessions.Routed()?.serverId !== "local")
+          return ui.text("Open a pull request from a local session.", { pad: 16, wrap: true })
         return render(ref, props.instance || "pr", undefined, props.width)
       },
     },

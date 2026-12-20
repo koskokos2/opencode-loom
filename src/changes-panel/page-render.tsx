@@ -11,6 +11,8 @@ import type { PageSession } from "./page-channel"
 import type { pageReads } from "./page-reads"
 import { isTurn, type PagePrefs, type PageState } from "./page-state"
 import "../changes.css"
+import "../styles/tree/spinner.css"
+import "../styles/tree/busy.css"
 
 export function mount(session: PageSession, reads: ReturnType<typeof pageReads>, initial: PageState) {
   const { sessionId: id, send } = session

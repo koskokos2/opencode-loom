@@ -198,7 +198,7 @@ function installChanges(ctx, data, tree, panels) {
         if (Sessions.Routed()?.id === props.sessionId && owner?.tab === (props.instance || "changes")) embed.unbind()
       },
       render(props) {
-        if (!local()) return ui.text("Git changes is available for local sessions.", { wrap: true })
+        if (!local()) return ui.text("Git changes is available for local sessions.", { pad: 16, wrap: true })
         if (!props.active) return ui.col({}, [])
         const binding = identify(props)
         return sourcePicker.wrap(binding, embed.render(binding))

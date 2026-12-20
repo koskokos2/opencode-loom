@@ -5089,8 +5089,16 @@
             <p class="try">
               Click ✱ in Loom to open <strong>Git changes</strong>. Choose <strong>Uncommitted</strong> to switch
               between <strong>Staged</strong>, <strong>Unstaged</strong>, <strong>Last agent turn</strong> and
-              <strong>Commits</strong>. Try staging a file and drafting a message. Desktop asks before changing Git.
+              <strong>Commits</strong>. Stage a file directly and draft a message. Desktop asks before committing.
             </p>
+            <details class="try">
+              <summary>What appears while Git changes opens?</summary>
+              The first launch may download Desktop’s browser engine. Once the viewer opens, it reads the checkout.
+              <div class="wcp-empty wcp-empty-state">Starting Git changes…</div>
+              <div class="wcp-empty wcp-empty-state">
+                <span class="wcp-loading"><span class="wts-spinner" aria-hidden="true"></span>Loading…</span>
+              </div>
+            </details>
           </div>
           <div id="diff-compare" hidden>
             <p class="try">
@@ -10461,7 +10469,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Stage or unstage selected lines directly. Confirm a commit or discard. If Inbox shows Result unknown, check Git history before retrying.",
+              "A spinner marks loading files. Stage lines directly. Confirm commits and discards. If Inbox shows Result unknown, check Git history before retrying.",
             parts: ["changes"],
             fit: false,
           },

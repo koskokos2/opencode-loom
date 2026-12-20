@@ -295,8 +295,8 @@ function createChangesEmbed(ctx, bundle, handlers) {
     const ui = require("@opencode/ui")
     changed.Version()
     if (error)
-      return ui.col({ pad: 16, gap: 10 }, [
-        ui.text(error, { wrap: true }),
+      return ui.col({ w: "full", align: "center", px: 20, py: 36, gap: 10 }, [
+        ui.text(error, { size: 13, wrap: true }),
         ui.button({ key: "loom-retry-embed", text: "Retry", onPress: () => bind(binding) }),
       ])
     const ready =
@@ -308,7 +308,9 @@ function createChangesEmbed(ctx, bundle, handlers) {
     // previous session until the page acknowledges this binding.
     if (!ready)
       return ui.col({ w: "full", h: "full", clip: true }, [
-        ui.text("Starting Git changes…", { size: 13, color: "text-muted" }),
+        ui.row({ key: "loom-changes-start", w: "full", justify: "center", px: 20, pt: 36 }, [
+          ui.text("Starting Git changes…", { key: "loom-changes-status", size: 13, color: "text-muted", wrap: true }),
+        ]),
         ...(id && current?.sessionId === binding.sessionId && current.tab === binding.tab
           ? [ui.embed({ key: "loom-changes-embed", embed: id, w: "full", h: 1, opacity: 0 })]
           : []),

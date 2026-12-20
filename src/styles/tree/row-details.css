@@ -1,0 +1,102 @@
+.wts-dot-unread {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.wts-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #4c6ef5;
+}
+
+.wts-menu-separator {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+}
+
+.wts-attention {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--v2-state-fg-warning, #f5a524);
+}
+
+.wts-attention svg,
+.wts-attention [data-component="icon"] {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+
+.wts-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A folder's session count and last activity; the New tab swaps it for + when the row is hovered or highlighted. */
+.wts-new-meta,
+.wts-move-meta {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wts-new-plus {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.wts-new-row:hover .wts-new-plus,
+.wts-new-row:focus-visible .wts-new-plus,
+.wts-new-row[data-wts-highlight] .wts-new-plus {
+  display: inline-flex;
+}
+
+.wts-new-row:hover .wts-new-meta,
+.wts-new-row:focus-visible .wts-new-meta,
+.wts-new-row[data-wts-highlight] .wts-new-meta {
+  display: none;
+}
+
+/* With ⌥ held over a remembered model alias choice, the row says it will ask for one instead of showing +. */
+.wts-new-ask {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+[data-wts-ask] .wts-new-row:hover .wts-new-ask,
+[data-wts-ask] .wts-new-row:focus-visible .wts-new-ask,
+[data-wts-ask] .wts-new-row[data-wts-highlight] .wts-new-ask {
+  display: inline;
+}
+
+[data-wts-ask] .wts-new-row:hover .wts-new-plus,
+[data-wts-ask] .wts-new-row:focus-visible .wts-new-plus,
+[data-wts-ask] .wts-new-row[data-wts-highlight] .wts-new-plus {
+  display: none;
+}
+
+/* Full name of a cut-off label when scrolling is off; drawn by the plugin since native title tooltips don't show. */
+.wts-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--v2-background-bg-layer-02, #2a2a2a);
+  box-shadow: var(--v2-elevation-floating, 0 4px 16px rgb(0 0 0 / 0.35));
+  color: var(--v2-text-text-base, inherit);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

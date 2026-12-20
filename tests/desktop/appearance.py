@@ -33,6 +33,23 @@ def contrast(case, rect):
 
 def check_appearance(out, run, tap, key, fixture):
     root = Path(__file__).resolve().parents[2]
+    # Hold the native startup state in a disposable plugin. Real Chromium
+    # startup timing varies too much to capture this frame reliably.
+    plugin = seeded(out, root / "gui", "startup", {})
+    embed = plugin / "changes-embed.js"
+    embed.write_text(embed.read_text().replace("else if (!starting) void start()", ""))
+    init = plugin / "init.js"
+    init.write_text(
+        init.read_text().replace(
+            "  installChanges(ctx, data, tree, panels)",
+            '  installChanges(ctx, data, tree, panels)\n  task.delay(.7,()=>ctx.services.Layout.OpenPanel("changes"))',
+        )
+    )
+    for case, events in [("startup", []), ("startup-full", [tap("loom-full-width-side", 1.6)])]:
+        panel = run(case, events, "sessions", plugin=plugin)
+        left, top, width, _ = panel["loom-changes-start"]["rect"]
+        x, y, w, _ = panel["loom-changes-status"]["rect"]
+        assert y - top == 36 and x - left >= 20 and abs(x + w / 2 - left - width / 2) <= 1
     icons = root / "gui/icons"
     assert len(list(icons.glob("*.svg"))) <= 64
     for name in (
