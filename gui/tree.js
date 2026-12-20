@@ -53,12 +53,9 @@ function createSessionRow(data, preview, actions, select) {
     const help = preview.help(item, marks)
     const inset = row.flat || row.global
     const contents = [
-      ui.text(preview.titles.title(item), {
+      preview.titles.label(key, item.title, {
         size: 13,
         mr: item.draft ? 0 : preview.titles.margin(key),
-        truncate: true,
-        grow: 1,
-        minW: 0,
         weight: unread ? "semibold" : active ? "medium" : "regular",
         color: active || unread ? "text-strong" : "text-muted",
         hoverGroupColor: "text-strong",
@@ -108,7 +105,10 @@ function createSessionRow(data, preview, actions, select) {
       )
     if (kind) {
       const elapsed = kind === "running" ? data.agents.elapsed(item.id) : ""
-      const indicator = [...(elapsed ? [ui.text(elapsed, { size: 11, color: "text-muted" })] : []), mark(kind)]
+      const indicator = [
+        ...(elapsed ? [ui.text(elapsed, { size: 11, tabular: true, color: "text-muted" })] : []),
+        mark(kind),
+      ]
       if (preview.enabled())
         contents.push(
           ui.row(
@@ -151,10 +151,7 @@ function createSessionRow(data, preview, actions, select) {
         role: "button",
         label: item.title,
         help,
-        onHover: (e) => {
-          preview.titles.reveal(key, !!e.entered)
-          preview.titles.hover(item, !!e.entered)
-        },
+        onHover: (e) => preview.titles.reveal(key, !!e.entered, item.title),
         focusable: true,
         selected: active,
         hover: "surface-hover",

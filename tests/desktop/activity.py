@@ -67,16 +67,50 @@ def check_activity(out, run, tap, key, menu, gui, capture):
     session_key = "loom-session-" + identity
     title = initial[session_key]["label"]
 
-    def displayed(name, events, plugin=True):
-        rows = run(name, events, fixture_at=3.1, plugin=plugin)
-        assert rows[session_key]["label"] == title
-        return next(row["text"] for row in elements(out, name) if row["path"].endswith(session_key + "/#0"))
+    def displayed(name, at=3.1, events=hover, target=session_key, **options):
+        rows = run(name, events, fixture_at=at, scale=2, **options)
+        assert rows[target]["label"] == title
+        parent = rows[target]["path"]
+        nodes = [row for row in elements(out, name) if row["path"].startswith(parent + "/")]
+        text = next(row for row in nodes if row.get("text") == title)
+        clip = next(
+            (row for row in nodes if row.get("clips") and text["path"].startswith(row["path"] + "/")), None
+        )
+        if not clip:
+            assert text["path"].rsplit("/", 1)[0] == parent
+            return None
+        left, _, width, _ = clip["rect"]
+        x, _, length, _ = text["rect"]
+        archive = rows[target.replace("session-", "archive-")]["rect"]
+        assert abs(left + width + 6 - archive[0]) < 0.1
+        return left - x, max(0, length - width), archive
 
-    moving = displayed("title-hover", hover)
-    assert moving and moving != title and title.endswith(moving), moving
-    assert displayed("title-leave", hover + [{"type": "move", "t": 2.7, "x": 500, "y": 500}]) == title
+    # These samples are closer together than the old 150 ms character steps.
+    # The full, unchanged text must advance within a stationary viewport.
+    assert displayed("title-delay", 1.5) is None
+    first, travel, archive = displayed("title-hover")
+    assert 0 < first < travel
+    previous = first
+    for i, at in enumerate([3.16, 3.22]):
+        offset, distance, button = displayed(f"title-slide-{i}", at)
+        assert 0 < offset - previous < 6 and distance == travel and button == archive
+        previous = offset
+    end, distance, _ = displayed("title-end", 6.1)
+    assert abs(end - distance) < 0.1
+    assert 0 < displayed("title-back", 9.5)[0] < end
+    assert displayed("title-start", 12.2)[0] == 0
+    assert displayed("title-leave", events=hover + [{"type": "move", "t": 2.7, "x": 500, "y": 500}]) is None
+    assert displayed("title-blur", events=hover + [{"t": 2.7, "focus": False}]) is None
+    assert displayed("title-select", events=hover + [tap(session_key, 2.7)]) is None
+    pinned_title = seeded(out, gui, "title-pin", {"pins": {"local": [identity], "global": []}})
+    assert displayed("title-pin", plugin=pinned_title)[0] > 0
+    assert any(e.get("key") == "loom-unpin-" + identity for e in elements(out, "title-pin"))
     still = seeded(out, gui, "title-still", {"marquee": {"enabled": False}})
-    assert displayed("title-still", hover, still) == title
+    assert displayed("title-still", plugin=still) is None
+    assert displayed("title-reduced", reduced_motion=True) is None
+    popup_key = "loom-popup-session-" + identity
+    over = [key("e", cmd=True, shift=True), {"type": "move", "t": 1.4, "key": popup_key}]
+    assert displayed("title-fits", events=over, target=popup_key)[:2] == (0, 0)
 
     def has_age(name):
         return any(

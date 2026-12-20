@@ -4,36 +4,58 @@ function titleScroll(ctx) {
   const ui = require("@opencode/ui")
   const enabled = savedValue(ctx.services.Store, "marquee", { enabled: true })
   const changed = ctx.CreateSignal()
-  let id = "",
-    offset = 0
+  const { App, I18n } = ctx.services
+  /** @type {"out" | "end" | "back" | "start" | undefined} */
+  let phase
+  let period = 0
   let hovered = ""
+  /** @type {TaskHandle|undefined} */
+  let timer
   // Rune hides the glyph but still lays out its 14-point box and 6-point
   // gap. Give that width back to the text until the pointer enters.
-  /** @param {string} key @param {boolean} entered */
-  function reveal(key, entered) {
+  /** @param {string} key @param {boolean} entered @param {string} [title] */
+  function reveal(key, entered, title) {
     if (!entered && hovered !== key) return
     const next = entered ? key : ""
     if (next === hovered) return
+    cancel()
     hovered = next
+    // Skip very short names, but allow even a few wide characters to scroll.
+    if (
+      entered &&
+      title &&
+      (title.length > 8 || /[^\x20-\x7e]/.test(title)) &&
+      enabled.Get().enabled &&
+      !App.ReducedMotion()
+    ) {
+      // Only the pace is estimated. Native layout determines the distance.
+      period = Math.max(2, Array.from(title).length / 10)
+      timer = task.delay(0.4, advance)
+    }
     changed.Fire()
   }
-  /** @type {TaskHandle|undefined} */
-  let timer
-  function stop() {
-    timer?.cancel()
-    id = ""
-    if (offset) {
-      offset = 0
-      changed.Fire()
-    }
+  function advance() {
+    phase = phase === "out" ? "end" : phase === "end" ? "back" : phase === "back" ? "start" : "out"
+    // A native slide repeats. Settle on the aligned end while it is easing
+    // to a stop, just before the loop would wrap back to its first frame.
+    timer = task.delay(phase === "out" || phase === "back" ? period - 0.1 : 2, advance)
+    changed.Fire()
   }
-  ctx.Disposing.Connect(stop)
+  function cancel() {
+    timer?.cancel()
+    timer = undefined
+    phase = undefined
+  }
+  function stop() {
+    const visible = !!phase
+    cancel()
+    if (visible) changed.Fire()
+  }
+  ctx.Disposing.Connect(cancel)
   ctx.FocusChanged.Connect((focused) => {
-    if (!focused) {
-      reveal(hovered, false)
-      stop()
-    }
+    if (!focused) reveal(hovered, false)
   })
+  App.ReducedMotionChanged.Connect(stop)
   ctx.services.Sessions.RoutedChanged.Connect(stop)
   enabled.Changed.Connect(stop)
   ctx.AddSetting({
@@ -48,31 +70,38 @@ function titleScroll(ctx) {
         onChange: () => enabled.Set({ enabled: !enabled.Get().enabled }),
       }),
   })
-  /** @param {Item} item @param {boolean} entered */
-  function hover(item, entered) {
-    if (!entered) {
-      if (id === item.id) stop()
-      return
-    }
-    stop()
-    if (!enabled.Get().enabled || item.title.length < 30) return
-    id = item.id
-    const end = Math.min(160, Array.from(item.title).length - 16)
-    function move() {
-      if (offset >= end) return stop()
-      offset++
-      changed.Fire()
-      timer = task.delay(offset === end ? 1.2 : 0.15, move)
-    }
-    timer = task.delay(0.85, move)
+  /** @param {string} key @param {string} title @param {UiTextProps} style */
+  function label(key, title, style) {
+    if (key !== hovered || !phase) return ui.text(title, { ...style, truncate: true, grow: 1, minW: 0 })
+    const reverse = phase === "end" || phase === "back"
+    const moving = phase === "out" || phase === "back"
+    const forward = I18n.Direction() === "rtl" ? -1 : 1
+    const sign = reverse ? -forward : forward
+    // Rune slides by a fraction of the node's own width. Move one viewport
+    // forward and one full title backward in sync: the net travel is just
+    // the overflow. The inner row grows to fill spare room, so fitting text
+    // stays still. Keys separate the sweeps from the stationary endpoints.
+    return ui.row({ grow: 1, minW: 0, h: 22, align: "center", clip: true }, [
+      ui.row(
+        {
+          key: "title-" + phase,
+          w: "full",
+          justify: reverse ? "end" : "start",
+          loop: moving ? `slide:${period}:${sign}:0` : undefined,
+        },
+        [
+          ui.row({ grow: 1, loop: moving ? `slide:${period}:${-sign}:0` : undefined }, [
+            ui.text(title, { ...style, grow: 1, noWrap: true }),
+          ]),
+        ],
+      ),
+    ])
   }
   return {
-    hover,
+    label,
     reveal,
     margin: (/** @type {string} */ key) => (hovered === key ? 0 : -20),
     version: () => changed.Version(),
-    title: (/** @type {Item} */ item) =>
-      id === item.id && offset ? Array.from(item.title).slice(offset).join("") : item.title,
   }
 }
 module.exports = { titleScroll }

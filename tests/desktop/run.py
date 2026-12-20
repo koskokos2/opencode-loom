@@ -182,6 +182,7 @@ def run(
     reloads=0,
     scale=1,
     scheme="light",
+    reduced_motion=False,
 ):
     case = out / name
     case.mkdir()
@@ -202,6 +203,8 @@ def run(
         tree,
     ]
     profile = case / "rune"
+    if reduced_motion:
+        cmd.append("--reduced-motion")
     if live and (args.installed or args.inbox or writes):
         assert live[0].startswith("http://127.0.0.1:")
         cmd += ["--harness-writes"]

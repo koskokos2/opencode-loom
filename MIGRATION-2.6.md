@@ -733,6 +733,15 @@ With 25,001 new files across 51 subdirectories, both RPCs returned 25,001. The p
 
 The Chromium sweep covered every file-list width from 240 to 560 px with three fonts and normal, disabled and drafting styles. Checked hover colors with a teal accent and inspected the dock down to 320 px. In the website demo, staging three files kept the compact header at 50 px throughout. All 30 in-place scroll scenarios passed. The saved native trees cannot measure inside the embedded page, so the packaged viewer has separate regression tests.
 
+### 2026-12-20 · Hover scrolling on macOS 2.6.6
+
+- [x] **Implement** — Replaced the 150 ms character steps with native slides. The viewport and full title move in opposite directions inside a fixed clip. Their widths determine the exact travel, including zero when the title fits. Only the delay, turns and pauses need plugin timers.
+- [x] **Verify** — Sampled a running session at 2× scale. Across three captures 60 ms apart, the text advanced by 3.87 and 2.40 points. The title kept its full text and accessible name. The clip stayed 133.02 points wide and ended six points before **Archive**. The far edge aligned after 119.61 points of travel.
+- [x] **Hunt** — Proportional timer digits nudged the clip between seconds. Used tabular digits and checked pinned rows, right-to-left motion and both fitting and overflowing titles in **Sessions → All**. A timer gaining a digit or changing units can still resize the available space.
+- [x] **Retest** — Replayed the native layout, activity and stress fixtures, including 5,000 sessions. Checked the return trip, pointer exit, focus loss, session selection, disabled scrolling and reduced motion.
+
+The first delay is 400 ms and each end pauses for two seconds. Desktop exposes eased slides without a text measurement API, so duration depends on title length. The frozen 2.5 version used a constant 45 px/s. Offscreen captures verify positions and clipping; they do not measure live frame rate.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

@@ -4162,13 +4162,14 @@
           Settings. Right-click a group to edit it or a session to open its changes. Very short windows show native
           navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for screen
           readers or plugin footers. Hover a folder for <strong>+</strong> or a session for <strong>Archive</strong>.
-          Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and the eye controls tab
-          visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR for its menu.
-          In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between titles and
-          history beside the search field. Click a PR mark in the activity strip to open it or a grouped count to choose
-          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folder
-          icons to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History
-          and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
+          Keep the pointer over a long session title to read the end as it slides into view. Turn on reduced motion to
+          keep titles still. Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and the eye
+          controls tab visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR
+          for its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between
+          titles and history beside the search field. Click a PR mark in the activity strip to open it or a grouped
+          count to choose a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports
+          dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity filters,
+          indexed History and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
           <code>&gt;</code> for <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a
           search into <strong>History</strong>, narrow it to a project and preview the matching conversation.
           Right-click a match to insert a reference in your draft. Click a sidebar timer to open
@@ -4372,10 +4373,10 @@
                 <div class="set-card">
                   <div class="set-row">
                     <div class="lab">
-                      <b id="l-marquee">Scroll long names on hover</b
+                      <b id="l-marquee">Scroll long session titles on hover</b
                       ><span
-                        >A cut-off folder, branch or session name scrolls to show the rest. When off, hovering shows the
-                        full name as a tooltip.</span
+                        >Hover over a long session title to see it slide to the end, pause and return. Titles stay still
+                        with reduced motion or when this setting is off.</span
                       >
                     </div>
                     <button
@@ -5554,8 +5555,7 @@
    data-mq="mid": folder and branch names keep their start and end with an ellipsis in the middle.
    data-mq="end": session and PR titles end in an ellipsis.
    Hovering a row scrolls its cut-off names; with scrolling off, a cut-off name shows a tooltip. */
-        const MQ_SPEED = 45,
-          MQ_FIRST = 400,
+        const MQ_FIRST = 400,
           MQ_PAUSE = 2000
         const measureCtx = document.createElement("canvas").getContext("2d")
         function textWidth(text, font, spacing) {
@@ -5642,15 +5642,15 @@
               delete el.dataset.scrolling
               return fitName(el)
             }
-            const move = (distance / MQ_SPEED) * 1000,
+            const move = Math.max(2000, Array.from(full).length * 100),
               total = MQ_PAUSE * 2 + move * 2,
               at = (ms) => ms / total
             el.mqAnim = inner.animate(
               [
                 { transform: "translateX(0)", offset: 0 },
-                { transform: "translateX(0)", offset: at(MQ_PAUSE) },
+                { transform: "translateX(0)", offset: at(MQ_PAUSE), easing: "ease-in-out" },
                 { transform: `translateX(-${distance}px)`, offset: at(MQ_PAUSE + move) },
-                { transform: `translateX(-${distance}px)`, offset: at(MQ_PAUSE * 2 + move) },
+                { transform: `translateX(-${distance}px)`, offset: at(MQ_PAUSE * 2 + move), easing: "ease-in-out" },
                 { transform: "translateX(0)", offset: 1 },
               ],
               { duration: total, delay: MQ_FIRST - MQ_PAUSE, iterations: Infinity, easing: "linear" },
@@ -10436,7 +10436,7 @@
             siteId: "settings",
             chapter: "Settings",
             title:
-              "Restore Hidden folders, check the Sessions shortcut and edit Agent prompts in Loom settings. Diagnostics counts protected drafts, including attached notes.",
+              "Hover over a long session title to read the end as it slides into view. In settings, turn scrolling off, restore Hidden folders or edit Agent prompts.",
             parts: ["settings"],
           },
           {
