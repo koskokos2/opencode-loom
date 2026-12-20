@@ -196,40 +196,37 @@ function sessionActions(ctx, data, expand, preview, since) {
       pending.delete(item.id)
     }
   }
-  /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
-  async function menu(e, item, folder, unread, dialog) {
+  /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog @param {boolean} [result] */
+  async function menu(e, item, folder, unread, dialog, result = false) {
     const pins = data.pins.Get()
     const local = pins.local.includes(item.id)
     const global = pins.global.includes(item.id)
     const id = await Menu.OpenAsync({
       ...anchor(dialog, e),
       items: [
-        { id: "read", title: unread ? "Mark read" : "Mark unread", icon: unread ? "check" : "eye" },
+        ...(result ? [{ id: "since", title: "Since I last looked" }] : []),
+        ...(!dialog && preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
+        { id: "read", title: unread ? "Mark as read" : "Mark as unread" },
         { kind: "separator" },
         ...(Server.IsLive()
           ? [
-              { id: "rename", title: "Rename", icon: "pencil-line" },
-              { id: "move", title: "Move session", icon: "folder" },
-              { id: "fork", title: "Fork", icon: "branch-out" },
+              { id: "rename", title: "Rename" },
+              { id: "move", title: "Move" },
+              { id: "fork", title: "Fork" },
             ]
           : []),
-        ...(folder.path ? [{ id: "changes", title: "Changes", icon: "review" }] : []),
-        { id: "since", title: "Since I last looked", icon: "clock" },
-        ...(preview.enabled() ? [{ id: "activity", title: "Agent activity", icon: "checklist" }] : []),
+        ...(folder.path ? [{ id: "changes", title: "Changes" }] : []),
         { kind: "separator" },
         {
           id: local ? "unpin" : "local",
-          title: local ? "Unpin from folder" : "Pin to folder",
-          icon: "folder",
-          detail: folder.name,
+          title: local ? "Unpin" : "Pin",
         },
         {
           id: global ? "unpin" : "global",
-          title: global ? "Unpin from sidebar" : "Pin to sidebar",
-          icon: "layout-left",
+          title: global ? "Unpin globally" : "Pin globally",
         },
         ...(Server.IsLive()
-          ? /** @type {MenuEntry[]} */ ([{ kind: "separator" }, { id: "archive", title: "Archive", icon: "archive" }])
+          ? /** @type {MenuEntry[]} */ ([{ kind: "separator" }, { id: "archive", title: "Archive" }])
           : []),
       ],
     })

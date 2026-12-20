@@ -48,14 +48,13 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     folder = palette("has:unpushed branch:main")
     check_folder_modifiers(launch, folder, repo, tap)
     check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text)
-    setup = launch("watcher", folder + [tap("popup-item-watcher", 3.3)], 5.1)
+    watcher = palette("> git status and setup branch:main")
+    setup = launch("watcher", watcher, 5.1)
     assert "loom-watcher-filter" in setup
     assert {"Watcher", "Loom refresh", "Last Git check", "10s", "Current session"} <= set(text("watcher"))
     assert any("Built-in watcher:" in s for s in text("watcher"))
     assert "Untracked-file cache" not in text("watcher")
-    launch(
-        "optimizations", folder + [tap("popup-item-watcher", 3.3), tap("loom-git-optimizations", 4.2)], 5.5
-    )
+    launch("optimizations", watcher + [tap("loom-git-optimizations", 4.2)], 5.5)
     assert "git config --local core.untrackedCache true" in text("optimizations")
     editor = launch("open-in", folder + [tap("popup-item-open-in", 3.3)])
     assert str(repo) in text("open-in") and "loom-popup-filter" not in editor
@@ -148,6 +147,22 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     commit(peer, "three.txt", "Update base")
     command(peer, "push")
     git("fetch")
+    for alt in (False, True):
+        menu = launch(
+            "topic-alt" if alt else "topic-menu",
+            [
+                {"t": 2.3, "hold": "alt" if alt else ""},
+                tap("loom-dir-" + str(repo), 2.7, secondary=True),
+                {"t": 3.2, "hold": ""},
+            ],
+        )
+        action = "rebase" if alt else "merge"
+        assert menu["popup-item-" + action]["label"] == ("Rebase main" if alt else "Merge main")
+        assert (
+            menu["popup-item-push"]["rect"][1]
+            < menu["popup-item-" + action]["rect"][1]
+            < menu["popup-item-switch"]["rect"][1]
+        )
     merge = palette("> merge branch:topic")
     merged = launch("merge", merge, 5.2)
     assert "Completed" in merged["loom-git-status"]["text"]
@@ -202,7 +217,9 @@ def check_folder_modifiers(launch, folder, repo, tap):
             ],
         )
 
-        for a, b in [("rebase", "merge"), ("copy", "reveal")]:
+        # A branch tracking origin/main shows incoming commits under Pull.
+        assert "popup-item-merge" not in menu and "popup-item-rebase" not in menu
+        for a, b in [("copy-pr", "review"), ("discard", "changes"), ("copy", "reveal")]:
             assert ("popup-item-" + a in menu) == bool(held)
             assert ("popup-item-" + b in menu) != bool(held)
 
@@ -218,8 +235,8 @@ def check_worktrees(out, repo, launch, folder, palette, tap, key, request, comma
     before = paths()
     main = launch("main-menu", folder)
     assert "popup-item-worktree-remove" not in main
-    assert "popup-item-worktree-create" in main
-    launch("worktree-create", folder + [tap("popup-item-worktree-create", 3.25), key("Enter", 4.1)], 6.3)
+    assert "popup-item-worktree-create" not in main and "popup-item-watcher" not in main
+    launch("worktree-create", palette("> new worktree branch:main") + [key("Enter", 4.1)], 6.3)
     added = paths() - before
     assert len(added) == 1, text("worktree-create")[-10:]
     path = next(iter(added))

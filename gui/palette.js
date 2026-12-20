@@ -79,8 +79,8 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
   /** @param {Result} row @param {UiEvent} [event] */
   async function actions(row, event) {
     if (!valid(row)) return
-    if (row.kind === "session") return tree.sessionMenu(event, row.item, row.group, row.unread, true)
-    if (row.kind === "folder") return tree.folderMenu(row.group, true, event)
+    if (row.kind === "session") return tree.sessionMenu(event, row.item, row.group, row.unread, true, true)
+    if (row.kind === "folder") return tree.folderMenu(row.group, true, event, true)
     if (row.kind !== "link") return
     const token = revision
     const id = await Menu.OpenAsync({
@@ -114,6 +114,13 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (row.kind === "next") return next()
     if (row.kind === "since") return tree.since()
     if (row.kind === "maintenance") return tree.git.maintenance.open()
+    if (row.kind === "watcher") return tree.git.watcher(row.group.path)
+    if (row.kind === "worktree-create") return void tree.git.trees.run(row.kind, row.group.path)
+    if (row.kind === "copy-branch") {
+      Dialog.Close()
+      System.CopyText(row.branch)
+      return
+    }
     if (row.kind === "git") return void tree.git.request(row.action, row.group.path)
     if (row.kind === "activity") return tree.git.backups.timeline(row.group.path)
     if (row.kind === "changes") return void data.changes.working(row.group.path)

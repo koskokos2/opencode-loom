@@ -230,10 +230,8 @@ function createTree(ctx, data, reader, git) {
     expand(group, true)
     aliases.start(group, dialog, ask)
   }
-  /** @param {Folder} group @param {boolean} dialog @param {UiEvent} [event] */
-  async function folderMenu(group, dialog, event) {
-    const closed = data.tree.Get().collapsed
-    const collapsed = closed.includes(group.key) || closed.includes(group.path)
+  /** @param {Folder} group @param {boolean} dialog @param {UiEvent} [event] @param {boolean} [result] */
+  async function folderMenu(group, dialog, event, result = false) {
     const pr = data.prs.get(group.path)
     const member = membership(group.path)
     const commands = folderCommands(ctx, git, group.path, data.git.get(group.path), pr, event)
@@ -242,30 +240,20 @@ function createTree(ctx, data, reader, git) {
         ? { x: event.x, y: event.y }
         : { anchorKey: dialog ? "loom-picker-search" : "loom-filter-options", align: "end" }),
       items: [
-        { id: "new", title: "New session", icon: "edit" },
+        ...(result ? [{ id: "since", title: "Since I last looked" }] : []),
         ...commands.items,
-        { id: "group", title: member ? "Move to group" : "Add to group", icon: "folder-add-left" },
-        ...(member ? [{ id: "remove-group", title: "Remove from group", detail: member.name }] : []),
-        { id: "hide", title: "Hide folder", icon: "outline-eye-slash" },
-        {
-          id: "more",
-          title: "More actions",
-          children: [...commands.more, { id: "toggle", title: collapsed ? "Expand folder" : "Collapse folder" }],
-        },
-        ...commands.destructive,
+        member ? { id: "remove-group", title: "Remove from group" } : { id: "group", title: "Add to group" },
+        { id: "hide", title: "Hide folder" },
+        ...(git.trees.linked(group.path) ? [{ id: "worktree-remove", title: "Delete worktree" }] : []),
       ],
     })
-    if (id === "new") draft(group, dialog, true)
     if (id === "changes") void data.changes.working(group.path)
     if (id === "review") reader.review(group.path)
-    if (id === "open-pr" && pr) reader.open(pr)
     if (id === "remove-group" && member) removeMember(group.path, member.id)
     if (id) commands.run(id)
     if (id === "since") since({ directory: group.path, id: "" })
-    if (id === "toggle") expand(group)
     if (id === "group") void choose(group, event)
     if (id === "hide") data.prefs.hide(group.path)
-    if (id === "refresh") void data.refresh()
   }
   /** @param {TreeRow} row @param {boolean} dialog @param {Set<string>} unread @param {number} inset */
   function folderRow(row, dialog, unread, inset) {

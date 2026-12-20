@@ -365,9 +365,9 @@ def check_layout():
     for name, target in [("strip", jump), ("row", jump.replace("loom-jump-", "loom-session-"))]:
         actions = run("context-" + name, [tap(target, 0.7, secondary=True)], "sessions")
         assert all(
-            "popup-item-" + entry in actions
-            for entry in ["read", "changes", "since", "activity", "local", "global"]
+            "popup-item-" + entry in actions for entry in ["read", "changes", "activity", "local", "global"]
         )
+        assert "popup-item-since" not in actions
     assert sidebar["sidebar-list"]["rect"][3] == 0 and sidebar["nav-sessions-actions"]["rect"][1] >= 800
     toggle = [key("l", t, cmd=True, alt=True) for t in (0.6, 1.25)]
     assert run("sidebar-toggle-back", toggle, "sessions")["sidebar-list"]["rect"][3] == 0
@@ -739,6 +739,21 @@ def check_live(cli):
                 assert "loom-history-" + target["id"] in result
                 actions = [tap("loom-filter-options", 1.1, secondary=True), tap("popup-item-session", 1.55)]
                 result = run("actions", actions, live=active)
+                from groups import plain_menu
+
+                labels = plain_menu(out, "actions")
+                assert labels[0] == "Agent activity" and labels[1] in ("Mark as read", "Mark as unread"), (
+                    labels
+                )
+                assert labels[2:] == [
+                    "Rename",
+                    "Move",
+                    "Fork",
+                    "Changes",
+                    "Pin",
+                    "Pin globally",
+                    "Archive",
+                ], labels
                 for action in ("rename", "move", "fork", "archive", "global", "local", "read"):
                     assert "popup-item-" + action in result
                 run(

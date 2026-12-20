@@ -32,6 +32,13 @@ def text(out, name):
     return [e.get("text", "") for e in json.loads((out / name / "tree.json").read_text())["elements"]]
 
 
+def plain_menu(out, name):
+    rows = json.loads((out / name / "tree.json").read_text())["elements"]
+    menu = [e for e in rows if "/popup-item-" in e["path"]]
+    assert not any(e["role"] == "icon" for e in menu), name
+    return [e["label"] for e in menu if e["role"] == "menuitem"]
+
+
 def check_groups(out, run, tap, key, menu):
     def check(name, events):
         return run(name, events, "sessions")
@@ -72,7 +79,10 @@ def check_groups(out, run, tap, key, menu):
     assert not matching(made, "loom-tree-folders-options-")
     reveal = save + [{**click(header, 4.5), "type": "secondary-click"}]
     member = save + [tap(first["key"], 4.4, secondary=True)]
-    assert "popup-item-remove-group" in check("member-menu", member)
+    check("group-menu", reveal)
+    assert plain_menu(out, "group-menu") == ["Edit", "Ungroup"]
+    check("member-menu", member)
+    assert plain_menu(out, "member-menu")[-2:] == ["Remove from group", "Hide folder"]
     removed = check("remove-via-menu", member + [tap("popup-item-remove-group", 4.9)])
     assert first["key"] in removed and "1" in text(out, "remove-via-menu")
     edit = reveal + [tap("popup-item-edit", 4.9)]
@@ -172,12 +182,34 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
             "popup-item-" + action in actions for action in ("open-pr", "github", "copy-pr", "copy-branch")
         )
     folder = [tap("loom-dir-" + str(first), 3.2, secondary=True)]
-    more = check("folder-more", folder + [{"type": "move", "key": "popup-item-more", "t": 3.8}])
-    assert all(
-        "popup-item-" + action in more for action in ("copy-pr", "copy", "copy-branch", "since", "refresh")
-    )
+    normal = check("folder-menu", folder)
+    expected = [
+        "Changes",
+        "Review PR",
+        "Open in editor",
+        "Reveal in Finder",
+        "Pull",
+        "Push",
+        "Switch branch",
+        "Git activity",
+        "Add to group",
+        "Hide folder",
+    ]
+    if "popup-item-worktree-remove" in normal:
+        expected.append("Delete worktree")
+    assert plain_menu(out, "folder-menu") == expected, plain_menu(out, "folder-menu")
+    check("choose-group", folder + [tap("popup-item-group", 3.8)])
+    choices = plain_menu(out, "choose-group")
+    assert choices[0].startswith("New group with ") and choices[-1] == "New group", choices
     alternate = check("folder-alt", [{"t": 2.9, "hold": "alt"}, *folder, {"t": 3.5, "hold": ""}])
     assert "popup-item-copy-pr" in alternate and "popup-item-discard" in alternate
+    assert plain_menu(out, "folder-alt") == [
+        "Discard changes",
+        "Copy PR link",
+        "Open in editor",
+        "Copy path",
+        *expected[4:],
+    ]
     assert "loom-detail-title" in check("strip-open", [tap(mark["key"], 3.2)])
     choose = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-new", 1.6)]
     branch = "loom-choice-pr-" + str(first)

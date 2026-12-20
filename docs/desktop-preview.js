@@ -180,11 +180,11 @@ const desktopPreview = (() => {
       description: desktopText["pr.approveDescription"].replace("{{sha}}", "a7c42e1"),
     }
   }
-  function rename(trigger, value, save) {
+  function rename(trigger, value, save, title = "Rename session") {
     const d = open(trigger, {
-      title: "Rename session",
+      title,
       close: false,
-      body: `<label class="asearch"><input aria-label="Rename session" autofocus value="${escape(value)}"></label>`,
+      body: `<label class="asearch"><input aria-label="${escape(title)}" autofocus value="${escape(value)}"></label>`,
       footer: button("Cancel", "ghost", "data-dialog-dismiss") + button("Submit", "contrast", "data-submit"),
     })
     const input = d.querySelector("input"),

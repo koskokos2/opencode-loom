@@ -74,16 +74,10 @@ function worktrees(ctx, data, locked) {
   })
   /** @param {string} directory */
   const projectFor = (directory) => data.projects().find((p) => p.directories.includes(directory))
-  /** @param {string} directory @returns {MenuEntry[]} */
-  function items(directory) {
+  /** @param {string} directory */
+  function linked(directory) {
     const project = projectFor(directory)
-    if (!project || !Server.IsLive()) return []
-    return [
-      { id: "worktree-create", title: "New worktree", icon: "plus" },
-      ...(directory !== project.canonical
-        ? [{ id: "worktree-remove", title: "Delete worktree", icon: "outline-trash", danger: true }]
-        : []),
-    ]
+    return !!project?.canonical && directory !== project.canonical && Server.IsLive()
   }
   /** @param {Project} project @param {string} directory */
   async function remove(project, directory) {
@@ -178,7 +172,7 @@ function worktrees(ctx, data, locked) {
   /** @param {string} id @param {string} directory */
   async function run(id, directory) {
     const project = projectFor(directory)
-    if (!project || isDisposed() || pending.has(directory) || locked(directory)) return
+    if (!project || isDisposed() || !Server.IsLive() || pending.has(directory) || locked(directory)) return
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     pending.add(directory)
     try {
@@ -201,6 +195,6 @@ function worktrees(ctx, data, locked) {
       if (!disposed) void data.refresh()
     }
   }
-  return { items, run, busy: (/** @type {string} */ path) => pending.has(path) }
+  return { linked, run, busy: (/** @type {string} */ path) => pending.has(path) }
 }
 module.exports = { createWorktree, worktrees, sessionsIn }

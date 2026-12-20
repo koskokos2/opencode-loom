@@ -4183,22 +4183,24 @@
           see idle counts, pick an age and adjust folder rules together. Right-click it for
           <strong>Recent searches</strong>, <strong>Filter by activity</strong>, <strong>Loom: Sessions</strong> and
           navigation. The separate magnifier appears only in narrow windows. Press
-          <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s hidden.
-          Right-click a group to edit it or a session to open its changes. Very short windows show native navigation
-          until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for screen readers or
-          plugin footers. Hover a folder for <strong>+</strong> or a session for <strong>Archive</strong>. Keep the
-          pointer over a long session title to read the end as it slides into view. Turn on reduced motion to keep
-          titles still. Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and the eye
-          controls tab visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR
-          for its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between
-          titles and history beside the search field. Click a PR mark in the activity strip to open it or a grouped
-          count to choose a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports
-          dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity filters,
-          indexed History and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
-          <code>&gt;</code> for <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a
-          search into <strong>History</strong>, narrow it to a project and preview the matching conversation.
-          Right-click a match to insert a reference in your draft. Click a sidebar timer to open
-          <strong>Agent activity</strong> beside the session. Check task progress or expand
+          <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s hidden. Click
+          a group to fold it. Right-click for <strong>Edit</strong> or <strong>Ungroup</strong>. Right-click a session
+          for <strong>Changes</strong>, <strong>Pin</strong> or <strong>Pin globally</strong>. Very short windows show
+          native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
+          screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
+          <strong>Archive</strong>. Keep the pointer over a long session title to read the end as it slides into view.
+          Turn on reduced motion to keep titles still. Click a pin to unpin. In Sessions, the keyboard button restores
+          shortcut hints and the eye controls tab visibility. <strong>New</strong> shows recently active folders first.
+          Right-click a folder or PR for its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open
+          the selection. Switch between titles and history beside the search field. Click a PR mark in the activity
+          strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the path beside a
+          thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR number,
+          recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>, try
+          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>, including
+          <strong>New worktree</strong>, <strong>Copy branch name</strong> and <strong>Git status and setup</strong>.
+          Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a
+          project and preview the matching conversation. Right-click a match to insert a reference in your draft. Click
+          a sidebar timer to open <strong>Agent activity</strong> beside the session. Check task progress or expand
           <strong>Files reported this run</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
@@ -4725,7 +4727,7 @@
             the polish wand, Sprint and title scrolling, or view recent changes and diagnostics. Above 45 local session
             tabs, Loom keeps pins, active sessions, unknown drafts and drafts with attachments open.
             <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
-            Override with the folder menu’s <strong>New session</strong>, or use <strong>Choose alias</strong> or
+            Option-click the folder’s <strong>+</strong> to override it, or use <strong>Choose alias</strong> or
             <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>. In the search field on <strong>All</strong>,
             <kbd>Shift</kbd><kbd>↵</kbd> opens <strong>Session actions</strong> for the highlighted session.
           </p>
@@ -6678,12 +6680,76 @@
               }
             })
           root.addEventListener("contextmenu", (e) => {
+            const tag = e.target.closest("[data-act=group]")
+            if (tag) {
+              const group = m.groups.find((g) => g.id === tag.dataset.g)
+              if (!group) return
+              e.preventDefault()
+              return openMenu(e.clientX, e.clientY, [
+                [
+                  "Edit",
+                  () =>
+                    desktopPreview.rename(
+                      tag,
+                      group.name,
+                      (name) => {
+                        group.name = name
+                        rerender()
+                      },
+                      "Edit group",
+                    ),
+                ],
+                [
+                  "Ungroup",
+                  () => {
+                    m.groups = m.groups.filter((g) => g !== group)
+                    rerender()
+                  },
+                ],
+              ])
+            }
             const row = e.target.closest(".row")
-            if (!row || !(row.classList.contains("fold") || row.dataset.s != null || row.dataset.pg != null)) return
+            if (
+              !row ||
+              !(row.classList.contains("fold") || row.dataset.newf || row.dataset.s != null || row.dataset.pg != null)
+            )
+              return
             e.preventDefault()
-            if (row.classList.contains("fold")) {
-              const fi = +row.dataset.f,
-                f = m.folders[fi]
+            if (row.classList.contains("fold") || row.dataset.newf) {
+              const f = row.dataset.newf
+                ? m.folders.find((item) => item.name === row.dataset.newf)
+                : m.folders[+row.dataset.f]
+              const groups = (m.groups ||= [])
+              const member = groups.find((g) => g.members.includes(f.name))
+              const groupAction = () => {
+                if (member) {
+                  member.members = member.members.filter((name) => name !== f.name)
+                  m.groups = groups.filter((g) => g.members.length)
+                  return rerender()
+                }
+                openMenu(e.clientX, e.clientY, [
+                  ...[...groups].reverse().map((g) => [
+                    g.name,
+                    () => {
+                      g.members.push(f.name)
+                      rerender()
+                    },
+                  ]),
+                  [
+                    "New group",
+                    () =>
+                      desktopPreview.rename(
+                        row,
+                        f.name,
+                        (name) => {
+                          groups.push({ id: `demo-${Date.now()}`, name, color: "cyan", members: [f.name] })
+                          rerender()
+                        },
+                        "New group",
+                      ),
+                  ],
+                ])
+              }
               const app = openInApp()
               const activity = () => showGitActivity(row, f, rerender, toast)
               const discard = () => {
@@ -6758,6 +6824,7 @@
                 ["Switch branch", () => gitAction(f, "switch", row)],
                 ["Git activity", activity],
                 "-",
+                [member ? "Remove from group" : "Add to group", groupAction],
                 [
                   "Hide folder",
                   () => {
@@ -6786,6 +6853,22 @@
             const s = pg != null ? m.pinned[pg] : m.folders[fi].sessions[si]
             const unread = s.status === "unread"
             openMenu(e.clientX, e.clientY, [
+              ...(opts.clicks === false
+                ? []
+                : [
+                    [
+                      "Agent activity",
+                      () => {
+                        const timer = row.querySelector("[data-run]")
+                        if (timer) return timer.click()
+                        desktopPreview.open(row, {
+                          title: "Agent activity",
+                          description: s.title,
+                          body: "No running tasks.",
+                        })
+                      },
+                    ],
+                  ]),
               [
                 unread ? "Mark as read" : "Mark as unread",
                 () => {
@@ -6844,7 +6927,7 @@
               "-",
               pg != null
                 ? [
-                    "Pin to folder",
+                    "Pin",
                     () => {
                       const it = m.pinned.splice(pg, 1)[0]
                       const f = m.folders.find((x) => x.name === it.folder)
@@ -6853,7 +6936,7 @@
                     },
                   ]
                 : [
-                    s.pinned ? "Unpin from folder" : "Pin to folder",
+                    s.pinned ? "Unpin" : "Pin",
                     () => {
                       s.pinned = !s.pinned
                       rerender()
@@ -6861,7 +6944,7 @@
                   ],
               pg != null
                 ? [
-                    "Unpin from sidebar",
+                    "Unpin globally",
                     () => {
                       const { folder, ...session } = m.pinned.splice(pg, 1)[0]
                       const f = m.folders.find((x) => x.name === folder)
@@ -6870,7 +6953,7 @@
                     },
                   ]
                 : [
-                    "Pin to sidebar",
+                    "Pin globally",
                     () => {
                       const it = m.folders[fi].sessions.splice(si, 1)[0]
                       m.pinned.push({ ...it, pinned: false, folder: m.folders[fi].name })
@@ -9777,7 +9860,18 @@
             if (folder.hidden) return
             const meta = { repo: folder.name, branch: folder.branch, hint: folder.branch }
             if (command) {
-              for (const action of ["Pull", "Push", "Switch branch", "Merge", "Rebase", "Changes", "Git activity"])
+              for (const action of [
+                "Pull",
+                "Push",
+                "Switch branch",
+                "Merge",
+                "Rebase",
+                "Changes",
+                "Git activity",
+                "New worktree",
+                "Copy branch name",
+                "Git status and setup",
+              ])
                 add(`${action} · ${folder.name}`, `data-action="${action}" data-f="${fi}"`, meta)
               return
             }
@@ -10043,6 +10137,8 @@
               return popTab(0)
             }
             const folder = popM.folders[+row.dataset.f]
+            if (row.dataset.action === "Git status and setup") return $("#git-watcher-sample").click()
+            if (row.dataset.action === "Copy branch name") return toast(`Example branch: ${esc(folder.branch)}`)
             if (["Pull", "Push", "Merge", "Rebase"].includes(row.dataset.action)) {
               const action = row.dataset.action
               const run = () => {
@@ -10455,15 +10551,6 @@
         bindTree(pop, popM, () => paintPop(true), { clicks: false })
         // Keep sample paths and links out of the visitor's clipboard.
         pop.addEventListener("contextmenu", (e) => {
-          const folder = e.target.closest("[data-newf]")
-          if (folder) {
-            e.preventDefault()
-            return openMenu(e.clientX, e.clientY, [
-              ["New session", () => popActivate(folder, true)],
-              ["Changes", () => showSection("changes")],
-              ["Copy path", () => toast(`Example path: ~/dev/${esc(folder.dataset.newf)}`)],
-            ])
-          }
           const pr = e.target.closest("[data-prn]")
           if (pr) {
             e.preventDefault()
@@ -10571,7 +10658,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Click the filter to see idle counts and choose an age. Click ✱ for Git changes or a timer for Agent activity and Files reported this run.",
+              "Right-click a session for Pin or Pin globally. Right-click a group for Edit or Ungroup. Hold Option while opening a folder menu for alternate Git actions.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

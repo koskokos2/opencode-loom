@@ -34,11 +34,11 @@ function createMarkMenu(ctx, open, github) {
     const choice = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-popup-pr-search", align: "end" }),
       items: [
-        { id: "open-pr", title: `Open PR #${pr.number}`, icon: "review" },
-        { id: "github", title: "Open on GitHub", icon: "github" },
-        { id: "copy-pr", title: "Copy PR link", icon: "copy" },
-        ...(pr.branch ? [{ id: "copy-branch", title: "Copy branch name", icon: "branch" }] : []),
-        ...tickets.map((ticket, i) => ({ id: `ticket-${i}`, title: `Open ${ticket.id}`, icon: "arrow-up-right" })),
+        { id: "open-pr", title: `Open PR #${pr.number}` },
+        { id: "github", title: "Open on GitHub" },
+        { id: "copy-pr", title: "Copy PR link" },
+        ...(pr.branch ? [{ id: "copy-branch", title: "Copy branch name" }] : []),
+        ...tickets.map((ticket, i) => ({ id: `ticket-${i}`, title: `Open ${ticket.id}` })),
       ],
     })
     if (!choice || !current()) return

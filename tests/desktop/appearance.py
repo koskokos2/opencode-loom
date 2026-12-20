@@ -166,7 +166,8 @@ def check_appearance(out, run, tap, key, fixture):
     assert folders[0]["label"] == "lumen" and folders[0]["itemSelected"]
     assert folders[1]["label"] == "harbor"
     folder_menu = run("appearance-new-menu", new + [key(".", 1.4, cmd=True)], "sessions")
-    assert "popup-item-new" in folder_menu and "popup-item-group" in folder_menu
+    assert "popup-item-new" not in folder_menu and "popup-item-group" in folder_menu
+    assert "popup-item-changes" in folder_menu and "popup-item-more" not in folder_menu
     activity = next(
         v
         for k, v in choices.items()

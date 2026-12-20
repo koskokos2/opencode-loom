@@ -9,7 +9,8 @@ const { actions, labels } = require("./git-model")
  * {kind:"session",group:Folder,item:Item,unread:boolean} |
  * {kind:"folder"|"new",group:Folder} |
  * {kind:"git",action:import("./git-model").GitAction,group:Folder} |
- * {kind:"activity"|"changes",group:Folder} |
+ * {kind:"activity"|"changes"|"watcher"|"worktree-create",group:Folder} |
+ * {kind:"copy-branch",group:Folder,branch:string} |
  * {kind:"tab",tab:string,query?:string} |
  * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string} |
  * {kind:"history",id:string} |
@@ -81,6 +82,20 @@ function results(text, data, lists, sprint, history, current) {
         section: query.commands ? "Commands" : "Folders",
       })
     if (query.commands) {
+      const extras = /** @type {const} */ ([
+        ["worktree-create", "New worktree"],
+        ["watcher", "Git status and setup"],
+        ["copy-branch", "Copy branch name"],
+      ])
+      for (const [kind, command] of extras) {
+        if (kind === "worktree-create" && !repos.has(group.path)) continue
+        const label = command + " · " + group.name
+        if (!query.matches({ title: label, repo, branch, changes, unpushed })) continue
+        const row = { key: `${kind}-${group.path}`, title: label, group, detail, section: "Commands" }
+        if (kind === "copy-branch") {
+          if (branch) folders.push({ ...row, kind, branch })
+        } else folders.push({ ...row, kind })
+      }
       const compare = "Git changes · " + group.name
       if (state && query.matches({ title: compare, repo, branch, changes, unpushed }))
         folders.push({

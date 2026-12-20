@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { sessionsIn } from "../../gui/worktrees"
+import { folderCommands } from "../../gui/folder-commands"
 import {
   branchOptions,
   busyInside,
@@ -9,6 +10,48 @@ import {
   priorities,
   statusInput,
 } from "../../gui/git-model"
+
+test("folder menus keep the 2.5 order and swap actions in place, including disabled alternatives", () => {
+  const git = { openIn: { describe: () => ({ icon: "folder", label: "Open in Finder" }) } }
+  const current = { branch: "topic", base: "main", baseBehind: 0, changes: 0 }
+  const menu = (alt, state = current, pr) =>
+    folderCommands({ services: { App: { Platform: "macos" } } }, git, "checkout", state, pr, { alt }).items
+  const titles = (items) => items.map((item) => item.title ?? "-")
+  expect(titles(menu(false))).toEqual([
+    "Changes",
+    "Review PR",
+    "Reveal in Finder",
+    "-",
+    "Pull",
+    "Push",
+    "Merge main",
+    "Switch branch",
+    "Git activity",
+    "-",
+  ])
+  expect(titles(menu(true))).toEqual([
+    "Discard changes",
+    "Copy PR link",
+    "Copy path",
+    "-",
+    "Pull",
+    "Push",
+    "Rebase main",
+    "Switch branch",
+    "Git activity",
+    "-",
+  ])
+  expect(menu(true)[1].enabled).toBe(false)
+  expect(menu(false)[6]).toMatchObject({ enabled: false, detail: "0" })
+  expect(menu(true, { ...current, branch: "main", baseBehind: 2 })[6]).toMatchObject({
+    title: "Rebase origin/main",
+    enabled: true,
+    detail: "2",
+  })
+  expect(titles(menu(false, current, { branch: "topic", base: "release" }))).not.toContain("Merge main")
+  expect(titles(menu(false, { branch: "main" }))).not.toContain("Merge origin/main")
+  expect(menu(false).every((item) => !item.icon && !item.children)).toBe(true)
+})
 
 test("busy warnings cover the whole checkout, excluding nested and similarly named worktrees", () => {
   const projects = [{ directories: ["/app", "/app/next"] }]

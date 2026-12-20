@@ -57,12 +57,12 @@ function installLayout(ctx, tree, data, openPanel, open) {
         },
       }),
   })
-  const searchSessions = { id: "search", title: "Search sessions", icon: "magnifying-glass", command: "sessions" }
+  const searchSessions = { id: "search", title: "Search sessions", command: "sessions" }
   const commands = [
-    { id: "new", title: "New session", icon: "edit", command: "session.new" },
+    { id: "new", title: "New session", command: "session.new" },
     searchSessions,
-    { id: "automations", title: "Automations", icon: "clock", command: "automations.open" },
-    { id: "settings", title: "Settings", icon: "settings-gear", command: "settings" },
+    { id: "automations", title: "Automations", command: "automations.open" },
+    { id: "settings", title: "Settings", command: "settings" },
   ]
   /** @param {typeof commands[number]} action */
   function navigate(action) {
@@ -73,21 +73,20 @@ function installLayout(ctx, tree, data, openPanel, open) {
     /** @type {MenuEntry[]} */
     const items = []
     if (fit() && layout.Get() === "sessions") {
-      for (const { id, title, icon } of commands) items.push({ id, title, icon })
+      for (const { id, title } of commands) items.push({ id, title })
       items.push({ kind: "separator" })
     }
     items.push(
-      { id: "switcher", title: "Loom: Sessions", icon: "file-tree", keybind: ctx.id + ".toggle" },
-      { id: "history", title: "Search history", icon: "clock" },
+      { id: "switcher", title: "Loom: Sessions", keybind: ctx.id + ".toggle" },
+      { id: "history", title: "Search history" },
     )
     if (layout.Get() !== "native") {
       const { only } = data.prefs.sidebar()
       items.push(
-        { id: "searches", title: "Recent searches", icon: "magnifying-glass" },
+        { id: "searches", title: "Recent searches" },
         {
           id: "activity",
           title: "Filter by activity",
-          icon: "opencode-worktree-sidebar:loom-filter",
           children: ["waiting", "running", "unread"].map((kind) => ({
             id: kind,
             title: "Only " + kind,
@@ -96,14 +95,13 @@ function installLayout(ctx, tree, data, openPanel, open) {
         },
       )
     }
-    if (Sessions.Routed()?.serverId === "local")
-      items.push({ id: "session", title: "Session actions", icon: "checklist" })
-    if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests", icon: "github" })
-    if (Sessions.Routed()?.serverId === "local") items.push({ id: "changes", title: "Git changes", icon: "review" })
-    items.push({ id: "aliases", title: "Model aliases", icon: "edit" })
+    if (Sessions.Routed()?.serverId === "local") items.push({ id: "session", title: "Session actions" })
+    if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests" })
+    if (Sessions.Routed()?.serverId === "local") items.push({ id: "changes", title: "Git changes" })
+    items.push({ id: "aliases", title: "Model aliases" })
     const hidden = data.prefs.options().hidden.size
-    if (hidden) items.push({ id: "hidden", title: "Hidden folders", icon: "folder", detail: String(hidden) })
-    items.push({ id: "refresh", title: "Refresh Git status", icon: "refresh" }, { kind: "separator" })
+    if (hidden) items.push({ id: "hidden", title: "Hidden folders", detail: String(hidden) })
+    items.push({ id: "refresh", title: "Refresh Git status" }, { kind: "separator" })
     for (const mode of modes) items.push({ ...mode, checked: layout.Get() === mode.id })
     const choice = await Menu.OpenAsync({
       anchorKey: layout.Get() === "native" ? "loom-show" : "loom-filter-options",

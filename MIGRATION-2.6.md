@@ -798,6 +798,15 @@ Baseline: Loom `13ba90d`, its styles, English text, reference captures and froze
 
 The checks used isolated profiles, simulated GitHub writes and simulated Linear sign-in. No live GitHub writes, Linear OAuth, Quick Action keystrokes, VoiceOver, physical hover-peek or OS candidate-window checks. The audit covers workflows and representative sizes; it does not establish pixel identity across all themes and content.
 
+### 2026-12-20 · Sidebar context menus on macOS 2.6.6
+
+- [x] **Compare** — Checked `13ba90d`’s `context-menu.tsx`, `session-menu.ts`, `sidebar-items.tsx`, `folder-menu.tsx` and `dialog/palette.tsx`. The menu renderer showed labels, separators and optional counts. The sidebar prepended **Agent activity** when enabled; search results prepended **Since I last looked**. The previous audit checked action availability and missed the added items and icons.
+- [x] **Implement** — Restored the row order, separators and pin labels. Group menus have only **Edit** and **Ungroup**. Folder menus offer one group action and show **Delete worktree** only on linked checkouts. Removed **More actions**. **Sessions → All** accepts `> new worktree`, `> copy branch name` and `> git status and setup` with folder filters. Option-click **+** to override a remembered alias.
+- [x] **Verify** — Inspected light and dark Desktop screenshots and checked native menu labels and icon nodes. Tested normal and Option menus with and without a PR. Verified **Merge main** and **Rebase main** share the same position and count, between **Push** and **Switch branch**, and disappear when **Pull** already covers that base.
+- [x] **Hunt and retest** — Replayed grouping, editing, removal, session actions, installed pin changes, search, worktree creation and deletion, conflict recovery and the watcher commands. Checked the website’s session, group and folder menus. Passed 1,452 automated tests, 45 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
+
+Desktop samples Option when the menu opens. To switch between the two sets of actions, reopen the menu with Option held or released. The native shell retains its own typography and padding.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

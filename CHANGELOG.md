@@ -7,8 +7,8 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 - **Fit Sidebar** is the default. **Filter** restores idle counts and inline ages. Right-click for **Recent searches** and activity filters.
 - Stage files, hunks and lines directly. **Stage all** shows progress. **Draft** fills the message immediately. **Inbox** can retry drafting alone.
 - Review from the PR header, use **Reply & resolve**, quote threads with **Attach** and open check logs. **Mark all read** offers **Undo**.
-- **Sessions** restores hover actions, recent folders, searchable model aliases and arrow navigation in **PRs**. Hold Option for alternate folder actions.
-- Click timers for **Agent activity**, browse group icons by category and spot waiting or unread sessions beside **Show more**.
+- Sidebar menus restore the 2.5 text labels and order. Hold Option for alternate folder actions. Find **New worktree** in **Loom commands**.
+- **Sessions** restores hover actions, recent folders, searchable aliases and arrow navigation in **PRs**. Click timers for **Agent activity** or browse group icons by category.
 - **Archive** and **Unarchive** offer **Undo**. Move sessions to existing folders, pull, switch branches and merge clean checkouts directly. Open files from **Git changes** and PR threads.
 - Fixed title scrolling, untracked counts, **Git changes** sizing, comparison bases and startup, keyboard navigation and **Review PR in Loom** process selection.
 

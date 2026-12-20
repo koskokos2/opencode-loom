@@ -166,36 +166,43 @@ function createFolders(ctx, data) {
   }
   /** @param {Folder} group @param {UiEvent} [event] */
   async function choose(group, event) {
-    const member = groupOf(groups(), group.path)
+    if (groupOf(groups(), group.path)) return
     const match = sameBranch([]).find((item) => item.directories.includes(group.path))
+    const others = match?.directories
+      .filter((path) => path !== group.path)
+      .map((path) => path.split("/").pop())
+      .join(", ")
     const choice = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
-        ...(match ? [{ id: "shared", title: `Group ${match.directories.length} folders on ${match.branch}` }] : []),
+        ...(match && others
+          ? [{ id: "shared", title: `New group with ${others}`, detail: `Also on ${match.branch}` }]
+          : []),
+        ...[...groups()]
+          .sort((a, b) => b.created - a.created)
+          .map((g) => ({
+            id: "group-" + g.id,
+            title: g.name,
+            detail: `${g.members.length} ${g.members.length === 1 ? "folder" : "folders"}`,
+          })),
         { id: "new", title: "New group" },
-        ...(member ? [{ id: "remove", title: "Remove from group" }] : []),
-        ...groups().map((g) => ({ id: "group-" + g.id, title: g.name, checked: member?.id === g.id })),
       ],
     })
     if (!choice) return
     if (choice === "shared" && match) editor.open(match.directories)
     else if (choice === "new") editor.open([group.path])
-    else if (choice === "remove") store.Set({ list: withoutMembers(groups(), [group.path]) })
     else if (choice.startsWith("group-")) join(choice.slice(6), group.path)
   }
-  /** @param {FolderGroup} group @param {string} anchorKey @param {TreeRow} row @param {UiEvent} event */
-  async function edit(group, anchorKey, row, event) {
+  /** @param {FolderGroup} group @param {string} anchorKey @param {UiEvent} event */
+  async function edit(group, anchorKey, event) {
     const choice = await Menu.OpenAsync({
       ...(event.x !== undefined && event.y !== undefined ? { x: event.x, y: event.y } : { anchorKey }),
       items: [
-        { id: "edit", title: "Edit group", icon: "pencil-line" },
-        { id: "toggle", title: row.open ? "Collapse group" : "Expand group", icon: "folder" },
-        { kind: "separator" },
-        { id: "ungroup", title: "Ungroup folders", icon: "branch-out" },
+        { id: "edit", title: "Edit" },
+        { id: "ungroup", title: "Ungroup" },
       ],
     })
     if (choice === "edit") editor.open([], group)
-    if (choice === "toggle") toggle(row.key)
     else if (choice === "ungroup") store.Set({ list: removeGroup(groups(), group.id) })
   }
   /** @param {TreeRow} row @param {FolderGroup} collection @param {boolean} dialog */
@@ -263,7 +270,7 @@ function createFolders(ctx, data) {
             focusable: true,
             hover: "surface-hover",
             onPress: () => toggle(row.key),
-            onContextMenu: (e) => void edit(collection, anchor, row, e),
+            onContextMenu: (e) => void edit(collection, anchor, e),
           },
           [
             ui.row({ w: "full", h: folded ? Math.ceil(size * 1.25) : 22, align: "center", gap: 6 }, [

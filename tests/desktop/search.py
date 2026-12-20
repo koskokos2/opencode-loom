@@ -98,7 +98,8 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     assert pr in search("pr", "repo:demo branch:refunds pr:ready #17 @review", at=5)
     assert "loom-popup-pr-example/demo#18" in search("failed", "pr:failed #18")
     folder = search("folder", "has:changes branch:refunds", [key("Enter", 2.6)])
-    assert "popup-item-new" in folder and "loom-popup-folder-" + str(refunds) in folder
+    assert "popup-item-since" in folder and "loom-popup-folder-" + str(refunds) in folder
+    assert "popup-item-new" not in folder and "popup-item-more" not in folder
     ticket = "loom-popup-ticket-DEMO-1"
     assert ticket in search("ticket", "DEMO-1")
     ticket_menu = search("ticket-actions", "DEMO-1", [tap(ticket, 2.7, secondary=True)])
