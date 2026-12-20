@@ -4,7 +4,8 @@ const { panelRoute, diffInstance } = require("./panel-history")
 const { valid, instance } = require("./pr-dashboard-model")
 const { conversations } = require("./pr-conversations")
 const { historyPages } = require("./pr-history")
-const { readingViews, tabs } = require("./pr-reading")
+const { readingViews } = require("./pr-reading")
+const { sectionTabs } = require("./pr-tabs")
 const { threads, more } = require("./pr-threads")
 const { reviewerRows } = require("./pr-reviewers")
 const { markdownRenderer } = require("./pr-markdown")
@@ -15,7 +16,7 @@ const { decisions } = require("./pr-decisions")
 const { reviewFiles } = require("./pr-files")
 const { stateIcon } = require("./pr-mark")
 const { copyControl } = require("./pr-copy")
-const tabIcons = ["opencode-worktree-sidebar:loom-threads", "comment", "circle-check", "file-document"]
+const { commentRow } = require("./pr-author")
 
 /** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix */
 function titleRow(ctx, pr, prefix) {
@@ -56,23 +57,6 @@ function branchRow(pr, prefix, onPress) {
       onPress,
     }),
   ])
-}
-/** @param {string} prefix @param {string} tab @param {boolean} unread @param {(name:string)=>void} select */
-function sectionTabs(prefix, tab, unread, select) {
-  return ui.row(
-    { w: "full", gap: 4, wrap: true },
-    tabs.map((name, i) =>
-      ui.button({
-        icon: tabIcons[i],
-        key: prefix + name.toLowerCase(),
-        text: name === "Threads" && unread ? "● Threads" : name,
-        size: "small",
-        variant: tab === name ? "neutral" : "ghost-muted",
-        pressed: tab === name,
-        onPress: () => select(name),
-      }),
-    ),
-  )
 }
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
@@ -211,9 +195,10 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
           ? pr.conversation.map((c) => ({
               id: c.id,
               render: () => [
-                comments.header(pr, c, unread.has(c.id), () => changed.Fire()),
-                markdown.body(c.body, pr.repo),
-                ...actions.actions(pr, c),
+                commentRow(
+                  comments.header(pr, c, unread.has(c.id), () => changed.Fire()),
+                  [markdown.body(c.body, pr.repo), ...actions.actions(pr, c)],
+                ),
               ],
             }))
           : [{ id: "empty", render: () => [heading("No conversation yet")] }]),
@@ -291,6 +276,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     if (pr) {
       data.generation()
       const git = data.git.get(Sessions.Routed()?.directory || "")
+      const narrow = width <= 420 && !Dialog.IsOpen("full-width")
       const details = () => [
         titleRow(ctx, pr, prefix),
         branchRow(pr, prefix, () => {
@@ -322,7 +308,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         ]),
         ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
-        sectionTabs(prefix, tab, !!comments.fresh(pr).size, (name) => {
+        sectionTabs(prefix, tab, pr, comments, narrow, (name) => {
           view.select(name)
           changed.Fire()
         }),
@@ -336,7 +322,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         gap: 8,
         count: rows.length,
         estimatedRowHeight: 90,
-        version: `${changed.Version()}:${comments.version()}:${git?.branch}:${git?.head}:${git?.behind}`,
+        version: `${changed.Version()}:${comments.version()}:${narrow}:${git?.branch}:${git?.head}:${git?.behind}`,
         rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
         renderRow: (i) => ui.col({ w: "full", gap: i === 0 ? 4 : 8 }, rows[i].render()),
         ...view.position(rows),

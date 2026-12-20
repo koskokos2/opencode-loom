@@ -70,11 +70,12 @@ def check_decisions(out, launch, tap, key):
     assert calls()[-1][0] == "reopen"
     scenario.write_text("checks")
     for run in ["34", "failed", "all"]:
-        launch(
+        checked = launch(
             "run-" + run,
             [tap("loom-preview-checks", 2.7), tap("loom-rerun-" + run, 3.5), tap(confirm, 4.4)],
             6,
         )
+        assert checked["loom-preview-checks"]["label"] == "Checks · 0/1"
         assert calls()[-1][0] == "rerun"
         assert ("--failed" in calls()[-1][1]) == (run == "failed")
         assert ("--job" in calls()[-1][1]) == (run == "34")

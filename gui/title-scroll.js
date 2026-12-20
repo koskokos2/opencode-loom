@@ -6,6 +6,17 @@ function titleScroll(ctx) {
   const changed = ctx.CreateSignal()
   let id = "",
     offset = 0
+  let hovered = ""
+  // Rune hides the glyph but still lays out its 14-point box and 6-point
+  // gap. Give that width back to the text until the pointer enters.
+  /** @param {string} key @param {boolean} entered */
+  function reveal(key, entered) {
+    if (!entered && hovered !== key) return
+    const next = entered ? key : ""
+    if (next === hovered) return
+    hovered = next
+    changed.Fire()
+  }
   /** @type {TaskHandle|undefined} */
   let timer
   function stop() {
@@ -18,7 +29,10 @@ function titleScroll(ctx) {
   }
   ctx.Disposing.Connect(stop)
   ctx.FocusChanged.Connect((focused) => {
-    if (!focused) stop()
+    if (!focused) {
+      reveal(hovered, false)
+      stop()
+    }
   })
   ctx.services.Sessions.RoutedChanged.Connect(stop)
   enabled.Changed.Connect(stop)
@@ -54,6 +68,8 @@ function titleScroll(ctx) {
   }
   return {
     hover,
+    reveal,
+    margin: (/** @type {string} */ key) => (hovered === key ? 0 : -20),
     version: () => changed.Version(),
     title: (/** @type {Item} */ item) =>
       id === item.id && offset ? Array.from(item.title).slice(offset).join("") : item.title,

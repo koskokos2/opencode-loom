@@ -80,24 +80,32 @@ function checkoutNote(pr, git) {
 function reviewerRows(pr, prefix, state, update, git) {
   const ui = require("@opencode/ui")
   const issues = blockers(pr)
-  const result = issues.length
-    ? [
-        ui.text(issues.join(" · "), {
-          key: prefix + "blockers",
-          size: 13,
-          color: "status-warning",
-          wrap: true,
-          w: "full",
-        }),
-      ]
-    : []
   const note = checkoutNote(pr, git)
-  if (note)
-    result.push(ui.text(note, { size: 12, w: "full", wrap: true, color: "text-muted", key: prefix + "checkout" }))
+  const result =
+    issues.length || note
+      ? [
+          ui.row({ w: "full", pl: 20, gap: 6, align: "center", wrap: true }, [
+            ...(issues.length
+              ? [
+                  ui.text(issues.join(" · "), {
+                    key: prefix + "blockers",
+                    size: 12,
+                    color: "status-warning",
+                    wrap: true,
+                    minW: 0,
+                  }),
+                ]
+              : []),
+            ...(note
+              ? [ui.text(note, { size: 12, minW: 0, wrap: true, color: "text-muted", key: prefix + "checkout" })]
+              : []),
+          ]),
+        ]
+      : []
   if (!pr.reviewers.length) return result
   const { rows, counts } = summary(pr.reviewers)
   result.push(
-    ui.row({ w: "full", align: "center", gap: 6 }, [
+    ui.row({ w: "full", pl: 11, align: "center", gap: 6 }, [
       ui.button({
         key: prefix + "reviewers",
         text: `Reviewers · ${rows.length}`,
@@ -110,7 +118,14 @@ function reviewerRows(pr, prefix, state, update, git) {
         },
       }),
       ...(rows.some((r) => r.mark === "code-owner") ? [ui.icon("lock", { size: 13, color: "icon-base" })] : []),
-      ui.text(counts.join(" · "), { size: 12, color: "text-muted", grow: 1, minW: 0, wrap: true }),
+      ui.text(counts.join(" · "), {
+        size: 11.5,
+        color: "text-muted",
+        grow: 1,
+        minW: 0,
+        truncate: true,
+        help: counts.join(" · "),
+      }),
     ]),
   )
   if (state.expanded)

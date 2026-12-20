@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { copyControl } = require("./pr-copy")
+const { authorRow, commentRow } = require("./pr-author")
 /** @typedef {ReturnType<typeof import("./pr-history").historyPages>} History */
 /** @param {History} history @param {string} id @param {string} label */
 function more(history, id, label) {
@@ -80,7 +81,9 @@ function threads(ctx, pr, history, view, markdown, change, comments, actions, re
           id: t.id,
           path: t.path,
           render: () => [
-            ui.row({ w: "full", gap: 5, align: "center", mt: 6, hoverGroup: true }, [
+            ui.row({ w: "full", gap: 6, minH: 34, align: "center", mt: 6, hoverGroup: true, hover: "surface-hover" }, [
+              ui.box({ pin: { left: 0, right: 0, top: 0 }, h: 1, fill: "border-weak" }, []),
+              ui.box({ pin: { left: 0, right: 0, bottom: 0 }, h: 1, fill: "border-weak" }, []),
               ui.iconButton({
                 key: "loom-fold-" + t.id,
                 label: folded ? "Expand" : "Collapse",
@@ -92,13 +95,24 @@ function threads(ctx, pr, history, view, markdown, change, comments, actions, re
                   change()
                 },
               }),
-              ui.text(location + (t.outdated ? " · Outdated" : "") + (t.resolved ? " · Resolved" : ""), {
-                size: 13,
+              ui.text(location, {
+                size: 12,
+                mono: true,
                 grow: 1,
                 minW: 0,
                 wrap: true,
                 weight: "semibold",
               }),
+              ...(t.outdated || t.resolved
+                ? [
+                    ui.box({ radius: 4, px: 5, fill: "surface-2" }, [
+                      ui.text(t.resolved ? "Resolved" : "Outdated", {
+                        size: 10,
+                        color: t.resolved ? "text-muted" : "status-warning",
+                      }),
+                    ]),
+                  ]
+                : []),
               copyControl(
                 ctx,
                 "loom-thread-copy-" + t.id,
@@ -130,13 +144,11 @@ function threads(ctx, pr, history, view, markdown, change, comments, actions, re
           : t.comments.map((c, i) => ({
               id: t.id + ":" + c.id,
               render: () => [
-                ui.text("@" + c.author + (c.pending ? " · Pending" : "") + (fresh.has(c.url) ? " · New" : ""), {
-                  size: 13,
-                  weight: "medium",
-                }),
-                markdown.body(c.body, pr.repo, t),
-                ...actions.actions(pr, c, t),
-                ...(i === 0 && t.earlier ? more(history, t.id, `Earlier replies · ${t.earlier.count}`) : []),
+                commentRow(authorRow(ctx, c, fresh.has(c.url)), [
+                  markdown.body(c.body, pr.repo, t),
+                  ...actions.actions(pr, c, t),
+                  ...(i === 0 && t.earlier ? more(history, t.id, `Earlier replies · ${t.earlier.count}`) : []),
+                ]),
                 ...(i === t.comments.length - 1 ? [actions.footer(pr, t)] : []),
               ],
             }))),

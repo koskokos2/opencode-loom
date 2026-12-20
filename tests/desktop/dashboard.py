@@ -42,6 +42,8 @@ def check_dashboard(out, env, repo, launch, tap, key):
     split = launch("split", [tap("loom-full-width-side", 2.5)], 5)
     assert "loom-preview-title" in split and "loom-pr-search" in split
     assert any("1 unread" in (text or "") for text in texts("split"))
+    assert split["loom-preview-conversation"]["label"] == "Conversation · 0/1"
+    assert split["loom-preview-threads"]["rect"][3] == 30
     divider = "loom-pr-split-divider"
     width = split["split-first"]["rect"][2]
     wider = launch(
@@ -56,6 +58,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     )
     assert wider["split-first"]["rect"][2] > width
     assert wider["loom-comment-sample"]["label"] == "Mark unread"
+    assert wider["loom-preview-conversation"]["label"] == "Conversation · 1"
     assert not any("1 unread" in (text or "") for text in texts("wider"))
     collapsed = launch("collapsed", [tap("loom-pr-group-needs", 3)], 5)
     assert "loom-pr-example/demo#21" not in collapsed
@@ -141,5 +144,15 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert incoming["loom-threads-seen"]["label"] == "Mark seen · 1"
     marked = launch("seen", [tap("loom-threads-seen", 2.6)], 4)
     assert "loom-threads-seen" not in marked
-    assert "loom-threads-seen" not in launch("still-seen")
+    seen = launch("still-seen")
+    assert "loom-threads-seen" not in seen
+    x, y, w, h = seen["side-resize"]["rect"]
+    drag = {"type": "drag", "t": 2.6, "x": x + w / 2, "y": y + h / 2, "dx": 120, "dy": 0, "dur": 0.5}
+    thin = launch("thin-tabs", [drag], 4)
+    assert thin["side-panel"]["rect"][2] <= 420
+    assert thin["loom-detail-threads"]["label"] == seen["loom-detail-threads"]["label"]
+    assert thin["loom-detail-threads"]["rect"][2] < seen["loom-detail-threads"]["rect"][2]
+    assert "Threads" in texts("still-seen") and "Threads" not in texts("thin-tabs")
+    wide = launch("wide-tabs", [key("f", 2.6, cmd=True, alt=True)], 4)
+    assert "Threads" in texts("wide-tabs") and "loom-collapse" in wide
     assert checkout() == before

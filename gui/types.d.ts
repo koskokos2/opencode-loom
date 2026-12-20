@@ -148,6 +148,7 @@ type TreeRow = {
   more?: number
   collection?: FolderGroup
   rail?: FolderGroup["color"]
+  global?: boolean
   flat?: boolean
 }
 type TreeOptions = ReturnType<ReturnType<typeof import("./preferences").preferences>["options"]> & {

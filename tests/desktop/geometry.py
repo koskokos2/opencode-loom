@@ -175,6 +175,10 @@ def check_large(out, run, tap, fixture, render, menu):
 
     start = [{**scroll, "t": 0.45, "dur": 0.4}]
     before = render("anchor", start, source=large)
+    first = anchor(before)[1]
+    hover = [{"type": "move", "key": first, "t": 1.25}, {"type": "move", "key": "loom-filter", "t": 1.8}]
+    left = render("anchor-hover", start + hover, source=large, fixture_at=2.8)
+    assert anchor(left) == anchor(before)
     after = render(
         "anchor-resize",
         start + [resize(1.1, -128, dur=0.5), resize(1.9, 128, dur=0.5)],

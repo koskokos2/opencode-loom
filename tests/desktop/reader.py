@@ -74,6 +74,14 @@ def check_reader(out, launch, tap, key):
     assert "https://github.com/example/demo/issues/42" in texts("image-link")
     flag.unlink()
     opened = launch("discussion", [tap("loom-preview-conversation", 3)], 5)
+    assert opened["loom-preview-conversation"]["label"] == "Conversation · 0/48"
+    rows = json.loads((out / "discussion/tree.json").read_text())["elements"]
+
+    def left(text):
+        return next(e["rect"][0] for e in rows if e.get("text") == text and e["rect"][0] > 700)
+
+    assert left("@reviewer") == left("Review comment 12. Check the cache expiry time.")
+    assert left("R") < left("@reviewer")
 
     def visible(tree):
         return {

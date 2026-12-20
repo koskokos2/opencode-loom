@@ -103,7 +103,10 @@ function visibleRows(model, git, closed, filter, options) {
   }
   for (const { group, item } of model.pinned) {
     if (options.hidden.has(group.path) || !include(item)) continue
-    if (!filter || matches(group) || item.title.toLowerCase().includes(filter)) add(group, item)
+    if (!filter || matches(group) || item.title.toLowerCase().includes(filter)) {
+      add(group, item)
+      rows[rows.length - 1].global = true
+    }
   }
   /** @param {Item} item */
   function rank(item) {

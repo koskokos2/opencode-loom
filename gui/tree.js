@@ -49,10 +49,12 @@ function createSessionRow(data, preview, actions, select) {
     const unread = marks.has(item.id)
     const kind = status(item, marks)
     const prefix = dialog ? "loom-popup-" : "loom-"
-    const inset = row.flat || (item.pinned && data.pins.Get().global.includes(item.id))
+    const key = prefix + row.key
+    const inset = row.flat || row.global
     const contents = [
       ui.text(preview.titles.title(item), {
         size: 13,
+        mr: item.draft ? 0 : preview.titles.margin(key),
         truncate: true,
         grow: 1,
         minW: 0,
@@ -61,7 +63,6 @@ function createSessionRow(data, preview, actions, select) {
         hoverGroupColor: "text-strong",
       }),
     ]
-    if (row.flat) contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
     if (item.pinned)
       contents.unshift(
         ui.box(
@@ -88,6 +89,7 @@ function createSessionRow(data, preview, actions, select) {
             label: "Archive " + item.title,
             help: "Archive session",
             revealOnHover: true,
+            fill: preview.titles.margin(key) ? (dialog ? "bg-base" : "bg-weak") : undefined,
             w: 14,
             h: 14,
             center: true,
@@ -121,26 +123,31 @@ function createSessionRow(data, preview, actions, select) {
           ),
         )
       else contents.push(...indicator)
-    } else if (!row.flat) {
+    } else if (inset) {
+      contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
+    } else {
       const last = preview.lastActive(item, dialog)
       if (last) contents.push(ui.text(last, { size: 11, color: "text-weak" }))
     }
     return ui.frame(
       {
         direction: "row",
-        key: (dialog ? "loom-popup-" : "loom-") + row.key,
+        key,
         w: "full",
         h: 26,
         pl: inset ? 8 : 28,
         pr: 8,
         align: "center",
         gap: 6,
-        radius: 8,
+        radius: dialog ? 8 : 0,
         hoverGroup: true,
         role: "button",
         label: item.title,
         help: preview.help(item, marks),
-        onHover: (e) => preview.titles.hover(item, !!e.entered),
+        onHover: (e) => {
+          preview.titles.reveal(key, !!e.entered)
+          preview.titles.hover(item, !!e.entered)
+        },
         focusable: true,
         selected: active,
         hover: "surface-hover",
@@ -253,6 +260,7 @@ function createTree(ctx, data, reader, git) {
     const warning = data.agents.conflicts().find((c) => c.directory === row.group.path)
     const { group, open: expanded } = row
     const details = folderDetails(data, group.path, git, dialog, reader)
+    const key = (dialog ? "loom-popup-" : "loom-") + row.key
     const size = data.prefs.folderSize.Get().px
     return ui.col({ w: "full", pt: inset }, [
       ui.frame(
@@ -261,10 +269,11 @@ function createTree(ctx, data, reader, git) {
           align: "center",
           w: "full",
           h: Math.max(30, Math.ceil(size * 1.25) + 10 + (details.length ? 17 : 0)),
-          radius: 8,
+          radius: dialog ? 8 : 0,
           hoverGroup: true,
           hover: "surface-hover",
-          key: (dialog ? "loom-popup-" : "loom-") + row.key,
+          key,
+          onHover: (e) => preview.titles.reveal(key, !!e.entered),
           px: 8,
           gap: 6,
           role: "button",
@@ -280,6 +289,7 @@ function createTree(ctx, data, reader, git) {
               handle(group, dialog, !!expanded),
               ui.text(group.name, {
                 size,
+                mr: warning ? 0 : preview.titles.margin(key),
                 color: "text-strong",
                 weight: "semibold",
                 grow: 1,
@@ -298,7 +308,7 @@ function createTree(ctx, data, reader, git) {
                     }),
                   ]
                 : []),
-              addSession(group, dialog, (e) => draft(group, dialog, e.alt)),
+              addSession(group, dialog, !!preview.titles.margin(key), (e) => draft(group, dialog, e.alt)),
               ...(expanded ? [] : summary(group, unread)),
             ]),
             ...(details.length ? [ui.row({ pl: 20, w: "full", align: "center", gap: 4 }, details)] : []),
@@ -451,8 +461,8 @@ function createTree(ctx, data, reader, git) {
   }
 }
 
-/** @param {Folder} group @param {boolean} dialog @param {(e:UiEvent)=>void} onPress */
-function addSession(group, dialog, onPress) {
+/** @param {Folder} group @param {boolean} dialog @param {boolean} overlay @param {(e:UiEvent)=>void} onPress */
+function addSession(group, dialog, overlay, onPress) {
   return ui.box(
     {
       key: (dialog ? "loom-popup-add-" : "loom-add-") + group.path,
@@ -462,6 +472,7 @@ function addSession(group, dialog, onPress) {
       h: 14,
       center: true,
       revealOnHover: true,
+      fill: overlay ? (dialog ? "bg-base" : "bg-weak") : undefined,
       label: "New session in " + group.name,
       help: "New session",
       onPress,
@@ -491,13 +502,15 @@ function moreButton(more, onPress) {
 }
 /** @param {TreeRow[]} rows @param {number} i */
 function spacing(rows, i) {
-  return !i || rows[i - 1].collection ? 0 : rows[i - 1].open === false ? 3 : 10
+  return !i || rows[i - 1].collection || rows[i - 1].global ? 0 : rows[i - 1].open === false ? 3 : 10
 }
 // Virtual rows have separate clipping regions. Draw the rail in each one,
 // with gaps around the folder and pin icons.
 /** @param {UiNode} content @param {TreeRow[]} rows @param {number} i */
 function grouped(content, rows, i) {
   const { rail, item, open } = rows[i]
+  if (rows[i].global && !rows.at(i + 1)?.global)
+    return ui.col({ w: "full", gap: 9, pb: 10 }, [content, ui.box({ mx: 8, h: 1, fill: "border-weak" }, [])])
   if (!rail) return content
   const style = { w: 1.5, fill: tint(rail), opacity: 0.45 }
   const last = !rows.at(i + 1)?.rail

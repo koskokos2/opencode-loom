@@ -612,7 +612,7 @@ Additional macOS gate on Desktop 2.6.6. Keep the original 11 gates and their 2.6
 
 - `LOOM_TEST_DESKTOP_VERSION=2.6.6` selects the installed host and matching CLI for `tests/desktop/run.py`. The default remains 2.6.4. `appearance.py` checks screenshot contrast as well as rectangles because an invisible Rune control can still appear in the element tree.
 - `stories/scenes.rs` clears background runs in settled scenes on 2.6.6. Replay explicit execution starts in the status scene for Inbox and activity tests. `opencode-plugin-runtime/src/icons.rs` caps plugins at 64 drawings; the group icon sheets keep the total below that cap.
-- Native menus, prompts, settings rows, titlebar, text metrics and scrollbars use Desktop styling. The renderer reserves space for hover controls even while hidden. The PR reader and dashboard remain native layouts; Changes reuses the web renderer. No claim of identical pixels across hosts.
+- Native menus, prompts, settings rows, titlebar, text metrics and scrollbars use Desktop styling. The PR reader and dashboard remain native layouts; Changes reuses the web renderer. No claim of identical pixels across hosts.
 
 ### 2026-12-20 · 2.6.6 verification
 
@@ -623,6 +623,15 @@ Additional macOS gate on Desktop 2.6.6. Keep the original 11 gates and their 2.6
 - Checked alias selection, unavailable models, prompt reset and edit conflicts, settings search, diagnostics, release notes and simulated account switching. Existing macOS exclusions still apply.
 - Rechecked PR titles and thread controls against `pr-panel.png`. Compacted branch and diff statistics under the title, added muted copy controls and restored Ask and Fix icons. Replayed narrow and wide previews, comment actions, reviewer expansion, saved scroll positions and file jumps. The native reader still uses Desktop buttons, text author labels and **View diff**. The copy buttons were checked for presence and labels only.
 - Typecheck, lint, Ruff, package smoke, build, 1,426 automated tests and 32 Chromium journeys passed. Two RPC tests failed during concurrent native and Chromium runs; both passed in isolation and in the full rerun.
+
+### 2026-12-20 · Second visual pass on 2.6.6
+
+- [x] **Implement** — Apply the square sidebar highlights from `left-sidebar.css`, keeping rounded picker rows. Recover the 14-point action and 6-point gap in idle titles. Restore the global pin divider and folder labels. Use `pr-panel-tabs.css` and `src/pr-panel/layout.ts` for 30-point tabs, active underline, counts and the 420-point icon breakpoint.
+- [x] **Verify** — Measured the same row at 190 points idle, 170 hovered and 190 after leaving. Checked both themes, fixed action positions, pin/unpin persistence, and sidebar activity. Verified **Threads**, **Conversation** and **Checks** counts, including a simulated failed check, and resized the panel through the breakpoint and into **Full width**.
+- [x] **Hunt** — The first unread dot pushed the author name 12 points past the comment body. Moved the dot to the avatar and aligned both text rows 44 points from the panel edge. Checked that moving the pointer over a scrolled 5,000-session tree preserves its anchor. Keyboard focus can reveal an action without a hover event, so the focused icon has a background to keep the title from showing through.
+- [x] **Retest** — Replayed the installed profile, picker, groups of pinned sessions, thread history, links, comment actions, saved positions, reviewer details, file jumps and simulated review decisions. Typecheck, lint, Ruff, build, package smoke, 1,426 tests and 32 Chromium journeys passed.
+
+The native reader uses the 2.5 avatar fallback (colored initials) for every author. It does not request remote profile pictures. Desktop clips highlights to its sidebar slot. The 2.5 reference remains frozen source and screenshots.
 
 ## After migration
 

@@ -344,7 +344,7 @@ def check_layout():
     from inbox import check_inbox
     from palette import check_palette
 
-    check_appearance(out, run, tap, key)
+    check_appearance(out, run, tap, key, fixture)
     check_palette(run, tap, key)
     launcher = "plugin-titlebar-opencode-worktree-sidebar.sessions"
     split = run("split", menu("split"), "sessions")

@@ -88,15 +88,12 @@ function conversations(ctx, invalidate) {
   /** @param {Detail} pr @param {Detail["conversation"][number]} c @param {boolean} isNew @param {()=>void} change */
   function header(pr, c, isNew, change) {
     const ui = require("@opencode/ui")
-    return ui.row({ w: "full", align: "center", gap: 6 }, [
-      ui.text((isNew ? "● " : "") + "@" + c.author + (c.role ? " · " + c.role : ""), {
-        grow: 1,
-        minW: 0,
-        truncate: true,
-        size: 13,
-        weight: "semibold",
-      }),
-      ...(pr.viewer === c.author
+    const { authorRow } = require("./pr-author")
+    return authorRow(
+      ctx,
+      c,
+      isNew,
+      pr.viewer === c.author
         ? []
         : [
             ui.button({
@@ -109,8 +106,8 @@ function conversations(ctx, invalidate) {
                 change()
               },
             }),
-          ]),
-    ])
+          ],
+    )
   }
   return { observed, unread, mark, label, fresh, seen: markSeen, version: () => threads.Version(), header }
 }

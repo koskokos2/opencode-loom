@@ -389,8 +389,8 @@ function installDashboard(ctx, data, panels, records, account, reader) {
       const index = entries.findIndex((entry) => entry.key === current.anchor)
       target = !current.top ? 0 : index >= 0 ? index : Math.min(entries.length - 1, Math.floor(current.top / 90) + 5)
     }
-    return ui.col({ w: "full", h: "full", pad: 10, gap: 7, clip: true }, [
-      ui.row({ w: "full", align: "center", gap: 4 }, [
+    return ui.col({ w: "full", h: "full", px: 8, pt: 10, pb: 8, gap: 8, clip: true }, [
+      ui.row({ w: "full", px: 2, align: "center", gap: 6 }, [
         ui.field({
           key: "loom-pr-search",
           editor,
@@ -419,7 +419,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
           onPress: () => void sort(),
         }),
       ]),
-      ui.row({ w: "full", gap: 2, wrap: true, align: "center" }, [
+      ui.row({ w: "full", px: 2, gap: 4, wrap: true, align: "center" }, [
         ...buttons.map(([id, text]) =>
           ui.button({
             key: "loom-source-" + id,
@@ -468,7 +468,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
               grow: 1,
               minH: 0,
               count: entries.length,
-              gap: 3,
+              gap: 7,
               estimatedRowHeight: 84,
               scrollToIndex: pending ? 0 : target,
               version: JSON.stringify([version, current.selected, data.generation()]),
@@ -490,9 +490,10 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     if (!props.active || props.sessionId !== current.key) return ui.col({}, [])
     const full = Dialog.IsOpen("full-width")
     if (!current.selected) return list()
-    if (!full && props.width < 580) return reader.render(current.selected, "queue", back)
+    if (!full && props.width < 580) return reader.render(current.selected, "queue", back, props.width)
     const max = full ? 620 : Math.max(232, props.width - 320)
-    const size = Math.max(232, Math.min(max, current.width || 350))
+    const initial = full ? 350 : Math.min(410, Math.max(272, props.width * 0.36))
+    const size = Math.max(232, Math.min(max, current.width || initial))
     return ui.splitPane(
       {
         key: "loom-pr-split",
