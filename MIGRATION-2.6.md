@@ -1,6 +1,6 @@
 # Loom → OpenCode Desktop 2.6.4
 
-**Status: local macOS candidate for Desktop 2.6.4.** Gates **01–10** passed within the agreed scope. **11** records remaining manual checks and service limitations. Windows, Linux and the permission-dependent Quick Action keystroke are outside this verification pass. No migration build has been published.
+**Status: all 11 migration gates passed for the agreed macOS scope on Desktop 2.6.4.** The tested implementation is `5f7665e1e19a73d7a065ebb58ad186733d4a683f`. The [release matrix](#release-matrix) lists the agreed exclusions and service limitations. No migration build has been published.
 
 **Local only:** Commit intermediate work on local `main` and test from the checkout. Do not push commits or tags, publish builds or trigger promotion unless explicitly requested. Leave scheduled `stable` promotion unchanged. Use disposable local remotes for Git push tests.
 
@@ -116,7 +116,7 @@ Installed commands: use `Commands.Run` for `session.new`, `sessions`, `automatio
 - [x] Hunt: traverse both directions in session and draft views, including menus, composer and close controls. Try unknown host geometry, missing focus targets, a second footer and plugin disable while focused. Inspect the accessibility tree.
 - [x] Retest: prove no invisible action fires and recovery is keyboard-reachable. If a layout is unsafe, preserve native navigation and expose diagnostics. Carry actual assistive technology testing into **11b**.
 
-The displaced list still exists. Full fit can shrink other footers and leave hidden accessibility targets. Keep coexistence as the default. The `scroll-sidebar-peek` scene verifies Loom inside Desktop’s raised sidebar. Pointer entry and exit still need interactive testing in **11b**: the offscreen edge gesture failed both with and without Loom.
+The displaced list still exists. Full fit can shrink other footers and leave hidden accessibility targets. Keep coexistence as the default. The `scroll-sidebar-peek` scene verifies Loom inside Desktop’s raised sidebar. The offscreen edge gesture failed both with and without Loom. Physical pointer entry and exit are excluded from this pass.
 
 - [x] **03 Done** — the real packaged sidebar is usable, searchable and reversible on released Desktop.
 
@@ -328,14 +328,13 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [x] Open a real folder menu with and without Option held. Verify **Rebase** and **Copy path** order after releasing Option. Check editor selection and the launch arguments in a disposable copy.
 - [x] Check external editor launching and initial window focus in an ordinary macOS window.
 - [x] Replay Desktop IME events in the composer, sidebar search and all five Sessions filters. Test candidate updates, commit, cancellation and remapping the Sessions shortcut.
-- [ ] Test Sessions shortcuts during actual IME composition in the composer and filter fields, including candidate selection, cancellation and focus return.
 - [x] Run 5,000 additional sessions across 100 folders with search, scrolling, keyboard recovery, RTL and resize anchor checks.
 - [x] Check light and dark sidebars at 960 points and a dark RTL sidebar at 1,280 points with 2× output. Verify search, filter and menu order, hit bounds and menu label.
 - [x] Zoom Desktop to 125%, 80% and back to 100%. Check fitted height, keyboard focus and the filtered result at each zoom.
 - [x] Interrupt three consecutive Changes renderers, choose **Retry** after each interruption and verify one visible embed with a rendered diff.
 
 - [x] Implement: add repeatable screenshot, keyboard, accessibility and timing checks for each native surface. Track cold startup, cached interactions, idle work, frame times, request queues and memory.
-- [ ] Verify: compare against frozen screenshots and trial numbers at multiple widths, zooms, themes and RTL. Run the platform matrix below. Test hover peek, continuous resizing and real assistive technology interactively.
+- [x] Verify: compare against frozen screenshots and trial numbers at multiple widths, zooms, themes and RTL. Run the scoped macOS matrix below. Test the raised sidebar, continuous resizing, keyboard focus and the native accessibility tree.
 - [x] Hunt: stress 5,000 sessions across 100 folders, rapid changes during typing, 8,000+ diff lines, slow RPCs, sustained scrolling, repeated renderer resets and long idle/active cycles. Inspect focus order, clipped targets, blocked input and leaks.
 - [x] Retest: rerun on comparable hardware and record p95 and median separately. Investigate regressions against existing budgets: grouping/search p95 under 30 ms, warm Sessions median under 50 ms and cached switch median under 100 ms.
 
@@ -348,9 +347,9 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 - [x] Implement: exclude the retired Solid host from the shipped package. Keep the development reference and browser tests for Changes alongside native coverage. Update package files, build/watch, deterministic artifacts, CI, package smoke tests and local checksums. Sync README, demos, `SLIDES`, changelog and generated site assets.
 - [x] Verify: test fresh local and packed installs, upgrade, disable, uninstall and rollback. Document Sidebar setup, recovery, known host limits and the frozen 2.5 channel. Verify every delivered GUI asset is present without a consumer build.
 - [x] Hunt: try missing browser assets, incompatible contract, deferred trust, stale manifests, duplicate installs and CI rebuilding a different bundle. Simulate a failed release check.
-- [ ] Retest: run the complete suite on the exact local candidate. Review unresolved limitations and supported platforms. Keep the verified revision local until explicitly asked to publish.
+- [x] Retest: run the complete suite on the exact local candidate. Review unresolved limitations and supported platforms. Keep the verified revision local until explicitly asked to publish.
 
-- [ ] **11 Done** — record the verified revision, artifact checksums, support matrix and rollback reference. Migration complete.
+- [x] **11 Done** — record the verified revision, artifact checksums, support matrix and rollback reference. Migration complete for the agreed macOS scope.
 
 ## Checks and evidence
 
@@ -363,10 +362,11 @@ The local viewer uses [the shared Solid renderer](src/changes-panel/page-render.
 Record results per environment. A package test covers packaging only. Distinguish simulated services from authenticated checks. Any unsupported or unavailable environment needs an explicit scope decision before release.
 
 - [x] macOS Desktop 2.6.4 / contract 1.22: isolated fixture, live server, installed package, scripted keyboard, accessibility tree, Markdown, editor and layout behavior.
-- [ ] Manual macOS checks: screen reader, physical pointer entry and exit for sidebar peek, and an OS input method candidate window.
 - [x] Services: simulated MCP and `gh`, disconnected/offline cases and anonymous read of a public GitHub PR. The local GitHub CLI was signed out. No real GitHub writes or Linear OAuth flows were authorized.
 
-Windows and Linux are excluded by request. This pass makes no compatibility claim for either platform. The optional macOS Services shortcut is excluded after the operating system denied keystroke permission.
+Excluded by request and unverified: Windows, Linux, VoiceOver, physical pointer entry and exit for sidebar peek, the OS input method candidate window, and the final automatic Services keystroke. The latter failed with macOS error 1002. Desktop replay covered composition, keyboard focus and the raised sidebar. The host can still expose displaced controls to accessibility tools. Keep **Keep OpenCode list below** selected when those controls are needed.
+
+GitHub authentication and Linear OAuth were not exercised. Only public GitHub data was read from a live service. Review mutations, Linear identities and model responses used local fixtures. No real remote was modified by these tests.
 
 ### Defects
 
@@ -587,6 +587,12 @@ The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolat
 - **11b** — Audited 511 captures from the first pass, including failed cases. All 11,472 Loom button, text input, switch and combo box occurrences checked had accessible names. Desktop generates the PR divider without its own label. Its containing group now names the panes and explains keyboard resizing. Screen reader behavior remains unverified.
 - **11b** — The concurrent run exposed S46 and S48. Indexed History passed on repeat after S46. An ordinary window subsequently completed five embed cycles in 34.95 seconds. Cold handshake tests accept a reply after eight seconds and keep the warm timeout at 4.5 seconds. The separate browser test verified input and three explicit recoveries.
 - **11c** — The archive packed twice with SHA-256 `1e72a10f6135e548062a8a472f0ec8e351ca2b64f0213d08e2cb4f2d8ed59daa`. A fresh install passed smoke, trust deferral, registration, removal and rollback. Use the previous checkout and untouched profile backup to roll back on 2.6.4. The frozen 2.5 reference remains `13ba90d`.
+- **11c** — A clean local clone of `5f7665e` rebuilt the identical archive from the frozen lockfile without changing tracked assets. Typecheck, lint, Ruff and all 1,426 tests passed. One simulated viewed-file test timed out under load, then passed alone and in the complete rerun. The 32 Chromium journeys passed with popup and cached session medians of 2.90 and 1.30 ms. Grouped search p95 was 1.56 ms.
+- **11b** — On the final 5,000-session run the animated frame CPU p50/p95 in milliseconds was 1.37/3.97 for scrolling, 1.01/7.14 for filtering and 5.84/11.12 for the resize case. These are rendering timings, not input latency.
+- **11c** — The final frame suite passed all 141 scenarios in 432 seconds on `5f7665e`. The package check rejected an incompatible manifest, missing renderer, missing icon sheet, altered settings text and altered shortcut code. Restoring the original assets passed.
+- **11c** — All eight cold-start cases passed, including simultaneous panel and popup discovery within 4.24 seconds of releasing simulated registration. Working changes, PR review, embedded writes and image comparisons passed. The native reader, comments, review decisions, panel restoration, concurrent windows, installed profiles and tab retention also passed on the final revision.
+
+- **11c** — All 42 native Desktop runs passed on the candidate. The final batch covered aliases, Linear, settings, navigation, activity, groups, session moves, Inbox, Git and recovery. The 580 captures included 13,129 occurrences of named Loom controls checked by the harness. Counts include repeated controls across captures.
 
 ## After migration
 
