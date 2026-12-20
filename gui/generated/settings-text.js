@@ -18,8 +18,8 @@ module.exports = {
       "date": "2026-12-20",
       "lines": [
         "• Fit Sidebar now hides OpenCode’s built-in session list by default. Loom keeps your saved layout if you’ve already chosen one.",
-        "• Hover full-width titles for + or Archive. Click a pin to unpin. Show more flags waiting and unread sessions.",
-        "• Fold a group to see its repositories. Browse group icons by category or search across all categories.",
+        "• Click a timer to keep Agent activity beside the session. Check task progress and expand reported files, even after the run finishes.",
+        "• Hover titles for + or Archive. Click pins to unpin. Show more flags waiting and unread sessions. Browse group icons by category and fold groups to see repositories.",
         "• PR tabs show unresolved threads, read progress and passing checks. Comments show author initials and age. Copy links beside titles and paths beside threads.",
         "• Restored folder, Git, PR and diff icons. In Sessions, the keyboard button restores shortcut hints. New shows each folder’s session count and last activity.",
         "• Fixed rapid Tab presses stopping early in Sessions and its shortcut failing to reopen the picker after a keyboard dismissal.",

@@ -16,6 +16,8 @@ function trackAgents(ctx, invalidate) {
   let conflicts = []
   /** @type {((item:Collision)=>void)|undefined} */
   let compare
+  /** @type {{directory:string,file:string,handle:ReturnType<typeof Toast.Show>}|undefined} */
+  let notice
   /** @type {TaskHandle|undefined} */
   let timer
   /** @type {TaskHandle|undefined} */
@@ -80,8 +82,8 @@ function trackAgents(ctx, invalidate) {
     if (first) {
       const names = first.rows.map((edit) => rows.find((s) => s.id === edit.id)?.title).join(" · ")
       task.defer(() => {
-        if (!disposed)
-          Toast.Show({
+        if (!disposed) {
+          const handle = Toast.Show({
             title: title(first),
             description: names,
             actions: [
@@ -91,6 +93,8 @@ function trackAgents(ctx, invalidate) {
               },
             ],
           })
+          notice = { directory: first.directory, file: first.file, handle }
+        }
       })
     }
     const next = observed.expires() || 0
@@ -215,6 +219,12 @@ function trackAgents(ctx, invalidate) {
     running,
     observed: () => observed,
     conflicts: () => conflicts,
+    dismissNotice: (/** @type {Collision} */ item) => {
+      if (notice && notice.directory === item.directory && notice.file === item.file) {
+        notice.handle.Dismiss()
+        notice = undefined
+      }
+    },
     onCompare: (/** @type {(item:Collision)=>void} */ fn) => {
       compare = fn
     },

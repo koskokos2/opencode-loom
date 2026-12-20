@@ -991,7 +991,7 @@ def check_live(cli):
 if args.activity and not args.cli:
     from activity import check_activity
 
-    check_activity(out, running_scene, tap, key, menu, MANIFEST.parent)
+    check_activity(out, running_scene, tap, key, menu, MANIFEST.parent, run)
 elif args.sidebar and not args.cli:
     from sidebar import check_sidebar
 

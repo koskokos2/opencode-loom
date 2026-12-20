@@ -4212,7 +4212,8 @@
           try <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
           <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
           and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
-          a timer for <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
+          a sidebar timer to open <strong>Agent activity</strong> beside the session. Check task progress or expand
+          <strong>Files reported this run</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
           <strong>Since I last looked</strong> to compare commits with your last visit.
@@ -4979,7 +4980,7 @@
               <h3><span class="rflow-n">4</span>Do something else meanwhile</h3>
               <p>
                 The sidebar shows it running, a <strong>!</strong> when it needs your permission or an answer, and a dot
-                when it’s done. Hover for <strong>Agent activity</strong> or click the timer to pin it.
+                when it’s done. Hover for a summary or click the timer to keep <strong>Agent activity</strong> open.
                 <strong>Inbox</strong> puts blockers first. Compare commits and CI with
                 <strong>Since I last looked</strong>, snooze updates or choose <strong>Sessions only</strong>.
               </p>
@@ -5818,7 +5819,7 @@
         function statusHTML(s, key) {
           if (s.status === "waiting") return `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
           if (s.status === "running")
-            return `<span class="tm" data-run="${key}" data-tip-raw="Running · shell<br>3 tasks complete · 2 files reported<br>Click to pin the preview">${fmtElapsed(s.elapsed)}</span><span class="spin" data-tip="Running"></span>`
+            return `<span class="tm" data-run="${key}" data-tip-raw="Running · shell<br>2 tasks complete · 2 files reported<br>Click to pin the preview">${fmtElapsed(s.elapsed)}</span><span class="spin" data-tip="Running"></span>`
           if (s.status === "unread") return `<span class="udot wts-dot wts-dot-unread" data-tip="Unread"></span>`
           return `<span class="tm">${s.time || "now"}</span>`
         }
@@ -5831,7 +5832,7 @@
             desktopPreview.open(timer, {
               title: "Agent activity",
               description: "Running · shell",
-              body: `<div class="wts-backup"><progress max="5" value="3"></progress><p>✓ Update refund calculation</p><p>✓ Add unit tests</p><p>Running integration tests</p><details><summary>Files reported this run · 2</summary>src/refunds.ts<br>tests/refunds.ts</details></div>`,
+              body: `<div class="wts-backup"><small>Last activity · 2s ago</small><progress max="3" value="2" style="height:6px;width:100%"></progress><p>✓ Update refund calculation</p><p>✓ Add unit tests</p><p>○ Run integration tests</p><details><summary>Files reported this run · 2</summary>src/refunds.ts<br>tests/refunds.ts</details></div>`,
             })
           },
           true,
@@ -10359,7 +10360,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Fold a group to see its repositories. Look beside Show more for waiting or unread sessions. Click a timer for Agent activity.",
+              "Click a timer to keep Agent activity open beside a session. Check task progress and expand Files reported this run.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

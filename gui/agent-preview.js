@@ -2,11 +2,14 @@ const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { status } = require("./model")
 const { titleScroll } = require("./title-scroll")
-const { relativeTime, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
+const { relativeTime, formatElapsed, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installPreview(ctx, data) {
-  const { Sessions, Tabs, Dialog, Store, System } = ctx.services
+  const { Sessions, Tabs, Dialog, Store, System, Popover } = ctx.services
+  const changed = ctx.CreateSignal()
+  let expanded = false
+  let anchored = false
   const { agents } = data
   const titles = titleScroll(ctx)
   const preference = savedValue(Store, "agentPreview", { mode: "hover" })
@@ -91,32 +94,44 @@ function installPreview(ctx, data) {
         : kind === "running" && System.Now() - (run?.at ?? agents.running.get(id)?.start ?? System.Now()) >= 300000
           ? "No progress observed for five minutes"
           : ""
-    return [
-      [state, elapsed, run?.model].filter(Boolean).join(" · "),
-      tools.length && elapsed ? `Using ${tools.slice(0, 3).join(", ")}` : last,
+    return {
+      state,
+      elapsed,
+      run,
+      tool: tools.length && elapsed ? `Using ${tools.slice(0, 3).join(", ")}` : last,
       hint,
-    ].filter(Boolean)
+    }
+  }
+  function close() {
+    if (anchored) Popover.Close()
+    else Dialog.Close()
   }
   /** @param {string} id */
   function open(id) {
-    Dialog.Close()
+    close()
     Tabs.Open({ sessionId: id, server: "local" })
   }
   function render() {
+    changed.Version()
     const { groups, pinned } = data.groups()
     agents.detail.Version()
     agents.clockVersion()
     const pin = pinned.find((p) => p.item.id === selected)
     const group = pin?.group || groups.find((g) => g.items.some((i) => i.id === selected))
     const item = pin?.item || group?.items.find((i) => i.id === selected)
-    if (!item || !group) return ui.text("This session is no longer listed.", { pad: 12 })
+    if (!item || !group)
+      return ui.box({ pad: 12, fill: "bg-base", radius: 12 }, [ui.text("This session is no longer listed.")])
     const session = Sessions.Get(item.id, "local")
-    const run = agents.observed().run(item.id)
-    const lines = summary(item, data.unread())
+    const { state, tool, hint, run, elapsed } = summary(item, data.unread())
+    const lastActivity =
+      run &&
+      (elapsed
+        ? formatElapsed(Math.max(0, System.Now() - run.at)) + " ago"
+        : ctx.services.I18n.Date(run.at, "monthDayTime"))
     const children = agents.children.get(item.id) || []
     const model = session?.usageModelId || session?.modelId
     const info = [
-      !run?.model && model ? model : "",
+      run?.model || model || "",
       run?.tokens
         ? `${run.tokens} observed tokens`
         : session?.usage
@@ -126,79 +141,173 @@ function installPreview(ctx, data) {
     ].filter(Boolean)
     const active = children.filter((c) => c.busy || c.status?.startsWith("waiting") || c.status === "busy")
     const waiting = active.find((c) => c.status?.startsWith("waiting"))
+    const header = ui.row({ w: "full", align: "center", gap: 8 }, [
+      ui.text(item.title, {
+        key: "loom-agent-title",
+        grow: 1,
+        minW: 0,
+        weight: "semibold",
+        size: 13,
+        wrap: true,
+        maxLines: 2,
+        help: item.title + "\n" + group.path,
+      }),
+      ...(elapsed ? [ui.text(elapsed, { key: "loom-agent-time", size: 12, color: "text-muted", tabular: true })] : []),
+      ui.iconButton({
+        key: "loom-agent-close",
+        label: "Close",
+        icon: "close-small",
+        size: "small",
+        variant: "ghost-muted",
+        onPress: close,
+      }),
+    ])
     const body = [
-      ui.text(group.name, { size: 12, color: "text-muted", help: group.path }),
-      ui.text(item.title, { size: 17, weight: "semibold", truncate: true }),
-      ...lines.map((line) => ui.text(line, { size: 13, wrap: true, w: "full" })),
-      ...(info.length ? [ui.text(info.join(" · "), { color: "text-muted", size: 12, wrap: true, w: "full" })] : []),
+      ui.text(state, {
+        key: "loom-agent-state",
+        size: 13,
+        color: waiting || item.status?.startsWith("waiting") ? "status-warning" : "text-base",
+      }),
+      ...(tool ? [ui.text(tool, { size: 13, wrap: true, w: "full" })] : []),
+      ui.text(lastActivity ? `${group.name} · Last activity · ${lastActivity}` : group.name, {
+        size: 12,
+        color: "text-muted",
+        help: group.path,
+        wrap: true,
+        w: "full",
+      }),
+      ...(hint ? [ui.text(hint, { size: 13, wrap: true, w: "full", color: "status-warning" })] : []),
     ]
     if (!run) body.push(ui.text("No steps observed in this window yet.", { color: "text-muted", size: 13 }))
+    if (run?.tasks.length) {
+      const done = run.tasks.filter((task) => task.startsWith("✓ ")).length
+      body.push(
+        ui.box(
+          {
+            key: "loom-task-progress",
+            w: "full",
+            h: 6,
+            radius: 3,
+            fill: "surface-3",
+            clip: true,
+            label: `${done} of ${run.tasks.length} tasks complete`,
+          },
+          [ui.box({ h: 6, w: `${(100 * done) / run.tasks.length}%`, fill: "status-info", radius: 3 }, [])],
+        ),
+      )
+      for (const task of run.tasks) body.push(ui.text(task, { size: 13, w: "full", wrap: true }))
+    }
+    if (run?.files.length) {
+      const label = `Files reported this run · ${run.files.length}`
+      body.push(
+        ui.row(
+          {
+            key: "loom-agent-files",
+            w: "full",
+            role: "button",
+            focusable: true,
+            label,
+            align: "center",
+            gap: 4,
+            hover: "surface-hover",
+            radius: 4,
+            h: 22,
+            onPress: () => {
+              expanded = !expanded
+              changed.Fire()
+            },
+          },
+          [
+            ui.icon(expanded ? "chevron-down" : "chevron-right", { size: 12, color: "icon-base" }),
+            ui.text(label, { size: 13 }),
+          ],
+        ),
+      )
+      if (expanded)
+        for (const file of run.files)
+          body.push(ui.text(file.path, { size: 12, w: "full", wrap: true, help: file.path }))
+    }
     if (run?.tests.length)
       body.push(
         ui.text(
           `Test commands: ${run.tests.filter((t) => t.ok).length} passed · ${run.tests.filter((t) => !t.ok).length} failed`,
-          { size: 13 },
+          { size: 12, color: "text-muted", wrap: true, w: "full" },
         ),
       )
-    for (const section of [
-      { label: "Tasks", rows: run?.tasks },
-      { label: "Reported files", rows: run?.files.map((file) => file.path) },
-    ]) {
-      if (!section.rows?.length) continue
-      body.push(ui.text(section.label, { size: 13, weight: "semibold", mt: 6 }))
-      for (const text of section.rows.slice(-20)) body.push(ui.text(text, { size: 13, truncate: true, help: text }))
-      if (section.rows.length > 20) body.push(ui.text("Showing the last 20", { size: 12, color: "text-muted" }))
-    }
-    if (active.length) body.push(ui.text("Active subagents", { size: 13, weight: "semibold", mt: 6 }))
     for (const child of active.slice(0, 20))
       body.push(
         ui.button({
           key: "loom-child-" + child.id,
-          text: child.title || "Subagent",
+          text: "↳ " + (child.title || "Subagent"),
           size: "small",
           variant: "ghost",
           onPress: () => open(child.id),
         }),
       )
-    return ui.col({ key: "loom-agent-preview", w: "full", pad: 14, gap: 14 }, [
-      ui.col({ w: "full", maxH: 360, gap: 6, scrollY: true }, body),
-      ui.row({ w: "full", gap: 6, align: "center" }, [
-        ui.button({
-          key: "loom-agent-open",
-          text: item.status?.startsWith("waiting") ? "Open request" : "Open session",
-          size: "small",
-          onPress: () => open(waiting?.id || item.id),
-        }),
-        ui.button({
-          key: "loom-agent-changes",
-          text: "Changes",
-          size: "small",
-          variant: "ghost",
-          onPress: () => void data.changes.working(group.path, item.id),
-        }),
-        ui.button({
-          key: "loom-agent-close",
-          text: "Close",
-          size: "small",
-          variant: "ghost",
-          onPress: () => Dialog.Close(),
-        }),
-      ]),
-    ])
+    if (info.length) body.push(ui.text(info.join(" · "), { color: "text-muted", size: 12, wrap: true, w: "full" }))
+    return ui.col(
+      {
+        key: "loom-agent-preview",
+        w: anchored ? 320 : "full",
+        pad: 14,
+        gap: 6,
+        radius: anchored ? 12 : 0,
+        fill: anchored ? "bg-base" : undefined,
+        border: anchored ? "border-weak" : undefined,
+      },
+      [
+        header,
+        ui.col({ w: "full", maxH: 320, gap: 6, scrollY: true }, body),
+        ui.row({ w: "full", gap: 8, mt: 6, align: "center", justify: "end" }, [
+          ui.button({
+            key: "loom-agent-changes",
+            text: "Changes",
+            size: "small",
+            variant: "ghost",
+            onPress: () => {
+              close()
+              void data.changes.working(group.path, item.id)
+            },
+          }),
+          ui.button({
+            key: "loom-agent-open",
+            text: waiting || item.status?.startsWith("waiting") ? "Open request" : "Open session",
+            size: "small",
+            variant: "neutral",
+            onPress: () => open(waiting?.id || item.id),
+          }),
+        ]),
+      ],
+    )
   }
-  ctx.AddDialog({ id: "agent-activity", title: "Agent activity", size: "normal", render })
+  ctx.AddDialog({ id: "agent-activity", title: "Agent activity", size: "small", render })
+  ctx.AddPopover({ id: "activity-card", title: "Agent activity", width: 320, render })
   const enabled = () => preference.Get().mode !== "off"
-  /** @param {string} id */
-  function show(id) {
+  /** @param {string} id @param {string} [anchorKey] */
+  function show(id, anchorKey) {
     if (!enabled()) return
     selected = id
+    expanded = false
+    anchored = !!anchorKey
+    // Anchor to the row: the timer itself disappears when the agent finishes.
+    if (anchorKey)
+      return Popover.Open({
+        id: "activity-card",
+        anchorKey,
+        triggerKey: anchorKey,
+        side: "right",
+        align: "center",
+        gap: 8,
+      })
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     Dialog.Open("agent-activity")
   }
   /** @param {Item} item @param {Set<string>} marks */
   function help(item, marks) {
     if (item.draft || preference.Get().mode !== "hover") return item.title
-    return [item.title, ...summary(item, marks)].join("\n")
+    const { state, elapsed, run, tool, hint } = summary(item, marks)
+    const details = [state, elapsed, run?.model].filter(Boolean).join(" · ")
+    return [item.title, details, tool, hint].filter(Boolean).join("\n")
   }
   return { show, enabled, help, version, lastActive, titles }
 }

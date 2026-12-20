@@ -651,6 +651,15 @@ The native search toggle sits beside the field so Desktop retains its clear and 
 
 The editor uses Desktop's narrow and wide layouts (9 or 18 columns) instead of continuous CSS sizing. Member paths are in the preview tooltip. The branch line retains the separate base update action alongside a PR. Fit Sidebar still leaves displaced host controls in the accessibility tree.
 
+### 2026-12-20 · Fifth visual pass on 2.6.6
+
+- [x] **Implement** — Compared the 2.5 activity preview and collision dialog with native captures. Anchored the activity card to the sidebar session, moved elapsed time and close into the header, restored task progress and expandable file paths, and placed **Move** beside each session in **Compare edits**.
+- [x] **Verify** — Measured a 320-point card, 8-point gap, 14-point inset and 6-point progress bar. One of two completed tasks filled 146 of 292 points. Verified click-away, close, Escape, opening a session and the narrow **All** dialog.
+- [x] **Hunt** — The timer disappears when work ends, so the session row anchors the card. A live run finished with the card still visible. The overlap notification covered **Changes**. Dismissed the matching notification on opening the comparison and moved the button to the lower left.
+- [x] **Retest** — Replayed waiting subagents, opening a request, file expansion, Changes, shared lines, session moves and queued follow-ups against an isolated server. Passed stress, typecheck, lint, Ruff, build, package smoke, 32 Chromium journeys and 1,429 automated tests. The signing agent failed during fixture creation; the full rerun disabled signing only in test processes. Chromium logged resize and reactive lifecycle warnings.
+
+Desktop popovers intercept outside clicks. Hover keeps a nonblocking text summary; clicking the sidebar status opens the card. **All** and session menus use a small dialog without a persistent sidebar anchor.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

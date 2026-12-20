@@ -51,6 +51,7 @@ function installComparison(ctx, data, move) {
   /** @param {Collision} item */
   function show(item) {
     clear()
+    agents.dismissNotice(item)
     selected = item
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     Dialog.Open("compare-edits")
@@ -66,17 +67,31 @@ function installComparison(ctx, data, move) {
     const active = agents.conflicts().find((c) => c.directory === current.directory && c.file === current.file)
     if (!group || !active) return ui.text("These sessions no longer have overlapping edits.", { pad: 12 })
     const parts = [
+      ui.row({ w: "full", align: "center", gap: 8 }, [
+        ui.text("Compare edits", { size: 15, weight: "semibold", grow: 1 }),
+        ui.iconButton({
+          key: "loom-compare-close",
+          icon: "close-small",
+          label: "Close",
+          variant: "ghost-muted",
+          size: "small",
+          onPress: () => Dialog.Close(),
+        }),
+      ]),
       ui.text(`${group.name} · ${current.file}`, {
         key: "loom-compare-heading",
-        weight: "semibold",
-        size: 15,
-        truncate: true,
-        help: current.directory,
+        color: "text-muted",
+        size: 12,
+        w: "full",
+        wrap: true,
+        maxLines: 2,
+        help: current.directory + "\n" + current.file,
       }),
       ...(current.shared.length
         ? [
             ui.text("Shared line numbers: " + current.shared.slice(0, 20).join(", "), {
               color: "status-warning",
+              weight: "semibold",
               wrap: true,
               w: "full",
               size: 13,
@@ -89,17 +104,6 @@ function installComparison(ctx, data, move) {
         wrap: true,
         w: "full",
       }),
-      ui.button({
-        key: "loom-compare-changes",
-        text: "Changes",
-        size: "small",
-        variant: "ghost",
-        onPress: () => {
-          clear()
-          Dialog.Close()
-          void data.changes.working(current.directory)
-        },
-      }),
     ]
     for (const { id } of current.rows.slice(0, 10)) {
       const item =
@@ -108,24 +112,32 @@ function installComparison(ctx, data, move) {
       const patch = patches.get(id)
       parts.push(
         ui.row({ w: "full", align: "center", gap: 6, mt: 8 }, [
-          ui.button({
-            key: "loom-compare-open-" + id,
-            text: item.title,
-            size: "small",
-            variant: "ghost",
-            grow: 1,
-            minW: 0,
-            onPress: () => {
-              clear()
-              Dialog.Close()
-              Tabs.Open({ sessionId: id, server: "local" })
+          ui.box(
+            {
+              key: "loom-compare-open-" + id,
+              label: item.title,
+              role: "button",
+              focusable: true,
+              help: item.title,
+              hover: "surface-hover",
+              radius: 5,
+              px: 6,
+              py: 4,
+              minW: 0,
+              shrink: true,
+              onPress: () => {
+                clear()
+                Dialog.Close()
+                Tabs.Open({ sessionId: id, server: "local" })
+              },
             },
-          }),
+            [ui.text(item.title, { size: 13, weight: "medium", truncate: true })],
+          ),
           ui.button({
             key: "loom-compare-move-" + id,
             text: "Move",
             size: "small",
-            variant: "neutral",
+            variant: "ghost",
             onPress: () =>
               void move(item, group).finally(() => {
                 if (!Dialog.IsOpen("compare-edits") && current === selected) clear()
@@ -140,7 +152,7 @@ function installComparison(ctx, data, move) {
               content: patch,
               language: "diff",
               w: "full",
-              maxLines: 14,
+              maxLines: 10,
               wrap: true,
             })
           : ui.text(patch === undefined ? "Loading diff…" : "No last-turn diff available for this file.", {
@@ -149,7 +161,22 @@ function installComparison(ctx, data, move) {
             }),
       )
     }
-    return ui.col({ key: "loom-comparison", w: "full", h: "full", scrollY: true, pad: 12, gap: 6 }, parts)
+    return ui.col({ key: "loom-comparison", w: "full", h: "full", pad: 16, gap: 8 }, [
+      ui.col({ w: "full", grow: 1, minH: 0, scrollY: true, gap: 6 }, parts),
+      ui.row({ w: "full", justify: "start" }, [
+        ui.button({
+          key: "loom-compare-changes",
+          text: "Changes",
+          size: "small",
+          variant: "ghost",
+          onPress: () => {
+            clear()
+            Dialog.Close()
+            void data.changes.working(current.directory)
+          },
+        }),
+      ]),
+    ])
   }
   ctx.AddDialog({ id: "compare-edits", title: "Compare edits", size: "large", render, onDismiss: clear })
   return show

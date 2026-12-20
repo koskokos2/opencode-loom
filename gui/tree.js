@@ -50,6 +50,7 @@ function createSessionRow(data, preview, actions, select) {
     const kind = status(item, marks)
     const prefix = dialog ? "loom-popup-" : "loom-"
     const key = prefix + row.key
+    const help = preview.help(item, marks)
     const inset = row.flat || row.global
     const contents = [
       ui.text(preview.titles.title(item), {
@@ -120,10 +121,10 @@ function createSessionRow(data, preview, actions, select) {
               role: "button",
               focusable: true,
               label: "Agent activity: " + item.title,
-              help: "Agent activity",
+              help: help === item.title ? "Agent activity" : help + "\nClick for Agent activity",
               radius: 4,
               hover: "surface-hover",
-              onPress: () => preview.show(item.id),
+              onPress: () => preview.show(item.id, dialog ? undefined : key),
             },
             indicator,
           ),
@@ -149,7 +150,7 @@ function createSessionRow(data, preview, actions, select) {
         hoverGroup: true,
         role: "button",
         label: item.title,
-        help: preview.help(item, marks),
+        help,
         onHover: (e) => {
           preview.titles.reveal(key, !!e.entered)
           preview.titles.hover(item, !!e.entered)

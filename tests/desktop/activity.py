@@ -8,7 +8,7 @@ from threading import Event
 from sidebar import elements, seeded
 
 
-def check_activity(out, run, tap, key, menu, gui):
+def check_activity(out, run, tap, key, menu, gui, capture):
     fitted = menu("side")
     initial = run("activity", fitted)
     mark = next(
@@ -20,6 +20,45 @@ def check_activity(out, run, tap, key, menu, gui):
     preview = fitted + [tap(mark, 1.45)]
     pinned = run("pinned", preview)
     assert "loom-agent-open" in pinned and pinned["title-button"]["label"] == initial["title-button"]["label"]
+    x, y, width, height = pinned["loom-session-" + identity]["rect"]
+    card = next(e for e in elements(out, "pinned") if e["path"].endswith(":popover:activity-card"))
+    left, top, w, h = card["rect"]
+    assert w == 320 and left == x + width + 8 and abs(top + h / 2 - y - height / 2) <= 1
+    assert pinned["loom-agent-title"]["rect"][0] == left + 14
+    assert pinned["loom-agent-time"]["rect"][0] < pinned["loom-agent-close"]["rect"][0]
+    assert pinned["loom-agent-changes"]["rect"][0] < pinned["loom-agent-open"]["rect"][0]
+    assert "loom-agent-open" not in run("close-card", preview + [tap("loom-agent-close", 2.1)])
+    assert "loom-agent-open" not in run(
+        "outside-card", preview + [{"type": "tap", "x": 810, "y": 440, "t": 2.1}]
+    )
+    popup = [key("e", cmd=True, shift=True), tap("loom-popup-" + mark.removeprefix("loom-"), 1.45)]
+    assert "loom-agent-open" in run("from-all", popup, width=400, scheme="light")
+    fixture = json.loads((out / "running.json").read_text())
+    tasks = [{"content": "Run tests", "status": "completed"}, {"content": "Update docs", "status": "pending"}]
+    for i, (kind, payload) in enumerate(
+        [
+            ("tool.input.started", {"name": "todowrite", "id": "todo"}),
+            ("tool.called", {"input": {"todos": tasks}, "id": "todo"}),
+            ("tool.success", {"id": "todo"}),
+            ("step.ended", {"files": ["example.ts"]}),
+        ]
+    ):
+        fixture["status_events"].append(
+            {
+                "type": "session." + kind,
+                "t": 0.4 + i * 0.15,
+                "data": {"sessionID": identity, "assistantMessageID": "step", **payload},
+            }
+        )
+    source = out / "tasks.json"
+    source.write_text(json.dumps(fixture))
+    progress = capture("tasks", preview, source=source, scene="status", scheme="light")
+    bar = progress["loom-task-progress"]
+    fill = next(e for e in elements(out, "tasks") if "loom-task-progress/" in e["path"])
+    assert bar["label"] == "1 of 2 tasks complete" and bar["rect"][3] == 6
+    assert fill["rect"][2] * 2 == bar["rect"][2]
+    assert progress["loom-agent-files"]["label"] == "Files reported this run · 1"
+    assert not any(e.get("text") == "example.ts" for e in elements(out, "tasks"))
     assert "loom-agent-open" not in run("dismiss", preview + [key("Escape", 2.2)])
     opened = run("open-agent", preview + [tap("loom-agent-open", 2.1)])
     assert "Migrate config" in opened["title-button"]["label"]
@@ -172,6 +211,9 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
     result, a, b = journey("compare", lambda a, b: inbox + [key("Enter", 4.9)])
     assert all("loom-compare-move-" + sid in result for sid in [a, b])
     assert all("loom-compare-patch-" + sid in result for sid in [a, b])
+    assert result["loom-compare-open-" + a]["rect"][0] < result["loom-compare-move-" + a]["rect"][0]
+    assert result["loom-compare-changes"]["rect"][1] > result["loom-compare-move-" + b]["rect"][1]
+    assert not any("Agents edited" in e.get("text", "") for e in elements(out, "compare"))
     assert any(e.get("text") == "Shared line numbers: 1" for e in elements(out, "compare"))
 
     def move(second):
@@ -189,8 +231,11 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
     assert request("session/" + b)["data"]["location"]["directory"] == str(destination)
     assert file.read_text().strip() == "Second edit" and not (destination / file.name).exists()
     assert "loom-overlap-" + str(repo) not in result
-    result, a, b = journey("preview", lambda a, b: [tap("loom-agent-" + b, 4.25)])
+    result, a, b = journey(
+        "preview", lambda a, b: [tap("loom-agent-" + b, 4.25), tap("loom-agent-files", 5.2)]
+    )
     assert "loom-agent-open" in result
+    assert any(e.get("text") == file.name for e in elements(out, "preview"))
     assert any(e.get("text") == "Last tool: write" for e in elements(out, "preview"))
     result, a, b = journey(
         "preview-changes", lambda a, b: [tap("loom-agent-" + b, 4.25), tap("loom-agent-changes", 5.3)]
