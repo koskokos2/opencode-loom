@@ -9,3 +9,5 @@ export function splitSuggestions(
 export function suggestionTarget(thread: ReviewThread): { start: number; lines: string[]; atHead: boolean } | undefined
 export function parseHunkTail(text: string): { kind: "add" | "del" | "ctx"; num?: number; text: string }[]
 export { taskMarks } from "../../src/task-list"
+export { badgeOf } from "../../src/pr-panel/file-badges"
+export { formatDuration } from "../../src/pr-panel/format"

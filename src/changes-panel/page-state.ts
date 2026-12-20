@@ -30,6 +30,7 @@ export type PageState = {
   comparison?: { directory: string; headSha: string; base: string; baseSha?: string }
   branch?: string
   working?: boolean
+  retryDraft?: boolean
   prefs: PagePrefs
   view?: PageView
   spots: PageSpot[]

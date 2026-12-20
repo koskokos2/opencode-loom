@@ -1,4 +1,5 @@
 const { reviewerMark, reviewerNotes, reviewerStatus } = require("./generated/reviewer-card")
+const { githubLink } = require("./pr-markdown")
 /** @type {Record<string,string>} */
 const labels = require("./generated/reviewer-text")
 /** @typedef {import("../src/rpc/github-types").PrReviewer} Reviewer */
@@ -22,6 +23,7 @@ function details(r) {
   if (r.codeOwnerFor?.length)
     notes.push(text({ key: "pr.reviewer.codeOwnerFor", vars: { teams: r.codeOwnerFor.join(", ") } }))
   return {
+    profile: r,
     label: (r.team ? "" : "@") + r.login,
     status: text(reviewerStatus(r)),
     notes,
@@ -76,8 +78,8 @@ function checkoutNote(pr, git) {
   if (git.behind) return `Local branch is ${git.behind} ${git.behind === 1 ? "commit" : "commits"} behind its upstream`
   return `Local HEAD ${git.head.slice(0, 8)} differs from this PR`
 }
-/** @param {Detail} pr @param {string} prefix @param {{expanded:boolean}} state @param {()=>void} update @param {GitState|undefined} git */
-function reviewerRows(pr, prefix, state, update, git) {
+/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {{expanded:boolean}} state @param {()=>void} update @param {GitState|undefined} git */
+function reviewerRows(ctx, pr, prefix, state, update, git) {
   const ui = require("@opencode/ui")
   const issues = blockers(pr)
   const note = checkoutNote(pr, git)
@@ -104,42 +106,95 @@ function reviewerRows(pr, prefix, state, update, git) {
       : []
   if (!pr.reviewers.length) return result
   const { rows, counts } = summary(pr.reviewers)
+  /** @type {Map<ReturnType<typeof reviewerMark>|"uncounted",number>} */
+  const groups = new Map()
+  for (const row of rows) {
+    const key = row.uncounted ? "uncounted" : row.mark
+    groups.set(key, (groups.get(key) || 0) + 1)
+  }
+  const marks = /** @type {const} */ ({
+    approved: "check",
+    changes: "close",
+    pending: "clock",
+    commented: "comment",
+    dismissed: "minus",
+    uncounted: "circle-ban-sign",
+    "code-owner": "lock",
+  })
   result.push(
-    ui.row({ w: "full", pl: 21, align: "center", gap: 6 }, [
-      ui.button({
-        key: prefix + "reviewers",
-        text: `Reviewers · ${rows.length}`,
-        pressed: state.expanded,
-        size: "small",
-        variant: state.expanded ? "neutral" : "ghost-muted",
-        onPress: () => {
-          state.expanded = !state.expanded
-          update()
+    ui.row({ w: "full", pl: 30, align: "center", gap: 6 }, [
+      ui.row(
+        {
+          key: prefix + "reviewers",
+          label: `Reviewers · ${rows.length}`,
+          help: state.expanded ? undefined : counts.join(" · "),
+          role: "button",
+          focusable: true,
+          selected: state.expanded,
+          gap: 8,
+          px: 7,
+          h: 22,
+          radius: 11,
+          align: "center",
+          hover: "surface-hover",
+          border: "border-weak",
+          onPress: () => {
+            state.expanded = !state.expanded
+            update()
+          },
         },
-      }),
-      ...(rows.some((r) => r.mark === "code-owner") ? [ui.icon("lock", { size: 13, color: "icon-base" })] : []),
-      ui.text(counts.join(" · "), {
-        size: 11.5,
-        color: "text-muted",
-        grow: 1,
-        minW: 0,
-        truncate: true,
-        help: counts.join(" · "),
-      }),
+        [
+          ...Array.from(groups, ([mark, count]) =>
+            ui.row({ align: "center", gap: 3 }, [
+              ui.icon(marks[mark], {
+                size: 12,
+                color: mark === "approved" ? "status-success" : mark === "changes" ? "status-danger" : "text-muted",
+              }),
+              ui.text(count, { size: 11.5, color: "text-muted", tabular: true }),
+            ]),
+          ),
+          ui.icon(state.expanded ? "chevron-down" : "chevron-right", { size: 12, color: "text-muted" }),
+        ],
+      ),
     ]),
   )
   if (state.expanded)
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
+      const url = row.profile.url
+      const link = url && githubLink(url)
+      const label = `${row.label} · ${[row.status, ...row.notes].join(" · ")}`
       result.push(
-        ui.row({ w: "full", pl: 30, pr: 6, py: 2, align: "center", gap: 5 }, [
-          ...(row.mark === "code-owner" ? [ui.icon("lock", { size: 13 })] : []),
-          ui.text(`${row.label} · ${[row.status, ...row.notes].join(" · ")}`, {
-            size: 13,
-            grow: 1,
-            minW: 0,
-            wrap: true,
-          }),
-        ]),
+        ui.row(
+          {
+            w: "full",
+            pl: 30,
+            pr: 6,
+            py: 2,
+            align: "center",
+            gap: 5,
+            ...(link
+              ? {
+                  key: prefix + "reviewer-" + i,
+                  role: /** @type {const} */ ("button"),
+                  label,
+                  focusable: true,
+                  help: `Open ${row.profile.name || row.label} on GitHub`,
+                  hover: /** @type {const} */ ("surface-hover"),
+                  onPress: () => ctx.services.System.OpenExternal(url),
+                }
+              : {}),
+          },
+          [
+            ...(row.mark === "code-owner" ? [ui.icon("lock", { size: 13 })] : []),
+            ui.text(label, {
+              size: 13,
+              grow: 1,
+              minW: 0,
+              wrap: true,
+            }),
+            ...(link ? [ui.icon("arrow-up-right", { size: 12, color: "icon-weak" })] : []),
+          ],
+        ),
       )
     }
   return result

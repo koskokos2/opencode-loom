@@ -11,17 +11,22 @@ function readingViews(ctx) {
   const memory = scrollMemory(ctx, store)
   /** @type {Map<string,ReturnType<typeof memory.position>>} */
   const positions = new Map()
-  /** @type {Map<string,{threads:ReturnType<typeof threadState>,reviewers:{expanded:boolean}}>} */
+  /** @type {Map<string,{threads:ReturnType<typeof threadState>,reviewers:{expanded:boolean},checks:{passed:boolean},openRead:Set<string>}>} */
   const views = new Map()
   /** @param {string} session @param {string} surface @param {string} pr */
   function get(session, surface, pr) {
     const key = `${session}\n${ctx.id}:${surface === "queue" ? "prs" : surface}`
     const id = key + "\n" + pr
     const saved = store.Get().list.find((row) => row.key === key && row.pr.toLowerCase() === pr)
-    const tab = tabs.find((name) => name.toLowerCase() === saved?.tab) || "Description"
+    const tab = tabs.find((name) => name.toLowerCase() === saved?.tab) || "Threads"
     let state = views.get(id)
     if (!state) {
-      state = { threads: threadState(ctx.services.System.Now()), reviewers: { expanded: false } }
+      state = {
+        threads: threadState(ctx.services.System.Now()),
+        reviewers: { expanded: false },
+        checks: { passed: false },
+        openRead: new Set(),
+      }
       if (views.size >= 100) views.delete(views.keys().next().value || "")
       views.set(id, state)
     }
@@ -60,6 +65,7 @@ function threadState(since) {
     const groups = shown || new Set(pr.viewerIsAuthor ? ["you"] : ["you", "others"])
     const counts = { you: 0, others: 0, resolved: 0 }
     const visible = pr.threads.filter((t) => {
+      if (t.resolved && !known?.has(t.id)) folded.add(t.id)
       const group = t.resolved ? "resolved" : threadWaitsForViewer(pr, t) ? "you" : "others"
       counts[group]++
       const first = t.comments.at(0)

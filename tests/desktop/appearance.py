@@ -126,6 +126,15 @@ def check_appearance(out, run, tap, key, fixture):
                 )
                 left, _, width, _ = title["rect"]
                 assert left == x + 28 and left + width == x + w - 8 - space, (case, title)
+    empty = [tap("loom-filter", 0.6), {"type": "type", "text": "no-title-match", "t": 0.9, "every": 0.02}]
+    nothing = run("appearance-empty", empty, "sessions")
+    assert nothing["loom-empty-history"]["label"] == "Search history"
+    history = run("appearance-empty-history", empty + [tap("loom-empty-history", 1.7)], "sessions")
+    assert "loom-history-filter" in history
+    assert any(
+        e.get("text") == "no-title-match" and "loom-history-filter" in e["path"]
+        for e in elements(out, "appearance-empty-history")
+    )
     start = [key("e", cmd=True, shift=True)]
     picker = run("appearance-picker", start, "sessions")
     assert picker["loom-all"]["rect"][3] == 28 and picker["loom-inbox-count"]["rect"][3] == 16
@@ -199,7 +208,7 @@ def check_appearance(out, run, tap, key, fixture):
     expand = [tap(more, 0.7)]
     partial = page("appearance-partial", expand)
     assert marker not in partial
-    assert partial[more]["label"] == "Show more (5)" and partial[fewer]["label"] == "Show fewer"
+    assert partial[more]["label"] == "Show more (5)" and partial[fewer]["label"] == "Show less"
     reset = page("appearance-reduce", expand + [tap(fewer, 1.3)])
     assert marker in reset
     assert reset[more]["label"] == short[more]["label"] and fewer not in reset

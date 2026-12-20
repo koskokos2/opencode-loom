@@ -377,15 +377,17 @@ function dismissNotice(run, failures, data, close) {
 function recoveryAction(run, close, data, request) {
   if (!run.recovery) return []
   const directory = run.plan.directory
+  const draft = run.plan.action === "draft" && !run.unconfirmed
+  const push = run.recovery === "push" && !run.unconfirmed
   return [
     ui.button({
       key: "loom-recover-change",
-      text: run.recovery === "push" ? "Retry push" : "Review changes",
+      text: push ? "Retry push only" : draft ? "Retry drafting" : "Review changes",
       onPress: () => {
         close()
         task.defer(() => {
-          if (run.recovery === "push") void request("push", directory)
-          else void data.changes.working(directory)
+          if (push) void request("push", directory)
+          else void data.changes.working(directory, undefined, draft ? "draft" : undefined)
         })
       },
     }),

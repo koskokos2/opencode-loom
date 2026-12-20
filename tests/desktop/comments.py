@@ -49,11 +49,13 @@ def check_comments(out, launch, tap, key, repo, env, git):
         9,
     )
     assert writes() == [["comment", "Check cache limits"]], writes()
-    launch("task", [tap("loom-pr-task-sample-0", 2.7), tap(confirm, 3.5)], 6)
+    expand = [tap("loom-fold-comment-sample", 2.2)]
+    launch("task", expand + [tap("loom-pr-task-sample-0", 2.7), tap(confirm, 3.5)], 6)
     assert body.read_text() == "- [x] Verify tests"
     launch(
         "edit",
-        [
+        expand
+        + [
             tap("loom-pr-edit-sample", 2.7),
             key("a", 3.4, cmd=True),
             type_text("Verified", 3.7),
@@ -62,9 +64,9 @@ def check_comments(out, launch, tap, key, repo, env, git):
         7,
     )
     assert body.read_text() == "Verified"
-    launch("cancel", [tap("loom-pr-delete-sample", 2.7), tap("loom-write-cancel", 3.5)], 5)
+    launch("cancel", expand + [tap("loom-pr-delete-sample", 2.7), tap("loom-write-cancel", 3.5)], 5)
     assert len(writes()) == 3
-    launch("delete", [tap("loom-pr-delete-sample", 2.7), tap(confirm, 3.5)], 6)
+    launch("delete", expand + [tap("loom-pr-delete-sample", 2.7), tap(confirm, 3.5)], 6)
     assert writes()[-1] == ["delete", ""]
     launch(
         "reply",
@@ -93,8 +95,13 @@ def check_comments(out, launch, tap, key, repo, env, git):
     state.unlink()
     launch(
         "reopen",
-        [tap("loom-threads-resolved", 2.7), tap("loom-pr-resolve-thread5", 3.5), tap(confirm, 4.3)],
-        6,
+        [
+            tap("loom-threads-resolved", 2.7),
+            tap("loom-fold-thread5", 3.3),
+            tap("loom-pr-resolve-thread5", 4),
+            tap(confirm, 4.8),
+        ],
+        7,
     )
     assert writes()[-1] == ["reopen", ""]
     git("switch", "-c", "test")
@@ -109,3 +116,12 @@ def check_comments(out, launch, tap, key, repo, env, git):
     launch("agent", [tap("loom-fix-thread2", 3)], 6)
     assert "Address the attached review feedback" in (out / "agent/tree.json").read_text()
     assert len(writes()) == 8
+    attached = launch("attach-thread", [tap("loom-attach-thread2", 3)], 5)
+    assert "loom-thread-copy-thread2" in attached
+    assert "example/demo#17:" in (out / "attach-thread/tree.json").read_text()
+    launch(
+        "reply-resolve",
+        [tap("loom-pr-reply-thread2", 3), type_text("Done", 3.8), tap("loom-write-alternative", 4.5)],
+        7,
+    )
+    assert writes()[-2:] == [["reply", "Done"], ["resolve", ""]]

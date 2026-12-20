@@ -204,6 +204,10 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     assert after[0]["label"] == first.name and after[0]["itemSelected"]
     requests = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-prs", 1.6)]
     cards = check("picker-prs", requests)
+    requested = check("picker-requested", requests + [key("ArrowRight", 2.8)])
+    assert requested["loom-popup-source-requested"]["itemSelected"]
+    mine = check("picker-mine", requests + [key("ArrowRight", 2.8), key("ArrowLeft", 3.5)])
+    assert mine["loom-popup-source-mine"]["itemSelected"]
     first_pr, second_pr = matching(cards, "loom-popup-pr-example/")
     assert first_pr["itemSelected"]
     down = requests + [key("ArrowDown", 3.6)]

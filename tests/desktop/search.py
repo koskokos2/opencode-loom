@@ -268,6 +268,7 @@ def check_edges(search, tap, key, out, gui, request, outside):
     )
     missing = search("no-index", "sapphire", history=True, plugin=unavailable)
     assert "loom-history" not in missing
+    assert missing["loom-history-copy-setting"]["label"] == "Copy setting"
     assert any("sqlite_fts" in e.get("text", "") for e in elements(out, "no-index"))
     # The context menu and the keyboard must target the same matching session.
     for action in ["Archive", "Unarchive"]:

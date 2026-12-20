@@ -95,23 +95,34 @@ function reviewDraft(ctx, data, exit) {
 function handoff(ctx, data, exit) {
   const ui = require("@opencode/ui")
   const draft = reviewDraft(ctx, data, exit)
+  const { Composer, Sessions, Toast } = ctx.services
+  /** @param {Detail} pr @param {Exclude<Source,string>} source */
+  function attach(pr, source) {
+    const session = Sessions.Routed()
+    if (
+      !session ||
+      session.serverId !== "local" ||
+      !Composer.Active() ||
+      Composer.Composing() ||
+      Composer.Directory() !== session.directory
+    )
+      return Toast.Error("Open the local session’s composer before attaching this review.")
+    const body = Array.isArray(source)
+      ? source.map(threadText).join("\n\n")
+      : `@${source.author} (${source.url}):\n${source.body.trim()}`
+    const quote = `${pr.repo}#${pr.number}: ${pr.title} (${pr.branch} → ${pr.base}, ${pr.url})\n\n${body}`
+    if (quote.length > 128000) return Toast.Error("This review is too large to attach.")
+    exit()
+    if (Sessions.Routed()?.id !== session.id) return
+    Composer.InsertText(`\n${quote}\n`)
+    Composer.Focus()
+  }
   /** @param {Detail} pr @param {Source} source @param {string} id */
   function buttons(pr, source, id) {
     const all = Array.isArray(source) && source.length > 1
-    const fix = source === "ci" ? "Fix CI" : source === "conflicts" ? "Fix conflicts" : all ? "Fix all" : "Fix"
+    const count = all && source.length !== pr.threads.filter((t) => !t.resolved).length ? source.length : "all"
+    const fix = source === "ci" ? "Fix CI" : source === "conflicts" ? "Fix conflicts" : all ? `Fix ${count}` : "Fix"
     return [
-      ...(typeof source === "string"
-        ? []
-        : [
-            ui.button({
-              key: "loom-ask-" + id,
-              icon: "comment",
-              text: all ? "Ask all" : "Ask",
-              size: "small",
-              variant: "ghost-muted",
-              onPress: () => void draft(pr, source, false),
-            }),
-          ]),
       ...(pr.state === "OPEN"
         ? [
             ui.button({
@@ -124,6 +135,30 @@ function handoff(ctx, data, exit) {
             }),
           ]
         : []),
+      ...(typeof source === "string"
+        ? []
+        : [
+            ui.button({
+              key: "loom-ask-" + id,
+              icon: "comment",
+              text: all ? `Ask ${count}` : "Ask",
+              size: "small",
+              variant: "ghost-muted",
+              onPress: () => void draft(pr, source, false),
+            }),
+            ...(all
+              ? []
+              : [
+                  ui.button({
+                    key: "loom-attach-" + id,
+                    icon: "outline-quote",
+                    text: "Attach",
+                    size: "small",
+                    variant: "ghost-muted",
+                    onPress: () => attach(pr, source),
+                  }),
+                ]),
+          ]),
     ]
   }
   return buttons

@@ -144,7 +144,16 @@ def check_settings(out, run, tap, key):
     report = "\n".join(
         e.get("text", "") for e in elements(out, "diagnostics") if "loom-diagnostics-output" in e["path"]
     )
-    assert "Active requests:" in report and "/" not in report.replace(" / 45", "") and custom not in report
+    assert "Active requests:" in report and "/" not in report.replace(" / ", "") and custom not in report
+    for label in (
+        "Last completed fetch",
+        "Last successful PR read",
+        "GitHub API remaining / limit",
+        "Worktree sidebar",
+        "OpenCode Desktop",
+        "Plugin SDK: 2.6.4",
+    ):
+        assert label in report, report
     view("notes", "changelog")
     assert any(e.get("text", "").startswith("202") for e in elements(out, "notes"))
 

@@ -75,6 +75,17 @@ test("diagnostics use only counts and timing even after transport failure", asyn
   expect(report).not.toContain("private")
   expect(report).toContain("Session tabs: 49 / 45")
 })
+test("only successful PR reads advance the diagnostics timestamp", async () => {
+  let now = 100
+  let status = "ok"
+  const rpc = loomRpc({ RpcAsync: async () => ({ ok: true, json: { output: { status } } }) }, () => now)
+  await rpc("githubPullRequest", {})
+  now++
+  await rpc("githubRateLimit", {})
+  status = "logged-out"
+  await rpc("githubPullRequestList", {})
+  expect(rpc.lastPrRead()).toBe(100)
+})
 
 test("only known cleared, local, idle, unpinned tabs can be evicted, oldest first", () => {
   const tabs = Array.from({ length: 50 }, (_, i) => ({

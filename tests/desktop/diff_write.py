@@ -104,6 +104,28 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
             tap("loom-choice-failure:" + str(repo) + ":" + action, 10.4),
         ]
 
+    # A failed rocket can retry the message alone, never the commit or push.
+    probe = rpc.read_text().replace("const state = { active:", "let attempts = 0\n  const state = { active:")
+    assert "let attempts" in probe
+    rpc.write_text(
+        probe.replace(
+            'if (method === "gitDraftCommit")',
+            """if (method === "gitDraftCommit" && ++attempts === 1) return {ok:false, output:"Model unavailable"}
+        if (method === "gitDraftCommit")""",
+        )
+    )
+    retry = [click(1043, 653, 5), *recovery("draft")]
+    notice = launch("retry-draft-notice", retry, 12, plugin=plugin)
+    assert notice["loom-recover-change"]["label"] == "Retry drafting"
+    drafted = launch(
+        "retry-draft",
+        retry + [tap("loom-recover-change", 11.5), click(795, 765, 14)],
+        16,
+        plugin=plugin,
+    )
+    assert drafted["plugin-prompt-card"]["label"] == "Commit?"
+    assert "Editable draft" in (out / "retry-draft/tree.json").read_text()
+    assert read("rev-parse", "HEAD") == start
     failed = launch("hook", submit + recovery("commit"), 12)
     assert read("rev-parse", "HEAD") == start
     assert "Check size failed" in (out / "hook/tree.json").read_text()
@@ -116,7 +138,7 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     reject.chmod(0o700)
     push = write + [key("Enter", 6.2, cmd=True, shift=True), key("Enter", 7.4)]
     rejected = launch("rejected", push + recovery("push"), 12)
-    assert rejected["loom-recover-change"]["label"] == "Retry push"
+    assert rejected["loom-recover-change"]["label"] == "Retry push only"
     assert read("log", "-1", "--format=%s") == message
     assert read("rev-parse", "HEAD") != read("--git-dir", str(remote), "rev-parse", "main")
     reject.unlink()

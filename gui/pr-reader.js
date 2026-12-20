@@ -2,12 +2,14 @@ const ui = require("@opencode/ui")
 const { prKey } = require("./generated/pr-queue")
 const { panelRoute, diffInstance } = require("./panel-history")
 const { valid, instance } = require("./pr-dashboard-model")
-const { conversations } = require("./pr-conversations")
+const { conversations, conversationRows } = require("./pr-conversations")
 const { historyPages } = require("./pr-history")
 const { readingViews } = require("./pr-reading")
 const { sectionTabs } = require("./pr-tabs")
-const { threads, more } = require("./pr-threads")
+const { checkRows } = require("./pr-checks")
+const { threads } = require("./pr-threads")
 const { reviewerRows } = require("./pr-reviewers")
+const { byline } = require("./pr-author")
 const { markdownRenderer } = require("./pr-markdown")
 const { commentActions } = require("./pr-comments")
 const { writeDialog } = require("./pr-write-dialog")
@@ -16,7 +18,6 @@ const { decisions } = require("./pr-decisions")
 const { reviewFiles } = require("./pr-files")
 const { stateIcon, createMarkMenu } = require("./pr-mark")
 const { copyControl } = require("./pr-copy")
-const { commentRow } = require("./pr-author")
 
 /** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {boolean} narrow */
 function titleRow(ctx, pr, prefix, narrow) {
@@ -37,19 +38,41 @@ function titleRow(ctx, pr, prefix, narrow) {
   ])
 }
 
-/** @param {Detail} pr @param {string} prefix @param {()=>void} onPress */
-function branchRow(pr, prefix, onPress) {
+/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {()=>void} onPress */
+function branchRow(ctx, pr, prefix, onPress) {
   return ui.row({ gap: 8, pl: 30, align: "center", w: "full" }, [
-    ui.text(`${pr.branch} → ${pr.base}`, {
-      key: prefix + "branch",
-      size: 11.5,
-      mono: true,
-      grow: 1,
-      minW: 0,
-      truncate: true,
-      color: "text-muted",
-      help: `${pr.branch} → ${pr.base} · ${pr.headSha}`,
-    }),
+    ui.frame(
+      {
+        key: prefix + "copy-branch",
+        role: "button",
+        direction: "row",
+        align: "center",
+        h: 24,
+        focusable: true,
+        minW: 0,
+        grow: 1,
+        radius: 4,
+        label: "Copy branch name",
+        help: `Copy branch name · ${pr.branch}`,
+        hover: "surface-hover",
+        onPress: () => {
+          ctx.services.System.CopyText(pr.branch)
+          ctx.services.Toast.Show({ title: "Copied branch" })
+        },
+      },
+      [
+        ui.text(`${pr.branch} → ${pr.base}`, {
+          key: prefix + "branch",
+          size: 11.5,
+          mono: true,
+          grow: 1,
+          minW: 0,
+          truncate: true,
+          color: "text-muted",
+          help: `${pr.branch} → ${pr.base} · ${pr.headSha}`,
+        }),
+      ],
+    ),
     ui.text(`+${pr.additions}`, { color: "status-success", size: 12 }),
     ui.text(`−${pr.deletions}`, { color: "status-danger", size: 12 }),
     ui.button({
@@ -184,36 +207,30 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     if (valid(ref)) System.OpenExternal(`https://github.com/${ref.repo}/pull/${ref.number}`)
   }
   const markdown = markdownRenderer(System, ctx, panels.exit)
-  /** @param {string} title */
-  const heading = (title) => ui.text(title, { size: 13, weight: "semibold", wrap: true, w: "full", mt: 6 })
-  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @returns {import("./pr-scroll").Row[]} */
-  function body(pr, view, history) {
+  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @param {number} width @returns {import("./pr-scroll").Row[]} */
+  function body(pr, view, history, width) {
     const { tab } = view
-    if (tab === "Checks") return checkRows(pr, actions, reviews)
-    if (tab === "Conversation") {
-      const unread = comments.unread(pr)
-      return [
-        { id: "compose", render: () => [actions.comment(pr)] },
-        ...(pr.conversationMore ? [{ id: "older", render: () => more(history, "", "Older comments") }] : []),
-        ...(pr.conversation.length
-          ? pr.conversation.map((c) => ({
-              id: c.id,
-              render: () => [
-                commentRow(
-                  comments.header(pr, c, unread.has(c.id), () => changed.Fire()),
-                  [markdown.body(c.body, pr.repo), ...actions.actions(pr, c)],
-                ),
-              ],
-            }))
-          : [{ id: "empty", render: () => [heading("No conversation yet")] }]),
-      ]
-    }
+    if (tab === "Checks") return checkRows(ctx, pr, view.checks, () => changed.Fire(), actions, reviews)
+    if (tab === "Conversation")
+      return conversationRows(pr, view.openRead, history, comments, actions, markdown, () => changed.Fire())
     if (tab === "Threads") {
       const update = () => changed.Fire()
-      return threads(ctx, data, pr, history, view.threads, markdown, update, comments, actions, (thread) => {
-        panels.exit()
-        data.changes.reveal(pr, thread)
-      })
+      return threads(
+        ctx,
+        data,
+        pr,
+        history,
+        view.threads,
+        markdown,
+        update,
+        comments,
+        actions,
+        (thread) => {
+          panels.exit()
+          data.changes.reveal(pr, thread)
+        },
+        width,
+      )
     }
     const rows = markdown.description(pr.description || "No description provided.", pr.repo)
     if (pr.canEditDescription) rows.push({ id: "tasks", render: () => actions.description(pr) })
@@ -283,43 +300,35 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       const narrow = width <= 420 && !Dialog.IsOpen("full-width")
       const details = () => [
         titleRow(ctx, pr, prefix, narrow),
-        branchRow(pr, prefix, () => {
+        branchRow(ctx, pr, prefix, () => {
           panels.exit()
           Layout.OpenPanel("pr", { instance: diffInstance(ref) })
         }),
         ui.row({ w: "full", pl: 30, gap: narrow ? 5 : 8, align: "center", wrap: true }, [
-          ui.text(`@${pr.author} · ${pr.draft ? "Draft" : pr.state}`, {
-            size: 12,
-            color: "text-muted",
-            truncate: true,
-            minW: 0,
+          ...byline(ctx, pr, prefix),
+          ui.button({
+            key: prefix + "review",
+            text: "Review PR",
+            size: "small",
+            onPress: () => {
+              const current = Sessions.Routed()
+              if (current?.serverId !== "local") return
+              panels.exit()
+              task.defer(() => {
+                if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
+              })
+            },
           }),
-          ui.text(pr.headSha.slice(0, 8), { mono: true, color: "text-muted", size: 11 }),
-          ui.row({ gap: 6, align: "center", wrap: true }, [
-            ui.button({
-              key: prefix + "review",
-              text: "Review PR",
-              size: "small",
-              onPress: () => {
-                const current = Sessions.Routed()
-                if (current?.serverId !== "local") return
-                panels.exit()
-                task.defer(() => {
-                  if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
-                })
-              },
-            }),
-            ...reviews.header(pr, prefix),
-          ]),
+          ...reviews.header(pr, prefix),
         ]),
-        ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
+        ...reviewerRows(ctx, pr, prefix, view.reviewers, () => changed.Fire(), git),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
         sectionTabs(prefix, tab, pr, comments, narrow, (name) => {
           view.select(name)
           changed.Fire()
         }),
       ]
-      const rows = [{ id: "header", render: details }, ...body(pr, view, page.history)]
+      const rows = [{ id: "header", render: details }, ...body(pr, view, page.history, width)]
       const list = ui.virtualList({
         key: key + ":" + tab,
         w: "full",
@@ -407,27 +416,5 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     comments,
     review,
   }
-}
-/** @param {Detail} pr @param {ReturnType<typeof commentActions>} actions @param {ReturnType<typeof decisions>} reviews @returns {import("./pr-scroll").Row[]} */
-function checkRows(pr, actions, reviews) {
-  if (!pr.checkItems.length) return [{ id: "empty", render: () => [ui.text("No checks reported", { size: 13 })] }]
-  return [
-    { id: "reruns", render: () => reviews.checks(pr) },
-    ...(pr.checkItems.some((c) => c.status === "fail") && pr.state === "OPEN"
-      ? [{ id: "fix-ci", render: () => actions.agent(pr, "ci", "ci") }]
-      : []),
-    ...pr.checkItems.map((c, i) => ({
-      id: `check:${c.jobId || c.name}:${i}`,
-      render: () => [
-        ui.text(`${c.status} · ${c.name}`, {
-          size: 13,
-          color: c.status === "pass" ? "status-success" : c.status === "fail" ? "status-danger" : "text-muted",
-          wrap: true,
-          w: "full",
-        }),
-        ...(c.jobId && c.status !== "pending" ? reviews.checks(pr, c.jobId) : []),
-      ],
-    })),
-  ]
 }
 module.exports = { installReader }

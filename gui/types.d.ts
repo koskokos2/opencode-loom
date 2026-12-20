@@ -51,6 +51,7 @@ type RpcResults = {
   gitFileImage: import("../src/rpc/git-types").FileImage
   gitChanges: import("../src/rpc/git-types").Changes
   githubPullRequestList: PullRequests
+  githubRateLimit: { rate?: { remaining: number; limit: number } }
   githubPullRequestStatuses: import("../src/rpc/github-types").PullRequestStatuses
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails

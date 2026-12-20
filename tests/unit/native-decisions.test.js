@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { decision, merge, rerun, canReview, canMerge } from "../../gui/pr-decisions"
+import { duration, logLink, pendingRuns, retryable } from "../../gui/pr-checks"
 import { mergeTracker, outcome } from "../../gui/pr-merges"
 
 const pr = {
@@ -104,6 +105,26 @@ test("closing remotely, changing accounts or losing write access invalidates pen
   )
   expect(() => intent.write("", { ...denied, checkItems: [job] })).toThrow("checks changed")
   expect(decision(null, pr, true).draft.key).not.toBe(decision(null, { ...pr, headSha: "new" }, true).draft.key)
+})
+test("checks show safe log links, format durations and wait for the whole workflow to finish", () => {
+  expect([0, 59, 60, 73].map(duration)).toEqual(["0s", "59s", "1m", "1m 13s"])
+  expect(logLink("https://ci.example.org/jobs/12?test=1")).toBe(true)
+  for (const url of [
+    undefined,
+    "file:///a",
+    "http://example.org",
+    "https://example.org\\bad",
+    "https://user@example.org/",
+    "https://example.org/\0",
+  ])
+    expect(logLink(url)).toBe(false)
+  const job = { jobId: 1, runId: 2, status: "fail" }
+  const current = { ...pr, checkItems: [job, { jobId: 3, runId: 2, status: "pending" }] }
+  expect(retryable(job, pendingRuns(current))).toBe(false)
+  expect(retryable({ ...job, status: "pass" }, new Set())).toBe(false)
+  expect(retryable({ ...job, status: "cancelled" }, new Set())).toBe(true)
+  expect(() => rerun(null, current, false, 1).write("", current)).toThrow("changed")
+  expect(() => rerun(null, current, true).write("", current)).toThrow("changed")
 })
 test("approvals and change requests pin the revision and reruns use only eligible workflow IDs", async () => {
   const calls = []

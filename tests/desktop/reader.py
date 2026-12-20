@@ -22,6 +22,7 @@ def check_reader(out, launch, tap, key):
             tap("loom-filter-options", 1.6, secondary=True),
             tap("popup-item-prs", 2.2),
             tap("loom-pr-example/demo#17", 4),
+            tap("loom-preview-description", 5.2),
         ],
         6,
     )
@@ -82,10 +83,32 @@ def check_reader(out, launch, tap, key):
     rows = json.loads((out / "discussion/tree.json").read_text())["elements"]
 
     def left(text):
-        return next(e["rect"][0] for e in rows if e.get("text") == text and e["rect"][0] > 700)
+        return next(
+            e["rect"][0]
+            for e in rows
+            if e.get("text") == text
+            and e["rect"][0] > 700
+            and e["rect"][1] > opened["loom-comments-read"]["rect"][1]
+        )
 
     assert left("@reviewer") == left("Review comment 12. Check the cache expiry time.")
     assert left("R") < left("@reviewer")
+    assert "loom-comment-link-item12" in opened and "loom-attach-item12" in opened
+    author = fixture / "pr-author.js"
+    assert "ctx.services.System.OpenExternal(c.url)" in author.read_text()
+    author.write_text(
+        author.read_text().replace(
+            "ctx.services.System.OpenExternal(c.url)", "ctx.services.Toast.Show({title:c.url})"
+        )
+    )
+    launch("comment-link", [tap("loom-comment-link-item12", 3)], 4, plugin=fixture)
+    assert "https://github.com/example/demo/pull/17#discussion_r1" in texts("comment-link")
+    read = launch("mark-all", [tap("loom-comments-read", 3)], 4.2)
+    assert "loom-comments-read" not in read and "loom-attach-item12" not in read
+    assert read["loom-fold-comment-item12"]["label"] == "Expand comment"
+    assert "toast-action-0" in read
+    expanded = launch("expand-comment", [tap("loom-fold-comment-item12", 3)], 4.5)
+    assert "loom-attach-item12" in expanded
 
     def visible(tree):
         return {

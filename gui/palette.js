@@ -161,7 +161,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         key: "loom-popup-filter",
         grow: 1,
         minW: 0,
-        placeholder: "Search sessions",
+        placeholder: "Search everything · > commands",
         clearable: true,
         keys: [
           ...pickerKeys,

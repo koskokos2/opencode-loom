@@ -117,6 +117,11 @@ test("a folder request is consumed once, only in its target session, and creatin
   expect(route.take(second)).toBe(false)
   expect(route.take(first)).toBe(true)
   expect(route.take(first)).toBe(false)
+  await route.working("checkout", undefined, "draft")
+  expect(route.take({ ...first, tab: "changes/example/demo/17" })).toBe(false)
+  expect(route.take(second)).toBe(false)
+  expect(route.take(first)).toBe("draft")
+  expect(route.take(first)).toBe(false)
   await route.working("existing")
   expect(route.take({ ...second, sessionId: "unused", directory: "moved" })).toBe(false)
   const open = route.working("fresh")
@@ -124,6 +129,7 @@ test("a folder request is consumed once, only in its target session, and creatin
   pending.resolve({ ok: true, json: { data: { id: "fresh" } } })
   await open
   expect(opens).toEqual([
+    ["changes", "first"],
     ["changes", "first"],
     ["tab", "unused"],
     ["changes", "unused"],

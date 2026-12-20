@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { available, decode, createDraftOpener } = require("./draft-model")
+const { aliasEditor } = require("./alias-editor")
 
 /** @param {WindowContext} ctx */
 function installAliases(ctx) {
@@ -16,43 +17,46 @@ function installAliases(ctx) {
   const remembered = savedValue(Store, "rememberAlias", { sidebar: "", popup: "" })
   const open = createDraftOpener(ctx)
   const changed = ctx.CreateSignal()
+  const editor = aliasEditor(ctx, aliases, () => changed.Fire())
+  const filter = ctx.CreateEditor()
+  let cursor = 0
+  filter.Changed.Connect(() => {
+    cursor = 0
+  })
   /** @type {{folder:Folder,source:"popup"|"sidebar",remember:boolean}|undefined} */
   let pending
   const list = () => aliases.Get().list
   /** @param {ModelAlias} alias */
   const describe = (alias) => [alias.providerID, alias.modelID, alias.variant].filter(Boolean).join(" · ")
-  /** @param {ModelAlias} [original] */
-  async function save(original) {
+  async function save() {
     const model = Composer.Model()
-    if (!original && !model) {
+    if (!model) {
       Toast.Error("Choose a model in the composer first.")
       return
     }
     const name = await Dialog.PromptAsync({
-      title: original ? "Rename model alias" : "Save current model as alias",
-      initial: original?.name || model?.name || "",
+      title: "Save current model as alias",
+      initial: model.name,
       confirmLabel: "Save",
     })
     if (!name?.trim()) return
     const current = list()
-    if (current.some((a) => a.id !== original?.id && a.name.toLowerCase() === name.trim().toLowerCase())) {
+    if (current.some((a) => a.name.toLowerCase() === name.trim().toLowerCase())) {
       Toast.Error("An alias with that name already exists.")
       return
     }
-    if (original) aliases.Set({ list: current.map((a) => (a.id === original.id ? { ...a, name: name.trim() } : a)) })
-    else if (model)
-      aliases.Set({
-        list: [
-          ...current,
-          {
-            id: System.RandomId(),
-            name: name.trim(),
-            modelID: model.modelId,
-            providerID: model.providerId,
-            variant: model.variant || "",
-          },
-        ],
-      })
+    aliases.Set({
+      list: [
+        ...current,
+        {
+          id: System.RandomId(),
+          name: name.trim(),
+          modelID: model.modelId,
+          providerID: model.providerId,
+          variant: model.variant || "",
+        },
+      ],
+    })
   }
   /** @param {ModelAlias} alias */
   async function remove(alias) {
@@ -75,13 +79,26 @@ function installAliases(ctx) {
     aliases.Set({ list: rows })
   }
   function manage() {
+    changed.Version()
+    const editing = editor.render()
+    if (editing) return editing
     const rows = list()
     return ui.frame({ pad: 14, gap: 10, w: "full", h: "full", scrollY: true }, [
-      ui.text("Choose a model and reasoning level in the composer, then save them here.", {
+      ui.text("Model aliases", { size: 16, weight: "semibold" }),
+      ui.text("Choose a model and reasoning level for new sessions.", {
         size: 13,
         color: "text-muted",
       }),
-      ui.button({ key: "loom-save-model", text: "Save current model as alias", onPress: () => void save() }),
+      ui.row({ gap: 8, w: "full", wrap: true }, [
+        ui.button({ key: "loom-add-alias", text: "Add alias", icon: "plus", onPress: () => void editor.edit() }),
+        ui.button({
+          key: "loom-save-model",
+          text: "Save current model as alias",
+          variant: "ghost-muted",
+          onPress: () => void save(),
+        }),
+      ]),
+      ...(!rows.length ? [ui.text("No model aliases yet", { size: 13, color: "text-muted" })] : []),
       ...rows.map((alias, i) =>
         ui.row({ gap: 6, w: "full", align: "center" }, [
           ui.col({ grow: 1, minW: 0 }, [
@@ -96,7 +113,12 @@ function installAliases(ctx) {
             disabled: i === rows.length - 1,
             onPress: () => move(alias.id, 1),
           }),
-          ui.button({ text: "Rename", size: "small", onPress: () => void save(alias) }),
+          ui.button({
+            key: "loom-edit-alias-" + alias.id,
+            text: "Edit alias",
+            size: "small",
+            onPress: () => void editor.edit(alias),
+          }),
           ui.button({ text: "Delete", size: "small", onPress: () => void remove(alias) }),
         ]),
       ),
@@ -107,7 +129,7 @@ function installAliases(ctx) {
       }),
     ])
   }
-  ctx.AddDialog({ id: "aliases", title: "Model aliases", size: "large", render: manage })
+  ctx.AddDialog({ id: "aliases", title: "Model aliases", size: "large", render: manage, onDismiss: editor.clear })
   const show = () => Dialog.Open("aliases")
   ctx.AddCommand({ id: "aliases", title: "Loom: Model aliases", run: show })
   ctx.AddSetting({
@@ -143,12 +165,45 @@ function installAliases(ctx) {
     Dialog.Close()
     open(folder.path, choice)
   }
+  function choices() {
+    const models = Models.List()
+    const query = filter.Text().trim().toLowerCase()
+    const rows = list().map((alias) => ({
+      key: "loom-alias-" + alias.id,
+      value: "alias:" + alias.id,
+      title: alias.name,
+      detail: describe(alias),
+      disabled: !available(alias, models),
+    }))
+    rows.push(
+      { key: "loom-default-model", value: "default", title: "Default model", detail: "", disabled: false },
+      { key: "loom-other-model", value: "picker", title: "Other model", detail: "", disabled: false },
+    )
+    return rows.filter((row) => (row.title + " " + row.detail).toLowerCase().includes(query))
+  }
+  filter.KeyPressed.Connect((key) => {
+    if (!pending || !Dialog.IsOpen("choose-alias")) return
+    const rows = choices()
+    if (key === "Enter") {
+      if (rows[cursor] && !rows[cursor].disabled) pick(rows[cursor].value)
+      return
+    }
+    const direction = key === "ArrowUp" ? -1 : 1
+    for (let i = cursor + direction; i >= 0 && i < rows.length; i += direction) {
+      if (rows[i].disabled) continue
+      cursor = i
+      changed.Fire()
+      break
+    }
+  })
   function chooser() {
     changed.Version()
     const request = pending
     if (!request) return null
-    const models = Models.List()
-    return ui.frame({ w: "full", h: "full", pad: 14, gap: 8, scrollY: true }, [
+    const rows = choices()
+    const selected = rows[cursor]?.disabled ? rows.findIndex((r) => !r.disabled) : cursor
+    cursor = Math.max(0, selected)
+    return ui.frame({ w: "full", h: "full", pad: 14, gap: 8 }, [
       ui.text("New session in " + request.folder.name, {
         weight: "semibold",
         truncate: true,
@@ -166,17 +221,61 @@ function installAliases(ctx) {
         }),
         ui.text("Don't ask again · " + (request.source === "sidebar" ? "Sidebar" : "New tab"), { size: 13 }),
       ]),
-      ...list().map((alias) =>
-        ui.button({
-          key: "loom-alias-" + alias.id,
-          text: alias.name + " · " + (available(alias, models) ? "" : "Unavailable: ") + describe(alias),
-          w: "full",
-          disabled: !available(alias, models),
-          onPress: () => pick("alias:" + alias.id),
-        }),
-      ),
-      ui.button({ key: "loom-default-model", text: "Default model", w: "full", onPress: () => pick("default") }),
-      ui.button({ key: "loom-other-model", text: "Other model", w: "full", onPress: () => pick("picker") }),
+      ui.field({
+        key: "loom-alias-search",
+        editor: filter,
+        placeholder: "Search aliases",
+        w: "full",
+        clearable: !!filter.Text(),
+        keys: ["ArrowUp", "ArrowDown", "Enter"],
+      }),
+      rows.length
+        ? ui.virtualList({
+            key: "loom-alias-choices",
+            w: "full",
+            h: Math.min(8, rows.length) * 32,
+            count: rows.length,
+            estimatedRowHeight: 32,
+            version: JSON.stringify([selected, rows]),
+            rowKey: (i) => rows[i].key,
+            scrollToIndex: cursor,
+            renderRow: (i) => {
+              const row = rows[i]
+              return ui.row(
+                {
+                  key: row.key,
+                  label: row.title,
+                  role: "button",
+                  selected: i === selected,
+                  focusable: !row.disabled,
+                  h: 32,
+                  align: "center",
+                  w: "full",
+                  gap: 6,
+                  px: 8,
+                  radius: 6,
+                  hover: "surface-hover",
+                  onPress: row.disabled ? undefined : () => pick(row.value),
+                },
+                [
+                  ui.text(row.title, {
+                    size: 13,
+                    color: row.disabled ? "text-muted" : "text-strong",
+                    minW: 0,
+                    truncate: true,
+                  }),
+                  ui.box({ grow: 1 }, []),
+                  ui.text((row.disabled ? "Unavailable: " : "") + row.detail, {
+                    size: 12,
+                    color: "text-muted",
+                    truncate: true,
+                    minW: 0,
+                  }),
+                ],
+              )
+            },
+          })
+        : ui.text("No matching models", { size: 13, color: "text-muted" }),
     ])
   }
   ctx.AddDialog({
@@ -196,8 +295,13 @@ function installAliases(ctx) {
     if (mode === "alias" && list().length) {
       const saved = decode(remembered.Get()[source], list(), Models.List())
       if (ask || !saved) {
+        filter.SetText("")
+        cursor = 0
         pending = { folder, source, remember: !!saved }
         Dialog.Open("choose-alias")
+        task.defer(() => {
+          if (Dialog.IsOpen("choose-alias")) filter.Focus()
+        })
         return
       }
       open(folder.path, saved)

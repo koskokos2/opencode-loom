@@ -215,7 +215,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
           ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
         ])
     renderedRequest = searchRequest.Version()
-    return tree.render(false, h, filters(), footer)
+    return tree.render(false, h, filters(), footer, () => open("messages"))
   }
   ctx.AddSlot({
     at: "window.right",
@@ -228,7 +228,9 @@ function installLayout(ctx, tree, data, openPanel, open) {
       }
       if (layout.Get() !== "right" || Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) return null
       renderedRequest = searchRequest.Version()
-      return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [tree.render(false, "full", filters())])
+      return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [
+        tree.render(false, "full", filters(), undefined, () => open("messages")),
+      ])
     },
   })
   ctx.AddSlot({ at: "sidebar.section", id: "worktrees", order: -100, render: sidebar })

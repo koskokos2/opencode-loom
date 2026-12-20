@@ -46,6 +46,29 @@ function fixture() {
   const writes = reviewWrites(rpc, () => env.session)
   return { env, rpc, calls, submit: (intent, body = "new") => writes.submit(pr, "one", intent, body, () => env.active) }
 }
+test("Reply & resolve never offers a posted reply for retry if resolution fails or the session changes", async () => {
+  const calls = []
+  const rpc = async (method) => {
+    calls.push(method)
+    if (method === "githubResolveThread") throw Error("lost reply")
+    return { ok: true }
+  }
+  const combined = compose(rpc, pr, thread).alternative
+  expect(compose(rpc, pr, { ...thread, resolved: true }).alternative).toBeUndefined()
+  expect(compose(rpc, pr).alternative).toBeUndefined()
+  const newer = { ...thread, comments: [comment, { ...comment, id: "another" }] }
+  await expect(combined.write("reply", { ...pr, threads: [newer] }, () => true)).rejects.toThrow("new reply")
+  expect(calls).toEqual([])
+  expect(await combined.write("reply", pr, () => false)).toMatchObject({
+    ok: true,
+    output: "Reply posted. Thread left open.",
+  })
+  expect(calls).toEqual(["githubReplyThread"])
+  const partial = await combined.write("reply", pr, () => true)
+  expect(partial.ok).toBe(true)
+  expect(partial.output).toContain("Reply posted. Refresh")
+  expect(calls.slice(1)).toEqual(["githubReplyThread", "githubResolveThread"])
+})
 test("PR submission rechecks viewer, revision, base and session, and refuses concurrent submissions", async () => {
   const { env, rpc, calls, submit } = fixture()
   const reply = compose(rpc, pr, thread)

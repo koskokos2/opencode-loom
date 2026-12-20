@@ -456,14 +456,28 @@ if sys.argv[1] == "gh":
                     "databaseId": 34,
                     "status": "COMPLETED",
                     "conclusion": "FAILURE",
-                    "detailsUrl": None,
-                    "startedAt": None,
-                    "completedAt": None,
+                    "detailsUrl": "https://github.com/example/demo/actions/runs/56/job/34",
+                    "startedAt": "2026-01-01T00:00:00Z",
+                    "completedAt": "2026-01-01T00:01:06Z",
                     "checkSuite": {"workflowRun": {"databaseId": 56}},
+                }
+                passing = {
+                    **job,
+                    "name": "Lint",
+                    "databaseId": 35,
+                    "conclusion": "SUCCESS",
+                    "detailsUrl": None,
                 }
                 pr["commits"] = {
                     "nodes": [
-                        {"commit": {"statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": [job]}}}}
+                        {
+                            "commit": {
+                                "statusCheckRollup": {
+                                    "state": "FAILURE",
+                                    "contexts": {"nodes": [job, passing]},
+                                }
+                            }
+                        }
                     ]
                 }
         with (Path.home() / "detail-reads").open("a") as log:

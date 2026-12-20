@@ -4208,25 +4208,28 @@
           running session waits for the current step and leaves edits in the original folder.
           <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or unstage files and
           lines directly. <strong>Draft</strong> asks the model for an editable message immediately. The rocket stages
-          and drafts before asking once for <strong>Commit &amp; Push</strong>. Select lines for an editable agent
+          and drafts before asking once for <strong>Commit &amp; Push</strong>. If drafting fails,
+          <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an editable agent
           question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
           <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Use
           <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout. Use the
           button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
-          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The
-          underlined tab marks your place. Counts show unresolved threads, read progress and passing checks. Narrow
-          panels keep the icons and counts. Comments show author initials and age. Expand <strong>Reviewers</strong> to
-          see dismissed approvals and outstanding code owner reviews. Read the threads waiting for you, load earlier
-          replies and compare suggested changes inline. Choose <strong>Reply</strong> to post on GitHub,
+          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The first
+          visit opens on <strong>Threads</strong>. Counts show unresolved threads, read progress and passing checks.
+          Narrow panels keep the icons and counts. Click the branch to copy it or a comment’s age to open it on GitHub.
+          Read comments start folded. <strong>Mark all read</strong> offers <strong>Undo</strong>. Expand
+          <strong>Reviewers</strong> to see dismissed approvals and outstanding code owner reviews. Read the threads
+          waiting for you, load earlier replies and compare suggested changes inline. Use <strong>Attach</strong> to
+          quote a thread without sending. Choose <strong>Reply &amp; resolve</strong> to post and close a thread,
           <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare an editable
-          agent draft. Under <strong>Actions</strong>, submit a review or merge. Track pending merges in
-          <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
-          <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
-          <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
-          count to read GitHub’s diff, or <strong>View diff</strong> to jump from a thread. Choose a local clone under
-          <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this session.
-          <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose <strong>Review PR</strong> for
-          a new worktree or <strong>No checkout</strong>. The shortcut
+          agent draft. Submit a review or merge from the header. Check durations and open logs in
+          <strong>Checks</strong>. Track pending merges in <strong>Inbox</strong>. Use <strong>Mark seen</strong> to
+          clear new reply indicators. <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers
+          your place in each discussion. <strong>Open in tab</strong> keeps the PR beside your local session without
+          switching branches. Click the file count to read GitHub’s diff, or a thread’s file path to jump to the line.
+          Choose a local clone under <strong>Source</strong> to inspect individual commits. Loom remembers the clone for
+          this session. <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose
+          <strong>Review PR</strong> for a new worktree or <strong>No checkout</strong>. The shortcut
           <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
           <strong>Review PR in Loom</strong> service copies a selected link and checks that OpenCode is in front before
           sending the shortcut. If macOS blocks the keystroke, press it yourself in OpenCode. Choose
@@ -4715,11 +4718,12 @@
             candidate stays in the field where you started typing.
           </p>
           <p>
-            In the 2.6.4 preview, use <strong>Model aliases</strong> to save the composer’s model and reasoning level.
-            Restore <strong>Hidden folders</strong> or check the current <strong>Sessions shortcut</strong> in Loom’s
-            plugin settings. Under <strong>Extensions → Plugins → Loom</strong>, edit <strong>Agent prompts</strong>,
-            toggle the polish wand, Sprint and title scrolling, or view recent changes and diagnostics. Above 45 local
-            session tabs, Loom keeps pins, active sessions, unknown drafts and drafts with attachments open.
+            In <strong>Model aliases</strong>, use <strong>Add alias</strong> or <strong>Edit alias</strong> to search
+            models and choose a reasoning level. You can also save the composer’s current choice. Restore
+            <strong>Hidden folders</strong> or check the current <strong>Sessions shortcut</strong> in Loom’s plugin
+            settings. Under <strong>Extensions → Plugins → Loom</strong>, edit <strong>Agent prompts</strong>, toggle
+            the polish wand, Sprint and title scrolling, or view recent changes and diagnostics. Above 45 local session
+            tabs, Loom keeps pins, active sessions, unknown drafts and drafts with attachments open.
             <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
             Override with the folder menu’s <strong>New session</strong>, or use <strong>Choose alias</strong> or
             <kbd>Shift</kbd><kbd>↵</kbd> on <strong>New</strong>. In the search field on <strong>All</strong>,
@@ -4728,7 +4732,8 @@
           <p>
             <strong>Search Loom</strong> on <strong>All</strong> across sessions, worktrees, PRs, Linear issues and
             history. Try <code>repo:checkout has:changes</code>, <code>pr:ready</code> or <code>@reviewer</code>. Use
-            the eye to choose visible tabs.
+            the eye to choose visible tabs. In <strong>PRs</strong>, clear the search and press ← or → to change lists.
+            If signed out, copy <code>gh auth login</code> from the list.
           </p>
           <p>
             With a Linear MCP server connected, <strong>Sprint</strong> lists the tickets in your teams’ current cycles
@@ -4741,7 +4746,8 @@
             word as you type it. When fewer than 20 sessions have that, <strong>Other matches</strong> follow: sessions
             with the words spread over several messages, or with only some of them. The chips under the search narrow it
             to one project: the open session’s, or any other in sidebar order. It uses OpenCode’s experimental full-text
-            index. Turn it on with <code>"experimental": { "sqlite_fts": true }</code> in your OpenCode config.
+            index. If disabled, use <strong>Copy setting</strong> to add
+            <code>"experimental": { "sqlite_fts": true }</code> to your OpenCode config.
           </p>
         </div>
         <div class="stage center" data-present="pop" style="padding: 40px 28px">
@@ -6206,8 +6212,7 @@
                   else if (hiddenUnread)
                     rows += `<span class="wts-unread-count" data-tip="${hiddenUnread} unread"><span class="udot wts-dot wts-dot-unread"></span></span>`
                 }
-                if (lim > c.per)
-                  rows += `<button type="button" data-act="less" data-f="${fi}"${nav}>Show fewer</button>`
+                if (lim > c.per) rows += `<button type="button" data-act="less" data-f="${fi}"${nav}>Show less</button>`
                 rows += `</div>`
               }
             }
@@ -6398,7 +6403,7 @@
               return desktopPreview.picker(trigger, {
                 title: `Review PR in ${f.name}`,
                 repo: `acme/${repo}`,
-                placeholder: "Search pull requests",
+                placeholder: "Search pull requests or paste a PR link",
                 initial: String(examples[0]?.n),
                 options: examples.map((p) => ({
                   name: p.t,
@@ -9167,10 +9172,13 @@
             ["Session tabs / target", "12 / 45"],
             ["Protected text drafts", "2"],
             ["Running sessions", "3"],
-            ["Active reads / limit", "1 / 3"],
-            ["Longest queue wait", "18 ms"],
+            ["Active requests", "1"],
+            ["Last request", "18 ms"],
+            ["Last completed fetch", "10:18"],
+            ["Last successful PR read", "10:19"],
             ["GitHub API remaining / limit", "4590 / 5000"],
-            ["Sidebar integration", "Connected"],
+            ["Worktree sidebar", "Fit Sidebar"],
+            ["Plugin SDK", "2.6.4"],
           ]
           const dialog = desktopPreview.open(currentTarget, {
             title: "Diagnostics",
@@ -9813,7 +9821,7 @@
             const items = [
               ...ALIASES.map((a) => ({ ...a })),
               { name: "Default model", desc: "", sep: true },
-              { name: "Other model…", desc: "" },
+              { name: "Other model", desc: "" },
             ].filter((a) => (a.name + " " + a.desc + " " + (a.provider || "")).toLowerCase().includes(q))
             return (
               items
@@ -9951,7 +9959,7 @@
                   "Search everything · > commands",
                   "Search inbox",
                   "Search folders",
-                  "Search pull requests",
+                  "Search pull requests or paste a PR link",
                   "Search session history",
                 ][P.tab]
           const count = (i) => (i === 1 && n ? `<span class="tcount" aria-label="${n} items need you">${n}</span>` : "")
@@ -10582,7 +10590,7 @@
             siteId: "settings",
             chapter: "Settings",
             title:
-              "Hover over a long session title to read the end as it slides into view. In settings, turn scrolling off, restore Hidden folders or edit Agent prompts.",
+              "Search models in Add alias, edit Agent prompts or check GitHub quota in Diagnostics. Expand Optional Git optimizations to copy the watcher and cache commands.",
             parts: ["settings"],
           },
           {
@@ -10590,7 +10598,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Press ⌘⇧E for Sessions. Browse recent folders in New or use the arrows to select a PR. Right-click or press ⌘. for actions.",
+              "Press ⌘⇧E for Sessions. Search aliases in New. In PRs, use ← and → to switch lists and ↑ and ↓ to select a PR.",
             parts: ["keys", "pop"],
             split: true,
           },
@@ -10599,7 +10607,7 @@
             siteId: "review",
             chapter: "Review flow",
             title:
-              "Start from a Sprint ticket or the macOS Review PR in Loom service. Jump between files in Threads and see Inbox update after a resolution.",
+              "Start from a Sprint ticket. Click a thread’s file path to see the diff. Attach a quote to a draft or post with Reply & resolve.",
             parts: ["review-flow"],
             w: 1180,
           },
@@ -10608,7 +10616,7 @@
             siteId: "your-pr",
             chapter: "Your PR",
             title:
-              "Check unresolved threads, read progress and passing checks on the PR tabs. Follow queued merges in Inbox until GitHub confirms.",
+              "Expand read comments or choose Mark all read. In Checks, open logs and expand passed jobs. Follow queued merges in Inbox.",
             parts: ["author-flow"],
             w: 1180,
           },
@@ -10625,7 +10633,7 @@
             siteId: "recovery",
             chapter: "Recovery",
             title:
-              "Review failures from Inbox. Inspect a backup in Git activity, then restore it here or in a new worktree.",
+              "From Inbox, retry drafting or retry just the push. Inspect a backup in Git activity, then restore it here or in a new worktree.",
             parts: ["recovery"],
             w: 1180,
           },

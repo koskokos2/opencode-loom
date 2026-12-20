@@ -18,7 +18,8 @@ function currentThread(latest, thread) {
 /** @param {Rpc} rpc @param {Detail} pr @param {Thread} [thread] @returns {Intent} */
 function compose(rpc, pr, thread) {
   const { repo, number } = pr
-  return {
+  /** @type {Intent} */
+  const reply = {
     title: thread ? "Reply to review thread" : "Comment on pull request",
     action: thread ? "Post reply" : "Post comment",
     context: thread ? `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}` : pr.title,
@@ -29,6 +30,32 @@ function compose(rpc, pr, thread) {
       return rpc("githubReplyThread", { repo, number, replyTo, body })
     },
   }
+  if (thread && !thread.resolved) {
+    reply.alternative = {
+      ...reply,
+      action: "Reply & resolve",
+      async write(body, latest, active) {
+        const current = currentThread(latest, thread)
+        if (current.comments.at(-1)?.id !== thread.comments.at(-1)?.id)
+          throw new Error("A new reply arrived. Read it before resolving the thread.")
+        const posted = await reply.write(body, latest, active)
+        if (!posted.ok) return posted
+        // Once the reply is posted never leave it in a retryable draft,
+        // including when dismissal or a lost response interrupts resolution.
+        if (!active()) return { ok: true, output: "Reply posted. Thread left open." }
+        try {
+          const result = await rpc("githubResolveThread", { threadId: thread.id, resolved: true })
+          return {
+            ok: true,
+            output: result.ok ? "Replied and resolved" : "Reply posted. Could not resolve the thread.",
+          }
+        } catch {
+          return { ok: true, output: "Reply posted. Refresh to check whether the thread resolved." }
+        }
+      },
+    }
+  }
+  return reply
 }
 /** @param {Rpc} rpc @param {Thread} thread @returns {Intent} */
 function resolve(rpc, thread) {

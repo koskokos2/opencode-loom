@@ -4,13 +4,13 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-20
 
-- **Fit Sidebar** is the default. **Filter** restores idle counts, checkboxes and inline age choices. Right-click for **Recent searches**, **Filter by activity** and sidebar actions.
-- Stage files, hunks and lines directly. **Stage all** shows progress. **Draft** fills the message without asking. Open files in your editor from **Git changes** and PR threads.
-- Click a timer for **Agent activity**, tasks and reported files. **Show more** flags waiting and unread sessions. Right-click groups to browse icons by category.
-- PR tabs show thread counts, reading progress and checks. Comments show initials and age. Copy PR links and thread paths.
-- **Sessions** restores icons, hover actions, click-to-unpin, **Changes** on right-click, recent folders in **New** and arrow navigation in **PRs**. Hold Option for alternate folder actions.
-- **Archive** and **Unarchive** offer **Undo**. Move sessions to existing folders, pull, switch branches and merge clean checkouts without extra prompts.
-- Fixed scrolling on long titles, ✱ counts for untracked folders, **Git changes** resizing, clipping, comparison bases and startup, **Sessions** keyboard navigation and process selection in **Review PR in Loom**.
+- **Fit Sidebar** is the default. **Filter** restores idle counts and inline ages. Right-click for **Recent searches** and activity filters.
+- Stage files, hunks and lines directly. **Stage all** shows progress. **Draft** fills the message immediately. **Inbox** can retry drafting alone.
+- Review from the PR header, use **Reply & resolve**, quote threads with **Attach** and open check logs. **Mark all read** offers **Undo**.
+- **Sessions** restores hover actions, recent folders, searchable model aliases and arrow navigation in **PRs**. Hold Option for alternate folder actions.
+- Click timers for **Agent activity**, browse group icons by category and spot waiting or unread sessions beside **Show more**.
+- **Archive** and **Unarchive** offer **Undo**. Move sessions to existing folders, pull, switch branches and merge clean checkouts directly. Open files from **Git changes** and PR threads.
+- Fixed title scrolling, untracked counts, **Git changes** sizing, comparison bases and startup, keyboard navigation and **Review PR in Loom** process selection.
 
 ## 2026-12-19
 

@@ -337,8 +337,8 @@ function createTree(ctx, data, reader, git) {
       ),
     ])
   }
-  /** @param {boolean} dialog @param {number|"full"} h @param {UiNode} [options] @param {UiNode} [footer] */
-  function render(dialog, h, options, footer) {
+  /** @param {boolean} dialog @param {number|"full"} h @param {UiNode} [options] @param {UiNode} [footer] @param {()=>void} [historySearch] */
+  function render(dialog, h, options, footer, historySearch) {
     changed.Version()
     const edit = dialog ? popup : search
     const filter = edit.Text().trim().toLowerCase()
@@ -373,7 +373,7 @@ function createTree(ctx, data, reader, git) {
       ui.field({
         key: prefix + "filter",
         editor: edit,
-        placeholder: "Search sessions",
+        placeholder: dialog ? "Search everything · > commands" : "Search titles",
         grow: 1,
         minW: 0,
         clearable: !!filter,
@@ -436,15 +436,7 @@ function createTree(ctx, data, reader, git) {
           }),
         ]),
       )
-    else
-      children.push(
-        ui.text(filter ? "No matching sessions" : "No local sessions", {
-          size: 12,
-          color: "text-weak",
-          pad: 8,
-          grow: 1,
-        }),
-      )
+    else children.push(emptyTree(filter, historySearch))
     if (footer) children.push(footer)
     return ui.col({ key: dialog ? "loom-popup" : "loom", w: "full", h, clip: true }, children)
   }
@@ -466,6 +458,24 @@ function createTree(ctx, data, reader, git) {
     reloadPr: reader.afterWrite,
     git,
   }
+}
+
+/** @param {string} filter @param {()=>void} [historySearch] */
+function emptyTree(filter, historySearch) {
+  return ui.col({ w: "full", align: "center", grow: 1, minH: 0, pt: 24, gap: 10, clip: true }, [
+    ui.text(filter ? "No sessions found" : "No sessions", { size: 13, color: "text-muted" }),
+    ...(filter && historySearch
+      ? [
+          ui.button({
+            key: "loom-empty-history",
+            text: "Search history",
+            size: "small",
+            variant: "neutral",
+            onPress: historySearch,
+          }),
+        ]
+      : []),
+  ])
 }
 
 /** @param {string} message */
@@ -496,7 +506,7 @@ function addSession(group, dialog, overlay, onPress) {
 function moreButton(row, prefix, change) {
   /** @param {boolean} extend */
   function button(extend) {
-    const label = extend ? `Show more (${row.more})` : "Show fewer"
+    const label = extend ? `Show more (${row.more})` : "Show less"
     return ui.box(
       {
         key: prefix + (extend ? "extend-" : "reduce-") + row.group.path,

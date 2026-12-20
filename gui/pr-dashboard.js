@@ -3,6 +3,7 @@ const { panelViews } = require("./pr-views")
 const { prKey } = require("./generated/pr-queue")
 const { relativeTime } = require("./generated/agent-activity")
 const { prMark } = require("./pr-mark")
+const { copyLogin } = require("./picker-controls")
 const { valid, queue, filter, pasted, organize, lane, sorts, facts } = require("./pr-dashboard-model")
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {import("./pr-views").QueueView} QueueView */
@@ -346,8 +347,8 @@ function installDashboard(ctx, data, panels, records, account, reader) {
       message = "Linear tools unavailable. Check your MCP connection."
     if (!message && ((git && lists?.status === "missing") || (linear && sprint?.status === "missing")))
       message = "Install the GitHub CLI to list pull requests."
-    if (!message && ((git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")))
-      message = "Sign in to the GitHub CLI to list pull requests."
+    const loggedOut = (git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")
+    if (!message && loggedOut) message = "Sign in to the GitHub CLI to list pull requests."
     if (!message && git && lists?.status === "error") message = lists.message || "Could not list pull requests"
     if (!message && git && pendingStatuses) message = `Checking reviews and builds for ${pendingStatuses} PRs…`
     if (!message && busy)
@@ -381,12 +382,13 @@ function installDashboard(ctx, data, panels, records, account, reader) {
           keys: ["Enter", ...panels.shortcut()],
           grow: 1,
           minW: 0,
-          placeholder: "Search pull requests",
+          placeholder: "Search pull requests or paste a PR link",
           icon: "magnifying-glass",
           clearable: !!query,
         }),
         ui.iconButton({
           key: "loom-pr-refresh",
+          help: busy && message ? message : "Refresh",
           icon: "refresh",
           label: "Refresh",
           variant: "ghost-muted",
@@ -433,22 +435,8 @@ function installDashboard(ctx, data, panels, records, account, reader) {
             ]
           : []),
       ]),
-      ...(message
-        ? [
-            ui.row({ w: "full", align: "center", gap: 8, px: 8, py: 4 }, [
-              ...(busy ? [ui.loader({ size: 13 })] : []),
-              ui.text(message, {
-                size: 13,
-                wrap: true,
-                maxLines: 3,
-                grow: 1,
-                minW: 0,
-                color: "text-muted",
-                help: message,
-              }),
-            ]),
-          ]
-        : []),
+      ...(message ? [statusRow(message, busy)] : []),
+      ...(loggedOut ? [copyLogin(ctx, "loom-panel-")] : []),
       ...(link && !rows.length
         ? [ui.button({ key: "loom-pr-link", text: `${link.repo} #${link.number}`, onPress: () => preview(link) })]
         : []),
@@ -525,5 +513,12 @@ function ticketButton(ctx, exit, sessionId, ticket, key) {
       Composer.Focus()
     },
   })
+}
+/** @param {string} message @param {boolean} busy */
+function statusRow(message, busy) {
+  return ui.row({ w: "full", align: "center", gap: 8, px: 8, py: 4 }, [
+    ...(busy ? [ui.loader({ size: 13 })] : []),
+    ui.text(message, { size: 13, wrap: true, maxLines: 3, grow: 1, minW: 0, color: "text-muted", help: message }),
+  ])
 }
 module.exports = { installDashboard }

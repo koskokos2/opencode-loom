@@ -34,9 +34,11 @@ function writeDialog(ctx, rpc, exit, refresh) {
     dismiss()
     if (Dialog.IsOpen(id)) Dialog.Close()
   }
-  async function save() {
+  async function save(alternative = false) {
     const item = current
     if (!item || item.stale || busy || !Dialog.IsOpen(id)) return
+    const intent = alternative ? item.intent.alternative : item.intent
+    if (!intent) return
     busy = true
     error = ""
     changed.Fire()
@@ -44,7 +46,7 @@ function writeDialog(ctx, rpc, exit, refresh) {
       const ok = await writes.submit(
         item.pr,
         item.session,
-        item.intent,
+        intent,
         editor.Text(),
         () => current === item && Dialog.IsOpen(id),
       )
@@ -54,7 +56,7 @@ function writeDialog(ctx, rpc, exit, refresh) {
         current = undefined
         Dialog.Close()
       }
-      Toast.Show({ title: item.intent.success || "Updated on GitHub", description: prKey(item.pr) })
+      Toast.Show({ title: intent.success || "Updated on GitHub", description: prKey(item.pr) })
       refresh(item.pr)
     } catch (cause) {
       const message = (cause instanceof Error ? cause.message : String(cause)).slice(0, 2000)
@@ -139,6 +141,16 @@ function writeDialog(ctx, rpc, exit, refresh) {
                     current = undefined
                     Dialog.Close()
                   },
+                }),
+              ]
+            : []),
+          ...(intent.alternative
+            ? [
+                ui.button({
+                  key: "loom-write-alternative",
+                  text: intent.alternative.action,
+                  disabled: busy || current.stale,
+                  onPress: () => void save(true),
                 }),
               ]
             : []),

@@ -1,5 +1,6 @@
 const TEST_COLOR = "#e37933"
-const EXTENSION_BADGES: Record<string, { label: string; color: string }> = {
+type FileBadge = { label: string; color: `#${string}` }
+const EXTENSION_BADGES: Record<string, FileBadge> = {
   ts: { label: "TS", color: "#519aba" },
   mts: { label: "TS", color: "#519aba" },
   cts: { label: "TS", color: "#519aba" },
@@ -57,7 +58,7 @@ const isTestPath = (path: string) => {
   )
 }
 
-export const badgeOf = (path: string) => {
+export const badgeOf = (path: string): FileBadge => {
   const name = (path.split("/").pop() ?? path).toLowerCase()
   const test = isTestPath(path)
   if (name === "dockerfile" || name.startsWith("dockerfile.")) return EXTENSION_BADGES.dockerfile

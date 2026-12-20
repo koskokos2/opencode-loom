@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { relativeTime } = require("./generated/agent-activity")
+const { githubLink } = require("./pr-markdown")
 
 // Match src/pr-panel/avatar.tsx's initials and hsl(hue 40% 46%). Virtual
 // rows draw these locally, including when the avatar URL is missing.
@@ -30,9 +31,10 @@ function avatar(login) {
   ])
 }
 
-/** @param {WindowContext} ctx @param {{author:string,created:number,isBot:boolean,role?:string,pending?:boolean}} c
+/** @param {WindowContext} ctx @param {{id:string,url:string,author:string,created:number,isBot:boolean,role?:string,pending?:boolean}} c
  * @param {boolean} fresh @param {UiNode[]} [tools] */
 function authorRow(ctx, c, fresh, tools = []) {
+  const age = c.created ? relativeTime(c.created, ctx.services.System.Now()) : ""
   return ui.row({ w: "full", gap: 8, align: "center" }, [
     avatar(c.author),
     ...(fresh
@@ -46,23 +48,91 @@ function authorRow(ctx, c, fresh, tools = []) {
           ]),
         ]
       : []),
-    ui.text(c.created ? relativeTime(c.created, ctx.services.System.Now()) : "", {
-      size: 11.5,
-      color: "text-weak",
-      grow: 1,
-      minW: 0,
-      truncate: true,
-    }),
+    ...(githubLink(c.url)
+      ? [
+          ui.frame(
+            {
+              key: "loom-comment-link-" + c.id,
+              role: "button",
+              focusable: true,
+              help: "Open comment on GitHub",
+              label: "Open comment on GitHub",
+              hoverGroup: true,
+              minW: 0,
+              h: 20,
+              justify: "center",
+              onPress: () => ctx.services.System.OpenExternal(c.url),
+            },
+            [ui.text(`${age} ↗`, { size: 11.5, color: "text-weak", hoverGroupColor: "text-strong", truncate: true })],
+          ),
+        ]
+      : [ui.text(age, { size: 11.5, color: "text-weak", minW: 0, truncate: true })]),
+    ui.box({ grow: 1 }, []),
     ...tools,
   ])
 }
 
-/** @param {UiNode} header @param {UiNode[]} body */
-function commentRow(header, body) {
+/** @param {UiNode} header @param {UiNode[]} body @param {number} [inset] */
+function commentRow(header, body, inset = 28) {
   return ui.col({ w: "full", px: 6, py: 4, gap: 4 }, [
-    ui.box({ pin: { top: 0, left: 34, right: 6 }, h: 1, fill: "border-weak" }, []),
+    ui.box({ pin: { top: 0, left: inset + 6, right: 6 }, h: 1, fill: "border-weak" }, []),
     header,
-    ui.col({ w: "full", pl: 28, gap: 4 }, body),
+    ui.col({ w: "full", pl: inset, gap: 4 }, body),
   ])
 }
-module.exports = { authorRow, commentRow }
+/** @param {WindowContext} ctx @param {import("./pr-history").Detail} pr @param {string} prefix */
+function byline(ctx, pr, prefix) {
+  const now = ctx.services.System.Now()
+  const url = pr.authorProfile?.url
+  const label = "@" + pr.author
+  const ready =
+    pr.state === "OPEN" &&
+    !pr.draft &&
+    pr.mergeState === "CLEAN" &&
+    pr.mergeable !== "CONFLICTING" &&
+    pr.review !== "CHANGES_REQUESTED" &&
+    pr.review !== "REVIEW_REQUIRED" &&
+    pr.checks !== "FAILURE" &&
+    pr.checks !== "ERROR" &&
+    !pr.checkItems.some((c) => c.status === "fail")
+  const help = [pr.authorProfile?.name || label, pr.created && `Opened ${relativeTime(pr.created, now)}`]
+    .filter(Boolean)
+    .join(" · ")
+  const name = ui.text(label, {
+    size: 12,
+    color: "text-muted",
+    hoverGroupColor: "text-strong",
+    truncate: true,
+    minW: 0,
+    help,
+  })
+  return [
+    url && githubLink(url)
+      ? ui.row(
+          {
+            key: prefix + "author",
+            role: "button",
+            label,
+            help,
+            focusable: true,
+            hoverGroup: true,
+            minW: 0,
+            onPress: () => ctx.services.System.OpenExternal(url),
+          },
+          [name],
+        )
+      : name,
+    ui.text(
+      [pr.updated && relativeTime(pr.updated, now), pr.draft ? "Draft" : pr.state === "OPEN" ? "" : pr.state]
+        .filter(Boolean)
+        .join(" · "),
+      {
+        size: 12,
+        color: "text-muted",
+      },
+    ),
+    ...(ready ? [ui.text("Ready to merge", { size: 12, color: "status-success" })] : []),
+    ui.text(pr.headSha.slice(0, 8), { mono: true, color: "text-muted", size: 11 }),
+  ]
+}
+module.exports = { authorRow, commentRow, byline }

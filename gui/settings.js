@@ -26,7 +26,7 @@ function diagnostics(data, counts, connected) {
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-data").createPrData>} records */
 function installSettings(ctx, data, records) {
   const ui = require("@opencode/ui")
-  const { Store, Server, Dialog, System } = ctx.services
+  const { Store, Server, Dialog, System, I18n, App, Toast } = ctx.services
   const counts = tabRetention(ctx, data)
   promptSettings(ctx)
   const polish = savedValue(Store, "polishButton", { enabled: true })
@@ -58,7 +58,55 @@ function installSettings(ctx, data, records) {
   const changed = ctx.CreateSignal()
   /** @type {{date:string,lines:string[]}[]} */
   const days = require("./generated/settings-text").days
-  const report = () => diagnostics(data, counts(), Server.IsLive())
+  const layout = Store.Value("sidebar-layout", "sessions")
+  const mode = () => {
+    switch (layout.Get()) {
+      case "sessions":
+        return "Fit Sidebar"
+      case "side":
+        return "Fit side tabs"
+      case "split":
+        return "Keep OpenCode list below"
+      case "right":
+        return "Dock on right"
+      case "native":
+        return "Show OpenCode list"
+      default:
+        return "Unknown"
+    }
+  }
+  const time = (/** @type {number} */ at) => (at ? I18n.Date(at, "monthDayYearTime") : "—")
+  let quota = "—"
+  let loading = false
+  let disposed = false
+  ctx.Disposing.Connect(() => {
+    disposed = true
+  })
+  async function refresh() {
+    changed.Fire()
+    if (loading || !Server.IsLive()) return
+    loading = true
+    quota = "…"
+    try {
+      const { rate } = await data.rpc("githubRateLimit", {})
+      quota = rate ? `${rate.remaining} / ${rate.limit}` : "—"
+    } catch {
+      quota = "—"
+    } finally {
+      loading = false
+      if (!disposed) changed.Fire()
+    }
+  }
+  const report = () =>
+    [
+      diagnostics(data, counts(), Server.IsLive()),
+      `Last completed fetch: ${time(data.lastFetch())}`,
+      `Last successful PR read: ${time(data.rpc.lastPrRead())}`,
+      `GitHub API remaining / limit: ${quota}`,
+      `Worktree sidebar: ${mode()}`,
+      `OpenCode Desktop: ${App.Version.match(/^\d+\.\d+\.\d+/)?.[0] || "—"}`,
+      `Plugin SDK: ${require("./generated/settings-text").sdk}`,
+    ].join("\n")
   ctx.AddDialog({
     id: "diagnostics",
     title: "Loom diagnostics",
@@ -74,8 +122,20 @@ function installSettings(ctx, data, records) {
         }),
         ui.code({ key: "loom-diagnostics-output", content: text, w: "full", wrap: true }),
         ui.row({ gap: 6 }, [
-          ui.button({ key: "loom-diagnostics-refresh", text: "Refresh", onPress: () => changed.Fire() }),
-          ui.button({ key: "loom-diagnostics-copy", text: "Copy diagnostics", onPress: () => System.CopyText(text) }),
+          ui.button({
+            key: "loom-diagnostics-refresh",
+            text: "Refresh",
+            disabled: loading,
+            onPress: () => void refresh(),
+          }),
+          ui.button({
+            key: "loom-diagnostics-copy",
+            text: "Copy diagnostics",
+            onPress: () => {
+              System.CopyText(text)
+              Toast.Show({ title: "Diagnostics copied" })
+            },
+          }),
         ]),
       ])
     },
@@ -97,7 +157,10 @@ function installSettings(ctx, data, records) {
     ["diagnostics", "Diagnostics", "Check session, Git and request activity in this window."],
     ["changelog", "Changelog", `Latest update: ${days[0]?.date || ""}`],
   ]) {
-    const open = () => Dialog.Open(id)
+    const open = () => {
+      if (id === "diagnostics") void refresh()
+      Dialog.Open(id)
+    }
     ctx.AddSetting({
       id,
       title,

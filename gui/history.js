@@ -3,6 +3,7 @@ const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
 const { choiceChip, emptyResults } = require("./picker-controls")
 const { excerpt } = require("./history-preview")
+const indexSetting = '"experimental": { "sqlite_fts": true }'
 
 /** @typedef {import("../src/rpc/session-types").SessionTextResult} Match */
 /** @param {Match} row */
@@ -25,6 +26,7 @@ function createHistory(ctx, data, tree) {
   let timer
   let newest = false
   let message = ""
+  let needsIndex = false
   let active = false
   let version = 0
   let previewVersion = 0
@@ -83,7 +85,10 @@ function createHistory(ctx, data, tree) {
       if (project && result.status === "ok" && query.trim() && fullMatches(result) < 3)
         void countAll(token, query, fullMatches(result))
       if (newest) rows.sort((a, b) => Number(!!a.partial) - Number(!!b.partial) || latest(b) - latest(a))
-      if (result.status === "unavailable") message = "History search requires OpenCode’s experimental sqlite_fts index."
+      needsIndex = result.status === "unavailable"
+      if (needsIndex)
+        message =
+          "History search uses OpenCode’s experimental full-text index. Add this setting to opencode.json(c) to enable it."
       else if (result.status === "unsupported") message = "History search is unavailable with this SQLite build."
       else if (result.status === "error") message = result.message || "Could not search history."
       else
@@ -110,6 +115,7 @@ function createHistory(ctx, data, tree) {
     expanded = ""
     preview = undefined
     rows = []
+    needsIndex = false
     cursor = 0
     message = Server.IsLive() ? "Searching…" : "History requires a live OpenCode server."
     changed.Fire()
@@ -248,6 +254,12 @@ function createHistory(ctx, data, tree) {
     const revision = changed.Version()
     editor.Version()
     return renderHistory({
+      copySetting: needsIndex
+        ? () => {
+            ctx.services.System.CopyText(indexSetting)
+            Toast.Show({ title: "Setting copied" })
+          }
+        : undefined,
       toggle,
       sessionKeys: sessionKeys(ctx),
       revision,
@@ -286,7 +298,7 @@ function createHistory(ctx, data, tree) {
  * preview?:RpcResults["sessionTextRead"], full:boolean,toggleFull:()=>void,newest:boolean, wider:string,message:string,
  * projects:Project[],project?:Project,scope:(project?:Project)=>void,
  * open:(row:Match)=>void, menu:(row:Match,event?:UiEvent)=>Promise<void>,show:(row:Match)=>Promise<void>,
- * date:(ms:number)=>string,sort:()=>void
+ * date:(ms:number)=>string,sort:()=>void,copySetting?:(()=>void)
  * }} view */
 function renderHistory(view) {
   const {
@@ -477,7 +489,7 @@ function renderHistory(view) {
         [...chips, ui.box({ grow: 1 }, [])],
       ),
       ui.row({ gap: 2 }, [
-        choiceChip("loom-history-relevance", "Relevance", !newest, () => {
+        choiceChip("loom-history-relevance", "Best match", !newest, () => {
           if (newest) sort()
         }),
         choiceChip("loom-history-sort", "Newest", newest, () => {
@@ -488,9 +500,29 @@ function renderHistory(view) {
     ...(wider
       ? [ui.button({ key: "loom-widen", text: wider, variant: "ghost", size: "small", onPress: () => scope() })]
       : []),
-    ...(message
-      ? [rows.length ? ui.text(message, { size: 13, pad: 8, color: "text-muted" }) : emptyResults(message)]
-      : []),
+    ...(view.copySetting
+      ? [
+          emptyResults(message, false, [
+            ui.text(indexSetting, { mono: true, size: 12, wrap: true }),
+            ui.button({
+              key: "loom-history-copy-setting",
+              text: "Copy setting",
+              icon: "copy",
+              size: "small",
+              onPress: view.copySetting,
+            }),
+            ui.text("OpenCode builds the index in the background. Older sessions appear as it finishes.", {
+              size: 12,
+              color: "text-muted",
+              wrap: true,
+              w: "full",
+              textAlign: "center",
+            }),
+          ]),
+        ]
+      : message
+        ? [rows.length ? ui.text(message, { size: 13, pad: 8, color: "text-muted" }) : emptyResults(message)]
+        : []),
     ...(rows.length
       ? [
           ui.virtualList({

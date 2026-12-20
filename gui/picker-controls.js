@@ -42,7 +42,7 @@ function pickerTab(id, label, count, active, onPress) {
 
 /** @param {boolean} messages @param {()=>void} onPress */
 function historyButton(messages, onPress) {
-  const label = messages ? "Search titles" : "Search in history"
+  const label = messages ? "Search session titles" : "Search history instead of titles"
   return ui.iconButton({
     key: "loom-history-toggle",
     label,
@@ -62,16 +62,17 @@ function hint(keys, label) {
   ])
 }
 
-/** @param {string} tab @param {()=>void} hide */
-function pickerFooter(tab, hide) {
+/** @param {string} tab @param {()=>void} hide @param {boolean} canAsk */
+function pickerFooter(tab, hide, canAsk) {
   return ui.row({ key: "loom-shortcuts", w: "full", align: "center", px: 8, pt: 7, gap: 8 }, [
     ui.box({ pin: { top: 0, left: 0, right: 0 }, h: 1, fill: "border-weak" }, []),
     ui.row({ grow: 1, minW: 0, align: "center", gap: 14, wrap: true }, [
       hint(["Tab"], "Switch tabs"),
+      ...(tab === "prs" ? [hint(["ArrowLeft", "ArrowRight"], "Switch PR list")] : []),
       hint(["ArrowUp", "ArrowDown"], "Move"),
       hint(["Enter"], tab === "new" ? "Create" : "Open"),
       hint(["mod+."], "Actions"),
-      ...(tab === "new" ? [hint(["Shift+Enter"], "Choose alias")] : []),
+      ...(tab === "new" && canAsk ? [hint(["alt+Enter"], "Choose alias")] : []),
     ]),
     ui.button({ key: "loom-hide-hints", text: "Hide", size: "small", variant: "ghost-muted", onPress: hide }),
   ])
@@ -113,8 +114,8 @@ function choiceChip(key, label, selected, onPress, options = {}) {
   )
 }
 
-/** @param {string} message @param {boolean} [busy] */
-function emptyResults(message, busy = false) {
+/** @param {string} message @param {boolean} [busy] @param {UiNode[]} [actions] */
+function emptyResults(message, busy = false, actions = []) {
   return ui.col(
     {
       key: "loom-empty-results",
@@ -138,7 +139,18 @@ function emptyResults(message, busy = false) {
         wrap: true,
         textAlign: "center",
       }),
+      ...actions,
     ],
   )
 }
-module.exports = { pickerTab, historyButton, pickerFooter, choiceChip, emptyResults }
+/** @param {WindowContext} ctx @param {string} prefix */
+function copyLogin(ctx, prefix) {
+  return ui.button({
+    key: prefix + "copy-login",
+    text: "Copy “gh auth login”",
+    size: "small",
+    icon: "copy",
+    onPress: () => ctx.services.System.CopyText("gh auth login"),
+  })
+}
+module.exports = { pickerTab, historyButton, pickerFooter, choiceChip, emptyResults, copyLogin }

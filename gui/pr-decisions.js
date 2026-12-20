@@ -1,5 +1,6 @@
 const { savedValue } = require("./stores")
 const { labels } = require("./pr-merges")
+const { pendingRuns, retryable } = require("./pr-checks")
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {import("./pr-write").Intent} Intent */
 /** @typedef {ReturnType<typeof import("./pr-merges").mergeTracker>} Tracker */
@@ -66,10 +67,13 @@ async function merge(rpc, pr, tracker, method, remove, title) {
 }
 /** @param {Detail} pr @param {boolean} failed */
 function runs(pr, failed) {
+  const pending = pendingRuns(pr)
   return Array.from(
     new Set(
       pr.checkItems.flatMap((c) =>
-        c.runId && (!failed || c.status === "fail" || c.status === "cancelled") ? [c.runId] : [],
+        c.runId && !pending.has(c.runId) && (!failed || c.status === "fail" || c.status === "cancelled")
+          ? [c.runId]
+          : [],
       ),
     ),
   ).sort((a, b) => a - b)
@@ -85,10 +89,12 @@ function rerun(rpc, pr, failed, job) {
       ? `Restart ${pr.checkItems.find((c) => c.jobId === job)?.name}.`
       : `Restart ${failed ? "unsuccessful" : "all"} jobs in ${ids.length} workflow runs.`,
     write(_, latest) {
+      const pending = pendingRuns(latest)
       if (
+        latest.state !== "OPEN" ||
         !latest.merge?.canMerge ||
         (job
-          ? !latest.checkItems.some((c) => c.jobId === job && c.status !== "pending")
+          ? !latest.checkItems.some((c) => c.jobId === job && retryable(c, pending))
           : !ids.length || ids.join() !== runs(latest, failed).join())
       )
         throw new Error("The checks changed. Refresh and try again.")
@@ -184,9 +190,8 @@ function decisions(ctx, rpc, write, tracker) {
       },
     })
   }
-  /** @param {Detail} pr @param {string} anchorKey */
-  async function menu(pr, anchorKey) {
-    const session = Sessions.Routed()?.id
+  /** @param {Detail} pr */
+  function available(pr) {
     const items = []
     const tracked = tracker.find(pr)
     if (pr.draft && pr.state === "OPEN" && (pr.viewerIsAuthor || pr.merge?.canMerge))
@@ -199,9 +204,17 @@ function decisions(ctx, rpc, write, tracker) {
     if (canMerge(pr) && (!tracked || tracked.state === "failed")) items.push({ id: "merge", title: "Merge" })
     if (pr.state === "OPEN" && pr.canClose) items.push({ id: "close", title: "Close pull request" })
     if (pr.state === "CLOSED" && pr.canReopen) items.push({ id: "reopen", title: "Reopen pull request" })
-    if (!items.length) return ctx.services.Toast.Show({ title: "No review actions available" })
+    return items
+  }
+  /** @param {Detail} pr @param {string} anchorKey @param {ReturnType<typeof available>} items */
+  async function menu(pr, anchorKey, items) {
+    const session = Sessions.Routed()?.id
     const id = await Menu.OpenAsync({ anchorKey, items })
     if (!id || session !== Sessions.Routed()?.id) return
+    if (items.some((item) => item.id === id)) perform(pr, id)
+  }
+  /** @param {Detail} pr @param {string} id */
+  function perform(pr, id) {
     if (id === "approve" || id === "request") return write(pr, decision(rpc, pr, id === "request"))
     if (id === "merge" || id === "update") return choose(pr, id === "update")
     if (id === "ready")
@@ -237,20 +250,72 @@ function decisions(ctx, rpc, write, tracker) {
   function header(pr, prefix) {
     const key = prefix + "actions"
     const state = tracker.find(pr)?.state || pr.merge?.pending
+    const items = available(pr)
+    const direct = items.filter(({ id }) => id === "approve" || id === "request" || id === "merge" || id === "ready")
     return [
-      ui.button({ key, text: "Actions", size: "small", onPress: () => void menu(pr, key) }),
+      ...(items.length > direct.length
+        ? [ui.button({ key, text: "Actions", size: "small", onPress: () => void menu(pr, key, items) })]
+        : []),
+      ...(direct.length
+        ? [
+            ui.row(
+              { gap: 5, align: "center", wrap: true },
+              direct.map(({ id, title }) => {
+                const positive = id === "approve" || id === "merge"
+                return ui.row(
+                  {
+                    key: prefix + id,
+                    role: "button",
+                    label: title,
+                    focusable: true,
+                    align: "center",
+                    h: 20,
+                    px: 8,
+                    gap: 4,
+                    radius: 10,
+                    border: positive ? "#3fb95073" : "border-weak",
+                    fill: id === "merge" ? "#3fb95024" : undefined,
+                    hover: positive ? "#3fb95032" : "surface-hover",
+                    hoverGroup: true,
+                    onPress: () => perform(pr, id),
+                  },
+                  [
+                    ...(id === "approve" ? [ui.icon("check", { size: 12, color: "status-success" })] : []),
+                    ui.text(title, {
+                      size: 11.5,
+                      color: positive ? "status-success" : "text-muted",
+                      hoverGroupColor: id === "request" ? "status-danger" : undefined,
+                    }),
+                  ],
+                )
+              }),
+            ),
+          ]
+        : []),
       ...(state ? [ui.text(labels[state], { size: 12, color: "text-muted" })] : []),
     ]
   }
   /** @param {Detail} pr @param {number} [job] */
   function checks(pr, job) {
-    if (!pr.merge?.canMerge) return []
+    if (pr.state !== "OPEN" || !pr.merge?.canMerge) return []
     const button = (/** @type {boolean} */ failed) => {
       const intent = rerun(rpc, pr, failed, job)
+      if (job)
+        return ui.iconButton({
+          key: "loom-rerun-" + job,
+          icon: "refresh",
+          label: intent.action,
+          help: intent.action,
+          size: "small",
+          variant: "ghost-muted",
+          onPress: () => write(pr, intent),
+        })
       return ui.button({
         key: "loom-rerun-" + (job || (failed ? "failed" : "all")),
         text: intent.action,
         size: "small",
+        icon: "refresh",
+        variant: "ghost-muted",
         onPress: () => write(pr, intent),
       })
     }

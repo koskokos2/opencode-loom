@@ -39,6 +39,8 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "loom-branch-pr-" + str(out / "refunds") in combined
     narrow = launch("preview", [tap(main, 2.8)], 5)
     assert "loom-preview-title" in narrow and "loom-preview-back" in narrow
+    assert "loom-threads-you" in narrow and "loom-fold-thread2" in narrow
+    assert narrow["loom-preview-approve"]["rect"][1] == narrow["loom-preview-request"]["rect"][1]
     assert narrow["loom-preview-title"]["rect"][0] == narrow["loom-preview-branch"]["rect"][0]
     split = launch("split", [tap("loom-full-width-side", 2.5)], 5)
     assert "loom-preview-title" in split and "loom-pr-search" in split
@@ -117,6 +119,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     local = launch("local", [tap("loom-branch-pr-" + str(out / "refunds"), 2.4)], 5)
     assert local["loom-detail-title"]["text"] == "Demo PR"
     assert local["loom-detail-copy-link"]["label"] == "Copy link"
+    assert local["loom-detail-copy-branch"]["label"] == "Copy branch name"
     assert local["loom-comment-sample"]["label"] == "Mark unread"
     (out / "fail-page").touch()
     older = "loom-older-conversation"
@@ -127,9 +130,12 @@ def check_dashboard(out, env, repo, launch, tap, key):
     threads = launch("threads", [tap("loom-detail-threads", 2.5), tap("loom-older-thread2", 3.4)], 5)
     assert "loom-older-thread2" not in threads and "loom-fold-thread5" not in threads
     assert threads["loom-thread-copy-thread2"]["label"] == "Copy path"
+    assert threads["loom-thread-diff-thread2"]["label"] == "View diff"
+    assert "TS" in texts("threads") and "loom-attach-thread2" in threads
     assert "Discussion item 3." in texts("threads")
     resolved = launch("resolved", [tap("loom-fold-thread2", 2.6), tap("loom-threads-resolved", 3.2)], 5)
     assert "loom-fold-thread5" in resolved and resolved["loom-fold-thread2"]["label"] == "Expand"
+    assert resolved["loom-fold-thread5"]["label"] == "Expand"
     reviewers = launch("reviewers", [tap("loom-detail-reviewers", 2.8)], 5)
     assert "Review required" in reviewers["loom-detail-blockers"]["text"]
     labels = "\n".join(s for s in texts("reviewers") if s)
@@ -154,7 +160,10 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert thin["side-panel"]["rect"][2] <= 420
     assert thin["loom-detail-threads"]["label"] == seen["loom-detail-threads"]["label"]
     assert thin["loom-detail-threads"]["rect"][2] < seen["loom-detail-threads"]["rect"][2]
-    assert thin["loom-detail-review"]["rect"][1] == thin["loom-detail-actions"]["rect"][1]
+    assert "loom-detail-actions" not in thin
+    assert thin["loom-detail-approve"]["rect"][1] == thin["loom-detail-request"]["rect"][1]
+    assert thin["loom-detail-approve"]["rect"][3] == 20
+    assert thin["loom-threads-you"]["rect"][1] == thin["loom-threads-resolved"]["rect"][1]
     assert "Threads" in texts("still-seen") and "Threads" not in texts("thin-tabs")
     wide = launch("wide-tabs", [key("f", 2.6, cmd=True, alt=True)], 4)
     assert "Threads" in texts("wide-tabs") and "loom-collapse" in wide

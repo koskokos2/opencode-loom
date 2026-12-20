@@ -50,7 +50,13 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text)
     setup = launch("watcher", folder + [tap("popup-item-watcher", 3.3)], 5.1)
     assert "loom-watcher-filter" in setup
-    assert any("Watcher:" in s for s in text("watcher")), text("watcher")[-10:]
+    assert {"Watcher", "Loom refresh", "Last Git check", "10s", "Current session"} <= set(text("watcher"))
+    assert any("Built-in watcher:" in s for s in text("watcher"))
+    assert "Untracked-file cache" not in text("watcher")
+    launch(
+        "optimizations", folder + [tap("popup-item-watcher", 3.3), tap("loom-git-optimizations", 4.2)], 5.5
+    )
+    assert "git config --local core.untrackedCache true" in text("optimizations")
     editor = launch("open-in", folder + [tap("popup-item-open-in", 3.3)])
     assert str(repo) in text("open-in") and "loom-popup-filter" not in editor
     assert "Copy path" in text("open-in"), text("open-in")[-13:]

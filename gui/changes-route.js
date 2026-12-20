@@ -5,7 +5,7 @@ const { diffInstance } = require("./panel-history")
 /** @param {WindowContext} ctx @param {(directory:string)=>string|undefined} unused */
 function changesRoute(ctx, unused) {
   const { Dialog, Sessions, Server, Layout, Tabs, Toast } = ctx.services
-  /** @type {{sessionId:string,directory:string}|undefined} */
+  /** @type {{sessionId:string,directory:string,draft:boolean}|undefined} */
   let target
   /** @type {{sessionId:string,tab:string,spot:import("../src/changes-panel/page-state").PageSpot}|undefined} */
   let jump
@@ -40,8 +40,8 @@ function changesRoute(ctx, unused) {
   ctx.Disposing.Connect(() => {
     disposed = true
   })
-  /** @param {string} directory @param {string} [id] @param {boolean} [restore] */
-  async function working(directory, id, restore = false) {
+  /** @param {string} directory @param {string} [id] @param {"restore"|"draft"} [mode] */
+  async function working(directory, id, mode) {
     if (opening || isDisposed()) return
     if (Dialog.IsOpen("switcher") || Dialog.IsOpen("agent-activity")) Dialog.Close()
     const here = Sessions.Routed()
@@ -52,7 +52,7 @@ function changesRoute(ctx, unused) {
         sessionId = await newSession(Server, directory)
         if (disposed || Sessions.Routed()?.id !== here?.id) return
       }
-      target = restore ? undefined : { sessionId, directory }
+      target = mode === "restore" ? undefined : { sessionId, directory, draft: mode === "draft" }
       if (here?.id !== sessionId || here.serverId !== "local") Tabs.Open({ server: "local", sessionId })
       Layout.OpenPanel("changes", { sessionId })
       notify?.()
@@ -65,9 +65,16 @@ function changesRoute(ctx, unused) {
   }
   /** @param {import("./changes-embed").Binding} binding */
   function take(binding) {
-    if (!target || target.sessionId !== binding.sessionId || target.directory !== binding.directory) return false
+    if (
+      !target ||
+      binding.tab !== "changes" ||
+      target.sessionId !== binding.sessionId ||
+      target.directory !== binding.directory
+    )
+      return false
+    const draft = target.draft
     target = undefined
-    return true
+    return draft ? "draft" : true
   }
   return {
     reveal,
@@ -78,7 +85,7 @@ function changesRoute(ctx, unused) {
       return spot
     },
     working,
-    restore: (/** @type {string} */ directory) => working(directory, undefined, true),
+    restore: (/** @type {string} */ directory) => working(directory, undefined, "restore"),
     take,
     onOpen: (/** @type {()=>void} */ fn) => {
       notify = fn

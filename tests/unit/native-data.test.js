@@ -464,6 +464,16 @@ test("conversation marks follow the repository and edits, ignoring your own repl
   bot.body = "Build failed"
   expect([...comments.unread(pr)]).toEqual(["job", "reply"])
   expect(comments.label({ ...pr, othersCommentedAt: 30 })).toBe("New comments")
+  let undo
+  ctx.services.Toast = {
+    Show: ({ actions }) => {
+      undo = actions[0].run
+    },
+  }
+  comments.markAll(pr)
+  expect(comments.unread(pr).size).toBe(0)
+  undo()
+  expect([...comments.unread(pr)]).toEqual(["job", "reply"])
 })
 
 const session = (id, directory = "/work") => ({

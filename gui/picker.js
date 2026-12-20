@@ -70,7 +70,7 @@ function createChoices(ctx, data, tree, reader) {
           editor,
           w: "full",
           clearable: !!filter,
-          placeholder: "Find a folder or branch",
+          placeholder: "Search folders",
           keys: [
             ...pickerKeys,
             ...sessionKeys(ctx),
@@ -339,7 +339,18 @@ function installPicker(ctx, data, tree, prs) {
               key: "loom-keyboard",
               icon: "opencode-worktree-sidebar:loom-keyboard",
               label: "Keyboard shortcuts",
-              help: "⇥ Switch tabs · ⌘1–5 Jump to tab\n⌘F Focus search · ⌘⇧. Visible tabs\n⌘. Actions · ⌥↵ Switch between titles and history\n⌘W Close",
+              help: [
+                "⇥ Switch tabs · ⌘1–5 Jump to tab",
+                "⌘F Focus search · ⌘⇧. Visible tabs",
+                "↑↓ Move · ↵ Open · ⌘. Actions",
+                selected === "messages" && "→ Preview · ← Back · ⌥P Change project",
+                (selected === "messages" || selected === "all") && "⌥↵ Switch between titles and history",
+                selected === "prs" && "← → Switch PR list with an empty search",
+                selected === "new" && tree.aliases.remembered() && "⌥↵ Choose alias",
+                "⌘W Close",
+              ]
+                .filter(Boolean)
+                .join("\n"),
               size: "small",
               variant: "ghost-muted",
               onPress: () => {
@@ -373,11 +384,15 @@ function installPicker(ctx, data, tree, prs) {
                   : choices.render(),
           ...(showHints
             ? [
-                pickerFooter(selected, () => {
-                  showHints = false
-                  hints.Set({ uses: 3 })
-                  changed.Fire()
-                }),
+                pickerFooter(
+                  selected,
+                  () => {
+                    showHints = false
+                    hints.Set({ uses: 3 })
+                    changed.Fire()
+                  },
+                  tree.aliases.remembered(),
+                ),
               ]
             : []),
         ],

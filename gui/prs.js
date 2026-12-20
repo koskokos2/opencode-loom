@@ -1,6 +1,6 @@
 const ui = require("@opencode/ui")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
-const { choiceChip, emptyResults } = require("./picker-controls")
+const { choiceChip, emptyResults, copyLogin } = require("./picker-controls")
 const { clusterByTicket } = require("./generated/pr-queue")
 const { queue, filter, pasted, facts } = require("./pr-dashboard-model")
 const { prMark } = require("./pr-mark")
@@ -39,6 +39,28 @@ function installPrs(ctx, data, panels, review) {
     if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force, false, recheck)
     else void records.readLists(force)
   }
+  /** @param {string} id */
+  function selectSource(id) {
+    popup.source = id
+    selection.reset()
+    popup.editor.Focus()
+    changed.Fire()
+    load(popup, false, true)
+  }
+  // Let the field handle cursor movement as soon as a query is present.
+  popup.editor.KeyPressed.Connect((key) => {
+    if (
+      !showingPrs ||
+      !Dialog.IsOpen("switcher") ||
+      popup.editor.Text() ||
+      (key !== "ArrowLeft" && key !== "ArrowRight")
+    )
+      return
+    const ids = records.enabled.Get().shown ? ["mine", "requested", "sprint"] : ["mine", "requested"]
+    const at = Math.max(0, ids.indexOf(popup.source))
+    const next = ids[at + (key === "ArrowLeft" ? -1 : 1)]
+    if (next) selectSource(next)
+  })
   records.enabled.Changed.Connect(() => {
     if (!records.enabled.Get().shown && watching()) void records.readLists()
   })
@@ -150,19 +172,9 @@ function installPrs(ctx, data, panels, review) {
     if (enabled) sources.push({ id: "sprint", title: "Sprint" })
     const buttons = sources.map(({ id, title }) => {
       const loaded = (id === "sprint" ? sprint : lists)?.status === "ok"
-      return choiceChip(
-        prefix + "source-" + id,
-        title,
-        source === id,
-        () => {
-          view.source = id
-          selection.reset()
-          view.editor.Focus()
-          changed.Fire()
-          load(view, false, true)
-        },
-        { count: loaded ? filter(all, [id], "").length : undefined },
-      )
+      return choiceChip(prefix + "source-" + id, title, source === id, () => selectSource(id), {
+        count: loaded ? filter(all, [id], "").length : undefined,
+      })
     })
     return ui.col({ w: "full", grow: 1, minH: 0, gap: 6, clip: true }, [
       ui.row({ align: "center", gap: 5, w: "full" }, [
@@ -174,13 +186,14 @@ function installPrs(ctx, data, panels, review) {
             ...sessionKeys(ctx),
             "ArrowUp",
             "ArrowDown",
+            ...(!view.editor.Text() ? ["ArrowLeft", "ArrowRight"] : []),
             "Shift+Enter",
             "mod+.",
             ...(query ? ["Escape"] : []),
           ],
           grow: 1,
           minW: 0,
-          placeholder: "Search pull requests",
+          placeholder: "Search pull requests or paste a PR link",
           clearable: !!query,
         }),
       ]),
@@ -217,6 +230,7 @@ function installPrs(ctx, data, panels, review) {
         ui.iconButton({
           key: prefix + "refresh",
           label: "Refresh",
+          help: busy && message ? message : "Refresh",
           icon: "refresh",
           size: "small",
           variant: "ghost-muted",
@@ -234,6 +248,7 @@ function installPrs(ctx, data, panels, review) {
                 ]),
           ]
         : []),
+      ...(result?.status === "logged-out" ? [copyLogin(ctx, prefix)] : []),
       ...(link && !rows.length
         ? [
             ui.button({

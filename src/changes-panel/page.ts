@@ -22,7 +22,7 @@ listenForChanges(
   },
   (data) => {
     if (!reads || reads.receive(data) || !data || typeof data !== "object" || !("kind" in data)) return
-    if (data.kind === "working") panel?.working()
+    if (data.kind === "working") panel?.working("retryDraft" in data && data.retryDraft === true)
     if (data.kind === "turn") panel?.turn()
     if (data.kind === "changed") panel?.refresh()
     if (data.kind === "editor" && "editor" in data && (data.editor === null || isEditor(data.editor)))

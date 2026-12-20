@@ -265,7 +265,7 @@ def check_aliases():
         menu("aliases")
         + [tap("loom-save-model", 1.1), key("Enter", 1.5), key("Escape", 1.85), tap(plus, 2.1)],
     )
-    assert any(k and k.startswith("loom-alias-") for k in saved)
+    assert saved["loom-alias-choices"]["rect"][3] >= 96 and "loom-default-model" in saved
 
     # Seed a 2.5 alias using another model and effort than the active one.
     model = data["models"][1]
@@ -282,6 +282,9 @@ def check_aliases():
     seed = 'ctx.services.Store.Value("aliases",{list:[]}).Set(' + json.dumps({"list": [alias]}) + ")"
     init.write_text(init.read_text().replace("const data =", seed + "\n  const data ="))
     start = [tap(plus, 0.45)]
+    from alias_editor import check_editor
+
+    check_editor(run, menu("aliases"), start, plugin, model, tap)
     pick = start + [tap("loom-remember", 0.8), tap("loom-alias-sample", 1.1)]
     new = [key("e", 1.7, cmd=True, shift=True), tap("loom-popup-new", 2.1), key("Enter", 2.55)]
     for name, events in [

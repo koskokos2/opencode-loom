@@ -78,6 +78,34 @@ function conversations(ctx, invalidate) {
     replace(read, { key, read: entries.slice(-300) }, !entries.length)
     observed(pr)
   }
+  /** @param {Detail} pr */
+  function markAll(pr) {
+    const key = prKey(pr)
+    const before = match(read.Get().list, key)?.read || []
+    const loaded = new Set(pr.conversation.map((c) => c.id))
+    const entries = before.filter((r) => !loaded.has(r.id))
+    const now = System.Now()
+    for (const c of pr.conversation)
+      if (c.author !== pr.viewer) entries.push({ id: c.id, at: Math.max(now, c.created, c.edited || 0) })
+    const after = entries.slice(-300)
+    replace(read, { key, read: after })
+    observed(pr)
+    ctx.services.Toast.Show({
+      title: "Marked all read",
+      actions: [
+        {
+          label: "Undo",
+          run: () => {
+            if (JSON.stringify(match(read.Get().list, key)?.read) !== JSON.stringify(after))
+              return ctx.services.Toast.Error("Reading progress has changed.")
+            replace(read, { key, read: before }, !before.length)
+            observed(pr)
+            invalidate()
+          },
+        },
+      ],
+    })
+  }
   /** @param {BranchPr} pr */
   function label(pr) {
     const key = prKey(pr)
@@ -85,30 +113,111 @@ function conversations(ctx, invalidate) {
     const count = match(counts.Get().list, key)?.count
     return count ? `${count} unread` : ""
   }
-  /** @param {Detail} pr @param {Detail["conversation"][number]} c @param {boolean} isNew @param {()=>void} change */
-  function header(pr, c, isNew, change) {
+  /** @param {Detail} pr @param {Detail["conversation"][number]} c @param {boolean} isNew @param {Set<string>} expanded @param {()=>void} change */
+  function header(pr, c, isNew, expanded, change) {
     const ui = require("@opencode/ui")
     const { authorRow } = require("./pr-author")
-    return authorRow(
-      ctx,
-      c,
-      isNew,
-      pr.viewer === c.author
-        ? []
-        : [
-            ui.button({
-              key: "loom-comment-" + c.id,
-              size: "small",
-              variant: "ghost-muted",
-              text: isNew ? "Mark read" : "Mark unread",
-              onPress: () => {
-                mark(pr, c, isNew)
-                change()
-              },
-            }),
-          ],
-    )
+    const folded = !isNew && !expanded.has(c.id)
+    return ui.row({ w: "full", align: "center", gap: 2 }, [
+      ui.iconButton({
+        key: "loom-fold-comment-" + c.id,
+        label: folded ? "Expand comment" : "Collapse comment",
+        icon: folded ? "chevron-right" : "chevron-down",
+        size: "small",
+        variant: "ghost-muted",
+        onPress: () => {
+          if (folded) expanded.add(c.id)
+          else {
+            expanded.delete(c.id)
+            if (isNew) mark(pr, c, true)
+          }
+          change()
+        },
+      }),
+      ui.box({ grow: 1, minW: 0 }, [
+        authorRow(ctx, c, isNew, [
+          ...(warningKind(c.body, c.isBot) ? [ui.text("Warning", { size: 11, color: "status-warning" })] : []),
+          ...(pr.viewer === c.author
+            ? []
+            : [
+                ui.button({
+                  key: "loom-comment-" + c.id,
+                  size: "small",
+                  variant: "ghost-muted",
+                  text: isNew ? "Mark read" : "Mark unread",
+                  onPress: () => {
+                    expanded.delete(c.id)
+                    mark(pr, c, isNew)
+                    change()
+                  },
+                }),
+              ]),
+        ]),
+      ]),
+    ])
   }
-  return { observed, unread, mark, label, fresh, seen: markSeen, version: () => threads.Version(), header }
+  return {
+    observed,
+    unread,
+    mark,
+    markAll,
+    label,
+    fresh,
+    seen: markSeen,
+    version: () => threads.Version() + read.Version(),
+    header,
+  }
 }
-module.exports = { conversations }
+/** @param {Detail} pr @param {Set<string>} expanded @param {ReturnType<typeof import("./pr-history").historyPages>} history
+ * @param {ReturnType<typeof conversations>} comments @param {ReturnType<typeof import("./pr-comments").commentActions>} actions
+ * @param {ReturnType<typeof import("./pr-markdown").markdownRenderer>} markdown @param {()=>void} change
+ * @returns {import("./pr-scroll").Row[]} */
+function conversationRows(pr, expanded, history, comments, actions, markdown, change) {
+  const ui = require("@opencode/ui")
+  const { commentRow } = require("./pr-author")
+  const { more } = require("./pr-threads")
+  const unread = comments.unread(pr)
+  return [
+    {
+      id: "compose",
+      render: () => [
+        ui.row({ w: "full", align: "center", gap: 6, wrap: true }, [
+          actions.comment(pr),
+          ...(unread.size
+            ? [
+                ui.button({
+                  key: "loom-comments-read",
+                  text: "Mark all read",
+                  icon: "check",
+                  size: "small",
+                  variant: "ghost-muted",
+                  onPress: () => {
+                    expanded.clear()
+                    comments.markAll(pr)
+                    change()
+                  },
+                }),
+              ]
+            : []),
+        ]),
+      ],
+    },
+    ...(pr.conversationMore ? [{ id: "older", render: () => more(history, "", "Older comments") }] : []),
+    ...pr.conversation.map((c) => ({
+      id: c.id,
+      render: () => [
+        commentRow(
+          comments.header(pr, c, unread.has(c.id), expanded, change),
+          unread.has(c.id) || expanded.has(c.id)
+            ? [markdown.body(c.body, pr.repo), ...actions.actions(pr, c)]
+            : [ui.text(c.body.trim().split("\n", 1)[0], { size: 12, color: "text-muted", w: "full", truncate: true })],
+          54, // 24-point fold control, 2-point gap, 20-point avatar and 8-point gap
+        ),
+      ],
+    })),
+    ...(pr.conversation.length
+      ? []
+      : [{ id: "empty", render: () => [ui.text("No conversation comments yet.", { size: 13 })] }]),
+  ]
+}
+module.exports = { conversations, conversationRows }

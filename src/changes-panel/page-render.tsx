@@ -30,6 +30,17 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   commitsCache.clear()
   const [visible, setVisible] = createSignal(true)
   const [working, setWorking] = createSignal(initial.working ? 1 : 0)
+  // A retry belongs to one explicit Inbox action. A fresh list binds the
+  // checkout version before the ordinary Draft path can submit a request.
+  let retryDraft = !pr && initial.working && initial.retryDraft === true
+  const [readyDraft, setReadyDraft] = createSignal(0)
+  let consumed = 0
+  function takeDraft() {
+    const seq = readyDraft()
+    if (!seq || seq !== working() || seq === consumed) return false
+    consumed = seq
+    return true
+  }
   const [prefs, setPrefs] = createSignal(initial.prefs)
   const [editor, setEditor] = createSignal(initial.editor)
   const [feedback, setFeedback] = createSignal("")
@@ -97,7 +108,19 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     gitApplyPatch: (input: unknown) => reads.request("gitApplyPatch", input),
     gitDraftCommit: (input: unknown) => reads.request("gitDraftCommit", input),
     gitCommit: (input: unknown) => reads.request("gitCommit", input),
-    gitChanges: (input: unknown) => reads.request("gitChanges", input),
+    async gitChanges(input: unknown) {
+      const seq = retryDraft ? working() : 0
+      retryDraft = false
+      const result = await reads.request("gitChanges", input)
+      if (
+        seq &&
+        result &&
+        typeof result === "object" &&
+        (("version" in result && result.version) || ("unchanged" in result && result.unchanged))
+      )
+        setReadyDraft(seq)
+      return result
+    },
     githubPrFiles: (input: unknown) => reads.request("githubPrFiles", input),
     githubViewedFiles: (input: unknown) => reads.request("githubViewedFiles", input),
     githubSetViewed: (input: unknown) => reads.request("githubSetViewed", input),
@@ -139,7 +162,8 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
             }
           },
         },
-    workingTarget: () => (working() ? { sessionID: id, mode: "unstaged", seq: working() } : undefined),
+    workingTarget: () =>
+      working() ? { sessionID: id, mode: "unstaged", seq: working(), draft: takeDraft } : undefined,
     prDetails: pr
       ? {
           get: () => ({
@@ -247,7 +271,10 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   )
   return {
     setEditor,
-    working: () => setWorking((seq) => seq + 1),
+    working: (draft: boolean) => {
+      retryDraft = !pr && draft
+      setWorking((seq) => seq + 1)
+    },
     turn: () => turnChanged?.(),
     refresh: () => onChange?.({ data: { directory } }),
     visibility(active: boolean) {

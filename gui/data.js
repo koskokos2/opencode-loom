@@ -31,6 +31,7 @@ function createData(ctx) {
   /** @type {Snapshot["sessions"]} */
   let cached = []
   let generation = 0
+  let lastFetch = 0
   /** @type {Groups | undefined} */
   let model
   let pending = false
@@ -256,6 +257,7 @@ function createData(ctx) {
   // directories without listing projects and worktrees on every stage or fetch.
   for (const event of ["changed", "fetched"]) {
     Server.OnEvent("rpc.opencode-worktree-sidebar." + event, { server: "local" }).Connect((e) => {
+      if (event === "fetched") lastFetch = ctx.services.System.Now()
       /** @type {unknown} */
       const payload = e.data
       if (payload && typeof payload === "object" && "directory" in payload && typeof payload.directory === "string")
@@ -295,6 +297,7 @@ function createData(ctx) {
     pins,
     marks,
     git,
+    lastFetch: () => lastFetch,
     checked: (/** @type {GitState} */ state) => checked.has(state),
     prs: prs.byPath,
     refreshBranches: () => prs.refresh(true),

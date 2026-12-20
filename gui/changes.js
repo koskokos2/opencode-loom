@@ -102,6 +102,7 @@ function installChanges(ctx, data, tree, panels) {
         })
         const saved = state.initial(binding)
         const jump = data.changes.takeJump(binding)
+        const working = data.changes.take(binding)
         const initial = {
           ...saved,
           editor: binding.tab === "changes" ? data.openIn.describe() : undefined,
@@ -111,7 +112,8 @@ function installChanges(ctx, data, tree, panels) {
           platform: App.Platform,
           explain: prompts.Get().list.find((p) => p.key === "changes.explainPrompt")?.text,
           polishPrompt: prompts.Get().list.find((p) => p.key === "text.polishPrompt")?.text,
-          working: binding.tab === "changes" && data.changes.take(binding),
+          working: !!working,
+          retryDraft: working === "draft",
           branch: pr?.branch,
           comparison: source
             ? { directory: source.directory, headSha: source.headSha, base: source.base, baseSha: source.baseSha }
@@ -174,7 +176,9 @@ function installChanges(ctx, data, tree, panels) {
       embed.bind(binding)
       return
     }
-    if (owner?.tab === "changes" && data.changes.take(owner)) embed.send(owner, { kind: "working" })
+    if (!owner) return
+    const working = data.changes.take(owner)
+    if (working) embed.send(owner, { kind: "working", retryDraft: working === "draft" })
   })
   Theme.Changed.Connect(() => {
     if (owner) embed.send(owner, { kind: "theme", theme: appearance(Theme) })
