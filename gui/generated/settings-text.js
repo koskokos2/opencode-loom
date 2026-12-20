@@ -17,6 +17,7 @@ module.exports = {
     {
       "date": "2026-12-20",
       "lines": [
+        "• Fit Sidebar now hides OpenCode’s built-in session list by default. Loom keeps your saved layout if you’ve already chosen one.",
         "• Fixed the Sessions shortcut failing to reopen the picker after closing History or another tab with the keyboard.",
         "• Fixed Git changes giving up too soon when the browser engine starts slowly.",
         "• Fixed Review PR in Loom checking the wrong OpenCode process when several were running. Replace the installed Quick Action to update it."

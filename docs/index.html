@@ -4192,12 +4192,12 @@
     <main id="top">
       <div class="wrap">
         <p class="lede">
-          The demos show Loom for Desktop 2.5. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop,
-          then <strong>••• → Fit Sidebar</strong> beside Loom search to hide the built-in list. Open
-          <strong>Loom: Sessions</strong> from the same menu. The separate magnifier appears only in narrow windows.
-          Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s hidden.
-          Open the three-dot menu for New session, Search sessions, Automations and Settings. Very short windows show
-          native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
+          The demos show Loom for Desktop 2.5. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop.
+          Loom defaults to <strong>Fit Sidebar</strong> and keeps any layout you’ve already saved. Open
+          <strong>Loom: Sessions</strong> from the three-dot menu. The separate magnifier appears only in narrow
+          windows. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s
+          hidden. Open the three-dot menu for New session, Search sessions, Automations and Settings. Very short windows
+          show native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
           screen readers or plugin footers. The preview also supports dragging folder icons to group worktrees, finding
           checkouts by PR number, recent searches, activity filters, indexed History and a shared PR list. In
           <strong>All</strong>, try <code>repo:tools is:unread</code> or type <code>&gt;</code> for
@@ -4386,13 +4386,11 @@
                   <div class="set-row">
                     <div class="lab">
                       <b>Worktree sidebar · 2.6.4 preview</b>
-                      <span data-fit-hint
-                        >Keep the OpenCode list below Loom. Open Sessions from the three-dot menu.</span
-                      >
+                      <span data-fit-hint>Hide the built-in list. Open Sessions from the three-dot menu.</span>
                     </div>
                     <select aria-label="Worktree sidebar" data-fit-preview>
                       <option>Keep OpenCode list below</option>
-                      <option>Fit Sidebar</option>
+                      <option selected>Fit Sidebar</option>
                       <option>Fit side tabs</option>
                       <option>Dock on right</option>
                       <option>Show OpenCode list</option>
@@ -9035,7 +9033,7 @@
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
             "Keep the OpenCode list below Loom. Open Sessions from the three-dot menu.",
-            "Open Loom: Sessions from the three-dot menu. In All, combine repo:tools with is:unread or type > for commands. Very short windows temporarily show native navigation.",
+            "Hide the built-in list. Open Sessions from the three-dot menu.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
             "Restore native navigation. The Sessions picker stays available.",
@@ -10377,7 +10375,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Choose Fit Sidebar beside search to hide the built-in list. Open Loom: Sessions from the same menu or press ⌘⇧E. Narrow windows keep the titlebar magnifier.",
+              "Fit Sidebar hides the built-in list by default. Open Loom: Sessions from the three-dot menu or press ⌘⇧E. Narrow windows keep the titlebar magnifier.",
             parts: ["keys", "pop"],
             split: true,
           },

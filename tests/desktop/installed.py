@@ -85,8 +85,6 @@ def check_install(out, launch, tap, key, session, other):
             key(",", 1.4, cmd=True),
             tap("new-nav-mode-sessions", 1.9),
             key("Escape", 2.5),
-            tap("loom-options", 3),
-            tap("popup-item-sessions", 3.5),
         ],
         4.5,
     )
@@ -94,6 +92,11 @@ def check_install(out, launch, tap, key, session, other):
     restarted = launch("restart")
     assert "plugin-trust-enable" not in restarted and "loom-next" in restarted
     assert restarted["nav-sessions-actions"]["rect"][1] >= 800
+    launch("choose-split", [tap("loom-options", 1.6), tap("popup-item-split", 2.1)])
+    split = launch("saved-split")
+    assert "loom-filter" in split and split["sidebar-list"]["rect"][3] > 0
+    again = launch("choose-fit", [tap("loom-options", 1.6), tap("popup-item-sessions", 2.1)])
+    assert again["sidebar-list"]["rect"][3] == 0
     search = [key("s", 1.6, cmd=True, alt=True), {"type": "type", "text": other["title"], "t": 2}]
     filtered = launch("installed-filter", search)
     assert "loom-session-" + other["id"] in filtered and "loom-session-" + session["id"] not in filtered

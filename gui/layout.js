@@ -4,12 +4,11 @@ const fitHeight = 430
 // Search, activity strip, a complete folder row and the coexistence label.
 const minimumTreeHeight = 125
 
-// 2.6 measures sidebar.section before its shrinkable native list. Only an
-// explicit fit may use that space: the host does not expose its tab layout.
+// Desktop measures sidebar.section before its shrinkable native list.
 /** @param {WindowContext} ctx @param {TreeView} tree @param {TreeData} data @param {()=>void} openPanel @param {(id?:string)=>void} open */
 function installLayout(ctx, tree, data, openPanel, open) {
   const { Store, App, Layout, Menu, Commands, Sessions, Tabs, Composer, Dialog } = ctx.services
-  const layout = Store.Value("sidebar-layout", "split")
+  const layout = Store.Value("sidebar-layout", "sessions")
   const changed = ctx.CreateSignal()
   let height = 0
   const searchRequest = ctx.CreateSignal()
@@ -30,7 +29,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     layout.Set(value)
     changed.Fire()
   }
-  const restore = () => set(layout.Get() === "native" ? "split" : "native")
+  const restore = () => set(layout.Get() === "native" ? "sessions" : "native")
   const dock = () => set(layout.Get() === "right" ? "native" : "right")
   const modes = [
     { id: "sessions", title: "Fit Sidebar" },

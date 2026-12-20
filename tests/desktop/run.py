@@ -332,10 +332,13 @@ def check_layout():
 
     check_palette(run, tap, key)
     launcher = "plugin-titlebar-opencode-worktree-sidebar.sessions"
-    split = run("split")
+    split = run("split", menu("split"), "sessions")
     assert launcher not in split
     sidebar = run("sidebar-default", mode="sessions")
     assert launcher not in sidebar and "loom-options" in sidebar
+    assert sidebar["sidebar-list"]["rect"][3] == 0 and sidebar["nav-sessions-actions"]["rect"][1] >= 800
+    toggle = [key("l", t, cmd=True, alt=True) for t in (0.6, 1.25)]
+    assert run("sidebar-toggle-back", toggle, "sessions")["sidebar-list"]["rect"][3] == 0
     via_menu = run("sidebar-sessions", menu("switcher"), "sessions")
     assert "loom-popup-filter" in via_menu
     assert split["loom-rows"]["rect"][3] > 0 and split["sidebar-list"]["rect"][3] > 0
