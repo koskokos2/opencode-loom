@@ -37,7 +37,7 @@ const rows = GROUP_ICONS.map(({ name, tags, category }, i) => {
   if (!sheets[sheet]) sheets[sheet] = []
   const inner = svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "")
   sheets[sheet].push(`<g transform="translate(${x * 24} ${y * 24})">${inner}</g>`)
-  return JSON.stringify({ name, terms: [name, category, ...tags].join(" "), sheet, x, y })
+  return JSON.stringify({ name, category, terms: [name, category, ...tags].join(" "), sheet, x, y })
 })
 for (const [i, drawings] of sheets.entries()) {
   writeFileSync(

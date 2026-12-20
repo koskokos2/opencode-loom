@@ -4,15 +4,17 @@ const { prMark } = require("./pr-mark")
 /** @param {TreeData} data @param {string} path @param {ReturnType<typeof import("./git-actions").installGit>} git @param {boolean} dialog @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
 function folderDetails(data, path, git, dialog, reader) {
   const state = data.git.get(path)
+  const showCounts = data.prefs.counts.Get().shown
+  if (!showCounts && !data.prefs.branch.Get().shown) return []
   const pr = data.prs.get(path)
   const branch = data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))
   const details = []
   if (branch) {
-    details.push(ui.text(branch, { size: 11, color: "text-muted", grow: 1, truncate: true, minW: 0 }))
+    details.push(ui.text(branch, { size: 11, color: "text-muted", grow: 1, truncate: true, minW: 0, help: branch }))
   } else {
     details.push(ui.box({ grow: 1 }, []))
   }
-  if (state && data.prefs.counts.Get().shown) {
+  if (state && showCounts) {
     /** @type {[string,number | undefined,"pull"|"push"|"merge"|"changes",string][]} */
     const counts = [
       ["arrow-up", state.behind, "pull", "Pull"],
@@ -25,7 +27,7 @@ function folderDetails(data, path, git, dialog, reader) {
       const base = action === "merge"
       const icon = base
         ? ui.box({ w: 5, h: 5, radius: 3, fill: "icon-base" }, [])
-        : ui.icon(symbol, { size: 13, color: "icon-base" })
+        : ui.icon(symbol, { size: 12, mr: -1, color: "icon-base" })
       const control = ui.frame(
         {
           key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
@@ -38,7 +40,8 @@ function folderDetails(data, path, git, dialog, reader) {
           focusable: true,
           hover: "surface-hover",
           radius: 4,
-          px: 2,
+          px: base ? 0 : 2,
+          ...(base ? { w: 14, justify: "center" } : {}),
           onPress: (e) => {
             if (action === "changes") return void data.changes.working(path)
             void git.request(action === "merge" && (e.alt || e.shift) ? "rebase" : action, path)
@@ -46,7 +49,7 @@ function folderDetails(data, path, git, dialog, reader) {
         },
         [
           action === "pull" ? ui.box({ rotate: 180 }, [icon]) : icon,
-          ...(base ? [] : [ui.text(String(count), { size: 11, color: "text-muted" })]),
+          ...(base ? [] : [ui.text(String(count), { size: 11, tabular: true, color: "text-muted" })]),
         ],
       )
       if (base) details.unshift(control)
@@ -68,7 +71,7 @@ function folderDetails(data, path, git, dialog, reader) {
           radius: 4,
           onPress: () => reader.open(pr),
         },
-        [prMark(pr, reader.comments.label(pr))],
+        [prMark(pr, reader.comments.label(pr), 12)],
       ),
     )
   return !branch && details.length === 1 ? [] : details

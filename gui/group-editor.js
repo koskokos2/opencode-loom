@@ -32,6 +32,7 @@ function groupEditor(ctx, data) {
   /** @type {FolderGroup|undefined} */
   let draft
   let editing = false
+  let category = ""
   let fromPopup = false
   /** @type {TaskHandle|undefined} */
   let restore
@@ -51,17 +52,21 @@ function groupEditor(ctx, data) {
   /** @type {typeof import("./generated/group-icons")|undefined} */
   let catalog
   const icons = () => (catalog ??= require("./generated/group-icons"))
-  /** @param {string} icon @param {FolderGroup["color"]} color @param {number} size */
+  /** @type {Map<string, ReturnType<typeof icons>[number]>|undefined} */
+  let drawings
+  /** @param {string} icon @param {FolderGroup["color"]|undefined} color @param {number} size */
   function image(icon, color, size) {
-    const entry = icons().find((item) => item.name === icon)
-    if (!entry) return ui.icon("folder", { size, color: tint(color) })
+    drawings ??= new Map(icons().map((item) => [item.name, item]))
+    const entry = drawings.get(icon)
+    const ink = color ? tint(color) : "icon-base"
+    if (!entry) return ui.icon("folder", { size, color: ink })
     return ui.box({ w: size, h: size, clip: true, shrink: false }, [
       ui.icon("opencode-worktree-sidebar:loom-groups-" + entry.sheet, {
         size: size * 3,
         shrink: false,
         ml: -entry.x * size,
         mt: -entry.y * size,
-        color: tint(color),
+        color: ink,
       }),
     ])
   }
@@ -98,52 +103,148 @@ function groupEditor(ctx, data) {
     const group = draft
     if (!group) return null
     const query = search.Text().trim()
-    const matches = icons().filter((icon) => !query || wordsMatch(icon.terms, query))
-    const columns = 9
-    return ui.col({ w: "full", h: "full", pad: 16, gap: 12 }, [
-      ui.row({ w: "full", align: "center", gap: 8 }, [
-        group.icon
-          ? image(group.icon, group.color, 20)
-          : ui.box({ w: 12, h: 12, radius: 6, fill: tint(group.color) }, []),
+    const matches = icons().filter((icon) =>
+      query ? wordsMatch(icon.terms, query) : !category || icon.category === category,
+    )
+    if (query) matches.sort((a, b) => Number(wordsMatch(b.name, query)) - Number(wordsMatch(a.name, query)))
+    const columns = ctx.services.Layout.Narrow() ? 9 : 18
+    const accent = tint(group.color)
+    return ui.col({ w: "full", h: "full", pad: 16, gap: 10 }, [
+      ui.row({ w: "full", align: "center", gap: 10 }, [
+        ui.box(
+          {
+            key: "loom-group-chip",
+            w: 32,
+            h: 32,
+            center: true,
+            radius: 8,
+            border: `${accent}80`,
+            fill: `${accent}1f`,
+            help: group.members.join("\n"),
+          },
+          [group.icon ? image(group.icon, group.color, 18) : ui.icon("folder", { size: 18, color: accent })],
+        ),
         ui.field({ editor: name, key: "loom-group-name", placeholder: "Group name", grow: 1, minW: 0, onSubmit: save }),
+        ui.switch({
+          key: "loom-show-name",
+          label: "Always show the name",
+          checked: !group.icon || !!group.showName,
+          disabled: !group.icon,
+          onChange: () => update({ showName: !group.showName }),
+        }),
+        ui.text("Always show the name", { size: 12, color: "text-muted", truncate: true }),
       ]),
-      ui.text(group.members.join(" · "), {
-        size: 12,
-        truncate: true,
-        help: group.members.join("\n"),
-        color: "text-muted",
-      }),
-      ui.row(
-        { align: "center", gap: 6 },
-        GROUP_COLORS.map((color) =>
-          ui.box(
-            {
-              key: "loom-color-" + color,
-              w: 27,
-              h: 27,
-              radius: 14,
-              center: true,
-              role: "button",
-              focusable: true,
-              label: color,
-              help: color,
-              border: color === group.color ? "text-strong" : "border-weak",
-              onPress: () => update({ color }),
-            },
-            [ui.box({ w: 19, h: 19, radius: 10, fill: tint(color) }, [])],
+      ui.row({ w: "full", align: "center", gap: 10, wrap: true }, [
+        ui.row(
+          { align: "center", gap: 4 },
+          GROUP_COLORS.map((color) =>
+            ui.box(
+              {
+                key: "loom-color-" + color,
+                w: 18,
+                h: 18,
+                radius: 9,
+                center: true,
+                role: "button",
+                focusable: true,
+                label: color,
+                help: color,
+                border: color === group.color ? accent : undefined,
+                borderWidth: 2,
+                onPress: () => update({ color }),
+              },
+              [
+                ui.box(
+                  {
+                    w: color === group.color ? 10 : 14,
+                    h: color === group.color ? 10 : 14,
+                    radius: 7,
+                    fill: tint(color),
+                  },
+                  [],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      ui.row({ w: "full", align: "center", gap: 8 }, [
         ui.field({
           key: "loom-group-find",
           editor: search,
           grow: 1,
-          minW: 0,
+          minW: 130,
           placeholder: "Search icons",
-          icon: "magnifying-glass",
           clearable: !!query,
         }),
+      ]),
+      ...(query
+        ? []
+        : [
+            ui.frame(
+              { key: "loom-categories", direction: "row", w: "full", h: 24, align: "center", gap: 4, scrollX: true },
+              ["", ...new Set(icons().map((icon) => icon.category))].map((value) =>
+                ui.box(
+                  {
+                    key: "loom-category-" + (value || "all"),
+                    role: "button",
+                    label: value || "All",
+                    focusable: true,
+                    px: 8,
+                    h: 21,
+                    center: true,
+                    radius: 11,
+                    shrink: false,
+                    border: category === value ? accent : "border-weak",
+                    fill: category === value ? `${accent}24` : undefined,
+                    hover: "surface-hover",
+                    onPress: () => {
+                      category = value
+                      changed.Fire()
+                    },
+                  },
+                  [ui.text(value || "All", { size: 11.5 })],
+                ),
+              ),
+            ),
+          ]),
+      matches.length
+        ? ui.virtualList({
+            key: "loom-group-icons",
+            w: "full",
+            grow: 1,
+            minH: 0,
+            estimatedRowHeight: 36,
+            count: Math.ceil(matches.length / columns),
+            version: JSON.stringify([query, category, columns, group.color, group.icon]),
+            rowKey: (i) => "icon-row-" + matches[i * columns].name,
+            renderRow: (i) =>
+              ui.row(
+                { w: "full", h: 36, gap: 4 },
+                matches.slice(i * columns, (i + 1) * columns).map((icon) =>
+                  ui.box(
+                    {
+                      key: "loom-icon-" + icon.name,
+                      h: 32,
+                      grow: 1,
+                      minW: 0,
+                      maxW: 34,
+                      center: true,
+                      role: "button",
+                      focusable: true,
+                      radius: 6,
+                      label: icon.name,
+                      help: icon.name,
+                      border: group.icon === icon.name ? accent : undefined,
+                      fill: group.icon === icon.name ? `${accent}29` : "surface-1",
+                      hover: "surface-hover",
+                      onPress: () => update({ icon: icon.name }),
+                    },
+                    [image(icon.name, group.icon === icon.name ? group.color : undefined, 18)],
+                  ),
+                ),
+              ),
+          })
+        : ui.text("No matching icons", { grow: 1, color: "text-muted" }),
+      ui.row({ w: "full", align: "center", gap: 8 }, [
         ui.button({
           key: "loom-no-icon",
           text: "No icon",
@@ -151,59 +252,7 @@ function groupEditor(ctx, data) {
           disabled: !group.icon,
           onPress: () => update({ icon: "" }),
         }),
-      ]),
-      matches.length
-        ? ui.virtualList({
-            key: "loom-group-icons",
-            w: "full",
-            grow: 1,
-            minH: 0,
-            estimatedRowHeight: 42,
-            count: Math.ceil(matches.length / columns),
-            version: JSON.stringify([query, group.color, group.icon]),
-            rowKey: (i) => "icon-row-" + matches[i * columns].name,
-            renderRow: (i) =>
-              ui.row(
-                { w: "full", h: 42, gap: 4 },
-                matches
-                  .slice(i * columns, (i + 1) * columns)
-                  .map((icon) =>
-                    ui.box(
-                      {
-                        key: "loom-icon-" + icon.name,
-                        h: 40,
-                        grow: 1,
-                        minW: 0,
-                        maxW: 68,
-                        center: true,
-                        role: "button",
-                        focusable: true,
-                        radius: 5,
-                        label: icon.name,
-                        help: icon.name,
-                        selected: group.icon === icon.name,
-                        hover: "surface-hover",
-                        onPress: () => update({ icon: icon.name }),
-                      },
-                      [image(icon.name, group.color, 22)],
-                    ),
-                  ),
-              ),
-          })
-        : ui.text("No matching icons", { grow: 1, color: "text-muted" }),
-      ui.row({ w: "full", align: "center", gap: 8 }, [
-        ui.text(group.icon || "No icon", { grow: 1, truncate: true, minW: 0, size: 13 }),
-        ...(group.icon
-          ? [
-              ui.switch({
-                key: "loom-show-name",
-                label: "Always show the name",
-                checked: !!group.showName,
-                onChange: () => update({ showName: !group.showName }),
-              }),
-              ui.text("Always show the name", { size: 12, truncate: true }),
-            ]
-          : []),
+        ui.text(group.icon || "", { grow: 1, truncate: true, minW: 0, size: 12, color: "text-muted" }),
         ui.button({ text: "Cancel", size: "small", onPress: close }),
         ui.button({
           key: "loom-group-save",
@@ -221,6 +270,7 @@ function groupEditor(ctx, data) {
     const first = data.groups().groups.find((group) => group.path === paths[0])
     if (!original && !first) return
     editing = !!original
+    category = ""
     fromPopup = Dialog.IsOpen("switcher")
     draft = original || {
       id: System.RandomId(),

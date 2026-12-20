@@ -44,13 +44,20 @@ def check_groups(out, run, tap, key, menu):
     editor = check("group-editor", create)
     assert len(matching(editor, "loom-icon-")) > 25
     assert "loom-group-save" in editor
-    change = create + [
+    assert editor["loom-group-chip"]["rect"][2:] == [32, 32]
+    assert editor["loom-color-cyan"]["rect"][2:] == [18, 18]
+    assert editor["loom-icon-cat"]["rect"][3] == 32
+    animals = check("animals", create + [tap("loom-category-Animals", 2.35)])
+    assert "loom-icon-cat" in animals and "loom-icon-currency-euro" not in animals
+    buildings = create + [tap("loom-category-Buildings", 2.15)]
+    change = buildings + [
         tap("loom-color-cyan", 2.3),
         tap("loom-group-find", 2.6),
         {"type": "type", "text": "kitten", "t": 2.8},
     ]
     icons = check("icon-search", change)
     assert "loom-icon-cat" in icons and "loom-icon-dog" not in icons
+    assert "loom-categories" not in icons
     # The list keeps the current session visible, which can clip the first group.
     save = change + [
         tap("loom-icon-cat", 3.4),
@@ -70,6 +77,11 @@ def check_groups(out, run, tap, key, menu):
     assert not matching(ungrouped, "loom-group-")
     collapse = save + [click(header, 4.6)]
     closed = check("collapse-group", collapse)
+    (folded,) = matching(closed, "loom-group-")
+    (repos,) = matching(closed, "loom-tree-folders-repos-")
+    assert header["rect"][3] == 22 and folded["rect"][3] == 44
+    assert header["rect"][1] == folded["rect"][1]
+    assert first["label"] in repos["text"] and second["label"] in repos["text"]
     assert first["key"] not in closed and second["key"] not in closed
     third = matching(closed, "loom-tree-folders-drag-")[0]
     joined = check("add-collapsed", collapse + [drag(third, matching(closed, "loom-group-")[0], 5.6)])
@@ -85,6 +97,13 @@ def check_groups(out, run, tap, key, menu):
     )
     saved = check("popup-group", popup + [pop_drag, tap("loom-group-save", 2.4)])
     assert matching(saved, "loom-popup-group-") and matching(saved, "loom-group-")
+    compact = run("compact-folders", popup, "sessions", width=400)
+    gesture = drag(
+        matching(compact, "loom-picker-folders-drag-")[0], matching(compact, "loom-popup-dir-")[1], 1.4
+    )
+    small = run("compact-editor", popup + [gesture], "sessions", width=400, scheme="dark")
+    assert small["loom-icon-cat"]["rect"][2] >= 32
+    assert small["loom-group-find"]["rect"][0] + small["loom-group-find"]["rect"][2] < 400
     query = start + [
         tap("loom-filter", 1.25),
         {"type": "type", "t": 1.55, "text": "Retry uploads", "every": 0.03},
@@ -136,6 +155,7 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
         return run(name, events, live=(url, sessions[0]["id"]), at=5)
 
     base = check("branches")
+    assert base["loom-suggestion"]["radius"] == 8
     assert "loom-suggest" in base and "#17" in base["loom-branch-pr-" + str(first)]["label"]
     (mark,) = matching(base, "loom-strip-")
     assert "#17" in mark["label"]

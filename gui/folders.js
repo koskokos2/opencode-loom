@@ -1,5 +1,12 @@
 const ui = require("@opencode/ui")
-const { addToGroup, groupOf, groupSuggestions, removeGroup, withoutMembers } = require("./generated/folder-groups")
+const {
+  addToGroup,
+  groupOf,
+  groupSuggestions,
+  nextGroupColor,
+  removeGroup,
+  withoutMembers,
+} = require("./generated/folder-groups")
 const { groupEditor, tint } = require("./group-editor")
 const { savedValue } = require("./stores")
 const { summary } = require("./activity")
@@ -51,32 +58,47 @@ function createFolders(ctx, data) {
     if (!prefs.enabled || !data.git.size) return []
     const match = sameBranch(prefs.dismissed).at(0)
     if (!match) return []
+    const color = tint(nextGroupColor(groups()))
     return [
-      ui.col({ w: "full", px: 5, gap: 3 }, [
-        ui.text(`${match.directories.length} folders on ${match.branch}`, {
-          size: 12,
-          truncate: true,
-          help: match.directories.join("\n"),
-        }),
-        ui.row({ align: "center", gap: 4 }, [
-          ui.button({
-            key: "loom-suggest",
-            text: "Group",
-            size: "small",
-            onPress: () => editor.open(match.directories),
+      ui.col(
+        {
+          key: "loom-suggestion",
+          w: "full",
+          px: 10,
+          py: 8,
+          mb: 10,
+          gap: 6,
+          radius: 8,
+          fill: `${color}14`,
+          border: `${color}59`,
+          borderWidth: 1,
+        },
+        [
+          ui.text(`${match.directories.length} folders on ${match.branch}`, {
+            size: 12,
+            truncate: true,
+            help: [match.branch, ...match.directories].join("\n"),
           }),
-          ui.button({
-            key: "loom-dismiss-group",
-            text: "Dismiss",
-            size: "small",
-            variant: "ghost-muted",
-            onPress: () => {
-              const current = suggestions.Get()
-              suggestions.Set({ ...current, dismissed: [...current.dismissed, match.branch] })
-            },
-          }),
-        ]),
-      ]),
+          ui.row({ align: "center", gap: 4 }, [
+            ui.button({
+              key: "loom-suggest",
+              text: "Group",
+              size: "small",
+              onPress: () => editor.open(match.directories),
+            }),
+            ui.button({
+              key: "loom-dismiss-group",
+              text: "Dismiss",
+              size: "small",
+              variant: "ghost-muted",
+              onPress: () => {
+                const current = suggestions.Get()
+                suggestions.Set({ ...current, dismissed: [...current.dismissed, match.branch] })
+              },
+            }),
+          ]),
+        ],
+      ),
     ]
   }
   /** @param {string} path */
@@ -179,6 +201,31 @@ function createFolders(ctx, data) {
     const members = data.groups().groups.filter((g) => collection.members.includes(g.path) && !hidden.has(g.path))
     const color = tint(collection.color)
     const anchor = scope(dialog) + "-options-" + collection.id
+    const folded = !row.open
+    const size = folded ? data.prefs.folderSize.Get().px : 12
+    const items = folded ? members.flatMap((member) => member.items) : []
+    const current = folded ? ctx.services.Sessions.Routed() : undefined
+    const repositories = new Set()
+    if (folded) {
+      const names = new Map()
+      for (const project of data.projects())
+        for (const path of project.directories) if (project.name) names.set(path, project.name)
+      for (const member of members) repositories.add(names.get(member.path) || member.name)
+    }
+    const title = ui.text(collection.name, {
+      revealOnHover: !folded && !!collection.icon && !collection.showName,
+      color: folded ? "text-strong" : color,
+      weight: "semibold",
+      size,
+      grow: 1,
+      minW: 0,
+      truncate: true,
+    })
+    const icon = collection.icon
+      ? editor.image(collection.icon, collection.color, 14)
+      : folded
+        ? ui.icon("folder", { size: 14, color })
+        : ui.box({ w: 14, h: 14, center: true }, [ui.box({ w: 8, h: 8, radius: 4, fill: color }, [])])
     return ui.dropZone(
       {
         key: scope(dialog) + "-collection-" + collection.id,
@@ -191,14 +238,21 @@ function createFolders(ctx, data) {
       [
         ui.frame(
           {
+            direction: "col",
             key: (dialog ? "loom-popup-group-" : "loom-group-") + collection.id,
-            direction: "row",
-            h: 24,
+            h: folded ? Math.ceil(size * 1.25) + 26 : 22,
+            mb: folded ? 0 : 2,
             w: "full",
             align: "center",
-            gap: 6,
+            gap: 2,
+            justify: "center",
             px: 8,
-            radius: 8,
+            radius: folded && !dialog ? 0 : 8,
+            selected:
+              folded &&
+              items.some((item) =>
+                item.draft ? item.active : current?.serverId === "local" && current.id === item.id,
+              ),
             hoverGroup: true,
             role: "button",
             label: collection.name,
@@ -209,32 +263,34 @@ function createFolders(ctx, data) {
             onContextMenu: (e) => void edit(collection, anchor, e),
           },
           [
-            collection.icon
-              ? editor.image(collection.icon, collection.color, 14)
-              : ui.box({ w: 14, h: 14, center: true }, [ui.box({ w: 8, h: 8, radius: 4, fill: color }, [])]),
-            ui.text(collection.name, {
-              revealOnHover: !!collection.icon && !collection.showName,
-              color,
-              weight: "semibold",
-              size: 13,
-              grow: 1,
-              minW: 0,
-              truncate: true,
-            }),
-            ...(row.open
-              ? []
-              : summary({ ...row.group, items: members.flatMap((member) => member.items) }, data.unread())),
-            ui.text(String(members.length), { size: 12, color: "text-muted", revealOnHover: !!row.open }),
-            ui.box({ revealOnHover: true }, [
-              ui.iconButton({
-                key: anchor,
-                icon: "opencode-worktree-sidebar:loom-more",
-                size: "small",
-                variant: "ghost-muted",
-                label: "Group options",
-                onPress: () => void edit(collection, anchor),
-              }),
+            ui.row({ w: "full", h: folded ? Math.ceil(size * 1.25) : 22, align: "center", gap: 6 }, [
+              icon,
+              title,
+              ...(row.open ? [] : summary({ ...row.group, items }, data.unread())),
+              ui.text(String(members.length), { size: 12, color: "text-muted", revealOnHover: true }),
+              ui.box({ revealOnHover: true }, [
+                ui.iconButton({
+                  key: anchor,
+                  icon: "opencode-worktree-sidebar:loom-more",
+                  size: "small",
+                  variant: "ghost-muted",
+                  label: "Group options",
+                  onPress: () => void edit(collection, anchor),
+                }),
+              ]),
             ]),
+            ...(folded
+              ? [
+                  ui.text([...repositories].join(" · "), {
+                    key: scope(dialog) + "-repos-" + collection.id,
+                    w: "full",
+                    pl: 20,
+                    size: 11,
+                    color: "text-muted",
+                    truncate: true,
+                  }),
+                ]
+              : []),
           ],
         ),
       ],

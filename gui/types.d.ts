@@ -146,6 +146,9 @@ type TreeRow = {
   item?: Item
   open?: boolean
   more?: number
+  hiddenWaiting?: boolean
+  hiddenUnread?: number
+  canReduce?: boolean
   collection?: FolderGroup
   rail?: FolderGroup["color"]
   global?: boolean

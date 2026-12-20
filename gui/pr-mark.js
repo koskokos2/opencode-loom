@@ -1,20 +1,20 @@
 const ui = require("@opencode/ui")
 const { facts, dot } = require("./pr-dashboard-model")
 
-/** @param {BranchPr} pr @param {string} unread */
-function prMark(pr, unread) {
+/** @param {BranchPr} pr @param {string} unread @param {number} [size] */
+function prMark(pr, unread, size = 14) {
   const color = dot(pr, unread)
   const help = [`${pr.repo} #${pr.number}`, pr.title, ...facts(pr, false, unread)].join(" · ")
-  return ui.box({ w: 14, h: 14, help }, [
-    stateIcon(pr.state),
+  return ui.box({ w: size, h: size, help }, [
+    stateIcon(pr.state, size),
     ...(color ? [ui.box({ pin: { right: -2, bottom: -2 }, fill: color, w: 5, h: 5, radius: 3 }, [])] : []),
   ])
 }
-/** @param {BranchPr["state"]|"closed"} state */
-function stateIcon(state) {
+/** @param {BranchPr["state"]|"closed"} state @param {number} [size] */
+function stateIcon(state, size = 14) {
   const suffix = state === "merged" || state === "closed" ? "-" + state : ""
   return ui.icon("opencode-worktree-sidebar:loom-pr" + suffix, {
-    size: 14,
+    size,
     color:
       state === "merged"
         ? "#a371f7"

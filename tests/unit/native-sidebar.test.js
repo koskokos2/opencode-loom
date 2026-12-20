@@ -116,6 +116,24 @@ test("drafts, pins and the current session survive row limits without duplicate 
   expect(list(model, "", [], { hidden: new Set(["/app"]) }).rows).toEqual([])
 })
 
+test("Show more reports only hidden activity and allows early collapse", () => {
+  const model = groupSessions(
+    Array.from({ length: 7 }, (_, i) => ({
+      ...local(String(i), "/app", i),
+      status: i === 2 ? "waiting-permission" : "idle",
+    })),
+    [],
+    [],
+    pins,
+  )
+  const settings = { limit: 2, current: "0", unread: new Set(["0", "1", "6"]) }
+  const tail = (limit) => list(model, "", [], { ...settings, limits: new Map([["/app", limit]]) }).rows.at(-1)
+  expect(tail(2)).toMatchObject({ more: 4, hiddenWaiting: true, hiddenUnread: 1, canReduce: false })
+  expect(tail(4)).toMatchObject({ more: 2, hiddenWaiting: true, canReduce: true })
+  expect(tail(5)).toMatchObject({ more: 1, hiddenWaiting: false, hiddenUnread: 1, canReduce: true })
+  expect(tail(6)).toMatchObject({ more: 0, hiddenWaiting: false, hiddenUnread: 0, canReduce: true })
+})
+
 test("group search opens collapsed members and status order matches keyboard order", () => {
   const model = groupSessions([local("old", "/a"), local("latest", "/a", 20), local("other", "/b", 10)], [], [], pins)
   const options = {

@@ -163,6 +163,8 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
 
     result, _, _ = journey("shared", lambda a, b: [])
     assert "loom-overlap-" + str(repo) in result
+    warning = result["loom-overlap-" + str(repo)]["rect"]
+    assert warning[0] + warning[2] < result["loom-add-" + str(repo)]["rect"][0]
     assert len([e for e in elements(out, "shared") if "Agents edited" in e.get("text", "")]) == 1
     inbox = [key("i", 4.25, cmd=True, alt=True)]
     result, _, _ = journey("inbox", lambda a, b: inbox)

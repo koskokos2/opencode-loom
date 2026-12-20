@@ -77,7 +77,13 @@ function createSessionRow(data, preview, actions, select) {
             ...(inset ? {} : { pin: { left: 8, top: 6 } }),
             onPress: () => actions.pin(item, "unpin"),
           },
-          [ui.icon("opencode-worktree-sidebar:loom-pin", { size: 14, color: row.rail ? tint(row.rail) : "icon-base" })],
+          [
+            ui.icon("opencode-worktree-sidebar:loom-pin", {
+              size: inset ? 14 : 12,
+              color: row.rail ? tint(row.rail) : inset ? "icon-base" : "icon-weak",
+              hoverGroupColor: "icon-base",
+            }),
+          ],
         ),
       )
     if (!item.draft)
@@ -298,14 +304,22 @@ function createTree(ctx, data, reader, git) {
               }),
               ...(warning
                 ? [
-                    ui.button({
-                      key: (dialog ? "loom-popup-overlap-" : "loom-overlap-") + group.path,
-                      text: "!",
-                      size: "small",
-                      variant: "neutral",
-                      help: data.agents.title(warning),
-                      onPress: () => compare(warning),
-                    }),
+                    ui.box(
+                      {
+                        key: (dialog ? "loom-popup-overlap-" : "loom-overlap-") + group.path,
+                        label: data.agents.title(warning),
+                        role: "button",
+                        focusable: true,
+                        w: 20,
+                        h: 18,
+                        center: true,
+                        radius: 4,
+                        hover: "surface-hover",
+                        help: data.agents.title(warning),
+                        onPress: () => compare(warning),
+                      },
+                      [ui.text("⚠︎", { size: 14, color: "status-warning" })],
+                    ),
                   ]
                 : []),
               addSession(group, dialog, !!preview.titles.margin(key), (e) => draft(group, dialog, e.alt)),
@@ -404,12 +418,13 @@ function createTree(ctx, data, reader, git) {
             rowKey: (i) => prefix + rows[i].key,
             renderRow: (i) => {
               const { item, collection, more, group } = rows[i]
-              if (collection) return groupHeader(rows[i], collection, dialog)
+              if (collection)
+                return ui.col({ w: "full", pt: spacing(rows, i) }, [groupHeader(rows[i], collection, dialog)])
               const content =
                 more !== undefined
-                  ? moreButton(more, () => {
+                  ? moreButton(rows[i], prefix, (extend) => {
                       const step = data.prefs.options().limit
-                      if (more) limits.set(group.path, (limits.get(group.path) ?? step) + step)
+                      if (extend) limits.set(group.path, (limits.get(group.path) ?? step) + step)
                       else limits.delete(group.path)
                       data.invalidate()
                     })
@@ -472,12 +487,14 @@ function addSession(group, dialog, overlay, onPress) {
     [ui.icon("plus", { size: 14, color: "icon-base" })],
   )
 }
-/** @param {number} more @param {()=>void} onPress */
-function moreButton(more, onPress) {
-  const label = more ? `Show more (${more})` : "Show fewer"
-  return ui.row({ w: "full", pl: 20, pt: 2, pb: 4 }, [
-    ui.box(
+/** @param {TreeRow} row @param {string} prefix @param {(extend:boolean)=>void} change */
+function moreButton(row, prefix, change) {
+  /** @param {boolean} extend */
+  function button(extend) {
+    const label = extend ? `Show more (${row.more})` : "Show fewer"
+    return ui.box(
       {
+        key: prefix + (extend ? "extend-" : "reduce-") + row.group.path,
         role: "button",
         label,
         focusable: true,
@@ -486,15 +503,29 @@ function moreButton(more, onPress) {
         px: 8,
         py: 2,
         radius: 6,
-        onPress,
+        onPress: () => change(extend),
       },
       [ui.text(label, { size: 11.5, color: "text-weak", hoverGroupColor: "text-strong" })],
-    ),
+    )
+  }
+  const key = prefix + "hidden-status-" + row.group.path
+  return ui.row({ w: "full", align: "center", gap: 4, wrap: true, pl: 20, pt: 2, pb: 4 }, [
+    ...(row.more ? [button(true)] : []),
+    ...(row.hiddenWaiting
+      ? [ui.icon("circle-exclamation", { key, size: 12, color: "status-warning", help: "Waiting for you" })]
+      : row.hiddenUnread
+        ? [ui.box({ key, w: 5, h: 5, radius: 3, fill: "#4c6ef5", help: `${row.hiddenUnread} unread` }, [])]
+        : []),
+    ...(row.canReduce ? [button(false)] : []),
   ])
 }
 /** @param {TreeRow[]} rows @param {number} i */
 function spacing(rows, i) {
-  return !i || rows[i - 1].collection || rows[i - 1].global ? 0 : rows[i - 1].open === false ? 3 : 10
+  return !i || (rows[i - 1].collection && rows[i - 1].open) || rows[i - 1].global
+    ? 0
+    : rows[i - 1].open === false
+      ? 3
+      : 10
 }
 // Virtual rows have separate clipping regions. Draw the rail in each one,
 // with gaps around the folder and pin icons.

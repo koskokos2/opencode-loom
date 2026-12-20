@@ -4334,8 +4334,8 @@
               ><span style="width: 1.5px; height: 18px; border-radius: 1px; background: #a28af0"></span></span
             ><span
               ><b>Folder group</b>Drag one folder icon onto another folder to group them. Click the group to fold it
-              into one row with its most urgent marker. The 2.6.4 preview also suggests groups for shared
-              branches.</span
+              into one row with its repositories and most urgent marker. In the 2.6 preview, browse icons by category or
+              search across categories in <strong>Edit group</strong>.</span
             >
           </div>
         </div>
@@ -6188,7 +6188,7 @@
               if (!showAll && (more || lim > c.per)) {
                 rows += `<div class="more wts-more">`
                 if (more) {
-                  rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more</button>`
+                  rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more (${more})</button>`
                   const hiddenSessions = list.filter((entry) => !shown.includes(entry)).map(([s]) => s)
                   const hiddenUnread = hiddenSessions.filter((s) => s.status === "unread").length
                   if (hiddenSessions.some((s) => s.status === "waiting"))
@@ -6196,7 +6196,8 @@
                   else if (hiddenUnread)
                     rows += `<span class="wts-unread-count" data-tip="${hiddenUnread} unread"><span class="udot wts-dot wts-dot-unread"></span></span>`
                 }
-                if (lim > c.per) rows += `<button type="button" data-act="less" data-f="${fi}"${nav}>Show less</button>`
+                if (lim > c.per)
+                  rows += `<button type="button" data-act="less" data-f="${fi}"${nav}>Show fewer</button>`
                 rows += `</div>`
               }
             }
@@ -10358,7 +10359,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Hover a folder for + or a session for Archive. Click a pin to unpin or a timer for Agent activity. In Inbox, snooze alerts or compare overlapping edits.",
+              "Fold a group to see its repositories. Look beside Show more for waiting or unread sessions. Click a timer for Agent activity.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

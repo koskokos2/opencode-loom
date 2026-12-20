@@ -5,7 +5,7 @@ import struct
 import subprocess
 from pathlib import Path
 
-from sidebar import elements
+from sidebar import elements, seeded
 
 
 def contrast(case, rect):
@@ -138,3 +138,27 @@ def check_appearance(out, run, tap, key, fixture):
     assert contrast(out / "appearance-new", [x, y, 12, h]) > 30
     assert contrast(out / "appearance-new-hover", [x, y, 12, h]) < 10
     assert contrast(out / "appearance-new-hover", over[plus]["rect"]) > 30
+    plugin = seeded(out, root / "gui", "short-list", {"perFolder": {"count": 2}})
+    sample["requests"][0]["sessionID"] = next(
+        session["id"] for session in sample["sessions"] if session["title"].startswith("Cache the")
+    )
+    waiting = out / "hidden-request.json"
+    waiting.write_text(json.dumps(sample))
+
+    def page(case, events):
+        return run(case, events, "sessions", plugin=plugin, source=waiting)
+
+    short = page("appearance-short", [])
+    more = next(
+        k for k, v in short.items() if k and k.startswith("loom-extend-") and v["label"] == "Show more (7)"
+    )
+    fewer = more.replace("loom-extend-", "loom-reduce-")
+    marker = more.replace("loom-extend-", "loom-hidden-status-")
+    assert short[marker]["rect"][2:] == [12, 12]
+    expand = [tap(more, 0.7)]
+    partial = page("appearance-partial", expand)
+    assert marker not in partial
+    assert partial[more]["label"] == "Show more (5)" and partial[fewer]["label"] == "Show fewer"
+    reset = page("appearance-reduce", expand + [tap(fewer, 1.3)])
+    assert marker in reset
+    assert reset[more]["label"] == short[more]["label"] and fewer not in reset

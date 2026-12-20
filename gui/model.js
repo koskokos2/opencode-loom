@@ -179,12 +179,32 @@ function visibleRows(model, git, closed, filter, options) {
     const limit = options.limits.get(group.path) ?? options.limit
     let count = 0
     let more = 0
+    let hiddenWaiting = false
+    let hiddenUnread = 0
     for (const item of sorted) {
-      if (!filter && !narrow && limit && !item.draft && !item.pinned && ++count > limit && item.id !== options.current)
+      if (
+        !filter &&
+        !narrow &&
+        limit &&
+        !item.draft &&
+        !item.pinned &&
+        ++count > limit &&
+        item.id !== options.current
+      ) {
         more++
-      else add(group, item)
+        if (item.status === "waiting-question" || item.status === "waiting-permission") hiddenWaiting = true
+        if (options.unread.has(item.id)) hiddenUnread++
+      } else add(group, item)
     }
-    if (!filter && !narrow && (more || limit > options.limit)) rows.push({ key: "more-" + group.path, group, more })
+    if (!filter && !narrow && (more || limit > options.limit))
+      rows.push({
+        key: "more-" + group.path,
+        group,
+        more,
+        hiddenWaiting,
+        hiddenUnread,
+        canReduce: limit > options.limit,
+      })
     if (collection) for (let i = start + 1; i < rows.length; i++) rows[i].rail = collection.color
   }
   return { rows, sessions }

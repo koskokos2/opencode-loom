@@ -642,6 +642,15 @@ The native reader uses the 2.5 avatar fallback (colored initials) for every auth
 
 The native search toggle sits beside the field so Desktop retains its clear and composition handling. Rune exposes no sidebar slot width, so grouping assumes 200 usable points. Resizing can leave extra space or clip the strip. **New** retains alphabetical order.
 
+### 2026-12-20 · Fourth visual pass on 2.6.6
+
+- [x] **Implement** — Compared `sidebar.png`, `folder-rows.css`, `folder-groups.css` and the frozen group dialog. Restored 22-point group tags, folded repository summaries, tinted suggestions, smaller pins and Git marks, category filtering and a compact icon grid. Added hidden activity markers beside **Show more** and early **Show fewer**.
+- [x] **Verify** — Inspected native PNGs and rectangles for the group editor at 400 and 1,200 points, including the 32-point preview, 18-point swatches and 32-point tiles. Checked category selection, cross-category search, folding and drag targets in the sidebar and **All**. Verified a waiting marker disappears when its session becomes visible and returns on collapse.
+- [x] **Hunt** — A negative margin put the overlap warning under the hidden **+** target. Reserved space for both, asserted separate rectangles and replayed the two-editor comparison and move. Kept the group header on a native frame so its context menu works.
+- [x] **Retest** — Passed native layout, sidebar, groups, 5,000-session stress, live shared branches, simulated PRs and agent activity. Typecheck, lint, Ruff, build, package smoke, 1,429 automated tests and 32 Chromium journeys passed. Chromium still logged browser layout and reactive lifecycle warnings.
+
+The editor uses Desktop's narrow and wide layouts (9 or 18 columns) instead of continuous CSS sizing. Member paths are in the preview tooltip. The branch line retains the separate base update action alongside a PR. Fit Sidebar still leaves displaced host controls in the accessibility tree.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.
