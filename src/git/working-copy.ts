@@ -267,10 +267,26 @@ const batched = async (directory: string, paths: string[], build: (batch: string
   return { ok: true, output: "" }
 }
 
+// A single index transaction keeps observers from seeing a partly staged
+// selection. Pass large lists over stdin instead of splitting the write.
+async function updateIndex(directory: string, paths: string[], args: string[]): Promise<GitResult> {
+  const command = ["--literal-pathspecs", ...args]
+  const output =
+    paths.length > BATCH
+      ? await gitStdin(
+          directory,
+          [...command, "--pathspec-from-file=-", "--pathspec-file-nul"],
+          paths.join("\0") + "\0",
+          180_000,
+        )
+      : await git(directory, [...command, "--", ...paths])
+  return output.code === 0 ? { ok: true, output: "" } : fail(output, "git failed")
+}
+
 export async function stage(directory: string, paths: string[]): Promise<GitResult> {
   if (paths.length === 0) return { ok: true, output: "" }
   if (!checkPaths(paths)) return { ok: false, output: "Invalid path" }
-  return batched(await topLevel(directory), paths, (batch) => ["add", "-A", "--", ...batch])
+  return updateIndex(await topLevel(directory), paths, ["add", "-A"])
 }
 
 export async function unstage(folder: string, paths: string[]): Promise<GitResult> {
@@ -278,9 +294,7 @@ export async function unstage(folder: string, paths: string[]): Promise<GitResul
   if (!checkPaths(paths)) return { ok: false, output: "Invalid path" }
   const directory = await topLevel(folder)
   const head = await git(directory, ["rev-parse", "--verify", "--quiet", "HEAD"])
-  return batched(directory, paths, (batch) =>
-    head.code === 0 ? ["restore", "--staged", "--", ...batch] : ["rm", "--cached", "-r", "-q", "--", ...batch],
-  )
+  return updateIndex(directory, paths, head.code === 0 ? ["restore", "--staged"] : ["rm", "--cached", "-r", "-q"])
 }
 
 // Discards working-copy changes: tracked files go back to the index version, untracked files are deleted.

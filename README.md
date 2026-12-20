@@ -88,6 +88,8 @@ Choose **Last agent turn** in **Git changes** to see the session’s most recent
 
 Stage and unstage files, hunks or selected lines directly in the working copy, including in **Full width**. Loom rechecks the checkout and stops if an agent is active. Discarding still requires confirmation: **Discard changes** permanently removes selected unstaged edits, including selected untracked files. The embedded viewer limits a partial patch to 24,000 characters. Select a smaller range for larger changes.
 
+**Stage all** stages the remaining unstaged files. Use the checkbox above the file list to stage or unstage just the visible files. For multiple files, the **Commit** row shows a spinner and the selection size until the list refreshes. You can keep typing a commit message while Git updates the index in one operation.
+
 Use **Draft** to ask the configured model for a commit message. The polish wand sends just the field or selected text. Press <kbd>⌘↵</kbd> or <kbd>Ctrl+Enter</kbd> in the commit field to confirm a commit, adding Shift to push too. The rocket stages, drafts and pushes with confirmation at each step. It requires a single tracked destination and checks the staged snapshot again before committing. Open failed actions in **Inbox** for output, **Review changes** or **Retry push**.
 
 If Loom loses the server reply, **Inbox** shows **Result unknown**. The action may have completed. Inspect the working copy, commit history and remote before deciding whether to retry. Loom never repeats the request automatically. Choose **Dismiss notice** to remove the warning.

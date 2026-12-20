@@ -43,9 +43,11 @@ export function createFileActions(input: FileActionsDeps) {
     kind: "stage" | "unstage" | "discard",
     action: () => Promise<GitResult> | undefined,
     intent: FailureIntent,
+    count?: number,
   ) => {
     if (mutating()) return false
     setBusy(true)
+    if (kind !== "discard") deps.indexActivity?.start(kind, count)
     const started = failureStart()
     const failed = (output: string) => {
       failures(ctx).report(started.directory, kind, {
@@ -64,8 +66,12 @@ export function createFileActions(input: FileActionsDeps) {
       failed(String(cause))
       return false
     } finally {
-      await load()
-      setBusy(false)
+      try {
+        await load()
+      } finally {
+        deps.indexActivity?.finish()
+        setBusy(false)
+      }
     }
   }
 
@@ -76,9 +82,10 @@ export function createFileActions(input: FileActionsDeps) {
       done?.(false)
       return
     }
-    const paths = group.map((file) => file.path)
-    dropDiffCache(props.directory, paths)
     const unstage = stageStateOf(group) === "all"
+    const targets = unstage ? group : group.filter((file) => file.unstaged)
+    const paths = targets.map((file) => file.path)
+    dropDiffCache(props.directory, paths)
     const verb = unstage ? "unstage" : "stage"
     void run(
       verb,
@@ -92,8 +99,9 @@ export function createFileActions(input: FileActionsDeps) {
         command: unstage
           ? "git restore --staged -- <files> (git rm --cached before the first commit)"
           : "git add -A -- <files>",
-        details: [{ label: "Files, as the panel showed them", text: fileList(group) }],
+        details: [{ label: "Files, as the panel showed them", text: fileList(targets) }],
       },
+      paths.length,
     ).then((ok) => done?.(ok))
   }
 

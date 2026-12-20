@@ -17,6 +17,7 @@ export type ChangesPanelDeps = {
   inspectOnly?: boolean
   /** A new embed binding must authorize ranges and paths before diff reads. */
   embedded?: boolean
+  indexActivity?: ReturnType<typeof import("./index-activity").createIndexActivity>
   PolishField: PolishField
   rpc: () => Rpc | undefined
   hasOverlap: (directory: string) => boolean

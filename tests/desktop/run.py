@@ -99,13 +99,14 @@ parser.add_argument(
 parser.add_argument(
     "--diff-write", action="store_true", help="Exercise embedded staging and commits in a disposable checkout"
 )
+parser.add_argument("--bulk-stage", action="store_true", help="Stage and unstage 1,075 local files")
 parser.add_argument(
     "--retention", action="store_true", help="Open 49 local session tabs and check draft protection"
 )
 args = parser.parse_args()
 if args.retention or args.packed:
     args.installed = True
-if args.diff_review or args.diff_write or args.images:
+if args.diff_review or args.diff_write or args.images or args.bulk_stage:
     args.changes = True
 if args.reader or args.comments or args.decisions:
     args.dashboard = True
@@ -667,6 +668,10 @@ def check_live(cli):
 
                     return check_embed(out, app, env, url, repo, request, launch, tap, run, key)
                 if args.changes:
+                    if args.bulk_stage:
+                        from bulk_stage import check_bulk_stage
+
+                        return check_bulk_stage(out, env, repo, git, launch, tap, key, session)
                     if args.images:
                         from images import check_images
 

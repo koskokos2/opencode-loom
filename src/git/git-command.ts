@@ -50,7 +50,7 @@ export const topLevel = async (directory: string, signal?: AbortSignal) => {
 }
 
 export const checkPaths = (paths: string[]) =>
-  paths.every((path) => path.length > 0 && !isAbsolute(path) && !path.split("/").includes(".."))
+  paths.every((path) => path.length > 0 && !path.includes("\0") && !isAbsolute(path) && !path.split("/").includes(".."))
 
 // `git diff --numstat -z`: "added\tdeleted\tpath\0", or "added\tdeleted\t\0old\0new\0" for a rename; "-" for binary.
 export const parseNumstat = (output: string) => {
@@ -78,7 +78,7 @@ export const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/
 
 export const FULL_SHA = /^[0-9a-f]{40}$/
 
-export const gitStdin = (directory: string, args: string[], input: string) =>
+export const gitStdin = (directory: string, args: string[], input: string, timeout = TIMEOUT_MS) =>
   new Promise<Output>((resolve) => {
     const child = spawn("git", ["-C", directory, ...args], { env: ENV, windowsHide: true })
     let stdout = ""
@@ -93,13 +93,22 @@ export const gitStdin = (directory: string, args: string[], input: string) =>
     const timer = setTimeout(() => {
       child.kill("SIGTERM")
       finish(-1)
-    }, TIMEOUT_MS)
+    }, timeout)
     child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")))
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")))
     child.on("error", (error) => {
       stderr += error.message
       finish(-1)
     })
-    child.on("close", (code) => finish(code ?? -1))
+    // Git can reject an option or an index lock before a large input
+    // finishes writing. Wait for its exit and retain the diagnostic.
+    let inputError = ""
+    child.stdin.on("error", (error) => {
+      inputError = error.message
+    })
+    child.on("close", (code) => {
+      if (inputError && !stderr) stderr = inputError
+      finish(inputError ? -1 : (code ?? -1))
+    })
     child.stdin.end(input)
   })

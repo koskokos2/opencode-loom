@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js"
 import { render } from "solid-js/web"
 import type { Context } from "@opencode/plugin/gui"
 import { createChangesPanel } from "../changes-panel"
+import { createIndexActivity } from "./index-activity"
 import { createPolishField } from "../polish"
 import { changesCache, commitsCache, remoteCache, viewedMemory, viewedWrites } from "./caches"
 import { prOfChangesTab } from "./pr-ref"
@@ -116,7 +117,9 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const spots = new Map(initial.spots.map((spot) => [spot.view, spot]))
   let view = initial.view
   // Native confirmation, repository identity and failure recovery stay outside the page.
+  const indexActivity = createIndexActivity(translate)
   const deps: ChangesPanelDeps = {
+    indexActivity,
     inspectOnly: !!pr && !initial.review,
     embedded: true,
     lastTurn: pr
@@ -239,6 +242,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     },
     dispose() {
       dispose()
+      indexActivity.finish()
       window.clearTimeout(timer)
       for (const job of pending.values()) window.clearTimeout(job)
     },

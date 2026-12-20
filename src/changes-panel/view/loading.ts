@@ -464,7 +464,7 @@ export function createLoading(input: LoadingDeps) {
   let pollTimer: ReturnType<typeof setTimeout> | undefined
   let polling = true
   const poll = async () => {
-    if (!document.hidden && visible()) await load(true)
+    if (!document.hidden && visible() && !deps.indexActivity?.pending()) await load(true)
     if (polling) schedulePoll()
   }
   const schedulePoll = () => {
@@ -480,7 +480,7 @@ export function createLoading(input: LoadingDeps) {
     if (!rpc) return
     onCleanup(
       rpc.events.on("changed", (event) => {
-        if (event.data.directory !== props.directory) return
+        if (event.data.directory !== props.directory || deps.indexActivity?.pending()) return
         if (untrack(visible)) void load()
         else changesStale = true
       }),

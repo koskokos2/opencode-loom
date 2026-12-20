@@ -5153,11 +5153,12 @@
             <p class="try">
               In limits.ts, use + on line 39 to stage just the merchant cap. The dash beside the file means its second
               hunk is still unstaged. Check the file to stage the rest, or open the commit box and click
-              <strong>Stage all</strong> to stage the remaining hunk, test, and docs together. Try
-              <strong>Draft</strong> and <strong>Commit &amp; Push</strong> to recover a rejected push. To try a commit
-              hook rejection, use <code>wip: refund cap</code> as the message and click <strong>Commit</strong>. If
-              Desktop loses a Git reply, <strong>Inbox</strong> shows <strong>Result unknown</strong>. Check the
-              checkout and remote before retrying, then choose <strong>Dismiss notice</strong>.
+              <strong>Stage all</strong> to stage the remaining hunk, test, and docs together. Watch the spinner and
+              file count in the <strong>Commit</strong> row until the list refreshes. Try <strong>Draft</strong> and
+              <strong>Commit &amp; Push</strong> to recover a rejected push. To try a commit hook rejection, use
+              <code>wip: refund cap</code> as the message and click <strong>Commit</strong>. If Desktop loses a Git
+              reply, <strong>Inbox</strong> shows <strong>Result unknown</strong>. Check the checkout and remote before
+              retrying, then choose <strong>Dismiss notice</strong>.
               <strong data-stage-progress role="status"></strong>
             </p>
           </div>
@@ -7668,8 +7669,10 @@
         }
         function makeChanges(root, opt) {
           const CTX_STEPS = [0, 1, 3, 6, 12, 25, 50]
-          let working, history, commits, S
+          let working, history, commits, S, indexTimer
           function reset() {
+            clearTimeout(indexTimer)
+            indexTimer = undefined
             clearTimeout(copyTimer)
             editVersion++
             dragFile = null
@@ -7751,6 +7754,25 @@
           // The demo's agent turn is the edits it left unstaged.
           const inWorkView = (line, mode) =>
             !line.clean && (mode === "uncommitted" || line.staged === (mode === "staged"))
+          function updateIndex(group, stage, done) {
+            const files = group.filter((f) => changesOf(f).some((line) => line.staged !== stage))
+            const finish = () => {
+              indexTimer = undefined
+              files.flatMap(changesOf).forEach((line) => (line.staged = stage))
+              syncStages()
+              done()
+            }
+            if (files.length < 2) return finish()
+            const status = root.querySelector(".wcp-commit-status")
+            if (status) {
+              status.removeAttribute("data-ready")
+              status.setAttribute("role", "status")
+              status.innerHTML = `<span class="wts-spinner" aria-hidden="true"></span> ${stage ? "Staging" : "Unstaging"} ${files.length} files…`
+            }
+            root.querySelector("[data-stage-all-quick]")?.remove()
+            root.querySelectorAll("[data-do-commit], [data-ship], [data-draft-msg]").forEach((b) => (b.disabled = true))
+            indexTimer = setTimeout(finish, 800)
+          }
           function syncStages() {
             for (const f of working) {
               const lines = changesOf(f)
@@ -8383,6 +8405,13 @@
             const t = e.target
             const q = (s) => t.closest(s)
             if (q("dialog")) return
+            if (
+              indexTimer &&
+              q(
+                "[data-chk], [data-stage-all-quick], [data-stage-hunk], [data-stage-lines], [data-discard], [data-discard-lines], [data-discard-hunk], [data-ship], [data-draft-msg], [data-do-commit]",
+              )
+            )
+              return
             const imgMode = q("[data-img-mode]")
             if (imgMode) {
               imgState(+imgMode.dataset.imgFile).mode = imgMode.dataset.imgMode
@@ -8569,9 +8598,7 @@
               return paint()
             }
             if (q("[data-stage-all-quick]")) {
-              working.flatMap(changesOf).forEach((l) => (l.staged = true))
-              syncStages()
-              return toast("Staged all files")
+              return updateIndex(working, true, () => toast("Staged all files"))
             }
             if (q("[data-icom-open]")) {
               S.commentOpen = true
@@ -8720,17 +8747,15 @@
               if (!group.length) return
               const keepFocus = document.activeElement === chk
               const list = chk.closest(".cp-tree") ? ".cp-tree" : ".cp-diffs"
-              const next = group.every((f) => f.stage === "on") ? "none" : "on"
-              group.flatMap(changesOf).forEach((l) => (l.staged = next === "on"))
-              syncStages()
-              if (keepFocus) {
+              const stage = group.some((f) => f.stage !== "on")
+              return updateIndex(group, stage, () => {
+                if (!keepFocus) return
                 const target =
                   root.querySelector(`${list} [data-chk="${CSS.escape(k)}"]:enabled`) ||
                   root.querySelector(`${list} :is([data-pick], [data-fh]) [data-chk]`) ||
                   root.querySelector("[data-mode]")
                 target.focus({ preventScroll: true })
-              }
-              return
+              })
             }
             const dc = q("[data-discard]")
             if (dc) {
@@ -10487,7 +10512,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Click a line number to see its actions. Use Explain in the file header for the whole file. In a narrow panel, Commits expands inside Which changes.",
+              "Click a line number for actions or use Explain for the whole file. Choose Stage all and watch the file count and spinner in the Commit row.",
             parts: ["changes"],
             fit: false,
           },

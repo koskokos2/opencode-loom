@@ -704,6 +704,17 @@ Passed typecheck, lint, Ruff, build, package smoke, 1,432 automated tests and 36
 
 The saved trees include earlier builds. Their bounds check covers named native controls; it cannot detect every text or glyph issue. Separate Chromium tests exercise the packaged viewer with disposable replies. Desktop captures still omit the macOS window buttons. No live account writes or OAuth.
 
+### 2026-12-20 · Bulk staging on macOS 2.6.6
+
+- [x] **Implement** — Stage or unstage a selection in one Git operation. Above 200 paths, send literal, NUL-separated paths over standard input. Keep the **Commit** row’s spinner and file count visible through the status refresh. Delay the indicator for single files and partial patches by 120 ms to avoid a flash on quick writes.
+- [x] **Verify** — In a disposable checkout, used **Stage all** on 15 tracked edits and 1,060 new files. Compared the index with all 1,075 paths, then unchecked the file list in **Full width**. The index was clean and every working file remained. Separate mid-operation captures showed staging at 350 ms and unstaging at 180 ms. The capture process exits after its snapshot, so the completion checks use longer runs.
+- [x] **Hunt** — The previous six Git commands could expose intermediate index states. Suppressed competing polls and change notifications during the write and refresh. A failed write in an embedded page without `crypto.randomUUID` could also lose its error message. Added a local fallback for failure IDs.
+- [x] **Retest** — Checked the packaged viewer with delayed replies, duplicate clicks, draft editing, a locked-index error, manual retry, a collapsed **Commit** row, hunks and selected lines. Replayed single-file writes, failed commit hooks, rejected pushes and a lost commit reply in Desktop with a local remote.
+
+On one run with 1,075 new files, Git alone took 707 ms to stage and 102 ms to unstage in batches, versus 535 ms and 31 ms in one operation. These figures exclude checkout validation, rendering and refresh. Native captures sample individual frames; they cannot rule out every visual hitch.
+
+Passed 1,435 automated tests, 40 Chromium journeys, typecheck, lint, Ruff, build and package smoke. Reran all eight packaged viewer tests with frame sampling during bulk writes: the first diff header stayed mounted at the same height, the loading screen stayed hidden and the spinner rotated. The older Solid test host still logged ResizeObserver warnings.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

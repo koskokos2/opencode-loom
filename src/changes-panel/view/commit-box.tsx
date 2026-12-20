@@ -101,10 +101,23 @@ export function createCommitBox(input: CommitBoxDeps) {
     }
   }
 
+  const progress = () => deps.indexActivity?.label()
   const CommitStatus = () => (
-    <span class="wcp-commit-status" data-ready={stagedCount() > 0 ? "" : undefined}>
-      {stagedCount() > 0 ? ctx.plural("changes.commit.staged", stagedCount()) : ctx.t("changes.commit.nothingStaged")}
-    </span>
+    <Show
+      when={progress()}
+      fallback={
+        <span class="wcp-commit-status" data-ready={stagedCount() > 0 ? "" : undefined}>
+          {stagedCount() > 0
+            ? ctx.plural("changes.commit.staged", stagedCount())
+            : ctx.t("changes.commit.nothingStaged")}
+        </span>
+      }
+    >
+      <span role="status" class="wcp-index-progress">
+        <span class="wts-spinner" aria-hidden="true" />
+        {progress()}
+      </span>
+    </Show>
   )
 
   // One commit box, shown in the file list or, when that is hidden, docked under the diffs at full width.
@@ -141,7 +154,7 @@ export function createCommitBox(input: CommitBoxDeps) {
             </button>
           </ui.Tooltip>
           <CommitStatus />
-          <Show when={unstagedFiles().length > 0}>
+          <Show when={unstagedFiles().length > 0 && !progress()}>
             <button
               type="button"
               class="wcp-commit-link"
@@ -157,7 +170,12 @@ export function createCommitBox(input: CommitBoxDeps) {
                 type="button"
                 class="wcp-commit-draft"
                 disabled={
-                  shipping() || drafting() || !!committing() || !!polishingCommit() || changes.files.length === 0
+                  busy() ||
+                  shipping() ||
+                  drafting() ||
+                  !!committing() ||
+                  !!polishingCommit() ||
+                  changes.files.length === 0
                 }
                 aria-busy={drafting()}
                 onClick={() => void draftCommitMessage()}

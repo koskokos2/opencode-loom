@@ -169,6 +169,39 @@ button[data-variant][aria-pressed="true"] {
 .wcp-tree[style*="width"] {
   max-width: calc(100% - 320px) !important;
 }
+.wcp-index-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--v2-text-text-base);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wcp-index-progress .wts-spinner {
+  color: var(--v2-text-action-primary-base, Highlight);
+  margin: 0;
+  width: 12px;
+  height: 12px;
+}
+.wcp-commit-head,
+.wcp-commit-collapsed {
+  container-type: inline-size;
+}
+@container (max-width: 230px) {
+  :is(.wcp-commit-head, .wcp-commit-collapsed):has(.wcp-index-progress) .wcp-commit-title > span {
+    display: none;
+  }
+}
+/* The narrowest file trees only have room for the title and the status. */
+@container (max-width: 318px) {
+  .wcp-commit-head:has(.wcp-index-progress) .wcp-commit-tools {
+    display: none;
+  }
+}
+.wcp-busy .wcp-check {
+  cursor: progress;
+}
 .loom-feedback {
   position: absolute;
   bottom: 14px;

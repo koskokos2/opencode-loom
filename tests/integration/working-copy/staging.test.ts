@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import type { GitResult } from "../../support/seams"
-import { createRepo } from "../../support/git-fixture"
+import { createRepo, openRepo, tempDir } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import { lines, statusLines } from "../changes/helpers"
 
@@ -37,6 +37,44 @@ describe("staging over RPC", () => {
     const result = (await host.rpc.gitStage({ directory: repo.dir, paths: ["../outside"] })) as GitResult
     expect(result).toEqual({ ok: false, output: "Invalid path" })
     expect(changedEvents(repo.dir)).toHaveLength(1)
+  })
+
+  test("one bulk index update stages and unstages only the literal selection", async () => {
+    const repo = createRepo()
+    const paths = Array.from({ length: 1075 }, (_, i) => `docs/${i}-${"long-name-".repeat(10)}.txt`)
+    paths.push("tools/a*.txt", "tools/line\nbreak.txt", "-leading-option")
+    repo.write("tools/another.txt", "leave alone")
+    for (const path of paths) repo.write(path, "example\n")
+    const selected = { directory: repo.dir, paths }
+    expect(await host.rpc.gitStage(selected)).toMatchObject({ ok: true })
+    const staged = repo.git("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean)
+    expect(staged.sort()).toEqual([...paths].sort())
+    expect(await host.rpc.gitUnstage(selected)).toMatchObject({ ok: true })
+    expect(repo.git("diff", "--cached", "--name-only")).toBe("")
+    expect(repo.read("tools/a*.txt")).toBe("example\n")
+    expect(changedEvents(repo.dir)).toHaveLength(2)
+  })
+
+  test("bulk unstage before the first commit keeps working files", async () => {
+    const repo = openRepo(tempDir())
+    repo.git("init", "-q")
+    const paths = Array.from({ length: 201 }, (_, i) => `file-${i}.txt`)
+    for (const path of paths) repo.write(path, "new\n")
+    const input = { directory: repo.dir, paths }
+    expect(await host.rpc.gitStage(input)).toMatchObject({ ok: true })
+    expect(await host.rpc.gitUnstage(input)).toMatchObject({ ok: true })
+    expect(repo.git("ls-files")).toBe("")
+    expect(repo.read(paths[200])).toBe("new\n")
+  })
+
+  test("invalid entries late in a large selection cannot leave earlier files staged", async () => {
+    const repo = createRepo()
+    const paths = Array.from({ length: 405 }, (_, i) => `entry-${i}.txt`)
+    for (const path of paths) repo.write(path, "new\n")
+    for (const invalid of ["missing.txt", "entry-0.txt\0entry-1.txt"]) {
+      expect(await host.rpc.gitStage({ directory: repo.dir, paths: [...paths, invalid] })).toMatchObject({ ok: false })
+      expect(repo.git("diff", "--cached", "--name-only")).toBe("")
+    }
   })
 
   test("rapid toggles run one at a time in the order they were made", async () => {

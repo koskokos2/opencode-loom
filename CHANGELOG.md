@@ -5,12 +5,12 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 ## 2026-12-20
 
 - **Fit Sidebar** defaults to hiding the built-in list and respects saved layouts. Right-click the filter for **Sidebar actions**, sessions for **Changes** and groups to edit them.
-- Stage and unstage files, hunks and lines without a confirmation. Hold Option when opening folder menus for alternate Git actions.
+- Stage and unstage files, hunks and lines directly. Bulk changes update together, with a spinner and file count in the **Commit** row.
 - Click a timer for **Agent activity**, task progress and reported files. **Show more** flags waiting and unread sessions. Browse group icons by category.
 - PR tabs show thread counts, reading progress and checks. Comments show initials and age. Copy PR links and thread paths.
 - In **Sessions**, right-click results for actions, browse recent folders in **New** and navigate **PRs** with the arrow keys. Restored original icons, hover actions and click-to-unpin.
-- Fixed clipped menus, line actions and **Explain** spacing in **Git changes**, along with premature startup timeouts.
-- Fixed keyboard navigation in **Sessions** and process selection in **Review PR in Loom**. Replace the installed Quick Action to update it.
+- Hold Option when opening folder menus for alternate Git actions.
+- Fixed clipped menus, **Explain** spacing and startup timeouts in **Git changes**, keyboard navigation in **Sessions** and process selection in **Review PR in Loom**.
 
 ## 2026-12-19
 

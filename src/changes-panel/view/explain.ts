@@ -276,6 +276,7 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
       if (!ok || mutating()) return
     }
     setBusy(true)
+    if (target !== "discard") deps.indexActivity?.start(target)
     let ok = false
     const started = failureStart()
     const failed = (output: string) =>
@@ -322,8 +323,12 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
               reveal: () => deps.reviewChanges(started.directory),
             },
       )
-      await load()
-      setBusy(false)
+      try {
+        await load()
+      } finally {
+        deps.indexActivity?.finish()
+        setBusy(false)
+      }
     }
     if (ok && target !== "discard" && toastTitle) {
       ctx.toast.show({

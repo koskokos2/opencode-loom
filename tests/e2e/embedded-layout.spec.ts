@@ -2,82 +2,246 @@ import { expect, test, type Page } from "@playwright/test"
 
 // Exercise the packaged Chromium page. The Solid test host supplies its own
 // button styles and would mask missing dimensions in the Desktop embed.
-async function openViewer(page: Page, fileCount = 1) {
+async function openViewer(page: Page, fileCount = 1, bulk = false) {
   const script: string = require("../../gui/generated/changes-page.js")
   await page.addScriptTag({ content: script })
-  await page.evaluate((count) => {
-    const sessionId = "test"
-    const send = (packet: object) =>
-      window.dispatchEvent(new CustomEvent("opencode:message", { detail: { v: 1, scope: 1, ...packet } }))
-    let seq = 0
-    function deliver(value: object) {
-      send({ kind: "part", seq: ++seq, part: 0, last: true, text: JSON.stringify(value) })
-    }
-    const file = {
-      path: "src/components/very-long-file-name-for-layout-testing.ts",
-      unstaged: "M",
-      stagedAdded: 0,
-      stagedDeleted: 0,
-      unstagedAdded: 1,
-      unstagedDeleted: 1,
-      binary: false,
-    }
-    const files = Array.from({ length: count }, (_, i) => ({ ...file, path: `${i}-${file.path}` }))
-    const replies: Record<string, unknown> = {
-      gitChanges: {
-        branch: "feature/test-a-long-branch-name-for-layout",
-        total: files.length,
-        files,
-        truncated: false,
-      },
-      gitFileDiff: { patch: "@@ -1 +1 @@\n-before\n+after\n", binary: false, tooLarge: false },
-      gitCommits: {
-        base: "main",
-        from: "a".repeat(40),
-        head: "b".repeat(40),
-        commits: Array.from({ length: 20 }, (_, i) => ({
-          sha: String(i).padStart(40, "0"),
-          subject: `Change ${i} with a long description that should truncate`,
-          added: 1,
-          deleted: 1,
-        })),
-      },
-      lastTurn: [],
-    }
-    Object.assign(window, {
-      opencode: {
-        postMessage(frame: { kind: string; seq: number; text: string }) {
-          if (frame.kind !== "part") return
-          queueMicrotask(() => {
-            send({ kind: "ack", seq: frame.seq, part: 0 })
-            const request = JSON.parse(frame.text)
-            if (request.kind === "read")
-              deliver({ kind: "result", sessionId, id: request.id, value: replies[request.method] })
-          })
+  await page.evaluate(
+    ({ count, holdWrites }) => {
+      const sessionId = "test"
+      const send = (packet: object) =>
+        window.dispatchEvent(new CustomEvent("opencode:message", { detail: { v: 1, scope: 1, ...packet } }))
+      let seq = 0
+      function deliver(value: object) {
+        const text = JSON.stringify(value)
+        const limit = 128 * 1024
+        seq++
+        for (let i = 0; i < text.length; i += limit)
+          send({ kind: "part", seq, part: i / limit, last: i + limit >= text.length, text: text.slice(i, i + limit) })
+      }
+      const file = {
+        path: "src/components/very-long-file-name-for-layout-testing.ts",
+        unstaged: "M",
+        stagedAdded: 0,
+        stagedDeleted: 0,
+        unstagedAdded: 1,
+        unstagedDeleted: 1,
+        binary: false,
+      }
+      const files = Array.from({ length: count }, (_, i) => ({
+        ...file,
+        path: holdWrites ? `docs/item-${i}.txt` : `${i}-${file.path}`,
+      }))
+      const replies: Record<string, unknown> = {
+        gitChanges: {
+          branch: "feature/test-a-long-branch-name-for-layout",
+          total: files.length,
+          files,
+          truncated: false,
         },
-      },
-    })
-    send({ kind: "bind", sessionId, directory: "example", tab: "changes" })
-    deliver({
-      kind: "render",
-      initial: {
-        theme: { dark: false, sans: "Arial", mono: "monospace", colors: {} },
-        platform: "darwin",
-        spots: [],
-        prefs: {
-          layout: "unified",
-          wrap: false,
-          ignoreWhitespace: false,
-          lines: 3,
-          files: true,
-          width: 260,
-          image: "side",
+        gitFileDiff: { patch: "@@ -1 +1 @@\n-before\n+after\n", binary: false, tooLarge: false },
+        gitCommits: {
+          base: "main",
+          from: "a".repeat(40),
+          head: "b".repeat(40),
+          commits: Array.from({ length: 20 }, (_, i) => ({
+            sha: String(i).padStart(40, "0"),
+            subject: `Change ${i} with a long description that should truncate`,
+            added: 1,
+            deleted: 1,
+          })),
         },
-      },
-    })
-  }, fileCount)
+        lastTurn: [],
+      }
+      // Hold both halves of the round trip so a fast machine still exercises
+      // the interval after the write succeeds and before the new list arrives.
+      let staged = false
+      let waiting = false
+      const respond = (id: number, value: unknown) => deliver({ kind: "result", sessionId, id, value })
+      const stats = document.body.dataset
+      Object.assign(window, {
+        opencode: {
+          postMessage(frame: { kind: string; seq: number; text: string }) {
+            if (frame.kind !== "part") return
+            queueMicrotask(() => {
+              send({ kind: "ack", seq: frame.seq, part: 0 })
+              const request = JSON.parse(frame.text)
+              if (request.kind !== "read") return
+              if (request.method === "gitApplyPatch") {
+                stats.target = request.input.target
+                window.addEventListener("release-patch", () => respond(request.id, { ok: true, output: "" }), {
+                  once: true,
+                })
+                return
+              }
+              if (holdWrites && ["gitStage", "gitUnstage"].includes(request.method)) {
+                stats.writes = String(Number(stats.writes || 0) + 1)
+                stats.paths = String(request.input.paths.length)
+                deliver({ kind: "changed" })
+                window.addEventListener(
+                  "release-write",
+                  (event) => {
+                    const failed = event instanceof CustomEvent && event.detail === "fail"
+                    if (!failed) staged = request.method === "gitStage"
+                    waiting = true
+                    respond(request.id, { ok: !failed, output: failed ? "Index locked" : "" })
+                  },
+                  { once: true },
+                )
+                return
+              }
+              if (holdWrites && request.method === "gitChanges") {
+                stats.reads = String(Number(stats.reads || 0) + 1)
+                if (waiting) {
+                  waiting = false
+                  window.addEventListener(
+                    "release-list",
+                    () => {
+                      respond(request.id, {
+                        branch: "main",
+                        total: count,
+                        truncated: false,
+                        files: staged
+                          ? files.map(({ path }) => ({
+                              path,
+                              staged: "A",
+                              stagedAdded: 1,
+                              stagedDeleted: 0,
+                              unstagedAdded: 0,
+                              unstagedDeleted: 0,
+                              binary: false,
+                            }))
+                          : files,
+                      })
+                    },
+                    { once: true },
+                  )
+                  return
+                }
+              }
+              respond(request.id, replies[request.method])
+            })
+          },
+        },
+      })
+      send({ kind: "bind", sessionId, directory: "example", tab: "changes" })
+      deliver({
+        kind: "render",
+        initial: {
+          view: holdWrites ? { mode: "all" } : undefined,
+          theme: { dark: false, sans: "Arial", mono: "monospace", colors: {} },
+          platform: "darwin",
+          spots: [],
+          prefs: {
+            layout: "unified",
+            wrap: false,
+            ignoreWhitespace: false,
+            lines: 3,
+            files: true,
+            width: 260,
+            list: true,
+            dock: true,
+            image: "side",
+          },
+        },
+      })
+    },
+    { count: fileCount, holdWrites: bulk },
+  )
   await expect(page.locator(".wcp-explain-main").first()).toBeVisible()
 }
+
+test("Bulk staging and unstaging keep the viewer live until the refreshed list arrives", async ({ page }) => {
+  await openViewer(page, 1075, true)
+  const box = page.locator(".wcp-all input")
+  const status = page.locator(".wcp-index-progress:visible")
+  const body = page.locator("body")
+  const header = page.locator(".wcp-file-head").first()
+  await expect(header).toBeVisible()
+  for (const [i, verb] of ["Staging", "Unstaging"].entries()) {
+    const rect = await header.boundingBox()
+    await header.evaluate((el) => {
+      const top = el.getBoundingClientRect().top
+      const checkFrame = () => {
+        if (!el.isConnected || el.getBoundingClientRect().top !== top || document.querySelector(".wcp-loading")) {
+          document.body.dataset.flicker = "true"
+        }
+        frame = requestAnimationFrame(checkFrame)
+      }
+      let frame = requestAnimationFrame(checkFrame)
+      window.addEventListener("stop-sampling", () => cancelAnimationFrame(frame), { once: true })
+    })
+    if (i === 0) await page.locator(".wcp-commit-link:visible").click()
+    else await box.click()
+    await expect(status).toContainText(new RegExp(`${verb} 1,?075 files`))
+    await expect(status.locator(".wts-spinner")).toHaveCSS("animation-name", "wts-spin")
+    const spinner = status.locator(".wts-spinner")
+    const angle = await spinner.evaluate((el) => getComputedStyle(el).transform)
+    await expect(spinner).not.toHaveCSS("transform", angle)
+    await expect(status).toBeInViewport({ ratio: 1 })
+    await expect(body).toHaveAttribute("data-paths", "1075")
+    await box.click()
+    await expect(body).toHaveAttribute("data-writes", String(i + 1))
+    await expect(body).toHaveAttribute("data-reads", String(i + 1))
+    await page.locator(".wcp-commit-input:visible").fill("Keep this draft")
+    await page.evaluate(() => window.dispatchEvent(new Event("release-write")))
+    await expect(body).toHaveAttribute("data-reads", String(i + 2))
+    await expect(status).toBeVisible()
+    expect(await header.boundingBox()).toEqual(rect)
+    await page.evaluate(() => window.dispatchEvent(new Event("release-list")))
+    await expect(status).toHaveCount(0)
+    await expect(box).toBeChecked({ checked: i === 0 })
+    await expect(page.locator(".wcp-commit-input:visible")).toHaveValue("Keep this draft")
+    await expect(page.locator(".wcp-loading")).toHaveCount(0)
+    await page.evaluate(() => window.dispatchEvent(new Event("stop-sampling")))
+    await expect(body).not.toHaveAttribute("data-flicker", "true")
+  }
+})
+
+for (const label of ["Stage hunk", "Stage selected lines"]) {
+  test(`${label} shows progress during a slow patch`, async ({ page }) => {
+    await openViewer(page)
+    if (label === "Stage hunk") await page.locator("[data-hunk]").first().hover()
+    else await page.locator(".wcp-num").first().click()
+    const button = page.getByRole("button", { name: label, exact: true }).first()
+    await button.click()
+    await expect(page.locator("body")).toHaveAttribute("data-target", "stage")
+    await expect(page.locator(".wcp-index-progress:visible")).toHaveText("Staging selection…")
+    await expect(button).toBeDisabled()
+    await page.evaluate(() => window.dispatchEvent(new Event("release-patch")))
+    await expect(page.locator(".wcp-index-progress")).toHaveCount(0)
+    await expect(page.locator(".loom-feedback")).toContainText("Staged")
+  })
+}
+
+test("A failed bulk write clears progress after refresh and waits for a manual retry", async ({ page }) => {
+  await openViewer(page, 300, true)
+  const progress = page.locator(".wcp-index-progress:visible")
+  const box = page.locator(".wcp-all input")
+  const tree = page.locator(".wcp-tree:visible")
+  await tree.evaluate((el) => (el.style.width = "200px"))
+  await page.locator(".wcp-commit-toggle:visible").click()
+  await box.click()
+  await expect(progress).toContainText("Staging 300 files")
+  expect(
+    await progress.evaluate(
+      (el) => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right,
+    ),
+  ).toBe(true)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("release-write", { detail: "fail" })))
+  await expect(page.locator(".loom-feedback")).toContainText("Index locked")
+  await expect(page.locator("body")).toHaveAttribute("data-reads", "2")
+  await page.evaluate(() => window.dispatchEvent(new Event("release-list")))
+  await expect(progress).toHaveCount(0)
+  await expect(box).not.toBeChecked()
+  await expect(page.locator("body")).toHaveAttribute("data-writes", "1")
+  await box.click()
+  await expect(page.locator("body")).toHaveAttribute("data-writes", "2")
+  await page.evaluate(() => window.dispatchEvent(new Event("release-write")))
+  await expect(page.locator("body")).toHaveAttribute("data-reads", "3")
+  await page.evaluate(() => window.dispatchEvent(new Event("release-list")))
+  await expect(box).toBeChecked()
+  await expect(progress).toHaveCount(0)
+})
 
 test("The Explain menu opens above a file near the lower edge", async ({ page }) => {
   await page.setViewportSize({ width: 435, height: 526 })
