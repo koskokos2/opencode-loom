@@ -239,6 +239,10 @@ function sessionActions(ctx, data, expand, preview, since) {
     if (id === "fork" || id === "rename" || id === "archive" || id === "move")
       await perform(id, item, folder, dialog, e)
     if (id !== "local" && id !== "global" && id !== "unpin") return
+    pin(item, id)
+  }
+  /** @param {Item} item @param {"local"|"global"|"unpin"} id */
+  function pin(item, id) {
     const pins = data.pins.Get()
     const next = { local: pins.local.filter((s) => s !== item.id), global: pins.global.filter((s) => s !== item.id) }
     if (id !== "unpin") next[id].push(item.id)
@@ -246,6 +250,9 @@ function sessionActions(ctx, data, expand, preview, since) {
   }
   return {
     menu,
+    pin,
+    archive: (/** @type {Item} */ item, /** @type {Folder} */ folder, /** @type {boolean} */ dialog) =>
+      perform("archive", item, folder, dialog, undefined),
     move: (/** @type {Item} */ item, /** @type {Folder} */ folder) => perform("move", item, folder, true, undefined),
   }
 }

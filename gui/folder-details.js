@@ -8,45 +8,53 @@ function folderDetails(data, path, git, dialog, reader) {
   const branch = data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))
   const details = []
   if (branch) {
-    details.push(
-      ...(pr ? [] : [ui.icon("branch", { size: 13, color: "icon-base" })]),
-      ui.text(branch, { size: 12, color: "text-muted", grow: 1, truncate: true, minW: 0 }),
-    )
+    details.push(ui.text(branch, { size: 11, color: "text-muted", grow: 1, truncate: true, minW: 0 }))
+  } else {
+    details.push(ui.box({ grow: 1 }, []))
   }
   if (state && data.prefs.counts.Get().shown) {
     /** @type {[string,number | undefined,"pull"|"push"|"merge"|"changes",string][]} */
     const counts = [
-      ["↓", state.behind, "pull", "Pull"],
-      ["↑", state.ahead, "push", "Push"],
-      ["↙", state.baseBehind, "merge", `Merge origin/${state.base}`],
-      ["✱ ", state.changes, "changes", "Changes"],
+      ["arrow-up", state.behind, "pull", "Pull"],
+      ["arrow-up", state.ahead, "push", "Push"],
+      ["", state.baseBehind, "merge", `Merge origin/${state.base}`],
+      ["opencode-worktree-sidebar:loom-changes", state.changes, "changes", "Changes"],
     ]
     for (const [symbol, count, action, label] of counts) {
       if (!count) continue
-      const text = ui.text(`${symbol}${count}`, { size: 11.5, color: "text-weak" })
-      details.push(
-        ui.frame(
-          {
-            key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
-            role: "button",
-            label,
-            help: `${label} · ${path}`,
-            focusable: true,
-            hover: "surface-hover",
-            radius: 4,
-            px: 2,
-            onPress: (e) => {
-              if (action === "changes") return void data.changes.working(path)
-              void git.request(action === "merge" && (e.alt || e.shift) ? "rebase" : action, path)
-            },
+      const base = action === "merge"
+      const icon = base
+        ? ui.box({ w: 5, h: 5, radius: 3, fill: "icon-base" }, [])
+        : ui.icon(symbol, { size: 13, color: "icon-base" })
+      const control = ui.frame(
+        {
+          key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
+          role: "button",
+          direction: "row",
+          align: "center",
+          h: 15,
+          label: `${label} · ${count}`,
+          help: `${label} · ${count} · ${path}`,
+          focusable: true,
+          hover: "surface-hover",
+          radius: 4,
+          px: 2,
+          onPress: (e) => {
+            if (action === "changes") return void data.changes.working(path)
+            void git.request(action === "merge" && (e.alt || e.shift) ? "rebase" : action, path)
           },
-          [text],
-        ),
+        },
+        [
+          action === "pull" ? ui.box({ rotate: 180 }, [icon]) : icon,
+          ...(base ? [] : [ui.text(String(count), { size: 11, color: "text-muted" })]),
+        ],
       )
+      if (base) details.unshift(control)
+      else details.push(control)
     }
   }
   if (pr)
-    details.push(
+    details.unshift(
       ui.frame(
         {
           key: (dialog ? "loom-popup-" : "loom-") + "branch-pr-" + path,
@@ -60,16 +68,9 @@ function folderDetails(data, path, git, dialog, reader) {
           radius: 4,
           onPress: () => reader.open(pr),
         },
-        [
-          prMark(pr, reader.comments.label(pr)),
-          ui.text("#" + pr.number, {
-            size: 12,
-            color: pr.state === "merged" ? "text-weak" : "text-strong",
-            help: pr.title,
-          }),
-        ],
+        [prMark(pr, reader.comments.label(pr))],
       ),
     )
-  return details
+  return !branch && details.length === 1 ? [] : details
 }
 module.exports = { folderDetails }

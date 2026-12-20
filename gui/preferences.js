@@ -228,14 +228,17 @@ function preferences(ctx, invalidate) {
     narrow,
     /** @param {()=>void} recent */
     filterButton: (recent) =>
-      ui.iconButton({
-        key: "loom-filter-options",
-        icon: "loom-filter",
-        size: "small",
-        label: "Filter sessions and folders",
-        variant: filtered() ? "neutral" : "ghost-muted",
-        onPress: () => void filters(recent),
-      }),
+      ui.box({ w: 24, h: 24 }, [
+        ui.iconButton({
+          key: "loom-filter-options",
+          icon: "loom-filter",
+          size: "small",
+          label: "Filter sessions and folders",
+          variant: "ghost-muted",
+          onPress: () => void filters(recent),
+        }),
+        ...(filtered() ? [ui.box({ pin: { top: 5, right: 5 }, w: 5, h: 5, radius: 3, fill: "#4c6ef5" }, [])] : []),
+      ]),
     sidebar: () => ({
       only,
       hideIdle: idle.Get().hide,

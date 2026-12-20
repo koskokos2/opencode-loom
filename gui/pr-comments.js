@@ -153,6 +153,16 @@ function commentActions(rpc, open, agent) {
     ui.button({
       key: "loom-pr-" + id,
       text: label,
+      icon:
+        label === "Edit"
+          ? "edit"
+          : label === "Reply"
+            ? "comment"
+            : label === "Resolve"
+              ? "check"
+              : label === "Comment"
+                ? "plus"
+                : undefined,
       size: "small",
       variant: "ghost-muted",
       onPress: () => open(pr, intent()),
@@ -186,11 +196,11 @@ function commentActions(rpc, open, agent) {
         if (intent) list.push(button(pr, `suggest-${c.id}-${i}`, "Commit suggestion", () => intent))
       }
     }
-    return list.length ? [ui.row({ w: "full", gap: 5, wrap: true }, list)] : []
+    return list.length ? [ui.row({ w: "full", gap: thread ? 4 : 2, mt: 4, wrap: true }, list)] : []
   }
   /** @param {Detail} pr @param {Thread} t */
   function footer(pr, t) {
-    return ui.row({ w: "full", gap: 5, wrap: true }, [
+    return ui.row({ w: "full", gap: 4, px: 10, pb: 8, wrap: true }, [
       ...(t.replyTo > 0 ? [button(pr, "reply-" + t.id, "Reply", () => compose(rpc, pr, t))] : []),
       button(pr, "resolve-" + t.id, t.resolved ? "Reopen" : "Resolve", () => resolve(rpc, t)),
       ...agent(pr, [t], t.id),

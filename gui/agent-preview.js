@@ -160,7 +160,7 @@ function installPreview(ctx, data) {
           onPress: () => open(child.id),
         }),
       )
-    return ui.col({ key: "loom-agent-preview", w: "full", pad: 12, gap: 14 }, [
+    return ui.col({ key: "loom-agent-preview", w: "full", pad: 14, gap: 14 }, [
       ui.col({ w: "full", maxH: 360, gap: 6, scrollY: true }, body),
       ui.row({ w: "full", gap: 6, align: "center" }, [
         ui.button({

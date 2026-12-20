@@ -105,6 +105,7 @@ function handoff(ctx, data, exit) {
         : [
             ui.button({
               key: "loom-ask-" + id,
+              icon: "comment",
               text: all ? "Ask all" : "Ask",
               size: "small",
               variant: "ghost-muted",
@@ -115,6 +116,7 @@ function handoff(ctx, data, exit) {
         ? [
             ui.button({
               key: "loom-fix-" + id,
+              icon: "edit",
               text: fix,
               size: "small",
               variant: "ghost-muted",

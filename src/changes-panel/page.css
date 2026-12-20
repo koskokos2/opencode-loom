@@ -46,8 +46,8 @@ input:focus-visible {
   justify-content: center;
   align-items: center;
   color: var(--v2-text-text-weak);
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   border-radius: 5px;
 }
 .loom-icon:hover:enabled,

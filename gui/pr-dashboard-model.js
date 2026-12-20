@@ -84,9 +84,8 @@ function dot(pr, unread) {
     case "unresolved":
       return "status-info"
     case "running":
-      return "status-warning"
     case "waiting":
-      return "icon-weak"
+      return "status-warning"
     case "ready":
       return "status-success"
     case undefined:

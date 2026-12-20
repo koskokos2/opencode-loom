@@ -24,6 +24,28 @@ async function execute(rpc, plan, runID) {
     return rpc("gitMergeBase", { directory, runID, branch, base, stash, rebase: action === "rebase" })
   throw new Error("Missing branch")
 }
+/** @param {Run} run @param {string} status */
+function statusRow(run, status) {
+  const { done } = run
+  return ui.row({ w: "full", align: "center", gap: 6 }, [
+    run.unconfirmed
+      ? ui.icon("circle-exclamation", { size: 16, color: "status-warning" })
+      : done
+        ? ui.icon(done.ok ? "circle-check" : "circle-x", {
+            size: 16,
+            color: done.ok ? "status-success" : "status-danger",
+          })
+        : ui.loader({ size: 16 }),
+    ui.text(`${run.title} · ${status}`, {
+      key: "loom-git-status",
+      size: 16,
+      weight: "semibold",
+      wrap: true,
+      grow: 1,
+      minW: 0,
+    }),
+  ])
+}
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installGit(ctx, data) {
   const { Dialog, Server, System, Toast } = ctx.services
@@ -230,7 +252,7 @@ function installGit(ctx, data) {
     const retry = done && !done.ok && !run.unconfirmed && canStash(plan, output)
     const status = run.unconfirmed ? "Result unknown" : done ? (done.ok ? "Completed" : "Failed") : "Running…"
     return ui.col({ w: "full", h: "full", pad: 12, gap: 9 }, [
-      ui.text(`${title} · ${status}`, { key: "loom-git-status", size: 16, weight: "semibold", wrap: true, w: "full" }),
+      statusRow(run, status),
       ui.text(plan.directory, { size: 12, color: "text-muted", truncate: true, help: plan.directory }),
       ui.col({ w: "full", minH: 0, grow: 1, scrollY: true }, [
         ui.code({ key: "loom-git-log", content: output || status, w: "full", wrap: true }),

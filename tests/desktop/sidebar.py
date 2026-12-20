@@ -26,15 +26,17 @@ def elements(out, name):
 
 
 def check_focus(out, run, tap, key, menu, gui):
-    # Four strip marks, six folder buttons, seven preview buttons and the
-    # roving selection precede the first displaced host action.
+    # The host's settled scene can clear background activity. Count the actual
+    # strip, create, archive and preview buttons plus the roving selection.
     fitted = menu("sessions")
-    forward = fitted + [key("Tab", 1.1 + i * 0.06) for i in range(19)]
+    buttons = ("loom-jump-", "loom-only-", "loom-add-", "loom-archive-", "loom-agent-")
+    count = 2 + sum(bool(k and k.startswith(buttons)) for k in run("focus-start", fitted, "sessions"))
+    forward = fitted + [key("Tab", 1.1 + i * 0.06) for i in range(count)]
     assert run("forward", forward, "sessions")["location-trigger"]["focused"]
-    back = forward + [key("Tab", 2.45, shift=True)]
+    back = forward + [key("Tab", 3.65, shift=True)]
     previous = run("back", back, "sessions")
     assert previous["loom-options"]["focused"]
-    assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 2.95)], "sessions")
+    assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 4.15)], "sessions")
     missing = seeded(out, gui, "missing-focus", {})
     layout = missing / "layout.js"
     original = layout.read_text()
@@ -42,7 +44,7 @@ def check_focus(out, run, tap, key, menu, gui):
     layout.write_text(original.replace('Layout.Focus("main-content")', 'Layout.Focus("missing-target")'))
     fallback = run("missing-target", forward, "sessions", plugin=missing)
     assert fallback["loom-options"]["focused"]
-    again = run("missing-tab", forward + [key("Tab", 2.5)], "sessions", plugin=missing)
+    again = run("missing-tab", forward + [key("Tab", 3.65)], "sessions", plugin=missing)
     assert any(k and k.startswith("loom-") and row["focused"] for k, row in again.items())
     draft = fitted + [
         tap("loom-options", 1.12),
@@ -50,11 +52,11 @@ def check_focus(out, run, tap, key, menu, gui):
         tap("loom-options", 1.7),
         key("Escape", 1.9),
     ]
-    draft += [key("Tab", 2.1 + i * 0.06) for i in range(19)]
+    draft += [key("Tab", 2.1 + i * 0.06) for i in range(count)]
     assert run("draft-tab", draft, "sessions")["prompt"]["focused"]
-    switcher = draft + [key("Tab", 3.65, shift=True)]
+    switcher = draft + [key("Tab", 4.65, shift=True)]
     assert "loom-popup-filter" in run("draft-reverse", switcher, "sessions")
-    dismissed = run("draft-dismiss", switcher + [key("Escape", 4.15)], "sessions")
+    dismissed = run("draft-dismiss", switcher + [key("Escape", 5.15)], "sessions")
     assert "loom-popup-filter" not in dismissed and dismissed["prompt"]["focused"]
 
     plugins = out / "plugins"

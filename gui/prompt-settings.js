@@ -62,7 +62,7 @@ function promptSettings(ctx) {
     changed.Version()
     const spec = EDITABLE_PROMPTS.find((p) => p.key === key)
     const vars = spec?.vars.map((v) => `{{${v}}}`).join(", ")
-    return ui.col({ w: "full", h: "full", gap: 12, pad: 16, scrollY: true }, [
+    return ui.col({ w: "full", h: "full", gap: 8, pad: 16, scrollY: true }, [
       ui.select({
         key: "loom-prompt-choice",
         label: "Agent prompt",
@@ -101,7 +101,7 @@ function promptSettings(ctx) {
         editor,
         multiline: true,
         w: "full",
-        minH: 210,
+        minH: 200,
         grow: 1,
         placeholder: "Use default instructions",
       }),

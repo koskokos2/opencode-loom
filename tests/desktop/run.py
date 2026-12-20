@@ -131,7 +131,7 @@ if live_case and not args.cli:
 app = args.app.resolve()
 info = app.parent.parent / "Info.plist"
 desktop_version = plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] if info.exists() else ""
-TARGET = "2.6.4"
+TARGET = os.environ.get("LOOM_TEST_DESKTOP_VERSION", "2.6.4")
 if desktop_version and desktop_version != TARGET:
     parser.error(f"Expected Desktop {TARGET}, got {desktop_version}")
 print("Desktop:", desktop_version or app.name, flush=True)
@@ -326,10 +326,25 @@ def check_stress():
     check_boundaries(run, key)
 
 
+def running_scene(name, *args, **kwargs):
+    # Settled scenes in 2.6.6 clear background runs before the first frame.
+    source = out / "running.json"
+    if not source.exists():
+        data = json.loads(fixture.read_text())
+        data["status_events"] = [
+            {"type": "session.execution.started", "t": 0.2, "data": {"sessionID": identity}}
+            for identity in data["running"]
+        ]
+        source.write_text(json.dumps(data))
+    return run(name, *args, **kwargs, source=source, scene="status")
+
+
 def check_layout():
+    from appearance import check_appearance
     from inbox import check_inbox
     from palette import check_palette
 
+    check_appearance(out, run, tap, key)
     check_palette(run, tap, key)
     launcher = "plugin-titlebar-opencode-worktree-sidebar.sessions"
     split = run("split", menu("split"), "sessions")
@@ -382,7 +397,7 @@ def check_layout():
     assert all("loom-popup-" + name in picker for name in ("new", "active", "prs", "messages"))
     new = run("choose-folder", [key("e", cmd=True, shift=True), tap("loom-popup-new", 0.8)], width=680)
     assert "loom-choice-list" in new
-    check_inbox(out, run, tap, key)
+    check_inbox(out, running_scene, tap, key)
     history = run("history", [key("e", cmd=True, shift=True), tap("loom-popup-messages", 0.8)])
     assert "loom-history-filter" in history
     tab = run(
@@ -603,7 +618,9 @@ def check_live(cli):
             if args.groups:
                 from groups import check_branches
 
-                return check_branches(out, run, tap, key, request, url, directories[1], second)
+                return check_branches(
+                    out, run, tap, key, request, url, directories[1], second, MANIFEST.parent
+                )
             if args.installed:
                 from installed import check_install
 
@@ -869,7 +886,10 @@ def check_live(cli):
             tree = json.loads((out / "live/tree.json").read_text())
             assert not any("Could not refresh" in e.get("text", "") for e in tree["elements"])
             texts = [e.get("text") for e in tree["elements"] if "loom-rows" in e["path"]]
-            assert "feat/storefront" in texts and "✱ 1" in texts, texts
+            assert (
+                "feat/storefront" in texts
+                and result["loom-changes-" + str(out / "storefront")]["label"] == "Changes · 1"
+            ), texts
             assert all(s["title"] in texts for s in sessions)
             for query in ("feat/storefront", "refunds"):
                 matches = run(
@@ -904,7 +924,9 @@ def check_live(cli):
                     tree = json.loads((out / f"open-{i}/tree.json").read_text())
                     path = "loom-dir-" + urllib.parse.quote(str(directory), safe="") + "/"
                     info = [e.get("text") for e in tree["elements"] if path in e["path"]]
-                    assert branch in info and ("✱ 1" in info) == (directory != repo), info
+                    assert branch in info and (
+                        result.get("loom-changes-" + str(directory), {}).get("label") == "Changes · 1"
+                    ) == (directory != repo), info
 
             # A write from another client must reach this window via the RPC
             # event stream, even when the changed worktree isn't active.
@@ -967,7 +989,7 @@ def check_live(cli):
 if args.activity and not args.cli:
     from activity import check_activity
 
-    check_activity(out, run, tap, key, menu, MANIFEST.parent)
+    check_activity(out, running_scene, tap, key, menu, MANIFEST.parent)
 elif args.sidebar and not args.cli:
     from sidebar import check_sidebar
 

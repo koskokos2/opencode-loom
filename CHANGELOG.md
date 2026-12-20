@@ -5,6 +5,9 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 ## 2026-12-20
 
 - **Fit Sidebar** now hides OpenCode’s built-in session list by default. Loom keeps your saved layout if you’ve already chosen one.
+- Hover a folder for **+** or a session for **Archive**. Click a pin to unpin, or hover a pull request title for **Copy link**.
+- Restored the original folder, Git, pull request and diff icons. The keyboard button in **Sessions** brings back shortcut hints.
+- Fixed rapid Tab presses in **Sessions** sometimes stopping one tab early.
 - Fixed the **Sessions** shortcut failing to reopen the picker after closing **History** or another tab with the keyboard.
 - Fixed **Git changes** giving up too soon when the browser engine starts slowly.
 - Fixed **Review PR in Loom** checking the wrong OpenCode process when several were running. Replace the installed Quick Action to update it.

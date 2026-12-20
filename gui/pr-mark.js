@@ -5,9 +5,24 @@ const { facts, dot } = require("./pr-dashboard-model")
 function prMark(pr, unread) {
   const color = dot(pr, unread)
   const help = [`${pr.repo} #${pr.number}`, pr.title, ...facts(pr, false, unread)].join(" · ")
-  return ui.row({ align: "center", gap: 2, help }, [
-    ui.icon("branch", { size: 14, color: pr.state === "open" ? "icon-base" : "icon-weak" }),
-    ...(color ? [ui.box({ fill: color, w: 6, h: 6, radius: 3 }, [])] : []),
+  return ui.box({ w: 14, h: 14, help }, [
+    stateIcon(pr.state),
+    ...(color ? [ui.box({ pin: { right: -2, bottom: -2 }, fill: color, w: 5, h: 5, radius: 3 }, [])] : []),
   ])
 }
-module.exports = { prMark }
+/** @param {BranchPr["state"]|"closed"} state */
+function stateIcon(state) {
+  const suffix = state === "merged" || state === "closed" ? "-" + state : ""
+  return ui.icon("opencode-worktree-sidebar:loom-pr" + suffix, {
+    size: 14,
+    color:
+      state === "merged"
+        ? "#a371f7"
+        : state === "closed"
+          ? "status-danger"
+          : state === "draft"
+            ? "icon-weak"
+            : "status-success",
+  })
+}
+module.exports = { prMark, stateIcon }

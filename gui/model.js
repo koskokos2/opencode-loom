@@ -169,7 +169,8 @@ function visibleRows(model, git, closed, filter, options) {
       if (!open) continue
     }
     const open = narrow || !!filter || !(closed.has(group.key) || closed.has(group.path))
-    rows.push({ key: "dir-" + group.path, group, open })
+    const start = rows.length
+    rows.push({ key: "dir-" + group.path, group, open, rail: collection?.color })
     if (!open) continue
     const sorted = options.byStatus ? [...items].sort((a, b) => rank(a) - rank(b) || b.updated - a.updated) : items
     const limit = options.limits.get(group.path) ?? options.limit
@@ -181,6 +182,7 @@ function visibleRows(model, git, closed, filter, options) {
       else add(group, item)
     }
     if (!filter && !narrow && (more || limit > options.limit)) rows.push({ key: "more-" + group.path, group, more })
+    if (collection) for (let i = start + 1; i < rows.length; i++) rows[i].rail = collection.color
   }
   return { rows, sessions }
 }

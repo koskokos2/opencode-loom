@@ -94,17 +94,18 @@ function createChoices(ctx, data, tree) {
                   h: 49,
                   px: 8,
                   align: "center",
-                  gap: 8,
-                  radius: 6,
+                  gap: 6,
+                  radius: 8,
                   role: "button",
                   focusable: true,
                   label,
                   selected: i === selected,
+                  hoverGroup: true,
                   hover: "surface-hover",
                   onPress: (e) => pick(i, e.alt),
                 },
                 [
-                  ui.icon("folder", { size: 16 }),
+                  ui.icon("folder", { size: 14, color: "icon-base" }),
                   ui.col({ grow: 1, minW: 0, gap: 3 }, [
                     ui.text(label, { size: 14, weight: "medium", truncate: true }),
                     ui.text(detail, { size: 12, truncate: true, color: "text-muted", help: detail }),
@@ -120,6 +121,7 @@ function createChoices(ctx, data, tree) {
                         }),
                       ]
                     : []),
+                  ui.icon("plus", { size: 14, color: "icon-base", revealOnHover: i !== selected }),
                 ],
               )
             },
@@ -204,7 +206,8 @@ function installPicker(ctx, data, tree, prs) {
     if (id === "active") inbox.start()
     if (id === "all") palette.start()
     changed.Fire()
-    focus = task.delay(0.05, () => {
+    // Mount the new editor before the next rapid Tab (50 ms in Desktop's replay).
+    focus = task.delay(0.01, () => {
       if (Dialog.IsOpen("switcher")) editors.get(id)?.Focus()
     })
   }
@@ -334,15 +337,17 @@ function installPicker(ctx, data, tree, prs) {
         {
           w: "full",
           h: "full",
-          gap: 8,
-          pad: 10,
+          gap: 6,
+          pt: 12,
+          px: 6,
+          pb: 8,
           keys: pickerKeys,
           onKey: ({ keyName }) => {
             if (keyName) shortcut(keyName)
           },
         },
         [
-          ui.row({ w: "full", gap: 2, align: "center" }, [
+          ui.row({ w: "full", gap: 2, align: "center", wrap: true }, [
             ...showing.map(({ id, label }) =>
               ui.button({
                 text: id === "active" && needs ? `${label} · ${needs}` : label,
@@ -353,9 +358,21 @@ function installPicker(ctx, data, tree, prs) {
                 onPress: () => choose(id),
               }),
             ),
+            ui.box({ grow: 1 }, []),
+            ui.iconButton({
+              key: "loom-keyboard",
+              icon: "opencode-worktree-sidebar:loom-keyboard",
+              label: "Keyboard shortcuts",
+              size: "small",
+              variant: "ghost-muted",
+              onPress: () => {
+                showHints = !showHints
+                changed.Fire()
+              },
+            }),
             ui.iconButton({
               key: "loom-tabs",
-              icon: "settings-gear",
+              icon: "eye",
               label: "Visible tabs",
               help: "Visible tabs · Mod+Shift+.",
               size: "small",
@@ -368,7 +385,7 @@ function installPicker(ctx, data, tree, prs) {
                     key: "loom-history-toggle",
                     label: selected === "all" ? "Search in history" : "Search titles",
                     help: (selected === "all" ? "Search in history" : "Search titles") + " · Alt+Enter",
-                    icon: selected === "all" ? "clock" : "magnifying-glass",
+                    icon: selected === "all" ? "opencode-worktree-sidebar:loom-text-search" : "magnifying-glass",
                     size: "small",
                     variant: "ghost-muted",
                     onPress: toggleHistory,
@@ -377,15 +394,17 @@ function installPicker(ctx, data, tree, prs) {
               : []),
             ...(selected === "prs" && Sessions.Routed()
               ? [
-                  ui.button({
+                  ui.iconButton({
                     key: "loom-panel-open",
-                    text: "Open in panel",
+                    label: "Open in panel",
+                    icon: "opencode-worktree-sidebar:loom-expand-h",
                     variant: "ghost-muted",
                     size: "small",
                     onPress: prs.openPanel,
                   }),
                 ]
               : []),
+            closeButton(() => shortcut("mod+w")),
           ]),
           selected === "all"
             ? ui.col({ grow: 1, minH: 0, w: "full" }, [
@@ -430,5 +449,16 @@ function installPicker(ctx, data, tree, prs) {
   })
   ctx.Disposing.Connect(close)
   return open
+}
+/** @param {()=>void} onPress */
+function closeButton(onPress) {
+  return ui.iconButton({
+    key: "loom-picker-close",
+    icon: "close-small",
+    label: "Close",
+    size: "small",
+    variant: "ghost-muted",
+    onPress,
+  })
 }
 module.exports = { installPicker }

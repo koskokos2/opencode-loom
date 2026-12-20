@@ -117,9 +117,13 @@ function installTimeline(ctx, data, recovery, inspect) {
     const showing = expanded === index
     const label = [info, item.reason, backup].filter(Boolean).join(" · ")
     const parts = []
-    if (heading) parts.push(ui.text(day, { size: 12, weight: "semibold", color: "text-muted", mt: 10, mb: 4 }))
+    if (heading) parts.push(ui.text(day, { size: 12, weight: "semibold", color: "text-muted", mt: 14, mb: 5 }))
     parts.push(
-      ui.row({ w: "full", align: "center", gap: 4 }, [
+      ui.row({ w: "full", align: "center", gap: 6 }, [
+        ui.box(
+          { w: 7, h: 7, radius: 4, fill: !item.ok ? "status-danger" : backup ? "status-info" : "status-success" },
+          [],
+        ),
         ui.frame(
           {
             key: "loom-log-entry-" + index,
@@ -134,7 +138,7 @@ function installTimeline(ctx, data, recovery, inspect) {
             gap: 6,
             hover: "surface-hover",
             radius: 6,
-            px: 5,
+            px: 8,
             onPress: () => {
               expanded = showing ? -1 : index
               changed.Fire()
@@ -143,7 +147,7 @@ function installTimeline(ctx, data, recovery, inspect) {
           [
             ui.icon(showing ? "chevron-down" : "chevron-right", { size: 12 }),
             ui.col({ grow: 1, minW: 0, gap: 3 }, [
-              ui.text(headline, { size: 14, weight: "medium", truncate: true, help: headline }),
+              ui.text(headline, { size: 13, weight: "medium", truncate: true, help: headline }),
               ui.text(label, {
                 size: 12,
                 truncate: true,
@@ -240,9 +244,10 @@ function installTimeline(ctx, data, recovery, inspect) {
           clearable: true,
           keys: query ? ["Escape"] : [],
         }),
-        ui.button({
+        ui.iconButton({
           key: "loom-log-refresh",
-          text: loading ? "Refreshing…" : message ? "Retry" : "Refresh",
+          label: loading ? "Refreshing…" : message ? "Retry" : "Refresh",
+          icon: "refresh",
           disabled: loading,
           onPress: () => void refresh(),
           variant: "ghost",

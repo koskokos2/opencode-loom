@@ -305,13 +305,16 @@ function renderHistory(view) {
         ui.text(title, { size: 14, weight: "semibold", truncate: true, grow: 1, minW: 0 }),
         ...(anchor(row)
           ? [
-              ui.button({
-                text: expandedHere ? "Collapse" : "Preview",
-                key: "loom-preview-" + row.sessionID,
-                size: "small",
-                variant: "ghost-muted",
-                onPress: () => void show(row),
-              }),
+              ui.box({ revealOnHover: !expandedHere }, [
+                ui.iconButton({
+                  label: expandedHere ? "Collapse" : "Preview",
+                  icon: expandedHere ? "chevron-down" : "chevron-right",
+                  key: "loom-preview-" + row.sessionID,
+                  size: "small",
+                  variant: "ghost-muted",
+                  onPress: () => void show(row),
+                }),
+              ]),
             ]
           : []),
       ]),
@@ -358,10 +361,12 @@ function renderHistory(view) {
         {
           key: "loom-history-" + row.sessionID,
           w: "full",
-          pad: 8,
-          gap: 4,
+          px: 8,
+          py: 6,
+          gap: 2,
+          hoverGroup: true,
           hover: "surface-hover",
-          radius: 6,
+          radius: 8,
           selected: cursor === i,
           focusable: true,
           role: "button",

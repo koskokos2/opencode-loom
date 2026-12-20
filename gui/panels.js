@@ -107,7 +107,7 @@ function installPanels(ctx) {
       return ui.row({ align: "center" }, [
         ui.iconButton({
           key: "loom-full-width-" + (props.pane || "side"),
-          icon: "expand",
+          icon: "opencode-worktree-sidebar:loom-expand-h",
           label: "Full width",
           variant: "ghost-muted",
           size: "small",
@@ -135,7 +135,7 @@ function installPanels(ctx) {
           ui.text(full.panel.title, { weight: "medium", size: 14, grow: 1, truncate: true }),
           ui.iconButton({
             key: "loom-collapse",
-            icon: "collapse",
+            icon: "opencode-worktree-sidebar:loom-collapse-h",
             label: "Exit full width",
             variant: "ghost-muted",
             onPress: () => exit(),

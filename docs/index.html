@@ -4198,11 +4198,14 @@
           windows. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s
           hidden. Open the three-dot menu for New session, Search sessions, Automations and Settings. Very short windows
           show native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
-          screen readers or plugin footers. The preview also supports dragging folder icons to group worktrees, finding
-          checkouts by PR number, recent searches, activity filters, indexed History and a shared PR list. In
-          <strong>All</strong>, try <code>repo:tools is:unread</code> or type <code>&gt;</code> for
-          <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into
-          <strong>History</strong>, narrow it to a project and preview the matching conversation. Use
+          screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
+          <strong>Archive</strong>. Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and
+          the eye controls tab visibility. Click a PR mark in the activity strip to open it or a grouped count to choose
+          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folder
+          icons to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History
+          and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
+          <code>&gt;</code> for <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a
+          search into <strong>History</strong>, narrow it to a project and preview the matching conversation. Use
           <strong>Actions</strong> to insert a reference in your draft. Click a timer for
           <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
@@ -4386,7 +4389,7 @@
                   <div class="set-row">
                     <div class="lab">
                       <b>Worktree sidebar · 2.6.4 preview</b>
-                      <span data-fit-hint>Hide the built-in list. Open Sessions from the three-dot menu.</span>
+                      <span data-fit-hint>Hide the built-in list. Hover folders for + and sessions for Archive.</span>
                     </div>
                     <select aria-label="Worktree sidebar" data-fit-preview>
                       <option>Keep OpenCode list below</option>
@@ -9033,7 +9036,7 @@
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
             "Keep the OpenCode list below Loom. Open Sessions from the three-dot menu.",
-            "Hide the built-in list. Open Sessions from the three-dot menu.",
+            "Hide the built-in list. Hover folders for + and sessions for Archive.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
             "Restore native navigation. The Sessions picker stays available.",
@@ -10348,7 +10351,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Click a timer for Agent activity. In Inbox, snooze alerts, compare overlapping edits or choose Since I last looked to see new commits.",
+              "Hover a folder for + or a session for Archive. Click a pin to unpin or a timer for Agent activity. In Inbox, snooze alerts or compare overlapping edits.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

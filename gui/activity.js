@@ -2,15 +2,14 @@ const ui = require("@opencode/ui")
 
 const { status } = require("./model")
 const { savedValue } = require("./stores")
+const { prMark } = require("./pr-mark")
 
 /** @param {NonNullable<ReturnType<typeof status>>} kind */
 function mark(kind) {
-  if (kind === "running") return ui.loader({ size: 13 })
-  if (kind === "unread") return ui.text("●", { size: 9 })
+  if (kind === "running") return ui.loader({ size: 10 })
+  if (kind === "unread") return ui.box({ w: 7, h: 7, radius: 4, fill: "#4c6ef5" }, [])
   const color = kind === "error" ? "status-danger" : "status-warning"
-  return ui.box({ w: 13, h: 13, center: true, border: color, radius: 7 }, [
-    ui.text("!", { size: 10, weight: "semibold", color }),
-  ])
+  return ui.icon("circle-exclamation", { size: 14, color })
 }
 
 /** @param {Folder} group @param {Set<string>} unread */
@@ -22,8 +21,8 @@ function summary(group, unread) {
   return []
 }
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select @param {(pr:BranchPr)=>void} openPr */
-function createStrip(ctx, data, select, openPr) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
+function createStrip(ctx, data, select, reader) {
   const { Store, Menu } = ctx.services
   const enabled = savedValue(Store, "activityStrip", { shown: true })
   const style = savedValue(Store, "stripStyle", { by: "marks" })
@@ -97,8 +96,8 @@ function createStrip(ctx, data, select, openPr) {
               focusable: true,
               label,
               help: label,
-              h: 22,
-              px: 5,
+              h: 20,
+              px: 3,
               center: true,
               hover: "surface-hover",
               radius: 5,
@@ -117,11 +116,32 @@ function createStrip(ctx, data, select, openPr) {
         )
       }
     }
-    if (prs.size)
+    if (prs.size && !compact && total + prs.size <= 8 && prs.size <= 3) {
+      for (const pr of prs.values()) {
+        controls.push(
+          ui.box(
+            {
+              key: `loom-strip-${pr.repo}#${pr.number}`,
+              role: "button",
+              focusable: true,
+              label: `${pr.repo} #${pr.number} · ${pr.title}`,
+              w: 20,
+              h: 20,
+              center: true,
+              hover: "surface-hover",
+              radius: 5,
+              onPress: () => reader.open(pr),
+            },
+            [prMark(pr, reader.comments.label(pr))],
+          ),
+        )
+      }
+    } else if (prs.size)
       controls.push(
         ui.button({
           key: "loom-strip-prs",
-          text: `PR ${prs.size}`,
+          icon: "opencode-worktree-sidebar:loom-pr",
+          text: String(prs.size),
           help: "Open and draft pull requests on local branches",
           variant: "ghost-muted",
           size: "small",
@@ -131,11 +151,16 @@ function createStrip(ctx, data, select, openPr) {
               items: Array.from(prs, ([id, pr]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
             }).then((id) => {
               const pr = id && prs.get(id)
-              if (pr) openPr(pr)
+              if (pr) reader.open(pr)
             }),
         }),
       )
-    return [ui.row({ key: "loom-activity", h: 25, w: "full", align: "center", gap: 1, clip: true }, controls)]
+    return [
+      ui.row(
+        { key: "loom-activity", h: 22, pl: 5, pr: 3, mb: 4, w: "full", align: "center", gap: 6, clip: true },
+        controls,
+      ),
+    ]
   }
 }
 

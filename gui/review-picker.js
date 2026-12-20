@@ -4,6 +4,7 @@ const { openReviewPanels } = require("./panel-history")
 const { reviewCheckout } = require("./review-checkout")
 const { reviewTargets } = require("./review-targets")
 const { relativeTime } = require("./generated/agent-activity")
+const { stateIcon } = require("./pr-mark")
 /** @typedef {import("./review-checkout").Review} Review */
 /** @typedef {import("./review-checkout").Choice} Choice */
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
@@ -202,10 +203,8 @@ function installReview(ctx, data, git) {
     const ref = pasted(editor.Text())
     return ui.col({ w: "full", h: "full", gap: 9, pad: 14, clip: true }, [
       ui.row({ w: "full", align: "center", gap: 8 }, [
+        ...(review && !running ? [backButton(back)] : []),
         ui.text("Review PR", { size: 16, weight: "semibold", grow: 1 }),
-        ...(review && !running
-          ? [ui.button({ key: "loom-review-back", text: "Back", size: "small", onPress: back })]
-          : []),
         ui.button({
           key: "loom-review-close",
           text: running ? "Close" : "Cancel",
@@ -273,7 +272,7 @@ function installReview(ctx, data, git) {
                           onPress: (e) => void choose(pr, e.shift || e.alt),
                         },
                         [
-                          ui.text(`#${pr.number} · ${pr.title}`, { size: 14, weight: "medium", truncate: true }),
+                          reviewTitle(pr),
                           ui.text(
                             [
                               pr.draft ? "Draft" : pr.state,
@@ -311,5 +310,23 @@ function installReview(ctx, data, git) {
   })
   ctx.Disposing.Connect(clear)
   return open
+}
+/** @param {()=>void} back */
+function backButton(back) {
+  return ui.iconButton({
+    key: "loom-review-back",
+    icon: "chevron-left",
+    label: "Back",
+    variant: "ghost-muted",
+    size: "small",
+    onPress: back,
+  })
+}
+/** @param {Item} pr */
+function reviewTitle(pr) {
+  return ui.row({ w: "full", align: "center", gap: 6 }, [
+    stateIcon(pr.draft && pr.state === "open" ? "draft" : pr.state),
+    ui.text(`#${pr.number} · ${pr.title}`, { size: 13, weight: "medium", grow: 1, minW: 0, truncate: true }),
+  ])
 }
 module.exports = { installReview }

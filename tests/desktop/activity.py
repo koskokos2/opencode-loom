@@ -9,8 +9,8 @@ from sidebar import elements, seeded
 
 
 def check_activity(out, run, tap, key, menu, gui):
-    fitted = menu("sessions")
-    initial = run("activity", fitted, "sessions")
+    fitted = menu("side")
+    initial = run("activity", fitted)
     mark = next(
         k
         for k, row in initial.items()
@@ -18,18 +18,18 @@ def check_activity(out, run, tap, key, menu, gui):
     )
     identity = mark.removeprefix("loom-agent-")
     preview = fitted + [tap(mark, 1.45)]
-    pinned = run("pinned", preview, "sessions")
+    pinned = run("pinned", preview)
     assert "loom-agent-open" in pinned and pinned["title-button"]["label"] == initial["title-button"]["label"]
-    assert "loom-agent-open" not in run("dismiss", preview + [key("Escape", 2.2)], "sessions")
-    opened = run("open-agent", preview + [tap("loom-agent-open", 2.1)], "sessions")
+    assert "loom-agent-open" not in run("dismiss", preview + [key("Escape", 2.2)])
+    opened = run("open-agent", preview + [tap("loom-agent-open", 2.1)])
     assert "Migrate config" in opened["title-button"]["label"]
     hover = fitted + [{"type": "move", "t": 1.4, "key": "loom-session-" + identity}]
-    run("hover", hover, "sessions")
+    run("hover", hover)
     session_key = "loom-session-" + identity
     title = initial[session_key]["label"]
 
     def displayed(name, events, plugin=True):
-        rows = run(name, events, "sessions", fixture_at=3.1, plugin=plugin)
+        rows = run(name, events, fixture_at=3.1, plugin=plugin)
         assert rows[session_key]["label"] == title
         return next(row["text"] for row in elements(out, name) if row["path"].endswith(session_key + "/#0"))
 
@@ -47,11 +47,11 @@ def check_activity(out, run, tap, key, menu, gui):
 
     assert not has_age("activity")
     timed = seeded(out, gui, "time", {"activityTime": {"shown": True}})
-    run("time", fitted, "sessions", plugin=timed)
+    run("time", fitted, plugin=timed)
     assert has_age("time")
     for mode in ["click", "off"]:
         plugin = seeded(out, gui, "preview-" + mode, {"agentPreview": {"mode": mode}})
-        result = run(mode, hover, "sessions", plugin=plugin)
+        result = run(mode, hover, plugin=plugin)
         assert (mark in result) == (mode == "click")
 
 

@@ -283,24 +283,24 @@ function createInbox(ctx, data, tree, records, open) {
                       focusable: true,
                       label: row.title,
                       selected: row === selected,
-                      h: 49,
+                      h: 46,
                       grow: 1,
                       minW: 0,
                       px: 8,
-                      gap: 8,
+                      gap: 6,
                       align: "center",
                       direction: "row",
-                      radius: 6,
+                      radius: 8,
                       hover: "surface-hover",
                       onPress: () => visit(row),
                       onContextMenu: (e) => void menu(row, e),
                     },
                     [
                       row.priority === "ready"
-                        ? ui.text("✓", { size: 14, color: "status-success" })
+                        ? ui.icon("check", { size: 14, color: "status-success" })
                         : mark(row.priority === "needs" ? "waiting" : "running"),
-                      ui.col({ grow: 1, minW: 0, gap: 3 }, [
-                        ui.text(row.title, { size: 14, weight: "medium", truncate: true }),
+                      ui.col({ grow: 1, minW: 0, gap: 2 }, [
+                        ui.text(row.title, { size: 13, weight: "medium", truncate: true }),
                         ui.text(row.detail, { size: 12, color: "text-muted", truncate: true, help: row.detail }),
                       ]),
                     ],

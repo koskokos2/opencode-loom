@@ -1,6 +1,26 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { GROUP_ICONS } from "../src/icons/group/catalog"
 
+// Share Loom's original artwork with the native host and embedded renderer.
+for (const name of [
+  "changes",
+  "collapse-h",
+  "expand-h",
+  "filter",
+  "folder-open",
+  "keyboard",
+  "pr",
+  "pr-closed",
+  "pr-merged",
+  "sort-newest",
+  "sort-oldest",
+  "sort-priority",
+  "text-search",
+  "threads",
+]) {
+  writeFileSync(`gui/icons/loom-${name}.svg`, readFileSync(`src/icons/${name}.svg`))
+}
+
 // Rune allows 64 plugin icons, and deferred virtual rows cannot draw ui.image.
 // Pack nine 24px drawings into each square icon, clipped to one cell by the UI.
 const file = (name: string) => readFileSync(`src/icons/group/${name}`, "utf8")

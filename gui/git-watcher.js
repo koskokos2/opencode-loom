@@ -80,7 +80,10 @@ function installWatcher(ctx, data) {
     const paths = directories().filter((path) => path.toLowerCase().includes(filter))
     const ranks = active()
     return ui.col({ pad: 12, w: "full", h: "full", gap: 9 }, [
-      ui.text("Git status", { weight: "semibold", size: 16 }),
+      ui.row({ gap: 8, align: "center" }, [
+        ui.icon("branch", { size: 16, color: "icon-base" }),
+        ui.text("Git status", { weight: "semibold", size: 16 }),
+      ]),
       ui.text(
         [info?.version, info?.executable].filter(Boolean).join(" · ") ||
           (loading ? "Checking Git…" : "Git unavailable"),

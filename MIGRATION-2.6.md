@@ -594,6 +594,36 @@ The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolat
 
 - **11c** — All 42 native Desktop runs passed on the candidate. The final batch covered aliases, Linear, settings, navigation, activity, groups, session moves, Inbox, Git and recovery. The 580 captures included 13,129 occurrences of named Loom controls checked by the harness. Counts include repeated controls across captures.
 
+## 12 · Visual comparison with Loom 2.5
+
+Additional macOS gate on Desktop 2.6.6. Keep the original 11 gates and their 2.6.4 evidence separate. Reference: frozen `13ba90d`, its `src/styles/tree`, `src/styles/changes`, `src/icons`, components and `docs/readme` images. OpenCode artwork comes from `v2.5.1:packages/ui/src/icons/catalog.ts`. Keep **Fit Sidebar**, the three-dot navigation menu and the narrow-only launcher.
+
+| Area                       | 2.5 reference and native comparison                                                                                                                                                                                                                                   | Implement | Verify | Hunt | Retest |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------ | ---- | ------ |
+| 12a · Tree and groups      | `folder-rows.css`, `session-rows.css`, `folder-groups.css`: 8-point inset, 14-point icon, 6-point gap, 28-point text alignment, 26-point session rows, 8-point corners. Restore leading pins, hover actions and the group rail through virtual rows.                  | [x]       | [x]    | [x]  | [x]    |
+| 12b · Search and activity  | `sidebar-filter.css`, `activity-strip.css`, `agent-preview.css`: three filter bars and active dot, 22-point strip, 10-point loader, elapsed before spinner, blue unread mark, 14-point preview padding. Individual PR icons open details; grouped counts open a menu. | [x]       | [x]    | [x]  | [x]    |
+| 12c · Sessions             | `popup.tsx`, `popup.css`, `popup-lists.css`, `inbox.css`: All uses the flat tree. Restore keyboard, visibility and close controls at the right, preview chevrons, New plus and 13/12-point Inbox lines. Keep the History toggle and accessible actions beside search. | [x]       | [x]    | [x]  | [x]    |
+| 12d · Git and worktrees    | `sidebar-items.tsx`, `git-activity.css`, `git-dialogs.css`: replace text arrows and asterisk with artwork, align counts right, put PR state before branch, use the base dot, restore activity refresh and Git result icons.                                           | [x]       | [x]    | [x]  | [x]    |
+| 12e · PRs and Sprint       | `pr-queue.css`, `pr-panel-header.css`, `pr-panel-tabs.css`, `pr-panel-threads.css`, `review-pr.css`: restore sort and state artwork, 5-point readiness dot, 10-point card padding, 14.5-point title, copy actions, tab icons, file rail and thread actions.           | [x]       | [x]    | [x]  | [x]    |
+| 12f · Changes              | `page-controls.tsx` replaced hand-drawn approximations with the original 18 host drawings, three aliases and seven Loom SVGs. Restore 24-point buttons and horizontal expand/collapse. Check working, commit, PR and full-width views.                                | [x]       | [x]    | [x]  | [x]    |
+| 12g · Settings and dialogs | `prompts.css`, `model-aliases.css`, `git-dialogs.css`: restore 8-point prompt spacing, 200-point minimum editor and watcher branch icon. Native model choices, switches, diagnostics, Linear accounts and confirmation dialogs retain Desktop controls.               | [x]       | [x]    | [x]  | [x]    |
+
+### Visual checks and limitations
+
+- `LOOM_TEST_DESKTOP_VERSION=2.6.6` selects the installed host and matching CLI for `tests/desktop/run.py`. The default remains 2.6.4. `appearance.py` checks screenshot contrast as well as rectangles because an invisible Rune control can still appear in the element tree.
+- `stories/scenes.rs` clears background runs in settled scenes on 2.6.6. Replay explicit execution starts in the status scene for Inbox and activity tests. `opencode-plugin-runtime/src/icons.rs` caps plugins at 64 drawings; the group icon sheets keep the total below that cap.
+- Native menus, prompts, settings rows, titlebar, text metrics and scrollbars use Desktop styling. The renderer reserves space for hover controls even while hidden. The PR reader and dashboard remain native layouts; Changes reuses the web renderer. No claim of identical pixels across hosts.
+
+### 2026-12-20 · 2.6.6 verification
+
+- Compared frozen source and reference screenshots with native PNGs and element rectangles. Verified 14 native SVGs against their Loom source files. Checked the shared host catalog across the 2.5.1 and 2.6.6 tags. The comparison did not run a second live 2.5 installation.
+- Measured hidden and revealed **+** and **Archive** in both themes. Verified unpin persistence and archive confirmation in an installed profile. A clipped first group initially defeated the edit test. Scroll it fully into view, then hover before opening options. Replayed grouping, ungrouping and dragging from **All**.
+- Checked 5,000 sessions, zoom, RTL, short windows, resize, footer recovery and Tab traversal including the new archive buttons. Fixed a focus delay that dropped the fourth rapid Tab. Replayed the picker, keyboard hints, search transfer, title scrolling, previews, snoozing and history expansion.
+- Checked local Git changes, branch switching, linked worktrees, streamed failures, unknown results, backups and recovery. Compared PR queue, detail, comments and review checkout with simulated GitHub and Linear. Reopened expanded Changes, compared commits and switched between local and PR diffs.
+- Checked alias selection, unavailable models, prompt reset and edit conflicts, settings search, diagnostics, release notes and simulated account switching. Existing macOS exclusions still apply.
+- Rechecked PR titles and thread controls against `pr-panel.png`. Compacted branch and diff statistics under the title, added muted copy controls and restored Ask and Fix icons. Replayed narrow and wide previews, comment actions, reviewer expansion, saved scroll positions and file jumps. The native reader still uses Desktop buttons, text author labels and **View diff**. The copy buttons were checked for presence and labels only.
+- Typecheck, lint, Ruff, package smoke, build, 1,426 automated tests and 32 Chromium journeys passed. Two RPC tests failed during concurrent native and Chromium runs; both passed in isolation and in the full rerun.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

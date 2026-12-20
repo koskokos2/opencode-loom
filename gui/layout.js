@@ -110,7 +110,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
         hover: "surface-hover",
         onPress: () => void options(),
       },
-      [ui.text("•••", { size: 10, color: "text-weak" })],
+      [ui.icon("opencode-worktree-sidebar:loom-more", { size: 16, color: "icon-base" })],
     )
 
   // A displaced native list still participates in Tab traversal.

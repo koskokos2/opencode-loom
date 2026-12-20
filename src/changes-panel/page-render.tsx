@@ -6,7 +6,7 @@ import { createPolishField } from "../polish"
 import { changesCache, commitsCache, remoteCache, viewedMemory, viewedWrites } from "./caches"
 import { prOfChangesTab } from "./pr-ref"
 import type { ChangesPanelDeps } from "./deps"
-import { controls, theme, translate } from "./page-controls"
+import { controls, pageIcons, theme, translate } from "./page-controls"
 import type { PageSession } from "./page-channel"
 import type { pageReads } from "./page-reads"
 import { isTurn, type PagePrefs, type PageState } from "./page-state"
@@ -174,15 +174,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     snapshot: () => undefined,
     switchBranch: () => send({ kind: "switch" }),
     changed: () => send({ kind: "refresh" }),
-    icons: {
-      commit: "outline-list-changelog",
-      contextLess: "minus",
-      contextMore: "plus",
-      contextAll: "bullet-list",
-      filter: "sliders",
-      split: "split",
-      pr: "branch",
-    },
+    icons: pageIcons,
     prefs: {
       layout: () => prefs().layout,
       setLayout: (value) => set("layout", value),

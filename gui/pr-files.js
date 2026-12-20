@@ -24,6 +24,7 @@ function reviewFiles(ctx) {
       key: "loom-thread-files",
       size: "small",
       text: shown ? "Hide files" : "Show files",
+      icon: shown ? "file-tree-active" : "file-tree",
       onPress: () => saved.Set({ shown: !shown }),
     })
     if (!shown) return ui.col({ w: "full", grow: 1, minH: 0, gap: 6 }, [toggle, list])

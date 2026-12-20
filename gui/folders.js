@@ -92,8 +92,9 @@ function createFolders(ctx, data) {
   /** @param {Folder} target @param {boolean} dialog @param {boolean} expanded */
   function handle(target, dialog, expanded) {
     const member = groupOf(groups(), target.path)
-    const icon = ui.icon(expanded ? "folder-open" : "folder", {
-      size: 15,
+    const icon = ui.icon(expanded ? "opencode-worktree-sidebar:loom-folder-open" : "folder", {
+      size: 14,
+      hoverGroupColor: member ? tint(member.color) : "text-strong",
       color: member ? tint(member.color) : "icon-base",
       cursor: "grab",
     })
@@ -192,12 +193,13 @@ function createFolders(ctx, data) {
           {
             key: (dialog ? "loom-popup-group-" : "loom-group-") + collection.id,
             direction: "row",
-            h: 32,
+            h: 24,
             w: "full",
             align: "center",
             gap: 6,
-            px: 5,
-            radius: 5,
+            px: 8,
+            radius: 8,
+            hoverGroup: true,
             role: "button",
             label: collection.name,
             help: collection.name + "\n" + members.map((member) => member.name).join(", "),
@@ -207,11 +209,12 @@ function createFolders(ctx, data) {
             onContextMenu: (e) => void edit(collection, anchor, e),
           },
           [
-            ui.icon(row.open ? "chevron-down" : "chevron-right", { size: 13, color }),
             collection.icon
-              ? editor.image(collection.icon, collection.color, 16)
-              : ui.box({ w: 8, h: 8, radius: 4, fill: color }, []),
-            ui.text(collection.icon && !collection.showName ? "" : collection.name, {
+              ? editor.image(collection.icon, collection.color, 14)
+              : ui.box({ w: 14, h: 14, center: true }, [ui.box({ w: 8, h: 8, radius: 4, fill: color }, [])]),
+            ui.text(collection.name, {
+              revealOnHover: !!collection.icon && !collection.showName,
+              color,
               weight: "semibold",
               size: 13,
               grow: 1,
@@ -221,15 +224,17 @@ function createFolders(ctx, data) {
             ...(row.open
               ? []
               : summary({ ...row.group, items: members.flatMap((member) => member.items) }, data.unread())),
-            ui.text(String(members.length), { size: 12, color: "text-muted" }),
-            ui.iconButton({
-              key: anchor,
-              icon: "opencode-worktree-sidebar:loom-more",
-              size: "small",
-              variant: "ghost-muted",
-              label: "Group options",
-              onPress: () => void edit(collection, anchor),
-            }),
+            ui.text(String(members.length), { size: 12, color: "text-muted", revealOnHover: !!row.open }),
+            ui.box({ revealOnHover: true }, [
+              ui.iconButton({
+                key: anchor,
+                icon: "opencode-worktree-sidebar:loom-more",
+                size: "small",
+                variant: "ghost-muted",
+                label: "Group options",
+                onPress: () => void edit(collection, anchor),
+              }),
+            ]),
           ],
         ),
       ],

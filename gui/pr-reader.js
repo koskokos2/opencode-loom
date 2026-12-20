@@ -13,13 +13,57 @@ const { writeDialog } = require("./pr-write-dialog")
 const { handoff } = require("./pr-handoff")
 const { decisions } = require("./pr-decisions")
 const { reviewFiles } = require("./pr-files")
+const { stateIcon } = require("./pr-mark")
+const { copyControl } = require("./pr-copy")
+const tabIcons = ["opencode-worktree-sidebar:loom-threads", "comment", "circle-check", "file-document"]
 
+/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix */
+function titleRow(ctx, pr, prefix) {
+  return ui.row({ w: "full", gap: 6, align: "center", hoverGroup: true }, [
+    stateIcon(pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : pr.draft ? "draft" : "open"),
+    ui.text(pr.title, {
+      key: prefix + "title",
+      size: 14.5,
+      weight: "semibold",
+      wrap: true,
+      grow: 1,
+      minW: 0,
+      color: "text-strong",
+    }),
+    copyControl(ctx, prefix + "copy-link", "link", pr.url),
+  ])
+}
+
+/** @param {Detail} pr @param {string} prefix @param {()=>void} onPress */
+function branchRow(pr, prefix, onPress) {
+  return ui.row({ gap: 6, pl: 20, align: "center", w: "full" }, [
+    ui.text(`${pr.branch} → ${pr.base}`, {
+      size: 11.5,
+      mono: true,
+      grow: 1,
+      minW: 0,
+      truncate: true,
+      color: "text-muted",
+      help: `${pr.branch} → ${pr.base} · ${pr.headSha}`,
+    }),
+    ui.text(`+${pr.additions}`, { color: "status-success", size: 12 }),
+    ui.text(`−${pr.deletions}`, { color: "status-danger", size: 12 }),
+    ui.button({
+      key: prefix + "files",
+      text: `${pr.files} ${pr.files === 1 ? "file" : "files"}`,
+      size: "small",
+      variant: "ghost-muted",
+      onPress,
+    }),
+  ])
+}
 /** @param {string} prefix @param {string} tab @param {boolean} unread @param {(name:string)=>void} select */
 function sectionTabs(prefix, tab, unread, select) {
   return ui.row(
     { w: "full", gap: 4, wrap: true },
-    tabs.map((name) =>
+    tabs.map((name, i) =>
       ui.button({
+        icon: tabIcons[i],
         key: prefix + name.toLowerCase(),
         text: name === "Threads" && unread ? "● Threads" : name,
         size: "small",
@@ -177,7 +221,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     }
     if (tab === "Threads") {
       const update = () => changed.Fire()
-      return threads(pr, history, view.threads, markdown, update, comments, actions, (thread) => {
+      return threads(ctx, pr, history, view.threads, markdown, update, comments, actions, (thread) => {
         panels.exit()
         data.changes.reveal(pr, thread)
       })
@@ -229,7 +273,16 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
           onPress: () => github(ref),
         }),
         ...(surface === "queue"
-          ? [ui.button({ key: prefix + "open", text: "Open in tab", size: "small", onPress: () => open(ref) })]
+          ? [
+              ui.iconButton({
+                key: prefix + "open",
+                label: "Open in tab",
+                icon: "opencode-worktree-sidebar:loom-expand-h",
+                variant: "ghost-muted",
+                size: "small",
+                onPress: () => open(ref),
+              }),
+            ]
           : []),
       ]),
     ]
@@ -239,33 +292,19 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       data.generation()
       const git = data.git.get(Sessions.Routed()?.directory || "")
       const details = () => [
-        ui.text(pr.title, {
-          key: prefix + "title",
-          size: 17,
-          weight: "semibold",
-          wrap: true,
-          w: "full",
-          color: "text-strong",
+        titleRow(ctx, pr, prefix),
+        branchRow(pr, prefix, () => {
+          panels.exit()
+          Layout.OpenPanel("pr", { instance: diffInstance(ref) })
         }),
-        ui.text(`${pr.draft ? "Draft" : pr.state} · @${pr.author} · ${pr.branch} → ${pr.base}`, {
-          size: 13,
-          wrap: true,
-          w: "full",
-        }),
-        ui.row({ gap: 8, align: "center", w: "full", wrap: true }, [
-          ui.button({
-            key: prefix + "files",
-            text: `${pr.files} ${pr.files === 1 ? "file" : "files"}`,
-            size: "small",
-            variant: "ghost-muted",
-            onPress: () => {
-              panels.exit()
-              Layout.OpenPanel("pr", { instance: diffInstance(ref) })
-            },
+        ui.row({ w: "full", pl: 20, gap: 6, align: "center", wrap: true }, [
+          ui.text(`@${pr.author} · ${pr.draft ? "Draft" : pr.state}`, {
+            size: 12,
+            color: "text-muted",
+            truncate: true,
+            minW: 0,
           }),
-          ui.text(`+${pr.additions}`, { color: "status-success", size: 12 }),
-          ui.text(`−${pr.deletions}`, { color: "status-danger", size: 12 }),
-          ui.text(pr.headSha.slice(0, 8), { color: "text-muted", size: 12 }),
+          ui.text(pr.headSha.slice(0, 8), { mono: true, color: "text-muted", size: 11 }),
           ui.button({
             key: prefix + "review",
             text: "Review PR",
@@ -279,8 +318,8 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
               })
             },
           }),
+          ...reviews.header(pr, prefix),
         ]),
-        ui.row({ w: "full", gap: 6, align: "center", wrap: true }, reviews.header(pr, prefix)),
         ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
         sectionTabs(prefix, tab, !!comments.fresh(pr).size, (name) => {
@@ -299,7 +338,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         estimatedRowHeight: 90,
         version: `${changed.Version()}:${comments.version()}:${git?.branch}:${git?.head}:${git?.behind}`,
         rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
-        renderRow: (i) => ui.col({ w: "full", gap: 8 }, rows[i].render()),
+        renderRow: (i) => ui.col({ w: "full", gap: i === 0 ? 4 : 8 }, rows[i].render()),
         ...view.position(rows),
       })
       content.push(

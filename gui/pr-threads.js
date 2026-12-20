@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { copyControl } = require("./pr-copy")
 /** @typedef {ReturnType<typeof import("./pr-history").historyPages>} History */
 /** @param {History} history @param {string} id @param {string} label */
 function more(history, id, label) {
@@ -14,12 +15,12 @@ function more(history, id, label) {
     }),
   ]
 }
-/** @param {import("./pr-history").Detail} pr @param {History} history
+/** @param {WindowContext} ctx @param {import("./pr-history").Detail} pr @param {History} history
  * @param {ReturnType<typeof import("./pr-reading").threadState>} view
  * @param {ReturnType<typeof import("./pr-markdown").markdownRenderer>} markdown @param {()=>void} change
  * @param {ReturnType<typeof import("./pr-conversations").conversations>} comments
  * @param {ReturnType<typeof import("./pr-comments").commentActions>} actions @param {(thread:import("../src/rpc/github-types").ReviewThread)=>void} reveal @returns {import("./pr-scroll").Row[]} */
-function threads(pr, history, view, markdown, change, comments, actions, reveal) {
+function threads(ctx, pr, history, view, markdown, change, comments, actions, reveal) {
   const fresh = comments.fresh(pr)
   const { visible, counts, groups, toggle } = view.rows(pr)
   const open = visible.filter((t) => !t.resolved)
@@ -48,6 +49,7 @@ function threads(pr, history, view, markdown, change, comments, actions, reveal)
         ? [
             ui.button({
               key: "loom-threads-seen",
+              icon: "check",
               size: "small",
               text: `Mark seen · ${fresh.size}`,
               onPress: () => {
@@ -78,10 +80,11 @@ function threads(pr, history, view, markdown, change, comments, actions, reveal)
           id: t.id,
           path: t.path,
           render: () => [
-            ui.row({ w: "full", gap: 5, align: "center", mt: 6 }, [
-              ui.button({
+            ui.row({ w: "full", gap: 5, align: "center", mt: 6, hoverGroup: true }, [
+              ui.iconButton({
                 key: "loom-fold-" + t.id,
-                text: folded ? "Expand" : "Collapse",
+                label: folded ? "Expand" : "Collapse",
+                icon: folded ? "chevron-right" : "chevron-down",
                 size: "small",
                 variant: "ghost-muted",
                 onPress: () => {
@@ -96,6 +99,12 @@ function threads(pr, history, view, markdown, change, comments, actions, reveal)
                 wrap: true,
                 weight: "semibold",
               }),
+              copyControl(
+                ctx,
+                "loom-thread-copy-" + t.id,
+                "path",
+                t.line && !t.outdated ? `${t.path}:${t.line}` : t.path,
+              ),
               ui.button({
                 key: "loom-thread-diff-" + t.id,
                 text: "View diff",

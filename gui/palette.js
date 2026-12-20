@@ -154,7 +154,6 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         key: "loom-popup-filter",
         grow: 1,
         minW: 0,
-        icon: "magnifying-glass",
         placeholder: "Search sessions",
         clearable: true,
         keys: [
@@ -174,16 +173,17 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     ]
     if (menu)
       header.push(
-        ui.button({
+        ui.iconButton({
           key: "loom-popup-actions",
-          text: selected.kind === "session" ? "Session actions" : "Actions",
+          label: selected.kind === "session" ? "Session actions" : "Actions",
+          icon: "opencode-worktree-sidebar:loom-more",
           size: "small",
           variant: "ghost-muted",
           help: `Shift+Enter · ${selected.title}`,
           onPress: () => void actions(selected),
         }),
       )
-    const body = [ui.row({ gap: 5, w: "full", h: 34, align: "center" }, header)]
+    const body = [ui.row({ gap: 4, px: 6, mb: 6, w: "full", h: 34, align: "center" }, header)]
     if (items.length)
       body.push(
         ui.virtualList({
@@ -213,7 +213,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
                   selected: i === index,
                   hover: "surface-hover",
                   radius: 6,
-                  px: 9,
+                  px: 12,
                   py: 6,
                   w: "full",
                   gap: 2,

@@ -3,6 +3,8 @@
 import json
 import subprocess
 
+from sidebar import seeded
+
 
 def center(row):
     x, y, w, h = row["rect"]
@@ -49,15 +51,22 @@ def check_groups(out, run, tap, key, menu):
     ]
     icons = check("icon-search", change)
     assert "loom-icon-cat" in icons and "loom-icon-dog" not in icons
-    save = change + [tap("loom-icon-cat", 3.4), tap("loom-group-save", 3.8)]
+    # The list keeps the current session visible, which can clip the first group.
+    save = change + [
+        tap("loom-icon-cat", 3.4),
+        tap("loom-group-save", 3.8),
+        {"type": "scroll", "t": 4, "x": 110, "y": 220, "dy": 120, "dur": 0.1},
+    ]
     made = check("grouped", save)
     (header,) = matching(made, "loom-group-")
     assert header["label"] == second["label"]
     (options,) = matching(made, "loom-tree-folders-options-")
-    edit = save + [click(options, 4.5), tap("popup-item-edit", 4.9)]
+    x, y = center(options)
+    reveal = save + [{"type": "move", "x": x, "y": y, "t": 4.2}, click(options, 4.5)]
+    edit = reveal + [tap("popup-item-edit", 4.9)]
     edited = check("edit-group", edit)
     assert "loom-no-icon" in edited and "cat" in text(out, "edit-group")
-    ungrouped = check("ungroup", save + [click(options, 4.5), tap("popup-item-ungroup", 4.9)])
+    ungrouped = check("ungroup", reveal + [tap("popup-item-ungroup", 4.9)])
     assert not matching(ungrouped, "loom-group-")
     collapse = save + [click(header, 4.6)]
     closed = check("collapse-group", collapse)
@@ -116,7 +125,7 @@ def prepare(out, env, git):
     return second
 
 
-def check_branches(out, run, tap, key, request, url, first, second):
+def check_branches(out, run, tap, key, request, url, first, second, gui):
     sessions = [
         request("session", {"title": f"Task {i}", "location": {"directory": str(directory)}})["data"]
         for i, directory in enumerate([first, second])
@@ -127,9 +136,12 @@ def check_branches(out, run, tap, key, request, url, first, second):
         return run(name, events, live=(url, sessions[0]["id"]), at=5)
 
     base = check("branches")
-    assert "loom-suggest" in base and "#17" in text(out, "branches")
-    assert "loom-strip-prs" in base
-    prs = check("strip-prs", [tap("loom-strip-prs", 3.2)])
+    assert "loom-suggest" in base and "#17" in base["loom-branch-pr-" + str(first)]["label"]
+    (mark,) = matching(base, "loom-strip-")
+    assert "#17" in mark["label"]
+    assert "loom-detail-title" in check("strip-open", [tap(mark["key"], 3.2)])
+    plugin = seeded(out, gui, "counts", {"stripStyle": {"by": "counts"}})
+    prs = run("strip-prs", [tap("loom-strip-prs", 3.2)], live=(url, sessions[0]["id"]), at=5, plugin=plugin)
     assert any(k and k.startswith("popup-item-") and "#17" in row.get("label", "") for k, row in prs.items())
     assert "loom-suggest" not in check("dismiss", [tap("loom-dismiss-group", 3.2)])
     create = [tap("loom-suggest", 3.1), tap("loom-group-save", 3.8)]
