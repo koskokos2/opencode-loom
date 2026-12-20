@@ -247,7 +247,7 @@ function installGit(ctx, data) {
   function render() {
     changed.Version()
     const run = current
-    if (!run) return ui.text("No Git action selected.")
+    if (!run) return ui.text("No Git action selected.", { pad: 12 })
     const { done, output, title, plan } = run
     const retry = done && !done.ok && !run.unconfirmed && canStash(plan, output)
     const status = run.unconfirmed ? "Result unknown" : done ? (done.ok ? "Completed" : "Failed") : "Running…"
@@ -260,7 +260,7 @@ function installGit(ctx, data) {
       ...(done?.stashBackup
         ? [ui.text(`Stash backup · ${done.stashBackup}`, { size: 12, wrap: true, w: "full" })]
         : []),
-      ui.row({ w: "full", gap: 6, wrap: true }, [
+      ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
         ui.button({
           key: "loom-git-close",
           text: done ? "Close" : "Run in background",

@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
-const { choiceChip } = require("./picker-controls")
+const { choiceChip, emptyResults } = require("./picker-controls")
 const { excerpt } = require("./history-preview")
 
 /** @typedef {import("../src/rpc/session-types").SessionTextResult} Match */
@@ -313,7 +313,7 @@ function renderHistory(view) {
       .join(" · ")
     const expandedHere = expanded === row.sessionID
     const body = [
-      ui.row({ align: "center", w: "full", gap: 5 }, [
+      ui.row({ align: "center", w: "full", gap: 6 }, [
         ui.text(title, { size: 13, weight: "medium", truncate: true, grow: 1, minW: 0 }),
         ui.text(details, { size: 12, color: "text-muted", help: row.directory, truncate: true, maxW: 150 }),
         ...(anchor(row)
@@ -333,16 +333,20 @@ function renderHistory(view) {
       ]),
     ]
     if (expandedHere) {
+      const messages = []
       if (!preview || !preview.messages.length)
-        body.push(ui.text(!preview ? "Loading preview…" : preview.message || "No preview available.", { size: 13 }))
+        messages.push(
+          ui.text(!preview ? "Loading preview…" : preview.message || "No preview available.", { size: 12, wrap: true }),
+        )
       let shortened = false
       for (const entry of preview?.messages || []) {
         const matched = entry.messageID === anchor(row)?.messageID
         const snippet = excerpt(entry.text, matched ? query : "", matched ? 540 : 160)
         if (snippet !== entry.text) shortened = true
-        body.push(
+        messages.push(
           ui.text(`${authors[entry.kind]}: ${view.full ? entry.text : snippet}`, {
-            size: 13,
+            size: 12,
+            lineHeight: 17.4,
             wrap: true,
             w: "full",
             color: matched ? "text-strong" : "text-muted",
@@ -350,7 +354,7 @@ function renderHistory(view) {
         )
       }
       if (shortened)
-        body.push(
+        messages.push(
           ui.button({
             key: "loom-full-preview",
             text: view.full ? "Show excerpts" : "Show full messages",
@@ -359,6 +363,12 @@ function renderHistory(view) {
             onPress: view.toggleFull,
           }),
         )
+      body.push(
+        ui.col({ key: "loom-history-preview-" + row.sessionID, w: "full", px: 10, py: 8, gap: 6 }, [
+          ui.box({ pin: { left: 0, top: 0, bottom: 0 }, w: 2, fill: "border-base" }, []),
+          ...messages,
+        ]),
+      )
     }
     if (!expandedHere || !preview?.messages.length)
       for (const m of row.matches) {
@@ -471,7 +481,9 @@ function renderHistory(view) {
     ...(wider
       ? [ui.button({ key: "loom-widen", text: wider, variant: "ghost", size: "small", onPress: () => scope() })]
       : []),
-    ...(message ? [ui.text(message, { size: 13, pad: 8, color: "text-muted" })] : []),
+    ...(message
+      ? [rows.length ? ui.text(message, { size: 13, pad: 8, color: "text-muted" }) : emptyResults(message)]
+      : []),
     ...(rows.length
       ? [
           ui.virtualList({

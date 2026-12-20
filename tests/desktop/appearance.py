@@ -147,6 +147,9 @@ def check_appearance(out, run, tap, key, fixture):
     assert narrow["loom-tabs"]["rect"][1] == narrow["loom-picker-close"]["rect"][1]
     assert narrow["loom-panel-open"]["rect"][1] == narrow["loom-popup-refresh"]["rect"][1]
     assert narrow["loom-panel-open"]["rect"][1] > narrow["loom-popup-pr-search"]["rect"][1]
+    left, top, width, _ = narrow["loom-empty-results"]["rect"]
+    x, y, w, _ = narrow["loom-empty-label"]["rect"]
+    assert x - left == 24 and width - w == 48 and y - top == 48
     new = start + [tap("loom-popup-new", 0.9)]
     choices = run("appearance-new", new, "sessions", scheme="dark")
     folders = [v for k, v in choices.items() if k and k.startswith("choice-") and v.get("label")]

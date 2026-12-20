@@ -435,9 +435,17 @@ function installDashboard(ctx, data, panels, records, account, reader) {
       ]),
       ...(message
         ? [
-            ui.row({ w: "full", align: "center", gap: 5, px: 6 }, [
+            ui.row({ w: "full", align: "center", gap: 8, px: 8, py: 4 }, [
               ...(busy ? [ui.loader({ size: 13 })] : []),
-              ui.text(message, { size: 13, truncate: true, grow: 1, minW: 0, color: "text-muted", help: message }),
+              ui.text(message, {
+                size: 13,
+                wrap: true,
+                maxLines: 3,
+                grow: 1,
+                minW: 0,
+                color: "text-muted",
+                help: message,
+              }),
             ]),
           ]
         : []),

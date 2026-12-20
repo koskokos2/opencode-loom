@@ -59,7 +59,7 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
         18,
     )
     assert "loom-full-width-side" in side and mode()["mode"] == "all"
-    expanded = launch("expanded", [tap("loom-full-width-side", 4.5), click(1019, 71, 5.5)], 7)
+    expanded = launch("expanded", [tap("loom-full-width-side", 4.5), click(1033, 71, 5.5)], 7)
     assert "loom-collapse" in expanded and stored("changesPrefs")["layout"] == "split"
     restored = launch("restored", [click(100, 70, 4.5), click(90, 135, 5.2)], 7)
     assert "loom-collapse" in restored and mode()["mode"] == "staged"

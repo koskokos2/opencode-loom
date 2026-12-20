@@ -39,6 +39,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "loom-branch-pr-" + str(out / "refunds") in combined
     narrow = launch("preview", [tap(main, 2.8)], 5)
     assert "loom-preview-title" in narrow and "loom-preview-back" in narrow
+    assert narrow["loom-preview-title"]["rect"][0] == narrow["loom-preview-branch"]["rect"][0]
     split = launch("split", [tap("loom-full-width-side", 2.5)], 5)
     assert "loom-preview-title" in split and "loom-pr-search" in split
     assert any("1 unread" in (text or "") for text in texts("split"))
@@ -80,6 +81,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     count = len((out / "detail-reads").read_text().splitlines())
     detail = launch("detail", [tap("loom-preview-open", 2.5)], 5)
     assert "loom-detail-title" in detail
+    assert detail["loom-detail-title"]["rect"][0] == detail["loom-detail-branch"]["rect"][0]
     assert len((out / "detail-reads").read_text().splitlines()) == count + 1
     before_lists = (out / "list-reads").read_text()
     hidden = launch("hidden", [tap("loom-detail-conversation", 2.3)], 34)
@@ -152,6 +154,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert thin["side-panel"]["rect"][2] <= 420
     assert thin["loom-detail-threads"]["label"] == seen["loom-detail-threads"]["label"]
     assert thin["loom-detail-threads"]["rect"][2] < seen["loom-detail-threads"]["rect"][2]
+    assert thin["loom-detail-review"]["rect"][1] == thin["loom-detail-actions"]["rect"][1]
     assert "Threads" in texts("still-seen") and "Threads" not in texts("thin-tabs")
     wide = launch("wide-tabs", [key("f", 2.6, cmd=True, alt=True)], 4)
     assert "Threads" in texts("wide-tabs") and "loom-collapse" in wide

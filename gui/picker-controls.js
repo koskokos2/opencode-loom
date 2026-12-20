@@ -78,9 +78,9 @@ function pickerFooter(tab, hide) {
 }
 
 /** @param {string} key @param {string} label @param {boolean} selected @param {()=>void} onPress
- * @param {{count?:number,project?:boolean,help?:string}} [options] */
+ * @param {{count?:number,project?:boolean,inbox?:boolean,help?:string}} [options] */
 function choiceChip(key, label, selected, onPress, options = {}) {
-  const { count, project, help } = options
+  const { count, project, inbox, help } = options
   return ui.row(
     {
       key,
@@ -91,8 +91,8 @@ function choiceChip(key, label, selected, onPress, options = {}) {
       selected,
       h: 22,
       gap: 5,
-      px: project ? 9 : 6,
-      radius: project ? 11 : 5,
+      px: project ? 9 : inbox ? 8 : 6,
+      radius: project ? 11 : inbox ? 6 : 5,
       align: "center",
       shrink: false,
       fill: !selected && project ? "surface-1" : undefined,
@@ -112,4 +112,33 @@ function choiceChip(key, label, selected, onPress, options = {}) {
     ],
   )
 }
-module.exports = { pickerTab, historyButton, pickerFooter, choiceChip }
+
+/** @param {string} message @param {boolean} [busy] */
+function emptyResults(message, busy = false) {
+  return ui.col(
+    {
+      key: "loom-empty-results",
+      w: "full",
+      grow: 1,
+      minH: 0,
+      scrollY: true,
+      align: "center",
+      pt: 48,
+      px: 24,
+      pb: 24,
+      gap: 10,
+    },
+    [
+      ...(busy ? [ui.loader({ size: 14 })] : []),
+      ui.text(message, {
+        key: "loom-empty-label",
+        w: "full",
+        size: 13,
+        color: "text-muted",
+        wrap: true,
+        textAlign: "center",
+      }),
+    ],
+  )
+}
+module.exports = { pickerTab, historyButton, pickerFooter, choiceChip, emptyResults }

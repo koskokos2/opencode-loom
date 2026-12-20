@@ -84,7 +84,7 @@ function reviewerRows(pr, prefix, state, update, git) {
   const result =
     issues.length || note
       ? [
-          ui.row({ w: "full", pl: 20, gap: 6, align: "center", wrap: true }, [
+          ui.row({ w: "full", pl: 30, gap: 8, align: "center", wrap: true }, [
             ...(issues.length
               ? [
                   ui.text(issues.join(" · "), {
@@ -105,7 +105,7 @@ function reviewerRows(pr, prefix, state, update, git) {
   if (!pr.reviewers.length) return result
   const { rows, counts } = summary(pr.reviewers)
   result.push(
-    ui.row({ w: "full", pl: 11, align: "center", gap: 6 }, [
+    ui.row({ w: "full", pl: 21, align: "center", gap: 6 }, [
       ui.button({
         key: prefix + "reviewers",
         text: `Reviewers · ${rows.length}`,
@@ -131,7 +131,7 @@ function reviewerRows(pr, prefix, state, update, git) {
   if (state.expanded)
     for (const row of rows) {
       result.push(
-        ui.row({ w: "full", align: "center", gap: 5 }, [
+        ui.row({ w: "full", pl: 30, pr: 6, py: 2, align: "center", gap: 5 }, [
           ...(row.mark === "code-owner" ? [ui.icon("lock", { size: 13 })] : []),
           ui.text(`${row.label} · ${[row.status, ...row.notes].join(" · ")}`, {
             size: 13,

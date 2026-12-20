@@ -19,7 +19,7 @@ def check_diff_review(out, env, launch, tap, key):
             key("Escape", 3),
         ],
     )
-    launch(
+    panel = launch(
         "diff",
         [
             tap("loom-filter-options", 1.7, secondary=True),
@@ -27,9 +27,12 @@ def check_diff_review(out, env, launch, tap, key):
             tap("loom-pr-example/demo#17", 4),
             tap("loom-preview-files", 5.5),
         ],
-        13,
+        18,
     )
     assert (out / "pr-diffs").exists()
+    source = panel["loom-diff-source"]["rect"]
+    refresh = panel["loom-diff-reload"]["rect"]
+    assert source[1] == refresh[1] and source[0] + source[2] + 12 < refresh[0]
 
     def click(x, y, t):
         return {"type": "tap", "x": x, "y": y, "t": t}
@@ -77,7 +80,7 @@ def check_diff_review(out, env, launch, tap, key):
     assert (
         "Pull request example/demo#17, as GitHub's diff shows it" in (out / "explain/tree.json").read_text()
     )
-    launch("mark", [click(1090, 144, 5)], 8)
+    launch("mark", [click(1070, 144, 5)], 8)
     assert (out / "viewed-log").read_text().splitlines() == ["viewed"]
     args = json.loads((out / "line-comment").read_text())
     assert (

@@ -42,11 +42,13 @@ for (const [name, svg] of Object.entries(artwork)) {
   icons[name] = { viewBox: "0 0 16 16", body: svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>")) }
 }
 
-function Icon(p: { name: string; class?: string }) {
+type Size = "small" | "normal" | "large"
+function Icon(p: { name: string; class?: string; size?: Size }) {
+  const pixels = () => (p.size === "small" ? 14 : p.size === "large" ? 20 : 16)
   return (
     <svg
-      width="16"
-      height="16"
+      width={pixels()}
+      height={pixels()}
       viewBox={icons[p.name]?.viewBox}
       fill="none"
       class={p.class}
@@ -55,7 +57,14 @@ function Icon(p: { name: string; class?: string }) {
     />
   )
 }
-type ButtonProps = { class?: string; disabled?: boolean; children?: JSX.Element; onClick: () => void }
+type ButtonProps = {
+  class?: string
+  size?: Size
+  variant?: string
+  disabled?: boolean
+  children?: JSX.Element
+  onClick: () => void
+}
 export const controls = {
   Icon,
   IconButton: (p: ButtonProps & { label: string; icon: string; pressed?: boolean }) => (
@@ -63,7 +72,10 @@ export const controls = {
       type="button"
       aria-label={p.label}
       aria-pressed={p.pressed}
-      class={`loom-icon ${p.class || ""}`}
+      data-component="icon-button-v2"
+      data-size={p.size ?? "normal"}
+      data-variant={p.variant ?? "ghost-muted"}
+      class={p.class}
       disabled={p.disabled}
       onClick={() => p.onClick()}
     >
@@ -71,12 +83,20 @@ export const controls = {
     </button>
   ),
   Button: (p: ButtonProps) => (
-    <button type="button" class={p.class} disabled={p.disabled} onClick={() => p.onClick()}>
+    <button
+      type="button"
+      data-component="button-v2"
+      data-size={p.size ?? "normal"}
+      data-variant={p.variant ?? "neutral"}
+      class={p.class}
+      disabled={p.disabled}
+      onClick={() => p.onClick()}
+    >
       {p.children}
     </button>
   ),
   Tooltip: (p: { value: string; children: JSX.Element }) => (
-    <span class="loom-tip" title={p.value}>
+    <span data-component="tooltip-v2-trigger" title={p.value}>
       {p.children}
     </span>
   ),

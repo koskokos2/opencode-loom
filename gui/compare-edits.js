@@ -61,11 +61,11 @@ function installComparison(ctx, data, move) {
   function render() {
     changed.Version()
     const current = selected
-    if (!current) return ui.text("No comparison selected")
+    if (!current) return ui.text("No comparison selected", { pad: 16 })
     const { groups, pinned } = data.groups()
     const group = groups.find((g) => g.path === current.directory)
     const active = agents.conflicts().find((c) => c.directory === current.directory && c.file === current.file)
-    if (!group || !active) return ui.text("These sessions no longer have overlapping edits.", { pad: 12 })
+    if (!group || !active) return ui.text("These sessions no longer have overlapping edits.", { pad: 16, wrap: true })
     const parts = [
       ui.row({ w: "full", align: "center", gap: 8 }, [
         ui.text("Compare edits", { size: 15, weight: "semibold", grow: 1 }),

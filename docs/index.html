@@ -2476,14 +2476,16 @@
         display: inline-flex;
         align-items: center;
         margin-right: 6px;
-        border-radius: 5px;
+        border-radius: 6px;
         box-shadow: inset 0 0 0 1px var(--bd);
       }
       .fh .expl {
-        height: 22px;
-        padding: 0 8px;
-        border-radius: 5px 0 0 5px;
-        font-size: 11.5px;
+        height: 24px;
+        padding: 0 9px;
+        border-radius: 4px 0 0 4px;
+        font-size: 13px;
+        line-height: 20px;
+        font-weight: 530;
         color: var(--tx);
         white-space: nowrap;
       }
@@ -2495,9 +2497,9 @@
         align-items: center;
         justify-content: center;
         width: 18px;
-        height: 22px;
+        height: 24px;
         border-left: 1px solid var(--bd);
-        border-radius: 0 5px 5px 0;
+        border-radius: 0 6px 6px 0;
         color: var(--tx);
       }
       .fh .expl-caret:hover,
@@ -2510,6 +2512,10 @@
       }
       .fh .expl-menu {
         min-width: 140px;
+      }
+      .fh .expl-menu.above {
+        top: auto;
+        bottom: calc(100% + 4px);
       }
       .fbody {
         border-bottom: 1px solid var(--bd);
@@ -2578,6 +2584,7 @@
       }
       .cp-sel-pill {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 2px;
         padding: 3px;
@@ -2661,6 +2668,7 @@
       }
       .cp-icom-acts {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
       }
@@ -5004,8 +5012,8 @@
               <div class="journey-scene" data-scene="ask"></div>
               <h3><span class="rflow-n">6</span>Ask why, on the exact lines</h3>
               <p>
-                Select gutter lines for <strong>Explain</strong> or ask your own question. The arrow beside a file's
-                Explain asks about, or attaches, the whole file.
+                Click a line number for actions that wrap to fit a narrow diff. Use <strong>Explain</strong> in the file
+                header for the whole file, or open its arrow for <strong>Ask agent</strong> and <strong>Attach</strong>.
                 <button type="button" class="rflow-link" data-try-lines>Try the live diff →</button>
               </p>
             </li>
@@ -8391,6 +8399,14 @@
               const i = +explMenu.dataset.explMenu
               S.explMenu = S.explMenu === i ? null : i
               refreshDiffs()
+              const menu = root.querySelector(".expl-menu")
+              if (menu) {
+                const list = root.querySelector(".cp-diffs").getBoundingClientRect()
+                const bottom = root.querySelector(".wcp-commit-dock")?.getBoundingClientRect().top ?? list.bottom
+                const anchor = menu.parentElement.getBoundingClientRect()
+                const below = bottom - anchor.bottom - 4
+                menu.classList.toggle("above", menu.offsetHeight > below && anchor.top - list.top - 4 > below)
+              }
               root.querySelector(`[data-expl-menu="${i}"]`)?.focus({ preventScroll: true })
               return
             }
@@ -10471,7 +10487,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "A spinner marks loading files. Stage lines directly. Confirm commits and discards. If Inbox shows Result unknown, check Git history before retrying.",
+              "Click a line number to see its actions. Use Explain in the file header for the whole file. In a narrow panel, Commits expands inside Which changes.",
             parts: ["changes"],
             fit: false,
           },

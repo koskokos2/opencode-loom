@@ -7,6 +7,7 @@ What the suite covers, one file per journey:
 - `sidebar.spec.ts`: folders and their sessions, a folder's branch, changes, pull request and commits to pull, collapsing and expanding a folder, title search, and opening a session.
 - `sessions-dialog.spec.ts`: opening the **Sessions** dialog from the titlebar and with its shortcut, search, switching tabs, and opening a session from it.
 - `changes-panel.spec.ts`: **Git changes** lists the working copy and shows diffs, staging a file moves it to **Staged**, and committing creates a commit.
+- `embedded-layout.spec.ts`: loads the packaged Desktop 2.6 Chromium script with disposable read replies. Checks control sizes, menus near viewport edges, hover feedback and narrow line actions. Rebuild the script after renderer edits with `bun scripts/build-changes.mjs`.
 - `pr-panel.spec.ts`: the PR panel's title, branch, readiness, reviewer, checks and conversation.
 - `git-actions.spec.ts`: a pull that succeeds reports what changed, and a pull that stops on a conflict keeps its dialog open with git's output.
 

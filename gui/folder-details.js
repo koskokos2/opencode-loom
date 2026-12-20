@@ -40,7 +40,8 @@ function folderDetails(data, path, git, dialog, reader) {
           focusable: true,
           hover: "surface-hover",
           radius: 4,
-          px: base ? 0 : 2,
+          px: base ? 0 : 4,
+          ...(base ? {} : { ml: -2, mr: -2 }),
           ...(base ? { w: 14, justify: "center" } : {}),
           onPress: (e) => {
             if (action === "changes") return void data.changes.working(path)
@@ -67,6 +68,9 @@ function folderDetails(data, path, git, dialog, reader) {
           direction: "row",
           align: "center",
           gap: 3,
+          px: 2,
+          ml: -2,
+          h: 15,
           hover: "surface-hover",
           radius: 4,
           onPress: () => reader.open(pr),

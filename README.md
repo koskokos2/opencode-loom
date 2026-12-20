@@ -92,7 +92,9 @@ Use **Draft** to ask the configured model for a commit message. The polish wand 
 
 If Loom loses the server reply, **Inbox** shows **Result unknown**. The action may have completed. Inspect the working copy, commit history and remote before deciding whether to retry. Loom never repeats the request automatically. Choose **Dismiss notice** to remove the warning.
 
-Click a line number to select code. **Explain**, **Ask agent** and **Attach** insert text into the current session’s composer for you to review and send. On a matching PR diff, toggle **Viewed** or choose **Comment on PR**. Check the file, revision and account before confirming a comment on GitHub.
+Click a line number to select code. The actions wrap to fit a narrow diff. For the whole file, use **Explain** in its header or open the adjacent arrow for **Ask agent** and **Attach**. Each action inserts text into the current session’s composer for you to review and send. On a matching PR diff, toggle **Viewed** or choose **Comment on PR**. Check the file, revision and account before confirming a comment on GitHub.
+
+Near the bottom of the diff, the **Explain** menu opens above the file header. In a narrow or short panel, **Commits** expands inside **Which changes**. Scroll the menu to reach older commits. **More options** also scrolls when space is tight.
 
 The rest of this guide describes the full 2.5 feature set. Settings, restoration and some integrated workflows are still being migrated.
 

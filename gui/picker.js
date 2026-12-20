@@ -4,7 +4,7 @@ const { createHistory } = require("./history")
 const { createPalette } = require("./palette")
 const { pickerKeys, sessionKeys, registerSessions } = require("./picker-keys")
 const { savedValue } = require("./stores")
-const { pickerTab, pickerFooter, historyButton } = require("./picker-controls")
+const { pickerTab, pickerFooter, historyButton, emptyResults } = require("./picker-controls")
 const { recentFolders, folderChoices, choiceRow } = require("./picker-folders")
 
 const tabs = [
@@ -107,10 +107,7 @@ function createChoices(ctx, data, tree, reader) {
                 (e) => void tree.folderMenu(rows[i].group, true, e),
               ),
           })
-        : ui.text(filter ? "No matches" : "No local folders", {
-            pad: 10,
-            color: "text-muted",
-          }),
+        : emptyResults(filter ? "No matches" : "No local folders"),
     ])
   }
   return {

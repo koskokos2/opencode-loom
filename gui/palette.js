@@ -233,7 +233,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
           (listing || loading) && paletteQuery(text).sprint
             ? "Searching…"
             : "No matches. Try repo:, branch:, is:, has:, pr:, #, @ or >.",
-          { size: 13, color: "text-muted", pad: 8, wrap: true },
+          { size: 13, color: "text-muted", pad: 12, wrap: true },
         ),
       )
     return ui.col({ key: "loom-popup", w: "full", h: "full", clip: true }, body)

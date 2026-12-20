@@ -242,13 +242,19 @@ function createInbox(ctx, data, tree, records, open) {
     return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
       ui.row({ w: "full", gap: 4, px: 8, pt: 4, wrap: true }, [
         ...modes.map(([id, title]) =>
-          choiceChip("loom-inbox-" + id, title, mode === id, () => {
-            mode = id
-            reset()
-            editor.Focus()
-          }),
+          choiceChip(
+            "loom-inbox-" + id,
+            title,
+            mode === id,
+            () => {
+              mode = id
+              reset()
+              editor.Focus()
+            },
+            { inbox: true },
+          ),
         ),
-        choiceChip("loom-inbox-since", "Since I last looked", false, () => tree.since()),
+        choiceChip("loom-inbox-since", "Since I last looked", false, () => tree.since(), { inbox: true }),
       ]),
       ui.row({ key: "loom-picker-search", w: "full", gap: 4, align: "center" }, [
         ui.field({
@@ -323,13 +329,15 @@ function createInbox(ctx, data, tree, records, open) {
                       ]),
                     ],
                   ),
-                  choiceChip("loom-later-" + key, action, false, () => void menu(row, undefined, true)),
+                  choiceChip("loom-later-" + key, action, false, () => void menu(row, undefined, true), {
+                    inbox: true,
+                  }),
                 ]),
               ])
             },
           })
         : ui.text(filter ? "No matches" : sleeping ? "No snoozed items" : "Nothing needs your attention.", {
-            pad: 10,
+            pad: 12,
             size: 13,
             color: "text-muted",
           }),

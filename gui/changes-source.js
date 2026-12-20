@@ -142,7 +142,7 @@ function sources(ctx, data, restart) {
     changed.Version()
     const owner = current && key(current) === key(b) ? current : undefined
     return ui.col({ w: "full", h: "full", clip: true }, [
-      ui.row({ w: "full", align: "center", gap: 6, pad: 4 }, [
+      ui.row({ w: "full", align: "center", gap: 6, px: 10, py: 4 }, [
         ui.button({
           key: "loom-diff-source",
           text: "Source",
@@ -150,7 +150,14 @@ function sources(ctx, data, restart) {
           disabled: busy || !owner,
           onPress: () => owner && void choose(owner),
         }),
-        ui.text(busy ? "Checking clone…" : owner ? label : "", { size: 12, color: "text-muted", grow: 1 }),
+        ui.text(busy ? "Checking clone…" : owner ? label : "", {
+          size: 12,
+          color: "text-muted",
+          grow: 1,
+          minW: 0,
+          truncate: true,
+          help: owner && !busy ? label : undefined,
+        }),
         ui.button({
           key: "loom-diff-reload",
           text: "Refresh",

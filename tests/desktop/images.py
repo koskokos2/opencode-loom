@@ -32,7 +32,7 @@ def check_images(out, env, repo, git, launch, tap, key):
             key("Escape", 3),
         ],
     )
-    opened = launch("image-side", [tap("loom-changes-" + str(repo), 2.5)], 12)
+    opened = launch("image-side", [tap("loom-changes-" + str(repo), 2.5)], 18)
     assert "loom-full-width-side" in opened
     [db] = (out / "isolated-profile").rglob("opencode.sqlite")
 

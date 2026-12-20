@@ -18,13 +18,15 @@ const { stateIcon, createMarkMenu } = require("./pr-mark")
 const { copyControl } = require("./pr-copy")
 const { commentRow } = require("./pr-author")
 
-/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix */
-function titleRow(ctx, pr, prefix) {
-  return ui.row({ w: "full", gap: 6, align: "center", hoverGroup: true }, [
-    stateIcon(pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : pr.draft ? "draft" : "open"),
+/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {boolean} narrow */
+function titleRow(ctx, pr, prefix, narrow) {
+  return ui.row({ w: "full", pl: 6, gap: 8, align: "center", hoverGroup: true }, [
+    stateIcon(pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : pr.draft ? "draft" : "open", 16),
     ui.text(pr.title, {
       key: prefix + "title",
-      size: 14.5,
+      size: narrow ? 14 : 14.5,
+      maxLines: narrow ? 3 : undefined,
+      help: pr.title,
       weight: "semibold",
       wrap: true,
       grow: 1,
@@ -37,8 +39,9 @@ function titleRow(ctx, pr, prefix) {
 
 /** @param {Detail} pr @param {string} prefix @param {()=>void} onPress */
 function branchRow(pr, prefix, onPress) {
-  return ui.row({ gap: 6, pl: 20, align: "center", w: "full" }, [
+  return ui.row({ gap: 8, pl: 30, align: "center", w: "full" }, [
     ui.text(`${pr.branch} → ${pr.base}`, {
+      key: prefix + "branch",
       size: 11.5,
       mono: true,
       grow: 1,
@@ -225,7 +228,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     const view = viewOf(Sessions.Routed()?.id || "", surface, prKey(ref))
     const { tab } = view
     const content = [
-      ui.row({ w: "full", align: "center", gap: 5 }, [
+      ui.row({ w: "full", pl: back ? 0 : 6, align: "center", gap: 5 }, [
         ...(back
           ? [
               ui.iconButton({
@@ -278,12 +281,12 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       const git = data.git.get(Sessions.Routed()?.directory || "")
       const narrow = width <= 420 && !Dialog.IsOpen("full-width")
       const details = () => [
-        titleRow(ctx, pr, prefix),
+        titleRow(ctx, pr, prefix, narrow),
         branchRow(pr, prefix, () => {
           panels.exit()
           Layout.OpenPanel("pr", { instance: diffInstance(ref) })
         }),
-        ui.row({ w: "full", pl: 20, gap: 6, align: "center", wrap: true }, [
+        ui.row({ w: "full", pl: 30, gap: narrow ? 5 : 8, align: "center", wrap: true }, [
           ui.text(`@${pr.author} · ${pr.draft ? "Draft" : pr.state}`, {
             size: 12,
             color: "text-muted",
@@ -291,20 +294,22 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
             minW: 0,
           }),
           ui.text(pr.headSha.slice(0, 8), { mono: true, color: "text-muted", size: 11 }),
-          ui.button({
-            key: prefix + "review",
-            text: "Review PR",
-            size: "small",
-            onPress: () => {
-              const current = Sessions.Routed()
-              if (current?.serverId !== "local") return
-              panels.exit()
-              task.defer(() => {
-                if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
-              })
-            },
-          }),
-          ...reviews.header(pr, prefix),
+          ui.row({ gap: 6, align: "center", wrap: true }, [
+            ui.button({
+              key: prefix + "review",
+              text: "Review PR",
+              size: "small",
+              onPress: () => {
+                const current = Sessions.Routed()
+                if (current?.serverId !== "local") return
+                panels.exit()
+                task.defer(() => {
+                  if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
+                })
+              },
+            }),
+            ...reviews.header(pr, prefix),
+          ]),
         ]),
         ...reviewerRows(pr, prefix, view.reviewers, () => changed.Fire(), git),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
@@ -324,7 +329,8 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         estimatedRowHeight: 90,
         version: `${changed.Version()}:${comments.version()}:${narrow}:${git?.branch}:${git?.head}:${git?.behind}`,
         rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
-        renderRow: (i) => ui.col({ w: "full", gap: i === 0 ? 4 : 8 }, rows[i].render()),
+        renderRow: (i) =>
+          ui.col({ w: "full", gap: i === 0 ? 4 : 8, px: i > 0 && tab === "Description" ? 6 : 0 }, rows[i].render()),
         ...view.position(rows),
       })
       content.push(

@@ -14,8 +14,7 @@ body {
 *::after {
   box-sizing: border-box;
 }
-button,
-input {
+:where(button, input) {
   font: inherit;
   color: inherit;
   padding: 0;
@@ -35,50 +34,140 @@ input:focus-visible {
   outline: 2px solid var(--v2-text-action-primary-base, Highlight);
   outline-offset: -2px;
 }
-.loom-tip {
+[data-component="tooltip-v2-trigger"] {
   display: inline-flex;
   align-items: center;
   min-width: 0;
 }
-.loom-icon {
+/* Desktop 2.5 provided these dimensions outside the panel stylesheet.
+   Keep specificity low so the branch chip and compact toolbar can override them. */
+:where([data-component="button-v2"], [data-component="icon-button-v2"]) {
   display: inline-flex;
-  flex: none;
+  flex-shrink: 0;
   justify-content: center;
   align-items: center;
-  color: var(--v2-text-text-weak);
+  border-radius: 6px;
+  user-select: none;
+}
+:where([data-component="button-v2"]) {
+  gap: 6px;
+  height: 28px;
+  padding-inline: 11px;
+  font-weight: 530;
+  line-height: 20px;
+  letter-spacing: -0.04px;
+  font-variant-numeric: tabular-nums;
+}
+:where([data-component="button-v2"][data-size="small"]) {
+  height: 24px;
+  padding-inline: 9px;
+  border-radius: 4px;
+}
+:where([data-component="button-v2"][data-size="large"]) {
+  height: 32px;
+  padding-inline: 15px;
+}
+:where([data-component="icon-button-v2"]) {
   width: 24px;
   height: 24px;
-  border-radius: 5px;
 }
-.loom-icon:hover:enabled,
-.loom-icon[aria-pressed="true"],
-.wcp-branch:hover {
+:where([data-component="icon-button-v2"][data-size="small"]) {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+:where([data-component="icon-button-v2"][data-size="large"]) {
+  width: 28px;
+  height: 28px;
+}
+button[data-variant="ghost-muted"] {
+  color: var(--v2-text-text-muted);
+}
+button[data-variant]:hover:enabled,
+button[data-variant][aria-pressed="true"] {
   background: var(--v2-overlay-simple-overlay-hover);
   color: var(--v2-text-text-base);
 }
 .wcp-search input {
-  padding: 5px 8px;
-  border: 1px solid var(--v2-border-border-base);
+  height: 28px;
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--v2-border-border-base);
   border-radius: 6px;
-}
-.wcp-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 7px;
-}
-.wcp-branch-compact {
-  padding: 0;
+  background: var(--v2-background-bg-base);
 }
 .wcp-branch svg {
   flex-shrink: 0;
 }
+/* Even a fractional shrink makes Chromium paint a second ellipsis at
+   the end of the branch. Give the suffix its full advance when it fits. */
+.wcp-branch-name .wcp-branch-end {
+  flex: none;
+  max-width: 100%;
+}
+/* The embed viewport is the panel itself. Keep menu items reachable when
+   Desktop docks it in a short pane or folds actions into More options. */
+.wcp-more > .wcp-more-menu,
+.wcp-mode > .wcp-mode-menu:not(:has(.wcp-commits-item)),
+.wcp-filter > .wcp-filter-menu {
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wcp-more-menu > *,
+.wcp-mode-menu > *,
+.wcp-filter-menu > * {
+  flex-shrink: 0;
+}
+.wcp-mode > .wcp-mode-menu {
+  max-width: calc(100vw - 20px);
+}
+.wcp-mode-menu .wcp-menu-note {
+  white-space: normal;
+}
+.wcp-explain-wrap .wcp-explain-menu {
+  overflow-y: auto;
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .wcp-mode > .wcp-mode-menu {
+    max-height: calc(100vh - 52px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .wcp-commits-item > .wcp-submenu {
+    position: static;
+    min-width: 0;
+    max-height: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+}
+/* Long lines can make the code grid wider than the visible diff. Size the
+   sticky controls against the file viewport, including beside the file tree. */
+.wcp-file-body {
+  container-type: inline-size;
+}
+.wcp-sel-pill,
+.wcp-inline-comment {
+  max-width: calc(100cqi - var(--wcp-gw, 48px) - 20px);
+}
+.wcp-sel-pill,
+.wcp-inline-actions {
+  flex-wrap: wrap;
+}
+@container (max-width: 450px) {
+  .wcp-file-body .wcp-sel-bar-row {
+    padding-inline: 8px;
+  }
+  .wcp-file-body :is(.wcp-sel-pill, .wcp-inline-comment) {
+    left: 8px;
+    max-width: calc(100cqi - 16px);
+  }
+  .wcp-file-body .wcp-sel-btn {
+    padding-inline: 5px;
+  }
+}
 .wcp-tree[style*="width"] {
   max-width: calc(100% - 320px) !important;
-}
-.wcp-explain-wrap:has(.wcp-explain-main:disabled),
-.wcp-sel-btn:disabled {
-  display: none;
 }
 .loom-feedback {
   position: absolute;

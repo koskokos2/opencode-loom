@@ -29,6 +29,27 @@ import type { createSections } from "./sections"
 import type { createToolbar } from "./toolbar"
 import type { createViewed } from "./viewed"
 
+// The file heading can be anywhere in the scroller. Leave room for the
+// docked commit box as well as the bottom edge of the embedded viewport.
+function placeExplainMenu(menu: HTMLDivElement) {
+  queueMicrotask(() => {
+    const scroller = menu.closest(".wcp-diff")
+    if (!menu.isConnected || !scroller || !menu.parentElement) return
+    const bounds = scroller.getBoundingClientRect()
+    const dock = scroller.parentElement?.querySelector(".wcp-commit-dock")?.getBoundingClientRect()
+    const anchor = menu.parentElement.getBoundingClientRect()
+    const bottom = dock && dock.right > anchor.right - menu.offsetWidth ? dock.top : bounds.bottom
+    const below = bottom - anchor.bottom - 4
+    const above = Math.min(bottom, anchor.top) - bounds.top - 4
+    if (menu.offsetHeight > below && above > below) {
+      menu.style.top = "auto"
+      // The arrow may be visible beside the dock while the wider menu overlaps it.
+      menu.style.bottom = `calc(100% + ${4 + Math.max(0, anchor.top - bottom)}px)`
+    }
+    menu.style.maxHeight = `${Math.max(0, below, above)}px`
+  })
+}
+
 export type DiffListDeps = {
   applyPartialPatch: ReturnType<typeof createExplainAndPatch>["applyPartialPatch"]
   askAboutFile: ReturnType<typeof createExplainAndPatch>["askAboutFile"]
@@ -377,6 +398,9 @@ export function createDiffList(input: DiffListDeps) {
                       </button>
                       <Show when={explainMenu() === file.path}>
                         <div
+                          ref={(menu) => {
+                            if (deps.embedded) placeExplainMenu(menu)
+                          }}
                           class="wcp-more-menu wcp-explain-menu"
                           role="menu"
                           aria-label={ctx.t("changes.explainMore")}

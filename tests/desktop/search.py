@@ -110,6 +110,8 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     preview = [key("ArrowRight", 2.7)]
     shown = search("preview", "sapphire", preview, history=True)
     assert shown["loom-preview-" + other["id"]]["label"] == "Collapse"
+    preview_left = shown["loom-history-preview-" + other["id"]]["rect"][0]
+    assert preview_left == shown[row]["rect"][0] + 8
     assert any("moonstone inventory" in e.get("text", "") for e in elements(out, "preview"))
     collapsed = search("collapse-preview", "sapphire", preview + [key("Escape", 3.45)], history=True, at=4.3)
     assert row in collapsed and collapsed["loom-preview-" + other["id"]]["label"] == "Preview"

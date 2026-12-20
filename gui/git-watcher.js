@@ -93,7 +93,7 @@ function installWatcher(ctx, data) {
         "While focused, Loom checks the current folder every 10 seconds, active folders every 20 seconds and other folders every minute.",
         { size: 13, wrap: true, w: "full", color: "text-muted" },
       ),
-      ui.row({ w: "full", gap: 6 }, [
+      ui.row({ w: "full", gap: 6, align: "center" }, [
         ui.field({
           editor,
           key: "loom-watcher-filter",

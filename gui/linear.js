@@ -191,7 +191,7 @@ function installLinear(ctx, rpc, records) {
       children.push(ui.text("Complete sign-in in your browser.", { size: 13 }))
       if (attempt.mode === "code" || attempt.paste)
         children.push(
-          ui.row({ gap: 6, w: "full" }, [
+          ui.row({ gap: 6, w: "full", align: "center" }, [
             ui.field({
               key: "loom-login-code",
               editor: code,

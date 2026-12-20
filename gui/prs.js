@@ -1,6 +1,6 @@
 const ui = require("@opencode/ui")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
-const { choiceChip } = require("./picker-controls")
+const { choiceChip, emptyResults } = require("./picker-controls")
 const { clusterByTicket } = require("./generated/pr-queue")
 const { queue, filter, pasted, facts } = require("./pr-dashboard-model")
 const { prMark } = require("./pr-mark")
@@ -184,7 +184,7 @@ function installPrs(ctx, data, panels, review) {
           clearable: !!query,
         }),
       ]),
-      ui.row({ w: "full", gap: 4, align: "center", wrap: true }, [
+      ui.row({ w: "full", gap: 8, pb: 2, align: "center", wrap: true }, [
         ui.row({ pad: 2, radius: 7, fill: "surface-1", wrap: true }, buttons),
         ui.box({ grow: 1 }, []),
         ...(Sessions.Routed()
@@ -226,10 +226,12 @@ function installPrs(ctx, data, panels, review) {
       ]),
       ...(message
         ? [
-            ui.row({ align: "center", gap: 6, px: 8, w: "full" }, [
-              ...(busy ? [ui.loader({ size: 14 })] : []),
-              ui.text(message, { size: 13, color: "text-muted", truncate: true, grow: 1, minW: 0, help: message }),
-            ]),
+            !rows.length && !link
+              ? emptyResults(message, busy)
+              : ui.row({ align: "center", gap: 8, px: 10, py: 2, w: "full" }, [
+                  ...(busy ? [ui.loader({ size: 14 })] : []),
+                  ui.text(message, { size: 13, color: "text-muted", truncate: true, grow: 1, minW: 0, help: message }),
+                ]),
           ]
         : []),
       ...(link && !rows.length

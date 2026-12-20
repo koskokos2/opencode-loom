@@ -404,7 +404,8 @@ function createTree(ctx, data, reader, git) {
     if (!filter && !dialog) children.push(...suggestion(), ...strip(unread))
     const only = !dialog && data.prefs.sidebar().only
     if (only) children.push(filterBar(only, sessions.length, () => data.prefs.narrow("")))
-    if (data.error()) children.push(ui.text(data.error(), { size: 12, color: "status-warning", truncate: true }))
+    const error = data.error()
+    if (error) children.push(treeWarning(error))
     if (rows.length)
       children.push(
         ui.frame({ key: prefix + "tree", role: "list", focusGroup: true, grow: 1, minH: 0, w: "full", clip: true }, [
@@ -468,6 +469,11 @@ function createTree(ctx, data, reader, git) {
     reloadPr: reader.afterWrite,
     git,
   }
+}
+
+/** @param {string} message */
+function treeWarning(message) {
+  return ui.text(message, { size: 12, color: "status-warning", px: 8, py: 4, wrap: true, maxLines: 3, help: message })
 }
 
 /** @param {Folder} group @param {boolean} dialog @param {boolean} overlay @param {(e:UiEvent)=>void} onPress */

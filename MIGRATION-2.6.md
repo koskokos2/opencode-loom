@@ -692,6 +692,18 @@ Native tests used isolated profiles and disposable repositories. Clipboard check
 - [x] **Hunt** — Offscreen snapshots omit the macOS window controls visible in the reported screenshot. The regression test now checks that the title clears the first 100 points and aligns with the collapse button.
 - [x] **Retest** — Passed the native layout suite, 1,432 automated tests, typecheck, lint, Ruff, build and package smoke.
 
+### 2026-12-20 · Control spacing audit on macOS 2.6.6
+
+- [x] **Implement** — Restored the 2.5 control dimensions in the Chromium page. **Explain** is 24 px tall with 9 px on each side of the label, an 18 px caret button and a 14 px chevron. Small icon buttons are 20 px square. Restored the branch chip insets, search height and tooltip layout.
+- [x] **Verify** — Compared frozen Loom styles and OpenCode 2.5.1 controls with Desktop captures. Checked the dark file header and open menu at 2×. Measured the packaged page at widths from 320 to 1,200 px, including the toolbar, file headers, selection controls, commit area and filter menu.
+- [x] **Hunt** — Found a second branch ellipsis, a clipped selection bar, a disappearing disabled submit button, a commit submenu outside its panel and **Explain** opening below the viewport. Wrapped line actions, kept disabled controls in place, allowed short menus to scroll and opened the file menu upward when necessary.
+- [x] **Hunt** — Aligned sidebar Git hit areas, Inbox chips, History previews, PR metadata and review controls. Restored empty-state insets and wrapped status messages. Aligned mixed-height buttons in Git output, Git status and Linear sign-in.
+- [x] **Retest** — Checked 747 saved layout trees for overlapping sibling controls and vertical misalignment. Replayed sidebar, zoom, RTL, group, alias, settings, simulated Linear, activity, search, Inbox, Git, recovery, PR dashboard, long discussions, Changes, image comparison, staging and review journeys. Two cold Chromium captures were still starting; reran with an 18-second initial capture.
+
+Passed typecheck, lint, Ruff, build, package smoke, 1,432 automated tests and 36 Chromium journeys. The older Solid host still logged ResizeObserver warnings. Rechecked all four embedded layout tests and inspected the last file’s open menu above the docked commit box in Desktop after the final placement adjustment.
+
+The saved trees include earlier builds. Their bounds check covers named native controls; it cannot detect every text or glyph issue. Separate Chromium tests exercise the packaged viewer with disposable replies. Desktop captures still omit the macOS window buttons. No live account writes or OAuth.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.
