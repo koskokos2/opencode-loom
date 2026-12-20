@@ -47,10 +47,31 @@
 
 /* Match the collapsed bar's content height so toggling doesn't shift the title. */
 .wcp-commit-head {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 22px;
+}
+
+.wcp-commit-summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 22px;
+  min-width: 0;
+}
+
+/* Keep the title and status together. Shrinking the tooltip wrapper lets
+   its button paint over the next label even when the row itself fits. */
+.wcp-commit-summary > [data-component="tooltip-v2-trigger"] {
+  flex: none;
+}
+
+@container (max-width: 334px) {
+  .wcp-commit-summary {
+    flex-basis: 100%;
+  }
 }
 
 .wcp-commit-toggle {
@@ -69,29 +90,6 @@
   color: var(--v2-text-text-base, currentColor);
 }
 
-.wcp-commit-link {
-  padding: 1px 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--v2-text-action-primary-base, #6ea8fe);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.wcp-commit-link:hover:not(:disabled) {
-  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
-}
-
-.wcp-commit-link:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .wcp-commit-status {
   min-width: 0;
   overflow: hidden;
@@ -106,6 +104,7 @@
   font-weight: 500;
 }
 
+.wcp-commit-link,
 .wcp-commit-draft {
   display: inline-flex;
   align-items: center;
@@ -127,12 +126,14 @@
     color 120ms ease;
 }
 
+.wcp-commit-link:hover:not(:disabled),
 .wcp-commit-draft:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 50%, transparent);
   background: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 14%, transparent);
   color: var(--v2-text-text-base, currentColor);
 }
 
+.wcp-commit-link:disabled,
 .wcp-commit-draft:disabled {
   opacity: 0.4;
   cursor: default;
@@ -247,7 +248,7 @@
 
 .wcp-commit-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr minmax(116px, 1fr);
   gap: 6px;
 }
 
@@ -271,8 +272,8 @@
 }
 
 /* The shortcut gives way before the label gets cut off. */
-@container (max-width: 150px) {
-  .wcp-commit-hint {
+@container (max-width: 160px) {
+  .wcp-commit-btn .wcp-commit-hint {
     display: none;
   }
 }

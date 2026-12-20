@@ -401,12 +401,12 @@ const desktopPreview = (() => {
   function hunk(lines) {
     return `<div class="wpr-hunk">${lines.map((l) => `<div class="wpr-hunk-line" data-kind="${l.kind}"><span class="wpr-hunk-num">${l.n}</span><span class="wpr-hunk-sign">${l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span><code class="wpr-hunk-code">${escape(l.text)}</code></div>`).join("")}</div>`
   }
-  function keyHint(shift = false) {
+  function keyHint(shift = false, extraClass = "") {
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
     const keys = mac ? [...(shift ? ["⇧"] : []), "⌘", "↵"] : ["Ctrl", ...(shift ? ["Shift"] : []), "Enter"]
     return mac
-      ? `<kbd class="wcp-keys" data-mac>${keys.map((k) => `<span class="wcp-key">${k}</span>`).join("")}</kbd>`
-      : `<kbd class="wcp-keys">${keys.join("+")}</kbd>`
+      ? `<kbd class="wcp-keys ${extraClass}" data-mac>${keys.map((k) => `<span class="wcp-key">${k}</span>`).join("")}</kbd>`
+      : `<kbd class="wcp-keys ${extraClass}">${keys.join("+")}</kbd>`
   }
   function lineComposer(target, number, text = "") {
     const pr = target === "pr"

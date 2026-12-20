@@ -2092,16 +2092,6 @@
         text-transform: uppercase;
         opacity: 0.55;
       }
-      .cp-flt-head button {
-        width: auto;
-        height: auto;
-        padding: 1px 5px;
-        font-size: 11px;
-        font-weight: 500;
-        text-transform: none;
-        letter-spacing: 0;
-        color: #6ea8fe;
-      }
       .cp-flt-menu .fc {
         margin-left: auto;
         font-size: 11px;
@@ -2160,46 +2150,6 @@
         gap: 6px;
         font-size: 11.5px;
         color: var(--mut);
-      }
-      .cp-clink {
-        border: 0;
-        background: none;
-        color: #6ea8fe;
-        font-size: 11px;
-        font-weight: 500;
-        padding: 1px 4px;
-        border-radius: 4px;
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
-      .cp-clink:hover {
-        background: var(--hov);
-      }
-      .cp-draft {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        height: 22px;
-        padding: 0 7px;
-        border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-        border-radius: 5px;
-        background: color-mix(in srgb, currentColor 4%, transparent);
-        color: var(--mut);
-        font-size: 11px;
-        flex-shrink: 0;
-        margin-left: auto;
-        white-space: nowrap;
-      }
-      .cp-draft:hover {
-        border-color: color-mix(in srgb, var(--chk) 50%, transparent);
-        background: color-mix(in srgb, var(--chk) 14%, transparent);
-        color: var(--tx);
-      }
-      .cp-ship {
-        justify-content: center;
-        width: 24px;
-        margin-left: 0;
-        padding: 0;
       }
       .cp-ship .ic {
         width: 13px;
@@ -5154,8 +5104,9 @@
             <p class="try">
               In limits.ts, use + on line 39 to stage just the merchant cap. The dash beside the file means its second
               hunk is still unstaged. Check the file to stage the rest, or open the commit box and click
-              <strong>Stage all</strong> to stage the remaining hunk, test, and docs together. Watch the spinner and
-              file count in the <strong>Commit</strong> row until the list refreshes. Try <strong>Draft</strong> and
+              <strong>Stage all</strong> beside <strong>Draft</strong> to stage the remaining hunk, test, and docs
+              together. In a narrow panel, the buttons move below the staged count. Watch the spinner and file count in
+              the <strong>Commit</strong> row until the list refreshes. Try <strong>Draft</strong> and
               <strong>Commit &amp; Push</strong> to recover a rejected push. To try a commit hook rejection, use
               <code>wip: refund cap</code> as the message and click <strong>Commit</strong>. If Desktop loses a Git
               reply, <strong>Inbox</strong> shows <strong>Result unknown</strong>. Check the checkout and remote before
@@ -7662,12 +7613,19 @@
         function commitBoxHTML({ staged, message, hasUnstaged, canUndo }) {
           const ready = staged > 0 && message.trim().length > 0
           return `<div class="cp-commit wcp-commit">
-           <div class="cp-commit-h wcp-commit-head"><button type="button" class="wcp-commit-title wcp-commit-toggle" data-commit-toggle aria-label="Collapse commit box" data-tip="Collapse commit box">${ic("chev-down")}<span>Commit</span></button>${commitStatusHTML(staged)}${hasUnstaged ? `<button type="button" class="cp-clink" data-stage-all-quick>Stage all</button>` : ""}<button type="button" class="cp-draft wcp-commit-draft" data-draft-msg ${staged || hasUnstaged ? "" : "disabled"} data-tip="Generate a commit message from your changes">✦ Draft</button><button type="button" class="cp-draft cp-ship wcp-commit-draft" data-ship ${staged || hasUnstaged ? "" : "disabled"} aria-label="Stage all, draft a message, then Commit &amp; Push" data-tip="Stage all, draft a message, then Commit &amp; Push">${ic("rocket")}</button></div>
+          <div class="cp-commit-h wcp-commit-head">
+            <div class="wcp-commit-summary"><button type="button" class="wcp-commit-title wcp-commit-toggle" data-commit-toggle aria-label="Collapse commit box" data-tip="Collapse commit box">${ic("chev-down")}<span>Commit</span></button>${commitStatusHTML(staged)}</div>
+            ${hasUnstaged ? `<button type="button" class="wcp-commit-link" data-stage-all-quick>Stage all</button>` : ""}
+            <span class="wcp-commit-tools">
+              <button type="button" class="wcp-commit-draft" data-draft-msg ${staged || hasUnstaged ? "" : "disabled"} data-tip="Generate a commit message from your changes">✦ Draft</button>
+              <button type="button" class="cp-ship wcp-commit-ship wcp-commit-draft" data-ship ${staged || hasUnstaged ? "" : "disabled"} aria-label="Stage all, draft a message, then Commit &amp; Push" data-tip="Stage all, draft a message, then Commit &amp; Push">${ic("rocket")}</button>
+            </span>
+          </div>
           <div class="loom-polish-field"><textarea class="wcp-commit-input" rows="3" data-commit-msg placeholder="Commit message">${esc(message)}</textarea>
           <button type="button" class="loom-polish-action ${canUndo ? "loom-polish-active" : ""}" data-polish ${message.trim() ? "" : "hidden"} aria-label="${canUndo ? "Undo" : "Polish writing"}" title="${canUndo ? "Undo" : "Polish writing"}">${canUndo ? "Undo" : "⚝"}</button></div>
           <div class="cp-commit-acts wcp-commit-actions">
-            <button type="button" class="cp-cbtn wcp-commit-btn wcp-commit-primary" data-do-commit="commit" ${ready ? "" : "disabled"}>Commit${desktopPreview.keyHint()}</button>
-            <button type="button" class="cp-cbtn wcp-commit-btn" data-do-commit="push" ${ready ? "" : "disabled"}>Commit &amp; Push${desktopPreview.keyHint(true)}</button>
+            <span class="wcp-commit-btn-wrap"><button type="button" class="cp-cbtn wcp-commit-btn wcp-commit-primary" data-do-commit="commit" ${ready ? "" : "disabled"}>Commit${desktopPreview.keyHint(false, "wcp-commit-hint")}</button></span>
+            <span class="wcp-commit-btn-wrap"><button type="button" class="cp-cbtn wcp-commit-btn" data-do-commit="push" ${ready ? "" : "disabled"}>Commit &amp; Push${desktopPreview.keyHint(true, "wcp-commit-hint")}</button></span>
           </div>
         </div>`
         }
@@ -8213,7 +8171,7 @@
               `<button type="button" data-flt="${key}"${count ? "" : " disabled"}><span class="chk ${S.filters[key] ? "on" : ""}"></span><span>${label}</span>${count ? `<span class="fc">${count}</span>` : ""}</button>`
             const fltMenu = S.fltOpen
               ? `<div class="cp-flt-menu" role="menu">
-      <div class="cp-flt-head"><span>Show</span>${hasFilter() ? `<button type="button" data-flt-reset>Reset</button>` : ""}</div>
+      <div class="cp-flt-head wcp-filter-head"><span>Show</span>${hasFilter() ? `<button type="button" class="wcp-filter-reset" data-flt-reset>Reset</button>` : ""}</div>
       ${fltRow("deleted", "Deleted files", delCount)}
       ${fltRow("tests", "Test files", testCount)}
       ${fltRow("generated", "Lock &amp; generated", genCount)}
@@ -10530,7 +10488,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Click a line number for actions or use Explain for the whole file. Choose Stage all and watch the file count and spinner in the Commit row.",
+              "Click a line number for actions or use Explain for the whole file. Open Commit and choose Stage all beside Draft. In narrow panels, the buttons sit below the count.",
             parts: ["changes"],
             fit: false,
           },

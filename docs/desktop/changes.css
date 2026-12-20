@@ -474,6 +474,7 @@
 
 .wcp-empty-inline {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -485,7 +486,9 @@
 
 .wcp-empty-action {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
+  white-space: nowrap;
   height: 24px;
   padding: 0 9px;
   border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 14%, transparent));
@@ -544,6 +547,7 @@
 
 .wcp-diff {
   position: relative;
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -628,6 +632,12 @@
   border-color: var(--v2-border-border-strong, color-mix(in srgb, currentColor 16%, transparent));
 }
 
+/* Tooltip wrappers separate the toggle and count in the embedded viewer.
+   Both controls should fill the strip all the way to its top and bottom. */
+.wcp-files-control > [data-component="tooltip-v2-trigger"] {
+  align-items: stretch;
+}
+
 .wcp-files-toggle,
 .wcp-files-button {
   display: flex;
@@ -648,12 +658,12 @@
   cursor: pointer;
 }
 
-.wcp-files-toggle + .wcp-files-button {
+.wcp-files-control:has(.wcp-files-toggle) .wcp-files-button {
   border-left: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 9%, transparent));
   border-radius: 0 5px 5px 0;
 }
 
-.wcp-files-toggle:has(+ .wcp-files-button) {
+.wcp-files-control:has(.wcp-files-button) .wcp-files-toggle {
   border-radius: 5px 0 0 5px;
 }
 
@@ -880,6 +890,7 @@ button.wcp-files-button:hover,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 30px;
   padding: 3px 6px 5px;
   font-size: 10.5px;
   font-weight: 600;
@@ -889,11 +900,12 @@ button.wcp-files-button:hover,
 }
 
 .wcp-filter-reset {
-  padding: 1px 5px;
+  height: 22px;
+  padding: 0 7px;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--v2-text-action-primary-base, #6ea8fe);
+  color: var(--v2-text-text-base, currentColor);
   font: inherit;
   font-size: 11px;
   font-weight: 500;
@@ -1001,10 +1013,31 @@ button.wcp-files-button:hover,
 
 /* Match the collapsed bar's content height so toggling doesn't shift the title. */
 .wcp-commit-head {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 22px;
+}
+
+.wcp-commit-summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 22px;
+  min-width: 0;
+}
+
+/* Keep the title and status together. Shrinking the tooltip wrapper lets
+   its button paint over the next label even when the row itself fits. */
+.wcp-commit-summary > [data-component="tooltip-v2-trigger"] {
+  flex: none;
+}
+
+@container (max-width: 334px) {
+  .wcp-commit-summary {
+    flex-basis: 100%;
+  }
 }
 
 .wcp-commit-toggle {
@@ -1023,29 +1056,6 @@ button.wcp-files-button:hover,
   color: var(--v2-text-text-base, currentColor);
 }
 
-.wcp-commit-link {
-  padding: 1px 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--v2-text-action-primary-base, #6ea8fe);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.wcp-commit-link:hover:not(:disabled) {
-  background: var(--v2-overlay-simple-overlay-hover, color-mix(in srgb, currentColor 8%, transparent));
-}
-
-.wcp-commit-link:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .wcp-commit-status {
   min-width: 0;
   overflow: hidden;
@@ -1060,6 +1070,7 @@ button.wcp-files-button:hover,
   font-weight: 500;
 }
 
+.wcp-commit-link,
 .wcp-commit-draft {
   display: inline-flex;
   align-items: center;
@@ -1081,12 +1092,14 @@ button.wcp-files-button:hover,
     color 120ms ease;
 }
 
+.wcp-commit-link:hover:not(:disabled),
 .wcp-commit-draft:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 50%, transparent);
   background: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 14%, transparent);
   color: var(--v2-text-text-base, currentColor);
 }
 
+.wcp-commit-link:disabled,
 .wcp-commit-draft:disabled {
   opacity: 0.4;
   cursor: default;
@@ -1201,7 +1214,7 @@ button.wcp-files-button:hover,
 
 .wcp-commit-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr minmax(116px, 1fr);
   gap: 6px;
 }
 
@@ -1225,8 +1238,8 @@ button.wcp-files-button:hover,
 }
 
 /* The shortcut gives way before the label gets cut off. */
-@container (max-width: 150px) {
-  .wcp-commit-hint {
+@container (max-width: 160px) {
+  .wcp-commit-btn .wcp-commit-hint {
     display: none;
   }
 }
@@ -1597,7 +1610,7 @@ button.wcp-files-button:hover,
 
 .wcp-rename {
   flex-shrink: 0;
-  max-width: 180px;
+  max-width: min(180px, 22cqi);
   overflow: hidden;
   padding: 1px 6px;
   border-radius: 4px;
@@ -1606,6 +1619,33 @@ button.wcp-files-button:hover,
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keep the sticky header one row high. The path tooltip retains the old
+   name and line totals when the diff column has no room for both. */
+@container (max-width: 560px) {
+  .wcp-file-head .wcp-rename {
+    display: none;
+  }
+  .wcp-file-head .wcp-viewed-changed {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    overflow: hidden;
+    background: currentColor;
+  }
+}
+
+@container (max-width: 430px) {
+  .wcp-file-head[data-wide-counts] :is(.wcp-added, .wcp-deleted) {
+    display: none;
+  }
+}
+
+@container (max-width: 350px) {
+  .wcp-file-head:has(.wcp-svg-toggle, .wcp-viewed, .wcp-open-file) :is(.wcp-added, .wcp-deleted) {
+    display: none;
+  }
 }
 
 .wcp-copy-path,

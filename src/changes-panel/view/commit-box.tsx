@@ -142,18 +142,20 @@ export function createCommitBox(input: CommitBoxDeps) {
     >
       <div class="wcp-commit">
         <div class="wcp-commit-head">
-          <ui.Tooltip value={ctx.t("changes.commit.collapse")}>
-            <button
-              type="button"
-              class="wcp-commit-title wcp-commit-toggle"
-              aria-label={ctx.t("changes.commit.collapse")}
-              onClick={() => deps.prefs.setCommitOpen(boxProps.place, false)}
-            >
-              <ui.Icon name="chevron-down" size="small" />
-              <span>{ctx.t("changes.commit.commit")}</span>
-            </button>
-          </ui.Tooltip>
-          <CommitStatus />
+          <div class="wcp-commit-summary">
+            <ui.Tooltip value={ctx.t("changes.commit.collapse")}>
+              <button
+                type="button"
+                class="wcp-commit-title wcp-commit-toggle"
+                aria-label={ctx.t("changes.commit.collapse")}
+                onClick={() => deps.prefs.setCommitOpen(boxProps.place, false)}
+              >
+                <ui.Icon name="chevron-down" size="small" />
+                <span>{ctx.t("changes.commit.commit")}</span>
+              </button>
+            </ui.Tooltip>
+            <CommitStatus />
+          </div>
           <Show when={unstagedFiles().length > 0 && !progress()}>
             <button
               type="button"

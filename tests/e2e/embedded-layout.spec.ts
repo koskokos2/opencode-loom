@@ -2,11 +2,11 @@ import { expect, test, type Page } from "@playwright/test"
 
 // Exercise the packaged Chromium page. The Solid test host supplies its own
 // button styles and would mask missing dimensions in the Desktop embed.
-async function openViewer(page: Page, fileCount = 1, bulk = false) {
+async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "normal" | "rename" | "test" = "normal") {
   const script: string = require("../../gui/generated/changes-page.js")
   await page.addScriptTag({ content: script })
   await page.evaluate(
-    ({ count, holdWrites }) => {
+    ({ count, holdWrites, sample: fixture }) => {
       const sessionId = "test"
       const send = (packet: object) =>
         window.dispatchEvent(new CustomEvent("opencode:message", { detail: { v: 1, scope: 1, ...packet } }))
@@ -19,13 +19,21 @@ async function openViewer(page: Page, fileCount = 1, bulk = false) {
           send({ kind: "part", seq, part: i / limit, last: i + limit >= text.length, text: text.slice(i, i + limit) })
       }
       const file = {
-        path: "src/components/very-long-file-name-for-layout-testing.ts",
+        path: fixture === "test" ? "src/example.test.ts" : "src/components/very-long-file-name-for-layout-testing.ts",
         unstaged: "M",
         stagedAdded: 0,
         stagedDeleted: 0,
         unstagedAdded: 1,
         unstagedDeleted: 1,
         binary: false,
+        ...(fixture === "rename"
+          ? {
+              path: "src/components/renamed-illustration.svg",
+              oldPath: "src/components/a-very-long-former-illustration-name.svg",
+              unstagedAdded: 123456,
+              unstagedDeleted: 234567,
+            }
+          : {}),
       }
       const files = Array.from({ length: count }, (_, i) => ({
         ...file,
@@ -145,10 +153,123 @@ async function openViewer(page: Page, fileCount = 1, bulk = false) {
         },
       })
     },
-    { count: fileCount, holdWrites: bulk },
+    { count: fileCount, holdWrites: bulk, sample },
   )
   await expect(page.locator(".wcp-explain-main").first()).toBeVisible()
 }
+
+// A flex item can shrink while its child paints over the next one. Measure
+// the actual controls and text, not only the parent's scroll width.
+test("Commit controls keep their insets, visible labels and neutral colors across themes and widths", async ({
+  page,
+}) => {
+  await openViewer(page)
+  const stage = page.locator(".wcp-commit-link:visible")
+  const draft = page.locator(".wcp-commit-draft:not(.wcp-commit-ship):visible")
+  for (const dark of [false, true]) {
+    await page.evaluate((isDark) => {
+      const style = document.documentElement.style
+      style.colorScheme = isDark ? "dark" : "light"
+      style.setProperty("--font-family-sans", "system-ui")
+      style.setProperty("--v2-text-action-primary-base", "#16bfb4")
+      style.setProperty("--v2-text-text-base", isDark ? "#eeeeee" : "#171717")
+      style.setProperty("--v2-text-text-muted", isDark ? "#bbbbbb" : "#555555")
+    }, dark)
+    for (const button of [stage, draft]) {
+      await expect(button).toHaveCSS("height", "22px")
+      await expect(button).toHaveCSS("padding", "0px 7px")
+      await expect(button).toHaveCSS("border-width", "1px")
+      await expect(button).toHaveCSS("color", dark ? "rgb(187, 187, 187)" : "rgb(85, 85, 85)")
+    }
+    const before = await stage.boundingBox()
+    await stage.hover()
+    await expect(stage).toHaveCSS("color", dark ? "rgb(238, 238, 238)" : "rgb(23, 23, 23)")
+    expect(await stage.boundingBox()).toEqual(before)
+    await page.mouse.move(0, 0)
+  }
+  const check = async (width: number) => {
+    const box = page.locator(".wcp-commit:visible")
+    const issues = await box.evaluate((el) => {
+      const bounds = el.getBoundingClientRect()
+      const problems: string[] = []
+      const elements = el.querySelectorAll<HTMLElement>("button:not([hidden]), .wcp-commit-status, textarea")
+      const rects: DOMRect[] = []
+      for (const control of elements) {
+        const rect = control.getBoundingClientRect()
+        if (!rect.width) continue
+        if (
+          rect.left < bounds.left + 5 ||
+          rect.right > bounds.right - 9 ||
+          rects.some(
+            (other) =>
+              Math.min(other.right, rect.right) - Math.max(other.left, rect.left) > 0 &&
+              Math.min(other.bottom, rect.bottom) - Math.max(other.top, rect.top) > 0,
+          )
+        )
+          problems.push(control.className)
+        rects.push(rect)
+        const label = control.querySelector(".wcp-commit-label") ?? control
+        if (label.scrollWidth > label.clientWidth + 1) problems.push(label.textContent)
+      }
+      return problems
+    })
+    expect(issues, `Commit box at ${width}px`).toEqual([])
+    await expect(stage).toBeInViewport({ ratio: 1 })
+    await expect(draft).toBeInViewport({ ratio: 1 })
+  }
+  for (const width of [240, 260, 320, 355, 356, 360, 480, 560]) {
+    await page.locator(".wcp-tree").evaluate((el, w) => (el.style.width = `${w}px`), width)
+    await check(width)
+  }
+  for (const width of [486, 380, 320]) {
+    await page.setViewportSize({ width, height: 700 })
+    await page.locator(".wcp-commit-dock").waitFor()
+    await check(width)
+  }
+})
+
+test("File-list controls fill the strip and Reset appears without moving filter rows", async ({ page }) => {
+  await openViewer(page, 1, false, "test")
+  const toggle = page.locator(".wcp-files-toggle")
+  const counter = page.locator(".wcp-files-button")
+  await expect(toggle).toHaveCSS("height", "24px")
+  await expect(counter).toHaveCSS("height", "24px")
+  await expect(counter).toHaveCSS("border-left-width", "1px")
+  await page.locator(".wcp-filter-trigger button").click()
+  const row = page.locator(".wcp-filter-row:enabled").first()
+  const before = await row.boundingBox()
+  await row.click()
+  const reset = page.locator(".wcp-filter-reset")
+  await expect(reset).toHaveCSS("height", "22px")
+  await expect(reset).toHaveCSS("padding", "0px 7px")
+  expect(await row.boundingBox()).toEqual(before)
+  await reset.click()
+  await page.keyboard.press("Escape")
+  await toggle.click()
+  await expect(counter).toHaveCSS("height", "24px")
+  await counter.click()
+  await expect(page.locator(".wcp-files-search")).toHaveCSS("padding", "0px 8px")
+  await expect(page.locator(".wcp-files-menu")).toBeInViewport({ ratio: 1 })
+})
+
+test("Renamed SVGs with large counts leave room for file actions and Show diff", async ({ page }) => {
+  await openViewer(page, 1, false, "rename")
+  const heading = page.locator(".wcp-file-head")
+  const show = page.getByRole("button", { name: "Show diff", exact: true })
+  for (const width of [1200, 800, 560, 486, 420, 360, 320]) {
+    await page.setViewportSize({ width, height: 600 })
+    await expect(heading).toHaveCSS("height", "34px")
+    await expect(page.locator(".wcp-explain-wrap")).toBeInViewport({ ratio: 1 })
+    await expect(show).toHaveCSS("white-space", "nowrap")
+    await expect(show).toBeInViewport({ ratio: 1 })
+    await expect(page.locator(".wcp-path")).toHaveAttribute(
+      "title",
+      /former-illustration-name\.svg.*renamed-illustration\.svg\n\+123456 −234567/,
+    )
+    expect(await heading.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect(await page.locator(".wcp-path").evaluate((el) => el.clientWidth)).toBeGreaterThan(32)
+  }
+})
 
 test("Bulk staging and unstaging keep the viewer live until the refreshed list arrives", async ({ page }) => {
   await openViewer(page, 1075, true)

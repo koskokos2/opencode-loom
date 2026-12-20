@@ -60,7 +60,7 @@
 
 .wcp-rename {
   flex-shrink: 0;
-  max-width: 180px;
+  max-width: min(180px, 22cqi);
   overflow: hidden;
   padding: 1px 6px;
   border-radius: 4px;
@@ -69,6 +69,33 @@
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keep the sticky header one row high. The path tooltip retains the old
+   name and line totals when the diff column has no room for both. */
+@container (max-width: 560px) {
+  .wcp-file-head .wcp-rename {
+    display: none;
+  }
+  .wcp-file-head .wcp-viewed-changed {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    overflow: hidden;
+    background: currentColor;
+  }
+}
+
+@container (max-width: 430px) {
+  .wcp-file-head[data-wide-counts] :is(.wcp-added, .wcp-deleted) {
+    display: none;
+  }
+}
+
+@container (max-width: 350px) {
+  .wcp-file-head:has(.wcp-svg-toggle, .wcp-viewed, .wcp-open-file) :is(.wcp-added, .wcp-deleted) {
+    display: none;
+  }
 }
 
 .wcp-copy-path,

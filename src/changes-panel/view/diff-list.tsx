@@ -256,12 +256,18 @@ export function createDiffList(input: DiffListDeps) {
         <For each={windowFiles()}>
           {(file) => {
             const counts = () => countsIn(file, mode())
+            const pathHint = () => {
+              const { added, deleted } = counts()
+              const path = file.oldPath && file.oldPath !== file.path ? `${file.oldPath} → ${file.path}` : file.path
+              return added || deleted ? `${path}\n+${added} −${deleted}` : path
+            }
             const badge = badgeOf(file.path)
             const fileSelection = createMemo(() => selectionFor(file.path))
             return (
               <div class="wcp-file" data-path={file.path} ref={(element) => bindSection(file.path, element)}>
                 <div
                   class="wcp-file-head"
+                  data-wide-counts={counts().added >= 100 || counts().deleted >= 100 ? "" : undefined}
                   classList={{
                     "wcp-selected-head": selected() === file.path,
                     "wcp-file-viewed": viewedState(file.path) === "VIEWED",
@@ -279,7 +285,7 @@ export function createDiffList(input: DiffListDeps) {
                   <span class="wcp-badge" style={{ color: badge.color }}>
                     {badge.label}
                   </span>
-                  <span class="wcp-path" title={file.path}>
+                  <span class="wcp-path" title={pathHint()}>
                     <bdi>
                       <span class="wcp-path-dir">{dirOf(file.path)}</span>
                       <span class="wcp-path-name">{basename(file.path)}</span>

@@ -724,6 +724,15 @@ Passed 1,435 automated tests, 40 Chromium journeys, typecheck, lint, Ruff, build
 
 With 25,001 new files across 51 subdirectories, both RPCs returned 25,001. The panel listed 25,000 and marked the result truncated. Median sidebar check time was 35.2 ms over seven reads.
 
+### 2026-12-20 · Button insets and narrow Changes layouts on macOS 2.6.6
+
+- [x] **Implement** — Gave **Stage all** the neutral **Draft** button style: 22 px high, 7 px horizontal padding and a 1 px border. The frozen link used 1 px vertical and 4 px horizontal padding. Desktop’s interactive text color follows the theme accent, so it could render teal. This is a deliberate change from the frozen link.
+- [x] **Verify** — The earlier overflow check missed a 15 px button and a tooltip wrapper shrinking underneath the **Commit** title. Checked individual control and label rectangles in the packaged viewer. The summary and actions now use separate rows when narrow, and shortcut hints yield before **Commit & Push** clips.
+- [x] **Hunt** — Restored the joined file toggle and count to 24 px inside their 26 px border. **Reset** has a 22 px target without moving filter rows. Kept **Show diff** on one line. Tested long SVG renames and six-digit line counts. Narrow headers keep file actions visible and expose the full rename and totals on hover.
+- [x] **Retest** — Replayed bulk staging in both themes, including **Full width**, and review selection, comments and viewed marks against simulated GitHub. Checked 102 native fixture captures and inspected text insets across 788 saved scenes, including older builds. Compact native timer, warning and PR indicators retain their existing dimensions.
+
+The Chromium sweep covered every file-list width from 240 to 560 px with three fonts and normal, disabled and drafting styles. Checked hover colors with a teal accent and inspected the dock down to 320 px. In the website demo, staging three files kept the compact header at 50 px throughout. All 30 in-place scroll scenarios passed. The saved native trees cannot measure inside the embedded page, so the packaged viewer has separate regression tests.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.
