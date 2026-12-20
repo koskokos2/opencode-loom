@@ -61,6 +61,47 @@ function status(item, unread) {
   return undefined
 }
 
+/** @typedef {Pick<TreeOptions, "current" | "unread" | "cutoff" | "ignore" | "prs" | "groups" | "hidden" | "hideIdle">} IdleOptions */
+/** @param {Item} item @param {IdleOptions} options */
+function idleSession(item, options) {
+  return (
+    !item.draft &&
+    !item.pinned &&
+    item.id !== options.current &&
+    !status(item, options.unread) &&
+    (!options.cutoff || item.updated < options.cutoff)
+  )
+}
+
+/** @param {string} path @param {Map<string,GitState>} git @param {IdleOptions} options */
+function idleCheckout(path, git, options) {
+  const state = git.get(path)
+  const pr = options.prs?.get(path)
+  return (
+    (!state?.changes || options.ignore.changes) &&
+    (!state?.ahead || options.ignore.ahead) &&
+    (!pr || pr.state === "merged")
+  )
+}
+
+// Count candidates before search, folding and per-folder limits. Globally
+// pinned sessions already live outside their original folder.
+/** @param {Groups} model @param {Map<string,GitState>} git @param {IdleOptions} options */
+function idleCounts(model, git, options) {
+  const grouped = new Set(options.groups.flatMap((group) => group.members))
+  let sessions = 0,
+    folders = 0
+  for (const group of model.groups) {
+    if (options.hidden.has(group.path)) continue
+    let idle = 0
+    for (const item of group.items) if (idleSession(item, options)) idle++
+    sessions += idle
+    const shown = group.items.length - (options.hideIdle ? idle : 0)
+    if (!shown && !grouped.has(group.path) && idleCheckout(group.path, git, options)) folders++
+  }
+  return { sessions, folders }
+}
+
 /** @param {Groups} model @param {Map<string,GitState>} git @param {Set<string>} closed @param {string} filter @param {TreeOptions} options */
 function visibleRows(model, git, closed, filter, options) {
   /** @type {TreeRow[]} */
@@ -78,17 +119,8 @@ function visibleRows(model, git, closed, filter, options) {
   const narrow = !!options.only
   /** @param {Item} item */
   function include(item) {
-    const kind = status(item, options.unread)
-    if (narrow) return kind === options.only
-    return !!(
-      filter ||
-      !options.hideIdle ||
-      item.draft ||
-      item.pinned ||
-      item.id === options.current ||
-      kind ||
-      (options.cutoff && item.updated >= options.cutoff)
-    )
+    if (narrow) return status(item, options.unread) === options.only
+    return !!filter || !options.hideIdle || !idleSession(item, options)
   }
   /** @param {Folder} group */
   function matches(group) {
@@ -154,16 +186,7 @@ function visibleRows(model, git, closed, filter, options) {
         : group.items.filter((item) => include(item) && (all || item.title.toLowerCase().includes(filter)))
     if ((!all || narrow) && !items.length) continue
     const collection = membership.get(group.path)
-    if (!filter && !collection && !items.length && options.hideEmpty) {
-      const state = git.get(group.path)
-      const pr = options.prs?.get(group.path)
-      if (
-        (!state?.changes || options.ignore.changes) &&
-        (!state?.ahead || options.ignore.ahead) &&
-        (!pr || pr.state === "merged")
-      )
-        continue
-    }
+    if (!filter && !collection && !items.length && options.hideEmpty && idleCheckout(group.path, git, options)) continue
     if (collection) {
       const key = "group\n" + collection.id
       const open = narrow || !!filter || !closed.has(key)
@@ -245,4 +268,4 @@ function rowSelector(data, limits) {
   }
 }
 
-module.exports = { groupSessions, visibleRows, rowSelector, status }
+module.exports = { groupSessions, visibleRows, rowSelector, status, idleCounts }

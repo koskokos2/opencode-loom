@@ -120,7 +120,9 @@ def check_groups(out, run, tap, key, menu):
     previous = check("recall", recall)
     assert len(matching(previous, "loom-session-")) == 1 and "Retry uploads" in text(out, "recall")
     recent = check(
-        "recent", query + [key("Enter", 2.2), tap("loom-filter-options", 3), tap("popup-item-searches", 3.4)]
+        "recent",
+        query
+        + [key("Enter", 2.2), tap("loom-filter-options", 3, secondary=True), tap("popup-item-searches", 3.4)],
     )
     assert "popup-item-0" in recent
 

@@ -25,6 +25,51 @@ def elements(out, name):
     return json.loads((out / name / "tree.json").read_text())["elements"]
 
 
+def check_filters(out, run, tap, key):
+    start = [tap("loom-filter-options", 0.45)]
+    enable = start + [tap("loom-filter-age-0", 0.9)]
+    ignore = enable + [tap("loom-filter-ahead", 1.3), tap("loom-filter-changes", 1.7)]
+    for theme, events in [("dark", start), ("light", ignore)]:
+        name = "filter-" + theme
+        rows = run(name, events, "sessions", scale=2, scheme=theme)
+        nodes = elements(out, name)
+        panel = next(e for e in nodes if e["path"].endswith(":popover:sidebar-filter"))
+        x, y, w, h = panel["rect"]
+        left, top, width, height = rows["loom-filter-options"]["rect"]
+        # Frozen panel: 224 points of content, four of padding, one of border.
+        assert w == 234 and 260 <= h <= 266 and x <= left < left + width <= x + w
+        assert 3 <= y - top - height <= 6
+        assert "popup-item-options" not in rows and "popup-item-searches" not in rows
+        assert int(rows["loom-count-idle"]["text"]) > 0
+        for option in ["idle", "folders", "changes", "ahead"]:
+            row = rows["loom-filter-" + option]
+            assert row["role"] == "checkbox" and row["rect"][2:] == [224, 28]
+            assert row["label"].endswith(", checked" if events == ignore else ", unchecked")
+            box = next(
+                e for e in nodes if e["path"].startswith(row["path"] + "/") and e["rect"][2:] == [16, 16]
+            )
+            assert box["rect"][0] + 16 == x + w - 11
+        for days in (0, 1, 3, 7, 14, 21, 30):
+            chip = rows[f"loom-filter-age-{days}"]
+            assert chip["role"] == "radio" and chip["rect"][3] == 20
+        assert ("loom-filter-reset" in rows) == (events == ignore)
+        if events == ignore:
+            assert any(e.get("text") == "Ungrouped, with no shown sessions or open PR" for e in nodes)
+            assert int(rows["loom-count-folders"]["text"]) > 0
+
+    reset = run("filter-reset", ignore + [tap("loom-filter-reset", 2.1)], "sessions")
+    assert "loom-filter-reset" not in reset and reset["loom-filter-idle"]["label"].endswith(", unchecked")
+    choice = run("filter-age", start + [tap("loom-filter-age-21", 0.9)], "sessions")
+    assert choice["loom-filter-idle"]["label"].endswith(", checked")
+    keyboard = start + [key("Tab", 0.8), key("ArrowDown", 1), key("Enter", 1.2)]
+    assert "loom-filter-reset" in run("filter-keys", keyboard, "sessions")
+    closed = run("filter-escape", enable + [key("Escape", 1.3)], "sessions")
+    assert "loom-filter-idle" not in closed and closed["loom-filter-options"]["focused"]
+    assert "loom-filter-idle" not in run(
+        "filter-outside", start + [{"type": "tap", "x": 700, "y": 420, "t": 1}]
+    )
+
+
 def check_focus(out, run, tap, key, menu, gui):
     # The host's settled scene can clear background activity. Count the actual
     # strip, create, archive and preview buttons plus the roving selection.
@@ -36,7 +81,8 @@ def check_focus(out, run, tap, key, menu, gui):
     back = forward + [key("Tab", 3.65, shift=True)]
     previous = run("back", back, "sessions")
     assert previous["loom-filter-options"]["focused"]
-    assert "popup-item-options" in run("keyboard-menu", back + [key("Enter", 4.15)], "sessions")
+    assert "loom-filter-idle" in run("keyboard-menu", back + [key("Enter", 4.15)], "sessions")
+    assert "popup-item-searches" in run("keyboard-actions", back + [key("Enter", 4.15, alt=True)], "sessions")
     missing = seeded(out, gui, "missing-focus", {})
     layout = missing / "layout.js"
     original = layout.read_text()

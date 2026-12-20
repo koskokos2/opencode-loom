@@ -113,7 +113,7 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
     assert_fit(back)
     assert back["loom-filter-options"]["focused"]
     opened = render("refit-enter", restored + [key("Enter", 2.45)])
-    assert "popup-item-options" in opened and "switcher-input" not in opened
+    assert "loom-filter-idle" in opened and "switcher-input" not in opened
     composer = render("resize-composer", [tap("prompt", 0.3), resize(0.6, -455), resize(1.55, 455)])
     assert composer["prompt"]["focused"]
     query = [tap("loom-filter", 0.3), {"type": "type", "text": "retry", "t": 0.45}]

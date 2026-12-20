@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { installSidebarFilter } = require("./sidebar-filter")
 
 const fitHeight = 430
 // Search, activity strip, a complete folder row and the coexistence label.
@@ -79,6 +80,22 @@ function installLayout(ctx, tree, data, openPanel, open) {
       { id: "switcher", title: "Loom: Sessions", icon: "file-tree", keybind: ctx.id + ".toggle" },
       { id: "history", title: "Search history", icon: "clock" },
     )
+    if (layout.Get() !== "native") {
+      const { only } = data.prefs.sidebar()
+      items.push(
+        { id: "searches", title: "Recent searches", icon: "magnifying-glass" },
+        {
+          id: "activity",
+          title: "Filter by activity",
+          icon: "opencode-worktree-sidebar:loom-filter",
+          children: ["waiting", "running", "unread"].map((kind) => ({
+            id: kind,
+            title: "Only " + kind,
+            checked: only === kind,
+          })),
+        },
+      )
+    }
     if (Sessions.Routed()?.serverId === "local")
       items.push({ id: "session", title: "Session actions", icon: "checklist" })
     if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests", icon: "github" })
@@ -96,6 +113,8 @@ function installLayout(ctx, tree, data, openPanel, open) {
     if (action) navigate(action)
     if (choice === "switcher") open()
     if (choice === "history") open("messages")
+    if (choice === "searches") tree.recentSearches()
+    if (choice === "waiting" || choice === "running" || choice === "unread") data.prefs.narrow(choice)
     if (choice === "prs") openPanel()
     if (choice === "changes" && Sessions.Routed()?.serverId === "local") Layout.OpenPanel("changes")
     if (choice === "aliases") tree.aliases.show()
@@ -104,7 +123,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     if (choice === "refresh") await data.refresh()
     if (choice && modes.some((m) => m.id === choice)) set(choice)
   }
-  const filters = () => data.prefs.filterButton(tree.recentSearches, () => void options())
+  const filters = installSidebarFilter(ctx, data, () => void options())
 
   // A displaced native list still participates in Tab traversal.
   /** @param {boolean} forward */

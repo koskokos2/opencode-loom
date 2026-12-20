@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { groupSessions, rowSelector, visibleRows } from "../../gui/model"
+import { groupSessions, idleCounts, rowSelector, visibleRows } from "../../gui/model"
 import { decodeSession } from "../../gui/sessions"
 
 const local = (id, directory, updated = 0) => ({ id, directory, updated, serverId: "local", title: "Session " + id })
@@ -72,6 +72,49 @@ test("typing reaches idle sessions while a state filter opens matching folders a
   expect(list(model, "read", [], settings, git).ids).toEqual(["read"])
   expect(list(model, "", ["/c"], { ...settings, only: "running" }).ids).toHaveLength(8)
   expect(list(model, "read", [], { ...settings, only: "running" }).ids).toEqual([])
+})
+
+test("filter counts use the tree's idle rules before search, collapse and session limits", () => {
+  const model = groupSessions(
+    [
+      local("old", "/idle"),
+      local("older", "/idle"),
+      local("hidden", "/hidden"),
+      ...["current", "pinned", "unread"].map((id) => local(id, "/" + id)),
+      local("new", "/recent", 20),
+      { ...local("running", "/busy"), busy: true },
+      { ...local("waiting", "/waiting"), status: "waiting-question" },
+    ],
+    [],
+    [{ id: "p", directories: ["/grouped", "/pr", "/dirty", "/ahead", "/clean"] }],
+    { ...pins, local: ["pinned"] },
+  )
+  const git = new Map([
+    ["/dirty", { changes: 1 }],
+    ["/ahead", { ahead: 2 }],
+  ])
+  const options = {
+    ...defaults,
+    limit: 1,
+    current: "current",
+    unread: new Set(["unread"]),
+    cutoff: 20,
+    hidden: new Set(["/hidden"]),
+    groups: [{ id: "g", members: ["/grouped"] }],
+    prs: new Map([["/pr", { state: "open" }]]),
+    ignore: {},
+  }
+  expect(idleCounts(model, git, options)).toEqual({ sessions: 2, folders: 1 })
+  for (const [ignore, folders] of [
+    [{}, 2],
+    [{ changes: true }, 3],
+    [{ ahead: true, changes: true }, 4],
+  ]) {
+    const settings = { ...options, hideIdle: true, ignore }
+    expect(idleCounts(model, git, settings)).toEqual({ sessions: 2, folders })
+    const count = (hideEmpty) => list(model, "", ["/idle"], { ...settings, hideEmpty }, git).rows.length
+    expect(count(false) - count(true)).toBe(folders)
+  }
 })
 
 test("native sidebar keeps identical names, subfolders and empty worktrees distinct", () => {

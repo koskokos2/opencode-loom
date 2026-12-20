@@ -386,7 +386,7 @@ function createTree(ctx, data, reader, git) {
     const children = [
       ui.row(
         {
-          key: dialog ? "loom-picker-search" : undefined,
+          key: dialog ? "loom-picker-search" : "loom-sidebar-search",
           gap: 4,
           pl: dialog ? 0 : 8,
           pr: dialog ? 0 : 2,

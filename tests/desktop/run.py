@@ -355,12 +355,9 @@ def check_layout():
     assert launcher not in split
     sidebar = run("sidebar-default", mode="sessions")
     assert launcher not in sidebar and "loom-filter-options" in sidebar and "loom-options" not in sidebar
-    via_filter = run(
-        "sidebar-actions", [tap("loom-filter-options", 0.45), tap("popup-item-options", 0.95)], "sessions"
-    )
-    assert "popup-item-switcher" in via_filter and "popup-item-settings" in via_filter
-    ages = [tap("loom-filter-options", 0.45), {"type": "move", "key": "popup-item-age", "t": 0.9}]
-    assert "popup-item-age-7" in run("idle-ages", ages, "sessions")
+    from sidebar import check_filters
+
+    check_filters(out, run, tap, key)
     jump = next(k for k in sidebar if k and k.startswith("loom-jump-"))
     for name, target in [("strip", jump), ("row", jump.replace("loom-jump-", "loom-session-"))]:
         actions = run("context-" + name, [tap(target, 0.7, secondary=True)], "sessions")
@@ -445,13 +442,17 @@ def check_layout():
         ],
     )
     assert any("Retry uploads" in e.get("text", "") and e["rect"][0] > 250 for e in filtered.values())
-    filters = [tap("loom-filter-options", 0.4), tap("popup-item-waiting", 0.9)]
+    filters = [
+        tap("loom-filter-options", 0.4, secondary=True),
+        {"type": "move", "key": "popup-item-activity", "t": 0.9},
+        tap("popup-item-waiting", 1.35),
+    ]
     waiting = run("waiting", filters)
     assert waiting["loom-only-label"]["text"] == "1 waiting for you"
     assert waiting["loom-clear-only"]["label"] == "Show all"
     titles = [e.get("label") for k, e in waiting.items() if k and k.startswith("loom-session-")]
     assert titles == ["Explain the tile cache eviction policy"], titles
-    cleared = run("cleared", filters + [tap("loom-clear-only", 1.4)])
+    cleared = run("cleared", filters + [tap("loom-clear-only", 1.9)])
     assert (
         "loom-clear-only" not in cleared
         and sum(1 for k in cleared if k and k.startswith("loom-session-")) > 1

@@ -742,6 +742,13 @@ The Chromium sweep covered every file-list width from 240 to 560 px with three f
 
 The first delay is 400 ms and each end pauses for two seconds. Desktop exposes eased slides without a text measurement API, so duration depends on title length. The frozen 2.5 version used a constant 45 px/s. Offscreen captures verify positions and clipping; they do not measure live frame rate.
 
+### 2026-12-20 · Sidebar filter on macOS 2.6.6
+
+- [x] **Implement** — Restored the 2.5 **Filter** popover with counts, right-aligned checkboxes, hints, inline ages and a conditional **Reset**. Multiple changes take effect without closing it. Restored **3w** and retained **30d**. Right-click the filter or press <kbd>⌥↵</kbd> on it for **Recent searches**, **Filter by activity** and navigation.
+- [x] **Verify** — Captured the frozen `13ba90d` test host with its locked 2.5.1 plugin and compared it with 2× native captures. The original measured 234 × 261.38 px, 264.38 px tall with **Reset**. Desktop measured 234 × 261 and 234 × 264 points, with 224 × 28 rows and 16-point boxes. Theme colors, text wrapping and shadow still vary.
+- [x] **Hunt** — Anchoring to the filter button could flip the whole panel across the sidebar edge. Anchoring to the search row kept it over the tree on both sides and inside a narrowed window. Checked the light, dark, short and right-to-left layouts. Counts use the tree’s existing idle rules before search, folding and display limits.
+- [x] **Retest** — Passed layout, stress and group fixtures, including repeated toggles, keyboard selection, dismissal and focus return, recent searches and activity filtering. Checked the demo at 375 and 1,460 px. Passed 1,437 automated tests, 43 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.
