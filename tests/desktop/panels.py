@@ -11,7 +11,7 @@ from sidebar import seeded
 def check_panel_windows(out, run, tap, key, request, url, directories):
     def open_prs(query, expand):
         return [
-            tap("loom-options", 1.5),
+            tap("loom-filter-options", 1.5, secondary=True),
             tap("popup-item-prs", 2.1),
             tap("loom-pr-search", 3.1),
             {"type": "type", "text": query, "t": 3.45, "every": 0.03},
@@ -56,7 +56,7 @@ def check_panel_windows(out, run, tap, key, request, url, directories):
         10,
     )
     assert "switcher-input" in disabled
-    assert not any(k in disabled for k in ("loom-collapse", "loom-options", "loom-pr-search"))
+    assert not any(k in disabled for k in ("loom-collapse", "loom-filter-options", "loom-pr-search"))
 
 
 def check_panels(out, launch, tap, key, session, other, request):
@@ -71,7 +71,7 @@ def check_panels(out, launch, tap, key, session, other, request):
         return key("f", t, cmd=True, alt=True)
 
     def open_prs(t):
-        return [tap("loom-options", t), tap("popup-item-prs", t + 0.45)]
+        return [tap("loom-filter-options", t, secondary=True), tap("popup-item-prs", t + 0.45)]
 
     def type_text(t, text):
         return {"type": "type", "text": text, "t": t, "every": 0.04}
@@ -89,7 +89,7 @@ def check_panels(out, launch, tap, key, session, other, request):
             key("Escape", 3.1),
         ],
     )
-    assert "loom-options" in trusted
+    assert "loom-filter-options" in trusted
     side = launch("panel", open_prs(1.45))
     [button] = [k for k, e in side.items() if e.get("label") == "Full width"]
     width = side["loom-pr-search"]["rect"][2]

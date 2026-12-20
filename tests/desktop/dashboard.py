@@ -26,7 +26,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
         ],
     )
     main = "loom-pr-example/demo#17"
-    side = launch("queue", [tap("loom-options", 1.5), tap("popup-item-prs", 2)], 5)
+    side = launch("queue", [tap("loom-filter-options", 1.5, secondary=True), tap("popup-item-prs", 2)], 5)
     assert main in side and "loom-source-activity" in side
     combined = launch(
         "combined",

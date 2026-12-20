@@ -13,8 +13,8 @@ def check_packed(out, launch, tap, key, config, restart, check_registration):
     before = out / "before-trust"
     shutil.copytree(profile, before, symlinks=True)
     deferred = launch("packed-later", [tap("plugin-trust-later", 1.5), key("f", 2.2, cmd=True, shift=True)])
-    assert "switcher-input" in deferred and "loom-options" not in deferred
-    assert "loom-options" not in launch("packed-deferred-restart")
+    assert "switcher-input" in deferred and "loom-filter-options" not in deferred
+    assert "loom-filter-options" not in launch("packed-deferred-restart")
     profile.rename(out / "deferred-profile")
     shutil.copytree(before, profile, symlinks=True)
     trust = [
@@ -23,8 +23,10 @@ def check_packed(out, launch, tap, key, config, restart, check_registration):
         tap("new-nav-mode-sessions", 2.8),
         key("Escape", 3.4),
     ]
-    assert "loom-options" in launch("packed-trust", trust, 5)
-    fitted = launch("packed-fit", [tap("loom-options", 1.7), tap("popup-item-sessions", 2.3)])
+    assert "loom-filter-options" in launch("packed-trust", trust, 5)
+    fitted = launch(
+        "packed-fit", [tap("loom-filter-options", 1.7, secondary=True), tap("popup-item-sessions", 2.3)]
+    )
     assert "loom-next" in fitted
     backup = out / "saved-profile"
     shutil.copytree(profile, backup, symlinks=True)
@@ -35,11 +37,11 @@ def check_packed(out, launch, tap, key, config, restart, check_registration):
         restart(True)
         launch("duplicate")
         elements = json.loads((out / "duplicate/tree.json").read_text())["elements"]
-        assert sum(e.get("key") == "loom-options" for e in elements) == 1
+        assert sum(e.get("key") == "loom-filter-options" for e in elements) == 1
         config.write_text(json.dumps({**settings, "plugins": []}))
         restart(False)
         native = launch("unregistered", [key("f", 2, cmd=True, shift=True)])
-        assert "switcher-input" in native and "loom-options" not in native
+        assert "switcher-input" in native and "loom-filter-options" not in native
         check_registration(False)
     finally:
         config.write_bytes(original)
@@ -70,7 +72,7 @@ def seed_stores(out, launch, name, values):
 
 def check_install(out, launch, tap, key, session, other):
     prompt = launch("discover")
-    assert "plugin-trust-cap-server-write" in prompt and "loom-options" not in prompt
+    assert "plugin-trust-cap-server-write" in prompt and "loom-filter-options" not in prompt
     assert "plugin-trust-cap-workspace-write" in prompt
     assert "plugin-trust-cap-embeds" in prompt
     assert "plugin-trust-cap-clipboard-read" in prompt
@@ -92,10 +94,12 @@ def check_install(out, launch, tap, key, session, other):
     restarted = launch("restart")
     assert "plugin-trust-enable" not in restarted and "loom-next" in restarted
     assert restarted["nav-sessions-actions"]["rect"][1] >= 800
-    launch("choose-split", [tap("loom-options", 1.6), tap("popup-item-split", 2.1)])
+    launch("choose-split", [tap("loom-filter-options", 1.6, secondary=True), tap("popup-item-split", 2.1)])
     split = launch("saved-split")
     assert "loom-filter" in split and split["sidebar-list"]["rect"][3] > 0
-    again = launch("choose-fit", [tap("loom-options", 1.6), tap("popup-item-sessions", 2.1)])
+    again = launch(
+        "choose-fit", [tap("loom-filter-options", 1.6, secondary=True), tap("popup-item-sessions", 2.1)]
+    )
     assert again["sidebar-list"]["rect"][3] == 0
     search = [key("s", 1.6, cmd=True, alt=True), {"type": "type", "text": other["title"], "t": 2}]
     filtered = launch("installed-filter", search)
@@ -107,7 +111,7 @@ def check_install(out, launch, tap, key, session, other):
         ("settings", "new-nav-mode-sessions"),
         ("automations", "automations-title"),
     ]:
-        events = [tap("loom-options", 1.6), tap("popup-item-" + item, 2.1)]
+        events = [tap("loom-filter-options", 1.6, secondary=True), tap("popup-item-" + item, 2.1)]
         rows = launch("installed-" + item, events)
         assert expected in rows, item
         assert not rows["nav-automations"]["focused"] or rows["nav-automations"]["rect"][1] < 800
@@ -170,7 +174,7 @@ def check_install(out, launch, tap, key, session, other):
     exposed = launch(
         "unhide",
         [
-            tap("loom-options", 1.6),
+            tap("loom-filter-options", 1.6, secondary=True),
             tap("popup-item-hidden", 2),
             tap("popup-item-all", 2.5),
             tap("loom-dir-" + here, 3),
@@ -186,7 +190,11 @@ def check_install(out, launch, tap, key, session, other):
     for action in ["unpin", "global", "local"]:
         launch(
             "pin-" + action,
-            [tap("loom-options", 1.6), tap("popup-item-session", 2.1), tap("popup-item-" + action, 2.6)],
+            [
+                tap("loom-filter-options", 1.6, secondary=True),
+                tap("popup-item-session", 2.1),
+                tap("popup-item-" + action, 2.6),
+            ],
         )
         pins = read("pins")
         for scope in ["local", "global"]:

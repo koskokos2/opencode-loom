@@ -198,8 +198,8 @@ def check_folder_modifiers(launch, folder, repo, tap):
         )
 
         for a, b in [("rebase", "merge"), ("copy", "reveal")]:
-            above = menu["popup-item-" + a]["rect"][1] < menu["popup-item-" + b]["rect"][1]
-            assert above == bool(held)
+            assert ("popup-item-" + a in menu) == bool(held)
+            assert ("popup-item-" + b in menu) != bool(held)
 
 
 def check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text):

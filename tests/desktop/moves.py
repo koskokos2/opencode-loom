@@ -90,7 +90,11 @@ def check_moves(out, run, tap, key, directories, git, request, url, provider):
     )["data"]
     path = "session/" + session["id"]
     active = (url, session["id"])
-    actions = [tap("loom-options", 1.3), tap("popup-item-session", 1.7), tap("popup-item-move", 2.1)]
+    actions = [
+        tap("loom-filter-options", 1.3, secondary=True),
+        tap("popup-item-session", 1.7),
+        tap("popup-item-move", 2.1),
+    ]
     choices = run("targets", actions, live=active)
 
     def move(folder):

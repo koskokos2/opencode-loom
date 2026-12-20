@@ -67,9 +67,12 @@ def check_groups(out, run, tap, key, menu):
     made = check("grouped", save)
     (header,) = matching(made, "loom-group-")
     assert header["label"] == second["label"]
-    (options,) = matching(made, "loom-tree-folders-options-")
-    x, y = center(options)
-    reveal = save + [{"type": "move", "x": x, "y": y, "t": 4.2}, click(options, 4.5)]
+    assert not matching(made, "loom-tree-folders-options-")
+    reveal = save + [{**click(header, 4.5), "type": "secondary-click"}]
+    member = save + [tap(first["key"], 4.4, secondary=True)]
+    assert "popup-item-remove-group" in check("member-menu", member)
+    removed = check("remove-via-menu", member + [tap("popup-item-remove-group", 4.9)])
+    assert first["key"] in removed and "1" in text(out, "remove-via-menu")
     edit = reveal + [tap("popup-item-edit", 4.9)]
     edited = check("edit-group", edit)
     assert "loom-no-icon" in edited and "cat" in text(out, "edit-group")
@@ -159,6 +162,18 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     assert "loom-suggest" in base and "#17" in base["loom-branch-pr-" + str(first)]["label"]
     (mark,) = matching(base, "loom-strip-")
     assert "#17" in mark["label"]
+    for key_name, target in (("strip", mark["key"]), ("branch", "loom-branch-pr-" + str(first))):
+        actions = check(key_name + "-context", [tap(target, 3.2, secondary=True)])
+        assert all(
+            "popup-item-" + action in actions for action in ("open-pr", "github", "copy-pr", "copy-branch")
+        )
+    folder = [tap("loom-dir-" + str(first), 3.2, secondary=True)]
+    more = check("folder-more", folder + [{"type": "move", "key": "popup-item-more", "t": 3.8}])
+    assert all(
+        "popup-item-" + action in more for action in ("copy-pr", "copy", "copy-branch", "since", "refresh")
+    )
+    alternate = check("folder-alt", [{"t": 2.9, "hold": "alt"}, *folder, {"t": 3.5, "hold": ""}])
+    assert "popup-item-copy-pr" in alternate and "popup-item-discard" in alternate
     assert "loom-detail-title" in check("strip-open", [tap(mark["key"], 3.2)])
     choose = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-new", 1.6)]
     branch = "loom-choice-pr-" + str(first)

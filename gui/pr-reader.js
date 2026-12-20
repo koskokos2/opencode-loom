@@ -14,7 +14,7 @@ const { writeDialog } = require("./pr-write-dialog")
 const { handoff } = require("./pr-handoff")
 const { decisions } = require("./pr-decisions")
 const { reviewFiles } = require("./pr-files")
-const { stateIcon } = require("./pr-mark")
+const { stateIcon, createMarkMenu } = require("./pr-mark")
 const { copyControl } = require("./pr-copy")
 const { commentRow } = require("./pr-author")
 
@@ -395,6 +395,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     afterWrite,
     open,
     github,
+    markMenu: createMarkMenu(ctx, open, github),
     comments,
     review,
   }

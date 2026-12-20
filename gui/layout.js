@@ -67,22 +67,31 @@ function installLayout(ctx, tree, data, openPanel, open) {
   function navigate(action) {
     if (!Commands.Run(action.command)) ctx.services.Toast.Error(action.title + " is unavailable.")
   }
-  async function options() {
+  /** @param {UiEvent} [event] */
+  async function options(event) {
     /** @type {MenuEntry[]} */
     const items = []
     if (fit() && layout.Get() === "sessions") {
       for (const { id, title, icon } of commands) items.push({ id, title, icon })
       items.push({ kind: "separator" })
     }
-    items.push({ id: "switcher", title: "Loom: Sessions" }, { id: "history", title: "Search history" })
-    if (Sessions.Routed()?.serverId === "local") items.push({ id: "session", title: "Session actions" })
-    if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests" })
-    if (Sessions.Routed()?.serverId === "local") items.push({ id: "changes", title: "Git changes" })
-    items.push({ id: "aliases", title: "Model aliases" })
-    if (data.prefs.options().hidden.size) items.push({ id: "hidden", title: "Hidden folders" })
-    items.push({ id: "refresh", title: "Refresh Git status" }, { kind: "separator" })
+    items.push(
+      { id: "switcher", title: "Loom: Sessions", icon: "file-tree", keybind: ctx.id + ".toggle" },
+      { id: "history", title: "Search history", icon: "clock" },
+    )
+    if (Sessions.Routed()?.serverId === "local")
+      items.push({ id: "session", title: "Session actions", icon: "checklist" })
+    if (Sessions.Routed()) items.push({ id: "prs", title: "Pull requests", icon: "github" })
+    if (Sessions.Routed()?.serverId === "local") items.push({ id: "changes", title: "Git changes", icon: "review" })
+    items.push({ id: "aliases", title: "Model aliases", icon: "edit" })
+    const hidden = data.prefs.options().hidden.size
+    if (hidden) items.push({ id: "hidden", title: "Hidden folders", icon: "folder", detail: String(hidden) })
+    items.push({ id: "refresh", title: "Refresh Git status", icon: "refresh" }, { kind: "separator" })
     for (const mode of modes) items.push({ ...mode, checked: layout.Get() === mode.id })
-    const choice = await Menu.OpenAsync({ anchorKey: "loom-options", items })
+    const choice = await Menu.OpenAsync({
+      anchorKey: layout.Get() === "native" ? "loom-show" : "loom-filter-options",
+      items,
+    })
     const action = commands.find((c) => c.id === choice)
     if (action) navigate(action)
     if (choice === "switcher") open()
@@ -90,28 +99,12 @@ function installLayout(ctx, tree, data, openPanel, open) {
     if (choice === "prs") openPanel()
     if (choice === "changes" && Sessions.Routed()?.serverId === "local") Layout.OpenPanel("changes")
     if (choice === "aliases") tree.aliases.show()
-    if (choice === "session") tree.currentMenu()
-    if (choice === "hidden") await data.prefs.restore(true)
+    if (choice === "session") tree.currentMenu(event)
+    if (choice === "hidden") await data.prefs.restore(layout.Get() !== "native")
     if (choice === "refresh") await data.refresh()
     if (choice && modes.some((m) => m.id === choice)) set(choice)
   }
-  const button = () =>
-    ui.box(
-      {
-        key: "loom-options",
-        role: "button",
-        label: "Worktree options",
-        help: "Worktree options",
-        focusable: true,
-        w: 24,
-        h: 24,
-        center: true,
-        radius: 5,
-        hover: "surface-hover",
-        onPress: () => void options(),
-      },
-      [ui.icon("opencode-worktree-sidebar:loom-more", { size: 16, color: "icon-base" })],
-    )
+  const filters = () => data.prefs.filterButton(tree.recentSearches, () => void options())
 
   // A displaced native list still participates in Tab traversal.
   /** @param {boolean} forward */
@@ -128,7 +121,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     editor.FocusChanged.Connect((focused) => {
       handoff?.cancel()
       if (!focused || !fit()) return
-      if (!forward) Layout.Focus("loom-options")
+      if (!forward) Layout.Focus("loom-filter-options")
       else if (!Sessions.Routed() && Tabs.List().some((t) => t.kind === "draft" && t.active)) Composer.Focus()
       else Layout.Focus("main-content")
       // Focus() doesn't report a missing target. Keep the guard active until
@@ -137,7 +130,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
         await task.wait()
         await task.wait()
         if (!editor.Focused() || !fit()) return
-        if (forward) Layout.Focus("loom-options")
+        if (forward) Layout.Focus("loom-filter-options")
         else tree.search.Focus()
       })
     })
@@ -165,7 +158,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
       refocus?.cancel()
       refocus = task.defer(() => {
         if (!fit() || Dialog.AnyOpen() || Composer.Focused() || Layout.RegionFocused() || tree.search.Focused()) return
-        Layout.Focus("loom-options")
+        Layout.Focus("loom-filter-options")
       })
     }
     if (height) short = height < fitHeight && wantsFit()
@@ -173,8 +166,9 @@ function installLayout(ctx, tree, data, openPanel, open) {
     if (layout.Get() === "right") return null
     if (layout.Get() === "native")
       return ui.row({ h: 28, w: "full", align: "center" }, [
-        ui.row(
+        ui.frame(
           {
+            direction: "row",
             key: "loom-show",
             role: "button",
             label: "Show worktrees",
@@ -187,10 +181,10 @@ function installLayout(ctx, tree, data, openPanel, open) {
             radius: 6,
             gap: 8,
             onPress: restore,
+            onContextMenu: (event) => void options(event),
           },
           [ui.icon("folder", { size: 16 }), ui.text("Worktrees", { truncate: true, grow: 1 })],
         ),
-        button(),
       ])
     const header = App.Platform === "windows" ? 0 : 50
     const available = height - header - 10 - (layout.Get() === "sessions" && fit() ? 0 : 147)
@@ -202,7 +196,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
           ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
         ])
     renderedRequest = searchRequest.Version()
-    return tree.render(false, h, button(), footer)
+    return tree.render(false, h, filters(), footer)
   }
   ctx.AddSlot({
     at: "window.right",
@@ -215,7 +209,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
       }
       if (layout.Get() !== "right" || Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) return null
       renderedRequest = searchRequest.Version()
-      return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [tree.render(false, "full", button())])
+      return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [tree.render(false, "full", filters())])
     },
   })
   ctx.AddSlot({ at: "sidebar.section", id: "worktrees", order: -100, render: sidebar })

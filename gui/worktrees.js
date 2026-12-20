@@ -79,8 +79,10 @@ function worktrees(ctx, data, locked) {
     const project = projectFor(directory)
     if (!project || !Server.IsLive()) return []
     return [
-      { id: "worktree-create", title: "New worktree" },
-      ...(directory !== project.canonical ? [{ id: "worktree-remove", title: "Delete worktree", danger: true }] : []),
+      { id: "worktree-create", title: "New worktree", icon: "plus" },
+      ...(directory !== project.canonical
+        ? [{ id: "worktree-remove", title: "Delete worktree", icon: "outline-trash", danger: true }]
+        : []),
     ]
   }
   /** @param {Project} project @param {string} directory */

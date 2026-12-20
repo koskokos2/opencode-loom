@@ -4197,19 +4197,20 @@
       <div class="wrap">
         <p class="lede">
           The demos show Loom for Desktop 2.5. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop.
-          Loom defaults to <strong>Fit Sidebar</strong> and keeps any layout you’ve already saved. Open
-          <strong>Loom: Sessions</strong> from the three-dot menu. The separate magnifier appears only in narrow
-          windows. Press <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s
-          hidden. Open the three-dot menu for New session, Search sessions, Automations and Settings. Very short windows
-          show native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
-          screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
-          <strong>Archive</strong>. Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and
-          the eye controls tab visibility. In <strong>New</strong>, hover a folder to replace its session count and last
-          activity with <strong>+</strong>. Switch between titles and history beside the search field. Click a PR mark
-          in the activity strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the
-          path beside a thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by
-          PR number, recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>,
-          try <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
+          Loom defaults to <strong>Fit Sidebar</strong> and keeps any layout you’ve already saved. Right-click the
+          filter for <strong>Loom: Sessions</strong>. The separate magnifier appears only in narrow windows. Press
+          <kbd data-keys="mod alt S">⌘⌥S</kbd> to focus the search field or open session search when it’s hidden. Choose
+          <strong>Sidebar actions</strong> in the filter menu for New session, Search sessions, Automations and
+          Settings. Right-click a group to edit it or a session to open its changes. Very short windows show native
+          navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for screen
+          readers or plugin footers. Hover a folder for <strong>+</strong> or a session for <strong>Archive</strong>.
+          Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and the eye controls tab
+          visibility. In <strong>New</strong>, hover a folder to replace its session count and last activity with
+          <strong>+</strong>. Switch between titles and history beside the search field. Click a PR mark in the activity
+          strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the path beside a
+          thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR number,
+          recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>, try
+          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
           <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
           and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
           a sidebar timer to open <strong>Agent activity</strong> beside the session. Check task progress or expand
@@ -4219,7 +4220,8 @@
           <strong>Since I last looked</strong> to compare commits with your last visit.
           <strong>Refresh Git status</strong>
           discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
-          edits in the original folder. Click ✱ to stage files or lines, draft a message and confirm
+          edits in the original folder. Click ✱ to stage or unstage files and lines directly. Draft a message and
+          confirm
           <strong>Commit &amp; Push</strong>. Select lines for an editable agent question or a GitHub review comment.
           Choose <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare
           branch revisions. In <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a
@@ -4259,9 +4261,9 @@
             would be.
           </li>
           <li>
-            <span aria-hidden="true">?</span>What did the agent change? Right-click a folder for Changes, then hold ⌥
-            (Shift on Windows and Linux) to swap in Discard changes, Copy PR link, Copy path and Rebase. Open Git
-            activity to search the daily timeline, filter failed actions and inspect a backup before restoring it.
+            <span aria-hidden="true">?</span>What did the agent change? Right-click a folder for Changes. Hold ⌥ while
+            opening the menu to swap in Discard changes, Copy PR link, Copy path and Rebase. Open Git activity to search
+            the daily timeline, filter failed actions and inspect a backup before restoring it.
           </li>
         </ul>
         <div class="app win sidebar-specimen" data-present="status-sidebar" style="justify-self: center"></div>
@@ -6779,7 +6781,7 @@
               "-",
               pg != null
                 ? [
-                    "Pin",
+                    "Pin to folder",
                     () => {
                       const it = m.pinned.splice(pg, 1)[0]
                       const f = m.folders.find((x) => x.name === it.folder)
@@ -6788,7 +6790,7 @@
                     },
                   ]
                 : [
-                    s.pinned ? "Unpin" : "Pin",
+                    s.pinned ? "Unpin from folder" : "Pin to folder",
                     () => {
                       s.pinned = !s.pinned
                       rerender()
@@ -6796,7 +6798,7 @@
                   ],
               pg != null
                 ? [
-                    "Unpin globally",
+                    "Unpin from sidebar",
                     () => {
                       const { folder, ...session } = m.pinned.splice(pg, 1)[0]
                       const f = m.folders.find((x) => x.name === folder)
@@ -6805,7 +6807,7 @@
                     },
                   ]
                 : [
-                    "Pin globally",
+                    "Pin to sidebar",
                     () => {
                       const it = m.folders[fi].sessions.splice(si, 1)[0]
                       m.pinned.push({ ...it, pinned: false, folder: m.folders[fi].name })
@@ -7118,6 +7120,14 @@
           }
           // The sidebar is too narrow for excerpts, so the speech bubble (or ⌥↵) opens the pop-up's History tab.
           const openMessages = () => openDemoMessages(input.value.trim())
+          trigger.addEventListener("contextmenu", (event) => {
+            event.preventDefault()
+            openMenu(event.clientX, event.clientY, [
+              ["Loom: Sessions", () => showSection("pop")],
+              ["Search history", openMessages],
+              ["Git changes", () => showSection("changes")],
+            ])
+          })
           root.addEventListener("click", (event) => {
             if (event.target.closest("[data-msgtoggle]")) openMessages()
           })
@@ -9044,7 +9054,7 @@
         const fitPreview = $("[data-fit-preview]")
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
-            "Keep the OpenCode list below Loom. Open Sessions from the three-dot menu.",
+            "Keep the OpenCode list below Loom. Right-click the filter for Sessions.",
             "Titles use the full row until you hover for + or Archive.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
@@ -10387,7 +10397,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Press ⌘⇧E for Sessions. Tab to New and use the arrows to reveal + on a folder. In History, choose Relevance or Newest.",
+              "Press ⌘⇧E for Sessions. Right-click the filter for sidebar actions, a group to edit it or a session for Changes.",
             parts: ["keys", "pop"],
             split: true,
           },
@@ -10431,7 +10441,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Inspect the last agent turn, stage selected lines and confirm a commit. If Inbox shows Result unknown, check Git history before retrying.",
+              "Stage or unstage selected lines directly. Confirm a commit or discard. If Inbox shows Result unknown, check Git history before retrying.",
             parts: ["changes"],
             fit: false,
           },

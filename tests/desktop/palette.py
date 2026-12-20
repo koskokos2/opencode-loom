@@ -57,7 +57,7 @@ def check_shortcuts(run, tap, key):
         assert result["prompt"]["text"] == "Keep this draft"
     native = run("native-dialog", [key("f", 0.4, cmd=True, shift=True), toggle(0.95)])
     assert "switcher-input" in native and "loom-tabs" not in native
-    menu = run("open-menu", [tap("loom-options", 0.4), toggle(0.95)])
+    menu = run("open-menu", [tap("loom-filter-options", 0.4, secondary=True), toggle(0.95)])
     assert "popup-item-refresh" in menu and "loom-tabs" not in menu
     sidebar = run(
         "editor-return", [tap("loom-filter", 0.4), text("retry", 0.7), toggle(1.2), key("Escape", 1.9)]

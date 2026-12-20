@@ -82,7 +82,7 @@ function sessionActions(ctx, data, expand, preview, since) {
             ? "loom-compare-heading"
             : dialog
               ? "loom-popup-actions"
-              : "loom-options",
+              : "loom-filter-options",
         }
   }
   /** @param {Folder} folder @param {string} path @param {Item} item @param {boolean} dialog @param {UiEvent|undefined} e */
@@ -199,26 +199,43 @@ function sessionActions(ctx, data, expand, preview, since) {
   }
   /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
   async function menu(e, item, folder, unread, dialog) {
+    const pins = data.pins.Get()
+    const local = pins.local.includes(item.id)
+    const global = pins.global.includes(item.id)
     const id = await Menu.OpenAsync({
       ...anchor(dialog, e),
       items: [
-        { id: "read", title: unread ? "Mark read" : "Mark unread" },
-        { id: "since", title: "Since I last looked" },
-        ...(preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
+        { id: "read", title: unread ? "Mark read" : "Mark unread", icon: unread ? "check" : "eye" },
+        { kind: "separator" },
         ...(Server.IsLive()
           ? [
-              { id: "rename", title: "Rename" },
-              { id: "fork", title: "Fork" },
-              { id: "move", title: "Move session" },
-              { id: "archive", title: "Archive" },
+              { id: "rename", title: "Rename", icon: "pencil-line" },
+              { id: "move", title: "Move session", icon: "folder" },
+              { id: "fork", title: "Fork", icon: "branch-out" },
             ]
           : []),
-        { id: "local", title: "Pin to folder" },
-        { id: "global", title: "Pin to sidebar" },
-        ...(item.pinned ? [{ id: "unpin", title: "Unpin" }] : []),
+        ...(folder.path ? [{ id: "changes", title: "Changes", icon: "review" }] : []),
+        { id: "since", title: "Since I last looked", icon: "clock" },
+        ...(preview.enabled() ? [{ id: "activity", title: "Agent activity", icon: "checklist" }] : []),
+        { kind: "separator" },
+        {
+          id: local ? "unpin" : "local",
+          title: local ? "Unpin from folder" : "Pin to folder",
+          icon: "folder",
+          detail: folder.name,
+        },
+        {
+          id: global ? "unpin" : "global",
+          title: global ? "Unpin from sidebar" : "Pin to sidebar",
+          icon: "layout-left",
+        },
+        ...(Server.IsLive()
+          ? /** @type {MenuEntry[]} */ ([{ kind: "separator" }, { id: "archive", title: "Archive", icon: "archive" }])
+          : []),
       ],
     })
     if (id === "activity") return preview.show(item.id)
+    if (id === "changes") return data.changes.working(folder.path, item.id)
     if (id === "since") return since({ directory: folder.path, id: item.id })
     if (id === "read") {
       const ids = new Set(data.marks.Get().unread)

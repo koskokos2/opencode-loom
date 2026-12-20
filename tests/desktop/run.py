@@ -152,8 +152,8 @@ env = {
 }
 
 
-def tap(key, t):
-    return {"type": "tap", "key": key, "t": t}
+def tap(key, t, *, secondary=False):
+    return {"type": "secondary-click" if secondary else "tap", "key": key, "t": t}
 
 
 def key(name, t=0.35, **mods):
@@ -161,7 +161,7 @@ def key(name, t=0.35, **mods):
 
 
 def menu(item):
-    return [tap("loom-options", 0.35), tap("popup-item-" + item, 0.85)]
+    return [tap("loom-filter-options", 0.35, secondary=True), tap("popup-item-" + item, 0.85)]
 
 
 def run(
@@ -350,7 +350,20 @@ def check_layout():
     split = run("split", menu("split"), "sessions")
     assert launcher not in split
     sidebar = run("sidebar-default", mode="sessions")
-    assert launcher not in sidebar and "loom-options" in sidebar
+    assert launcher not in sidebar and "loom-filter-options" in sidebar and "loom-options" not in sidebar
+    via_filter = run(
+        "sidebar-actions", [tap("loom-filter-options", 0.45), tap("popup-item-options", 0.95)], "sessions"
+    )
+    assert "popup-item-switcher" in via_filter and "popup-item-settings" in via_filter
+    ages = [tap("loom-filter-options", 0.45), {"type": "move", "key": "popup-item-age", "t": 0.9}]
+    assert "popup-item-age-7" in run("idle-ages", ages, "sessions")
+    jump = next(k for k in sidebar if k and k.startswith("loom-jump-"))
+    for name, target in [("strip", jump), ("row", jump.replace("loom-jump-", "loom-session-"))]:
+        actions = run("context-" + name, [tap(target, 0.7, secondary=True)], "sessions")
+        assert all(
+            "popup-item-" + entry in actions
+            for entry in ["read", "changes", "since", "activity", "local", "global"]
+        )
     assert sidebar["sidebar-list"]["rect"][3] == 0 and sidebar["nav-sessions-actions"]["rect"][1] >= 800
     toggle = [key("l", t, cmd=True, alt=True) for t in (0.6, 1.25)]
     assert run("sidebar-toggle-back", toggle, "sessions")["sidebar-list"]["rect"][3] == 0
@@ -369,7 +382,7 @@ def check_layout():
                 "Write a benchmark"
             )
             assert all(0 <= e["rect"][1] <= 800 - e["rect"][3] for e in visible)
-    items = run("options", menu("sessions") + [tap("loom-options", 1.45)], "sessions")
+    items = run("options", menu("sessions") + [tap("loom-filter-options", 1.45, secondary=True)], "sessions")
     for action in ("new", "search", "automations", "settings"):
         assert "popup-item-" + action in items
     for action, expected in [
@@ -380,7 +393,10 @@ def check_layout():
     ]:
         name = action + "-action"
         rows = run(
-            name, menu("sessions") + [tap("loom-options", 1.35), tap("popup-item-" + action, 1.9)], "sessions"
+            name,
+            menu("sessions")
+            + [tap("loom-filter-options", 1.35, secondary=True), tap("popup-item-" + action, 1.9)],
+            "sessions",
         )
         if action == "search":
             assert "switcher-input" in rows
@@ -709,7 +725,7 @@ def check_live(cli):
                 ]
                 result = run("indexed", history, live=active)
                 assert "loom-history-" + target["id"] in result
-                actions = [tap("loom-options", 1.1), tap("popup-item-session", 1.55)]
+                actions = [tap("loom-filter-options", 1.1, secondary=True), tap("popup-item-session", 1.55)]
                 result = run("actions", actions, live=active)
                 for action in ("rename", "move", "fork", "archive", "global", "local", "read"):
                     assert "popup-item-" + action in result
@@ -775,7 +791,7 @@ def check_live(cli):
                 events = (
                     [key("e", 0.65, cmd=True, shift=True), tap("loom-popup-prs", 1.05)]
                     if args.cold not in ("panel", "both")
-                    else [tap("loom-options", 0.65), tap("popup-item-prs", 1.05)]
+                    else [tap("loom-filter-options", 0.65, secondary=True), tap("popup-item-prs", 1.05)]
                 )
                 # The panel must choose Sprint on its own, even during registration.
                 if args.cold not in ("panel", "both"):

@@ -42,7 +42,7 @@ def check_recovery(out, run, key, gui):
         return {node.get("key"): node for node in controls(root)}
 
     fitted = accessible("first")
-    assert fitted["loom-options"]["name"] == "Worktree options"
+    assert fitted["loom-filter-options"]["name"] == "Filter sessions and folders"
     if "nav-search" in fitted:
         print("Displaced Search sessions remains in accessibility tree:", fitted["nav-search"]["bounds"])
     unknown = seeded(out, gui, "no-height", {"sidebar-layout": "sessions"})
@@ -69,7 +69,7 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
     check_recovery(out, run, key, gui)
     rtl = render("rtl", language="ar")
     assert_fit(rtl)
-    assert rtl["loom-filter"]["rect"][0] > rtl["loom-options"]["rect"][0] > 900
+    assert rtl["loom-filter"]["rect"][0] > rtl["loom-filter-options"]["rect"][0] > 900
     for name, keys, height in [("zoom-in", "==", 640), ("zoom-out", "--", 1000), ("zoom-reset", "==0", 800)]:
         zoom = [key(k, 0.4 + i * 0.35, cmd=True) for i, k in enumerate(keys)]
         search = [key("s", 1.6, cmd=True, alt=True), {"type": "type", "text": "retry", "t": 1.95}]
@@ -85,21 +85,21 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
         png = (out / name / "shot.png").read_bytes()
         assert int.from_bytes(png[16:20], "big") == width * 2
         sidebar, _, size, _ = rows["sidebar"]["rect"]
-        controls = ["loom-filter", "loom-filter-options", "loom-options"]
+        controls = ["loom-filter", "loom-filter-options"]
         edge = sidebar
         for target in reversed(controls) if language else controls:
             left, _, w, h = rows[target]["rect"]
             assert edge <= left and w > 0 and h > 0, (name, target, rows[target]["rect"])
             edge = left + w
         assert edge <= sidebar + size
-        assert rows["loom-options"]["label"] == "Worktree options"
+        assert "loom-options" not in rows
     for name, dx in [("minimum", -120), ("wide", 165)]:
         drag = {"type": "drag", "x": 244, "y": 411, "dx": dx, "dy": 0, "dur": 0.5, "t": 0.5}
         rows = render(name, [drag])
         assert_fit(rows)
         x, _, w, _ = rows["loom-rows"]["rect"]
         assert w < 130 if dx < 0 else w > 375
-        for target in ("loom-filter", "loom-filter-options", "loom-options"):
+        for target in ("loom-filter", "loom-filter-options"):
             left, _, width, _ = rows[target]["rect"]
             assert x <= left < left + width <= x + w
 
@@ -111,9 +111,9 @@ def check_geometry(out, run, tap, key, gui, fixture, menu):
     restored = small + [resize(1.75, 455)]
     back = render("refit", restored, fixture_at=3.4)
     assert_fit(back)
-    assert back["loom-options"]["focused"]
+    assert back["loom-filter-options"]["focused"]
     opened = render("refit-enter", restored + [key("Enter", 2.45)])
-    assert "popup-item-new" in opened and "switcher-input" not in opened
+    assert "popup-item-options" in opened and "switcher-input" not in opened
     composer = render("resize-composer", [tap("prompt", 0.3), resize(0.6, -455), resize(1.55, 455)])
     assert composer["prompt"]["focused"]
     query = [tap("loom-filter", 0.3), {"type": "type", "text": "retry", "t": 0.45}]

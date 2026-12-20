@@ -53,7 +53,11 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
         return {"type": "tap", "x": x, "y": y, "t": t}
 
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
-    side = launch("changes", [tap("loom-changes-" + str(repo), 2)], 18)
+    side = launch(
+        "changes",
+        [tap("loom-session-" + session["id"], 2, secondary=True), tap("popup-item-changes", 2.6)],
+        18,
+    )
     assert "loom-full-width-side" in side and mode()["mode"] == "all"
     expanded = launch("expanded", [tap("loom-full-width-side", 4.5), click(1019, 71, 5.5)], 7)
     assert "loom-collapse" in expanded and stored("changesPrefs")["layout"] == "split"
@@ -77,7 +81,11 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     (out / "dashboard").touch()
     preview = launch(
         "pr-preview",
-        [tap("loom-options", 2), tap("popup-item-prs", 2.5), tap("loom-pr-example/demo#17", 4.6)],
+        [
+            tap("loom-filter-options", 2, secondary=True),
+            tap("popup-item-prs", 2.5),
+            tap("loom-pr-example/demo#17", 4.6),
+        ],
         7,
     )
     assert "loom-preview-files" in preview

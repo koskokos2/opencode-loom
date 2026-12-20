@@ -70,6 +70,7 @@ function folderDetails(data, path, git, dialog, reader) {
           hover: "surface-hover",
           radius: 4,
           onPress: () => reader.open(pr),
+          onContextMenu: (e) => void reader.markMenu(pr, e),
         },
         [prMark(pr, reader.comments.label(pr), 12)],
       ),

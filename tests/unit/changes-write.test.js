@@ -35,7 +35,11 @@ function fixture() {
     refreshFolder() {},
     rpc: async (method, input) => {
       if (method === "gitState") return { states: [env.state] }
-      if (method === "gitChanges") return { unchanged: env.unchanged }
+      if (method === "gitChanges") {
+        const unchanged = env.unchanged
+        env.afterRead?.()
+        return { unchanged }
+      }
       calls.push([method, input])
       if (env.inFlight) return env.inFlight()
       if (env.disconnect) throw Error("private transport error")
@@ -88,7 +92,23 @@ test("renderer loss before and after Git dispatch drops late replies and never r
     replacement.close()
   }
 })
-test("a Git confirmation is invalidated by activity, branch, index or session changes", async () => {
+test("file and patch staging stay in the viewer; discard and commit still require confirmation", async () => {
+  const { env, calls, send } = fixture()
+  let prompts = 0
+  env.confirm = () => {
+    prompts++
+    return false
+  }
+  for (const method of ["gitStage", "gitUnstage"]) expect((await send(method, { paths: ["a.ts"] })).ok).toBe(true)
+  for (const target of ["stage", "unstage"]) expect((await send("gitApplyPatch", { target, patch })).ok).toBe(true)
+  expect(prompts).toBe(0)
+  expect((await send("gitApplyPatch", { target: "discard", patch })).ok).toBe(false)
+  expect((await send("gitRevert", { tracked: ["a.ts"], untracked: [] })).ok).toBe(false)
+  expect((await send("gitCommit", { message: "Change" })).ok).toBe(false)
+  expect(prompts).toBe(3)
+  expect(calls.map(([method]) => method)).toEqual(["gitStage", "gitUnstage", "gitApplyPatch", "gitApplyPatch"])
+})
+test("stage and commit stop if activity, branch, index or session changes during validation", async () => {
   for (const change of [
     { busy: true },
     { unchanged: false },
@@ -96,13 +116,18 @@ test("a Git confirmation is invalidated by activity, branch, index or session ch
     { serverId: "remote" },
     { state: { ...state, head: "b".repeat(40) } },
   ]) {
-    const { env, calls, send } = fixture()
-    env.confirm = () => {
-      Object.assign(env, change)
-      return true
+    for (const method of ["gitStage", "gitCommit"]) {
+      const { env, calls, send } = fixture()
+      const mutate = () => Object.assign(env, change)
+      if (method === "gitStage") env.afterRead = mutate
+      else
+        env.confirm = () => {
+          mutate()
+          return true
+        }
+      expect((await send(method, method === "gitStage" ? { paths: ["a.ts"] } : { message: "Change" })).ok).toBe(false)
+      expect(calls).toEqual([])
     }
-    expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(false)
-    expect(calls).toEqual([])
   }
 })
 test("a lost commit reply leaves one review notice without a push retry", async () => {

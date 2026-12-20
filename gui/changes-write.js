@@ -154,8 +154,14 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       const state = await check()
       const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
       const warned = overlap()
-      exit()
+      // Index-only edits stay in the viewer, including its full-width mode.
+      const indexOnly =
+        method === "gitStage" ||
+        method === "gitUnstage" ||
+        (method === "gitApplyPatch" && (input.target === "stage" || input.target === "unstage"))
+      if (!indexOnly) exit()
       if (
+        !indexOnly &&
         !(await Dialog.ConfirmAsync({
           title: op.title + "?",
           body: [

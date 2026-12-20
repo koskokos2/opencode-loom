@@ -25,7 +25,7 @@ Check a phase's **Done** box only when all four boxes for every feature are chec
 | Host              | Target stock Desktop 2.6.4 and its bundled CLI. Pin the Rune SDK to 2.6.4 and declare GUI contract 1.22. Earlier 2.6 releases are outside the support and verification matrix.                                                                                                           |
 | Identity and data | Keep `opencode-worktree-sidebar`, RPC names, store keys, panel identities and user data. Verify storage compatibility on disk; matching IDs alone cannot prove it.                                                                                                                       |
 | Architecture      | Native Rune UI from a Psychoscript CommonJS entry and `plugin.toml`. Share pure models, commands and selectors across views. Keep host calls, layout workarounds and browser transport in separate adapters. Reuse the server, Git, `gh`, RPC, scheduling and diff logic.                |
-| Navigation        | Prioritize Desktop **Sidebar** + Loom **Fit Sidebar**. Search goes immediately under the window header. Move the four native actions into the three-dot menu. Keep folder plus buttons. Offer explicit fit, coexistence, native restore, optional right dock and a narrow-window picker. |
+| Navigation        | Prioritize Desktop **Sidebar** + Loom **Fit Sidebar**. Search goes immediately under the window header. Keep the four native actions under **Sidebar actions** on the filter. Keep folder plus buttons. Offer explicit fit, coexistence, native restore, optional right dock and a narrow-window picker. |
 | Safe defaults     | After migration, default to **Fit Sidebar** when there is no saved layout. Preserve explicit layouts and never change Desktop navigation. Keep a recovery command outside the sidebar and restore native navigation in very short windows.                                               |
 | Native surfaces   | Sidebar, Sessions, Inbox, menus, settings, activity, dialogs, shortcuts, PR dashboard and PR detail, including Markdown and suggested changes. Keep GitHub operations in `gh` and Linear in OpenCode's registered MCP tools with the archived helper session.                            |
 | Changes           | Reuse the SolidJS Changes renderer in one persistent Chromium embed per active window, created on demand. Native shell owns routing, tabs, focus and expansion. Keep scrolling, selection and diff interaction inside the embed.                                                         |
@@ -596,7 +596,7 @@ The three-minute `LOOM_EMBED_SOAK=1` run used a warm browser engine in an isolat
 
 ## 12 · Visual comparison with Loom 2.5
 
-Additional macOS gate on Desktop 2.6.6. Keep the original 11 gates and their 2.6.4 evidence separate. Reference: frozen `13ba90d`, its `src/styles/tree`, `src/styles/changes`, `src/icons`, components and `docs/readme` images. OpenCode artwork comes from `v2.5.1:packages/ui/src/icons/catalog.ts`. Keep **Fit Sidebar**, the three-dot navigation menu and the narrow-only launcher.
+Additional macOS gate on Desktop 2.6.6. Keep the original 11 gates and their 2.6.4 evidence separate. Reference: frozen `13ba90d`, its `src/styles/tree`, `src/styles/changes`, `src/icons`, components and `docs/readme` images. OpenCode artwork comes from `v2.5.1:packages/ui/src/icons/catalog.ts`. Keep **Fit Sidebar**, navigation through the filter and the narrow-only launcher.
 
 | Area                       | 2.5 reference and native comparison                                                                                                                                                                                                                                   | Implement | Verify | Hunt | Retest |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------ | ---- | ------ |
@@ -659,6 +659,15 @@ The editor uses Desktop's narrow and wide layouts (9 or 18 columns) instead of c
 - [x] **Retest** — Replayed waiting subagents, opening a request, file expansion, Changes, shared lines, session moves and queued follow-ups against an isolated server. Passed stress, typecheck, lint, Ruff, build, package smoke, 32 Chromium journeys and 1,429 automated tests. The signing agent failed during fixture creation; the full rerun disabled signing only in test processes. Chromium logged resize and reactive lifecycle warnings.
 
 Desktop popovers intercept outside clicks. Hover keeps a nonblocking text summary; clicking the sidebar status opens the card. **All** and session menus use a small dialog without a persistent sidebar anchor.
+
+### 2026-12-20 · Sixth visual pass on 2.6.6
+
+- [x] **Implement** — Removed the sidebar and group three-dot buttons. Right-click the filter or choose **Sidebar actions** for navigation and layouts. Restored session **Changes**, pin-specific actions, folder alternates, direct group removal and idle age selection. Added context menus for activity marks, counts and branch PRs.
+- [x] **Verify** — Measured 188 points for search on a 226-point row, up from 160. Checked sidebar focus recovery, RTL, zoom, the right dock, group editing, installed layout persistence, PR actions, branch labels and the working copy opened from a session.
+- [x] **Hunt** — A long folder menu clipped **Delete worktree**. Put secondary choices in **More actions** and replayed worktree creation, deletion and dirty checkout confirmation. Desktop captures Option at menu opening. The submenu keeps the other choices accessible.
+- [x] **Retest** — Staged, unstaged and restaged a file in the embedded viewer without a confirmation. Unit checks cover both patch directions, stale state, agent activity and required confirmations for discards and commits. Replayed failed hooks, rejected pushes, recovery and lost replies with a local remote. Passed typecheck, lint, Ruff, build, package smoke, 1,430 tests and 32 Chromium journeys. Chromium logged resize and reactive lifecycle warnings.
+
+This supersedes the initial three-dot navigation and index confirmation choices. The scope and checkout checks still run before every write. Clipboard actions were checked for presence only.
 
 ## After migration
 

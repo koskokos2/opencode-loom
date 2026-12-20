@@ -169,10 +169,11 @@ function createSessionRow(data, preview, actions, select) {
 function createTree(ctx, data, reader, git) {
   const { Tabs, Sessions, Dialog, Menu } = ctx.services
   const { search, popup, history, cursor, changed } = createSearch(ctx, data)
-  const strip = createStrip(ctx, data, select, reader)
   const {
     expand,
     choose,
+    membership,
+    removeMember,
     header: groupHeader,
     handle,
     dropTarget,
@@ -184,19 +185,21 @@ function createTree(ctx, data, reader, git) {
   const since = installCheckpoints(ctx, data, reader.open)
   const session = sessionActions(ctx, data, expand, preview, since)
   const { menu: sessionMenu, move: moveSession } = session
+  const strip = createStrip(ctx, data, select, reader, sessionMenu)
   const compare = installComparison(ctx, data, moveSession)
   const sessionRow = createSessionRow(data, preview, session, select)
   /** @type {Map<string,number>} */
   const limits = new Map()
   data.prefs.perFolder.Changed.Connect(() => limits.clear())
-  function currentMenu() {
+  /** @param {UiEvent} [event] */
+  function currentMenu(event) {
     const current = Sessions.Routed()
     if (current?.serverId !== "local") return
     const { groups, pinned } = data.groups()
     const pin = pinned.find((row) => row.item.id === current.id)
     const group = pin?.group || groups.find((g) => g.items.some((entry) => entry.id === current.id))
     const item = pin?.item || group?.items.find((entry) => entry.id === current.id)
-    if (group && item) void sessionMenu(undefined, item, group, data.unread().has(item.id), false)
+    if (group && item) void sessionMenu(event, item, group, data.unread().has(item.id), false)
   }
   /** @param {TreeRow | undefined} row @param {boolean} dialog @param {boolean} [keep] */
   function select(row, dialog, keep = false) {
@@ -234,27 +237,32 @@ function createTree(ctx, data, reader, git) {
   async function folderMenu(group, dialog, event) {
     const closed = data.tree.Get().collapsed
     const collapsed = closed.includes(group.key) || closed.includes(group.path)
-    const commands = folderCommands(ctx, git, group.path, data.git.get(group.path), event)
+    const pr = data.prs.get(group.path)
+    const member = membership(group.path)
+    const commands = folderCommands(ctx, git, group.path, data.git.get(group.path), pr, event)
     const id = await Menu.OpenAsync({
       ...(event?.x !== undefined && event.y !== undefined
         ? { x: event.x, y: event.y }
-        : { anchorKey: dialog ? "loom-popup-actions" : "loom-options" }),
+        : { anchorKey: dialog ? "loom-popup-actions" : "loom-filter-options" }),
       items: [
-        { id: "new", title: "New session" },
-        { id: "changes", title: "Changes" },
-        { id: "review", title: "Review PR" },
-        { id: "since", title: "Since I last looked" },
+        { id: "new", title: "New session", icon: "edit" },
         ...commands.items,
-        { kind: "separator" },
-        { id: "toggle", title: collapsed ? "Expand folder" : "Collapse folder" },
-        { id: "group", title: "Move to group" },
-        { id: "hide", title: "Hide folder" },
-        { id: "refresh", title: "Refresh Git status" },
+        { id: "group", title: member ? "Move to group" : "Add to group", icon: "folder-add-left" },
+        ...(member ? [{ id: "remove-group", title: "Remove from group", detail: member.name }] : []),
+        { id: "hide", title: "Hide folder", icon: "outline-eye-slash" },
+        {
+          id: "more",
+          title: "More actions",
+          children: [...commands.more, { id: "toggle", title: collapsed ? "Expand folder" : "Collapse folder" }],
+        },
+        ...commands.destructive,
       ],
     })
     if (id === "new") draft(group, dialog, true)
     if (id === "changes") void data.changes.working(group.path)
     if (id === "review") reader.review(group.path)
+    if (id === "open-pr" && pr) reader.open(pr)
+    if (id === "remove-group" && member) removeMember(group.path, member.id)
     if (id) commands.run(id)
     if (id === "since") since({ directory: group.path, id: "" })
     if (id === "toggle") expand(group)
@@ -377,7 +385,7 @@ function createTree(ctx, data, reader, git) {
         onSubmit: (e) => submit(e.shift),
       }),
     ]
-    if (dialog && options) header.push(options)
+    if (options) header.push(options)
     if (dialog && highlighted?.item && !highlighted.item.draft)
       header.push(
         ui.iconButton({
@@ -389,11 +397,6 @@ function createTree(ctx, data, reader, git) {
           help: `Shift+Enter · ${highlighted.item.title}`,
           onPress: actions,
         }),
-      )
-    if (!dialog && options)
-      header.push(
-        data.prefs.filterButton(() => void history.recent()),
-        options,
       )
     const children = [
       ui.row(
@@ -456,6 +459,7 @@ function createTree(ctx, data, reader, git) {
     search,
     popup,
     currentMenu,
+    recentSearches: () => void history.recent(),
     select,
     sessionMenu,
     folderMenu,

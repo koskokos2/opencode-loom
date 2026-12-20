@@ -57,19 +57,20 @@ function preferences(ctx, invalidate) {
         }),
     })
   }
+  const ages = {
+    0: "As soon as read",
+    1: "1 day",
+    3: "3 days",
+    7: "1 week",
+    14: "2 weeks",
+    30: "30 days",
+  }
   select(
     "idle-after",
     "Hide idle sessions after",
     () => String(idleAfter.Get().days),
     (days) => idleAfter.Set({ days: Number(days) }),
-    {
-      0: "As soon as read",
-      1: "1 day",
-      3: "3 days",
-      7: "1 week",
-      14: "2 weeks",
-      30: "30 days",
-    },
+    ages,
   )
   select(
     "layout",
@@ -149,7 +150,7 @@ function preferences(ctx, invalidate) {
       return
     }
     const id = await Menu.OpenAsync({
-      ...(fromSidebar ? { anchorKey: "loom-options" } : { x: 60, y: 70 }),
+      ...(fromSidebar ? { anchorKey: "loom-filter-options" } : { x: 60, y: 70 }),
       items: [{ id: "all", title: "Show all folders" }, ...hidden.map((path, i) => ({ id: String(i), title: path }))],
     })
     if (id !== null)
@@ -187,21 +188,26 @@ function preferences(ctx, invalidate) {
     invalidate()
   }
   const filtered = () => !!only || idle.Get().hide || empty.Get().hide
-  /** @param {()=>void} recent */
-  async function filters(recent) {
+  /** @param {()=>void} recent @param {()=>void} options */
+  async function filters(recent, options) {
     const id = await Menu.OpenAsync({
       anchorKey: "loom-filter-options",
       items: [
         { id: "searches", title: "Recent searches" },
         { kind: "separator" },
         { id: "idle", title: "Hide idle sessions", checked: idle.Get().hide },
+        {
+          id: "age",
+          title: "Hide idle sessions after",
+          children: Object.entries(ages).map(([days, title]) => ({
+            id: "age-" + days,
+            title,
+            checked: idleAfter.Get().days === Number(days),
+          })),
+        },
         { id: "empty", title: "Hide idle folders", checked: empty.Get().hide },
-        ...(empty.Get().hide
-          ? [
-              { id: "changes", title: "Ignore local changes", checked: ignore.Get().changes },
-              { id: "ahead", title: "Ignore unpushed commits", checked: ignore.Get().ahead },
-            ]
-          : []),
+        { id: "changes", title: "Ignore local changes", checked: ignore.Get().changes },
+        { id: "ahead", title: "Ignore unpushed commits", checked: ignore.Get().ahead },
         { kind: "separator" },
         ...["waiting", "running", "unread"].map((kind) => ({
           id: kind,
@@ -210,12 +216,23 @@ function preferences(ctx, invalidate) {
         })),
         { kind: "separator" },
         { id: "reset", title: "Reset filters", enabled: filtered() },
+        { kind: "separator" },
+        { id: "options", title: "Sidebar actions", icon: "layout-left" },
       ],
     })
     if (id === "searches") recent()
+    if (id === "options") options()
     if (id === "idle") idle.Set({ hide: !idle.Get().hide })
+    if (id?.startsWith("age-") && Object.hasOwn(ages, id.slice(4))) {
+      idleAfter.Set({ days: Number(id.slice(4)) })
+      idle.Set({ hide: true })
+    }
     if (id === "empty") empty.Set({ hide: !empty.Get().hide })
-    if (id === "changes" || id === "ahead") ignore.Set({ ...ignore.Get(), [id]: !ignore.Get()[id] })
+    if (id === "changes" || id === "ahead") {
+      const on = !ignore.Get()[id]
+      ignore.Set({ ...ignore.Get(), [id]: on })
+      if (on) empty.Set({ hide: true })
+    }
     if (id === "waiting" || id === "running" || id === "unread") narrow(id)
     if (id === "reset") {
       idle.Set({ hide: false })
@@ -226,19 +243,29 @@ function preferences(ctx, invalidate) {
   }
   return {
     narrow,
-    /** @param {()=>void} recent */
-    filterButton: (recent) =>
-      ui.box({ w: 24, h: 24 }, [
-        ui.iconButton({
+    /** @param {()=>void} recent @param {()=>void} options */
+    filterButton: (recent, options) =>
+      ui.frame(
+        {
           key: "loom-filter-options",
-          icon: "loom-filter",
-          size: "small",
+          role: "button",
+          focusable: true,
+          w: 24,
+          h: 24,
+          align: "center",
+          justify: "center",
+          radius: 5,
+          hover: "surface-hover",
           label: "Filter sessions and folders",
-          variant: "ghost-muted",
-          onPress: () => void filters(recent),
-        }),
-        ...(filtered() ? [ui.box({ pin: { top: 5, right: 5 }, w: 5, h: 5, radius: 3, fill: "#4c6ef5" }, [])] : []),
-      ]),
+          help: "Filter sessions and folders\nRight-click for sidebar actions",
+          onPress: () => void filters(recent, options),
+          onContextMenu: options,
+        },
+        [
+          ui.icon("opencode-worktree-sidebar:loom-filter", { size: 16, color: "icon-base" }),
+          ...(filtered() ? [ui.box({ pin: { top: 5, right: 5 }, w: 5, h: 5, radius: 3, fill: "#4c6ef5" }, [])] : []),
+        ],
+      ),
     sidebar: () => ({
       only,
       hideIdle: idle.Get().hide,

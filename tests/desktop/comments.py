@@ -29,7 +29,7 @@ def check_comments(out, launch, tap, key, repo, env, git):
     launch(
         "open",
         [
-            tap("loom-options", 1.7),
+            tap("loom-filter-options", 1.7, secondary=True),
             tap("popup-item-prs", 2.2),
             tap("loom-pr-example/demo#17", 4),
             tap("loom-preview-conversation", 5.4),

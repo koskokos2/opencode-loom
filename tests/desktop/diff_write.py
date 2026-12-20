@@ -34,7 +34,11 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     )
     launch(
         "ticket",
-        [tap("loom-options", 2), tap("popup-item-prs", 2.5), tap("loom-ticket-DEMO-1-example/demo#17", 5)],
+        [
+            tap("loom-filter-options", 2, secondary=True),
+            tap("popup-item-prs", 2.5),
+            tap("loom-ticket-DEMO-1-example/demo#17", 5),
+        ],
         7,
     )
     assert "DEMO-1 · Check checkout\\n" in (out / "ticket/tree.json").read_text()
@@ -45,9 +49,12 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
         return {"type": "tap", "x": x, "y": y, "t": t}
 
     stage = [click(741, 112, 5)]
-    launch("cancel", stage + [key("Escape", 6)], 8)
+    launch("stage", stage, 8)
+    assert read("diff", "--cached", "--name-only") == "size.ts"
+    # The staged file has left Unstaged. Switch to All before toggling it back.
+    launch("unstage", [click(770, 75, 4.5), click(770, 162, 5.2), click(741, 112, 6.5)], 9)
     assert read("diff", "--cached", "--name-only") == ""
-    launch("stage", stage + [key("Enter", 6)], 9)
+    launch("restage", stage, 8)
     assert read("diff", "--cached", "--name-only") == "size.ts"
     assert read("show", ":size.ts") == "export const size = 20"
     hooks = out / "test-hooks"

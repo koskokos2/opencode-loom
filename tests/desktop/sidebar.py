@@ -35,21 +35,21 @@ def check_focus(out, run, tap, key, menu, gui):
     assert run("forward", forward, "sessions")["location-trigger"]["focused"]
     back = forward + [key("Tab", 3.65, shift=True)]
     previous = run("back", back, "sessions")
-    assert previous["loom-options"]["focused"]
-    assert "popup-item-settings" in run("keyboard-menu", back + [key("Enter", 4.15)], "sessions")
+    assert previous["loom-filter-options"]["focused"]
+    assert "popup-item-options" in run("keyboard-menu", back + [key("Enter", 4.15)], "sessions")
     missing = seeded(out, gui, "missing-focus", {})
     layout = missing / "layout.js"
     original = layout.read_text()
     assert 'Layout.Focus("main-content")' in original
     layout.write_text(original.replace('Layout.Focus("main-content")', 'Layout.Focus("missing-target")'))
     fallback = run("missing-target", forward, "sessions", plugin=missing)
-    assert fallback["loom-options"]["focused"]
+    assert fallback["loom-filter-options"]["focused"]
     again = run("missing-tab", forward + [key("Tab", 3.65)], "sessions", plugin=missing)
     assert any(k and k.startswith("loom-") and row["focused"] for k, row in again.items())
     draft = fitted + [
-        tap("loom-options", 1.12),
+        tap("loom-filter-options", 1.12, secondary=True),
         tap("popup-item-new", 1.4),
-        tap("loom-options", 1.7),
+        tap("loom-filter-options", 1.7, secondary=True),
         key("Escape", 1.9),
     ]
     draft += [key("Tab", 2.1 + i * 0.06) for i in range(count)]
@@ -76,7 +76,7 @@ def check_focus(out, run, tap, key, menu, gui):
     assert "loom-filter" in hidden
     footer = "js:test-footer:slot:sidebar.footer:extra"
     print("Footer after fit:", hidden[footer]["rect"])
-    assert run("footer-back", back, "sessions", plugin=plugins)["loom-options"]["focused"]
+    assert run("footer-back", back, "sessions", plugin=plugins)["loom-filter-options"]["focused"]
     restored = run("footer-restore", fitted + [key("l", 1.5, cmd=True, alt=True)], "sessions", plugin=plugins)
     assert "loom-show" in restored
     _, y, _, h = restored[footer]["rect"]
@@ -113,7 +113,7 @@ def check_sidebar(out, run, tap, key, menu, gui):
     )
     assert "switcher-input" in run(
         "menu-search",
-        menu("sessions") + [tap("loom-options", 1.25), tap("popup-item-search", 1.7)],
+        menu("sessions") + [tap("loom-filter-options", 1.25, secondary=True), tap("popup-item-search", 1.7)],
         "sessions",
     )
     again = run(
@@ -216,7 +216,8 @@ def check_sidebar(out, run, tap, key, menu, gui):
         restore = menu(fit) + [key("l", 1.35, cmd=True, alt=True)]
         rows = run("wrong-" + fit, restore, mode)
         assert "loom-show" in rows and rows["sidebar-list"]["rect"][3] > 300
-        assert 0 < rows["loom-options"]["rect"][1] < 800
+        assert 0 < rows["loom-show"]["rect"][1] < 800
+        assert "loom-filter-options" not in rows
     for symbol, name in [("=", "in"), ("-", "out")]:
         zoomed = run(
             "zoom-" + name,
@@ -341,7 +342,7 @@ def check_live_sidebar(out, run, tap, key, menu, gui, repo, env, git, url, reque
         change = executor.submit(replace)
         rows = run(
             "discover-trees",
-            menu("side") + [tap("loom-options", 3.65), tap("popup-item-refresh", 4.1)],
+            menu("side") + [tap("loom-filter-options", 3.65, secondary=True), tap("popup-item-refresh", 4.1)],
             at=7,
             live=active,
         )

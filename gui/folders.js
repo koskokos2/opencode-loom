@@ -183,16 +183,19 @@ function createFolders(ctx, data) {
     else if (choice === "remove") store.Set({ list: withoutMembers(groups(), [group.path]) })
     else if (choice.startsWith("group-")) join(choice.slice(6), group.path)
   }
-  /** @param {FolderGroup} group @param {string} anchorKey @param {UiEvent} [event] */
-  async function edit(group, anchorKey, event) {
+  /** @param {FolderGroup} group @param {string} anchorKey @param {TreeRow} row @param {UiEvent} event */
+  async function edit(group, anchorKey, row, event) {
     const choice = await Menu.OpenAsync({
-      ...(event?.x !== undefined && event.y !== undefined ? { x: event.x, y: event.y } : { anchorKey }),
+      ...(event.x !== undefined && event.y !== undefined ? { x: event.x, y: event.y } : { anchorKey }),
       items: [
-        { id: "edit", title: "Edit group" },
-        { id: "ungroup", title: "Ungroup folders" },
+        { id: "edit", title: "Edit group", icon: "pencil-line" },
+        { id: "toggle", title: row.open ? "Collapse group" : "Expand group", icon: "folder" },
+        { kind: "separator" },
+        { id: "ungroup", title: "Ungroup folders", icon: "branch-out" },
       ],
     })
     if (choice === "edit") editor.open([], group)
+    if (choice === "toggle") toggle(row.key)
     else if (choice === "ungroup") store.Set({ list: removeGroup(groups(), group.id) })
   }
   /** @param {TreeRow} row @param {FolderGroup} collection @param {boolean} dialog */
@@ -200,7 +203,7 @@ function createFolders(ctx, data) {
     const hidden = data.prefs.options().hidden
     const members = data.groups().groups.filter((g) => collection.members.includes(g.path) && !hidden.has(g.path))
     const color = tint(collection.color)
-    const anchor = scope(dialog) + "-options-" + collection.id
+    const anchor = (dialog ? "loom-popup-group-" : "loom-group-") + collection.id
     const folded = !row.open
     const size = folded ? data.prefs.folderSize.Get().px : 12
     const items = folded ? members.flatMap((member) => member.items) : []
@@ -239,7 +242,7 @@ function createFolders(ctx, data) {
         ui.frame(
           {
             direction: "col",
-            key: (dialog ? "loom-popup-group-" : "loom-group-") + collection.id,
+            key: anchor,
             h: folded ? Math.ceil(size * 1.25) + 26 : 22,
             mb: folded ? 0 : 2,
             w: "full",
@@ -260,7 +263,7 @@ function createFolders(ctx, data) {
             focusable: true,
             hover: "surface-hover",
             onPress: () => toggle(row.key),
-            onContextMenu: (e) => void edit(collection, anchor, e),
+            onContextMenu: (e) => void edit(collection, anchor, row, e),
           },
           [
             ui.row({ w: "full", h: folded ? Math.ceil(size * 1.25) : 22, align: "center", gap: 6 }, [
@@ -268,16 +271,6 @@ function createFolders(ctx, data) {
               title,
               ...(row.open ? [] : summary({ ...row.group, items }, data.unread())),
               ui.text(String(members.length), { size: 12, color: "text-muted", revealOnHover: true }),
-              ui.box({ revealOnHover: true }, [
-                ui.iconButton({
-                  key: anchor,
-                  icon: "opencode-worktree-sidebar:loom-more",
-                  size: "small",
-                  variant: "ghost-muted",
-                  label: "Group options",
-                  onPress: () => void edit(collection, anchor),
-                }),
-              ]),
             ]),
             ...(folded
               ? [
@@ -306,6 +299,12 @@ function createFolders(ctx, data) {
     if (parent) closed.delete("group\n" + parent.id)
     if (closed.size !== data.tree.Get().collapsed.length) data.tree.Set({ collapsed: Array.from(closed) })
   }
-  return { expand, choose, header, handle, dropTarget, ungroupTarget, suggestion }
+  /** @param {string} path */
+  const membership = (path) => groupOf(groups(), path)
+  /** @param {string} path @param {string} id */
+  function removeMember(path, id) {
+    if (membership(path)?.id === id) store.Set({ list: withoutMembers(groups(), [path]) })
+  }
+  return { expand, choose, header, handle, dropTarget, ungroupTarget, suggestion, membership, removeMember }
 }
 module.exports = { createFolders }

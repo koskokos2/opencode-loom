@@ -18,7 +18,11 @@ def check_reader(out, launch, tap, key):
     )
     preview = launch(
         "preview",
-        [tap("loom-options", 1.6), tap("popup-item-prs", 2.2), tap("loom-pr-example/demo#17", 4)],
+        [
+            tap("loom-filter-options", 1.6, secondary=True),
+            tap("popup-item-prs", 2.2),
+            tap("loom-pr-example/demo#17", 4),
+        ],
         6,
     )
     assert "loom-preview-conversation" in preview

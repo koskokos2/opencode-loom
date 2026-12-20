@@ -43,7 +43,7 @@ def check_lifecycle(out, run, tap, key, gui):
         assert titles(rows) == ["Explain the tile cache eviction policy"]
         assert "switcher-input" not in rows and rows["nav-search"]["rect"][1] > 800
         keys = [e.get("key") for e in elements(out, name)]
-        for control in ["loom-filter", "loom-options", "loom-next", "loom-prev"]:
+        for control in ["loom-filter", "loom-filter-options", "loom-next", "loom-prev"]:
             assert keys.count(control) == 1
 
 

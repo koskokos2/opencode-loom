@@ -39,8 +39,10 @@ function summary(group, unread) {
   return []
 }
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
-function createStrip(ctx, data, select, reader) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select
+ * @param {ReturnType<typeof import("./pr-reader").installReader>} reader
+ * @param {ReturnType<typeof import("./session-actions").sessionActions>["menu"]} sessionMenu */
+function createStrip(ctx, data, select, reader, sessionMenu) {
   const { Store, Menu } = ctx.services
   const enabled = savedValue(Store, "activityStrip", { shown: true })
   const style = savedValue(Store, "stripStyle", { by: "marks" })
@@ -115,7 +117,7 @@ function createStrip(ctx, data, select, reader) {
           ? [label, ...matches.slice(0, 8).map(({ item: s, group: g }) => `${s.title} · ${g.name}`)].join("\n")
           : label
         buttons.push(
-          ui.box(
+          ui.frame(
             {
               key: counts ? "loom-only-" + kind : "loom-jump-" + item.id,
               role: "button",
@@ -126,12 +128,24 @@ function createStrip(ctx, data, select, reader) {
               fill: active === kind ? "#4f94f43d" : undefined,
               h: 20,
               px: 3,
-              center: true,
+              align: "center",
+              justify: "center",
               hover: "surface-hover",
               radius: 5,
               onPress: () => {
                 if (counts) data.prefs.narrow(kind)
                 else select({ key: item.id, group, item }, false)
+              },
+              onContextMenu: (e) => {
+                if (!counts) return void sessionMenu(e, item, group, unread.has(item.id), false)
+                void Menu.OpenAsync({
+                  x: e.x,
+                  y: e.y,
+                  items: matches.map(({ group: g, item: s }) => ({ id: s.id, title: s.title, detail: g.name })),
+                }).then((id) => {
+                  const target = matches.find((row) => row.item.id === id)
+                  if (target) select({ ...target, key: target.item.id }, false)
+                })
               },
             },
             [
@@ -149,7 +163,7 @@ function createStrip(ctx, data, select, reader) {
       const buttons = []
       for (const pr of prs.values()) {
         buttons.push(
-          ui.box(
+          ui.frame(
             {
               key: `loom-strip-${pr.repo}#${pr.number}`,
               role: "button",
@@ -157,10 +171,12 @@ function createStrip(ctx, data, select, reader) {
               label: `${pr.repo} #${pr.number} · ${pr.title}`,
               w: 20,
               h: 20,
-              center: true,
+              align: "center",
+              justify: "center",
               hover: "surface-hover",
               radius: 5,
               onPress: () => reader.open(pr),
+              onContextMenu: (e) => void reader.markMenu(pr, e),
             },
             [prMark(pr, reader.comments.label(pr))],
           ),
