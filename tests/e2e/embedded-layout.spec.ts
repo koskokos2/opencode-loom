@@ -66,6 +66,9 @@ async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "norm
       let waiting = false
       const respond = (id: number, value: unknown) => deliver({ kind: "result", sessionId, id, value })
       const stats = document.body.dataset
+      window.addEventListener("change-editor", (event) => {
+        if (event instanceof CustomEvent) deliver({ kind: "editor", editor: event.detail })
+      })
       Object.assign(window, {
         opencode: {
           postMessage(frame: { kind: string; seq: number; text: string }) {
@@ -73,6 +76,7 @@ async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "norm
             queueMicrotask(() => {
               send({ kind: "ack", seq: frame.seq, part: 0 })
               const request = JSON.parse(frame.text)
+              if (request.kind === "openIn") stats.opened = JSON.stringify(request)
               if (request.kind !== "read") return
               if (request.method === "gitApplyPatch") {
                 stats.target = request.input.target
@@ -135,6 +139,7 @@ async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "norm
       deliver({
         kind: "render",
         initial: {
+          editor: { label: "Open in editor", icon: "editor", files: true },
           view: holdWrites ? { mode: "all" } : undefined,
           theme: { dark: false, sans: "Arial", mono: "monospace", colors: {} },
           platform: "darwin",
@@ -385,6 +390,63 @@ test("The Explain menu opens above a file near the lower edge", async ({ page })
   await expect(page.locator(".wcp-explain-menu")).toHaveCount(0)
 })
 
+test("Open the checkout from either toolbar width and the local file from its header", async ({ page }) => {
+  await openViewer(page)
+  const toolbar = page.locator(".wcp-bar")
+  const action = toolbar.getByRole("button", { name: "Open in editor" })
+  const file = page.locator(".wcp-open-file button")
+  const tip = page.getByRole("tooltip")
+  await toolbar.evaluate((bar) => {
+    bar.style.setProperty("--v2-icon-icon-muted", "#505050")
+    bar.style.setProperty("--v2-icon-icon-base", "#303030")
+    bar.style.setProperty("--v2-overlay-simple-overlay-hover", "#eeeeee")
+    bar.style.setProperty("--v2-overlay-simple-overlay-pressed", "#dddddd")
+  })
+  const split = toolbar.locator(".wcp-view-group .wcp-icon-toggle button")
+  await split.click()
+  await expect(action).toBeVisible()
+  await expect(action.locator("svg path")).toHaveAttribute("d", /^M1\.5 8\.5/)
+  await action.hover()
+  await expect(split).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(split).toHaveCSS("color", "rgb(79, 148, 244)")
+  await expect(action).toHaveCSS("color", "rgb(80, 80, 80)")
+  await expect(action).toHaveCSS("background-color", "rgb(238, 238, 238)")
+  await expect(tip).toHaveText("Open in editor")
+  await expect(tip).toBeInViewport({ ratio: 1 })
+  await page.mouse.down()
+  await expect(action).toHaveCSS("color", "rgb(48, 48, 48)")
+  await expect(action).toHaveCSS("background-color", "rgb(221, 221, 221)")
+  await page.mouse.up()
+  await expect(tip).toHaveCount(0)
+  await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ kind: "openIn", file: null }))
+  await file.click()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-opened",
+    JSON.stringify({ kind: "openIn", file: "0-src/components/very-long-file-name-for-layout-testing.ts" }),
+  )
+  await expect(page.locator(".wcp-file-body")).toBeVisible()
+  await page.setViewportSize({ width: 350, height: 500 })
+  await expect(action).toHaveCount(0)
+  await page.locator(".wcp-more > span button").click()
+  const folded = page.getByRole("menuitem", { name: "Open in editor" })
+  await folded.click()
+  await expect(folded).toHaveCount(0)
+  await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ kind: "openIn", file: null }))
+  await page.setViewportSize({ width: 1150, height: 650 })
+  await expect(action).toBeVisible()
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("change-editor", {
+        detail: { label: "Open in Terminal", icon: "terminal", files: false },
+      }),
+    ),
+  )
+  await expect(toolbar.getByRole("button", { name: "Open in Terminal" })).toBeVisible()
+  await expect(file).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("change-editor", { detail: null })))
+  await expect(toolbar.getByRole("button", { name: /^Open in/ })).toHaveCount(0)
+})
+
 test("Desktop Changes preserves control sizes and insets as the toolbar folds", async ({ page }) => {
   await openViewer(page)
   const explain = page.locator(".wcp-explain-main")
@@ -404,8 +466,13 @@ test("Desktop Changes preserves control sizes and insets as the toolbar folds", 
   await page.locator(".wcp-filter-trigger button").click()
   await expect(page.locator(".wcp-filter-menu")).toBeInViewport({ ratio: 1 })
   await page.keyboard.press("Escape")
-  for (const width of [1200, 800, 640, 486, 380, 320]) {
+  for (const width of [1200, 320, 800, 640, 486, 380, 320]) {
     await page.setViewportSize({ width, height: 700 })
+    // setViewportSize can return before Chromium delivers ResizeObserver.
+    // Check the first painted layout, including the first trip through compact mode.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     await expect
       .poll(
         () =>
@@ -423,6 +490,7 @@ test("Desktop Changes preserves control sizes and insets as the toolbar folds", 
       .toEqual([])
     await expect(page.locator(".wcp-explain-wrap")).toHaveCSS("height", "24px")
     const suffix = page.locator(".wcp-branch-end")
+    if (width === 380) expect(await suffix.isVisible()).toBe(true)
     if (await suffix.isVisible()) {
       expect(
         await suffix.evaluate((el) => {

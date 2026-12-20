@@ -12,6 +12,7 @@ import contextAll from "../icons/context-all.svg?raw"
 import filter from "../icons/filter.svg?raw"
 import split from "../icons/split.svg?raw"
 import pr from "../icons/pr.svg?raw"
+import openIn from "../icons/open-in.svg?raw"
 
 // Only bundled, static artwork reaches the SVG body.
 const icons: typeof desktopIcons = {
@@ -20,7 +21,7 @@ const icons: typeof desktopIcons = {
   "arrow-undo-down": desktopIcons.enter,
   "file-tree": desktopIcons.folder,
 }
-const artwork = { commit, contextLess, contextMore, contextAll, filter, split, pr }
+const artwork = { commit, contextLess, contextMore, contextAll, filter, split, pr, openIn }
 // The embedded page owns the icon registry that brands plugin icon names in Desktop 2.5.
 function registered(name: string): name is ChangesPanelDeps["icons"]["pr"] {
   return Object.hasOwn(artwork, name)
@@ -37,6 +38,7 @@ export const pageIcons = {
   filter: iconName("filter"),
   split: iconName("split"),
   pr: iconName("pr"),
+  openIn: iconName("openIn"),
 }
 for (const [name, svg] of Object.entries(artwork)) {
   icons[name] = { viewBox: "0 0 16 16", body: svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>")) }
@@ -96,7 +98,7 @@ export const controls = {
     </button>
   ),
   Tooltip: (p: { value: string; children: JSX.Element }) => (
-    <span data-component="tooltip-v2-trigger" title={p.value}>
+    <span data-component="tooltip-v2-trigger" data-tip={p.value}>
       {p.children}
     </span>
   ),

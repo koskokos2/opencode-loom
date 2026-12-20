@@ -4209,13 +4209,16 @@
           confirm
           <strong>Commit &amp; Push</strong>. Select lines for an editable agent question or a GitHub review comment.
           Choose <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare
-          branch revisions. In <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a
-          GitHub PR link. The underlined tab marks your place. Counts show unresolved threads, read progress and passing
-          checks. Narrow panels keep the icons and counts. Comments show author initials and age. Expand
-          <strong>Reviewers</strong> to see dismissed approvals and outstanding code owner reviews. Read the threads
-          waiting for you, load earlier replies and compare suggested changes inline. Choose <strong>Reply</strong> to
-          post on GitHub, <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare
-          an editable agent draft. Under <strong>Actions</strong>, submit a review or merge. Track pending merges in
+          branch revisions against the PR target or saved review base. Use <strong>Open in editor</strong> on the
+          toolbar or in <strong>More options</strong> for the checkout. Use the button beside
+          <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
+          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The
+          underlined tab marks your place. Counts show unresolved threads, read progress and passing checks. Narrow
+          panels keep the icons and counts. Comments show author initials and age. Expand <strong>Reviewers</strong> to
+          see dismissed approvals and outstanding code owner reviews. Read the threads waiting for you, load earlier
+          replies and compare suggested changes inline. Choose <strong>Reply</strong> to post on GitHub,
+          <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare an editable
+          agent draft. Under <strong>Actions</strong>, submit a review or merge. Track pending merges in
           <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
           <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
           <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
@@ -4574,8 +4577,8 @@
                     <div class="lab">
                       <b id="l-open">Open folder in</b
                       ><span
-                        >Automatic uses Cursor if installed, otherwise VS Code, or Off if neither is installed. Choose
-                        an app such as WebStorm for the folder menu and file buttons in Changes and PR threads.</span
+                        >Choose each time or set an app for folders, Git changes and PR threads. Automatic uses Cursor,
+                        then VS Code. Terminals open folders only.</span
                       >
                     </div>
                     <select class="asel" data-set="openIn" aria-labelledby="l-open"></select>
@@ -6237,24 +6240,23 @@
           return s
         }
 
-        /* Open in…: the same app lists as the plugin, which offers only the ones installed */
+        /* Sample destinations. Desktop lists only installed apps. */
         const OS = isMac ? "macos" : /Win/.test(navigator.platform || navigator.userAgent) ? "windows" : "linux"
         const OPEN_APPS = {
           macos: [
-            ["cursor", "Cursor"],
+            ["finder", "Finder"],
             ["vscode", "VS Code"],
-            ["webstorm", "WebStorm"],
+            ["cursor", "Cursor"],
             ["zed", "Zed"],
-            ["sublime-text", "Sublime Text"],
             ["textmate", "TextMate"],
             ["antigravity", "Antigravity"],
-            ["xcode", "Xcode"],
-            ["android-studio", "Android Studio"],
             ["terminal", "Terminal"],
-            ["iterm2", "iTerm"],
+            ["iterm2", "iTerm2"],
             ["ghostty", "Ghostty"],
             ["warp", "Warp"],
-            ["finder", "Finder"],
+            ["xcode", "Xcode"],
+            ["android-studio", "Android Studio"],
+            ["sublime-text", "Sublime Text"],
           ],
           windows: [
             ["cursor", "Cursor"],
@@ -6277,11 +6279,24 @@
         }[OS]
         const automaticOpenApp = OPEN_APPS.find(([id]) => id === "cursor") ?? OPEN_APPS.find(([id]) => id === "vscode")
         const openInApp = () =>
-          setCfg.openIn === "auto" ? automaticOpenApp : OPEN_APPS.find(([id]) => id === setCfg.openIn)
+          setCfg.openIn === "ask"
+            ? ["ask", "editor"]
+            : setCfg.openIn === "auto"
+              ? automaticOpenApp
+              : OPEN_APPS.find(([id]) => id === setCfg.openIn)
         const fileManager = OPEN_APPS.find(([id]) => id === "finder")
         const OPEN_TERMINALS = ["terminal", "iterm2", "ghostty", "warp", "windows-terminal", "powershell"]
         const openInIcon = ([id]) =>
           id === "finder" ? "folder" : OPEN_TERMINALS.includes(id) ? "open-term" : "open-in"
+        function chooseEditor(x, y, path, file) {
+          openMenu(x, y, [
+            ...OPEN_APPS.filter(([id]) => !file || !OPEN_TERMINALS.includes(id)).map(([, name]) => [
+              name,
+              () => toast(`Open in ${esc(name)}: ${esc(path)}`),
+            ]),
+            ["Copy path", () => toast(`Copy path: ${esc(path)}`)],
+          ])
+        }
         function syncOpenButtons(root) {
           const app = openInApp()
           for (const button of root.querySelectorAll("[data-open-file], [data-open-in]")) {
@@ -6289,7 +6304,18 @@
             if (button.hidden) continue
             button.dataset.tip = `Open in ${app[1]}`
             button.setAttribute("aria-label", button.dataset.tip)
-            button.innerHTML = ic(openInIcon(app))
+            button.innerHTML = button.closest(".cp-more-menu")
+              ? `<span class="mi">${ic(openInIcon(app))}</span><span>${esc(button.dataset.tip)}</span>`
+              : ic(openInIcon(app))
+            button.onclick =
+              app[0] !== "ask"
+                ? null
+                : (event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    const file = button.dataset.openFile
+                    chooseEditor(event.clientX, event.clientY, file || "checkout-api-partial-refunds", !!file)
+                  }
           }
         }
 
@@ -6673,7 +6699,15 @@
                   },
                 ],
                 ...(app && app[0] !== "finder"
-                  ? [[`Open in ${app[1]}`, () => toast(`Opens ~/dev/${esc(f.name)} in ${esc(app[1])}`)]]
+                  ? [
+                      [
+                        `Open in ${app[1]}`,
+                        () =>
+                          app[0] === "ask"
+                            ? chooseEditor(e.clientX, e.clientY, f.name, false)
+                            : toast(`Opens ~/dev/${esc(f.name)} in ${esc(app[1])}`),
+                      ],
+                    ]
                   : []),
                 [
                   `Reveal in ${fileManager[1]}`,
@@ -8005,6 +8039,7 @@
       <button type="button" data-more-ws aria-pressed="${S.ignoreWs}"><span class="mi">${ic("ws")}</span><span>Ignore whitespace</span><span class="mtog ${S.ignoreWs ? "on" : ""}"></span></button>
       <div class="msep"></div>
       <div class="mhead">Actions</div>
+      ${narrow ? '<button type="button" data-open-in></button>' : ""}
       <button type="button" data-more-refresh><span class="mi">${ic("refresh")}</span><span>Refresh</span></button>
       <button type="button" data-more-copy><span class="mi">${ic("copy")}</span><span>Copy file list</span></button>
       ${canDiscard() ? `<div class="msep"></div><button type="button" class="danger" data-discard="all"><span class="mi">${ic("undo")}</span><span>Discard all changes</span></button>` : ""}
@@ -8310,7 +8345,7 @@
         <button type="button" class="ibtn ${S.split ? "act" : ""}" data-split data-tip="${S.split ? "Unified view" : "Split view"}">${ic("split")}</button>
         <button type="button" class="ibtn" data-collapse-all data-tip="${S.shut.size ? "Expand all files" : "Collapse all files"}">${ic(S.shut.size ? "expand" : "collapse")}</button>
         <span class="cp-sep"></span>
-        <button type="button" class="ibtn" data-open-in></button>
+        ${narrow ? "" : '<button type="button" class="ibtn" data-open-in></button>'}
         <div style="position:relative">
           <button type="button" class="ibtn ${S.more ? "on" : ""}" data-more data-tip="More options">${ic("dots")}</button>
           ${moreHTML()}
@@ -9135,7 +9170,7 @@
           order: "name",
           sessionOrder: "recent",
           per: 5,
-          openIn: "auto",
+          openIn: "ask",
           maintenance: true,
           sprint: true,
           teamPAY: true,
@@ -9163,9 +9198,10 @@
         for (let px = 13; px <= 18; px += 0.5)
           sizeSel.insertAdjacentHTML("beforeend", `<option value="${px}">${px}px</option>`)
         $('[data-set="openIn"]', setPanel).innerHTML = [
+          ["ask", "Choose each time"],
           ["auto", `Automatic (${automaticOpenApp?.[1] ?? "Off"})`],
-          ["none", "Off"],
           ...OPEN_APPS,
+          ["none", "Off"],
         ]
           .map(([id, label]) => `<option value="${id}">${esc(label)}</option>`)
           .join("")
@@ -10558,7 +10594,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Click a line number for actions or use Explain for the whole file. Open Commit and choose Stage all beside Draft. In narrow panels, the buttons sit below the count.",
+              "Open the checkout from the toolbar or More options. Open a file beside Copy path. Click a line number for actions, or choose Stage all beside Draft.",
             parts: ["changes"],
             fit: false,
           },

@@ -10,8 +10,11 @@ function relative(path) {
 }
 
 // Resolve file metadata and write scope from this binding's most recent Git list.
-/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send @param {import("./changes-source").Source} [source] @param {()=>Promise<unknown>} [turn] @param {ReturnType<typeof import("./changes-review").diffReview>} [review] @param {ReturnType<typeof import("./changes-write").workingWrites>} [write] */
-function changesReads(rpc, binding, send, source, turn, review, write) {
+/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send
+ * @param {{source?:import("./changes-source").Source, turn?:()=>ReturnType<typeof import("./changes-turn").lastTurn>,
+ * review?:ReturnType<typeof import("./changes-review").diffReview>,write?:ReturnType<typeof import("./changes-write").workingWrites>,
+ * base?:(branch?:string)=>{base?:string,baseSha?:string}|undefined}} [options] */
+function changesReads(rpc, binding, send, { source, turn, review, write, base } = {}) {
   const { sessionId } = binding
   const directory = source?.directory ?? binding.directory
   const route = panelRoute(binding.tab)
@@ -19,9 +22,14 @@ function changesReads(rpc, binding, send, source, turn, review, write) {
   let files = new Map()
   /** @type {Map<string, typeof files>} */
   const ranges = new Map()
+  let turnRequest = 0
+  /** @type {Set<string>} */
+  let turnPaths = new Set()
   let allowed = new Set()
   let commitsRequest = 0
   let version = ""
+  /** @type {string|undefined} */
+  let branch
   let latest = 0
   let last = 0
   let closed = false
@@ -71,20 +79,30 @@ function changesReads(rpc, binding, send, source, turn, review, write) {
       const expected = version
       return write(method, input, files, version, () => !closed && !cancelled.has(id) && version === expected)
     }
-    if (method === "lastTurn" && binding.tab === "changes" && turn) return turn()
+    if (method === "lastTurn" && binding.tab === "changes" && turn) {
+      turnRequest = id
+      const result = await turn()
+      if (!closed && turnRequest === id && !cancelled.has(id))
+        turnPaths = new Set(result.filter((file) => file.status !== "D").map((file) => file.path))
+      return result
+    }
     if (method === "gitChanges") {
       latest = id
       const since = version && input.since === version ? version : undefined
       const result = await rpc("gitChanges", since ? { directory, since } : { directory })
       if (!closed && latest === id && !cancelled.has(id) && !result.unchanged) {
         version = result.version || ""
+        // Distinguish a detached HEAD from the first read before Git responds.
+        branch = result.branch ?? ""
         files = new Map(result.files.map((file) => [file.path, file]))
       }
       return result
     }
     if (method === "gitCommits") {
       commitsRequest = id
-      const result = source?.commits ?? (await rpc("gitCommits", { directory }))
+      // The current checkout and its PR determine the comparison. The page
+      // cannot choose a different base, head or repository.
+      const result = source?.commits ?? (await rpc("gitCommits", { directory, ...base?.(branch) }))
       if (!closed && commitsRequest === id && !cancelled.has(id)) {
         allowed = new Set(result.commits.map(({ sha }) => `${sha}^\n${sha}`))
         if (result.from && result.head) allowed.add(`${result.from}\n${result.head}`)
@@ -159,8 +177,21 @@ function changesReads(rpc, binding, send, source, turn, review, write) {
   }
   return {
     receive,
+    /** @param {string} path */
+    canOpen(path) {
+      if (closed || binding.tab !== "changes" || !relative(path)) return false
+      const file = files.get(path)
+      if (file) return (file.unstaged ?? file.staged) !== "D"
+      if (turnPaths.has(path)) return true
+      for (const range of ranges.values()) {
+        const entry = range.get(path)
+        if (entry && entry.staged !== "D") return true
+      }
+      return false
+    },
     close() {
       closed = true
+      turnPaths.clear()
       files.clear()
       ranges.clear()
       allowed.clear()

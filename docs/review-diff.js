@@ -1,7 +1,4 @@
-function mountReviewDiff(
-  root,
-  { model, selectId, ic, esc, postThread, askLine, attachLine, openThread, syncOpenButtons },
-) {
+function mountReviewDiff(root, { model, selectId, ic, esc, postThread, askLine, attachLine, openThread }) {
   root.innerHTML = `<div class="wcp-bar review-range"><div class="wcp-mode"><button class="wcp-mode-button" data-mode aria-expanded="false" aria-label="Which changes">${ic("commit")}<span class="wcp-mode-name"></span><span class="wcp-added"></span><span class="wcp-deleted"></span>${ic("chev-down")}</button>
     <div class="wcp-mode-menu" role="menu" hidden></div></div><span class="review-base"></span><span class="sp"></span><div class="wcp-files-menu-slot review-progress"><div class="wcp-files-control"><button type="button" class="wcp-files-button" aria-expanded="false"><svg class="wcp-viewed-ring" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle class="wcp-viewed-ring-track" cx="8" cy="8" r="6"/><circle class="wcp-viewed-ring-fill" cx="8" cy="8" r="6" pathLength="100" transform="rotate(-90 8 8)"/></svg><span class="wcp-files-count"></span>${ic("chev-down")}</button></div>
     <div class="wcp-files-menu" hidden><div class="wcp-files-head"><input type="search" class="wcp-files-search" aria-label="Search files" placeholder="Search files"><label class="wcp-files-hide"><input type="checkbox" class="wcp-check">Hide viewed</label></div><div class="wcp-files-list"></div></div></div></div>
@@ -175,7 +172,7 @@ function mountReviewDiff(
               file,
             ) => `<details ${reviewing() && pr.viewed[file.key] === "viewed" ? "" : "open"} class="review-file" data-file="${file.key}">
       <summary class="fh"><span class="tw">${ic("chev-down")}</span><span class="ft ${file.path.endsWith(".test.ts") ? "test" : "ts"}">TS</span>
-        <span class="path"><bdi>${esc(file.path)}</bdi></span><button type="button" class="copy-p" data-open-file="${esc(file.path)}"></button><span class="nums"><span class="n a">+${file.add}</span><span class="n r">−${file.del}</span></span>
+        <span class="path"><bdi>${esc(file.path)}</bdi></span><span class="nums"><span class="n a">+${file.add}</span><span class="n r">−${file.del}</span></span>
          ${view === "all" && !pr.merged ? `<span class="wcp-viewed-changed viewed-note" hidden>Changed since viewed</span><label class="wcp-viewed"><input type="checkbox" data-viewed="${file.key}" aria-label="Mark ${esc(file.path)} viewed"><span class="wcp-viewed-label">Viewed</span></label>` : ""}</summary>
       <div class="fbody diff-wrap">${file.lines
         .map(
@@ -189,7 +186,6 @@ function mountReviewDiff(
       : '<p class="review-empty">Working tree clean. The PR patch is under All commits.</p>'
     box.scrollTop = 0
     root.querySelector(".review-feedback").textContent = ""
-    syncOpenButtons(box)
     syncReview()
   }
   function syncReview() {
@@ -258,13 +254,6 @@ function mountReviewDiff(
     section.querySelector("summary").focus({ preventScroll: true })
   }
   box.addEventListener("click", (event) => {
-    const open = event.target.closest("[data-open-file]")
-    if (open) {
-      event.preventDefault()
-      if (!open.hidden)
-        root.querySelector(".review-feedback").textContent = `${open.dataset.tip}: ${open.dataset.openFile}`
-      return
-    }
     const number = event.target.closest("[data-line]")
     if (number) {
       box.querySelector(".line-tools")?.remove()

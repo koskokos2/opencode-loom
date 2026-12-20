@@ -147,7 +147,9 @@ export const githubHandlers = ({ busy, activity }: Server, { reviewCheckout }: R
         directories
           .filter((item) => isAbsolute(item))
           .map(async (item) => {
-            const [repo, all] = await Promise.all([repoOf(item, true), remotesOf(item)])
+            // A single checkout lookup can authorize opening a PR thread's
+            // local file. Keep the remote cache for bulk clone discovery.
+            const [repo, all] = await Promise.all([repoOf(item, true), remotesOf(item, directories.length === 1)])
             if (repo) repos[item] = repo
             if (all.length > 0) remotes[item] = all.map((remote) => remote.repo)
           }),

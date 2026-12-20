@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { copyControl } = require("./pr-copy")
 const { authorRow, commentRow } = require("./pr-author")
+const { localFile } = require("./open-folder")
 /** @typedef {ReturnType<typeof import("./pr-history").historyPages>} History */
 /** @param {History} history @param {string} id @param {string} label */
 function more(history, id, label) {
@@ -16,12 +17,50 @@ function more(history, id, label) {
     }),
   ]
 }
-/** @param {WindowContext} ctx @param {import("./pr-history").Detail} pr @param {History} history
+// A thread can belong to a PR opened without checking it out. Do not open
+// a same-named local file in a different repository.
+/** @param {WindowContext} ctx @param {TreeData} data @param {string} repo */
+function threadEditor(ctx, data, repo) {
+  const { Sessions, Toast } = ctx.services
+  const session = Sessions.Routed()
+  const action = data.openIn.describe()
+  if (session?.serverId !== "local" || !action?.files) return
+  const { id, directory } = session
+  const current = () => {
+    const next = Sessions.Routed()
+    return next?.serverId === "local" && next.id === id && next.directory === directory
+  }
+  /** @param {string} path */
+  async function open(path) {
+    if (!current()) return
+    try {
+      const { repos, remotes } = await data.rpc("githubFolderRepos", { directories: [directory] })
+      if (!current()) return
+      if (!(remotes?.[directory] ?? [repos[directory] || ""]).some((name) => name.toLowerCase() === repo.toLowerCase()))
+        return Toast.Error("Open a checkout of this repository to open the file.")
+      await data.openIn.open(directory, path, current)
+    } catch {
+      if (current()) Toast.Error("Could not verify the current checkout.")
+    }
+  }
+  return (/** @type {string} */ thread, /** @type {string} */ path) =>
+    ui.iconButton({
+      key: "loom-thread-open-" + thread,
+      label: action.label,
+      help: action.label + " · " + path,
+      icon: action.icon === "folder" ? "folder" : "opencode-worktree-sidebar:loom-open-in",
+      size: "small",
+      variant: "ghost-muted",
+      onPress: () => void open(path),
+    })
+}
+/** @param {WindowContext} ctx @param {TreeData} data @param {import("./pr-history").Detail} pr @param {History} history
  * @param {ReturnType<typeof import("./pr-reading").threadState>} view
  * @param {ReturnType<typeof import("./pr-markdown").markdownRenderer>} markdown @param {()=>void} change
  * @param {ReturnType<typeof import("./pr-conversations").conversations>} comments
  * @param {ReturnType<typeof import("./pr-comments").commentActions>} actions @param {(thread:import("../src/rpc/github-types").ReviewThread)=>void} reveal @returns {import("./pr-scroll").Row[]} */
-function threads(ctx, pr, history, view, markdown, change, comments, actions, reveal) {
+function threads(ctx, data, pr, history, view, markdown, change, comments, actions, reveal) {
+  const editor = threadEditor(ctx, data, pr.repo)
   const fresh = comments.fresh(pr)
   const { visible, counts, groups, toggle } = view.rows(pr)
   const open = visible.filter((t) => !t.resolved)
@@ -119,6 +158,7 @@ function threads(ctx, pr, history, view, markdown, change, comments, actions, re
                 "path",
                 t.line && !t.outdated ? `${t.path}:${t.line}` : t.path,
               ),
+              ...(editor && localFile(t.path) ? [editor(t.id, t.path)] : []),
               ui.button({
                 key: "loom-thread-diff-" + t.id,
                 text: "View diff",

@@ -8,6 +8,7 @@ const { branchPrs } = require("./branch-prs")
 const { priorities, statusInput } = require("./git-model")
 const { pruneGroups } = require("./generated/folder-groups")
 const { changesRoute } = require("./changes-route")
+const { installOpenFolder } = require("./open-folder")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
@@ -106,21 +107,14 @@ function createData(ctx) {
       /** @type {unknown} */
       const row = value
       if (!row || typeof row !== "object") throw new Error("Invalid folder")
+      const time = "time" in row && row.time && typeof row.time === "object" ? row.time : undefined
       return {
         id: "id" in row && typeof row.id === "string" ? row.id : "",
         canonical: "canonical" in row && typeof row.canonical === "string" ? row.canonical : "",
         directory: "directory" in row && typeof row.directory === "string" ? row.directory : "",
         name: "name" in row && typeof row.name === "string" ? row.name : "",
-        archived:
-          "time" in row && row.time && typeof row.time === "object" && "archived" in row.time && row.time.archived,
-        active:
-          "time" in row &&
-          row.time &&
-          typeof row.time === "object" &&
-          "active" in row.time &&
-          typeof row.time.active === "number"
-            ? row.time.active
-            : 0,
+        archived: time && "archived" in time && time.archived,
+        active: time && "active" in time && typeof time.active === "number" ? time.active : 0,
       }
     })
   }
@@ -327,6 +321,7 @@ function createData(ctx) {
     invalidate,
     index,
     changes: changesRoute(ctx, index.unused),
+    openIn: installOpenFolder(ctx, isDisposed),
     agents,
     unread: () => new Set([...index.unread(), ...marks.Get().unread]),
     prefs,

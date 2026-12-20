@@ -101,6 +101,7 @@ function reviewTab(id) {
 function installReader(ctx, data, panels, review, merges, refreshLists) {
   const { Layout, Sessions, System, Server, Dialog } = ctx.services
   const changed = ctx.CreateSignal()
+  data.openIn.changed.Connect(() => changed.Fire())
   const comments = conversations(ctx, data.invalidate)
   /** @type {Map<string,Page>} */
   const pages = new Map()
@@ -209,7 +210,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     }
     if (tab === "Threads") {
       const update = () => changed.Fire()
-      return threads(ctx, pr, history, view.threads, markdown, update, comments, actions, (thread) => {
+      return threads(ctx, data, pr, history, view.threads, markdown, update, comments, actions, (thread) => {
         panels.exit()
         data.changes.reveal(pr, thread)
       })

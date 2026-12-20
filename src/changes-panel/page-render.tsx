@@ -8,6 +8,7 @@ import { changesCache, commitsCache, remoteCache, viewedMemory, viewedWrites } f
 import { prOfChangesTab } from "./pr-ref"
 import type { ChangesPanelDeps } from "./deps"
 import { controls, pageIcons, theme, translate } from "./page-controls"
+import { pageTooltip } from "./page-tooltip"
 import type { PageSession } from "./page-channel"
 import type { pageReads } from "./page-reads"
 import { isTurn, type PagePrefs, type PageState } from "./page-state"
@@ -30,6 +31,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const [visible, setVisible] = createSignal(true)
   const [working, setWorking] = createSignal(initial.working ? 1 : 0)
   const [prefs, setPrefs] = createSignal(initial.prefs)
+  const [editor, setEditor] = createSignal(initial.editor)
   const [feedback, setFeedback] = createSignal("")
   let timer: number | undefined
   function show({ title, description }: { title: string; description?: string }) {
@@ -177,6 +179,17 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     commitInstructions: () => "",
     hasOverlap: () => false,
     snapshot: () => undefined,
+    openIn: (folder, file) => {
+      const action = editor()
+      if (pr || folder !== directory || !action || (file !== undefined && !action.files)) return
+      return {
+        label: action.label,
+        icon: action.icon === "editor" ? pageIcons.openIn : action.icon,
+        run: () => {
+          if (!send({ kind: "openIn", file: file ?? null })) show({ title: "Could not reach Desktop." })
+        },
+      }
+    },
     switchBranch: () => send({ kind: "switch" }),
     changed: () => send({ kind: "refresh" }),
     icons: pageIcons,
@@ -218,6 +231,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this local adapter implements only the host services used by embedded Changes
   const panel = createChangesPanel(host as unknown as Context, deps)
+  const tooltip = pageTooltip()
   const dispose = render(
     () => (
       <>
@@ -232,15 +246,18 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     document.body,
   )
   return {
+    setEditor,
     working: () => setWorking((seq) => seq + 1),
     turn: () => turnChanged?.(),
     refresh: () => onChange?.({ data: { directory } }),
     visibility(active: boolean) {
       setVisible(active)
+      if (!active) tooltip.hide()
       if (active) turnChanged?.()
       if (active) onChange?.({ data: { directory } })
     },
     dispose() {
+      tooltip.dispose()
       dispose()
       indexActivity.finish()
       window.clearTimeout(timer)

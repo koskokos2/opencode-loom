@@ -65,8 +65,7 @@ test("renderer loss before and after Git dispatch drops late replies and never r
       resume = Promise.withResolvers()
     const replies = []
     const listing = async () => ({ files: [file], version: "v1" })
-    const bridge = () =>
-      changesReads(listing, binding, (reply) => !!replies.push(reply), undefined, undefined, undefined, submit)
+    const bridge = () => changesReads(listing, binding, (reply) => !!replies.push(reply), { write: submit })
     const page = bridge()
     const read = { kind: "read", sessionId: binding.sessionId, id: 1, method: "gitChanges", input: { directory } }
     await page.receive(read)

@@ -22,9 +22,9 @@ export const repoOf = async (directory: string, fresh = false) => {
 const remoteRepos = new Map<string, { at: number; remotes: { name: string; repo: string }[] }>()
 const REMOTES_FRESH_MS = 60_000
 /** The GitHub repo of each of the folder's remotes, `origin` first; read again after a minute, as remotes get added. */
-export const remotesOf = async (directory: string) => {
+export const remotesOf = async (directory: string, fresh = false) => {
   const known = remoteRepos.get(directory)
-  if (known && Date.now() - known.at < REMOTES_FRESH_MS) return known.remotes
+  if (!fresh && known && Date.now() - known.at < REMOTES_FRESH_MS) return known.remotes
   const output = await run("git", ["-C", directory, "remote", "-v"])
   const remotes: { name: string; repo: string }[] = []
   for (const line of output.code === 0 ? output.stdout.split("\n") : []) {

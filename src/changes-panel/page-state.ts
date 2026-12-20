@@ -21,7 +21,9 @@ export type PagePrefs = {
 }
 export type PageView = { mode: WorkMode; commit?: string; turn?: boolean }
 export type PageSpot = ScrollSpot & { view: string }
+export type EditorAction = { label: string; icon: "editor" | "terminal" | "folder"; files: boolean }
 export type PageState = {
+  editor?: EditorAction
   polishPrompt?: string
   explain?: string
   review?: { id: string; headSha: string }
@@ -68,8 +70,17 @@ export function isTheme(value: unknown): value is PageTheme {
 function work(value: unknown) {
   return value === "unstaged" || value === "staged" || value === "all"
 }
+export function isEditor(value: unknown): value is EditorAction {
+  return (
+    record(value) &&
+    typeof value.label === "string" &&
+    typeof value.files === "boolean" &&
+    (value.icon === "editor" || value.icon === "folder" || value.icon === "terminal")
+  )
+}
 export function isPageState(value: unknown): value is PageState {
   if (!record(value) || !isTheme(value.theme) || typeof value.platform !== "string") return false
+  if (value.editor !== undefined && !isEditor(value.editor)) return false
   if (value.branch !== undefined && typeof value.branch !== "string") return false
   const c = value.comparison
   if (

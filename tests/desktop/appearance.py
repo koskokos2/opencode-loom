@@ -72,6 +72,7 @@ def check_appearance(out, run, tap, key, fixture):
         "filter",
         "folder-open",
         "keyboard",
+        "open-in",
         "pr",
         "pr-closed",
         "pr-merged",

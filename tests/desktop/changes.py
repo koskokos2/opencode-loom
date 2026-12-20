@@ -59,13 +59,30 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
         18,
     )
     assert "loom-full-width-side" in side and mode()["mode"] == "all"
-    expanded = launch("expanded", [tap("loom-full-width-side", 4.5), click(1033, 71, 5.5)], 7)
+
+    # The disposable profile asks for a destination. Stop at the chooser,
+    # including in Full width, without launching an app or copying a path.
+    def chooser(name, events, target):
+        rows = launch(name, events, 7)
+        assert rows["plugin-prompt-card"]["label"] == "Open in editor"
+        elements = json.loads((out / name / "tree.json").read_text())["elements"]
+        assert any(e.get("text") == str(target) for e in elements)
+        if target.is_file():
+            options = {row["label"] for k, row in rows.items() if k and k.startswith("plugin-prompt-opt-")}
+            assert not options.intersection({"Terminal", "iTerm2", "Ghostty", "Warp"})
+
+    chooser("open-file", [click(868, 112, 5)], file)
+    expand = [tap("loom-full-width-side", 4.5)]
+    chooser("open-folder", expand + [click(1075, 71, 5.5)], repo)
+    launch("return-side", [tap("loom-collapse", 4.5)], 6)
+    expanded = launch("expanded", expand + [click(1012, 71, 5.5)], 7)
     assert "loom-collapse" in expanded and stored("changesPrefs")["layout"] == "split"
-    restored = launch("restored", [click(100, 70, 4.5), click(90, 135, 5.2)], 7)
+    # Chromium can paint the selection before Desktop flushes the saved mode.
+    restored = launch("restored", [click(100, 70, 4.5), click(90, 135, 5.2)], 9)
     assert "loom-collapse" in restored and mode()["mode"] == "staged"
-    launch("turn", [click(100, 70, 4.5), click(110, 191, 5.3)], 7)
+    launch("turn", [click(100, 70, 4.5), click(110, 191, 5.3)], 9)
     assert mode()["turn"]
-    launch("commits", [click(100, 70, 4.5), click(110, 221, 5.3), click(350, 291, 6)], 8)
+    launch("commits", [click(100, 70, 4.5), click(110, 221, 5.3), click(350, 291, 6)], 10)
     assert (
         mode()["commit"]
         == subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=env, text=True).strip()
@@ -89,6 +106,14 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
         7,
     )
     assert "loom-preview-files" in preview
+    thread = [tap("loom-preview-threads", 3), tap("loom-thread-open-thread2", 4)]
+    chooser("thread-file", thread, file)
+    git("remote", "set-url", "origin", "https://github.com/example/other.git")
+    rejected = launch("unrelated-thread", thread, 5.5)
+    assert "plugin-prompt-card" not in rejected
+    assert "Open a checkout of this repository" in (out / "unrelated-thread/tree.json").read_text()
+    git("remote", "set-url", "origin", "https://github.com/example/demo.git")
+    chooser("restored-thread", thread, file)
     diff = launch("pr-diff", [tap("loom-preview-threads", 3), tap("loom-thread-diff-thread2", 4)], 10)
     assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in diff
     assert "loom-retry-embed" not in diff and (out / "pr-diffs").read_text().splitlines() == [

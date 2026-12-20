@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { createChangesEmbed } = require("./changes-embed")
 const { changesReads } = require("./changes-reads")
-const { sources } = require("./changes-source")
+const { sources, workingBase } = require("./changes-source")
 const { lastTurn } = require("./changes-turn")
 const { insertQuote } = require("./changes-agent")
 const { diffReview } = require("./changes-review")
@@ -23,6 +23,9 @@ function appearance(theme) {
       "v2-border-border-base": theme.Resolve("border-base"),
       "v2-border-border-strong": theme.Resolve("border-strong"),
       "v2-overlay-simple-overlay-hover": theme.Resolve("surface-hover"),
+      "v2-overlay-simple-overlay-pressed": theme.Resolve("surface-press"),
+      "v2-icon-icon-muted": theme.Resolve("icon-weak"),
+      "v2-icon-icon-base": theme.Resolve("icon-base"),
       "v2-text-text-base": theme.Resolve("text-base"),
       "v2-text-text-faint": theme.Resolve("text-faint"),
       "v2-text-text-muted": theme.Resolve("text-muted"),
@@ -55,6 +58,9 @@ function appearance(theme) {
 function installChanges(ctx, data, tree, panels) {
   const { Sessions, Layout, System, Theme, App, Dialog } = ctx.services
   const state = changesState(ctx)
+  const bases = savedValue(ctx.services.Store, "reviewBases", {
+    list: /** @type {{directory:string,branch:string,base:string}[]} */ ([]),
+  })
   const prompts = savedValue(ctx.services.Store, "prompts", { list: /** @type {{key:string,text:string}[]} */ ([]) })
   /** @type {import("./changes-embed").Binding|undefined} */
   let owner
@@ -77,28 +83,28 @@ function installChanges(ctx, data, tree, panels) {
     ready(binding) {
       owner = binding
       sourcePicker.ready(binding, (source, pr) => {
-        reads = changesReads(
-          data.rpc,
-          binding,
-          (reply) => embed.send(binding, reply),
+        reads = changesReads(data.rpc, binding, (reply) => embed.send(binding, reply), {
           source,
-          () => lastTurn(ctx, binding.sessionId),
-          pr ? diffReview(data.rpc, binding, pr, ctx, panels.exit, () => void tree.reloadPr(pr)) : undefined,
-          binding.tab === "changes"
-            ? workingWrites(
-                ctx,
-                data,
-                tree,
-                binding,
-                panels.exit,
-                prompts.Get().list.find((p) => p.key === "changes.commitDraftPrompt")?.text,
-              )
-            : undefined,
-        )
+          base: (branch) => workingBase(data, binding.directory, branch, bases.Get().list),
+          turn: () => lastTurn(ctx, binding.sessionId),
+          review: pr ? diffReview(data.rpc, binding, pr, ctx, panels.exit, () => void tree.reloadPr(pr)) : undefined,
+          write:
+            binding.tab === "changes"
+              ? workingWrites(
+                  ctx,
+                  data,
+                  tree,
+                  binding,
+                  panels.exit,
+                  prompts.Get().list.find((p) => p.key === "changes.commitDraftPrompt")?.text,
+                )
+              : undefined,
+        })
         const saved = state.initial(binding)
         const jump = data.changes.takeJump(binding)
         const initial = {
           ...saved,
+          editor: binding.tab === "changes" ? data.openIn.describe() : undefined,
           review: pr?.viewer && pr.headSha ? { id: pr.id, headSha: pr.headSha } : undefined,
           spots: jump ? [jump] : saved.spots,
           theme: appearance(Theme),
@@ -134,6 +140,23 @@ function installChanges(ctx, data, tree, panels) {
       )
         return System.CopyText(message.text)
       if (binding.tab !== "changes") return
+      if (message.kind === "openIn" && "file" in message) {
+        const { file } = message
+        if (file !== null && typeof file !== "string") return
+        const current = () => {
+          const session = Sessions.Routed()
+          return (
+            owner === binding &&
+            session?.id === binding.sessionId &&
+            session.serverId === "local" &&
+            session.directory === binding.directory &&
+            Layout.PanelState(binding.tab, binding.sessionId) === "visible" &&
+            (file === null || !!reads?.canOpen(file))
+          )
+        }
+        if (current()) void data.openIn.open(binding.directory, file ?? undefined, current)
+        return
+      }
       if (message.kind === "refresh") return data.refreshFolder(binding.directory)
       if (message.kind === "switch" || message.kind === "retryPush") {
         panels.exit()
@@ -155,6 +178,9 @@ function installChanges(ctx, data, tree, panels) {
   })
   Theme.Changed.Connect(() => {
     if (owner) embed.send(owner, { kind: "theme", theme: appearance(Theme) })
+  })
+  data.openIn.changed.Connect(() => {
+    if (owner?.tab === "changes") embed.send(owner, { kind: "editor", editor: data.openIn.describe() ?? null })
   })
   for (const name of ["session.step.ended", "session.idle", "session.revert.committed"]) {
     ctx.services.Server.OnEvent(name, { server: "local" }).Connect((event) => {

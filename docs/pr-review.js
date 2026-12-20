@@ -138,7 +138,6 @@ window.mountPrReview = function ({
   const diff = mountReviewDiff($('[data-view="changes"]'), {
     model: () => pr,
     selectId,
-    syncOpenButtons,
     ic,
     esc,
     attachLine(file, line) {

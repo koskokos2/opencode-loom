@@ -19,6 +19,7 @@ function folderCommands(ctx, git, directory, state, pr, event) {
   }
   const base = pr?.branch === state?.branch && pr?.state !== "merged" ? pr?.base || state?.base : state?.base
   const trees = git.trees.items(directory)
+  const editor = git.openIn.describe()
   /** @type {Record<string,string>} */
   const icons = {
     pull: "arrow-down-to-line",
@@ -48,7 +49,15 @@ function folderCommands(ctx, git, directory, state, pr, event) {
       pr ? { id: "copy-pr", title: "Copy PR link", icon: "copy", detail: `#${pr.number}` } : undefined,
     ),
     ...(pr ? [{ id: "open-pr", title: `Open PR #${pr.number}`, icon: "github" }] : []),
-    ...(git.openIn.enabled() ? [{ id: "open-in", title: "Open in editor", icon: "open-file" }] : []),
+    ...(editor && editor.icon !== "folder"
+      ? [
+          {
+            id: "open-in",
+            title: editor.label,
+            icon: editor.icon === "terminal" ? "terminal" : "opencode-worktree-sidebar:loom-open-in",
+          },
+        ]
+      : []),
     pair({ id: "reveal", title: "Reveal in Finder", icon: "folder" }, { id: "copy", title: "Copy path", icon: "copy" }),
     { kind: "separator" },
     ...(active

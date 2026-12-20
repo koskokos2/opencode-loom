@@ -39,6 +39,25 @@ input:focus-visible {
   align-items: center;
   min-width: 0;
 }
+[data-component="tooltip-v2"] {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(320px, 100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--v2-background-bg-layer-01, Canvas);
+  box-shadow: var(--v2-elevation-floating);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 530;
+  letter-spacing: 0.05px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
 /* Desktop 2.5 provided these dimensions outside the panel stylesheet.
    Keep specificity low so the branch chip and compact toolbar can override them. */
 :where([data-component="button-v2"], [data-component="icon-button-v2"]) {
@@ -80,13 +99,28 @@ input:focus-visible {
   width: 28px;
   height: 28px;
 }
-button[data-variant="ghost-muted"] {
+:where(button)[data-variant="ghost-muted"] {
   color: var(--v2-text-text-muted);
 }
-button[data-variant]:hover:enabled,
-button[data-variant][aria-pressed="true"] {
+:where(button:is(:hover:enabled, [aria-pressed="true"]))[data-variant] {
   background: var(--v2-overlay-simple-overlay-hover);
   color: var(--v2-text-text-base);
+}
+/* Keep Desktop defaults below the panel's own active split/context styles. */
+.wcp-bar :where(button[data-variant="ghost-muted"]) {
+  color: var(--v2-icon-icon-muted, var(--v2-text-text-muted));
+  cursor: default;
+}
+.wcp-bar :where(button[data-variant]:is(:active, [aria-pressed="true"]):enabled) {
+  background: var(--v2-overlay-simple-overlay-pressed, var(--v2-overlay-simple-overlay-hover));
+  color: var(--v2-icon-icon-base, var(--v2-text-text-base));
+}
+.wcp-bar button[data-variant]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.wcp-bar button[data-variant]:focus-visible {
+  outline-offset: 2px;
 }
 .wcp-search input {
   height: 28px;

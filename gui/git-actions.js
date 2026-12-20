@@ -1,6 +1,5 @@
 const ui = require("@opencode/ui")
 const { installWatcher } = require("./git-watcher")
-const { installOpenFolder } = require("./open-folder")
 const { worktrees } = require("./worktrees")
 const { installBackup } = require("./git-backup")
 const { recovery } = require("./recovery")
@@ -350,7 +349,7 @@ function installGit(ctx, data) {
     show,
     failures,
     running,
-    openIn: installOpenFolder(ctx, isDisposed),
+    openIn: data.openIn,
     watcher: installWatcher(ctx, data),
     trees,
     backups,

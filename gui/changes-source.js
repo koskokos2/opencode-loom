@@ -26,6 +26,17 @@ async function localSource(rpc, binding, directory, active) {
     throw Error("The clone lacks the commits needed for this comparison.")
   return { ...ref, pr, directory, branch, base, baseSha, headSha, commits }
 }
+/** @param {TreeData} data @param {string} directory @param {string|undefined} branch
+ * @param {{directory:string,branch:string,base:string}[]} saved */
+function workingBase(data, directory, branch, saved) {
+  const current = branch ?? data.git.get(directory)?.branch
+  if (!current) return
+  const pr = data.prs.get(directory)
+  if (pr?.branch === current && pr.state !== "merged" && pr.base)
+    return { base: pr.base, ...(pr.baseSha ? { baseSha: pr.baseSha } : {}) }
+  const match = saved.find((item) => item.directory === directory && item.branch === current)
+  if (match) return { base: match.base }
+}
 /** @param {WindowContext} ctx @param {TreeData} data @param {(binding:Binding)=>void} restart */
 function sources(ctx, data, restart) {
   const ui = require("@opencode/ui")
@@ -181,4 +192,4 @@ function sources(ctx, data, restart) {
     },
   }
 }
-module.exports = { localSource, sources }
+module.exports = { localSource, sources, workingBase }

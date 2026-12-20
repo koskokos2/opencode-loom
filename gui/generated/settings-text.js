@@ -18,12 +18,12 @@ module.exports = {
       "date": "2026-12-20",
       "lines": [
         "• Fit Sidebar is the default. Filter restores idle counts, checkboxes and inline age choices. Right-click for Recent searches, Filter by activity and sidebar actions.",
-        "• Stage files, hunks and lines directly. Stage all sits alongside Draft and shows progress in the Commit row.",
+        "• Stage files, hunks and lines directly. Stage all sits beside Draft and shows progress. Open folders and files in your editor from Git changes and PR threads.",
         "• Click a timer for Agent activity, tasks and reported files. Show more flags waiting and unread sessions. Right-click groups to browse icons by category.",
         "• PR tabs show thread counts, reading progress and checks. Comments show initials and age. Copy PR links and thread paths.",
         "• In Sessions, right-click results for Changes, browse recent folders in New and navigate PRs with arrows. Restored icons, hover actions, click-to-unpin and Option alternatives in folder menus.",
         "• Fixed jerky scrolling on long session titles. The sidebar’s ✱ count now matches Git changes, including untracked files inside new folders.",
-        "• Fixed overlapping commit controls, clipped file actions, menus and startup timeouts in Git changes, keyboard navigation in Sessions and process selection in Review PR in Loom."
+        "• Fixed Git changes toolbar resizing, comparison bases, clipped controls and startup timeouts, keyboard navigation in Sessions and process selection in Review PR in Loom."
       ]
     },
     {

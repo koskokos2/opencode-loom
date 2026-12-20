@@ -29,6 +29,14 @@ test("a folder without a GitHub origin still lists its other GitHub remotes", as
   expect(await folderRepos([repo.dir])).toEqual({ repos: {}, remotes: { [repo.dir]: ["acme/web"] } })
 })
 
+test("a single checkout lookup sees changed remotes before opening a PR thread file", async () => {
+  const repo = createRepo()
+  repo.git("remote", "add", "origin", "https://github.com/example/first.git")
+  expect((await folderRepos([repo.dir])).remotes[repo.dir]).toEqual(["example/first"])
+  repo.git("remote", "set-url", "origin", "https://github.com/example/second.git")
+  expect((await folderRepos([repo.dir])).remotes[repo.dir]).toEqual(["example/second"])
+})
+
 test("skips relative folders, and folders without GitHub remotes", async () => {
   const plain = createRepo()
   plain.git("remote", "add", "origin", "https://git.example.com/acme/web.git")

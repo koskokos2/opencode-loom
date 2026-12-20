@@ -59,8 +59,13 @@ export function createToolbar(deps: ToolbarDeps) {
     const { modeEl, branchEl, contextEl, viewEl, expandEl } = barParts()
     const level = fold()
     if (modeEl?.isConnected) {
-      if (level < 3) barWidths.mode = modeEl.offsetWidth
-      else barWidths.modeCompact = modeEl.offsetWidth
+      if (level < 3) {
+        barWidths.mode = modeEl.offsetWidth
+        // The compact picker drops just the name and its gap. Measure both
+        // sizes now so the branch doesn't flash to an icon on first resize.
+        const name = modeEl.querySelector<HTMLElement>(".wcp-mode-button .wcp-mode-name")
+        if (name) barWidths.modeCompact = barWidths.mode - name.offsetWidth - BAR_GAP
+      } else barWidths.modeCompact = modeEl.offsetWidth
     }
     if (contextEl?.isConnected && level < 1) barWidths.context = contextEl.offsetWidth
     if (viewEl?.isConnected && expandEl?.isConnected && level < 2)
@@ -73,20 +78,24 @@ export function createToolbar(deps: ToolbarDeps) {
     } else if (level < 4) {
       const start = branchEl.querySelector<HTMLElement>(".wcp-branch-start")
       const end = branchEl.querySelector<HTMLElement>(".wcp-branch-end")
-      const endHidden = end ? end.scrollWidth - end.clientWidth : 0
-      barWidths.branch = branchEl.offsetWidth + (start ? start.scrollWidth - start.clientWidth : 0) + endHidden
-      // The narrowest the button gets with the whole end of the name showing: the start cut to its ellipsis.
-      barWidths.branchTail = start
-        ? barWidths.branch - start.scrollWidth + Math.min(start.scrollWidth, BRANCH_ELLIPSIS_WIDTH)
-        : barWidths.branch
-      // A PR's number never shrinks, so the branch floor grows by its width.
-      const chip = branchEl.querySelector<HTMLElement>(".wcp-branch")
-      const chipItem = Array.from(branchEl.children).find((child) => chip && child.contains(chip))
-      const number = branchEl.querySelector<HTMLElement>(".wcp-preview-number")
-      const numberGap = chip ? parseFloat(getComputedStyle(chip).columnGap) || 0 : 0
-      barWidths.branchFixed =
-        (chipItem instanceof HTMLElement ? branchEl.offsetWidth - chipItem.offsetWidth : 0) +
-        (number ? number.offsetWidth + numberGap : 0)
+      // A jump from Full width to the side panel can squeeze the slot to
+      // zero before folding. That measurement loses the icons and insets.
+      if (!barWidths.branch || !end || end.clientWidth) {
+        const endHidden = end ? end.scrollWidth - end.clientWidth : 0
+        barWidths.branch = branchEl.offsetWidth + (start ? start.scrollWidth - start.clientWidth : 0) + endHidden
+        // The narrowest the button gets with the whole end of the name showing: the start cut to its ellipsis.
+        barWidths.branchTail = start
+          ? barWidths.branch - start.scrollWidth + Math.min(start.scrollWidth, BRANCH_ELLIPSIS_WIDTH)
+          : barWidths.branch
+        // A PR's number never shrinks, so the branch floor grows by its width.
+        const chip = branchEl.querySelector<HTMLElement>(".wcp-branch")
+        const chipItem = Array.from(branchEl.children).find((child) => chip && child.contains(chip))
+        const number = branchEl.querySelector<HTMLElement>(".wcp-preview-number")
+        const numberGap = chip ? parseFloat(getComputedStyle(chip).columnGap) || 0 : 0
+        barWidths.branchFixed =
+          (chipItem instanceof HTMLElement ? branchEl.offsetWidth - chipItem.offsetWidth : 0) +
+          (number ? number.offsetWidth + numberGap : 0)
+      }
     } else barWidths.branchCompact = branchEl.offsetWidth
     const style = getComputedStyle(barEl)
     let fixed = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
@@ -122,7 +131,9 @@ export function createToolbar(deps: ToolbarDeps) {
   }
   const bindBar = (element: HTMLDivElement) => {
     barEl = element
-    const resize = new ResizeObserver(scheduleBarMeasure)
+    // ResizeObserver already runs after layout and before paint. Waiting one
+    // more frame clips the branch suffix when controls move into More.
+    const resize = new ResizeObserver(measureBar)
     resize.observe(element)
     const mutations = new MutationObserver(scheduleBarMeasure)
     mutations.observe(element, { childList: true, subtree: true, characterData: true })

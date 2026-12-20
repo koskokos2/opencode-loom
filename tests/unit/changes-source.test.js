@@ -1,10 +1,21 @@
 import { expect, test } from "bun:test"
 import { changesReads } from "../../gui/changes-reads"
-import { localSource } from "../../gui/changes-source"
+import { localSource, workingBase } from "../../gui/changes-source"
 import { lastTurn, turnFiles } from "../../gui/changes-turn"
 import { isTurn } from "../../src/changes-panel/page-state"
 
 const binding = { directory: "session", sessionId: "session-1", tab: "changes/example/demo/17" }
+test("Commits follows a matching PR target, then the saved checkout base, then Git defaults", () => {
+  const pull = { branch: "topic", base: "next", baseSha: "a".repeat(40), state: "draft" }
+  const data = { prs: new Map([["checkout", pull]]), git: new Map([["checkout", { branch: "topic" }]]) }
+  const saved = [{ directory: "checkout", branch: "topic", base: "release" }]
+  expect(workingBase(data, "checkout", undefined, saved)).toEqual({ base: "next", baseSha: pull.baseSha })
+  expect(workingBase(data, "checkout", "", saved)).toBeUndefined()
+  expect(workingBase(data, "checkout", "other", saved)).toBeUndefined()
+  expect(workingBase(data, "other", "topic", saved)).toBeUndefined()
+  pull.state = "merged"
+  expect(workingBase(data, "checkout", "topic", saved)).toEqual({ base: "release" })
+})
 const pr = {
   repo: "example/demo",
   number: 17,
@@ -48,7 +59,7 @@ test("a local PR comparison requires the selected clone and matching head and ba
       replies.push(r)
       return true
     },
-    source,
+    { source },
   )
   let id = 0
   const read = (method, input) =>
@@ -69,6 +80,7 @@ test("a local PR comparison requires the selected clone and matching head and ba
   expect(replies.at(-1).value).toEqual(commits)
   const range = { from: commits.from, to: commits.head }
   await read("gitRangeFiles", range)
+  expect(bridge.canOpen("file")).toBe(false)
   await read("gitFileDiff", { ...range, path: "file", mode: "unstaged" })
   await read("gitFileDiff", { ...range, path: "file", mode: "range" })
   expect(calls.map(([m]) => m)).toEqual(["gitRangeFiles", "gitFileDiff"])

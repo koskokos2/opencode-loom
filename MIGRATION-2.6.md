@@ -749,6 +749,17 @@ The first delay is 400 ms and each end pauses for two seconds. Desktop exposes e
 - [x] **Hunt** — Anchoring to the filter button could flip the whole panel across the sidebar edge. Anchoring to the search row kept it over the tree on both sides and inside a narrowed window. Checked the light, dark, short and right-to-left layouts. Counts use the tree’s existing idle rules before search, folding and display limits.
 - [x] **Retest** — Passed layout, stress and group fixtures, including repeated toggles, keyboard selection, dismissal and focus return, recent searches and activity filtering. Checked the demo at 375 and 1,460 px. Passed 1,437 automated tests, 43 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
 
+### 2026-12-20 · Editor actions and Changes toolbar on macOS 2.6.6
+
+- [x] **Implement** — Reconnected the shared 2.5 editor action in **Git changes**, its folded **More options** menu and local file headers. Restored it beside **Copy path** in **Threads**. Folder menus name the preferred app and avoid duplicating Finder. Kept saved **Choose each time** settings and added **Automatic** for Cursor, then VS Code.
+- [x] **Verify** — Compared all five locations with `13ba90d`, checked the 19 embedded catalog icons against Desktop `v2.5.1` and reused Loom’s original editor SVG. Inspected native side panel, full width, folded menu and tooltip captures. Verified the checkout and file paths with a disposable plugin that intercepted the final VS Code call. The real app stayed closed.
+- [x] **Hunt** — Starting app detection only when drawing the toolbar left the generic label on a cold start. Starting earlier restored **Open in VS Code** in the menu and tooltip. Fixed the branch suffix clipping during resize and the extra fill behind active split and context icons. **Commits** now uses the matching PR target or saved review base.
+- [x] **Retest** — Swept 266 widths from 320 to 850 px in the packaged viewer and tested jumping directly from 1,200 to 320 px. Checked hover, press, dismissal, terminal exclusion, disabled actions, stale sessions and missing files. Replayed staging, failed writes, review comments and viewed marks with disposable repositories and simulated GitHub.
+
+Passed 1,445 automated tests, 44 Chromium journeys, typecheck, lint, Ruff, build and package smoke. Inspected the PR thread header in Desktop: **Copy path** and **Open in editor** each measured 24 × 24 points, with six points between controls. Changing the checkout’s remote blocked opening a same-named file from an unrelated repo. Restoring the remote immediately restored the chooser. Checked the website chooser, **Automatic**, **Off** and the folded menu.
+
+PR diff tabs still omit editor actions, as in 2.5. Local file actions open the working copy even when reading an older commit. The macOS app list in Desktop 2.6.6 omits WebStorm. A saved unavailable destination opens the chooser.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

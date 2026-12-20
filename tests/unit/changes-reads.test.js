@@ -85,7 +85,7 @@ test("only scoped reads can cross from Changes; file metadata comes from Git", a
 test("only branch ranges and their own listed files can be read, and rewritten commits expire", async () => {
   let head = "b".repeat(40)
   const from = "a".repeat(40)
-  const { receive, called } = setup((method) =>
+  const { receive, called, canOpen } = setup((method) =>
     method === "gitCommits" ? { head, from, commits: [{ sha: head }] } : latest,
   )
   const range = { from, to: head }
@@ -95,11 +95,14 @@ test("only branch ranges and their own listed files can be read, and rewritten c
   await receive(read(3, "gitFileDiff", file))
   await receive(read(4, "gitRangeFiles", { ...range, from: "other" }))
   await receive(read(5, "gitRangeFiles", range))
+  expect(canOpen("new")).toBe(true)
+  expect(canOpen("old")).toBe(false)
   await receive(read(6, "gitFileDiff", file))
   await receive(read(7, "gitFileImage", { ...file, path: "secret" }))
   await receive(read(8, "gitRangeFiles", { ...range, from: head + "^" }))
   head = "c".repeat(40)
   await receive(read(9, "gitCommits"))
+  expect(canOpen("new")).toBe(false)
   await receive(read(10, "gitFileDiff", file))
   expect(called.map((c) => c.method)).toEqual([
     "gitCommits",
@@ -110,6 +113,38 @@ test("only branch ranges and their own listed files can be read, and rewritten c
   ])
   expect(called[0].input).toEqual({ directory: "/repo" })
   expect(called[2].input).toMatchObject({ ...file, oldPath: "old" })
+})
+
+test("editor targets expire with their working list, agent turn or binding", async () => {
+  let files = [
+    { path: "kept", unstaged: "M" },
+    { path: "removed", staged: "D" },
+  ]
+  let turn = [
+    { path: "edited", status: "M" },
+    { path: "deleted", status: "D" },
+  ]
+  const bridge = changesReads(
+    async () => ({ files }),
+    binding,
+    () => true,
+    { turn: async () => turn },
+  )
+  expect(bridge.canOpen("kept")).toBe(false)
+  await bridge.receive(read(1, "gitChanges"))
+  await bridge.receive(read(2, "lastTurn"))
+  expect(bridge.canOpen("kept")).toBe(true)
+  expect(bridge.canOpen("edited")).toBe(true)
+  for (const file of ["removed", "deleted", "other", "../kept"]) expect(bridge.canOpen(file)).toBe(false)
+  files = [{ path: "second", unstaged: "?" }]
+  turn = []
+  await bridge.receive(read(3, "gitChanges"))
+  await bridge.receive(read(4, "lastTurn"))
+  expect(bridge.canOpen("kept")).toBe(false)
+  expect(bridge.canOpen("edited")).toBe(false)
+  expect(bridge.canOpen("second")).toBe(true)
+  bridge.close()
+  expect(bridge.canOpen("second")).toBe(false)
 })
 
 test("cancelled or closed requests cannot return stale data or authorize other reads", async () => {

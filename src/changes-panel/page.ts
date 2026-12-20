@@ -2,7 +2,7 @@ import { listenForChanges, type PageSession } from "./page-channel"
 import { pageReads } from "./page-reads"
 import { mount } from "./page-render"
 import { theme } from "./page-controls"
-import { isPageState, isTheme } from "./page-state"
+import { isEditor, isPageState, isTheme } from "./page-state"
 
 let owner: PageSession
 let reads: ReturnType<typeof pageReads> | undefined
@@ -25,6 +25,8 @@ listenForChanges(
     if (data.kind === "working") panel?.working()
     if (data.kind === "turn") panel?.turn()
     if (data.kind === "changed") panel?.refresh()
+    if (data.kind === "editor" && "editor" in data && (data.editor === null || isEditor(data.editor)))
+      panel?.setEditor(data.editor ?? undefined)
     if (data.kind === "theme" && "theme" in data && isTheme(data.theme)) theme(data.theme)
     if (data.kind === "render" && "initial" in data && !panel) {
       try {
