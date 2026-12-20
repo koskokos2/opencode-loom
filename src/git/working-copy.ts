@@ -3,7 +3,7 @@ import { lstat, open, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { imageMime } from "../image-types"
 import type { ChangedFile, Changes, GitResult } from "../rpc/git-types"
-import { checkPaths, fail, git, gitStdin, MAX_FILES, parseNumstat, topLevel } from "./git-command"
+import { checkPaths, fail, git, gitStdin, MAX_FILES, parseNumstat, topLevel, WORKING_STATUS } from "./git-command"
 import { lfsTracked } from "./lfs"
 
 // Untracked files bigger than this get no line count; full-context diffs bigger than this fall back to compact context.
@@ -153,7 +153,7 @@ const fingerprint = (text: string) => {
  */
 export async function listChanges(directory: string, signal?: AbortSignal, since?: string): Promise<Changes> {
   const [status, unstagedStat, stagedStat] = await Promise.all([
-    git(directory, ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"], signal),
+    git(directory, WORKING_STATUS, signal),
     git(directory, ["diff", "--numstat", "-z", "--no-ext-diff"], signal),
     git(directory, ["diff", "--cached", "--numstat", "-z", "--no-ext-diff"], signal),
   ])

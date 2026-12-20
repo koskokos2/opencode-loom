@@ -154,8 +154,29 @@ export const parseStatus = (directory: string, output: string, watched: boolean)
   let upstream: string | undefined
   let changes = 0
   let unstaged = 0
-  for (const line of output.split("\n")) {
-    if (!line) continue
+  // Only the branch headers need strings. Walk the NUL-delimited status
+  // records in place so a large new tree doesn't allocate a list of paths.
+  let next = 0
+  while (next < output.length) {
+    const offset = next
+    const end = output.indexOf("\0", offset)
+    if (end < 0) break
+    const kind = output[offset]
+    next = end + 1
+    if (kind !== "#") {
+      if (kind !== "1" && kind !== "2" && kind !== "?" && kind !== "u") continue
+      changes++
+      // "1 XY …" and "2 XY …" carry the worktree status in Y.
+      if (kind === "?" || kind === "u" || output[offset + 3] !== ".") unstaged++
+      if (kind === "2") {
+        // A rename or copy has a second path, even if it looks like a record.
+        const originalEnd = output.indexOf("\0", next)
+        if (originalEnd < 0) break
+        next = originalEnd + 1
+      }
+      continue
+    }
+    const line = output.slice(offset, end)
     if (line.startsWith("# branch.oid ")) {
       const oid = line.slice("# branch.oid ".length)
       if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid)) head = oid
@@ -170,10 +191,6 @@ export const parseStatus = (directory: string, output: string, watched: boolean)
         ahead = Number(match[1])
         behind = Number(match[2])
       }
-    } else if (!line.startsWith("#")) {
-      changes++
-      // "1 XY …" and "2 XY …" carry the worktree status in Y; untracked and conflicted files are always unstaged.
-      if (line[0] === "?" || line[0] === "u" || line[3] !== ".") unstaged++
     }
   }
   return {

@@ -3,7 +3,7 @@ import { chmodSync } from "node:fs"
 import { join } from "node:path"
 import { createRepo, git, tempDir } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
-import { GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY } from "../../support/seams"
+import { type Changes, GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY } from "../../support/seams"
 import { context, githubRemotePair, stateOf, type StateResult } from "./helpers"
 
 let host: PluginHost
@@ -45,6 +45,28 @@ describe("working copy and branch", () => {
     repo.commit("Main", { "a.txt": "main\n" })
     expect(() => repo.git("merge", "-q", "other")).toThrow()
     expect(await stateOf(host, repo.dir)).toMatchObject({ changes: 1, unstaged: 1 })
+  })
+
+  test("matches Git changes for nested new files, ignored paths, renames and mixed staging", async () => {
+    const repo = createRepo({ files: { ".gitignore": "build/\n", "1 old.txt": "keep\n", "both.txt": "before\n" } })
+    repo.git("config", "status.showUntrackedFiles", "no")
+    repo.git("mv", "1 old.txt", "renamed.txt")
+    repo.write("both.txt", "index\n").git("add", "both.txt")
+    repo.write("both.txt", "worktree\n")
+    repo.write("new/sub/a.txt", "a\n").write("new/sub/b.txt", "b\n").write("new/build/ignored.txt", "ignored\n")
+    repo.write("new/line\nbreak.txt", "c\n")
+    const compare = async (total: number, unstaged: number) => {
+      const sidebar = await stateOf(host, repo.dir)
+      const panel = (await host.rpc.gitChanges({ directory: repo.dir }, context())) as Changes
+      expect(panel.total).toBe(total)
+      expect(panel.files.filter((file) => file.unstaged)).toHaveLength(unstaged)
+      expect(sidebar).toMatchObject({ changes: total, unstaged })
+    }
+    await compare(5, 4)
+    repo.write("new/sub/deeper/c.txt", "d\n")
+    await compare(6, 5)
+    repo.git("add", "new")
+    await compare(6, 1)
   })
 
   test("a detached HEAD reports the commit but no branch or base", async () => {

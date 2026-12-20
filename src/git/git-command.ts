@@ -6,6 +6,10 @@ export const TIMEOUT_MS = 30_000
 export const MAX_FILES = 25_000
 export const MAX_PATCH_BYTES = 4 * 1024 * 1024
 
+// Count the same records in folder status and Git changes, including each
+// file inside a new directory. NUL separators keep paths unquoted.
+export const WORKING_STATUS = ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"]
+
 export const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" }
 
 type Output = { code: number; stdout: string; stderr: string }

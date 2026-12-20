@@ -5095,8 +5095,9 @@
           </div>
           <div id="diff-preview">
             <p class="try">
-              Click ✱ in Loom to open <strong>Git changes</strong>. Choose <strong>Uncommitted</strong> to switch
-              between <strong>Staged</strong>, <strong>Unstaged</strong>, <strong>Last agent turn</strong> and
+              Click ✱ in Loom to open <strong>Git changes</strong>. Its count matches the unfiltered
+              <strong>Uncommitted</strong> total, including individual files in new folders. Choose the view menu to
+              switch between <strong>Staged</strong>, <strong>Unstaged</strong>, <strong>Last agent turn</strong> and
               <strong>Commits</strong>. Stage a file directly and draft a message. Desktop asks before committing.
             </p>
             <details class="try">
@@ -5933,7 +5934,7 @@
           if (f.up)
             h += `<button type="button" class="chip" data-act="push" data-tip="${f.up} to push · Push…">${ic("up")}${f.up}</button>`
           if (f.changed)
-            h += `<button type="button" class="chip" data-act="changes" data-tip="${f.changed} changed files · Changes…">${ic("changes")}${f.changed}</button>`
+            h += `<button type="button" class="chip" data-act="changes" data-tip="${f.changed} changed files, including untracked files · Changes">${ic("changes")}${f.changed}</button>`
           return h
         }
         const AGO_UNIT = { m: 1, h: 60, d: 1440 }
@@ -6376,7 +6377,10 @@
             )
           })
           function gitAction(f, kind, trigger = root) {
-            if (kind === "changes") return showSection("changes")
+            if (kind === "changes") {
+              changesPanels.get("diff-preview").openFolder(f.changed)
+              return launchChangesCase("diff-preview")
+            }
             const repo = f.name.startsWith("checkout-api") ? "checkout-api" : f.name
             const local = BASE.folders.filter((item) => item.name === repo || item.name.startsWith(repo + "-"))
             if (kind === "review") {
@@ -9046,7 +9050,21 @@
             paint()
           }
           new ResizeObserver(([entry]) => resize(entry.contentRect.width)).observe(root)
-          return { reset, show: () => resize(root.clientWidth) }
+          return {
+            reset,
+            show: () => resize(root.clientWidth),
+            openFolder(count) {
+              const files = [
+                ...changesCases["diff-preview"].files,
+                fileSample("refunds.md"),
+                fileSample("api.ts"),
+                fileSample("idempotency.ts"),
+              ]
+              opt.files = files.slice(0, count)
+              opt.history = FILES0.filter((file) => !opt.files.some((changed) => file.name === changed.name))
+              reset()
+            },
+          }
         }
         /* ---------- settings demo ---------- */
         $("#view-diagnostics").onclick = ({ currentTarget }) => {
@@ -10441,7 +10459,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Click a timer to keep Agent activity open beside a session. Check task progress and expand Files reported this run.",
+              "Click ✱ to see the same file count in Git changes, including files in new folders. Click a timer for Agent activity and Files reported this run.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

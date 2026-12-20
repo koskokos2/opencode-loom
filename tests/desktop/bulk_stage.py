@@ -3,7 +3,7 @@
 import subprocess
 
 
-def check_bulk_stage(out, env, repo, git, launch, tap, key, session):
+def check_bulk_stage(out, env, repo, git, launch, tap, key):
     assert repo.resolve().is_relative_to(out) and env["GIT_ALLOW_PROTOCOL"] == "file"
     tracked = [repo / f"tracked-{i}.txt" for i in range(15)]
     for file in tracked:
@@ -40,13 +40,12 @@ def check_bulk_stage(out, env, repo, git, launch, tap, key, session):
         ],
     )
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
-    launch(
-        "files",
-        [tap("loom-session-" + session["id"], 2, secondary=True), tap("popup-item-changes", 2.6)],
-        20,
-    )
+    count = "loom-changes-" + str(repo)
+    files = launch("files", [tap(count, 2.6)], 20)
+    assert files[count]["label"] == f"Changes · {len(paths)}"
     assert not staged()
-    launch("stage", [click(910, 654, 6)], 13)
+    stage = launch("stage", [click(910, 654, 6)], 13)
+    assert stage[count]["label"] == files[count]["label"]
     assert staged() == paths
     # Unstaged is empty now. Select All and toggle the file tree in Full width.
     launch("staged", [click(777, 74, 5), click(763, 162, 5.6)], 8)
@@ -54,3 +53,5 @@ def check_bulk_stage(out, env, repo, git, launch, tap, key, session):
     assert "loom-collapse" in full
     assert not staged()
     assert all((repo / path).exists() for path in paths)
+    restored = launch("restored", [tap("loom-collapse", 4.5)], 8)
+    assert restored[count]["label"] == files[count]["label"]

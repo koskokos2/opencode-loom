@@ -258,6 +258,8 @@ When a Git, worktree or pull request action fails, Loom offers **Fix in new sess
 
 Open **Git changes** with ✱ to review the agent's edits before you commit. ✱ and **Changes** in the right-click menus always open on the folder's current uncommitted files: unstaged when every changed file has unstaged changes, staged when all of them are staged, and all uncommitted files when it's a mix.
 
+The sidebar’s ✱ count matches the unfiltered **Uncommitted** total. It includes each untracked file inside a new directory, skips ignored files and counts a partially staged file once. Staging files alone leaves the total unchanged. Filters and the **Staged** or **Unstaged** views can show fewer files. Above 25,000 files, the panel lists the first 25,000 and shows the full total in its notice.
+
 Git changes shows:
 
 - Unstaged, staged, uncommitted, the agent's last turn, or the branch's commits

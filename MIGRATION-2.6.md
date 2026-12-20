@@ -715,6 +715,15 @@ On one run with 1,075 new files, Git alone took 707 ms to stage and 102 ms to un
 
 Passed 1,435 automated tests, 40 Chromium journeys, typecheck, lint, Ruff, build and package smoke. Reran all eight packaged viewer tests with frame sampling during bulk writes: the first diff header stayed mounted at the same height, the loading screen stayed hidden and the spinner rotated. The older Solid test host still logged ResizeObserver warnings.
 
+### 2026-12-20 · Sidebar file counts on macOS 2.6.6
+
+- [x] **Implement** — Shared the Git status arguments between the sidebar and **Git changes**. The sidebar reads counts directly from Git’s NUL-separated records. It skips the second path of a rename and avoids building a file list, reading file contents or calculating line counts.
+- [x] **Verify** — The same 15 edits and three new folders previously showed ✱18 alongside 1,075 files. Opening ✱ in Desktop now showed 1,075 in both places. The sidebar kept that count after **Stage all**, then again after unstaging in **Full width** and returning to the side panel.
+- [x] **Hunt** — Compared the two RPC results with nested files, ignored output, an embedded newline, a rename, partially staged changes and a local Git setting that hides untracked files. Checked the website demo’s two-, three- and five-file examples.
+- [x] **Retest** — Compared 23 warm `gitState` reads per build, alternating the previous and current handlers. Median times for a clean checkout were 23.22 and 23.27 ms, for 1,075 changed files 23.24 and 23.71 ms, and for 12 folders together 88.64 and 89.36 ms. Git must enumerate new directories, so larger trees and slower disks can take longer.
+
+With 25,001 new files across 51 subdirectories, both RPCs returned 25,001. The panel listed 25,000 and marked the result truncated. Median sidebar check time was 35.2 ms over seven reads.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

@@ -671,7 +671,7 @@ def check_live(cli):
                     if args.bulk_stage:
                         from bulk_stage import check_bulk_stage
 
-                        return check_bulk_stage(out, env, repo, git, launch, tap, key, session)
+                        return check_bulk_stage(out, env, repo, git, launch, tap, key)
                     if args.images:
                         from images import check_images
 

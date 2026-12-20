@@ -12,6 +12,7 @@ import {
   MIN_FETCH_PERIOD_MS,
 } from "../git/fetch"
 import { resumeFetching } from "../git/fetch"
+import { WORKING_STATUS } from "../git/git-command"
 import {
   checkingHealth,
   HEALTH_PERIOD_MS,
@@ -69,11 +70,7 @@ export const folderHandlers = (
               context.signal,
               async (signal) => {
                 const start = performance.now()
-                const output = await capture(
-                  directory,
-                  ["--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=normal"],
-                  signal,
-                )
+                const output = await capture(directory, ["--no-optional-locks", ...WORKING_STATUS], signal)
                 const check: GitCheck = {
                   directory,
                   durationMs: Math.round(performance.now() - start),
