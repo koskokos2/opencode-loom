@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
+const { choiceChip } = require("./picker-controls")
 const { excerpt } = require("./history-preview")
 
 /** @typedef {import("../src/rpc/session-types").SessionTextResult} Match */
@@ -232,10 +233,12 @@ function createHistory(ctx, data, tree) {
   for (const event of ["session.archived", "session.unarchived", "session.deleted"])
     Server.OnEvent(event, { server: "local" }).Connect(refresh)
   Server.Connected.Connect(refresh)
-  function render() {
+  /** @param {UiNode} toggle */
+  function render(toggle) {
     const revision = changed.Version()
     editor.Version()
     return renderHistory({
+      toggle,
       sessionKeys: sessionKeys(ctx),
       revision,
       editor,
@@ -269,7 +272,7 @@ function createHistory(ctx, data, tree) {
 }
 
 /** @param {{
- * revision:number, editor:Editor, rows:Match[], cursor:number, expanded:string, sessionKeys:string[],
+ * toggle:UiNode, revision:number, editor:Editor, rows:Match[], cursor:number, expanded:string, sessionKeys:string[],
  * preview?:RpcResults["sessionTextRead"], full:boolean,toggleFull:()=>void,newest:boolean, wider:string,message:string,
  * projects:Project[],project?:Project,scope:(project?:Project)=>void,
  * open:(row:Match)=>void, menu:(row:Match,event?:UiEvent)=>Promise<void>,show:(row:Match)=>Promise<void>,
@@ -298,11 +301,18 @@ function renderHistory(view) {
   /** @param {Match} row @param {number} i */
   function renderRow(row, i) {
     const title = row.title || "Untitled"
-    const details = [row.directory, row.archived ? "Archived" : "", row.fork ? "Fork" : ""].filter(Boolean).join(" · ")
+    const details = [
+      row.directory.split(/[\\/]/).filter(Boolean).at(-1) || row.directory,
+      row.archived ? "Archived" : "",
+      row.fork ? "Fork" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ")
     const expandedHere = expanded === row.sessionID
     const body = [
       ui.row({ align: "center", w: "full", gap: 5 }, [
-        ui.text(title, { size: 14, weight: "semibold", truncate: true, grow: 1, minW: 0 }),
+        ui.text(title, { size: 13, weight: "medium", truncate: true, grow: 1, minW: 0 }),
+        ui.text(details, { size: 12, color: "text-muted", help: row.directory, truncate: true, maxW: 150 }),
         ...(anchor(row)
           ? [
               ui.box({ revealOnHover: !expandedHere }, [
@@ -318,7 +328,6 @@ function renderHistory(view) {
             ]
           : []),
       ]),
-      ui.text(details, { size: 12, truncate: true, color: "text-muted", help: details }),
     ]
     if (expandedHere) {
       if (!preview || !preview.messages.length)
@@ -353,7 +362,18 @@ function renderHistory(view) {
         const label = [authors[m.kind], m.subagent ? "Subagent" : "", m.time ? date(m.time) : ""]
           .filter(Boolean)
           .join(" · ")
-        body.push(ui.text(label + ": " + m.text, { size: 13, truncate: true, help: m.text }))
+        body.push(
+          ui.text(label + ": " + m.text, {
+            size: 12,
+            lineHeight: 16.8,
+            wrap: true,
+            maxLines: 2,
+            w: "full",
+            color: cursor === i ? "text-base" : "text-muted",
+            hoverGroupColor: "text-base",
+            help: m.text,
+          }),
+        )
       }
     return ui.col({ w: "full" }, [
       ...(row.partial && !rows[i - 1]?.partial ? [ui.text("Other matches", { weight: "medium", pad: 8 })] : []),
@@ -386,16 +406,13 @@ function renderHistory(view) {
     atEnd && selected && anchor(selected) ? [expanded === selected.sessionID ? "ArrowLeft" : "ArrowRight"] : []
   const chosen = project?.id
   const chips = [undefined, ...projects].map((p) =>
-    ui.button({
-      key: "loom-scope-" + (p?.id || "all"),
-      text: p?.name || p?.canonical.split(/[\\/]/).pop() || "All projects",
-      help: p?.canonical,
-      size: "small",
-      shrink: false,
-      pressed: p?.id === chosen,
-      variant: p?.id === chosen ? "neutral" : "ghost",
-      onPress: () => scope(p),
-    }),
+    choiceChip(
+      "loom-scope-" + (p?.id || "all"),
+      p?.name || p?.canonical.split(/[\\/]/).pop() || "All projects",
+      p?.id === chosen,
+      () => scope(p),
+      { project: true, help: p?.canonical },
+    ),
   )
   return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
     ui.row({ w: "full", gap: 4, align: "center" }, [
@@ -406,7 +423,6 @@ function renderHistory(view) {
         grow: 1,
         clearable: !!query,
         placeholder: "Search history",
-        icon: "magnifying-glass",
         keys: [
           ...pickerKeys,
           ...view.sessionKeys,
@@ -424,11 +440,13 @@ function renderHistory(view) {
           if (rows[cursor]) open(rows[cursor])
         },
       }),
+      view.toggle,
       ...(selected
         ? [
-            ui.button({
+            ui.iconButton({
               key: "loom-popup-actions",
-              text: "Actions",
+              label: "Actions",
+              icon: "opencode-worktree-sidebar:loom-more",
               size: "small",
               variant: "ghost-muted",
               help: "Shift+Enter · " + selected.title,
@@ -445,19 +463,20 @@ function renderHistory(view) {
           align: "center",
           grow: 1,
           minW: 0,
-          gap: 2,
-          h: 32,
+          gap: 4,
+          h: 24,
           scrollX: true,
         },
-        chips,
+        [...chips, ui.box({ grow: 1 }, [])],
       ),
-      ui.button({
-        key: "loom-history-sort",
-        text: newest ? "Newest" : "Relevance",
-        variant: "ghost",
-        size: "small",
-        onPress: sort,
-      }),
+      ui.row({ gap: 2 }, [
+        choiceChip("loom-history-relevance", "Relevance", !newest, () => {
+          if (newest) sort()
+        }),
+        choiceChip("loom-history-sort", "Newest", newest, () => {
+          if (!newest) sort()
+        }),
+      ]),
     ]),
     ...(wider
       ? [ui.button({ key: "loom-widen", text: wider, variant: "ghost", size: "small", onPress: () => scope() })]

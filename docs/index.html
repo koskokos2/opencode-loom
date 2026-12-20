@@ -3312,6 +3312,10 @@
       .newrow.hl .nmeta {
         display: none;
       }
+      .newrow:not(:hover, .hl, :focus-within) [data-ask-alias] {
+        opacity: 0;
+        pointer-events: none;
+      }
       .newrow [data-ask-alias] {
         flex: none;
         margin-left: 8px;
@@ -4200,14 +4204,15 @@
           show native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
           screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
           <strong>Archive</strong>. Click a pin to unpin. In Sessions, the keyboard button restores shortcut hints and
-          the eye controls tab visibility. Click a PR mark in the activity strip to open it or a grouped count to choose
-          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folder
-          icons to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History
-          and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
-          <code>&gt;</code> for <strong>Loom commands</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a
-          search into <strong>History</strong>, narrow it to a project and preview the matching conversation. Use
-          <strong>Actions</strong> to insert a reference in your draft. Click a timer for
-          <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
+          the eye controls tab visibility. In <strong>New</strong>, hover a folder to replace its session count and last
+          activity with <strong>+</strong>. Switch between titles and history beside the search field. Click a PR mark
+          in the activity strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the
+          path beside a thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by
+          PR number, recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>,
+          try <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>. Press
+          <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
+          and preview the matching conversation. Use <strong>Actions</strong> to insert a reference in your draft. Click
+          a timer for <strong>Agent activity</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
           <strong>Since I last looked</strong> to compare commits with your last visit.
@@ -10380,7 +10385,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Fit Sidebar hides the built-in list by default. Open Loom: Sessions from the three-dot menu or press ⌘⇧E. Narrow windows keep the titlebar magnifier.",
+              "Press ⌘⇧E for Sessions. Tab to New and use the arrows to reveal + on a folder. In History, choose Relevance or Newest.",
             parts: ["keys", "pop"],
             split: true,
           },

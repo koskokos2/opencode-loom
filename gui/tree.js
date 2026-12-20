@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { rowSelector } = require("./model")
 const { sessionActions } = require("./session-actions")
-const { createStrip, status, mark, summary } = require("./activity")
+const { createStrip, status, mark, summary, filterBar } = require("./activity")
 const { searchHistory } = require("./search-history")
 const { createFolders } = require("./folders")
 const { tint } = require("./group-editor")
@@ -362,6 +362,7 @@ function createTree(ctx, data, reader, git) {
         onSubmit: (e) => submit(e.shift),
       }),
     ]
+    if (dialog && options) header.push(options)
     if (dialog && highlighted?.item && !highlighted.item.draft)
       header.push(
         ui.iconButton({
@@ -374,29 +375,20 @@ function createTree(ctx, data, reader, git) {
           onPress: actions,
         }),
       )
-    if (options)
+    if (!dialog && options)
       header.push(
         data.prefs.filterButton(() => void history.recent()),
         options,
       )
     const children = [
       ui.row(
-        { gap: 4, pl: dialog ? 6 : 8, pr: dialog ? 6 : 2, mb: dialog ? 6 : 8, w: "full", h: 34, align: "center" },
+        { gap: 4, pl: dialog ? 0 : 8, pr: dialog ? 0 : 2, mb: 8, w: "full", h: dialog ? 32 : 34, align: "center" },
         header,
       ),
     ]
     if (!filter && !dialog) children.push(...suggestion(), ...strip(unread))
     const only = !dialog && data.prefs.sidebar().only
-    if (only)
-      children.push(
-        ui.button({
-          key: "loom-clear-only",
-          text: `Only ${only} · Clear`,
-          size: "small",
-          variant: "ghost-muted",
-          onPress: () => data.prefs.narrow(""),
-        }),
-      )
+    if (only) children.push(filterBar(only, sessions.length, () => data.prefs.narrow("")))
     if (data.error()) children.push(ui.text(data.error(), { size: 12, color: "status-warning", truncate: true }))
     if (rows.length)
       children.push(

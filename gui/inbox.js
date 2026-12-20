@@ -241,7 +241,6 @@ function createInbox(ctx, data, tree, records, open) {
           minW: 0,
           clearable: !!filter,
           placeholder: "Search Inbox",
-          icon: "magnifying-glass",
           keys: [
             ...pickerKeys,
             ...sessionKeys(ctx),
@@ -296,9 +295,11 @@ function createInbox(ctx, data, tree, records, open) {
                       onContextMenu: (e) => void menu(row, e),
                     },
                     [
-                      row.priority === "ready"
-                        ? ui.icon("check", { size: 14, color: "status-success" })
-                        : mark(row.priority === "needs" ? "waiting" : "running"),
+                      ui.box({ w: 16, h: 16, center: true }, [
+                        row.priority === "ready"
+                          ? ui.icon("check", { size: 14, color: "status-success" })
+                          : mark(row.priority === "needs" ? "waiting" : "running"),
+                      ]),
                       ui.col({ grow: 1, minW: 0, gap: 2 }, [
                         ui.text(row.title, { size: 13, weight: "medium", truncate: true }),
                         ui.text(row.detail, { size: 12, color: "text-muted", truncate: true, help: row.detail }),

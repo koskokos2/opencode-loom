@@ -427,6 +427,8 @@ def check_layout():
     assert any("Retry uploads" in e.get("text", "") and e["rect"][0] > 250 for e in filtered.values())
     filters = [tap("loom-filter-options", 0.4), tap("popup-item-waiting", 0.9)]
     waiting = run("waiting", filters)
+    assert waiting["loom-only-label"]["text"] == "1 waiting for you"
+    assert waiting["loom-clear-only"]["label"] == "Show all"
     titles = [e.get("label") for k, e in waiting.items() if k and k.startswith("loom-session-")]
     assert titles == ["Explain the tile cache eviction policy"], titles
     cleared = run("cleared", filters + [tap("loom-clear-only", 1.4)])

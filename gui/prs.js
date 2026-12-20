@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
+const { choiceChip } = require("./picker-controls")
 const { clusterByTicket } = require("./generated/pr-queue")
 const { queue, filter, pasted, facts } = require("./pr-dashboard-model")
 const { prMark } = require("./pr-mark")
@@ -64,25 +65,39 @@ function installPrs(ctx, data, panels, review) {
         role: "button",
         focusable: true,
         w: "full",
-        px: 9,
-        py: 8,
-        gap: 4,
-        radius: 6,
+        direction: "row",
+        align: "center",
+        px: 8,
+        py: 4,
+        gap: 6,
+        radius: 8,
         hover: "surface-hover",
         label: pr.title,
-        help: "Open in tab",
+        help: [pr.title, `${pr.repo} #${pr.number}`, pr.branch, ...details].join("\n"),
         onPress: () => reader.open(pr),
       },
       [
-        ui.row({ w: "full", align: "center", gap: 5 }, [
-          prMark(pr, unread),
-          ui.text(`${pr.repo} #${pr.number}`, { size: 12, color: "text-muted", truncate: true, grow: 1, minW: 0 }),
-          ...(row.updated
-            ? [ui.text(relativeTime(row.updated, ctx.services.System.Now()), { size: 11, color: "text-faint" })]
-            : []),
+        prMark(pr, unread),
+        ui.col({ grow: 1, minW: 0, gap: 2 }, [
+          ui.text(pr.title, { size: 13, color: "text-strong", truncate: true }),
+          ui.row({ w: "full", gap: 4, align: "center" }, [
+            ui.text(`${pr.repo} #${pr.number}`, { size: 11, color: "text-muted", truncate: true, minW: 0 }),
+            ...(details.length
+              ? [
+                  ui.text("· " + details.join(" · "), {
+                    size: 11,
+                    color: "text-muted",
+                    grow: 1,
+                    minW: 0,
+                    truncate: true,
+                  }),
+                ]
+              : []),
+          ]),
         ]),
-        ui.text(pr.title, { size: 14, weight: "medium", color: "text-strong", truncate: true }),
-        ui.text([pr.branch, ...details].join(" · "), { size: 12, color: "text-muted", truncate: true }),
+        ...(row.updated
+          ? [ui.text(relativeTime(row.updated, ctx.services.System.Now()), { size: 11, color: "text-faint" })]
+          : []),
       ],
     )
   }
@@ -97,7 +112,8 @@ function installPrs(ctx, data, panels, review) {
     const busy = !source || (linear ? loading || !!sprint?.refreshing : listing)
     const query = view.editor.Text().trim().toLowerCase()
     const link = pasted(query)
-    const rows = filter(queue(data, lists, enabled ? sprint : undefined), [source], query)
+    const all = queue(data, lists, enabled ? sprint : undefined)
+    const rows = filter(all, [source], query)
     const clusters = clusterByTicket(rows)
     const result = linear ? sprint : lists
     let message = !source ? "Loading pull requests…" : linear ? sprintError : listError
@@ -126,20 +142,20 @@ function installPrs(ctx, data, panels, review) {
       { id: "requested", title: "Review requested" },
     ]
     if (enabled) sources.push({ id: "sprint", title: "Sprint" })
-    const buttons = sources.map(({ id, title }) =>
-      ui.button({
-        key: prefix + "source-" + id,
-        text: title,
-        size: "small",
-        variant: source === id ? "neutral" : "ghost-muted",
-        pressed: source === id,
-        onPress: () => {
+    const buttons = sources.map(({ id, title }) => {
+      const loaded = (id === "sprint" ? sprint : lists)?.status === "ok"
+      return choiceChip(
+        prefix + "source-" + id,
+        title,
+        source === id,
+        () => {
           view.source = id
           changed.Fire()
           load(view, false, true)
         },
-      }),
-    )
+        { count: loaded ? filter(all, [id], "").length : undefined },
+      )
+    })
     return ui.col({ w: "full", grow: 1, minH: 0, gap: 6, clip: true }, [
       ui.row({ align: "center", gap: 5, w: "full" }, [
         ui.field({
@@ -149,19 +165,24 @@ function installPrs(ctx, data, panels, review) {
           grow: 1,
           minW: 0,
           placeholder: "Search pull requests",
-          icon: "magnifying-glass",
           clearable: !!query,
         }),
-        ui.button({
-          text: "Refresh",
-          size: "small",
-          variant: "ghost",
-          disabled: linear ? loading : listing,
-          onPress: () => load(view, true),
-        }),
       ]),
-      ui.row({ w: "full", gap: 2, align: "center" }, [
-        ...buttons,
+      ui.row({ w: "full", gap: 4, align: "center", wrap: true }, [
+        ui.row({ pad: 2, radius: 7, fill: "surface-1", wrap: true }, buttons),
+        ui.box({ grow: 1 }, []),
+        ...(Sessions.Routed()
+          ? [
+              ui.iconButton({
+                key: "loom-panel-open",
+                label: "Open in panel",
+                icon: "opencode-worktree-sidebar:loom-expand-h",
+                size: "small",
+                variant: "ghost-muted",
+                onPress: openPanel,
+              }),
+            ]
+          : []),
         ...(linear
           ? [
               ui.iconButton({
@@ -177,6 +198,15 @@ function installPrs(ctx, data, panels, review) {
               }),
             ]
           : []),
+        ui.iconButton({
+          key: prefix + "refresh",
+          label: "Refresh",
+          icon: "refresh",
+          size: "small",
+          variant: "ghost-muted",
+          disabled: linear ? loading : listing,
+          onPress: () => load(view, true),
+        }),
       ]),
       ...(message
         ? [
@@ -202,7 +232,7 @@ function installPrs(ctx, data, panels, review) {
               minH: 0,
               w: "full",
               count: clusters.length,
-              estimatedRowHeight: 84,
+              estimatedRowHeight: 42,
               version: JSON.stringify([version, source, query, data.generation()]),
               rowKey: (i) => prefix + "cluster-" + clusters[i].key,
               renderRow: (i) => {

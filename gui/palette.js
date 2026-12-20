@@ -128,7 +128,8 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     selection = rows[cursor].key
     changed.Fire()
   })
-  function render() {
+  /** @param {UiNode} toggle */
+  function render(toggle) {
     changed.Version()
     const { lists, sprint, version, listing, loading } = prs.records.snapshot()
     const text = editor.Text()
@@ -171,6 +172,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         },
       }),
     ]
+    header.push(toggle)
     if (menu)
       header.push(
         ui.iconButton({
@@ -183,7 +185,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
           onPress: () => void actions(selected),
         }),
       )
-    const body = [ui.row({ gap: 4, px: 6, mb: 6, w: "full", h: 34, align: "center" }, header)]
+    const body = [ui.row({ gap: 4, mb: 8, w: "full", h: 32, align: "center" }, header)]
     if (items.length)
       body.push(
         ui.virtualList({

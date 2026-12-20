@@ -4277,7 +4277,7 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 - **Fit Sidebar** now hides OpenCode’s built-in session list by default. Loom keeps your saved layout if you’ve already chosen one.
 - Folder and session titles use the full row until you hover for **+** or **Archive**. Click a pin to unpin.
 - PR tabs show unresolved threads, read progress and passing checks. Comments show author initials and age. Copy links beside titles and paths beside threads.
-- Restored the original folder, Git, pull request and diff icons. The keyboard button in **Sessions** brings back shortcut hints.
+- Restored folder, Git, PR and diff icons. In **Sessions**, the keyboard button restores shortcut hints. **New** shows each folder’s session count and last activity.
 - Fixed rapid Tab presses stopping early in **Sessions** and its shortcut failing to reopen the picker after a keyboard dismissal.
 - Fixed **Git changes** giving up too soon when the browser engine starts slowly.
 - Fixed **Review PR in Loom** checking the wrong OpenCode process when several were running. Replace the installed Quick Action to update it.

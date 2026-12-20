@@ -3,6 +3,24 @@ const ui = require("@opencode/ui")
 const { status } = require("./model")
 const { savedValue } = require("./stores")
 const { prMark } = require("./pr-mark")
+const { dot } = require("./pr-dashboard-model")
+const { foldedGroups } = require("./activity-layout")
+
+/** @param {string} kind @param {number} count */
+function activityLabel(kind, count) {
+  return `${count} ${kind === "waiting" ? "waiting for you" : kind}`
+}
+
+/** @param {string} kind @param {number} count @param {()=>void} clear */
+function filterBar(kind, count, clear) {
+  return ui.row({ w: "full", px: 8, h: 26, mb: 4, gap: 8, align: "center", radius: 6, fill: "#4f94f424" }, [
+    ui.text(activityLabel(kind, count), { key: "loom-only-label", size: 12, grow: 1, minW: 0, truncate: true }),
+    ui.box(
+      { key: "loom-clear-only", role: "button", focusable: true, label: "Show all", hoverGroup: true, onPress: clear },
+      [ui.text("Show all", { size: 12, color: "text-muted", hoverGroupColor: "text-strong" })],
+    ),
+  ])
+}
 
 /** @param {NonNullable<ReturnType<typeof status>>} kind */
 function mark(kind) {
@@ -80,22 +98,32 @@ function createStrip(ctx, data, select, reader) {
     if (cached?.model !== model) cached = collect(model, unread)
     const { by, total, prs } = cached
     if (!total && !prs.size) return []
-    const compact = total > (prs.size ? 6 : 8) || style.Get().by === "counts"
+    const folded = foldedGroups(
+      { waiting: by.waiting.length, running: by.running.length, unread: by.unread.length, pr: prs.size },
+      style.Get().by === "counts",
+    )
+    const active = data.prefs.sidebar().only
     const controls = []
     for (const kind of /** @type {const} */ (["waiting", "running", "unread"])) {
       const matches = by[kind]
       if (!matches.length) continue
-      const counts = compact || matches.length > 3
+      const counts = folded.has(kind)
+      const buttons = []
       for (const { group, item } of counts ? matches.slice(0, 1) : matches) {
-        const label = counts ? `${matches.length} ${kind}` : `${group.name}: ${item.title}`
-        controls.push(
+        const label = counts ? activityLabel(kind, matches.length) : `${group.name}: ${item.title}`
+        const help = counts
+          ? [label, ...matches.slice(0, 8).map(({ item: s, group: g }) => `${s.title} · ${g.name}`)].join("\n")
+          : label
+        buttons.push(
           ui.box(
             {
               key: counts ? "loom-only-" + kind : "loom-jump-" + item.id,
               role: "button",
               focusable: true,
               label,
-              help: label,
+              help,
+              helpSide: "top",
+              fill: active === kind ? "#4f94f43d" : undefined,
               h: 20,
               px: 3,
               center: true,
@@ -107,18 +135,20 @@ function createStrip(ctx, data, select, reader) {
               },
             },
             [
-              ui.row({ align: "center", gap: 4 }, [
-                mark(kind),
-                ...(counts ? [ui.text(String(matches.length), { size: 12 })] : []),
+              ui.row({ align: "center", gap: 3 }, [
+                kind === "waiting" ? ui.icon("circle-exclamation", { size: 12, color: "status-warning" }) : mark(kind),
+                ...(counts ? [ui.text(String(matches.length), { size: 11, color: "text-muted" })] : []),
               ]),
             ],
           ),
         )
       }
+      controls.push(ui.row({ align: "center" }, buttons))
     }
-    if (prs.size && !compact && total + prs.size <= 8 && prs.size <= 3) {
+    if (prs.size && !folded.has("pr")) {
+      const buttons = []
       for (const pr of prs.values()) {
-        controls.push(
+        buttons.push(
           ui.box(
             {
               key: `loom-strip-${pr.repo}#${pr.number}`,
@@ -136,25 +166,48 @@ function createStrip(ctx, data, select, reader) {
           ),
         )
       }
-    } else if (prs.size)
-      controls.push(
-        ui.button({
-          key: "loom-strip-prs",
-          icon: "opencode-worktree-sidebar:loom-pr",
-          text: String(prs.size),
-          help: "Open and draft pull requests on local branches",
-          variant: "ghost-muted",
-          size: "small",
-          onPress: () =>
-            void Menu.OpenAsync({
-              anchorKey: "loom-strip-prs",
-              items: Array.from(prs, ([id, pr]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
-            }).then((id) => {
-              const pr = id && prs.get(id)
-              if (pr) reader.open(pr)
-            }),
-        }),
+      controls.push(ui.row({ align: "center" }, buttons))
+    } else if (prs.size) {
+      const states = new Set(Array.from(prs.values(), (pr) => dot(pr, reader.comments.label(pr))))
+      const color = /** @type {const} */ (["status-danger", "status-info", "status-warning", "status-success"]).find(
+        (state) => states.has(state),
       )
+      controls.push(
+        ui.row(
+          {
+            key: "loom-strip-prs",
+            role: "button",
+            focusable: true,
+            label: `${prs.size} pull requests`,
+            help: Array.from(prs.values())
+              .slice(0, 8)
+              .map((pr) => `${pr.repo} #${pr.number} · ${pr.title}`)
+              .join("\n"),
+            h: 20,
+            px: 3,
+            gap: 4,
+            align: "center",
+            radius: 5,
+            hover: "surface-hover",
+            onPress: () =>
+              void Menu.OpenAsync({
+                anchorKey: "loom-strip-prs",
+                items: Array.from(prs, ([id, pr]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
+              }).then((id) => {
+                const pr = id && prs.get(id)
+                if (pr) reader.open(pr)
+              }),
+          },
+          [
+            ui.box({ w: 14, h: 14 }, [
+              ui.icon("opencode-worktree-sidebar:loom-pr", { size: 14, color: "status-success" }),
+              ...(color ? [ui.box({ pin: { right: -2, bottom: -2 }, w: 5, h: 5, radius: 3, fill: color }, [])] : []),
+            ]),
+            ui.text(String(prs.size), { size: 11, color: "text-muted" }),
+          ],
+        ),
+      )
+    }
     return [
       ui.row(
         { key: "loom-activity", h: 22, pl: 5, pr: 3, mb: 4, w: "full", align: "center", gap: 6, clip: true },
@@ -164,4 +217,4 @@ function createStrip(ctx, data, select, reader) {
   }
 }
 
-module.exports = { createStrip, status, mark, summary }
+module.exports = { createStrip, status, mark, summary, filterBar }

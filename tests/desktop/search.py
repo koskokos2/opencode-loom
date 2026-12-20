@@ -165,8 +165,18 @@ def check_scopes(search, tap, key, row, outside, out, gui):
     payments = "loom-scope-" + outside["projectID"]
     both = search("both-projects", "stock", history=True)
     assert row in both and alternate in both and payments in both
+    assert both["loom-scope-all"]["rect"][3] == 22
+    assert both["loom-history-relevance"]["itemSelected"]
     sorted_rows = search("newest", "stock", [tap("loom-history-sort", 2.55)], history=True)
     assert sorted_rows["loom-history-sort"]["label"] == "Newest"
+    assert sorted_rows["loom-history-sort"]["itemSelected"]
+    again = search(
+        "relevance",
+        "stock",
+        [tap("loom-history-sort", 2.55), tap("loom-history-relevance", 3.2)],
+        history=True,
+    )
+    assert again["loom-history-relevance"]["itemSelected"] and row in again
     assert sorted_rows[alternate]["rect"][1] < sorted_rows[row]["rect"][1]
     current = search("current-project", "stock", [key("p", 2.4, alt=True)], history=True)
     assert row in current and alternate not in current and "loom-widen" in current

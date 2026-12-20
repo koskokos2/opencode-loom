@@ -1,0 +1,115 @@
+const ui = require("@opencode/ui")
+
+/** @param {string} id @param {string} label @param {number} count @param {boolean} active @param {()=>void} onPress */
+function pickerTab(id, label, count, active, onPress) {
+  return ui.row(
+    {
+      key: id === "all" ? "loom-all" : "loom-popup-" + id,
+      label: count ? `${label} · ${count}` : label,
+      role: "tab",
+      selected: active,
+      focusable: true,
+      h: 28,
+      px: 8,
+      gap: 6,
+      radius: 6,
+      align: "center",
+      hoverGroup: true,
+      hover: "surface-hover",
+      onPress,
+    },
+    [
+      ui.text(label, { size: 13, color: active ? "text-strong" : "text-muted", hoverGroupColor: "text-strong" }),
+      ...(count
+        ? [
+            ui.box(
+              {
+                key: "loom-inbox-count",
+                h: 16,
+                minW: 16,
+                px: 5,
+                radius: 8,
+                center: true,
+                fill: active ? "surface-4" : "surface-3",
+              },
+              [ui.text(String(count), { size: 11, color: "text-base" })],
+            ),
+          ]
+        : []),
+    ],
+  )
+}
+
+/** @param {boolean} messages @param {()=>void} onPress */
+function historyButton(messages, onPress) {
+  const label = messages ? "Search titles" : "Search in history"
+  return ui.iconButton({
+    key: "loom-history-toggle",
+    label,
+    help: label + " · ⌥↵",
+    icon: messages ? "magnifying-glass" : "opencode-worktree-sidebar:loom-text-search",
+    size: "small",
+    variant: "ghost-muted",
+    onPress,
+  })
+}
+
+/** @param {string[]} keys @param {string} label */
+function hint(keys, label) {
+  return ui.row({ align: "center", gap: 5, shrink: false }, [
+    ...keys.map((key) => ui.keybind({ keys: key })),
+    ui.text(label, { size: 11, color: "text-muted" }),
+  ])
+}
+
+/** @param {string} tab @param {()=>void} hide */
+function pickerFooter(tab, hide) {
+  const prs = tab === "prs"
+  return ui.row({ key: "loom-shortcuts", w: "full", align: "center", px: 8, pt: 7, gap: 8 }, [
+    ui.box({ pin: { top: 0, left: 0, right: 0 }, h: 1, fill: "border-weak" }, []),
+    ui.row({ grow: 1, minW: 0, align: "center", gap: 14, wrap: true }, [
+      hint(["Tab"], "Switch tabs"),
+      ...(prs ? [] : [hint(["ArrowUp", "ArrowDown"], "Move")]),
+      hint(["Enter"], tab === "new" ? "Create" : prs ? "Open link" : "Open"),
+      ...(prs ? [] : [tab === "new" ? hint(["Shift+Enter"], "Choose alias") : hint(["mod+."], "Actions")]),
+    ]),
+    ui.button({ key: "loom-hide-hints", text: "Hide", size: "small", variant: "ghost-muted", onPress: hide }),
+  ])
+}
+
+/** @param {string} key @param {string} label @param {boolean} selected @param {()=>void} onPress
+ * @param {{count?:number,project?:boolean,help?:string}} [options] */
+function choiceChip(key, label, selected, onPress, options = {}) {
+  const { count, project, help } = options
+  return ui.row(
+    {
+      key,
+      label: count === undefined ? label : `${label} · ${count}`,
+      help,
+      role: "button",
+      focusable: true,
+      selected,
+      h: 22,
+      gap: 5,
+      px: project ? 9 : 6,
+      radius: project ? 11 : 5,
+      align: "center",
+      shrink: false,
+      fill: !selected && project ? "surface-1" : undefined,
+      hover: "surface-hover",
+      hoverGroup: true,
+      onPress,
+    },
+    [
+      ui.text(label, {
+        size: 12,
+        maxW: project ? 182 : undefined,
+        truncate: true,
+        color: selected ? "text-strong" : "text-muted",
+        hoverGroupColor: "text-strong",
+      }),
+      ...(count === undefined ? [] : [ui.text(String(count), { size: 11, tabular: true, color: "text-weak" })]),
+    ],
+  )
+}
+module.exports = { pickerTab, historyButton, pickerFooter, choiceChip }

@@ -140,6 +140,10 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     (mark,) = matching(base, "loom-strip-")
     assert "#17" in mark["label"]
     assert "loom-detail-title" in check("strip-open", [tap(mark["key"], 3.2)])
+    choose = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-new", 1.6)]
+    branch = "loom-choice-pr-" + str(first)
+    assert "#17" in check("new-branch", choose)[branch]["label"]
+    assert "loom-detail-title" in check("new-branch-open", choose + [tap(branch, 3.2)])
     plugin = seeded(out, gui, "counts", {"stripStyle": {"by": "counts"}})
     prs = run("strip-prs", [tap("loom-strip-prs", 3.2)], live=(url, sessions[0]["id"]), at=5, plugin=plugin)
     assert any(k and k.startswith("popup-item-") and "#17" in row.get("label", "") for k, row in prs.items())

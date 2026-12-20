@@ -633,6 +633,15 @@ Additional macOS gate on Desktop 2.6.6. Keep the original 11 gates and their 2.6
 
 The native reader uses the 2.5 avatar fallback (colored initials) for every author. It does not request remote profile pictures. Desktop clips highlights to its sidebar slot. The 2.5 reference remains frozen source and screenshots.
 
+### 2026-12-20 · Third visual pass on 2.6.6
+
+- [x] **Implement** — Restore 28-point tabs, the Inbox badge, shortcut keycaps, compact folder and PR rows, project chips and separate History sort controls. Move the History toggle beside search and PR panel actions below it.
+- [x] **Verify** — Compared the frozen 2.5 picker and styles with native captures at 400, 680 and 1,200 points. Checked light and dark themes, badge and chip heights, keycap glyphs, control order and keyboard focus.
+- [x] **Hunt** — Checked that hovering a folder replaces activity with **+** without changing its rectangle. Kept paths visible for duplicate names and parent-path matches. Verified a simulated branch PR opens from **New**. Replaced the strip’s total threshold with the original folding priority and tested each transition.
+- [x] **Retest** — Passed native layout, aliases, activity, stress, live search and branch fixtures. Replayed project switching, both sort directions, archive, previews, filter clearing and grouped PRs. Passed typecheck, lint, Ruff, build, package smoke, 1,428 automated tests and 32 Chromium journeys. Chromium logged resize and Solid disposal warnings.
+
+The native search toggle sits beside the field so Desktop retains its clear and composition handling. Rune exposes no sidebar slot width, so grouping assumes 200 usable points. Resizing can leave extra space or clip the strip. **New** retains alphabetical order.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

@@ -97,6 +97,12 @@ def check_appearance(out, run, tap, key, fixture):
                 assert left == x + 28 and left + width == x + w - 8 - space, (case, title)
     start = [key("e", cmd=True, shift=True)]
     picker = run("appearance-picker", start, "sessions")
+    assert picker["loom-all"]["rect"][3] == 28 and picker["loom-inbox-count"]["rect"][3] == 16
+    assert picker["loom-all"]["rect"][0] == picker["loom-popup-filter"]["rect"][0]
+    assert picker["loom-history-toggle"]["rect"][1] > picker["loom-tabs"]["rect"][1]
+    assert picker["loom-history-toggle"]["rect"][0] < picker["loom-popup-actions"]["rect"][0]
+    caps = {e.get("text") for e in elements(out, "appearance-picker") if "loom-shortcuts" in e["path"]}
+    assert {"⇥", "↑", "↓", "⏎", "⌘"} <= caps
     assert (
         picker["loom-keyboard"]["rect"][0]
         < picker["loom-tabs"]["rect"][0]
@@ -105,3 +111,30 @@ def check_appearance(out, run, tap, key, fixture):
     hidden = start + [tap("loom-keyboard", 0.9)]
     assert "loom-hide-hints" not in run("appearance-hints", hidden, "sessions")
     assert "loom-tabs" not in run("appearance-close", hidden + [tap("loom-picker-close", 1.4)], "sessions")
+    narrow = run("appearance-prs", start + [tap("loom-popup-prs", 0.9)], "sessions", width=400)
+    assert narrow["loom-tabs"]["rect"][1] == narrow["loom-picker-close"]["rect"][1]
+    assert narrow["loom-panel-open"]["rect"][1] == narrow["loom-popup-refresh"]["rect"][1]
+    assert narrow["loom-panel-open"]["rect"][1] > narrow["loom-popup-pr-search"]["rect"][1]
+    new = start + [tap("loom-popup-new", 0.9)]
+    choices = run("appearance-new", new, "sessions", scheme="dark")
+    activity = next(
+        v
+        for k, v in choices.items()
+        if k and k.startswith("loom-folder-activity-") and v["text"].startswith("2 · ")
+    )
+    folder = activity["key"].removeprefix("loom-folder-activity-")
+    plus = "loom-new-plus-" + folder
+    row = "choice-" + folder
+    over = run(
+        "appearance-new-hover",
+        new + [{"type": "move", "t": 1.4, "key": row}],
+        "sessions",
+        scheme="dark",
+        fixture_at=1.6,
+    )
+    assert over[row]["rect"] == choices[row]["rect"] and over[row]["rect"][3] == 30
+    # The left part of the count disappears, with + drawn in its right end.
+    x, y, _, h = activity["rect"]
+    assert contrast(out / "appearance-new", [x, y, 12, h]) > 30
+    assert contrast(out / "appearance-new-hover", [x, y, 12, h]) < 10
+    assert contrast(out / "appearance-new-hover", over[plus]["rect"]) > 30
