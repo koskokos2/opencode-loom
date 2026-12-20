@@ -116,9 +116,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setLineSelection(undefined)
       setCommentOpen(false)
     })
-    let commitInputRef: HTMLTextAreaElement | undefined
-    const commitInput = () => commitInputRef
-    const setCommitInput = (element: HTMLTextAreaElement) => (commitInputRef = element)
     const {
       busy,
       canCommit,
@@ -137,6 +134,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       polishingCommit,
       query,
       setBusy,
+      setCommitInput,
       setCommitMsg,
       setFolded,
       setPolishingCommit,
@@ -148,7 +146,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       updateCommitMsg,
     } = createCommit({
       changes,
-      commitInput,
       ctx,
       deps,
       filesVersion,

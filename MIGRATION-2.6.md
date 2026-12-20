@@ -760,6 +760,17 @@ Passed 1,445 automated tests, 44 Chromium journeys, typecheck, lint, Ruff, build
 
 PR diff tabs still omit editor actions, as in 2.5. Local file actions open the working copy even when reading an older commit. The macOS app list in Desktop 2.6.6 omits WebStorm. A saved unavailable destination opens the chooser.
 
+### 2026-12-20 · Draft and confirmation audit on macOS 2.6.6
+
+- [x] **Implement** — **Draft** now sends the selected checkout’s changes to the configured model directly and keeps **Full width** open. The rocket stages and drafts before the single **Commit & Push** confirmation. Drafting before staging no longer prevents a manual commit. Only the rocket uses the staged snapshot token.
+- [x] **Verify** — Compared the action handlers with `13ba90d`. Restored direct **Archive** and **Unarchive** with **Undo**, moves to existing folders, ordinary pulls, branch selection and clean merges of the displayed base. Kept the fresh checkout checks. A changed target, active agent or required stash can still trigger a warning.
+- [x] **Hunt** — A resized panel could focus a hidden commit field. Track the mounted fields and place the caret in the visible one when the draft arrives. Resized between 480 and 1,200 px in both directions during a delayed response. The visible field received focus and typing during a request survived. Fixed the website preview’s missing sample message and checked cancellation and submission.
+- [x] **Retest** — Used a disposable model response in Desktop and local Git remotes. Checked archive and undo, indexed History, moves during an active step, a second queued move, a deleted destination, pull conflicts, stash recovery, branch switching and clean merges.
+
+Remaining differences from 2.5: Desktop asks before a commit, push or GitHub line comment and always confirms a rebase. These actions can publish work or change history. Discarding changes, deleting a worktree and creating a worktree during a move still require confirmation as in 2.5.
+
+Passed 1,448 automated tests and 45 Chromium journeys. The packaged Desktop viewer kept **Full width** open, accepted <kbd>⌘↵</kbd> immediately after drafting and showed the generated message in **Commit**. The rocket showed **Commit & Push** with no earlier prompt. The model response was intercepted in a disposable profile.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

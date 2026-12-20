@@ -47,6 +47,7 @@ async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "norm
           truncated: false,
         },
         gitFileDiff: { patch: "@@ -1 +1 @@\n-before\n+after\n", binary: false, tooLarge: false },
+        gitDraftCommit: { ok: true, message: "Editable draft" },
         gitCommits: {
           base: "main",
           from: "a".repeat(40),
@@ -388,6 +389,22 @@ test("The Explain menu opens above a file near the lower edge", async ({ page })
   expect(bottom).toBeLessThanOrEqual(dockTop - 4)
   await page.locator(".wcp-explain-menu").getByText("Attach").click()
   await expect(page.locator(".wcp-explain-menu")).toHaveCount(0)
+})
+
+test("Draft focuses the visible message field across dock and file list transitions", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 760 })
+  await openViewer(page)
+  for (const width of [480, 1200, 480]) {
+    await page.setViewportSize({ width, height: 760 })
+    const box = page.locator(width === 480 ? ".wcp-commit-dock" : ".wcp-tree")
+    const message = box.locator(".wcp-commit-input:visible")
+    await expect(message).toBeVisible()
+    await box.locator(".wcp-commit-draft:not(.wcp-commit-ship)").click()
+    await expect(message).toHaveValue("Editable draft")
+    await expect(message).toBeFocused()
+    await page.keyboard.type(" edited")
+    await expect(message).toHaveValue("Editable draft edited")
+  }
 })
 
 test("Open the checkout from either toolbar width and the local file from its header", async ({ page }) => {

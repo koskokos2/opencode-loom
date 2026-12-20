@@ -1,6 +1,6 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
-import { createEffect, createMemo, createSignal, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { failures } from "../../gui/git/failures"
 import { createStore } from "solid-js/store"
 import { commitHookFailed, PUSH_COMMAND } from "../../git-recovery"
@@ -15,7 +15,6 @@ import type { createLoading } from "./loading"
 
 export type CommitDeps = {
   changes: { loaded: boolean; branch?: string; files: ChangedFile[]; total: number }
-  commitInput: () => HTMLTextAreaElement | undefined
   ctx: Context
   deps: ChangesPanelDeps
   filesVersion: Accessor<number>
@@ -31,7 +30,14 @@ export type CommitDeps = {
 }
 
 export function createCommit(input: CommitDeps) {
-  const { changes, commitInput, ctx, deps, filesVersion, load, loadCommits, props } = input
+  const { changes, ctx, deps, filesVersion, load, loadCommits, props } = input
+  // Both the dock and the file list can be mounted. The visible one may
+  // change while a draft is being generated.
+  const inputs = new Set<HTMLTextAreaElement>()
+  const setCommitInput = (element: HTMLTextAreaElement) => {
+    inputs.add(element)
+    onCleanup(() => inputs.delete(element))
+  }
   const [query, setQuery] = createSignal("")
   const [folded, setFolded] = createStore<Partial<Record<string, boolean>>>({})
   const [busy, setBusy] = createSignal(false)
@@ -113,7 +119,7 @@ export function createCommit(input: CommitDeps) {
       if (commitMsg() !== previous) return false
       updateCommitMsg(res.message)
       queueMicrotask(() => {
-        const textarea = commitInput()
+        const textarea = [...inputs].find((field) => field.isConnected && field.offsetWidth > 0)
         textarea?.focus()
         if (textarea) textarea.selectionStart = textarea.selectionEnd = res.message.length
       })
@@ -269,6 +275,7 @@ export function createCommit(input: CommitDeps) {
     polishingCommit,
     query,
     setBusy,
+    setCommitInput,
     setCommitMsg,
     setFolded,
     setPolishingCommit,

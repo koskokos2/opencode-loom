@@ -202,11 +202,12 @@ def check_install(out, launch, tap, key, session, other):
         assert other["id"] in pins["global"]
     launch("inline-unpin", [tap("loom-unpin-" + session["id"], 1.7)])
     assert session["id"] not in read("pins")["local"] and other["id"] in read("pins")["global"]
-    launch("inline-archive", [tap("loom-archive-" + session["id"], 1.7)])
-    assert any(
-        e.get("text") == "Archive session?"
-        for e in json.loads((out / "inline-archive/tree.json").read_text())["elements"]
+    restored = launch(
+        "inline-archive",
+        [tap("loom-archive-" + session["id"], 1.7), tap("toast-action-0", 2.8)],
+        5,
     )
+    assert "plugin-prompt-card" not in restored and "loom-session-" + session["id"] in restored
     opened = launch("read", [tap("loom-jump-" + other["id"], 1.7)])
     assert "title-" + other["id"] + ":" + other["title"] in opened
     assert not read("marks")["unread"]

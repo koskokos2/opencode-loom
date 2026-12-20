@@ -31,7 +31,7 @@ export type CommitBoxDeps = {
     remote?: boolean
     offer?: { folder: string; use: () => void }
   }
-  setCommitInput: (element: HTMLTextAreaElement) => HTMLTextAreaElement
+  setCommitInput: ReturnType<typeof createCommit>["setCommitInput"]
   setPolishingCommit: ReturnType<typeof createCommit>["setPolishingCommit"]
   shiftEnterKeys: ReturnType<typeof createCommit>["shiftEnterKeys"]
   stagedCount: ReturnType<typeof createCommit>["stagedCount"]

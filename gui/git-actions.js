@@ -5,7 +5,7 @@ const { installBackup } = require("./git-backup")
 const { recovery } = require("./recovery")
 const { installMaintenance } = require("./maintenance")
 const { plainGitOutput } = require("./generated/git-recovery")
-const { actions, labels, busyInside, branchOptions, sameCheckout, canStash } = require("./git-model")
+const { actions, labels, busyInside, branchOptions, sameCheckout, needsConfirmation, canStash } = require("./git-model")
 
 /** @typedef {import("./git-model").Plan} Plan */
 /** @typedef {import("./git-model").GitAction} GitAction */
@@ -187,6 +187,7 @@ function installGit(ctx, data) {
     else if (Dialog.AnyOpen()) return
     preparing.add(directory)
     try {
+      const shown = data.git.get(directory)
       const git = await state(directory)
       if (disposed || Dialog.AnyOpen()) return
       if (!actions(git).includes(action))
@@ -203,30 +204,32 @@ function installGit(ctx, data) {
               ? `Switch to ${plan.target.name}`
               : `${labels[action]} ${plan.branch}`
       const agents = busy(directory)
-      const confirmed = await Dialog.ConfirmAsync({
-        title: title + "?",
-        body: [
-          directory,
-          `${plan.branch || "Detached HEAD"} · ${plan.head?.slice(0, 8) || "No commits"}`,
-          plan.upstream && `Upstream: ${plan.upstream}`,
-          action === "push" && "Git will push using the remote and refspec configured for this checkout.",
-          action === "rebase" && "Rebasing rewrites local commits.",
-          action === "discard" &&
-            "Move staged, unstaged and untracked changes under this folder into a named stash. Ignored files and nested repositories stay in place.",
-          plan.stash
-            ? "Stash all changes including untracked files, reapply them afterward and keep the stash as a backup."
-            : git.changes
-              ? git.changes === 1
-                ? "1 file has local changes."
-                : `${git.changes} files have local changes.`
-              : "",
-          agents && "An agent is still active in this checkout. Its work may be affected.",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-        confirmLabel: labels[action],
-        destructive: action === "discard",
-      })
+      const confirmed =
+        !needsConfirmation(plan, shown, agents) ||
+        (await Dialog.ConfirmAsync({
+          title: title + "?",
+          body: [
+            directory,
+            `${plan.branch || "Detached HEAD"} · ${plan.head?.slice(0, 8) || "No commits"}`,
+            plan.upstream && `Upstream: ${plan.upstream}`,
+            action === "push" && "Git will push using the remote and refspec configured for this checkout.",
+            action === "rebase" && "Rebasing rewrites local commits.",
+            action === "discard" &&
+              "Move staged, unstaged and untracked changes under this folder into a named stash. Ignored files and nested repositories stay in place.",
+            plan.stash
+              ? "Stash all changes including untracked files, reapply them afterward and keep the stash as a backup."
+              : git.changes
+                ? git.changes === 1
+                  ? "1 file has local changes."
+                  : `${git.changes} files have local changes.`
+                : "",
+            agents && "An agent is still active in this checkout. Its work may be affected.",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          confirmLabel: labels[action],
+          destructive: action === "discard",
+        }))
       if (!confirmed || isDisposed()) return
       const fresh = await state(directory)
       if (isDisposed()) return

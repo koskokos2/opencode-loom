@@ -103,7 +103,8 @@ def check_moves(out, run, tap, key, directories, git, request, url, provider):
             for k, v in choices.items()
             if k and k.startswith("popup-item-") and v.get("label") == str(folder)
         )
-        return actions + [tap(choice, 2.6), key("Enter", 4.5)]
+        # Keep the menu open while the other window changes the checkout.
+        return actions + [tap(choice, 4.5)]
 
     def location():
         return request(path)["data"]["location"]["directory"]

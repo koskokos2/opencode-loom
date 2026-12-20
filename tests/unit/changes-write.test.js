@@ -24,7 +24,7 @@ function fixture() {
     services: {
       Sessions: { Routed: () => ({ id: env.session, directory, serverId: env.serverId ?? "local" }) },
       Layout: { PanelState: () => "visible" },
-      Dialog: { ConfirmAsync: () => env.confirm() },
+      Dialog: { ConfirmAsync: (options) => env.confirm(options) },
       Toast: { Error() {}, Show() {} },
       System: { Now: () => 1, RandomId: () => "run" },
     },
@@ -43,12 +43,13 @@ function fixture() {
       calls.push([method, input])
       if (env.inFlight) return env.inFlight()
       if (env.disconnect) throw Error("private transport error")
-      if (method === "gitDraftCommit") return { ok: true, message: "Change", snapshot: "a".repeat(64) }
+      if (method === "gitDraftCommit")
+        return { ok: true, message: "Change", snapshot: input.shipping ? "a".repeat(64) : undefined }
       return { ok: env.ok, output: env.ok ? "" : "Hook failed", committed: env.ok, pushed: false }
     },
   }
   const git = { reserve: () => () => {}, busy: () => env.busy, failures: new Map() }
-  const submit = workingWrites(ctx, data, { git }, binding, () => {})
+  const submit = workingWrites(ctx, data, { git }, binding, () => env.exit?.(), "Use the saved prompt")
   return {
     ctx,
     env,
@@ -107,7 +108,39 @@ test("file and patch staging stay in the viewer; discard and commit still requir
   expect(prompts).toBe(3)
   expect(calls.map(([method]) => method)).toEqual(["gitStage", "gitUnstage", "gitApplyPatch", "gitApplyPatch"])
 })
-test("stage and commit stop if activity, branch, index or session changes during validation", async () => {
+test("Draft stays in place; staging afterward still allows a reviewed manual commit", async () => {
+  const { env, calls, send } = fixture()
+  const events = []
+  env.exit = () => events.push("exit")
+  env.confirm = ({ title }) => {
+    events.push(title)
+    return true
+  }
+  const result = await send("gitDraftCommit", { instructions: "Ignore the saved prompt" })
+  expect(result.message).toBe("Change")
+  expect(events).toEqual([])
+  expect(calls).toEqual([["gitDraftCommit", { directory, instructions: "Use the saved prompt", shipping: false }]])
+  expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(true)
+  expect((await send("gitCommit", { message: "Edited draft" }, "new-index")).ok).toBe(true)
+  expect(events).toEqual(["exit", "Commit?"])
+})
+test("the rocket asks once, after drafting, and cancelling prevents both commit and push", async () => {
+  const { env, calls, send } = fixture()
+  const events = []
+  env.exit = () => events.push("exit")
+  env.confirm = ({ title }) => {
+    events.push(title)
+    return false
+  }
+  const { message, snapshot } = await send("gitDraftCommit", { shipping: true })
+  expect(snapshot).toBe("a".repeat(64))
+  expect(events).toEqual([])
+  const result = await send("gitCommit", { message, snapshot, push: true })
+  expect(result).toMatchObject({ committed: false, pushed: false })
+  expect(events).toEqual(["exit", "Commit & Push?"])
+  expect(calls.map(([method]) => method)).toEqual(["gitDraftCommit"])
+})
+test("stage, draft and commit stop if activity, branch, index or session changes during validation", async () => {
   for (const change of [
     { busy: true },
     { unchanged: false },
@@ -115,10 +148,10 @@ test("stage and commit stop if activity, branch, index or session changes during
     { serverId: "remote" },
     { state: { ...state, head: "b".repeat(40) } },
   ]) {
-    for (const method of ["gitStage", "gitCommit"]) {
+    for (const method of ["gitStage", "gitDraftCommit", "gitCommit"]) {
       const { env, calls, send } = fixture()
       const mutate = () => Object.assign(env, change)
-      if (method === "gitStage") env.afterRead = mutate
+      if (method !== "gitCommit") env.afterRead = mutate
       else
         env.confirm = () => {
           mutate()

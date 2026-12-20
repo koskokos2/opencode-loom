@@ -279,11 +279,11 @@ def check_edges(search, tap, key, out, gui, request, outside):
                 if action == "Archive"
                 else key(".", 2.7, cmd=True),
                 tap("popup-item-archive", 3.15),
-                key("Enter", 3.8),
             ],
             history=True,
             at=4.8,
         )
         assert "loom-history-filter" not in result
+        assert "toast-action-0" in result
         archived = request("session/" + outside["id"])["data"]["time"].get("archived")
         assert bool(archived) == (action == "Archive")

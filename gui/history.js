@@ -190,20 +190,27 @@ function createHistory(ctx, data, tree) {
     if (choice === "archive") {
       stop()
       Dialog.Close()
-      const action = row.archived ? "Unarchive" : "Archive"
-      if (!(await Dialog.ConfirmAsync({ title: action + " session?", body: row.title, confirmLabel: action }))) return
-      try {
-        const response = await Server.RequestAsync(
-          "PATCH",
-          "/api/session/" + Server.EncodeUri(row.sessionID),
-          { archived: !row.archived },
-          { server: "local" },
-        )
-        if (!response.ok) throw new Error()
-        data.index.refresh()
-      } catch {
-        Toast.Error("Could not update session")
-      }
+      await setArchived(row, !row.archived, true)
+    }
+  }
+  /** @param {Match} row @param {boolean} archived @param {boolean} offerUndo */
+  async function setArchived(row, archived, offerUndo) {
+    try {
+      const response = await Server.RequestAsync(
+        "PATCH",
+        "/api/session/" + Server.EncodeUri(row.sessionID),
+        { archived },
+        { server: "local" },
+      )
+      if (!response.ok) throw new Error()
+      data.index.refresh()
+      if (offerUndo)
+        Toast.Show({
+          title: (archived ? "Archived " : "Unarchived ") + row.title,
+          actions: [{ label: "Undo", run: () => void setArchived(row, !archived, false) }],
+        })
+    } catch {
+      Toast.Error("Could not update session")
     }
   }
   editor.Changed.Connect(search)

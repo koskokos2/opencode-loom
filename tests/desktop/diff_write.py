@@ -58,7 +58,34 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     assert "loom-collapse" in full
     assert read("diff", "--cached", "--name-only") == "size.ts"
     assert read("show", ":size.ts") == "export const size = 20"
+    # Intercept the model call in a disposable plugin. Neither test accepts
+    # a commit; only the final button or shortcut should open a prompt.
+    plugin = out / "draft-probe"
+    shutil.copytree(out / "plugin/gui", plugin)
+    rpc = plugin / "rpc.js"
+    source = rpc.read_text()
+    marker = "const now = clock()"
+    assert source.count(marker) == 1
+    rpc.write_text(
+        source.replace(
+            marker,
+            """
+      if (method === "gitDraftCommit")
+        return {ok:true, message:input.shipping ? "Rocket draft" : "Editable draft", snapshot:"a".repeat(64)}
+      if (method === "gitCommit") throw Error("Unexpected commit")
+      const now = clock()""",
+        )
+    )
+    draft = [click(1104, 637, 5)]
+    drafted = launch("draft", draft, 8, plugin=plugin)
+    assert "loom-collapse" in drafted and "plugin-prompt-card" not in drafted
     launch("collapse-after-stage", [tap("loom-collapse", 4.5)], 6)
+    manual = launch("draft-commit", [click(996, 653, 5), key("Enter", 7, cmd=True)], 9, plugin=plugin)
+    assert manual["plugin-prompt-card"]["label"] == "Commit?"
+    assert "Editable draft" in (out / "draft-commit/tree.json").read_text()
+    rocket = launch("rocket", [click(1043, 653, 5)], 9, plugin=plugin)
+    assert rocket["plugin-prompt-card"]["label"] == "Commit & Push?"
+    assert "Rocket draft" in (out / "rocket/tree.json").read_text()
     hooks = out / "test-hooks"
     hooks.mkdir()
     git("config", "core.hooksPath", str(hooks))

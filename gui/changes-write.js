@@ -1,6 +1,6 @@
 const { sameCheckout } = require("./git-model")
 /** @typedef {import("../src/rpc/git-types").ChangedFile} File */
-/** @typedef {{title:string,body:string,danger?:boolean,run:()=>Promise<import("../src/rpc/git-types").GitResult|RpcResults["gitCommit"]|RpcResults["gitDraftCommit"]>}} Operation */
+/** @typedef {{title:string,confirmation?:string,danger?:boolean,run:()=>Promise<import("../src/rpc/git-types").GitResult|RpcResults["gitCommit"]|RpcResults["gitDraftCommit"]>}} Operation */
 /** @param {unknown} value @param {Map<string,File>} files */
 function paths(value, files) {
   if (!Array.isArray(value) || value.length > files.size) throw Error("Invalid selection")
@@ -27,7 +27,6 @@ function operation(rpc, directory, files, method, input, instructions) {
       throw Error("The selection changed.")
     return {
       title: method === "gitStage" ? "Stage changes" : "Unstage changes",
-      body: selected.join("\n"),
       run: () => rpc(method, { directory, paths: selected }),
     }
   }
@@ -43,7 +42,7 @@ function operation(rpc, directory, files, method, input, instructions) {
     return {
       title: "Discard changes",
       danger: true,
-      body: [
+      confirmation: [
         "Permanently discard unstaged edits and delete selected untracked files.",
         ...tracked,
         ...untracked.map((p) => "Delete: " + p),
@@ -81,21 +80,18 @@ function operation(rpc, directory, files, method, input, instructions) {
     return {
       title: target === "stage" ? "Stage selection" : target === "unstage" ? "Unstage selection" : "Discard selection",
       danger: target === "discard",
-      body: patch,
+      confirmation: target === "discard" ? patch : undefined,
       run: () => rpc("gitApplyPatch", { directory, patch, target }),
     }
   }
-  const staged = [...files.values()].filter((f) => f.staged).map((f) => f.path)
   if (method === "gitDraftCommit") {
     const shipping = input.shipping === true
     return {
       title: shipping ? "Draft for Commit & Push" : "Draft commit message",
-      body:
-        "Send the change summary and diff to the configured model." +
-        (shipping ? " You will confirm before committing and pushing." : ""),
       run: () => rpc("gitDraftCommit", { directory, instructions, shipping }),
     }
   }
+  const staged = [...files.values()].filter((f) => f.staged).map((f) => f.path)
   const { message, snapshot } = input
   if (
     method !== "gitCommit" ||
@@ -110,7 +106,7 @@ function operation(rpc, directory, files, method, input, instructions) {
   const push = input.push === true
   return {
     title: push ? "Commit & Push" : "Commit",
-    body: `${message}\n\nStaged files:\n${staged.join("\n")}`,
+    confirmation: `${message}\n\nStaged files:\n${staged.join("\n")}`,
     run: () => rpc("gitCommit", { directory, message, push, snapshot }),
   }
 }
@@ -119,7 +115,7 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
   const { Sessions, Dialog, Layout, Toast, System } = ctx.services
   const { directory, sessionId } = binding
   const git = tree.git
-  /** @type {{version:string,snapshot?:string}|undefined} */
+  /** @type {{version:string,snapshot:string}|undefined} */
   let draft
   /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {()=>boolean} current */
   async function write(method, input, files, version, current) {
@@ -148,36 +144,33 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       const op = operation(data.rpc, directory, files, method, input, instructions)
       if (
         method === "gitCommit" &&
-        ((draft && draft.version !== version) || (input.snapshot !== undefined && draft?.snapshot !== input.snapshot))
+        input.snapshot !== undefined &&
+        (draft?.version !== version || draft.snapshot !== input.snapshot)
       )
         throw Error("The staged changes moved. Review them and draft again.")
       const state = await check()
       const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
       const warned = overlap()
-      // Index-only edits stay in the viewer, including its full-width mode.
-      const indexOnly =
-        method === "gitStage" ||
-        method === "gitUnstage" ||
-        (method === "gitApplyPatch" && (input.target === "stage" || input.target === "unstage"))
-      if (!indexOnly) exit()
-      if (
-        !indexOnly &&
-        !(await Dialog.ConfirmAsync({
+      // Only discard and commit leave the viewer. The rocket's draft is
+      // preparation for the final Commit & Push confirmation.
+      if (op.confirmation) {
+        exit()
+        const confirmed = await Dialog.ConfirmAsync({
           title: op.title + "?",
           body: [
             directory,
             `${state.branch || "Detached HEAD"} · ${state.head?.slice(0, 8) || "No commits"}`,
             input.push && `Push to ${state.tracking || state.upstream || "the configured remote"}`,
             warned && "Multiple sessions edited files in this checkout. Review the affected files before continuing.",
-            op.body,
+            op.confirmation,
           ]
             .filter(Boolean)
             .join("\n"),
           confirmLabel: op.title,
           destructive: !!op.danger,
-        }))
-      )
-        return { ok: false, output: "Cancelled.", committed: false, pushed: false }
+        })
+        if (!confirmed) return { ok: false, output: "Cancelled.", committed: false, pushed: false }
+      }
       if (!active() || !sameCheckout(state, await check()) || (!warned && overlap()))
         throw Error("The checkout changed.")
       const result = await op.run().catch(() => {
@@ -189,7 +182,10 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
         }
       })
       const unconfirmed = "unconfirmed" in result
-      if (result.ok && "message" in result) draft = { version, snapshot: result.snapshot }
+      // A normal draft is editable text. Only the rocket binds the staged
+      // snapshot; drafting before staging must still allow a manual commit.
+      if (result.ok && "message" in result)
+        draft = input.shipping === true && result.snapshot ? { version, snapshot: result.snapshot } : undefined
       if ("committed" in result && result.committed) draft = undefined
       const action = failureAction(method, input.target, result)
       if ("committed" in result && result.committed) {
@@ -221,7 +217,7 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
         })
       }
       data.invalidate()
-      data.refreshFolder(directory)
+      if (method !== "gitDraftCommit") data.refreshFolder(directory)
       return result
     } catch (error) {
       const output = error instanceof Error ? error.message : "Could not complete the Git action. Check the checkout."

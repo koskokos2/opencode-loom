@@ -759,7 +759,7 @@ def check_live(cli):
                     if k and k.startswith("popup-item-") and v.get("label") == str(directories[2])
                 )
                 (repo / "wip.txt").write_text("local edits")
-                run("moved", move + [tap(destination, 2.5), key("Enter", 3)], live=active, at=4.6)
+                run("moved", move + [tap(destination, 2.5)], live=active, at=4.6)
                 assert request("session/" + session["id"])["data"]["location"]["directory"] == str(
                     directories[2]
                 )
@@ -771,13 +771,13 @@ def check_live(cli):
                     row.get("fork", {}).get("sessionID") == session["id"]
                     for row in request("session?limit=20")["data"]
                 )
-                archive = actions + [tap("popup-item-archive", 2), key("Enter", 2.6)]
+                archive = actions + [tap("popup-item-archive", 2)]
                 archived = run("archive", archive, live=active)
                 assert request("session/" + session["id"])["data"]["time"].get("archived")
                 assert "title-" + target["id"] + ":" + target["title"] in archived
                 run(
                     "undo",
-                    actions + [tap("popup-item-archive", 2), key("Enter", 2.6), tap("toast-action-0", 3.4)],
+                    archive + [tap("toast-action-0", 3.4)],
                     live=(url, target["id"]),
                     at=4.7,
                 )

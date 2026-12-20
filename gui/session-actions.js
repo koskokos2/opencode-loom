@@ -103,9 +103,10 @@ function sessionActions(ctx, data, expand, preview, since) {
     if (!create && !target) return
     if (dialog) Dialog.Close()
     if (
+      create &&
       !(await Dialog.ConfirmAsync({
-        title: create ? "Move to a new worktree?" : "Move session?",
-        body: `${item.title} → ${target?.path || "New worktree with detached HEAD"}\nA running session moves after its current step. File edits stay in the original folder.`,
+        title: "Move to a new worktree?",
+        body: `${item.title} → New worktree with detached HEAD\nA running session moves after its current step. File edits stay in the original folder.`,
         confirmLabel: "Move",
       }))
     )
@@ -171,11 +172,8 @@ function sessionActions(ctx, data, expand, preview, since) {
           })
           if (!title?.trim() || title.trim() === item.title) return
           input = { title: title.trim() }
-        } else if (action === "archive") {
-          if (!(await Dialog.ConfirmAsync({ title: "Archive session?", body: item.title, confirmLabel: "Archive" })))
-            return
-          input = { archived: true }
-        } else return
+        } else if (action === "archive") input = { archived: true }
+        else return
         const leave = action === "archive" ? leaveTarget(folder, item.id) : undefined
         const response = await Server.RequestAsync("PATCH", path, input, { server: "local" })
         if (!response.ok) throw new Error("Could not update the session")

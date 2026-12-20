@@ -4204,14 +4204,15 @@
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
           <strong>Since I last looked</strong> to compare commits with your last visit.
           <strong>Refresh Git status</strong>
-          discovers worktrees changed outside Desktop. Moving a running session waits for the current step and leaves
-          edits in the original folder. Click ✱ to stage or unstage files and lines directly. Draft a message and
-          confirm
-          <strong>Commit &amp; Push</strong>. Select lines for an editable agent question or a GitHub review comment.
-          Choose <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare
-          branch revisions against the PR target or saved review base. Use <strong>Open in editor</strong> on the
-          toolbar or in <strong>More options</strong> for the checkout. Use the button beside
-          <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
+          discovers worktrees changed outside Desktop. Choose an existing folder to move a session directly. Moving a
+          running session waits for the current step and leaves edits in the original folder.
+          <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or unstage files and
+          lines directly. <strong>Draft</strong> asks the model for an editable message immediately. The rocket stages
+          and drafts before asking once for <strong>Commit &amp; Push</strong>. Select lines for an editable agent
+          question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
+          <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Use
+          <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout. Use the
+          button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
           <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The
           underlined tab marks your place. Counts show unresolved threads, read progress and passing checks. Narrow
           panels keep the icons and counts. Comments show author initials and age. Expand <strong>Reviewers</strong> to
@@ -4232,9 +4233,9 @@
           <strong>Set up → Replace</strong> to update it. Agent-created PRs can open automatically or appear above the
           composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. Click ↓ to pull or
           ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree or delete a linked
-          checkout. Confirm the target, follow Git’s output and reopen failures in <strong>Inbox</strong>. In
-          <strong>Git activity</strong>, inspect staged, unstaged and untracked changes before restoring a backup.
-          <strong>Fix in new session</strong> prepares a draft for you to review.
+          checkout. Routine pulls, branch switches and clean merges run directly. Follow Git’s output and reopen
+          failures in <strong>Inbox</strong>. In <strong>Git activity</strong>, inspect staged, unstaged and untracked
+          changes before restoring a backup. <strong>Fix in new session</strong> prepares a draft for you to review.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -5009,10 +5010,10 @@
               <h3><span class="rflow-n">8</span>Commit and push</h3>
               <p>
                 <strong>Draft</strong> writes a message in the repo’s style; edit it, then
-                <strong>Commit &amp; Push</strong>, or click the rocket to stage everything, draft and push in one go.
-                It asks first for overlapping agent edits and stops if the branch, revision or staged snapshot changes.
-                Open <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push without committing
-                again. If the commit or the push fails,
+                <strong>Commit &amp; Push</strong>, or click the rocket to stage everything and draft before a single
+                confirmation. It asks first for overlapping agent edits and stops if the branch, revision or staged
+                snapshot changes. Open <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push
+                without committing again. If the commit or the push fails,
                 <strong>Fix in new session</strong>
                 sends the agent what you asked for, the folder’s Git state just before, and Git’s output, so it can
                 finish the job or tell you it’s already done. Edit what it asks the agent to do in
@@ -6385,6 +6386,7 @@
             )
           })
           function gitAction(f, kind, trigger = root) {
+            const running = f.sessions.some((s) => s.status === "running")
             if (kind === "changes") {
               changesPanels.get("diff-preview").openFolder(f.changed)
               return launchChangesCase("diff-preview")
@@ -6460,7 +6462,15 @@
                 rerender()
               }
               return desktopPreview.switchBranch(trigger, f.name, f.branch, branches, (name) => {
-                if (!f.changed) return switchTo(name)
+                if (!f.changed) {
+                  if (!running) return switchTo(name)
+                  return desktopPreview.confirm(trigger, {
+                    title: `Switch to ${name}?`,
+                    description: desktopText["git.runningWarning"],
+                    label: "Switch branch",
+                    onConfirm: () => switchTo(name),
+                  })
+                }
                 const dialog = desktopPreview.open(trigger, {
                   title: "Switch branch",
                   description: `${f.name} · ${f.branch}`,
@@ -6485,15 +6495,24 @@
                 )
               }
               const pushed = rebase && f.branch !== "main"
-              if (!f.changed && !pushed) return merge()
+              if (!f.changed && !rebase && !running) return merge()
               const stash = rebase
                 ? `Stash local changes, rebase ${f.branch} onto origin/${demoBase(f).replace(/^origin\//, "")}, then reapply your changes? A named stash backup is kept.`
                 : `Stash local changes, merge ${demoBase(f)} into ${f.branch}, then reapply your changes? A named stash backup is kept.`
               const force = `Rebasing rewrites ${f.branch}’s commits, and it’s already pushed to origin/${f.branch}, so the next push has to be a force push.`
               return desktopPreview.confirm(trigger, {
                 title: `${rebase ? "Rebase" : "Merge"} ${demoBase(f)}`,
-                description: [pushed && force, f.changed && stash].filter(Boolean).join(" "),
-                label: f.changed ? (rebase ? "Stash, rebase and reapply" : "Stash, merge and reapply") : "Rebase",
+                description:
+                  [running && desktopText["git.runningWarning"], pushed && force, f.changed && stash]
+                    .filter(Boolean)
+                    .join(" ") || f.name,
+                label: f.changed
+                  ? rebase
+                    ? "Stash, rebase and reapply"
+                    : "Stash, merge and reapply"
+                  : rebase
+                    ? "Rebase"
+                    : "Merge",
                 onConfirm: merge,
               })
             }
@@ -6555,11 +6574,10 @@
               }, 1100)
             }
             const action = kind === "pull" ? "Pull" : "Push"
+            if (kind === "pull" && !running) return run()
             return desktopPreview.confirm(trigger, {
               title: `${action} ${f.branch}?`,
-              description: [f.name, f.sessions.some((s) => s.status === "running") && desktopText["git.runningWarning"]]
-                .filter(Boolean)
-                .join(" · "),
+              description: [f.name, running && desktopText["git.runningWarning"]].filter(Boolean).join(" · "),
               label: action,
               onConfirm: run,
             })
@@ -8729,6 +8747,7 @@
               S.beforePolish = undefined
               S.commitMsg = opt.draftMessage
               paint()
+              root.querySelector("[data-commit-msg]")?.focus({ preventScroll: true })
               return toast("Drafted commit message from changes")
             }
             const ship = q("[data-ship]")
@@ -8744,33 +8763,46 @@
               const subject = S.commitMsg.trim().split("\n")[0]
               const files = snapshot((l) => l.staged && !l.clean)
               if (!subject || !files.length) return
-              if (opt.commitHookFailure && /^wip:/i.test(subject)) {
-                opt.outcome.textContent = `Local example · ${opt.commitHookFailure}`
-                return recoveryToast("Commit failed", opt.commitHookFailure, () => {
-                  opt.outcome.textContent =
-                    "Local example · New session opened with a report: the commit you asked for, the staged files, your message and the hook output."
-                })
-              }
-              commits.unshift({ id: (0xc340001 + commits.length).toString(16), subj: subject, files })
-              working.flatMap(changesOf).forEach((l) => {
-                if (l.staged) {
-                  l.clean = true
-                  l.committed = true
+              if (ship) paint()
+              const label = push ? "Commit & Push" : "Commit"
+              return desktopPreview.confirm(
+                root.querySelector(ship ? "[data-ship]" : `[data-do-commit="${doCommit.dataset.doCommit}"]`),
+                {
+                  title: `${label}?`,
+                  description: `${subject} · ${files.length} staged`,
+                  label,
+                  onConfirm: finishCommit,
+                },
+              )
+              function finishCommit() {
+                if (opt.commitHookFailure && /^wip:/i.test(subject)) {
+                  opt.outcome.textContent = `Local example · ${opt.commitHookFailure}`
+                  return recoveryToast("Commit failed", opt.commitHookFailure, () => {
+                    opt.outcome.textContent =
+                      "Local example · New session opened with a report: the commit you asked for, the staged files, your message and the hook output."
+                  })
                 }
-              })
-              history = [...opt.history, ...snapshot((l) => l.committed)]
-              S.commitMsg = ""
-              S.beforePolish = undefined
-              syncStages()
-              if (push && opt.pushFailure) {
-                opt.outcome.textContent = `Local example · Committed: ${subject}. ${opt.pushFailure}`
-                return recoveryToast("Committed, but push failed", opt.pushFailure, () => {
-                  opt.outcome.textContent =
-                    "Local example · New session opened with a report: the push you asked for, the branch state before it and Git’s error."
+                commits.unshift({ id: (0xc340001 + commits.length).toString(16), subj: subject, files })
+                working.flatMap(changesOf).forEach((l) => {
+                  if (l.staged) {
+                    l.clean = true
+                    l.committed = true
+                  }
                 })
+                history = [...opt.history, ...snapshot((l) => l.committed)]
+                S.commitMsg = ""
+                S.beforePolish = undefined
+                syncStages()
+                if (push && opt.pushFailure) {
+                  opt.outcome.textContent = `Local example · Committed: ${subject}. ${opt.pushFailure}`
+                  return recoveryToast("Committed, but push failed", opt.pushFailure, () => {
+                    opt.outcome.textContent =
+                      "Local example · New session opened with a report: the push you asked for, the branch state before it and Git’s error."
+                  })
+                }
+                opt.outcome.textContent = `Local example · ${push ? "Committed and pushed" : "Committed"}: ${subject}`
+                return toast(push ? "Committed and pushed staged changes" : "Committed staged changes")
               }
-              opt.outcome.textContent = `Local example · ${push ? "Committed and pushed" : "Committed"}: ${subject}`
-              return toast(push ? "Committed and pushed staged changes" : "Committed staged changes")
             }
             if (S.menu || S.more || S.fltOpen) {
               S.menu = false
@@ -9487,6 +9519,7 @@
           "diff-preview": {
             view: "uncommitted",
             openTree: true,
+            draftMessage: "Apply the merchant refund cap",
             files: [
               { ...firstHunk("limits.ts"), stage: "on" },
               { ...capTest, stage: "none" },
@@ -9536,6 +9569,7 @@
           scene.append($("#changes-workspace").content.cloneNode(true))
           const panel = makeChanges($(".changes-panel", scene), {
             history: FILES0.filter((file) => !sample.files.some((changed) => file.name === changed.name)),
+            draftMessage: "Update the refund workflow",
             ...sample,
             session: mountChangesSession(scene),
             outcome: $(".changes-outcome", scene),
@@ -10003,15 +10037,21 @@
             const folder = popM.folders[+row.dataset.f]
             if (["Pull", "Push", "Merge", "Rebase"].includes(row.dataset.action)) {
               const action = row.dataset.action
+              const run = () => {
+                if (action === "Pull") folder.down = 0
+                if (action === "Push") folder.up = 0
+                toast(`${esc(action)} · ${esc(folder.name)}`)
+              }
+              if (
+                (action === "Pull" || (action === "Merge" && !folder.changed)) &&
+                !folder.sessions.some((s) => s.status === "running")
+              )
+                return run()
               return desktopPreview.confirm(row, {
                 title: `${action} · ${folder.branch}?`,
                 description: folder.name,
                 label: action,
-                onConfirm: () => {
-                  if (action === "Pull") folder.down = 0
-                  if (action === "Push") folder.up = 0
-                  toast(`${esc(action)} · ${esc(folder.name)}`)
-                },
+                onConfirm: run,
               })
             }
             return toast(`${esc(row.dataset.action)} · ${esc(folder.name)}`)
@@ -10594,7 +10634,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Open the checkout from the toolbar or More options. Open a file beside Copy path. Click a line number for actions, or choose Stage all beside Draft.",
+              "Open the checkout from the toolbar or More options, or a file beside Copy path. Draft fills the message immediately. The rocket stages and drafts before you confirm Commit & Push.",
             parts: ["changes"],
             fit: false,
           },

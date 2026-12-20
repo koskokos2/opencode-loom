@@ -124,7 +124,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     commit(peer, "two.txt", "Incoming")
     command(peer, "push")
     git("fetch")
-    pull = [tap("loom-pull-" + str(repo), 1.95), key("Enter", 2.85)]
+    pull = [tap("loom-pull-" + str(repo), 1.95)]
     received = launch("pull", pull)
     assert received["loom-git-status"]["text"] == "Pull main · Completed"
     assert (repo / "two.txt").read_text() == "Incoming\n"
@@ -135,7 +135,6 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     switch = palette("> switch branch:main") + [
         {"type": "type", "text": "topic", "t": 3.4},
         key("Enter", 4.1),
-        key("Enter", 4.95),
     ]
     switched = launch("switch", switch, 6.3)
     assert command(repo, "branch", "--show-current") == "topic", text("switch")[-12:]
@@ -143,7 +142,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     commit(peer, "three.txt", "Update base")
     command(peer, "push")
     git("fetch")
-    merge = palette("> merge branch:topic") + [key("Enter", 3.55)]
+    merge = palette("> merge branch:topic")
     merged = launch("merge", merge, 5.2)
     assert "Completed" in merged["loom-git-status"]["text"]
     assert (repo / "three.txt").read_text() == "Update base\n"

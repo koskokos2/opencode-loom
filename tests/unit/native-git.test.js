@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test"
 import { sessionsIn } from "../../gui/worktrees"
-import { branchOptions, busyInside, canStash, sameCheckout, priorities, statusInput } from "../../gui/git-model"
+import {
+  branchOptions,
+  busyInside,
+  canStash,
+  needsConfirmation,
+  sameCheckout,
+  priorities,
+  statusInput,
+} from "../../gui/git-model"
 
 test("busy warnings cover the whole checkout, excluding nested and similarly named worktrees", () => {
   const projects = [{ directories: ["/app", "/app/next"] }]
@@ -26,6 +34,19 @@ test("switch suggests the home branch, avoids remote duplicates and retains occu
     branches[4],
   ])
   expect(branchOptions({ branches, current: "current" }, "other")[0]).toEqual(branches[4])
+})
+test("routine Git actions run directly only for the expected checkout without agents or stashing", () => {
+  const shown = { directory: "/repo", head: "1", branch: "feature", upstream: "origin/feature", base: "main" }
+  for (const action of ["switch", "pull", "merge"]) {
+    const plan = { ...shown, action }
+    expect(needsConfirmation(plan, shown, false)).toBe(false)
+    expect(needsConfirmation(plan, shown, true)).toBe(true)
+    expect(needsConfirmation({ ...plan, stash: true }, shown, false)).toBe(true)
+  }
+  for (const action of ["discard", "push", "rebase"])
+    expect(needsConfirmation({ ...shown, action }, shown, false)).toBe(true)
+  expect(needsConfirmation({ ...shown, action: "pull", branch: "new" }, shown, false)).toBe(true)
+  expect(needsConfirmation({ ...shown, action: "merge", base: "next" }, shown, false)).toBe(true)
 })
 test("confirmations guard the checkout and only local-change failures offer one stashed retry", () => {
   const plan = { directory: "/repo", head: "1", branch: "feature", upstream: "origin/feature", action: "pull" }

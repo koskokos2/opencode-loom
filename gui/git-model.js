@@ -65,6 +65,17 @@ function sameCheckout(plan, state) {
     plan.upstream === state.upstream
   )
 }
+// Pull and merge can be invoked from a cached sidebar row. If the label
+// no longer describes the target, show the fresh plan before proceeding.
+/** @param {Plan} plan @param {GitState|undefined} shown @param {boolean} agents */
+function needsConfirmation(plan, shown, agents) {
+  if (agents || plan.stash) return true
+  if (plan.action === "switch") return false
+  if (!shown || !sameCheckout(plan, shown)) return true
+  if (plan.action === "pull") return false
+  if (plan.action === "merge" && plan.base && plan.base === shown.base) return false
+  return true
+}
 /** @param {Plan} plan @param {string} output */
 function canStash(plan, output) {
   return (
@@ -119,4 +130,14 @@ function statusInput(directories, activity, prs, urgent) {
     ),
   }
 }
-module.exports = { labels, actions, busyInside, branchOptions, sameCheckout, canStash, priorities, statusInput }
+module.exports = {
+  labels,
+  actions,
+  busyInside,
+  branchOptions,
+  sameCheckout,
+  needsConfirmation,
+  canStash,
+  priorities,
+  statusInput,
+}
