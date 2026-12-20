@@ -456,6 +456,22 @@ body > .wrap:has(> .nav) {
 #queue-scene .review-expanded .w-panel {
   width: 100%;
 }
+.expanded-panel-title,
+#queue-scene .review-expanded .tbar .crumb {
+  display: none;
+}
+#queue-scene .review-expanded .tbar {
+  position: relative;
+}
+#queue-scene .review-expanded .expanded-panel-title {
+  display: block;
+  position: absolute;
+  inset-inline: 80px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #queue-scene .wpq[data-full] .wpq-list,
 #queue-scene .wpq[data-full] .wpq-back {
   display: none;

@@ -131,8 +131,13 @@ function installPanels(ctx) {
         return null
       }
       return ui.frame({ key: "loom-expanded", w: "full", h: "full", pad: 8, keys: shortcut(), onKey: () => exit() }, [
-        ui.row({ w: "full", align: "center", px: 8 }, [
-          ui.text(full.panel.title, { weight: "medium", size: 14, grow: 1, truncate: true }),
+        ui.row({ w: "full", align: "center", px: 8, dir: "ltr" }, [
+          // macOS draws the window buttons over fullscreen dialogs. Balance
+          // the 28-point collapse button so the title stays on the window axis.
+          ui.box({ w: 28 }, []),
+          ui.row({ grow: 1, minW: 0, justify: "center" }, [
+            ui.text(full.panel.title, { key: "loom-expanded-title", weight: "medium", size: 14, truncate: true }),
+          ]),
           ui.iconButton({
             key: "loom-collapse",
             icon: "opencode-worktree-sidebar:loom-collapse-h",

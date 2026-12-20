@@ -264,7 +264,7 @@ Git changes shows:
 
 The line you're reading stays at the top while diffs load and when you change wrapping, layout, context or whitespace, open a gap, or the agent edits the file. Each view keeps its own place, so switching between unstaged, staged, a commit or the branch's commits and back returns you to where you were in each. A file that leaves the list, for example when you stage it, gives the top to the next file, and so does ticking **Viewed** on the file you're reading.
 
-**Full width** in the side panel's header hides the conversation so any tab, diffs included, gets the whole window. Press <kbd>⌘⌥F</kbd> (<kbd>Ctrl+Alt+F</kbd>) or change it under **Settings › Shortcuts › Full width**. In the commit field, <kbd>⌘⇧↵</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) still runs **Commit & Push**.
+**Full width** in the side panel's header hides the conversation so any tab, diffs included, gets the whole window. The panel title sits in the center, clear of the macOS window controls. Use the upper-right button to return. Press <kbd>⌘⌥F</kbd> (<kbd>Ctrl+Alt+F</kbd>) or change it under **Settings › Shortcuts › Full width**. In the commit field, <kbd>⌘⇧↵</kbd> (<kbd>Ctrl+Shift+Enter</kbd>) still runs **Commit & Push**.
 
 ## From checkout to merge
 

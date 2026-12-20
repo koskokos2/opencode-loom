@@ -45,11 +45,24 @@ def check_appearance(out, run, tap, key, fixture):
             '  installChanges(ctx, data, tree, panels)\n  task.delay(.7,()=>ctx.services.Layout.OpenPanel("changes"))',
         )
     )
-    for case, events in [("startup", []), ("startup-full", [tap("loom-full-width-side", 1.6)])]:
-        panel = run(case, events, "sessions", plugin=plugin)
+    expand = tap("loom-full-width-side", 1.6)
+    for case, events in [
+        ("startup", []),
+        ("startup-full", [expand]),
+        ("startup-rtl", [expand]),
+        ("startup-zoom", [expand, key("-", 2, cmd=True), key("-", 2.4, cmd=True)]),
+    ]:
+        panel = run(case, events, "sessions", plugin=plugin, language="ar" if case == "startup-rtl" else None)
         left, top, width, _ = panel["loom-changes-start"]["rect"]
         x, y, w, _ = panel["loom-changes-status"]["rect"]
-        assert y - top == 36 and x - left >= 20 and abs(x + w / 2 - left - width / 2) <= 1
+        assert abs(y - top - 36) < 0.1 and x - left >= 20 and abs(x + w / 2 - left - width / 2) <= 1
+        if events:
+            # Offscreen captures omit the macOS window controls. Keep their
+            # entire corner clear and the title centered over the content.
+            tx, ty, tw, th = panel["loom-expanded-title"]["rect"]
+            bx, by, _, bh = panel["loom-collapse"]["rect"]
+            assert tx >= 100 and tx + tw < bx and abs(tx + tw / 2 - left - width / 2) <= 1
+            assert abs(ty + th / 2 - by - bh / 2) <= 1 and abs(by + bh - top) < 0.1
     icons = root / "gui/icons"
     assert len(list(icons.glob("*.svg"))) <= 64
     for name in (

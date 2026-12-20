@@ -685,6 +685,13 @@ Native tests used isolated profiles and disposable repositories. Clipboard check
 - [x] **Hunt** — The embedded page lacked the spinner and loading label styles. Shared them with the original GUI and held reads in a disposable copy to inspect the spinner below the toolbar.
 - [x] **Retest** — Preserved the original CSS order and contract snapshot. Passed the native appearance and live Changes runs, 1,432 automated tests, 32 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
 
+### 2026-12-20 · Full width header on 2.6.6
+
+- [x] **Implement** — Centered the shared panel title and kept **Exit full width** on the right, including in right-to-left layouts. The toolbar and viewer retain their positions.
+- [x] **Verify** — Checked the macOS titlebar placement in Desktop and measured the title at the window midpoint in standard, Arabic and zoomed-out captures.
+- [x] **Hunt** — Offscreen snapshots omit the macOS window controls visible in the reported screenshot. The regression test now checks that the title clears the first 100 points and aligns with the collapse button.
+- [x] **Retest** — Passed the native layout suite, 1,432 automated tests, typecheck, lint, Ruff, build and package smoke.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.
