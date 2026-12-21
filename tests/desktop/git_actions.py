@@ -2,7 +2,9 @@
 
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 from sidebar import elements, seeded
 
@@ -125,6 +127,23 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
         assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "HEAD")
     finally:
         hook.unlink()
+    # Leave Desktop in the same session with no plugin events or focus change.
+    # The second poll must notice Git writes made outside Loom.
+    commit(repo, "external.txt", "External commit")
+
+    def external():
+        Event().wait(13)
+        git("push")
+        (repo / "external.txt").write_text("Edited outside Loom\n")
+
+    with ThreadPoolExecutor(1) as pool:
+        change = pool.submit(external)
+        refreshed = launch("external-push", [], 23)
+        change.result()
+    assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "HEAD")
+    assert "loom-push-" + str(repo) not in refreshed
+    assert refreshed["loom-changes-" + str(repo)]["label"] == "Changes · 1"
+    git("restore", "external.txt")
     command(peer, "pull", "--ff-only")
     commit(peer, "two.txt", "Incoming")
     command(peer, "push")

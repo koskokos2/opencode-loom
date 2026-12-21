@@ -4239,12 +4239,12 @@
           <strong>Files reported this run</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
-          <strong>Since I last looked</strong> to compare commits with your last visit.
-          <strong>Refresh Git status</strong>
-          discovers worktrees changed outside Desktop. Choose an existing folder to move a session directly. Moving a
-          running session waits for the current step and leaves edits in the original folder.
-          <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or unstage files and
-          lines directly. <strong>Draft</strong> asks the model for an editable message immediately.
+          <strong>Since I last looked</strong> to compare commits with your last visit. Loom checks the current folder
+          every 10 seconds for local edits and pushes, starting when the window opens. Right-click the sidebar filter
+          and choose <strong>Refresh Git status</strong> to check now and discover new worktrees. Choose an existing
+          folder to move a session directly. Moving a running session waits for the current step and leaves edits in the
+          original folder. <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or
+          unstage files and lines directly. <strong>Draft</strong> asks the model for an editable message immediately.
           <strong>Commit &amp; Push</strong> runs without confirmation. The rocket stages everything, drafts, commits
           and pushes in one click. If drafting fails, <strong>Inbox → Retry drafting</strong> regenerates just the
           message. Select lines for an editable agent question or a GitHub review comment. Choose
@@ -9515,7 +9515,8 @@
           const dialog = desktopPreview.open(currentTarget, {
             title: "Git status",
             size: "large",
-            description: "Refresh timing and watcher diagnostics for your folders.",
+            description:
+              "Local checks start when the window opens and pause when it loses focus. Background fetch runs separately.",
             body: `<div class="wts-git-watcher">
               <div class="wts-git-diagnostics">
                 <div class="wts-git-runtime">
@@ -10758,7 +10759,7 @@
             siteId: "settings",
             chapter: "Settings",
             title:
-              "Search models in Add alias, edit Agent prompts or check GitHub quota in Diagnostics. Expand Optional Git optimizations to copy the watcher and cache commands.",
+              "Git status shows how often Loom checks each folder. The current folder refreshes every 10 seconds. Expand Optional Git optimizations for watcher and cache commands.",
             parts: ["settings"],
           },
           {

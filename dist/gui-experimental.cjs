@@ -4278,6 +4278,7 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 - Right-click a session in **Inbox** or **History** to reach its actions directly. Right-click a Linear ticket in **All** to open a linked PR.
 - Scrollable lists fade at the edges where more items are out of view, including the sidebar, **Sessions**, PRs and file lists.
 - Fixed the oversized **Sessions** popup. It uses the 2.5 width and adjusts to the window height.
+- Fixed stale sidebar counts after edits and pushes outside Loom. Local Git checks now start when the window opens and keep running while focused.
 
 ## 2026-12-20
 

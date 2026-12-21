@@ -77,6 +77,47 @@ function fixture() {
   }
   return { ctx, jobs, tick, events }
 }
+test("local Git checks start without a focus event and rearm without cancelling the running task", async () => {
+  const { ctx, tick, jobs } = fixture()
+  ctx.AddSetting = () => {}
+  ctx.services.Sessions.Routed = () => ({ serverId: "local", directory: "/repo" })
+  const delay = globalThis.task.delay
+  const cancelled = []
+  globalThis.task.delay = (seconds, fn) => {
+    const handle = delay(seconds, fn)
+    return {
+      cancel: () => {
+        cancelled.push(fn)
+        handle.cancel()
+      },
+    }
+  }
+  const polls = []
+  const background = []
+  installRefresh(
+    ctx,
+    {
+      git: new Map([["/repo", {}]]),
+      prefs: { options: () => ({ hidden: new Set() }) },
+      index: { list: () => [] },
+      pollGit: (paths) => polls.push(paths),
+      rpc: async (method) => background.push(method),
+    },
+    async () => background.push("health"),
+  )
+  for (let i = 0; i < 6; i++) await tick()
+  expect(polls).toEqual([["/repo"], ["/repo"], ["/repo"], ["/repo"], ["/repo"], undefined])
+  expect(background).toEqual([])
+  expect(cancelled).toHaveLength(0)
+  ctx.FocusChanged.Fire(false)
+  expect(jobs.size).toBe(0)
+  ctx.FocusChanged.Fire(true)
+  expect(jobs.size).toBe(1)
+  expect(background).toEqual(["gitFetch", "health"])
+  ctx.Disposing.Fire()
+  expect(jobs.size).toBe(0)
+})
+
 test("Git maintenance pauses on blur, skips hidden folders and honors disabled fetch", async () => {
   const { ctx, tick, jobs } = fixture()
   const store = ctx.services.Store.Value("fetch", { minutes: 3 })
@@ -99,8 +140,9 @@ test("Git maintenance pauses on blur, skips hidden folders and honors disabled f
     },
     async () => {},
   )
-  expect(jobs.size).toBe(0)
+  expect(jobs.size).toBe(1)
   ctx.FocusChanged.Fire(true)
+  expect(jobs.size).toBe(1)
   await tick()
   expect(requests).toEqual([{ method: "gitFetch", input: { directories: ["/repo"], periodMs: 180000 } }])
   expect(polls).toEqual([["/repo"]])

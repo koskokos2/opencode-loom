@@ -839,6 +839,15 @@ Desktop draws its own field border, keycaps and scrollbars. The history toggle r
 - [x] **Hunt** — Checked the macOS 2.6.6 capture. The shorter count moved **Stage all** left of the test’s click point. Recentered the click on the button.
 - [x] **Retest** — Inspected **0 staged**, **1075 staged** and **0 staged** again after unstaging in **Full width**. Passed 1,456 automated tests and 46 Chromium journeys, including both commit box states.
 
+### 2026-12-21 · Sidebar Git refresh on macOS 2.6.6
+
+- [x] **Reproduce** — Opened a session one commit ahead, pushed to a disposable file remote outside Loom and created a file. Git reported `+0 -0` and one change. Desktop still showed **Push · 1**. **Refresh Git status** immediately corrected both counts.
+- [x] **Hunt** — Desktop records the starting focus state and reports subsequent changes. Loom waited for that first transition before polling. Starting the timer alone still left stale counts: cancelling the running timer interrupted the queued status read and the next tick.
+- [x] **Fix** — Start local checks on window setup. Clear the running timer handle before scheduling work. Cancel pending checks on blur or disposal. Keep background fetch and maintenance gated on confirmed focus.
+- [x] **Verify** — The unmodified production GUI cleared the push badge and showed **Changes · 1** without user input. In a separate instrumented run the first poll read the new state at 10.6 seconds. Checks continued at 20, 30, 40 and 50 seconds and swept all five folders at 60 seconds.
+- [x] **Focus** — Lost focus at 2.6 seconds, pushed and edited in another process and saw no poll at 10 seconds. Returning at 13.1 seconds refreshed both counts by 13.5 seconds. The next periodic check finished at 23.4 seconds.
+- [x] **Retest** — The native Git suite now pushes and edits after the first poll and checks the next update in the same window. It passed alongside 1,457 automated tests, 46 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

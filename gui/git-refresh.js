@@ -23,7 +23,10 @@ function installRefresh(ctx, data, health) {
         },
       }),
   })
-  let focused = false
+  // Desktop reports focus transitions, not the initial state. Start local
+  // checks immediately, but wait for confirmed focus before fetching.
+  /** @type {boolean | undefined} */
+  let focused
   let fetching = false
   let disposed = false
   /** @type {TaskHandle|undefined} */
@@ -47,10 +50,11 @@ function installRefresh(ctx, data, health) {
   }
   let tick = 0
   function schedule() {
-    timer?.cancel()
-    if (!focused || disposed) return
+    if (timer || focused === false || disposed) return
     timer = task.delay(10, () => {
-      if (!focused || disposed) return
+      // Cancelling the running task in Rune also cancels work it schedules.
+      timer = undefined
+      if (focused === false || disposed) return
       tick = (tick + 1) % 6
       if (Server.IsLive()) {
         const routed = Sessions.Routed()
@@ -58,7 +62,7 @@ function installRefresh(ctx, data, health) {
         if (!tick) data.pollGit()
         else if (tick % 2 === 0) data.pollGit(Array.from(priorities(data.index.list(), current, System.Now()).keys()))
         else if (current) data.pollGit([current])
-        if (tick % 3 === 0) {
+        if (focused && tick % 3 === 0) {
           void fetchDue()
           void health()
         }
@@ -68,12 +72,16 @@ function installRefresh(ctx, data, health) {
   }
   ctx.FocusChanged.Connect((value) => {
     focused = value
-    if (focused) {
-      void fetchDue()
-      void health()
+    if (!focused) {
+      timer?.cancel()
+      timer = undefined
+      return
     }
+    void fetchDue()
+    void health()
     schedule()
   })
+  schedule()
   fetch.Changed.Connect(() => void fetchDue())
   ctx.Disposing.Connect(() => {
     disposed = true
