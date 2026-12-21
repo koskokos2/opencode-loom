@@ -6,6 +6,7 @@ const { valid, instance } = require("./pr-dashboard-model")
 const { conversations, conversationRows } = require("./pr-conversations")
 const { historyPages } = require("./pr-history")
 const { readingViews } = require("./pr-reading")
+const { discussionWindows } = require("./pr-window")
 const { sectionTabs } = require("./pr-tabs")
 const { checkRows } = require("./pr-checks")
 const { threads } = require("./pr-threads")
@@ -20,14 +21,42 @@ const { reviewFiles } = require("./pr-files")
 const { stateIcon, createMarkMenu } = require("./pr-mark")
 const { copyControl } = require("./pr-copy")
 
-// Images and rich tooltips need the panel render context. Keep the header
-// in the scroll owner and reserve virtual rows for large discussions and
-// file navigation. Both share one native scroll position.
+// Only the panel render can draw images. Keep the PR header and commenter
+// avatars there, and let Rune build deferred rows for text-only sections.
+/** @param {WindowContext} ctx */
+function discussionList(ctx) {
+  const readingList = scrollFades(ctx)
+  const windowed = discussionWindows(ctx)
+  /** @param {import("./pr-scroll").Row[]} rows @param {string} key @param {string} version @param {string} tab
+   * @param {import("./pr-scroll").Position} position @param {boolean} virtual */
+  return (rows, key, version, tab, position, virtual) => {
+    const measured =
+      virtual && (tab === "Conversation" || tab === "Threads") ? windowed(key, rows, position) : undefined
+    // An explicit file jump can replace the entire mounted range. Drop
+    // the old scroll offset before Rune reveals the new target.
+    const owner = measured && position.jump ? `${key}:jump:${position.jump}` : key
+    return readingList.frame(
+      {
+        key: owner,
+        w: "full",
+        grow: 1,
+        minH: 0,
+        scrollY: true,
+        gap: 8,
+        onScroll: measured?.onScroll ?? position.onScroll,
+      },
+      [
+        ui.col({ w: "full", gap: 4 }, [...rows[0].render(), measured?.header]),
+        ...(measured?.content ?? discussionRows(rows, key, version, tab, position, virtual)),
+      ],
+    )
+  }
+}
 /** @param {import("./pr-scroll").Row[]} rows @param {string} key @param {string} version @param {string} tab
  * @param {import("./pr-scroll").Position} position @param {boolean} virtual */
 function discussionRows(rows, key, version, tab, position, virtual) {
   const render = (/** @type {number} */ i) =>
-    ui.col({ w: "full", gap: 8, px: tab === "Description" ? 6 : 0 }, rows[i + 1].render(virtual))
+    ui.col({ w: "full", gap: 8, px: tab === "Description" ? 6 : 0 }, rows[i + 1].render())
   if (!virtual)
     return rows.slice(1).map((r, i) => {
       if (!r.id.startsWith("editor:")) return render(i)
@@ -175,7 +204,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   const pages = new Map()
   const viewOf = readingViews(ctx)
   const files = reviewFiles(ctx)
-  const readingList = scrollFades(ctx)
+  const discussion = discussionList(ctx)
   /** @type {TaskHandle|undefined} */
   let timer
   let disposed = false
@@ -390,10 +419,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       const editor = write.inline(pr, rows, virtual)
       const position = view.position(rows)
       const version = `${changed.Version()}:${comments.version()}:${narrow}:${git?.branch}:${git?.head}:${git?.behind}`
-      const list = readingList.frame(
-        { key: listKey, w: "full", grow: 1, minH: 0, scrollY: true, gap: 8, onScroll: position.onScroll },
-        [ui.col({ w: "full", gap: 4 }, details()), ...discussionRows(rows, listKey, version, tab, position, virtual)],
-      )
+      const list = discussion(rows, listKey, version, tab, position, virtual)
       content.push(
         tab === "Threads" && (width >= 680 || Dialog.IsOpen("full-width"))
           ? files(rows, list, (index) => {

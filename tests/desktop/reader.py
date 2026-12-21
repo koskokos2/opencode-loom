@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from functools import partial
 
 
 def check_reader(out, launch, tap, key):
@@ -78,6 +79,29 @@ def check_reader(out, launch, tap, key):
     )
     assert "https://github.com/example/demo/issues/42" in texts("image-link")
     flag.unlink()
+    # Exercise real avatar fields and replace only the network image.
+    author = fixture / "pr-author.js"
+    assert "src: url," in author.read_text()
+    author.write_text(
+        author.read_text().replace(
+            "src: url,",
+            'src:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",',
+        )
+    )
+    (out / "avatars").touch()
+    launch = partial(launch, plugin=fixture)
+
+    def portraits(name):
+        nodes = json.loads((out / name / "tree.json").read_text())["elements"]
+        avatars = [
+            e
+            for e in nodes
+            if e.get("label") == ("Avatar: test" if name.startswith("thread-") else "Avatar: reviewer")
+            and e["rect"][2] == 20
+        ]
+        assert 0 < len(avatars) < (24 if name.startswith("thread-") else 40), (name, len(avatars))
+        return [e["rect"] for e in avatars if 100 < e["rect"][1] < 760]
+
     opened = launch("discussion", [tap("loom-preview-conversation", 3)], 5)
     assert opened["loom-preview-conversation"]["label"] == "Conversation · 0/48"
     rows = json.loads((out / "discussion/tree.json").read_text())["elements"]
@@ -93,8 +117,11 @@ def check_reader(out, launch, tap, key):
 
     assert left("@reviewer") == left("Review comment 12. Check the cache expiry time.")
     assert left("R") < left("@reviewer")
+    # The first commenter has no photo; the second is a 20-point image.
+    assert any(
+        abs(y - opened["loom-comment-item13"]["rect"][1]) < 3 for _, y, _, _ in portraits("discussion")
+    )
     assert "loom-comment-link-item12" in opened and "loom-attach-item12" in opened
-    author = fixture / "pr-author.js"
     assert "ctx.services.System.OpenExternal(c.url)" in author.read_text()
     author.write_text(
         author.read_text().replace(
@@ -119,16 +146,22 @@ def check_reader(out, launch, tap, key):
     assert first
     wheel = {"type": "scroll", "x": 995, "y": 490, "dy": -1230, "dur": 0.6, "t": 3}
     scrolled = visible(launch("down", [wheel], 6))
+    assert portraits("down")
     assert scrolled and not first.intersection(scrolled), (first, scrolled)
     (out / "insert").touch()
     restored = visible(launch("restored", [], 5))
+    assert portraits("restored")
     assert len(scrolled.intersection(restored)) >= 5, (scrolled, restored)
     assert visible(launch("restored-again", [], 5)) == restored
-    up = {**wheel, "dy": 4600}
+    end = launch("bottom", [{**wheel, "dy": -12000}], 5)
+    assert "loom-comment-item59" in end and portraits("bottom")
+    assert not any(k and k.endswith(":Conversation-fade-end") for k in end)
+    up = {**wheel, "dy": 12000}
     opened = launch("thread-start", [up, tap("loom-preview-threads", 4.6)], 6)
     assert not any(k and k.endswith(":Threads-fade-start") for k in opened)
     assert any(k and k.endswith(":Threads-fade-end") and v["rect"][3] == 18 for k, v in opened.items())
     assert "loom-fold-thread2" in opened
+    assert portraits("thread-start")
     assert "Suggested change" in texts("thread-start") and "+ const limit = 40" in texts("thread-start")
 
     def threads(tree):
@@ -149,6 +182,13 @@ def check_reader(out, launch, tap, key):
     assert len(files) == 2
     jumped = launch("thread-jump", [tap(files[-1], 3)], 5)
     assert "loom-fold-thread24" in threads(jumped)
+    assert portraits("thread-jump")
+    repeated = launch(
+        "thread-return", [tap(files[-1], 3), {**wheel, "t": 4, "dy": -2200}, tap(files[-1], 5.5)], 7
+    )
+    assert "loom-fold-thread24" in threads(repeated) and portraits("thread-return")
+    first_file = launch("thread-first-file", [tap(files[0], 3)], 5)
+    assert "loom-fold-thread2" in threads(first_file) and portraits("thread-first-file")
     hidden = launch("thread-hide", [tap("loom-thread-files", 3)], 5)
     assert files[-1] not in hidden
     assert files[-1] not in launch("thread-hidden", [], 5)

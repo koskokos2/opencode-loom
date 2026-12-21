@@ -2,6 +2,38 @@ import { expect, test } from "bun:test"
 import { historyPages } from "../../gui/pr-history"
 import { readingViews, threadState } from "../../gui/pr-reading"
 import { scrollMemory, indexOfSpot, validSpot } from "../../gui/pr-scroll"
+import { windowRange } from "../../gui/pr-window"
+
+test("a long discussion keeps the visible rows and a bounded buffer, including after a large jump", () => {
+  const rows = Array.from({ length: 5001 }, (_, i) => ({ id: String(i) }))
+  const heights = new Map(rows.map(({ id }, i) => [id, i % 3 === 0 ? 320 : 51]))
+  const start = [0]
+  for (const { id } of rows) start.push(start.at(-1) + heights.get(id) + 8)
+  for (const top of [0, 870, start[2900] + 7, start[5001] - 758, start[5001] + 2000]) {
+    const { first, end, before, after } = windowRange(rows, heights, top, 750, 0)
+    expect(first).toBeGreaterThanOrEqual(1)
+    expect(end - first).toBeLessThan(32)
+    expect(before).toBe(start[first] - start[1])
+    expect(after).toBe(start.at(-1) - start[end])
+    if (first > 1) expect(start[first]).toBeLessThanOrEqual(top)
+    if (end < rows.length) expect(start[end]).toBeGreaterThanOrEqual(top + 750)
+  }
+  for (const index of [1, 4230, 5000]) {
+    const { first, end } = windowRange(rows, new Map(), 0, 700, index)
+    expect(first).toBeLessThanOrEqual(index)
+    expect(end).toBeGreaterThan(index)
+    expect(end - first).toBeLessThan(22)
+  }
+})
+
+test("measured comment heights follow IDs across insertions, including a single tall comment", () => {
+  const rows = [{ id: "header" }, ...Array.from({ length: 80 }, (_, i) => ({ id: `c${i}` }))]
+  const heights = new Map([["c3", 12000]])
+  for (const list of [rows, [rows[0], { id: "older" }, ...rows.slice(1)]]) {
+    const { first, end } = windowRange(list, heights, 5400, 700, 0)
+    expect(list.slice(first, end)).toEqual([{ id: "c3" }])
+  }
+})
 
 test("scroll saves only the active PR, keeps other sections and follows the comment across insertions", () => {
   const previous = globalThis.task

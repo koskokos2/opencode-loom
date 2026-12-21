@@ -427,6 +427,11 @@ if sys.argv[1] == "gh":
                     ]
                 }
                 pr["reviewThreads"]["nodes"] = [thread(i, False) for i in range(2, 40)]
+                if (Path.home() / "avatars").exists():
+                    for item in pr["comments"]["nodes"][1:]:
+                        item["author"]["avatarUrl"] = photo
+                    for item in pr["reviewThreads"]["nodes"]:
+                        item["head"]["nodes"][0]["author"]["avatarUrl"] = photo
                 for item in pr["reviewThreads"]["nodes"][22:]:
                     item["path"] = "lib/expiry.ts"
                     item["head"]["nodes"][0]["path"] = "lib/expiry.ts"

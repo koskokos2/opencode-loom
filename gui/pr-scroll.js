@@ -1,5 +1,5 @@
 /** @typedef {{tab:string,anchor?:string,top:number,offset:number}} Spot */
-/** @typedef {{id:string,path?:string,reply?:string,render:(virtual?:boolean)=>ReturnType<typeof import("@opencode/ui").col>[]}} Row */
+/** @typedef {{id:string,path?:string,reply?:string,render:()=>ReturnType<typeof import("@opencode/ui").col>[]}} Row */
 /** @typedef {ReturnType<ReturnType<ReturnType<typeof scrollMemory>["position"]>>} Position */
 /** @param {unknown} value @returns {value is Spot} */
 function validSpot(value) {
@@ -54,6 +54,7 @@ function scrollMemory(ctx, store) {
     let top = saved?.top || 0
     let anchor = saved?.anchor
     let target = -1
+    let jump = 0
     let restoringUntil = 0
     const restoring = () => restoringUntil > 0 && ctx.services.System.Now() < restoringUntil
     function save() {
@@ -72,6 +73,7 @@ function scrollMemory(ctx, store) {
       }
       return {
         scrollToIndex: target,
+        jump,
         /** @param {UiEvent} e */
         onScroll(e) {
           if (restoring() || e.y === undefined || !Number.isFinite(e.y) || top === e.y) return
@@ -88,6 +90,7 @@ function scrollMemory(ctx, store) {
       }
     }
     props.jump = (/** @type {number} */ index) => {
+      jump++
       target = index
       restoringUntil = 0
     }

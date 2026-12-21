@@ -2,8 +2,8 @@ const ui = require("@opencode/ui")
 const { relativeTime } = require("./generated/agent-activity")
 const { githubLink } = require("./pr-markdown")
 
-// Match src/pr-panel/avatar.tsx's initials and hsl(hue 40% 46%). Virtual
-// rows draw these locally, including when the avatar URL is missing.
+// Match src/pr-panel/avatar.tsx's initials and hsl(hue 40% 46%) when an
+// avatar is missing, untrusted or unavailable.
 /** @param {string} login @param {string} [url] @param {number} [size] */
 function avatar(login, url, size = 20) {
   let hash = 0
@@ -37,11 +37,11 @@ function avatar(login, url, size = 20) {
 }
 
 /** @param {WindowContext} ctx @param {{id:string,url:string,author:string,avatarUrl?:string,created:number,isBot:boolean,role?:string,pending?:boolean}} c
- * @param {boolean} fresh @param {UiNode[]} [tools] @param {boolean} [virtual] */
-function authorRow(ctx, c, fresh, tools = [], virtual = false) {
+ * @param {boolean} fresh @param {UiNode[]} [tools] */
+function authorRow(ctx, c, fresh, tools = []) {
   const age = c.created ? relativeTime(c.created, ctx.services.System.Now()) : ""
   return ui.row({ w: "full", gap: 8, align: "center" }, [
-    avatar(c.author, virtual ? undefined : c.avatarUrl),
+    avatar(c.author, c.avatarUrl),
     ...(fresh
       ? [ui.box({ pin: { left: 15, top: 1 }, w: 7, h: 7, radius: 4, fill: "#4f94f4", border: "bg-base" }, [])]
       : []),

@@ -285,7 +285,16 @@ window.mountPrReview = function ({
       .join("")
       .slice(0, 2)
       .toUpperCase()
-    return `<span class="wpr-avatar" style="--wpr-avatar-hue:${hash % 360}" aria-hidden="true">${initials}</span>`
+    // Local identicons keep the demo independent of real GitHub accounts.
+    const pixels = []
+    for (let i = 0; i < 15; i++) {
+      if (!((hash >>> (i + 1)) & 1)) continue
+      const x = i % 3
+      const y = Math.floor(i / 3) + 1
+      pixels.push(`M${x + 1} ${y}h1v1h-1z`, `M${5 - x} ${y}h1v1h-1z`)
+    }
+    const image = `<svg width="100%" height="100%" viewBox="0 0 7 7"><rect width="7" height="7" fill="#eff1f4"/><path fill="hsl(${hash % 360} 48% 47%)" d="${pixels.join("")}"/></svg>`
+    return `<span class="wpr-avatar" style="--wpr-avatar-hue:${hash % 360}" aria-hidden="true">${pixels.length && login !== "you" ? image : esc(initials)}</span>`
   }
   const reviewerState = (r) => (r.mark === "✓" ? "approved" : r.mark === "×" ? "changes" : "pending")
   // GitHub drops a code owner's review request once they review, so the lock replaces only the pending clock.
