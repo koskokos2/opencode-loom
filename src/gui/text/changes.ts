@@ -71,7 +71,7 @@ export const changesText = {
   "changes.showDiff": "Show diff",
   "changes.commit.staged.one": "1 staged",
   "changes.commit.staged.other": "{{count}} staged",
-  "changes.commit.nothingStaged": "Nothing staged",
+  "changes.commit.nothingStaged": "0 staged",
   "changes.commit.placeholder": "Commit message",
   "changes.commit.draft": "Draft",
   "changes.commit.drafting": "Drafting…",

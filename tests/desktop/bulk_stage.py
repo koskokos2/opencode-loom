@@ -44,7 +44,8 @@ def check_bulk_stage(out, env, repo, git, launch, tap, key):
     files = launch("files", [tap(count, 2.6)], 20)
     assert files[count]["label"] == f"Changes · {len(paths)}"
     assert not staged()
-    stage = launch("stage", [click(910, 654, 6)], 13)
+    # Center of Stage all beside the compact “0 staged” count.
+    stage = launch("stage", [click(878, 654, 6)], 13)
     assert stage[count]["label"] == files[count]["label"]
     assert staged() == paths
     # Unstaged is empty now. Select All and toggle the file tree in Full width.

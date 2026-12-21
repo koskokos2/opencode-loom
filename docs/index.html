@@ -5181,12 +5181,13 @@
               In limits.ts, use + on line 39 to stage just the merchant cap. The dash beside the file means its second
               hunk is still unstaged. Check the file to stage the rest, or open the commit box and click
               <strong>Stage all</strong> beside <strong>Draft</strong> to stage the remaining hunk, test, and docs
-              together. In a narrow panel, the buttons move below the staged count. Watch the spinner and file count in
-              the <strong>Commit</strong> row until the list refreshes. Try <strong>Draft</strong> and
-              <strong>Commit &amp; Push</strong> to recover a rejected push. To try a commit hook rejection, use
-              <code>wip: refund cap</code> as the message and click <strong>Commit</strong>. If Desktop loses a Git
-              reply, <strong>Inbox</strong> shows <strong>Result unknown</strong>. Check the checkout and remote before
-              retrying, then choose <strong>Dismiss notice</strong>.
+              together. Unstage everything to return to <strong>0 staged</strong>. In a narrow panel, the buttons move
+              below the staged count. Watch the spinner and file count in the <strong>Commit</strong> row until the list
+              refreshes. Try <strong>Draft</strong> and <strong>Commit &amp; Push</strong> to recover a rejected push.
+              To try a commit hook rejection, use <code>wip: refund cap</code> as the message and click
+              <strong>Commit</strong>. If Desktop loses a Git reply, <strong>Inbox</strong> shows
+              <strong>Result unknown</strong>. Check the checkout and remote before retrying, then choose
+              <strong>Dismiss notice</strong>.
               <strong data-stage-progress role="status"></strong>
             </p>
           </div>
@@ -7874,7 +7875,7 @@
         function commitStatusHTML(staged) {
           return staged
             ? `<span class="wcp-commit-status" data-ready>${staged} staged</span>`
-            : `<span class="wcp-commit-status">Nothing staged</span>`
+            : `<span class="wcp-commit-status">0 staged</span>`
         }
 
         function commitBoxHTML({ staged, message, hasUnstaged, canUndo }) {
@@ -10809,7 +10810,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Draft fills the message for editing. Commit & Push runs immediately. The rocket stages everything, drafts, commits and pushes in one click.",
+              "At 0 staged, you can still use Draft. Commit & Push runs immediately. The rocket stages everything, drafts, commits and pushes in one click.",
             parts: ["changes"],
             fit: false,
           },

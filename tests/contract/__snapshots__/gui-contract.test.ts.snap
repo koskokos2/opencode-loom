@@ -3832,7 +3832,7 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.commit.hookFailed": "A Git hook rejected the commit",
     "changes.commit.needMessage": "Enter a commit message",
     "changes.commit.needStage": "Stage at least one file to commit",
-    "changes.commit.nothingStaged": "Nothing staged",
+    "changes.commit.nothingStaged": "0 staged",
     "changes.commit.overlap": "Agents edited the same files in this folder. Stage and push everyone’s changes?",
     "changes.commit.placeholder": "Commit message",
     "changes.commit.pushFailed": "Committed, but push failed",

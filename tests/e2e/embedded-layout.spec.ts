@@ -170,6 +170,7 @@ test("Commit controls keep their insets, visible labels and neutral colors acros
   page,
 }) => {
   await openViewer(page)
+  await expect(page.locator(".wcp-commit-status:visible")).toHaveText("0 staged")
   const stage = page.locator(".wcp-commit-link:visible")
   const draft = page.locator(".wcp-commit-draft:not(.wcp-commit-ship):visible")
   for (const dark of [false, true]) {
@@ -367,6 +368,7 @@ test("A failed bulk write clears progress after refresh and waits for a manual r
   const tree = page.locator(".wcp-tree:visible")
   await tree.evaluate((el) => (el.style.width = "200px"))
   await page.locator(".wcp-commit-toggle:visible").click()
+  await expect(page.locator(".wcp-commit-collapsed:visible .wcp-commit-status")).toHaveText("0 staged")
   await box.click()
   await expect(progress).toContainText("Staging 300 files")
   expect(

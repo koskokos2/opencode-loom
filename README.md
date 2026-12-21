@@ -99,7 +99,7 @@ Use **Open in editor** on the **Git changes** toolbar to open the checkout. It m
 
 Stage and unstage files, hunks or selected lines directly in the working copy, including in **Full width**. Loom rechecks the checkout and stops if an agent is active. Discarding still requires confirmation: **Discard changes** permanently removes selected unstaged edits, including selected untracked files. The embedded viewer limits a partial patch to 24,000 characters. Select a smaller range for larger changes.
 
-Open **Commit** and choose **Stage all** beside **Draft** to stage the remaining unstaged files. In narrow panels the buttons move below the staged count, and shortcut hints hide to keep **Commit & Push** readable. Use the checkbox above the file list to stage or unstage just the visible files. For multiple files, the **Commit** row shows a spinner and the selection size until the list refreshes. You can keep typing a commit message while Git updates the index in one operation.
+The **Commit** row shows **0 staged** when no files are staged. Open **Commit** and choose **Stage all** beside **Draft** to stage the remaining unstaged files. In narrow panels the buttons move below the staged count, and shortcut hints hide to keep **Commit & Push** readable. Use the checkbox above the file list to stage or unstage just the visible files. For multiple files, the **Commit** row shows a spinner and the selection size until the list refreshes. You can keep typing a commit message while Git updates the index in one operation.
 
 **Draft** sends the change summary and diff to the configured model immediately. The message stays editable in the panel, including in **Full width**. You can draft before staging. The polish wand sends just the field or selected text.
 

@@ -833,6 +833,12 @@ Desktop draws its own field border, keycaps and scrollbars. The history toggle r
 - [x] **Performance** — Compared four runs per build against `c6b3832` with 5,000 extra sessions. The same rows stayed visible at the same offsets. Across runs, median frame CPU time rose from 0.86 to 1.12 ms and the 95th percentile from 2.83 to 4.06 ms. All frames after startup met the 16.67 ms budget.
 - [x] **Checks** — Passed 1,456 automated tests, 46 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
 
+### 2026-12-21 · Compact staged count
+
+- [x] **Implement and verify** — The expanded and collapsed **Commit** row now shows **0 staged**. Verified the demo changes from **0 staged** to **1 staged** and back. Both generated bundles differ only in this label.
+- [x] **Hunt** — Checked the macOS 2.6.6 capture. The shorter count moved **Stage all** left of the test’s click point. Recentered the click on the button.
+- [x] **Retest** — Inspected **0 staged**, **1075 staged** and **0 staged** again after unstaging in **Full width**. Passed 1,456 automated tests and 46 Chromium journeys, including both commit box states.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.
