@@ -24,8 +24,6 @@ function createData(ctx) {
   const snapshot = savedValue(Store, "snapshot", { sessions: [], projects: [], git: [], prs: [] })
   /** @type {Map<string,GitState>} */
   const git = new Map()
-  // Cached startup rows are useful for painting, but cannot establish a new checkpoint.
-  const checked = new WeakSet()
   /** @type {Project[]} */
   let projects = []
   /** @type {Snapshot["sessions"]} */
@@ -206,10 +204,7 @@ function createData(ctx) {
       if (isDisposed()) return
       if (every) git.clear()
       else for (const path of paths) git.delete(path)
-      for (const [path, state] of next) {
-        git.set(path, state)
-        checked.add(state)
-      }
+      for (const [path, state] of next) git.set(path, state)
       prs.refresh(forcePrs)
       forcePrs = false
       if (error === "Could not refresh Git status" && paths.length) error = ""
@@ -298,7 +293,6 @@ function createData(ctx) {
     marks,
     git,
     lastFetch: () => lastFetch,
-    checked: (/** @type {GitState} */ state) => checked.has(state),
     prs: prs.byPath,
     refreshBranches: () => prs.refresh(true),
     onBranchPrs: prs.onBranchPrs,

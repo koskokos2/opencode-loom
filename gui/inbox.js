@@ -258,7 +258,6 @@ function createInbox(ctx, data, tree, records, open) {
             { inbox: true },
           ),
         ),
-        choiceChip("loom-inbox-since", "Since I last looked", false, () => tree.since(), { inbox: true }),
       ]),
       ui.row({ key: "loom-picker-search", w: "full", gap: 4, align: "center" }, [
         ui.field({

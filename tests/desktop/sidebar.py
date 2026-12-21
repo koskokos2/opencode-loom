@@ -79,9 +79,9 @@ def check_filters(out, run, tap, key):
 
 def check_focus(out, run, tap, key, menu, gui):
     # The host's settled scene can clear background activity. Count the actual
-    # strip, create, archive and preview buttons plus the roving selection.
+    # strip, create and archive buttons plus the roving selection.
     fitted = menu("sessions")
-    buttons = ("loom-jump-", "loom-only-", "loom-add-", "loom-archive-", "loom-agent-")
+    buttons = ("loom-jump-", "loom-only-", "loom-add-", "loom-archive-")
     count = 2 + sum(bool(k and k.startswith(buttons)) for k in run("focus-start", fitted, "sessions"))
     forward = fitted + [key("Tab", 1.1 + i * 0.06) for i in range(count)]
     assert run("forward", forward, "sessions")["location-trigger"]["focused"]

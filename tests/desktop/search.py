@@ -99,7 +99,7 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     assert pr in search("pr", "repo:demo branch:refunds pr:ready #17 @review", at=5)
     assert "loom-popup-pr-example/demo#18" in search("failed", "pr:failed #18")
     folder = search("folder", "has:changes branch:refunds", [key("Enter", 2.6)])
-    assert "popup-item-since" in folder and "loom-popup-folder-" + str(refunds) in folder
+    assert "loom-popup-folder-" + str(refunds) in folder
     assert "popup-item-new" not in folder and "popup-item-more" not in folder
     ticket = "loom-popup-ticket-DEMO-1"
     assert ticket in search("ticket", "DEMO-1")
@@ -107,8 +107,8 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     assert ticket_menu["popup-item-copy"]["label"] == "Copy ticket link"
     assert "example/demo #17" in plain_menu(out, "ticket-actions")
     pr_menu = search("pr-actions", "pr:ready #17", [tap(pr, 2.7, secondary=True)])
-    assert "popup-item-reader" in pr_menu and "popup-item-since" in pr_menu
-    assert plain_menu(out, "pr-actions")[:2] == ["Since I last looked", "Open on GitHub"]
+    assert "popup-item-reader" in pr_menu and "popup-item-since" not in pr_menu
+    assert plain_menu(out, "pr-actions")[0] == "Open on GitHub"
     hidden = seeded(out, gui, "hidden-team", {"sprintTeams": {"hidden": ["team"]}})
     assert ticket not in search("hidden-team", "DEMO-1", plugin=hidden)
     preview = [key("ArrowRight", 2.7)]

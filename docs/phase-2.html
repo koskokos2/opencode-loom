@@ -520,7 +520,7 @@
       }
       .route {
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(3, 1fr);
         gap: 1.6em;
         margin: 4.5em 0;
         font-size: clamp(15px, 1.2vw, 21px);
@@ -930,7 +930,7 @@
         <div>
           <div class="tag">Product proposal</div>
           <h1>Parallel work,<br /><em>in focus.</em></h1>
-          <p class="lead">Five ways to follow your agents, review changes and spot conflicts across worktrees.</p>
+          <p class="lead">Three ways to follow your agents and spot conflicts across worktrees.</p>
           <a class="cta" href="#inbox">Explore Phase 2 <span data-icon="next"></span></a>
         </div>
         <svg
@@ -1028,14 +1028,6 @@
             ><span class="tag">2A</span><strong>Find the blocker</strong>
             <p>The inbox flags a failed check on PR #482.</p></a
           >
-          <a href="#checkpoint"
-            ><span class="tag">2B</span><strong>Catch up</strong>
-            <p>Review just the two commits since you left.</p></a
-          >
-          <a href="#preview"
-            ><span class="tag">2C</span><strong>Check progress</strong>
-            <p>See that the refund agent is already rerunning tests.</p></a
-          >
           <a href="#collision"
             ><span class="tag">2D</span><strong>Separate edits</strong>
             <p>Compare the overlap and move the other session.</p></a
@@ -1046,13 +1038,13 @@
           >
         </div>
         <p>
-          <span class="label green">After · Proposed</span>Start with the failure, review what changed and keep the
-          agents from editing the same file again.
+          <span class="label green">After · Proposed</span>Start with the failure and keep the agents from editing the
+          same file again.
         </p>
       </section>
     </main>
     <footer>
-      <div class="count" aria-live="polite"><b id="page"></b> / 07 <span id="chapter"></span></div>
+      <div class="count" aria-live="polite"><b id="page"></b> / 05 <span id="chapter"></span></div>
       <nav id="rail" aria-label="Jump to slide"></nav>
       <div class="actions">
         <button class="control" id="prev" title="Previous slide (←)" aria-label="Previous slide">
@@ -1178,76 +1170,6 @@
           ],
         },
         {
-          id: "checkpoint",
-          title: "Since I last looked",
-          short: "Checkpoints",
-          why: "Pick up where you left off. Separate checkpoints keep each session, worktree and PR in context.",
-          before: "Compare the Git timeline, file list and PR discussion against what you remember.",
-          after: "Review only new edits, feedback and check results since your last visit.",
-          today:
-            bar(`${icon("branch")}Git activity ${tail("checkout-api")}`) +
-            row(`<span>Cover refund limits<small>Commit · b942f1e · Git reflog</small></span>${tail("11:28")}`) +
-            row(`<span>Cap partial refunds<small>Commit · 7ca34de · Git reflog</small></span>${tail("11:22")}`) +
-            row("Pull · feat/refunds" + tail("10:51")) +
-            row("Switch branch" + tail("10:42")),
-          views: [
-            bar(`${icon("clock")}Since you left ${tail("18 min ago")}`) +
-              row(`${icon("branch")}2 commits · 5 files ${tail("+84 −21", "green")}`) +
-              row(`${icon("check", "green")}12 local tests passed`) +
-              row(`${icon("pr", "purple")}#482 · 1 new comment`) +
-              row(`${icon("close", "red")}Integration CI ${tail("Passed → Failed", "red")}`) +
-              `<div class="choices">${demo("Review new changes")}${demo("Resume session", 2, true)}</div>`,
-            bar(`${icon("diff")}New changes ${tail(back, "")}`) +
-              row(`${icon("file")}${file} ${tail("1 of 5")}`) +
-              `<code class="diff"><span class="red">− return requested</span><br><span class="green">+ return Math.min(requested, paid)</span></code>` +
-              row("New comment: “What about earlier refunds?”"),
-            bar(`${icon("terminal")}Partial refunds ${tail(back, "")}`) +
-              row("The local tests passed. CI failed on a second refund.") +
-              row("Rerunning integration tests" + tail(spin), "highlight"),
-          ],
-          steps: [
-            ["clock", "Save a checkpoint"],
-            ["diff", "Compare on return"],
-            ["file", "Review the difference"],
-          ],
-        },
-        {
-          id: "preview",
-          title: "Agent activity previews",
-          short: "Agent previews",
-          why: "Tell a long test run from a stuck retry without leaving your current task.",
-          before: "A timer shows how long a session has run. Open the conversation to check its progress.",
-          after: "Preview the current step, recent edits and subtasks. Repeated failures stand out.",
-          today:
-            row(`${icon("search")}Search sessions`, "field dim") +
-            folder +
-            agents +
-            row(`Webhook retries ${tail("12m")}`, "indented") +
-            row(`Receipt formatting ${tail("1h")}`, "indented"),
-          views: [
-            bar(`${spin}Partial refunds ${tail("4m 32s")}`) +
-              row(`<strong>Running integration tests</strong>${tail("3 / 5")}`) +
-              `<div class="progress"><b></b><b></b><b></b><b></b><b></b></div>` +
-              row(`${icon("check", "green")}Capped refunds and added tests`) +
-              row(`${icon("file")}5 files changed ${tail("+84 −21", "green")}`) +
-              `<div class="choices">${demo("Run details")}${demo("Simulate retries", 2, true)}</div>`,
-            bar(`Run details ${tail(back, "")}`) +
-              row(`${icon("terminal")}1 subagent · Integration tests`) +
-              row("Model · Code (alias)" + tail("8.4k tokens")) +
-              row("Estimated cost" + tail("$0.06")) +
-              row("Usage and cost depend on available events and pricing.", "dim"),
-            bar(`${icon("alert", "orange")}Possible stall ${tail(back, "")}`) +
-              row("The same test failed three times in a row.") +
-              `<code class="diff red">refund.test.ts · repeated refund</code>` +
-              row("Last progress" + tail("6 min ago")),
-          ],
-          steps: [
-            ["terminal", "Read agent events"],
-            ["grid", "Summarize progress"],
-            ["alert", "Flag repeated failures"],
-          ],
-        },
-        {
           id: "collision",
           title: "Agent collision detection",
           short: "Collisions",
@@ -1357,7 +1279,7 @@
         section.id = feature.id
         section.dataset.title = feature.short
         section.innerHTML = `
-          <div class="intro"><div><div class="tag">Phase 2${"ABCDE"[index]}</div><h2>${feature.title}</h2></div><p>${feature.why}</p></div>
+          <div class="intro"><div><div class="tag">Phase 2${"ADE"[index]}</div><h2>${feature.title}</h2></div><p>${feature.why}</p></div>
           <div class="compare">${side(false, feature.before, feature.today)}${side(true, feature.after, feature.views[0])}</div>
           <div class="steps">${feature.steps.map(([symbol, text]) => `<span>${icon(symbol)}${text}</span>`).join("<i></i>")}</div>`
         $("#walkthrough").before(section)

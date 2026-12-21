@@ -81,15 +81,14 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
   /** @param {Result} row @param {UiEvent} [event] */
   async function actions(row, event) {
     if (!valid(row)) return
-    if (row.kind === "session") return tree.sessionMenu(event, row.item, row.group, row.unread, true, true)
-    if (row.kind === "folder") return tree.folderMenu(row.group, true, event, true)
+    if (row.kind === "session") return tree.sessionMenu(event, row.item, row.group, row.unread, true)
+    if (row.kind === "folder") return tree.folderMenu(row.group, true, event)
     if (row.kind !== "link") return
     const token = revision
     const links = row.linked || []
     const id = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
-        ...(row.review ? [{ id: "since", title: "Since I last looked" }] : []),
         ...links.map((pr, i) => ({ id: `linked-${i}`, title: `${pr.repo} #${pr.number}` })),
         {
           id: "open",
@@ -105,10 +104,6 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (id === "reader" && row.review) return open(row)
     if (id === "copy") System.CopyText(row.url)
     if (id === "open") System.OpenExternal(row.url)
-    if (id === "since" && row.review) {
-      const { pr } = row.review
-      tree.since({ id: `pr:${pr.repo.toLowerCase()}#${pr.number}`, directory: row.directory || "" }, row.review)
-    }
   }
   /** @param {Result} row */
   function open(row) {
@@ -117,7 +112,6 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (row.kind === "tab") return switchTab(row.tab, row.query)
     stop()
     if (row.kind === "next") return next()
-    if (row.kind === "since") return tree.since()
     if (row.kind === "maintenance") return tree.git.maintenance.open()
     if (row.kind === "watcher") return tree.git.watcher(row.group.path)
     if (row.kind === "worktree-create") return void tree.git.trees.run(row.kind, row.group.path)

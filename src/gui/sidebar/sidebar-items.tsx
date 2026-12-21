@@ -27,7 +27,6 @@ import type { createGrouping } from "./grouping"
 import type { createSessionMarks } from "./session-marks"
 import type { createSessionMenu } from "./session-menu"
 import type { createSessionTabs } from "./session-tabs"
-import { createAgentPreview } from "./agent-preview"
 import { createCollisions } from "./collisions"
 
 export type SidebarItemsDeps = {
@@ -130,7 +129,6 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
     unread,
   } = deps
 
-  const preview = createAgentPreview(deps)
   const collisions = createCollisions(deps)
   const SessionItem = (props: {
     id: string
@@ -154,31 +152,12 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
               "wts-active": activeID() === row().id,
               "wts-unread": unread(row()),
             }}
-            title={search.sidebar && preview.mode() === "hover" ? undefined : row().title}
-            onMouseEnter={(event) => {
-              if (search.sidebar) preview.hover(row(), event.currentTarget)
-            }}
-            onMouseLeave={preview.leave}
-            onClick={(event) => {
-              if (
-                search.sidebar &&
-                preview.mode() !== "off" &&
-                event.target instanceof Element &&
-                event.target.closest(".wts-spinner,.wts-elapsed,.wts-attention,.wts-dot-unread")
-              )
-                return preview.pin(row(), event.currentTarget)
-              preview.close()
+            title={row().title}
+            onClick={() => {
               props.onPick?.()
               openSession(row().id)
             }}
-            onContextMenu={(event) => {
-              preview.close()
-              const anchor = event.currentTarget
-              const entries = sessionMenu(row())
-              if (search.sidebar && preview.mode() !== "off")
-                entries.unshift({ label: ctx.t("agent.title"), run: () => preview.pin(row(), anchor) })
-              openMenu(event, entries)
-            }}
+            onContextMenu={(event) => openMenu(event, sessionMenu(row()))}
           >
             <Show when={!props.hidePin && (pinnedLocally(row().id) || pinnedGlobally(row().id))}>
               <span
@@ -719,6 +698,6 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
     PinnedSection,
     SessionItem,
     WorktreeNode,
-    agents: { runs: preview.runs, collisions: collisions.notices, hasOverlap: collisions.hasOverlap },
+    agents: { collisions: collisions.notices, hasOverlap: collisions.hasOverlap },
   }
 }

@@ -93,17 +93,10 @@ function validRow(name, field, row) {
       Number.isSafeInteger(row.until) &&
       row.until >= -1
     )
-  if (!["aliases", "folderGroups", "snapshot", "checkpoints"].includes(name)) return typeof row === "string"
+  if (!["aliases", "folderGroups", "snapshot"].includes(name)) return typeof row === "string"
   if (!record(row)) return false
   /** @param {string[]} keys */
   const strings = (...keys) => keys.every((key) => typeof row[key] === "string")
-  if (name === "checkpoints")
-    return (
-      strings("id", "directory", "branch", "head", "pr", "revision", "checks", "review") &&
-      ["at", "changes", "waiting", "comments"].every((key) => Number.isSafeInteger(row[key])) &&
-      typeof row.head === "string" &&
-      /^(?:[a-f0-9]{40}|[a-f0-9]{64})?$/.test(row.head)
-    )
   if (name === "aliases")
     return strings("id", "name", "providerID", "modelID", "variant") && !!row.id && !!row.providerID && !!row.modelID
   if (name === "folderGroups")

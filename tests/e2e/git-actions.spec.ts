@@ -46,28 +46,6 @@ test.describe("git actions", () => {
     expect(await loom.git("login", "status", "--porcelain")).toBe(status)
   })
 
-  test("a saved checkpoint shows only the incoming commit and its diff after a pull", async ({ page, loom }) => {
-    await loom.open("ses_timeout")
-    const open = async () => {
-      await page.keyboard.press("ControlOrMeta+Alt+i")
-      await page.getByRole("button", { name: "Since I last looked" }).click()
-    }
-    const since = page.getByRole("dialog", { name: "Since I last looked" })
-    await open()
-    await since.getByRole("button", { name: "Save checkpoint" }).click()
-    await loom.sidebar
-      .getByRole("button", { name: /^api main/ })
-      .getByRole("button", { name: `${await loom.t("git.behind", { count: 1 })} · ${await loom.t("git.pull")}` })
-      .click()
-    await expect(
-      loom.notifications.getByRole("status").filter({ hasText: await loom.plural("git.pulledFiles", 1) }),
-    ).toBeVisible()
-    await open()
-    await expect(since).toContainText("Raise the request timeout")
-    await expect(since).not.toContainText("Initial commit")
-    await since.getByText(/src\/timeout.ts/).click()
-    await expect(since).toContainText("+export const timeoutMs")
-  })
   test("pulling a folder that is behind updates it and reports what changed", async ({ loom }) => {
     await loom.open("ses_timeout")
     const folder = loom.sidebar.getByRole("button", { name: /^api main/ })

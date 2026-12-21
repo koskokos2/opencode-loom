@@ -1,9 +1,8 @@
 const { decodeSession } = require("./sessions")
 const { createWorktree } = require("./worktrees")
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand @param {ReturnType<typeof import("./agent-preview").installPreview>} preview
- * @param {ReturnType<typeof import("./checkpoints").installCheckpoints>} since */
-function sessionActions(ctx, data, expand, preview, since) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand */
+function sessionActions(ctx, data, expand) {
   const { Server, Dialog, Tabs, Menu, Sessions, Toast } = ctx.services
   const pending = new Set()
   /** @type {string[]} */
@@ -196,14 +195,10 @@ function sessionActions(ctx, data, expand, preview, since) {
       pending.delete(item.id)
     }
   }
-  /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog @param {boolean} [result] */
-  async function menu(e, item, folder, unread, dialog, result = false) {
+  /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
+  async function menu(e, item, folder, unread, dialog) {
     const actions = options(e, item, folder, unread, dialog)
-    const id = await Menu.OpenAsync({
-      ...anchor(dialog, e),
-      items: result ? [{ id: "since", title: "Since I last looked" }, ...actions.items] : actions.items,
-    })
-    if (id === "since") return since({ directory: folder.path, id: item.id })
+    const id = await Menu.OpenAsync({ ...anchor(dialog, e), items: actions.items })
     if (id) return actions.run(id)
   }
   /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
@@ -213,7 +208,6 @@ function sessionActions(ctx, data, expand, preview, since) {
     const global = pins.global.includes(item.id)
     /** @type {MenuEntry[]} */
     const items = [
-      ...(!dialog && preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
       { id: "read", title: unread ? "Mark as read" : "Mark as unread" },
       { kind: "separator" },
       ...(Server.IsLive()
@@ -241,7 +235,6 @@ function sessionActions(ctx, data, expand, preview, since) {
   }
   /** @param {string} id @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
   async function run(id, e, item, folder, unread, dialog) {
-    if (id === "activity") return preview.show(item.id)
     if (id === "changes") return data.changes.working(folder.path, item.id)
     if (id === "read") {
       const ids = new Set(data.marks.Get().unread)

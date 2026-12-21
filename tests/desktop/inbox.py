@@ -1,7 +1,7 @@
 """Inbox grouping, attention shortcuts, snoozing and restoring in Desktop."""
 
 from groups import plain_menu
-from sidebar import elements, seeded
+from sidebar import elements
 
 
 def check_inbox(out, run, tap, key):
@@ -47,13 +47,12 @@ def check_inbox(out, run, tap, key):
 
 
 def live_inbox(out, run, tap, key, git, request, url, directories, gui):
-    repo, other = directories[:2]
+    repo = directories[0]
 
     def session(name, path):
         return request("session", {"title": name, "location": {"directory": str(path)}})["data"]["id"]
 
     active = session("Checkout session", repo)
-    target = session("Refund session", other)
 
     def launch(name, events, **kwargs):
         return run(name, events, live=(url, active), **kwargs)
@@ -62,14 +61,9 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
         return [e.get("text", "") for e in elements(out, name)]
 
     start = [key("i", 1.45, cmd=True, alt=True)]
-    since = start + [tap("loom-inbox-since", 2.4)]
-    first = launch("first", since)
-    assert "loom-since-save" in first and "loom-since-resume" in first
-    assert "Save a starting point to compare against next time." in texts("first")
-    manual = launch("save", since + [tap("loom-since-save", 3.1)])
-    assert "loom-since" not in manual
+    assert "loom-inbox-since" not in launch("first", start)
 
-    def commit(text, amend=False):
+    def commit(text):
         (repo / "tracked.txt").write_text(text + "\n")
         git("add", "tracked.txt")
         git(
@@ -78,7 +72,6 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
             "-c",
             "user.email=test@example.invalid",
             "commit",
-            *(["--amend"] if amend else []),
             "-m",
             text,
         )
@@ -87,11 +80,6 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
     git("branch", "--set-upstream-to=upstream")
     commit("Implement checkout")
     (repo / "dirty.txt").write_text("Uncommitted only\n")
-    changed = launch("committed", since + [tap("loom-since-file-tracked.txt", 3.45)], at=4.6)
-    assert "loom-since-patch" in changed
-    assert changed["loom-since-working"]["label"] == "Working copy · 0 → 1 changed file"
-    assert any("Implement checkout" in text for text in texts("committed"))
-    assert "loom-since-file-dirty.txt" not in changed
     notices = launch("notices", start)
     assert "loom-choice-git:" + str(repo) in notices
     assert "loom-choice-pr:example/demo#18" in notices
@@ -107,38 +95,6 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
     assert "loom-choice-pr:example/demo#18" in launch(
         "saved-snooze", start + [tap("loom-inbox-snoozed", 2.6)]
     )
-    switch = [
-        tap("loom-session-" + target, 2),
-        key("i", 2.8, cmd=True, alt=True),
-        tap("loom-inbox-since", 3.45),
-    ]
-    autosaved = launch("leave", switch, at=4.7)
-    assert "loom-since-other-" + str(repo) in autosaved
-    launch("return", since)
-    assert "No new commits" in texts("return")
-    commit("Rewrite checkout", True)
-    rewritten = launch("rewrite", since)
-    assert "History diverged · comparing the two snapshots" in texts("rewrite")
-    assert "loom-since-file-tracked.txt" in rewritten
-    missing = {
-        "id": active,
-        "directory": str(repo),
-        "at": 1000,
-        "branch": "main",
-        "head": "a" * 40,
-        "changes": 0,
-        "pr": "",
-        "revision": "",
-        "checks": "",
-        "review": "",
-        "comments": 0,
-        "waiting": 0,
-    }
-    plugin = seeded(out, gui, "expired", {"checkpoints": {"list": [missing]}})
-    expired = launch("expired", since, plugin=plugin)
-    assert "loom-since-save" in expired and any("isn’t available" in text for text in texts("expired"))
-    resume = switch + [tap("loom-since-other-" + str(repo), 4.15), tap("loom-since-resume", 5.05)]
-    assert launch("resume", resume, at=6.3)["title-button"]["label"] == "Checkout session"
     # Complete CI while the Inbox tab is hidden. A passing but blocked PR
     # drops out of all three sections. Its next run must still be visible.
     rollup = out / "check-state"
@@ -155,10 +111,6 @@ def live_inbox(out, run, tap, key, git, request, url, directories, gui):
     assert "loom-popup-pr-example/demo#19" in launch("ci-finished", palette)
     rollup.write_text("PENDING")
     assert "loom-choice-" + ci in launch("ci-again", start)
-    review = palette + [key("Enter", 3.05, shift=True), tap("popup-item-since", 3.65)]
-    result = launch("review", review, at=4.7)
-    assert "loom-since-pr" in result and "loom-since-resume" not in result
-    assert "example/demo #19" in texts("review")
     opened = launch("inbox-pr", start + [tap("loom-choice-" + ci, 2.75)], at=5.5)
     assert "side-tab-opencode-worktree-sidebar-pr_example_demo_19" in opened
     assert "loom-choice-filter" not in opened

@@ -54,36 +54,14 @@ test("a terminal event preceding its tool and a delivered prompt preceding enque
   const payload = { sessionID: "s", id: "tool", assistantMessageID: "step", inboxID: "queued", item: { type: "user" } }
   for (const type of ["inbox.delivered", "inbox.enqueued", "tool.failed", "tool.input.started"])
     log.receive("session." + type, { ...payload, name: "edit" }, "s", "/work", 100)
-  expect(log.tools("s")).toEqual([])
+  log.receive("session.tool.called", { ...payload, input: { path: "/work/a.txt" } }, "s", "/work", 100)
+  expect(log.receive("session.tool.success", { ...payload, executed: false }, "s", "/work", 100)).toBeFalsy()
   expect(log.queued().size).toBe(0)
   for (const type of ["synthetic", "move", "user"])
     log.receive("session.inbox.enqueued", { ...payload, inboxID: type, item: { type } }, type, "/work", 101)
   expect([...log.queued()]).toEqual(["user"])
   log.receive("session.inbox.cancelled", { ...payload, inboxID: "user" }, "user", "/work", 102)
   expect(log.queued().size).toBe(0)
-})
-
-test("preview keeps bounded summaries without storing command text, output or duplicate usage", () => {
-  const log = observeActivity()
-  send(log, "s", "todowrite", "todo", { todos: [{ content: "Verify", status: "completed" }, null] })
-  send(log, "s", "shell", "run", { command: "bun test secret" }, { result: { metadata: { exit: 1 } } })
-  send(log, "s", "shell", "again", { command: "bun test secret" }, { fail: true })
-  expect(log.run("s")).toMatchObject({ tasks: ["✓ Verify"], tests: [{ ok: false }, { ok: false }], failures: 2 })
-  expect(log.run("s").tokens).toBeUndefined()
-  const step = {
-    sessionID: "s",
-    assistantMessageID: "step",
-    tokens: { input: 10, output: 4 },
-    cost: 0.02,
-    files: ["one", "one", null],
-  }
-  for (let i = 0; i < 2; i++) log.receive("session.step.ended", step, "s", "/work", 120)
-  expect(log.run("s")).toMatchObject({ cost: 0.02, tokens: 14, files: [{ path: "one" }] })
-  expect(JSON.stringify(log.run("s"))).not.toContain("secret")
-  log.reset("s")
-  expect(log.run("s")).toBeUndefined()
-  for (let i = 0; i < 101; i++) send(log, String(i), "read", "r", {})
-  expect(log.run("0")).toBeUndefined()
 })
 
 test("one clock spans subagent handoff and a queued prompt, and stops on disposal", () => {

@@ -43,7 +43,7 @@ function changesRoute(ctx, unused) {
   /** @param {string} directory @param {string} [id] @param {"restore"|"draft"} [mode] */
   async function working(directory, id, mode) {
     if (opening || isDisposed()) return
-    if (Dialog.IsOpen("switcher") || Dialog.IsOpen("agent-activity")) Dialog.Close()
+    if (Dialog.IsOpen("switcher")) Dialog.Close()
     const here = Sessions.Routed()
     opening = true
     try {

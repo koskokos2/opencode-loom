@@ -42,10 +42,10 @@ parser.add_argument(
     "--recovery", action="store_true", help="Test named Git backups and restore in an isolated checkout"
 )
 parser.add_argument(
-    "--inbox", action="store_true", help="Test Inbox and saved checkpoints in a disposable repository"
+    "--inbox", action="store_true", help="Test Inbox notices and snoozes in a disposable repository"
 )
 parser.add_argument("--moves", action="store_true", help="Move a session while a local model is responding")
-parser.add_argument("--activity", action="store_true", help="Test agent previews and shared edits with --cli")
+parser.add_argument("--activity", action="store_true", help="Test activity marks and shared edits with --cli")
 parser.add_argument(
     "--groups",
     action="store_true",
@@ -365,7 +365,7 @@ def check_layout():
     for name, target in [("strip", jump), ("row", jump.replace("loom-jump-", "loom-session-"))]:
         actions = run("context-" + name, [tap(target, 0.7, secondary=True)], "sessions")
         assert all(
-            "popup-item-" + entry in actions for entry in ["read", "changes", "activity", "local", "global"]
+            "popup-item-" + entry in actions for entry in ["read", "changes", "local", "global"]
         )
         assert "popup-item-since" not in actions
     assert sidebar["sidebar-list"]["rect"][3] == 0 and sidebar["nav-sessions-actions"]["rect"][1] >= 800
@@ -746,10 +746,8 @@ def check_live(cli):
                 from groups import plain_menu
 
                 labels = plain_menu(out, "actions")
-                assert labels[0] == "Agent activity" and labels[1] in ("Mark as read", "Mark as unread"), (
-                    labels
-                )
-                assert labels[2:] == [
+                assert labels[0] in ("Mark as read", "Mark as unread"), labels
+                assert labels[1:] == [
                     "Rename",
                     "Move",
                     "Fork",
@@ -1038,7 +1036,7 @@ def check_live(cli):
 if args.activity and not args.cli:
     from activity import check_activity
 
-    check_activity(out, running_scene, tap, key, menu, MANIFEST.parent, run)
+    check_activity(out, running_scene, tap, key, menu, MANIFEST.parent)
 elif args.sidebar and not args.cli:
     from sidebar import check_sidebar
 

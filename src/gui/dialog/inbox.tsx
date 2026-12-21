@@ -9,9 +9,7 @@ import type { createBranchPrs } from "../prs/branch-prs"
 import type { createPrActions } from "../prs/pr-actions"
 import { mergeLabel, merges } from "../prs/merge-tracking"
 import { basename } from "../paths"
-import { createCheckpoints } from "./checkpoints"
 import type { SessionRow, StripKind } from "../session-types"
-import type { createAgentRuns } from "../sidebar/agent-runs"
 import type { DialogTab } from "./dialog-types"
 import type { createMessageSearch, MessageSearchDeps } from "./message-search"
 
@@ -28,7 +26,6 @@ export type Workspace = Pick<
     gitStates: ReturnType<typeof createGitState>["gitStates"]
     stripKindOf: (session: SessionRow) => StripKind | undefined
     prs: Accessor<PullRequests | undefined>
-    runs: ReturnType<typeof createAgentRuns>
     collisions: Accessor<Notice[]>
   }
 type InboxDeps = Workspace &
@@ -151,7 +148,6 @@ function collect(d: InboxDeps) {
 }
 
 export function createInbox(d: InboxDeps) {
-  const checkpoints = createCheckpoints(d)
   const { ctx, stores, ActiveList } = d
   const ui = ctx.ui
   const items = createMemo(() => collect(d))
@@ -255,9 +251,6 @@ export function createInbox(d: InboxDeps) {
               </button>
             )}
           </For>
-          <button type="button" onClick={() => checkpoints.open()}>
-            {ctx.t("since.title")}
-          </button>
         </div>
         <Show when={mode() !== "sessions"} fallback={<ActiveList {...props} />}>
           <div class="wts-search">
@@ -318,5 +311,5 @@ export function createInbox(d: InboxDeps) {
       </div>
     )
   }
-  return { List, count, visible, next, checkpoints }
+  return { List, count, visible, next }
 }

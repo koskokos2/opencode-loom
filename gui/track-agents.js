@@ -4,7 +4,6 @@ const { observeActivity, formatElapsed } = require("./generated/agent-activity")
 function trackAgents(ctx, invalidate) {
   const { Sessions, Server, System, Toast } = ctx.services
   const clock = ctx.CreateSignal()
-  const detail = ctx.CreateSignal()
   /** @type {Map<string,{start:number,quiet?:number}>} */
   const running = new Map()
   /** @type {Map<string,LocalSession[]>} */
@@ -24,8 +23,6 @@ function trackAgents(ctx, invalidate) {
   let handoff
   /** @type {TaskHandle|undefined} */
   let expiry
-  /** @type {TaskHandle|undefined} */
-  let redraw
   let disposed = false
   let deadline = 0
   // Let each visible render request the next tick. Closing the last surface
@@ -40,7 +37,7 @@ function trackAgents(ctx, invalidate) {
     return version
   }
   // Inbox can show a running session without rendering any clocks. End the
-  // grace period independently, even when all preview surfaces are hidden.
+  // grace period independently, even when no clock is rendered.
   function scheduleHandoff() {
     if (handoff || disposed) return
     let next = Infinity
@@ -165,22 +162,14 @@ function trackAgents(ctx, invalidate) {
     const family = root(id)
     if (event.type === "session.execution.started" && family === id && !running.has(id)) observed.reset(id)
     if (observed.receive(event.type, payload, family, event.directory || s?.directory || "", System.Now())) invalidate()
-    if (!redraw)
-      redraw = task.delay(0.15, () => {
-        redraw = undefined
-        detail.Fire()
-      })
   }
   for (const event of [
     "execution.started",
     "inbox.",
-    "step.started",
-    "step.ended",
     "tool.input.started",
     "tool.called",
     "tool.success",
     "tool.failed",
-    "tool.progress",
   ])
     Server.OnEvent("session." + event, { server: "local" }).Connect(receive)
   Server.Connected.Connect((connected) => {
@@ -195,14 +184,12 @@ function trackAgents(ctx, invalidate) {
     handoff?.cancel()
     handoff = undefined
     invalidate()
-    detail.Fire()
   })
   ctx.Disposing.Connect(() => {
     disposed = true
     timer?.cancel()
     handoff?.cancel()
     expiry?.cancel()
-    redraw?.cancel()
   })
   /** @param {string} id */
   function elapsed(id) {
@@ -214,10 +201,8 @@ function trackAgents(ctx, invalidate) {
     elapsed,
     title,
     clockVersion,
-    detail,
     children,
     running,
-    observed: () => observed,
     conflicts: () => conflicts,
     dismissNotice: (/** @type {Collision} */ item) => {
       if (notice && notice.directory === item.directory && notice.file === item.file) {

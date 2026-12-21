@@ -100,33 +100,6 @@ exports[`GUI plugin definition keeps every store's name, scope, schema and initi
     },
     "scope": "global",
   },
-  "agentPreview": {
-    "initial": {
-      "mode": "hover",
-    },
-    "schema": {
-      "definitions": {},
-      "dialect": "draft-2020-12",
-      "schema": {
-        "additionalProperties": true,
-        "properties": {
-          "mode": {
-            "enum": [
-              "hover",
-              "click",
-              "off",
-            ],
-            "type": "string",
-          },
-        },
-        "required": [
-          "mode",
-        ],
-        "type": "object",
-      },
-    },
-    "scope": "global",
-  },
   "agentPrs": {
     "initial": {
       "mode": "open",
@@ -840,132 +813,6 @@ exports[`GUI plugin definition keeps every store's name, scope, schema and initi
         },
         "required": [
           "files",
-        ],
-        "type": "object",
-      },
-    },
-    "scope": "global",
-  },
-  "checkpoints": {
-    "initial": {
-      "list": [],
-    },
-    "schema": {
-      "definitions": {},
-      "dialect": "draft-2020-12",
-      "schema": {
-        "additionalProperties": true,
-        "properties": {
-          "list": {
-            "items": {
-              "additionalProperties": true,
-              "properties": {
-                "at": {
-                  "anyOf": [
-                    {
-                      "type": "number",
-                    },
-                    {
-                      "enum": [
-                        "Infinity",
-                        "-Infinity",
-                        "NaN",
-                      ],
-                      "type": "string",
-                    },
-                  ],
-                },
-                "branch": {
-                  "type": "string",
-                },
-                "changes": {
-                  "anyOf": [
-                    {
-                      "type": "number",
-                    },
-                    {
-                      "enum": [
-                        "Infinity",
-                        "-Infinity",
-                        "NaN",
-                      ],
-                      "type": "string",
-                    },
-                  ],
-                },
-                "checks": {
-                  "type": "string",
-                },
-                "comments": {
-                  "anyOf": [
-                    {
-                      "type": "number",
-                    },
-                    {
-                      "enum": [
-                        "Infinity",
-                        "-Infinity",
-                        "NaN",
-                      ],
-                      "type": "string",
-                    },
-                  ],
-                },
-                "directory": {
-                  "type": "string",
-                },
-                "head": {
-                  "type": "string",
-                },
-                "id": {
-                  "type": "string",
-                },
-                "pr": {
-                  "type": "string",
-                },
-                "review": {
-                  "type": "string",
-                },
-                "revision": {
-                  "type": "string",
-                },
-                "waiting": {
-                  "anyOf": [
-                    {
-                      "type": "number",
-                    },
-                    {
-                      "enum": [
-                        "Infinity",
-                        "-Infinity",
-                        "NaN",
-                      ],
-                      "type": "string",
-                    },
-                  ],
-                },
-              },
-              "required": [
-                "id",
-                "directory",
-                "at",
-                "head",
-                "branch",
-                "changes",
-                "pr",
-                "revision",
-                "checks",
-                "review",
-                "comments",
-                "waiting",
-              ],
-              "type": "object",
-            },
-            "type": "array",
-          },
-        },
-        "required": [
-          "list",
         ],
         "type": "object",
       },
@@ -3735,23 +3582,6 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "activity.untracked": "Untracked",
     "activity.view": "View",
     "activity.when": "When",
-    "agent.child": "Subagent",
-    "agent.click": "Click only",
-    "agent.close": "Close preview",
-    "agent.description": "Hover a session to preview progress. Click a status mark or use the session menu to pin the preview.",
-    "agent.failed": "{{tool}} failed {{count}} times in a row",
-    "agent.files": "Files reported this run · {{count}}",
-    "agent.hover": "Hover and click",
-    "agent.idle": "Idle",
-    "agent.last": "Last activity · {{time}} ago",
-    "agent.off": "Off",
-    "agent.open": "Open session",
-    "agent.request": "Open request",
-    "agent.setting": "Agent activity previews",
-    "agent.stall": "Possible stall · no recent tool or step events",
-    "agent.tests": "Test commands · {{count}} observed, {{failed}} failed",
-    "agent.title": "Agent activity",
-    "agent.tokens": "{{count}} input/output tokens",
     "agentPr.dismiss": "Dismiss",
     "agentPr.github": "Open on GitHub",
     "agentPr.label": "PR #{{number}}",
@@ -5086,26 +4916,6 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "settings.title": "Loom",
     "showLess": "Show less",
     "showMore": "Show more",
-    "since.agentFiles": "Files reported by this agent · {{files}}",
-    "since.changed": "Head changed",
-    "since.ci": "Checks",
-    "since.comments": "New comments · {{count}}",
-    "since.commits": "New commits",
-    "since.empty": "Open a session in a Git worktree to start tracking changes.",
-    "since.feedback": "New feedback",
-    "since.files": "{{count}} files in the committed diff",
-    "since.first": "Save a starting point to compare against next time.",
-    "since.history": "History diverged · comparing the two snapshots",
-    "since.noDiff": "No text diff available.",
-    "since.other": "Other worktrees",
-    "since.resume": "Resume session",
-    "since.review": "Review",
-    "since.same": "No new commits",
-    "since.save": "Save checkpoint",
-    "since.threads": "Threads awaiting you",
-    "since.title": "Since I last looked",
-    "since.unavailable": "The saved revision isn’t available in this checkout.",
-    "since.working": "Working copy · {{before}} → {{after}} changed files",
     "strip.running.one": "1 running",
     "strip.running.other": "{{count}} running",
     "strip.showAll": "Show all",
@@ -5143,7 +4953,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 304747,
-  "sha256": "3da87ced7d85f9765f49206db70cf12856707ae95de1abdc3fc25d75ad2f295b",
+  "length": 302295,
+  "sha256": "3c9bc5587f36d43dcbd60789cc5ce8e4ee475255f1ac2dd1dfee960f68257f70",
 }
 `;

@@ -46,10 +46,6 @@ export function createPalette(d: Deps) {
       section: "navigation",
       run: () => start(commands),
     }))
-  const since = (directory: string, id = "") => ({
-    label: ctx.t("since.title"),
-    run: () => d.inbox.checkpoints.open({ directory, id }),
-  })
   function directoryMetadata() {
     const projects = new Map(
       d.projects().flatMap((project) => project.directories.map((directory) => [directory, project.name] as const)),
@@ -81,7 +77,7 @@ export function createPalette(d: Deps) {
         detail: basename(row.directory),
         session: d.stripKindOf(row),
         open: () => d.openSession(row.id),
-        menu: () => [since(row.directory, row.id), ...d.sessionMenu(row)],
+        menu: () => d.sessionMenu(row),
       }))
     const folders: Result[] = dirs.map((directory) => {
       const state = d.gitStates()[directory]
@@ -98,12 +94,12 @@ export function createPalette(d: Deps) {
           .filter(Boolean)
           .join(" · "),
         open: () => void d.showChanges({ directory, working: true }),
-        menu: () => [since(directory), ...d.folderMenu(directory)],
+        menu: () => d.folderMenu(directory),
       }
     })
     const requests: Result[] = []
     const seen = new Set<string>()
-    function add(pr: BranchPullRequest, open: () => void, directory: string | undefined, row?: PullRequest) {
+    function add(pr: BranchPullRequest, open: () => void, row?: PullRequest) {
       const key = `${pr.repo.toLowerCase()}#${pr.number}`
       if (seen.has(key)) return
       seen.add(key)
@@ -117,18 +113,7 @@ export function createPalette(d: Deps) {
         failed: pr.checks === "FAILURE" || pr.checks === "ERROR",
         ready: d.prReadiness(pr) === "ready",
         open,
-        menu: () => [
-          {
-            label: ctx.t("since.title"),
-            run: () =>
-              d.inbox.checkpoints.openReview(directory ?? "", {
-                pr: { ...pr, headSha: pr.headSha ?? row?.headSha },
-                open,
-                count: row?.comments,
-              }),
-          },
-          { label: ctx.t("agentPr.github"), run: () => ctx.system.openExternal(pr.url) },
-        ],
+        menu: () => [{ label: ctx.t("agentPr.github"), run: () => ctx.system.openExternal(pr.url) }],
       })
     }
     const issues: Result[] = []
@@ -148,17 +133,11 @@ export function createPalette(d: Deps) {
         })
       }
     for (const row of listed) {
-      const { directory, pr } = d.listedBranchPr(row)
-      add(
-        pr,
-        () => void d.openListed(row),
-        directory ?? list?.folders[row.repo]?.[0] ?? d.sprint()?.folders[row.repo]?.[0],
-        row,
-      )
+      add(d.listedBranchPr(row).pr, () => void d.openListed(row), row)
     }
     for (const directory of dirs) {
       const pr = d.branchPr(directory)
-      if (pr) add(pr, () => void d.openFolderPr(directory, pr), directory)
+      if (pr) add(pr, () => void d.openFolderPr(directory, pr))
     }
     return { sessions, folders, requests, issues }
   }
@@ -166,7 +145,6 @@ export function createPalette(d: Deps) {
     const result: Result[] = [
       { title: ctx.t("inbox.open"), open: () => d.openDialog("active") },
       { title: ctx.t("inbox.next"), open: d.inbox.next },
-      { title: ctx.t("since.title"), open: () => d.inbox.checkpoints.open() },
       { title: ctx.t("command.searchMessages"), open: () => d.showMessageSearch() },
       { title: ctx.t("newSession"), open: () => d.openDialog("new") },
     ]

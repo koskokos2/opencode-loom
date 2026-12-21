@@ -141,15 +141,7 @@ var relativeTime = (time, now) => {
 var DAY_MS = 24 * 60 * 60 * 1000;
 
 // src/agent-activity.ts
-function report(run, paths, at) {
-  const latest = new Set(paths);
-  run.files = [
-    ...run.files.filter((file) => !latest.has(file.path)),
-    ...Array.from(latest, (path) => ({ path, at }))
-  ].slice(-200);
-}
 var record = (x) => !!x && typeof x === "object" && !Array.isArray(x);
-var amount = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 function remember(map, key, value, limit) {
   map.delete(key);
   map.set(key, value);
@@ -158,12 +150,10 @@ function remember(map, key, value, limit) {
 }
 function observeActivity() {
   const calls = new Map;
-  const runs = new Map;
   const completed = new Map;
   const pending = new Map;
   let edits = [];
   function reset(root) {
-    runs.delete(root);
     for (const [key, call] of calls)
       if (call.root === root)
         calls.delete(key);
@@ -188,81 +178,49 @@ function observeActivity() {
       return;
     }
     const step = data.assistantMessageID;
-    if (typeof step !== "string")
+    if (typeof step !== "string" || typeof data.id !== "string")
       return;
-    const stepKey = JSON.stringify(["step", id, step]);
     const key = JSON.stringify(["call", id, step, data.id]);
-    if (type.startsWith("session.step.") && completed.has(stepKey) || completed.has(key))
+    if (completed.has(key))
       return;
-    const run = runs.get(root) ?? { at: now, failures: 0, tests: [], files: [], tasks: [] };
-    if (type === "session.step.started") {
-      if (record(data.model) && typeof data.model.id === "string")
-        run.model = data.model.id;
-    } else if (type === "session.step.ended") {
-      remember(completed, stepKey, true, 1000);
-      if (record(data.tokens) && amount(data.tokens.input) && amount(data.tokens.output))
-        run.tokens = (run.tokens ?? 0) + data.tokens.input + data.tokens.output;
-      if (amount(data.cost))
-        run.cost = (run.cost ?? 0) + data.cost;
-      if (Array.isArray(data.files)) {
-        const files = data.files.slice(0, 200).filter((s) => typeof s === "string");
-        report(run, files, now);
+    if (type === "session.tool.input.started" && typeof data.name === "string") {
+      if (!calls.has(key))
+        remember(calls, key, { root, name: data.name, directory, paths: [] }, 300);
+    } else {
+      const call = calls.get(key);
+      const terminal = type === "session.tool.success" || type === "session.tool.failed";
+      if (terminal) {
+        remember(completed, key, true, 1000);
+        calls.delete(key);
       }
-    } else if (typeof data.id === "string") {
-      if (type === "session.tool.input.started" && typeof data.name === "string") {
-        if (!calls.has(key))
-          remember(calls, key, { root, name: data.name, directory, paths: [] }, 300);
-      } else {
-        const call = calls.get(key);
-        const terminal = type === "session.tool.success" || type === "session.tool.failed";
-        if (terminal) {
-          remember(completed, key, true, 1000);
-          calls.delete(key);
-        }
-        if (!call || call.root !== root)
-          return;
-        if (type === "session.tool.called" && record(data.input)) {
-          const input = data.input;
-          call.directory = directory || call.directory;
-          if (call.directory)
-            call.paths = targets(call.name, input, call.directory);
-          if (call.name === "todowrite" && Array.isArray(input.todos))
-            call.tasks = input.todos.slice(0, 50).flatMap((t) => record(t) && typeof t.content === "string" ? [(t.status === "completed" ? "✓ " : "○ ") + t.content.slice(0, 160)] : []);
-          if (/^(bash|shell)$/.test(call.name) && typeof input.command === "string")
-            call.test = /^\s*(?:(?:bun|npm|pnpm|yarn|cargo|go) test|pytest|vitest|jest)(?:\s|$)/.test(input.command);
-        } else if (terminal) {
-          const meta = record(data.metadata) ? data.metadata : {};
-          const exit = meta.exit ?? meta.exitCode;
-          const ok = type === "session.tool.success" && (typeof exit !== "number" || exit === 0);
-          run.last = call.name;
-          run.failures = ok ? 0 : run.failed === call.name ? run.failures + 1 : 1;
-          run.failed = ok ? undefined : call.name;
-          if (ok && call.tasks)
-            run.tasks = call.tasks;
-          if (call.test)
-            run.tests = [...run.tests, { at: now, ok }].slice(-20);
-          if (ok && data.executed !== true && call.paths.length) {
-            const patches = new Map;
-            if (Array.isArray(meta.files)) {
-              for (const entry of meta.files.slice(0, 100))
-                if (record(entry) && typeof entry.file === "string" && typeof entry.patch === "string")
-                  patches.set(entry.file, entry.patch);
-            }
-            const batch = call.paths.map((file) => {
-              const patch = patches.get(file) ?? (call.paths.length === 1 ? meta.diff : undefined);
-              const lines = typeof patch === "string" ? changedLines(patch) : [];
-              return { directory: call.directory, file, id: root, at: now, lines };
-            });
-            edits = [...edits, ...batch].slice(-500);
-            edited = true;
-            report(run, call.paths, now);
+      if (!call || call.root !== root)
+        return;
+      if (type === "session.tool.called" && record(data.input)) {
+        const input = data.input;
+        call.directory = directory || call.directory;
+        if (call.directory)
+          call.paths = targets(call.name, input, call.directory);
+      } else if (terminal) {
+        const meta = record(data.metadata) ? data.metadata : {};
+        const exit = meta.exit ?? meta.exitCode;
+        const ok = type === "session.tool.success" && (typeof exit !== "number" || exit === 0);
+        if (ok && data.executed !== true && call.paths.length) {
+          const patches = new Map;
+          if (Array.isArray(meta.files)) {
+            for (const entry of meta.files.slice(0, 100))
+              if (record(entry) && typeof entry.file === "string" && typeof entry.patch === "string")
+                patches.set(entry.file, entry.patch);
           }
+          const batch = call.paths.map((file) => {
+            const patch = patches.get(file) ?? (call.paths.length === 1 ? meta.diff : undefined);
+            const lines = typeof patch === "string" ? changedLines(patch) : [];
+            return { directory: call.directory, file, id: root, at: now, lines };
+          });
+          edits = [...edits, ...batch].slice(-500);
+          edited = true;
         }
       }
-    } else
-      return;
-    run.at = now;
-    remember(runs, root, run, 100);
+    }
     return edited;
   }
   function conflicts(now, locations) {
@@ -274,8 +232,6 @@ function observeActivity() {
     reset,
     conflicts,
     queued: () => new Set(pending.values()),
-    run: (root) => runs.get(root),
-    tools: (root) => [...calls.values()].filter((c) => c.root === root).map((c) => c.name),
     expires: () => edits.length ? edits[0].at + 600001 : undefined
   };
 }

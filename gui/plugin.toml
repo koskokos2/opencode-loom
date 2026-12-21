@@ -27,9 +27,6 @@ name = "activityStrip"
 name = "stripStyle"
 
 [[stores]]
-name = "agentPreview"
-
-[[stores]]
 name = "activityTime"
 
 [[stores]]
@@ -127,9 +124,6 @@ name = "prChangesSources"
 
 [[stores]]
 name = "snoozed"
-
-[[stores]]
-name = "checkpoints"
 
 [[stores]]
 name = "idleSessions"

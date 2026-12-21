@@ -281,7 +281,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   function open(ref) {
     if (!valid(ref)) return
     if (Sessions.Routed()?.serverId !== "local") return github(ref)
-    if (Dialog.IsOpen("switcher") || Dialog.IsOpen("since")) Dialog.Close()
+    if (Dialog.IsOpen("switcher")) Dialog.Close()
     panels.exit()
     Layout.OpenPanel("pr", { instance: instance(ref) })
   }

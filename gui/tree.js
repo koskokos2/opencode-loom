@@ -8,9 +8,9 @@ const { tint } = require("./group-editor")
 const { installAliases } = require("./aliases")
 const { treeKeys } = require("./picker-keys")
 const { folderDetails } = require("./folder-details")
-const { installPreview } = require("./agent-preview")
+const { installActivityTime } = require("./activity-time")
+const { titleScroll } = require("./title-scroll")
 const { installComparison } = require("./compare-edits")
-const { installCheckpoints } = require("./checkpoints")
 const { folderCommands } = require("./folder-commands")
 const { scrollFades } = require("./scroll-fades")
 const { measureWidth } = require("./viewport-size")
@@ -44,20 +44,19 @@ function createSearch(ctx, data) {
   return { search, popup, history, cursor, changed }
 }
 
-/** @param {TreeData} data @param {ReturnType<typeof installPreview>} preview @param {ReturnType<typeof sessionActions>} actions @param {(row:TreeRow,dialog:boolean,keep?:boolean)=>void} select */
-function createSessionRow(data, preview, actions, select) {
-  /** @param {TreeRow} row @param {Item} item @param {boolean} dialog @param {boolean} active @param {Set<string>} marks @param {(entered:boolean)=>void} hover */
-  return (row, item, dialog, active, marks, hover) => {
+/** @param {TreeData} data @param {ReturnType<typeof installActivityTime>} time @param {ReturnType<typeof titleScroll>} titles @param {ReturnType<typeof sessionActions>} actions @param {(row:TreeRow,dialog:boolean,keep?:boolean)=>void} select */
+function createSessionRow(data, time, titles, actions, select) {
+  /** @param {TreeRow} row @param {Item} item @param {boolean} dialog @param {boolean} active @param {Set<string>} marks */
+  return (row, item, dialog, active, marks) => {
     const unread = marks.has(item.id)
     const kind = status(item, marks)
     const prefix = dialog ? "loom-popup-" : "loom-"
     const key = prefix + row.key
-    const help = preview.help(item, dialog)
     const inset = row.flat || row.global
     const contents = [
-      preview.titles.label(key, item.title, {
+      titles.label(key, item.title, {
         size: 13,
-        mr: item.draft ? 0 : preview.titles.margin(key),
+        mr: item.draft ? 0 : titles.margin(key),
         weight: unread ? "semibold" : active ? "medium" : "regular",
         color: active || unread ? "text-strong" : "text-muted",
         hoverGroupColor: "text-strong",
@@ -95,7 +94,7 @@ function createSessionRow(data, preview, actions, select) {
             label: "Archive " + item.title,
             help: "Archive session",
             revealOnHover: true,
-            fill: preview.titles.margin(key) ? (dialog ? "bg-base" : "bg-weak") : undefined,
+            fill: titles.margin(key) ? (dialog ? "bg-base" : "bg-weak") : undefined,
             w: 14,
             h: 14,
             center: true,
@@ -107,35 +106,12 @@ function createSessionRow(data, preview, actions, select) {
       )
     if (kind) {
       const elapsed = kind === "running" ? data.agents.elapsed(item.id) : ""
-      const indicator = [
-        ...(elapsed ? [ui.text(elapsed, { size: 11, tabular: true, color: "text-muted" })] : []),
-        mark(kind),
-      ]
-      if (preview.enabled())
-        contents.push(
-          ui.row(
-            {
-              key: (dialog ? "loom-popup-agent-" : "loom-agent-") + item.id,
-              align: "center",
-              gap: 4,
-              px: 2,
-              h: 22,
-              role: "button",
-              focusable: true,
-              label: "Agent activity: " + item.title,
-              help: help ? "Agent activity" : undefined,
-              radius: 4,
-              hover: "surface-hover",
-              onPress: () => preview.show(item.id, dialog ? undefined : key),
-            },
-            indicator,
-          ),
-        )
-      else contents.push(...indicator)
+      if (elapsed) contents.push(ui.text(elapsed, { size: 11, tabular: true, color: "text-muted" }))
+      contents.push(mark(kind))
     } else if (inset) {
       contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
     } else {
-      const last = preview.lastActive(item, dialog)
+      const last = time.lastActive(item, dialog)
       if (last) contents.push(ui.text(last, { size: 11, color: "text-weak" }))
     }
     return ui.frame(
@@ -152,21 +128,13 @@ function createSessionRow(data, preview, actions, select) {
         hoverGroup: true,
         role: "button",
         label: item.title,
-        help,
-        onHover: (e) => {
-          preview.titles.reveal(key, !!e.entered, item.title)
-          if (!dialog && !item.draft) hover(!!e.entered)
-        },
+        help: item.title,
+        onHover: (e) => titles.reveal(key, !!e.entered, item.title),
         focusable: true,
         selected: active,
         hover: "surface-hover",
         onPress: (e) => select(row, dialog, e.shift),
-        onContextMenu: item.draft
-          ? undefined
-          : (e) => {
-              preview.hover.hide()
-              void actions.menu(e, item, row.group, unread, dialog)
-            },
+        onContextMenu: item.draft ? undefined : (e) => void actions.menu(e, item, row.group, unread, dialog),
       },
       contents,
     )
@@ -191,13 +159,13 @@ function createTree(ctx, data, reader, git) {
     suggestion,
   } = createFolders(ctx, data)
   const aliases = installAliases(ctx)
-  const preview = installPreview(ctx, data)
-  const since = installCheckpoints(ctx, data, reader.open)
-  const session = sessionActions(ctx, data, expand, preview, since)
+  const time = installActivityTime(ctx, data)
+  const titles = titleScroll(ctx)
+  const session = sessionActions(ctx, data, expand)
   const { menu: sessionMenu, move: moveSession } = session
   const strip = createStrip(ctx, data, select, reader, sessionMenu)
   const compare = installComparison(ctx, data, moveSession)
-  const sessionRow = createSessionRow(data, preview, session, select)
+  const sessionRow = createSessionRow(data, time, titles, session, select)
   /** @type {Map<string,number>} */
   const limits = new Map()
   data.prefs.perFolder.Changed.Connect(() => limits.clear())
@@ -214,7 +182,6 @@ function createTree(ctx, data, reader, git) {
   /** @param {TreeRow | undefined} row @param {boolean} dialog @param {boolean} [keep] */
   function select(row, dialog, keep = false) {
     if (!row?.item) return
-    preview.hover.hide()
     const { group, item } = row
     if (dialog) Dialog.Close()
     else history.opened(keep)
@@ -244,8 +211,8 @@ function createTree(ctx, data, reader, git) {
     expand(group, true)
     aliases.start(group, dialog, ask)
   }
-  /** @param {Folder} group @param {boolean} dialog @param {UiEvent} [event] @param {boolean} [result] */
-  async function folderMenu(group, dialog, event, result = false) {
+  /** @param {Folder} group @param {boolean} dialog @param {UiEvent} [event] */
+  async function folderMenu(group, dialog, event) {
     const pr = data.prs.get(group.path)
     const member = membership(group.path)
     const commands = folderCommands(ctx, git, group.path, data.git.get(group.path), pr, event)
@@ -254,7 +221,6 @@ function createTree(ctx, data, reader, git) {
         ? { x: event.x, y: event.y }
         : { anchorKey: dialog ? "loom-picker-search" : "loom-filter-options", align: "end" }),
       items: [
-        ...(result ? [{ id: "since", title: "Since I last looked" }] : []),
         ...commands.items,
         member ? { id: "remove-group", title: "Remove from group" } : { id: "group", title: "Add to group" },
         { id: "hide", title: "Hide folder" },
@@ -265,7 +231,6 @@ function createTree(ctx, data, reader, git) {
     if (id === "review") reader.review(group.path)
     if (id === "remove-group" && member) removeMember(group.path, member.id)
     if (id) commands.run(id)
-    if (id === "since") since({ directory: group.path, id: "" })
     if (id === "group") void choose(group, event)
     if (id === "hide") data.prefs.hide(group.path)
   }
@@ -277,7 +242,6 @@ function createTree(ctx, data, reader, git) {
     const key = (dialog ? "loom-popup-" : "loom-") + row.key
     const size = data.prefs.folderSize.Get().px
     const height = Math.max(30, Math.ceil(size * 1.25) + 10 + (details.length ? 17 : 0))
-    if (!dialog) preview.hover.heights.set(row.key, height + inset)
     return ui.col({ w: "full", pt: inset }, [
       ui.frame(
         {
@@ -289,7 +253,7 @@ function createTree(ctx, data, reader, git) {
           hoverGroup: true,
           hover: "surface-hover",
           key,
-          onHover: (e) => preview.titles.reveal(key, !!e.entered),
+          onHover: (e) => titles.reveal(key, !!e.entered),
           px: 8,
           gap: 6,
           role: "button",
@@ -305,7 +269,7 @@ function createTree(ctx, data, reader, git) {
               handle(group, dialog, !!expanded),
               ui.text(group.name, {
                 size,
-                mr: warning ? 0 : preview.titles.margin(key),
+                mr: warning ? 0 : titles.margin(key),
                 color: "text-strong",
                 weight: "semibold",
                 grow: 1,
@@ -332,7 +296,7 @@ function createTree(ctx, data, reader, git) {
                     ),
                   ]
                 : []),
-              addSession(group, dialog, !!preview.titles.margin(key), (e) => draft(group, dialog, e.alt)),
+              addSession(group, dialog, !!titles.margin(key), (e) => draft(group, dialog, e.alt)),
               ...(expanded ? [] : summary(group, unread)),
             ]),
             ...(details.length ? [ui.row({ pl: 20, w: "full", align: "center", gap: 4 }, details)] : []),
@@ -341,8 +305,8 @@ function createTree(ctx, data, reader, git) {
       ),
     ])
   }
-  /** @param {boolean} dialog @param {number|"full"} h @param {UiNode} [options] @param {UiNode} [footer] @param {()=>void} [historySearch] @param {number} [origin] */
-  function render(dialog, h, options, footer, historySearch, origin = 0) {
+  /** @param {boolean} dialog @param {number|"full"} h @param {UiNode} [options] @param {UiNode} [footer] @param {()=>void} [historySearch] */
+  function render(dialog, h, options, footer, historySearch) {
     changed.Version()
     const edit = dialog ? popup : search
     const filter = edit.Text().trim().toLowerCase()
@@ -375,20 +339,13 @@ function createTree(ctx, data, reader, git) {
     pick.alternate = dialog ? actions : () => submit(true)
     const children = [searchRow(ctx, dialog, edit, !!filter, submit, options)]
     const width = sidebarWidth.get()
-    const docked = h === "full" && !dialog
-    let inset = origin + 42
     if (!dialog) children.push(sidebarWidth.marker("loom-sidebar-width"))
     if (!filter && !dialog) {
       const suggestions = suggestion()
-      const activity = strip(unread, width)
-      inset += suggestions.length * 72 + activity.length * 26
-      children.push(...suggestions, ...activity)
+      children.push(...suggestions, ...strip(unread, width))
     }
     const only = !dialog && data.prefs.sidebar().only
-    if (only) {
-      inset += 30
-      children.push(filterBar(only, sessions.length, () => data.prefs.narrow("")))
-    }
+    if (only) children.push(filterBar(only, sessions.length, () => data.prefs.narrow("")))
     const error = data.error()
     if (error) children.push(treeWarning(error))
     if (rows.length)
@@ -400,22 +357,19 @@ function createTree(ctx, data, reader, git) {
             w: "full",
             minH: 0,
             count: rows.length,
-            ...(!dialog ? { onVisibleRows: preview.hover.range, onScroll: preview.hover.scroll } : {}),
             estimatedRowHeight: 30,
             version: JSON.stringify([
               data.generation(),
               filter,
               selected,
               rows.length,
-              preview.version(dialog),
+              time.version(dialog),
+              titles.version(),
               width,
-              inset,
-              docked,
             ]),
             rowKey: (i) => prefix + rows[i].key,
             renderRow: (i) => {
               const { item, collection, more, group } = rows[i]
-              if (!dialog) rememberHeight(preview.hover.heights, rows, i, data)
               if (collection)
                 return ui.col({ w: "full", pt: spacing(rows, i) }, [groupHeader(rows[i], collection, dialog)])
               const content =
@@ -427,18 +381,7 @@ function createTree(ctx, data, reader, git) {
                       data.invalidate()
                     })
                   : item
-                    ? ungroupTarget(
-                        sessionRow(
-                          rows[i],
-                          item,
-                          dialog,
-                          selected === i,
-                          unread,
-                          preview.hover.handler(rows, i, inset, width, docked),
-                        ),
-                        dialog,
-                        item.id,
-                      )
+                    ? ungroupTarget(sessionRow(rows[i], item, dialog, selected === i, unread), dialog, item.id)
                     : dropTarget(group, folderRow(rows[i], dialog, unread, spacing(rows, i)), dialog)
               return grouped(content, rows, i)
             },
@@ -464,7 +407,6 @@ function createTree(ctx, data, reader, git) {
     draft,
     aliases,
     compare,
-    since,
     openPr: reader.open,
     git,
   }
@@ -501,15 +443,6 @@ function searchRow(ctx, dialog, edit, filtered, submit, options) {
     },
     header,
   )
-}
-/** @param {Map<string,number>} heights @param {TreeRow[]} rows @param {number} i @param {TreeData} data */
-function rememberHeight(heights, rows, i, data) {
-  const row = rows[i]
-  if (heights.size > 512) heights.clear()
-  if (row.item) heights.set(row.key, row.global && !rows.at(i + 1)?.global ? 46 : 26)
-  else if (row.collection)
-    heights.set(row.key, spacing(rows, i) + (row.open ? 24 : Math.ceil(data.prefs.folderSize.Get().px * 1.25) + 26))
-  else if (row.more !== undefined) heights.set(row.key, 25)
 }
 /** @param {string} filter @param {()=>void} [historySearch] */
 function emptyTree(filter, historySearch) {

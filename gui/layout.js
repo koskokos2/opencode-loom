@@ -213,9 +213,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
           ui.text("OpenCode", { size: 12, weight: "medium", color: "text-muted" }),
         ])
     renderedRequest = searchRequest.Version()
-    // Desktop does not expose the slot origin. These offsets include the
-    // macOS window controls and, when present, the native navigation rows.
-    return tree.render(false, h, filters(), footer, () => open("messages"), layout.Get() === "sessions" ? 68 : 189)
+    return tree.render(false, h, filters(), footer, () => open("messages"))
   }
   ctx.AddSlot({
     at: "window.right",
@@ -229,9 +227,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
       if (layout.Get() !== "right" || Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) return null
       renderedRequest = searchRequest.Version()
       return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [
-        // Right slots end at the window bottom. Their height excludes the
-        // optional top tab bar, so use a bottom-relative origin.
-        tree.render(false, "full", filters(), undefined, () => open("messages"), -height),
+        tree.render(false, "full", filters(), undefined, () => open("messages")),
       ])
     },
   })

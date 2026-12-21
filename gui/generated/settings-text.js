@@ -17,7 +17,7 @@ module.exports = {
     {
       "date": "2026-12-21",
       "lines": [
-        "• Hover for Agent activity and click the timer to pin it. Cards, marks and folder icons adapt to available space. Faded edges indicate more rows.",
+        "• Removed Agent activity previews and Since I last looked, with their setting and saved checkpoints. Sidebar timers and marks stay. Marks and folder icons adapt to available space. Faded edges indicate more rows.",
         "• Write and edit PR comments inline. Reply drafts survive incoming replies. Long discussions show avatars. Hover Reviewers for statuses. Attach adds a removable chip.",
         "• Commit, Push, Commit & Push and routine reviews run directly. The rocket checks overlapping edits. Discards and push retries still ask.",
         "• Right-click sessions in Inbox or History for actions, or Linear tickets in All for linked PRs.",
