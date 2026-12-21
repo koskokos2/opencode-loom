@@ -4252,50 +4252,53 @@
           end. Keep the pointer over a long session title to read the end as it slides into view. Turn on reduced motion
           to keep titles still. Click a pin to unpin. The <strong>Sessions</strong> popup adapts to the window height
           and is at most 480 points wide. The keyboard button restores shortcut hints and the eye controls tab
-          visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR for its menu.
-          In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between titles and
-          history beside the search field. Click a PR mark in the activity strip to open it or a grouped count to choose
-          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folder
-          icons to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History
-          and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
-          <code>&gt;</code> for <strong>Loom commands</strong>, including <strong>New worktree</strong>,
-          <strong>Copy branch name</strong> and <strong>Git status and setup</strong>. Press
-          <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
-          and preview the matching conversation. Right-click a match to insert a reference in your draft. Click a
-          sidebar timer to pin <strong>Agent activity</strong>, or hover over a session and move into its card. The
-          activity strip and folder icon grid adapt to available space. Check task progress or expand
-          <strong>Files reported this run</strong>. Long lists scroll inside the card. When two sessions edit the same
-          file within ten minutes, open <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder
-          warning. Press <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item
-          or choose <strong>Since I last looked</strong> to compare commits with your last visit. Loom checks the
-          current folder every 10 seconds for local edits and pushes, starting when the window opens. Right-click the
-          sidebar filter and choose <strong>Refresh Git status</strong> to check now and discover new worktrees. Choose
-          an existing folder to move a session directly. Moving a running session waits for the current step and leaves
-          edits in the original folder. <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱
-          to stage or unstage files and lines directly. <strong>Draft</strong> asks the model for an editable message
-          immediately. <strong>Commit</strong> and <strong>Commit &amp; Push</strong> run directly. The rocket stages
-          everything, drafts, commits and pushes. It asks first about overlapping edits and stops if they change. If
-          drafting fails, <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an
-          editable agent question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s
-          latest edits or <strong>Commits</strong> to compare branch revisions against the PR target or saved review
-          base. Use <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout.
-          Use the button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
-          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The first
-          visit opens on <strong>Threads</strong>. Counts show unresolved threads, read progress and passing checks.
-          Narrow panels keep the icons and counts. Click the branch to copy it or a comment’s age to open it on GitHub.
-          Read comments start folded. <strong>Mark all read</strong> offers <strong>Undo</strong>. Hover
-          <strong>Reviewers</strong> for avatars and statuses. Avatars also appear throughout long conversations and
-          multi-file reviews, with initials when unavailable. Expand the reviewer list to see dismissed approvals and
-          outstanding code owner reviews. Write, reply and edit in the panel. Your draft stays open when a new reply
-          arrives. Use <strong>Attach</strong> to add a removable chip to the composer. Choose
-          <strong>Reply &amp; resolve</strong> to post and close a thread, <strong>Commit suggestion</strong> to apply
-          matching lines, or <strong>Fix</strong> to prepare an editable agent draft. Submit a review or merge from the
-          header. Check durations and open logs in <strong>Checks</strong>. Track pending merges in
+          visibility. Each tab keeps its search until you close the popup. <strong>New</strong> shows recently active
+          folders first. Right-click a folder or PR for its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press
+          Enter to open the selection. Switch between titles and history beside the search field. Click a PR mark in the
+          activity strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the path
+          beside a thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR
+          number, recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>, try
+          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>, including
+          <strong>New worktree</strong>, <strong>Copy branch name</strong> and <strong>Git status and setup</strong>.
+          Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a
+          project and preview the matching conversation. Right-click a match to insert a reference in your draft. Click
+          a sidebar timer to pin <strong>Agent activity</strong>, or hover over a session and move into its card. The
+          activity strip and folder icon grid adapt to available space. A session count of one opens that session.
+          Larger counts filter the sidebar. Check task progress or expand <strong>Files reported this run</strong>. Long
+          lists scroll inside the card. When two sessions edit the same file within ten minutes, open
+          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
+          <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
+          <strong>Since I last looked</strong> to compare commits with your last visit. Loom checks the current folder
+          every 10 seconds for local edits and pushes, starting when the window opens. Right-click the sidebar filter
+          and choose <strong>Refresh Git status</strong> to check now and discover new worktrees. Choose an existing
+          folder to move a session directly. Moving a running session waits for the current step and leaves edits in the
+          original folder. <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or
+          unstage files and lines directly. <strong>Draft</strong> asks the model for an editable message immediately.
+          <strong>Commit</strong> and <strong>Commit &amp; Push</strong> run directly. The rocket stages everything,
+          drafts, commits and pushes. It asks first about overlapping edits and stops if they change. If drafting fails,
+          <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an editable agent
+          question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
+          <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Each session
+          remembers its comparison per checkout. Use <strong>Open in editor</strong> on the toolbar or in
+          <strong>More options</strong> for the checkout. Use the button beside <strong>Copy path</strong> for the local
+          file in Git changes or a PR thread. In <strong>Pull requests</strong>, combine sources, collapse priority
+          groups or paste a GitHub PR link. The first visit opens on <strong>Threads</strong>. Only sources containing
+          the linked PR count it. Each preview remembers its own section and reading position. Counts show unresolved
+          threads, read progress and passing checks. Narrow panels keep the icons and counts. Click the branch to copy
+          it or a comment’s age to open it on GitHub. Read comments start folded. <strong>Mark all read</strong> offers
+          <strong>Undo</strong>. Hover <strong>Reviewers</strong> for avatars and statuses. Avatars also appear
+          throughout long conversations and multi-file reviews, with initials when unavailable. Expand the reviewer list
+          to see dismissed approvals and outstanding code owner reviews. Write, reply and edit in the panel. Your draft
+          stays open when a new reply arrives. Use <strong>Attach</strong> to add a removable chip to the composer.
+          Choose <strong>Reply &amp; resolve</strong> to post and close a thread, <strong>Commit suggestion</strong> to
+          apply matching lines, or <strong>Fix</strong> to prepare an editable agent draft. Submit a review or merge
+          from the header. Check durations and open logs in <strong>Checks</strong>. Track pending merges in
           <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
           <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
           <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
           count to read GitHub’s diff, or a thread’s file path to jump to the line. Choose a local clone under
-          <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this session.
+          <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this session. If the clone
+          is unavailable, you can still review the GitHub diff when Loom verifies the PR and account.
           <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose <strong>Review PR</strong> for
           a new worktree or <strong>No checkout</strong>. The shortcut
           <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
@@ -4549,7 +4552,8 @@
                         the folders' open PRs. Marks gives up to three sessions in a state a mark each that opens it.
                         Larger groups show one icon and a number, and list just those sessions when clicked. When the
                         line runs out of room, running, unread and PR groups also shrink to one icon and a number.
-                        Counts always shows one icon and a number per state. Off hides the strip.</span
+                        Counts always shows one icon and a number per state. Click a session count of one to open it.
+                        Off hides the strip.</span
                       >
                     </div>
                     <select class="asel" data-set="stripStyle" aria-labelledby="l-strip-style">
@@ -10839,7 +10843,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Hover a session for its activity card. Click the timer to pin it. Scroll long file lists inside the card. Marks and folder icons adapt to the available width.",
+              "Hover for activity and click the timer to pin it. A count of one opens the session. Larger session counts filter the sidebar.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],
@@ -10866,7 +10870,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Press ⌘⇧E for Sessions. Faded edges show where to scroll. Right-click a session in Inbox or History for actions. In PRs, ← and → switch lists.",
+              "Press ⌘⇧E for Sessions. Each tab keeps its search until you close the popup. Right-click sessions in Inbox or History for actions. In PRs, ← and → switch lists.",
             parts: ["keys", "pop"],
             split: true,
           },
@@ -10910,7 +10914,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Commit, Push and Commit & Push run directly. The rocket asks before staging overlapping edits and stops if those edits change.",
+              "Git changes remembers comparisons per checkout. Commit, Push and Commit & Push run directly. The rocket checks for overlapping edits.",
             parts: ["changes"],
             fit: false,
           },
@@ -10919,7 +10923,7 @@
             siteId: "prs",
             chapter: "PR live demos",
             title:
-              "Combine PR sources and collapse priority groups. Choose Full width for a centered panel title. Press Escape to return.",
+              "Combine sources or paste a PR link. Counts show which lists contain it. Switch previews without losing your place in each discussion.",
             parts: ["review-demos"],
             fit: false,
           },

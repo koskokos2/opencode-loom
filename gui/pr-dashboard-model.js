@@ -129,10 +129,25 @@ function queue(data, lists, sprint) {
   )
   return prQueue(lists, activity, sprint?.tickets || []).filter((row) => valid(row.pr))
 }
-/** @param {QueueItem[]} rows @param {string[]} sources @param {string} query */
-function filter(rows, sources, query) {
+// A pasted link may open outside the chosen sources. Its badges still
+// count only the sources that actually contain the matching PR.
+/** @param {QueueItem[]} rows @param {string[]} sources @param {string} query @param {boolean} [totals] */
+function matchingQueue(rows, sources, query, totals = false) {
   const link = pasted(query)
-  if (link) return rows.filter((row) => row.key === prKey(link))
-  return rows.filter((row) => Array.from(row.sources).some((s) => sources.includes(s)) && matchesQueue(row, query))
+  const key = link && prKey(link)
+  /** @type {Map<string,number>} */
+  const counts = new Map()
+  const matches = []
+  for (const row of rows) {
+    const match = key ? row.key === key : matchesQueue(row, query)
+    if (!match && !totals) continue
+    let selected = false
+    for (const source of row.sources) {
+      counts.set(source, (counts.get(source) || 0) + 1)
+      if (sources.includes(source)) selected = true
+    }
+    if (match && (key || selected)) matches.push(row)
+  }
+  return { rows: matches, counts, link }
 }
-module.exports = { valid, pasted, instance, lane, facts, dot, sorts, organize, queue, filter }
+module.exports = { valid, pasted, instance, lane, facts, dot, sorts, organize, queue, matchingQueue }

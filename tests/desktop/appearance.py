@@ -5,7 +5,7 @@ import struct
 import subprocess
 from pathlib import Path
 
-from sidebar import elements, seeded
+from sidebar import elements, instrument_changes, seeded
 
 
 def contrast(case, rect):
@@ -95,13 +95,7 @@ def check_appearance(out, run, tap, key, fixture):
     plugin = seeded(out, root / "gui", "startup", {})
     embed = plugin / "changes-embed.js"
     embed.write_text(embed.read_text().replace("else if (!starting) void start()", ""))
-    init = plugin / "init.js"
-    init.write_text(
-        init.read_text().replace(
-            "  installChanges(ctx, data, tree, panels)",
-            '  installChanges(ctx, data, tree, panels)\n  task.delay(.7,()=>ctx.services.Layout.OpenPanel("changes"))',
-        )
-    )
+    instrument_changes(plugin, '  task.delay(.7,()=>ctx.services.Layout.OpenPanel("changes"))')
     expand = tap("loom-full-width-side", 1.6)
     for case, events in [
         ("startup", []),
@@ -242,6 +236,27 @@ def check_appearance(out, run, tap, key, fixture):
     x, y, w, _ = narrow["loom-empty-label"]["rect"]
     assert x - left == 24 and width - w == 48 and y - top == 48
     new = start + [tap("loom-popup-new", 0.9)]
+    filtered_new = new + [
+        {"type": "type", "text": "harbor", "every": 0.025, "t": 1.2},
+        tap("loom-popup-active", 1.6),
+        {"type": "type", "text": "cache", "every": 0.025, "t": 1.9},
+        tap("loom-popup-new", 2.3),
+    ]
+    carried = run("new-tab-return", filtered_new, "sessions")
+    assert [v["label"] for k, v in carried.items() if k and k.startswith("choice-") and v.get("label")] == [
+        "harbor"
+    ]
+    run("inbox-tab-return", filtered_new + [tap("loom-popup-active", 2.75)], "sessions")
+    assert any(
+        e.get("text") == "cache" and "loom-choice-filter" in e["path"]
+        for e in elements(out, "inbox-tab-return")
+    )
+    reopened = run(
+        "new-tab-reopen",
+        filtered_new + [tap("loom-picker-close", 2.7), key("e", 3.1, cmd=True, shift=True)],
+        "sessions",
+    )
+    assert len([k for k in reopened if k and k.startswith("choice-")]) > 1
     choices = run("appearance-new", new, "sessions", scheme="dark")
     check_picker_frame(choices)
     folders = [v for k, v in choices.items() if k and k.startswith("choice-") and v.get("label")]

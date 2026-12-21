@@ -127,11 +127,10 @@ function checkOverlaps(edits, reviewed) {
   for (const edit of edits)
     if (!reviewed?.has(edit)) throw Error("Overlapping edits changed. Review the changes and start again.")
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions */
-function workingWrites(ctx, data, tree, binding, exit, instructions) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions */
+function workingWrites(ctx, data, git, binding, exit, instructions) {
   const { Sessions, Dialog, Layout, Toast, System } = ctx.services
   const { directory, sessionId } = binding
-  const git = tree.git
   /** @type {{version:string,snapshot:string,edits:Set<string>}|undefined} */
   let draft
   /** @type {{state?:GitState,edits:Set<string>,version?:string}|undefined} */

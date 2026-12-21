@@ -2,6 +2,20 @@
 
 The suite checks the plugin through interfaces that don't change when source files are split or reorganised: the functions modules export, the RPC handlers the server registers, the contracts the app and users depend on, and what the desktop GUI shows. A refactor should pass the same tests, unchanged.
 
+## Native macOS review areas
+
+`gui/init.js` installs one plugin per window. Check each area in three passes: navigate with the keyboard and pointer, change the underlying data while the view is open, then leave and return or restart Desktop. Use the suites below with `desktop/run.py`.
+
+| Area                | Entry points in `gui/`                                | Regression checks                                                                                                                    |
+| ------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Sessions popup      | `picker.js`, `picker-prs.js`                          | Default fixture, `--search`, `--inbox`: switch tabs with queries, let results arrive, close and reopen.                              |
+| Sidebar             | `layout.js`, `tree.js`, `activity.js`                 | `--sidebar`, `--activity`, `--groups`: reach both search boundaries, filter by activity, open a single session, change layouts.      |
+| Pull requests queue | `pr-dashboard.js`, `pr-data.js`                       | `--dashboard`, `--linear`: combine sources, refresh during a review, switch sessions, restore filters and scroll.                    |
+| PR reader           | `pr-reader.js`, `pr-reading.js`                       | `--reader`, `--comments`, `--dashboard`: jump between files, receive replies during edits, switch previews and restore each section. |
+| Git changes         | `changes.js`, `changes-source.js`, `changes-embed.js` | `--changes`, `--embed`: change checkout, switch comparisons, lose a clone or renderer and recover without replaying writes.          |
+
+Run `--panels` across all three panels to check full width, session ownership and tab restoration. `prs.js` shares PR data between the popup and panels. `panels.js` routes PR diff instances to Git changes.
+
 ## Layout
 
 Each native capture includes a PNG, Desktop’s element and accessibility trees and `metrics.json`. The harness checks accessible names on Loom buttons, inputs, switches and combo boxes, and keyboard instructions on the PR split pane. The report records first-frame time and frame CPU p50/p95 when Desktop supplies them. Forced idle frame times measure rendering cost, not background CPU usage.

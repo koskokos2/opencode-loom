@@ -70,7 +70,7 @@ function fixture() {
     },
   }
   const git = { reserve: () => () => {}, busy: () => env.busy, failures: new Map() }
-  const submit = workingWrites(ctx, data, { git }, binding, () => env.exit?.(), "Use the saved prompt")
+  const submit = workingWrites(ctx, data, git, binding, () => env.exit?.(), "Use the saved prompt")
   return {
     ctx,
     env,

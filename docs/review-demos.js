@@ -277,7 +277,7 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
     ]
     panel.innerHTML = `<div class="wpq">
       <div class="wpq-list"><div class="wcp-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Pull requests" title="Drag to resize, double-click to reset"></div><div class="wpq-controls">
-      <div class="wpq-search">${desktopPreview.searchField("Search pull requests")}
+      <div class="wpq-search">${desktopPreview.searchField("Search pull requests or paste a PR link")}
       <div class="wpq-sort"></div>
       <button type="button" class="ibtn" data-refresh-queue aria-label="Refresh" title="Refresh">${ic("refresh")}</button>
       <button type="button" class="ibtn" data-expand-queue aria-label="Full width" aria-pressed="false" title="Full width">${ic("expand-h")}</button></div>
@@ -375,12 +375,24 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
         )
       } catch {}
     }
+    function linkedSample() {
+      const link = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)(?:[/?#][^\s]*)?$/i.exec(
+        input.value.trim(),
+      )
+      if (!link) return
+      return rows.find(([key]) => {
+        const pr = reviewFixtures[key]
+        return pr.repo.toLowerCase() === link[1].toLowerCase() && String(pr.number) === link[2]
+      })?.[0]
+    }
     function paint() {
+      const linked = linkedSample()
       const matches = rows.filter(([key, , , , ticket = []]) => {
+        if (linked) return key === linked
         const pr = reviewFixtures[key]
         return `${pr.repo} #${pr.number} ${pr.title} ${pr.branch} ${pr.author} ${ticket.join(" ")}`
           .toLowerCase()
-          .includes(input.value.toLowerCase())
+          .includes(input.value.trim().toLowerCase())
       })
       chips.innerHTML = ["Mine", "Sprint", "Review requested", "Activity"]
         .map((name) => {
@@ -390,7 +402,7 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
         .join("")
       if (sort.value !== "Priority")
         matches.sort(([a], [b]) => (newest.indexOf(a) - newest.indexOf(b)) * (sort.value === "Newest" ? 1 : -1))
-      const visible = matches.filter((row) => row[3].some((name) => sources.has(name)))
+      const visible = linked ? matches : matches.filter((row) => row[3].some((name) => sources.has(name)))
       const ticketLine = ([id, title]) =>
         `<span class="wpq-ticket" title="${id} ${esc(title)}"><span class="wpq-ticket-id">${id}</span> ${esc(title)}</span>`
       const card = ([key, status, tone, , ticket], grouped) => {
@@ -423,13 +435,13 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
               .map(([title, keys]) => {
                 const cards = visible.filter(([key]) => keys.includes(key))
                 if (!cards.length) return ""
-                return `<details ${collapsed.has(title) ? "" : "open"}><summary>${title} · ${cards.length}</summary>${group(cards)}</details>`
+                return `<details ${!linked && collapsed.has(title) ? "" : "open"}><summary>${title} · ${cards.length}</summary>${group(cards)}</details>`
               })
               .join("")
           : group(visible)) || "No matching pull requests"
       for (const lane of list.querySelectorAll("details")) {
         lane.ontoggle = () => {
-          if (!lane.isConnected) return
+          if (!lane.isConnected || linked) return
           const title = lane.querySelector("summary").textContent.split(" · ")[0]
           if (lane.open) collapsed.delete(title)
           else collapsed.add(title)
@@ -489,6 +501,11 @@ window.mountReviewDemos = function ({ ic, esc, demoTool, reduced, syncOpenButton
       if (key) select(key)
     }
     input.oninput = paint
+    input.onkeydown = (event) => {
+      if (event.key !== "Enter" || event.isComposing) return
+      const key = linkedSample()
+      if (key) select(key)
+    }
     root.querySelector("[data-refresh-queue]").onclick = () => {
       reviews.get(selected)?.dock.querySelector("[data-pr-refresh]")?.click()
       paint()

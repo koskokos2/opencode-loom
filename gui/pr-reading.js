@@ -15,11 +15,21 @@ function readingViews(ctx) {
   const views = new Map()
   /** @param {string} session @param {string} surface @param {string} pr */
   function get(session, surface, pr) {
-    const key = `${session}\n${ctx.id}:${surface === "queue" ? "prs" : surface}`
-    const id = key + "\n" + pr
-    const saved = store.Get().list.find((row) => row.key === key && row.pr.toLowerCase() === pr)
+    // A standalone tab already includes the repository and PR in its ID.
+    // The queue reuses one panel for every preview. Retain its legacy entry
+    // until this specific PR saves a new position.
+    const panel = `${session}\n${ctx.id}:${surface === "queue" ? "prs" : surface}`
+    const key = surface === "queue" ? `${panel}\n${pr}` : panel
+    const find = () => {
+      const list = store.Get().list
+      return (
+        list.find((row) => row.key === key && row.pr.toLowerCase() === pr) ??
+        (surface === "queue" ? list.find((row) => row.key === panel && row.pr.toLowerCase() === pr) : undefined)
+      )
+    }
+    const saved = find()
     const tab = tabs.find((name) => name.toLowerCase() === saved?.tab) || "Threads"
-    let state = views.get(id)
+    let state = views.get(key)
     if (!state) {
       state = {
         threads: threadState(ctx.services.System.Now()),
@@ -28,18 +38,18 @@ function readingViews(ctx) {
         openRead: new Set(),
       }
       if (views.size >= 100) views.delete(views.keys().next().value || "")
-      views.set(id, state)
+      views.set(key, state)
     }
     /** @param {string} name */
     function select(name) {
       memory.flush()
       const latest = store.Get().list
-      const spots = latest.find((row) => row.key === key && row.pr.toLowerCase() === pr)?.spots || []
+      const spots = find()?.spots || []
       store.Set({
         list: [...latest.filter((row) => row.key !== key), { key, pr, tab: name.toLowerCase(), spots }].slice(-400),
       })
     }
-    const section = id + "\n" + tab
+    const section = key + "\n" + tab
     let position = positions.get(section)
     if (!position) {
       position = memory.position(key, pr, tab.toLowerCase(), saved?.spots || [])

@@ -29,7 +29,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
   function stop() {
     active = false
     revision++
-    prs.searchSprint(false)
+    prs.picker.searchSprint(false)
     timer?.cancel()
     rows = []
     history = []
@@ -52,7 +52,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
       if (!current()) return
       void prs.records.readLists()
       if (prs.records.enabled.Get().shown) {
-        prs.searchSprint(true)
+        prs.picker.searchSprint(true)
         void prs.records.readSprint(false, false, !checkedSprint)
         checkedSprint = true
       }

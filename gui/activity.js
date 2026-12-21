@@ -111,6 +111,11 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
       const matches = by[kind]
       if (!matches.length) continue
       const counts = folded.has(kind)
+      /** @param {{group:Folder,item:Item}} target */
+      function open(target) {
+        if (data.prefs.sidebar().only) data.prefs.narrow("")
+        select({ ...target, key: target.item.id }, false)
+      }
       const buttons = []
       for (const { group, item } of counts ? matches.slice(0, 1) : matches) {
         const label = counts ? activityLabel(kind, matches.length) : `${group.name}: ${item.title}`
@@ -134,8 +139,8 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
               hover: "surface-hover",
               radius: 5,
               onPress: () => {
-                if (counts) data.prefs.narrow(kind)
-                else select({ key: item.id, group, item }, false)
+                if (counts && matches.length > 1) data.prefs.narrow(kind)
+                else open({ group, item })
               },
               onContextMenu: (e) => {
                 if (!counts) return void sessionMenu(e, item, group, unread.has(item.id), false)
@@ -145,7 +150,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
                   items: matches.map(({ group: g, item: s }) => ({ id: s.id, title: s.title, detail: g.name })),
                 }).then((id) => {
                   const target = matches.find((row) => row.item.id === id)
-                  if (target) select({ ...target, key: target.item.id }, false)
+                  if (target) open(target)
                 })
               },
             },

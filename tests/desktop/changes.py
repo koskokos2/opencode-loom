@@ -89,7 +89,8 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     )
     launch("count", [tap("loom-collapse", 4), tap("loom-changes-" + str(repo), 5)], 7)
     assert mode()["mode"] == "all" and not mode()["commit"]
-    launch("scroll", [{"type": "scroll", "x": 1010, "y": 504, "dy": -550, "t": 4.4, "dur": 0.5}], 7)
+    # Allow the embedded diff to finish its initial layout before the wheel event.
+    launch("scroll", [{"type": "scroll", "x": 1010, "y": 504, "dy": -550, "t": 6.4, "dur": 0.5}], 9)
     assert any(row["top"] > 100 and row.get("path") == "notes.md" for row in stored("changesScroll")["list"])
     other = launch("other-folder", [tap("loom-changes-" + str(directories[2]), 4)], 9)
     assert "side-tab-opencode-worktree-sidebar-changes" in other and "loom-retry-embed" not in other

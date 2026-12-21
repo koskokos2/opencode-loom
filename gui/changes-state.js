@@ -116,7 +116,14 @@ function changesState(ctx) {
   function initial(binding) {
     const row = list(scroll).find((r) => r.key === key(binding))
     const pr = prView(binding)
-    const view = pr ? undefined : mode(list(modes).find((r) => r.session === binding.sessionId))
+    // Older versions kept one mode per session, without a directory.
+    const view = pr
+      ? undefined
+      : mode(
+          list(modes).find(
+            (r) => r.session === binding.sessionId && (r.directory === undefined || r.directory === binding.directory),
+          ),
+        )
     const spots = Array.isArray(row?.views) ? row.views.flatMap((v) => spot(v, pr) ?? []) : []
     return { prefs: settings(), spots, view }
   }
@@ -127,10 +134,14 @@ function changesState(ctx) {
       if (binding.tab !== "changes") return
       const next = mode(value)
       if (!next) return
-      const session = binding.sessionId
-      const rows = list(modes).filter((r) => r.session !== session)
+      const { sessionId: session, directory } = binding
+      const rows = list(modes).filter(
+        (r) => r.session !== session || (r.directory !== undefined && r.directory !== directory),
+      )
       modes.Set({
-        list: [...rows, { session, mode: next.mode, commit: next.commit || "", turn: !!next.turn }].slice(-100),
+        list: [...rows, { session, directory, mode: next.mode, commit: next.commit || "", turn: !!next.turn }].slice(
+          -100,
+        ),
       })
     } else if (field === "scroll") {
       const next = spot(value, prView(binding))

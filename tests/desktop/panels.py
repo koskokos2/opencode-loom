@@ -5,7 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 from geometry import resize
 from installed import seed_stores
-from sidebar import seeded
+from sidebar import instrument_changes, seeded
+
+
+def panel_query(rows):
+    [field] = [row for row in rows if row.get("key") == "input" and "loom-pr-search" in row["path"]]
+    return field["text"]
 
 
 def check_panel_windows(out, run, tap, key, request, url, directories):
@@ -35,9 +40,7 @@ def check_panel_windows(out, run, tap, key, request, url, directories):
     assert "loom-collapse" in wide and "loom-collapse" not in narrow
     for name, query in [("wide-panel", "alpha"), ("narrow-panel", "beta")]:
         rows = json.loads((out / name / "tree.json").read_text())["elements"]
-        assert [
-            row["text"] for row in rows if row.get("label") == "Search pull requests" and "text" in row
-        ] == [query]
+        assert panel_query(rows) == query
     settings = open_prs("alpha", True) + [key(",", 5.2, cmd=True)]
     opened = window("expanded-settings", first, settings, 7)
     assert "loom-collapse" in opened and "settings-nav-extensions" in opened
@@ -64,8 +67,7 @@ def check_panels(out, launch, tap, key, session, other, request):
         return json.loads((out / name / "tree.json").read_text())["elements"]
 
     def query(name):
-        [field] = [e for e in elements(name) if e.get("label") == "Search pull requests" and "text" in e]
-        return field["text"]
+        return panel_query(elements(name))
 
     def toggle(t):
         return key("f", t, cmd=True, alt=True)
@@ -192,7 +194,6 @@ def check_ownership(out, launch, session, other):
     # focus. Keep the extra panel and timers in disposable GUI copies only.
     def probe(name, action):
         directory = seeded(out, out / "plugin/gui", name, {"expandedSessions": {"list": []}})
-        init = directory / "init.js"
         script = """
         const {Layout,Tabs,Dialog}=ctx.services
         panels.register({id:"changes",title:"Example changes",render:()=>require("@opencode/ui").text("Panel content",{key:"probe-content"})},"Test")
@@ -201,7 +202,7 @@ def check_ownership(out, launch, session, other):
         task.delay(1.9,()=>panels.toggle())
         task.delay(2.6,()=>{if(Dialog.IsOpen("full-width")){ACTION}})
         """.replace("ACTION", action)
-        init.write_text(init.read_text().replace("  installChanges(ctx, data, tree, panels)", script))
+        instrument_changes(directory, script, replace=True)
         return launch(name, at=4.2, plugin=directory)
 
     display = probe("two-tabs", "")

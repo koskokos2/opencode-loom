@@ -218,5 +218,50 @@ test("saved reading tabs keep legacy anchors and isolate dashboard, session and 
   expect(readingViews(ctx)(...args).tab).toBe("Conversation")
   expect(view("two", args[1], args[2]).tab).toBe("Threads")
   expect(view("one", "queue", args[2]).tab).toBe("Threads")
+  view("one", "queue", args[2]).select("Description")
+  view("one", "queue", "example/second#17").select("Checks")
+  const reopened = readingViews(ctx)
+  expect(reopened("one", "queue", args[2]).tab).toBe("Description")
+  expect(reopened("one", "queue", "example/second#17").tab).toBe("Checks")
+  expect(reopened(...args).tab).toBe("Conversation")
   expect(view("one", "pr/example/second/17", "example/second#17").tab).toBe("Threads")
+})
+
+test("first scroll in a legacy PR preview keeps the other section's anchor after switching repositories", () => {
+  const previous = globalThis.task
+  try {
+    globalThis.task = { delay: () => ({ cancel() {} }) }
+    const key = "one\nloom:prs"
+    const ref = "example/demo#17"
+    const spots = [{ tab: "threads", anchor: "b", top: 125, offset: 0 }]
+    let state = { list: [{ key, pr: ref, tab: "conversation", spots }] }
+    let version = 0
+    const store = {
+      Get: () => state,
+      Set: (next) => {
+        state = next
+        version++
+      },
+      Version: () => version,
+    }
+    const ctx = {
+      id: "loom",
+      Disposing: { Connect() {} },
+      services: { System: { Now: () => 1 }, Store: { Value: () => store } },
+    }
+    const read = readingViews(ctx)
+    const rows = [{ id: "header" }, { id: "a" }, { id: "b" }]
+    const preview = read("one", "queue", ref)
+    expect(preview.tab).toBe("Conversation")
+    const position = preview.position(rows)
+    position.onVisibleRows({ last: 2 })
+    position.onScroll({ y: 90 })
+    read("one", "queue", "example/second#17").select("Checks")
+    const reopened = readingViews(ctx)
+    expect(reopened("one", "queue", ref).position(rows).scrollToIndex).toBe(1)
+    reopened("one", "queue", ref).select("Threads")
+    expect(reopened("one", "queue", ref).position(rows).scrollToIndex).toBe(2)
+  } finally {
+    globalThis.task = previous
+  }
 })

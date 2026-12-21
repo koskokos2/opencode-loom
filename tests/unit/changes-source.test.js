@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { changesReads } from "../../gui/changes-reads"
-import { localSource, workingBase } from "../../gui/changes-source"
+import { localSource, sources, workingBase } from "../../gui/changes-source"
 import { lastTurn, turnFiles } from "../../gui/changes-turn"
 import { isTurn } from "../../src/changes-panel/page-state"
 
@@ -27,8 +27,32 @@ const pr = {
 const commits = { from: "c".repeat(40), head: pr.headSha, baseSha: pr.baseSha, commits: [{ sha: pr.headSha }] }
 const get = async (method) =>
   ({ githubPullRequest: { status: "ok", pr }, gitFetchPr: { ok: true, head: pr.headSha }, gitCommits: commits })[method]
+test("a missing or changed clone falls back to the verified GitHub review, never another PR", async () => {
+  const saved = { list: [{ key: "session-1\nexample/demo#17", directory: "clone" }] }
+  const ctx = {
+    services: { Store: { Value: () => ({ Get: () => saved, Version: () => 0 }) } },
+    CreateSignal: () => ({ Fire() {} }),
+  }
+  for (const failure of ["hidden", "fetch", "wrong PR"]) {
+    const calls = []
+    const data = {
+      projects: () => [{ directories: ["clone"] }],
+      prefs: { options: () => ({ hidden: new Set(failure === "hidden" ? ["clone"] : []) }) },
+      async rpc(method) {
+        calls.push(method)
+        if (method === "gitFetchPr") return { ok: false }
+        if (failure === "wrong PR") return { status: "ok", pr: { ...pr, number: 99 } }
+        return get(method)
+      },
+    }
+    const result = Promise.withResolvers()
+    sources(ctx, data, () => {}).ready(binding, (source, detail) => result.resolve({ source, detail }))
+    expect(await result.promise).toEqual({ source: undefined, detail: failure === "wrong PR" ? undefined : pr })
+    expect(calls).toEqual(failure === "fetch" ? ["githubPullRequest", "gitFetchPr"] : ["githubPullRequest"])
+  }
+})
 test("a local PR comparison requires the selected clone and matching head and base", async () => {
-  const load = (rpc) => localSource(rpc, binding, "clone", () => true)
+  const load = (rpc) => localSource(rpc, pr, "clone", () => true)
   await expect(load(async (m) => (m === "gitFetchPr" ? { ok: true, head: "different" } : get(m)))).rejects.toThrow(
     "revision",
   )
@@ -41,7 +65,7 @@ test("a local PR comparison requires the selected clone and matching head and ba
       active = false
       return get(m)
     },
-    binding,
+    pr,
     "clone",
     () => active,
   )

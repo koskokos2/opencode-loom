@@ -5,7 +5,7 @@ const { prKey } = require("./generated/pr-queue")
 const { relativeTime } = require("./generated/agent-activity")
 const { prMark } = require("./pr-mark")
 const { copyLogin } = require("./picker-controls")
-const { valid, queue, filter, pasted, organize, lane, sorts, facts } = require("./pr-dashboard-model")
+const { valid, queue, matchingQueue, pasted, organize, lane, sorts, facts } = require("./pr-dashboard-model")
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {import("./pr-views").QueueView} QueueView */
 /** @typedef {ReturnType<typeof import("./pr-data").createPrData>} Records */
@@ -339,9 +339,8 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     const { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version } = records.snapshot()
     const busy = !active.length || (linear && (loading || !!sprint?.refreshing)) || (git && listing)
     const query = current.query.trim()
-    const link = pasted(query)
     const all = queue(data, lists, enabled ? sprint : undefined)
-    const rows = filter(all, active, query)
+    const { rows, counts, link } = matchingQueue(all, active, query)
     const entries = organize(rows, current.sort, link ? [] : current.collapsed, reader.comments.label)
     const progress = sprint?.progress
     let message = (linear && sprintError) || (git && listError) || ""
@@ -414,7 +413,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
             key: "loom-source-" + id,
             text:
               id === "activity" || (id === "sprint" ? sprint?.status === "ok" : lists?.status === "ok")
-                ? `${text} ${filter(all, [id], query).length}`
+                ? `${text} ${counts.get(id) ?? 0}`
                 : text,
             pressed: active.includes(id),
             size: "small",

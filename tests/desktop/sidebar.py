@@ -17,6 +17,13 @@ def seeded(out, gui, name, values):
     return plugin
 
 
+def instrument_changes(plugin, script, *, replace=False):
+    init = plugin / "init.js"
+    code = init.read_text()
+    call = next(line for line in code.splitlines() if line.strip().startswith("installChanges("))
+    init.write_text(code.replace(call, script if replace else call + "\n" + script, 1))
+
+
 def titles(rows):
     return [row["label"] for k, row in rows.items() if k and k.startswith("loom-session-")]
 
@@ -170,6 +177,14 @@ def check_sidebar(out, run, tap, key, menu, gui):
         "sessions",
     )
     assert titles(again) == ["Explain the tile cache eviction policy"]
+    matches = menu("sessions") + [tap("loom-filter", 1.25), {"type": "type", "t": 1.5, "text": "toolchain"}]
+    results = titles(run("boundary-results", matches, "sessions"))
+    assert len(results) > 1
+    for case, arrow, expected in [("first", "ArrowUp", results[0]), ("last", "ArrowDown", results[-1])]:
+        steps = 1 if case == "first" else len(results)
+        keys = [key(arrow, 2 + i * 0.1) for i in range(steps)]
+        opened = run("boundary-" + case, matches + keys + [key("Enter", 2.2 + steps * 0.1)], "sessions")
+        assert any(k and k.startswith("title-") and v.get("text") == expected for k, v in opened.items())
 
     plugin = seeded(out, gui, "timer", {"sidebarSearchClear": {"after": "10s"}})
     start = menu("sessions") + [

@@ -37,7 +37,7 @@ function createSearch(ctx, data) {
       if (key !== "ArrowUp" && key !== "ArrowDown") return
       if (editor === search && !editor.Text() && key === "ArrowUp") return history.recall()
       state.chosen = undefined
-      if (state.count) state.index = (state.index + (key === "ArrowUp" ? -1 : 1) + state.count) % state.count
+      if (state.count) state.index = Math.max(0, Math.min(state.count - 1, state.index + (key === "ArrowUp" ? -1 : 1)))
       changed.Fire()
     })
   }
@@ -466,7 +466,6 @@ function createTree(ctx, data, reader, git) {
     compare,
     since,
     openPr: reader.open,
-    reloadPr: reader.afterWrite,
     git,
   }
 }

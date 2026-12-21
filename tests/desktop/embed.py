@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from sidebar import instrument_changes
+
 SOAK = os.getenv("LOOM_EMBED_SOAK") == "1"
 
 
@@ -19,12 +21,7 @@ def prepare_embed(out, gui, repo):
     (gui / "probe-directory.js").write_text("module.exports=" + json.dumps(str(repo)))
     (gui / "probe-cycles.js").write_text(f"module.exports={40 if SOAK else 5}")
     shutil.copy2(root / "embed-probe.js", gui)
-    init = gui / "init.js"
-    init.write_text(
-        init.read_text().replace(
-            "  installChanges(ctx, data, tree, panels)", '  require("./embed-probe")(ctx, panels)'
-        )
-    )
+    instrument_changes(gui, '  require("./embed-probe")(ctx, panels)', replace=True)
     (repo / "a-<sample>.txt").write_text("🌲 safe <em>plain text</em>\n" * 150)
     for index in range(12):
         (repo / f"sample-{index}-世界.txt").write_text(

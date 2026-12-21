@@ -51,7 +51,8 @@ async function readQueues(rpc, directories, previous, stale, publish) {
   const count = own.length + other.length
   if (!count) return result
   publish({ ...result, partial: true }, count)
-  const [reviews, checks] = await Promise.all([statuses(rpc, own, true), statuses(rpc, other, false)])
+  const [reviews, checks] = await Promise.all([statuses(rpc, own, true, stale), statuses(rpc, other, false, stale)])
+  if (stale()) return
   return { ...result, prs: own.map((pr) => fill(pr, reviews)), requested: other.map((pr) => fill(pr, checks)) }
 }
 

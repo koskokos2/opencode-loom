@@ -176,7 +176,7 @@ function installPicker(ctx, data, tree, prs) {
     ["active", inbox.editor],
     ["new", choices.editor],
     ["messages", history.editor],
-    ["prs", prs.editor],
+    ["prs", prs.picker.editor],
   ])
   function visible() {
     const shown = tabs.filter((tab) => !visibility.Get().hidden.includes(tab.id))
@@ -186,7 +186,7 @@ function installPicker(ctx, data, tree, prs) {
     focus?.cancel()
     history.stop()
     palette.stop()
-    prs.show(false)
+    prs.picker.show(false)
   }
   // An editor submission can navigate away without firing onDismiss. Count
   // the first keyboard interaction once and keep this opening's hints stable.
@@ -200,9 +200,8 @@ function installPicker(ctx, data, tree, prs) {
   function choose(id) {
     close()
     selected = id
-    choices.reset()
     if (!visibility.Get().hidden.includes(id)) last.Set({ tab: id })
-    if (id === "prs") prs.show(true)
+    if (id === "prs") prs.picker.show(true)
     if (id === "messages") history.start()
     if (id === "active") inbox.start()
     if (id === "all") palette.start()
@@ -223,8 +222,11 @@ function installPicker(ctx, data, tree, prs) {
     const shown = visible()
     usedKeys = false
     showHints = hints.Get().uses < 3
+    // Each tab owns its search for the lifetime of this opening.
+    choices.reset()
+    inbox.clear()
     tree.popup.SetText(id === "messages" ? "" : text)
-    prs.editor.SetText("")
+    prs.picker.editor.SetText("")
     history.reset()
     if (id === "messages") history.editor.SetText(text || tree.search.Text())
     Dialog.Open("switcher")
@@ -397,7 +399,7 @@ function installPicker(ctx, data, tree, prs) {
                   : tree.render(true, "full", historyButton(false, toggleHistory)),
               ])
             : selected === "prs"
-              ? prs.render()
+              ? prs.picker.render()
               : selected === "messages"
                 ? history.render(historyButton(true, toggleHistory))
                 : selected === "active"

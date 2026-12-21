@@ -54,8 +54,9 @@ function appearance(theme) {
   }
 }
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {ReturnType<typeof import("./panels").installPanels>} panels */
-function installChanges(ctx, data, tree, panels) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git
+ * @param {ReturnType<typeof import("./panels").installPanels>} panels @param {(ref:import("./pr-dashboard-model").Ref)=>void} reloadPr */
+function installChanges(ctx, data, git, panels, reloadPr) {
   const { Sessions, Layout, System, Theme, App, Dialog } = ctx.services
   const state = changesState(ctx)
   const bases = savedValue(ctx.services.Store, "reviewBases", {
@@ -87,13 +88,13 @@ function installChanges(ctx, data, tree, panels) {
           source,
           base: (branch) => workingBase(data, binding.directory, branch, bases.Get().list),
           turn: () => lastTurn(ctx, binding.sessionId),
-          review: pr ? diffReview(data.rpc, binding, pr, ctx, () => void tree.reloadPr(pr)) : undefined,
+          review: pr ? diffReview(data.rpc, binding, pr, ctx, () => reloadPr(pr)) : undefined,
           write:
             binding.tab === "changes"
               ? workingWrites(
                   ctx,
                   data,
-                  tree,
+                  git,
                   binding,
                   panels.exit,
                   prompts.Get().list.find((p) => p.key === "changes.commitDraftPrompt")?.text,
@@ -165,8 +166,8 @@ function installChanges(ctx, data, tree, panels) {
         task.defer(() => {
           if (owner === binding && Layout.PanelState(binding.tab, binding.sessionId) === "visible" && !Dialog.AnyOpen())
             void (message.kind === "switch"
-              ? tree.git.request("switch", binding.directory)
-              : tree.git.retryPush(binding.directory))
+              ? git.request("switch", binding.directory)
+              : git.retryPush(binding.directory))
         })
       }
     },

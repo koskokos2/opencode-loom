@@ -643,6 +643,23 @@ test("two Sprint consumers share a poll, stop while hidden and resume without ca
   expect(jobs.size).toBe(0)
 })
 
+test("review writes during a Sprint read request one fresh result, only while visible", async () => {
+  const { records, reads, hide, tick } = sprintFixture()
+  const first = records.readSprint()
+  await records.readSprint(true)
+  await records.readSprint(true)
+  expect(reads).toHaveLength(1)
+  reads[0].resolve({ status: "ok", tickets: [] })
+  await first
+  expect(reads).toHaveLength(2)
+  expect(reads[1].input.force).toBe(true)
+  await records.readSprint(true)
+  hide()
+  reads[1].resolve({ status: "ok", tickets: [] })
+  await tick()
+  expect(reads).toHaveLength(2)
+})
+
 test("a late reply cannot start polling a closed Sprint or write through a disconnect", async () => {
   const { records, reads, hide, show, ctx, jobs } = sprintFixture()
   const first = records.readSprint()

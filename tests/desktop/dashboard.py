@@ -82,6 +82,12 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert wider["loom-comment-sample"]["label"] == "Mark unread"
     assert wider["loom-preview-conversation"]["label"] == "Conversation · 1"
     assert not any("1 unread" in (text or "") for text in texts("wider"))
+    alternate = launch(
+        "other-preview", [tap("loom-pr-example/demo#21", 3), tap("loom-preview-description", 4)], 5.5
+    )
+    assert alternate["loom-preview-title"]["text"] == "Example 21"
+    restored_preview = launch("return-preview", [tap(main, 3)], 5)
+    assert restored_preview["loom-comment-sample"]["label"] == "Mark unread"
     collapsed = launch("collapsed", [tap("loom-pr-group-needs", 3)], 5)
     assert "loom-pr-example/demo#21" not in collapsed
     ordered = launch("sort", [tap("loom-pr-sort", 2.35), tap("popup-item-oldest", 2.75)])

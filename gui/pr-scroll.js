@@ -25,7 +25,7 @@ function indexOfSpot(spot, rows) {
 }
 /** @param {WindowContext} ctx @param {StoreValue<{list:import("./pr-reading").Saved[]}>} store */
 function scrollMemory(ctx, store) {
-  /** @type {{key:string,pr:string,spot:Spot}|undefined} */
+  /** @type {{key:string,pr:string,spot:Spot,initial:unknown[]}|undefined} */
   let pending
   /** @type {TaskHandle|undefined} */
   let timer
@@ -33,12 +33,13 @@ function scrollMemory(ctx, store) {
     timer?.cancel()
     timer = undefined
     if (!pending) return
-    const { key, pr, spot } = pending
+    const { key, pr, spot, initial } = pending
     pending = undefined
     const rows = store.Get().list
     const saved = rows.find((r) => r.key === key)
     if (saved && saved.pr.toLowerCase() !== pr) return
-    const spots = (saved?.spots || []).filter(validSpot).filter((s) => s.tab !== spot.tab)
+    // The first scroll in a migrated queue preview must retain other tabs.
+    const spots = (saved?.spots ?? initial).filter(validSpot).filter((s) => s.tab !== spot.tab)
     spots.push(spot)
     store.Set({
       list: [
@@ -59,7 +60,7 @@ function scrollMemory(ctx, store) {
     const restoring = () => restoringUntil > 0 && ctx.services.System.Now() < restoringUntil
     function save() {
       if (pending && (pending.key !== key || pending.pr !== pr || pending.spot.tab !== tab)) flush()
-      pending = { key, pr, spot: { tab, top, anchor, offset: 0 } }
+      pending = { key, pr, spot: { tab, top, anchor, offset: 0 }, initial: spots }
       timer?.cancel()
       timer = task.delay(0.35, flush)
     }

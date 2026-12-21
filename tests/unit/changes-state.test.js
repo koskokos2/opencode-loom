@@ -82,6 +82,11 @@ test("Changes scopes modes and scroll by session and checkout, keeping independe
   expect(state.initial(second).view).toBeUndefined()
   expect(state.initial(second).spots).toEqual([])
   expect(state.initial({ ...first, directory: "elsewhere" }).spots).toEqual([])
+  const moved = { ...first, directory: "elsewhere" }
+  expect(state.initial(moved).view).toBeUndefined()
+  state.update(moved, { field: "view", value: { mode: "staged", turn: true } })
+  expect(state.initial(first).view).toEqual({ mode: "all", commit: "all" })
+  expect(state.initial(moved).view).toMatchObject({ mode: "staged", turn: true })
 })
 
 test("PR comparisons cannot overwrite the local mode or another repository's position", () => {

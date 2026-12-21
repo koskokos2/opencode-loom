@@ -17,6 +17,13 @@ def check_activity(out, run, tap, key, menu, gui, capture):
         if k and k.startswith("loom-agent-") and "Migrate config" in row["label"]
     )
     identity = mark.removeprefix("loom-agent-")
+    counts = seeded(out, gui, "activity-counts", {"stripStyle": {"by": "counts"}})
+    single = run("single-count", fitted + [tap("loom-only-waiting", 1.45)], plugin=counts)
+    assert "loom-clear-only" not in single and "tile cache" in single["title-button"]["label"]
+    grouped = fitted + [tap("loom-only-running", 1.45)]
+    assert "loom-clear-only" in run("grouped-count", grouped, plugin=counts)
+    switched = run("count-switch", grouped + [tap("loom-only-waiting", 2)], plugin=counts)
+    assert "loom-clear-only" not in switched and "tile cache" in switched["title-button"]["label"]
     preview = fitted + [tap(mark, 1.45)]
     pinned = run("pinned", preview)
     assert "loom-agent-open" in pinned and pinned["title-button"]["label"] == initial["title-button"]["label"]

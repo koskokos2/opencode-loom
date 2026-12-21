@@ -4274,13 +4274,13 @@ Changes are listed by the day they land on \`main\`, newest first. The \`stable\
 
 ## 2026-12-21
 
-- Hover a session for **Agent activity**. Click the timer to pin it. Cards, activity marks and folder icons adapt to the available space.
-- Write and edit PR comments in the panel. Reply drafts stay open as replies arrive. Avatars appear throughout long discussions. Hover **Reviewers** for statuses. **Attach** adds a removable composer chip.
-- **Commit**, **Push**, **Commit & Push** and routine review actions run directly. The rocket asks about overlapping edits and stops if they change. Discards and push retries still ask.
-- Right-click a session in **Inbox** or **History** to reach its actions directly. Right-click a Linear ticket in **All** to open a linked PR.
-- Scrollable lists fade at the edges where more items are out of view, including the sidebar, **Sessions**, PRs and file lists.
-- Fixed the oversized **Sessions** popup. It uses the 2.5 width and adjusts to the window height.
-- Fixed stale sidebar counts after edits and pushes outside Loom. Local Git checks now start when the window opens and keep running while focused.
+- Hover for **Agent activity** and click the timer to pin it. Cards, marks and folder icons adapt to available space. Faded edges indicate more rows.
+- Write and edit PR comments inline. Reply drafts survive incoming replies. Long discussions show avatars. Hover **Reviewers** for statuses. **Attach** adds a removable chip.
+- **Commit**, **Push**, **Commit & Push** and routine reviews run directly. The rocket checks overlapping edits. Discards and push retries still ask.
+- Right-click sessions in **Inbox** or **History** for actions, or Linear tickets in **All** for linked PRs.
+- Fixed **Sessions** sizing and lost searches when switching tabs. Single activity counts open the session.
+- Fixed stale sidebar counts after external changes. Local Git checks start at launch and repeat while focused.
+- Fixed PR previews losing your place, incorrect source counts and **Git changes** carrying comparisons between checkouts. Verified GitHub reviews remain available if a clone fails.
 
 ## 2026-12-20
 

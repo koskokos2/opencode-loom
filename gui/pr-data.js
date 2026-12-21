@@ -23,6 +23,7 @@ function createPrData(ctx, data, watching) {
   let timer
   let version = 0
   let loading = false
+  let repeatSprint = false
   let listing = false
   let repeatList = false
   function finishList() {
@@ -59,8 +60,19 @@ function createPrData(ctx, data, watching) {
         if (watching()) void readSprint(false, true)
       })
   }
+  function finishSprint() {
+    loading = false
+    if (repeatSprint && watching()) return void readSprint(true)
+    if (repeatSprint) sprintAt = 0
+    notify()
+  }
   async function readSprint(force = false, poll = false, recheck = false) {
-    if (loading || disposed || !enabled.Get().shown) return
+    if (disposed || !enabled.Get().shown) return
+    // A review can finish while the previous snapshot is still loading.
+    if (loading) {
+      if (force) repeatSprint = true
+      return
+    }
     if (!force && !poll && sprint?.refreshing) return schedule()
     if (!force && !poll && sprintAt && System.Now() - sprintAt < 60000) {
       if (!recheck) return
@@ -70,6 +82,7 @@ function createPrData(ctx, data, watching) {
     }
     stop()
     const token = epoch
+    repeatSprint = false
     loading = true
     sprintError = ""
     notify()
@@ -104,10 +117,7 @@ function createPrData(ctx, data, watching) {
       sprintAt = 0
       if (sprint) sprint = { ...sprint, refreshing: false }
     } finally {
-      if (!stale(token)) {
-        loading = false
-        notify()
-      }
+      if (!stale(token)) finishSprint()
     }
   }
   async function readLists(force = false) {

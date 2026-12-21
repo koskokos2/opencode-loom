@@ -106,10 +106,12 @@ function createInbox(ctx, data, tree, records, open) {
     cursor = 0
     changed.Fire()
   }
-  function start() {
+  function clear() {
     mode = "all"
     editor.SetText("")
     reset()
+  }
+  function start() {
     if (Server.IsLive()) void records.readLists()
   }
   /** @param {Notice} row @param {UiEvent} [event] @param {boolean} [later] */
@@ -345,7 +347,7 @@ function createInbox(ctx, data, tree, records, open) {
           }),
     ])
   }
-  return { editor, render, start, count: () => read().view.needs.length, next }
+  return { editor, render, start, clear, count: () => read().view.needs.length, next }
 }
 
 /** @param {Notice} row */
