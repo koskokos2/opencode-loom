@@ -32,8 +32,8 @@ def check_reader(out, launch, tap, key):
     def texts(name):
         return [e.get("text") for e in json.loads((out / name / "tree.json").read_text())["elements"]]
 
-    assert "WARNING" in texts("preview")
-    assert "☑ Basic checks" in texts("preview") and "☐ Verify expiry" in texts("preview")
+    assert "Warning" in texts("preview")
+    assert "Basic checks" in texts("preview") and "Verify expiry" in texts("preview")
     # Record links in a toast, never open the system browser in this test.
     fixture = out / "link-reader"
     shutil.copytree(out / "plugin/gui", fixture)
@@ -115,11 +115,11 @@ def check_reader(out, launch, tap, key):
             and e["rect"][1] > opened["loom-comments-read"]["rect"][1]
         )
 
-    assert left("@reviewer") == left("Review comment 12. Check the cache expiry time.")
-    assert left("R") < left("@reviewer")
+    assert left("reviewer") == left("Review comment 12. Check the cache expiry time.")
+    assert left("R") < left("reviewer")
     # The first commenter has no photo; the second is a 20-point image.
     assert any(
-        abs(y - opened["loom-comment-item13"]["rect"][1]) < 3 for _, y, _, _ in portraits("discussion")
+        abs(y - opened["loom-fold-comment-item13"]["rect"][1]) < 3 for _, y, _, _ in portraits("discussion")
     )
     assert "loom-comment-link-item12" in opened and "loom-attach-item12" in opened
     assert "ctx.services.System.OpenExternal(c.url)" in author.read_text()
@@ -139,7 +139,7 @@ def check_reader(out, launch, tap, key):
 
     def visible(tree):
         return {
-            k for k, v in tree.items() if k and k.startswith("loom-comment-item") and 100 < v["rect"][1] < 750
+            k for k, v in tree.items() if k and k.startswith("loom-comment-link-item") and 100 < v["rect"][1] < 750
         }
 
     first = visible(opened)
@@ -154,7 +154,7 @@ def check_reader(out, launch, tap, key):
     assert len(scrolled.intersection(restored)) >= 5, (scrolled, restored)
     assert visible(launch("restored-again", [], 5)) == restored
     end = launch("bottom", [{**wheel, "dy": -12000}], 5)
-    assert "loom-comment-item59" in end and portraits("bottom")
+    assert "loom-comment-link-item59" in end and portraits("bottom")
     assert not any(k and k.endswith(":Conversation-fade-end") for k in end)
     up = {**wheel, "dy": 12000}
     opened = launch("thread-start", [up, tap("loom-preview-threads", 4.6)], 6)
@@ -162,7 +162,7 @@ def check_reader(out, launch, tap, key):
     assert any(k and k.endswith(":Threads-fade-end") and v["rect"][3] == 18 for k, v in opened.items())
     assert "loom-fold-thread2" in opened
     assert portraits("thread-start")
-    assert "Suggested change" in texts("thread-start") and "+ const limit = 40" in texts("thread-start")
+    assert "Suggested change" in texts("thread-start") and {"+", "const limit = 40"} <= set(texts("thread-start"))
 
     def threads(tree):
         return {

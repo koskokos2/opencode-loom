@@ -1,15 +1,16 @@
 const ui = require("@opencode/ui")
-const { scrollFades } = require("./scroll-fades")
 const { reviewWrites } = require("./pr-write")
 const { prKey } = require("./generated/pr-queue")
+const { readingWidth, rule } = require("./pr-parts")
+const { polishField } = require("./pr-polish")
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {import("./pr-write").Intent} Intent */
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {()=>void} exit @param {(pr:Detail)=>void} refresh @param {(pr:Detail)=>boolean} visible */
 function writeDialog(ctx, rpc, exit, refresh, visible) {
-  const form = scrollFades(ctx)
   const { Dialog, Sessions, Server, Toast } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
+  const polish = polishField(ctx, rpc, editor, () => changed.Fire())
   const id = "pr-write"
   const routed = () => (Sessions.Routed()?.serverId === "local" ? Sessions.Routed()?.id : undefined)
   const writes = reviewWrites(rpc, routed)
@@ -18,7 +19,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
   /** @type {{pr:Detail,session:string,intent:Intent,key:string,stale:boolean,focus?:boolean}|undefined} */
   let current
   let busy = false
-  let error = ""
+  let errorText = ""
   function dismiss() {
     if (current?.intent.draft) {
       const {
@@ -30,6 +31,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
       if (text && text !== draft.initial) drafts.set(key, { text, initial: draft.initial })
       if (drafts.size > 30) drafts.delete(drafts.keys().next().value || "")
     }
+    polish.reset()
     current = undefined
     changed.Fire()
   }
@@ -39,14 +41,14 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
   }
   async function save(alternative = false) {
     const item = current
-    if (!item || item.stale || busy) return
+    if (!item || item.stale || busy || polish.busy()) return
     const active = () =>
       current === item && (item.intent.inline || item.intent.direct ? visible(item.pr) : Dialog.IsOpen(id))
     if (!active()) return
     const intent = alternative ? item.intent.alternative : item.intent
     if (!intent) return
     busy = true
-    error = ""
+    errorText = ""
     changed.Fire()
     try {
       const ok = await writes.submit(item.pr, item.session, intent, editor.Text(), active)
@@ -59,14 +61,14 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
         current = undefined
         if (Dialog.IsOpen(id)) Dialog.Close()
       }
-      Toast.Show({ title: intent.success || "Updated on GitHub", description: prKey(item.pr) })
+      if (!intent.quiet) Toast.Show({ title: intent.success || "Updated on GitHub", description: prKey(item.pr) })
       refresh(item.pr)
     } catch (cause) {
       const message = (cause instanceof Error ? cause.message : String(cause)).slice(0, 2000)
       if (item.intent.direct) {
         current = undefined
         Toast.Error(message)
-      } else if (current === item) error = message
+      } else if (current === item) errorText = message
       else Toast.Error(message)
     } finally {
       busy = false
@@ -79,7 +81,8 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
     if (!session || busy || (current && !current.intent.inline) || !visible(pr)) return
     const key = [session, prKey(pr), pr.viewer, intent.draft?.key].join("\n")
     if (current) {
-      if (current.key === key) return editor.Focus()
+      // Comment toggles the new-comment form; other actions focus their open form.
+      if (current.key === key) return intent.inline === "compose" ? close() : editor.Focus()
       const previous = current
       const draft = previous.intent.draft
       if (
@@ -90,9 +93,9 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
       ) {
         exit()
         const ok = await Dialog.ConfirmAsync({
-          title: "Discard changes?",
-          body: "Discard your edit before editing another comment?",
-          confirmLabel: "Discard edit",
+          title: "Discard your edit?",
+          body: "You're editing another comment. Your changes to it haven't been saved.",
+          confirmLabel: "Discard",
           destructive: true,
         })
         if (!ok || previous !== current || session !== routed() || !visible(pr)) return
@@ -104,12 +107,13 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
     const start = () => {
       if (session !== routed() || current || !visible(pr)) return
       current = { session, pr, intent, key, stale: false, focus: !!intent.inline }
-      error = ""
+      errorText = ""
       if (saved && intent.draft && saved.initial !== intent.draft.initial) {
-        error = "The original changed while you were editing. Copy your draft, discard it and start a new edit."
+        errorText = "The original changed while you were editing. Copy your draft, discard it and start a new edit."
         current.stale = true
         current.intent = { ...intent, draft: { ...intent.draft, initial: saved.initial } }
       }
+      polish.reset()
       editor.SetText(saved?.text ?? intent.draft?.initial ?? "")
       if (intent.direct) return void save()
       if (intent.inline) return changed.Fire()
@@ -130,53 +134,43 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
     if (!current) return ui.col({}, [])
     const { pr, intent } = current
     const inline = !!intent.inline
-    const children = [
-      ui.text(intent.title, { size: inline ? 13 : 16, weight: "semibold" }),
-      ...(inline
-        ? []
-        : [
-            ui.text(`${prKey(pr)} · ${pr.branch} · ${pr.headSha.slice(0, 8)} · @${pr.viewer || "unknown"}`, {
-              size: 13,
-              color: "text-muted",
-              w: "full",
-              wrap: true,
-            }),
-            ui.text(intent.context, { size: 13, w: "full", wrap: true }),
-          ]),
-      ...(busy ? [] : intent.options?.(() => changed.Fire()) || []),
-      ...(intent.draft
-        ? [
-            ui.field({
-              key: "loom-write-body",
-              editor,
-              w: "full",
-              multiline: true,
-              minH: inline ? 74 : 110,
-              maxH: inline ? 180 : undefined,
-              readOnly: busy,
-              placeholder: "Write a comment",
-              onSubmit: () => void save(),
-            }),
-          ]
-        : []),
-      ...(error
-        ? [ui.text(error, { key: "loom-write-error", size: 13, w: "full", wrap: true, color: "status-danger" })]
-        : []),
-      ui.row({ w: "full", gap: 6, wrap: true }, [
+    const target = intent.inline || ""
+    const editing = inline && target !== "compose" && !target.startsWith("reply:")
+    const update = () => changed.Fire()
+    const label = busy ? intent.busy || "Saving…" : intent.action
+    const tools = busy ? [] : intent.actionTools?.(update) || []
+    const confirm =
+      intent.tone === "merge"
+        ? mergeButton(label, busy || current.stale, () => void save(), tools)
+        : ui.button({
+            key: "loom-write-confirm",
+            text: label,
+            size: inline ? "small" : undefined,
+            // Desktop's confirm uses the contrast button; dialogs with a text field submit.
+            variant: intent.danger ? "danger" : inline || intent.draft ? "submit" : "primary",
+            autofocus: !inline && !intent.draft && !intent.danger,
+            disabled: busy || current.stale,
+            onPress: () => void save(),
+          })
+    const buttons = ui.row(
+      { w: "full", maxW: inline ? readingWidth : undefined, gap: inline ? 6 : 8, align: "center", wrap: true },
+      [
+        ui.box({ grow: 1 }, []),
         ui.button({
           key: "loom-write-cancel",
           text: busy ? "Close" : "Cancel",
           onPress: close,
+          variant: inline ? "ghost-muted" : "ghost",
+          autofocus: !inline && !!intent.danger,
           size: inline ? "small" : undefined,
         }),
-        ...(intent.draft
+        ...(intent.draft && !inline && drafts.has(current.key)
           ? [
               ui.button({
                 key: "loom-write-discard",
                 text: "Discard draft",
-                size: inline ? "small" : undefined,
                 disabled: busy,
-                variant: "ghost-muted",
+                variant: "ghost",
                 onPress: () => {
                   if (current) drafts.delete(current.key)
                   current = undefined
@@ -191,29 +185,83 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
               ui.button({
                 key: "loom-write-alternative",
                 text: intent.alternative.action,
-                size: "small",
+                size: inline ? "small" : undefined,
+                variant: "outline",
                 disabled: busy || current.stale,
                 onPress: () => void save(true),
               }),
             ]
           : []),
-        ui.button({
-          key: "loom-write-confirm",
-          text: busy ? "Saving…" : intent.action,
-          size: inline ? "small" : undefined,
-          variant: intent.danger ? "danger" : "neutral",
-          disabled: busy || current.stale,
-          onPress: () => void save(),
+        ...(intent.tone === "merge" ? [confirm] : [confirm, ...tools]),
+      ],
+    )
+    const field = intent.draft
+      ? [
+          polish.wrap(
+            ui.field({
+              key: "loom-write-body",
+              editor,
+              w: "full",
+              maxW: inline ? readingWidth : undefined,
+              multiline: true,
+              minH: inline ? 60 : 110,
+              maxH: inline ? (editing ? 480 : 200) : undefined,
+              readOnly: busy || polish.busy(),
+              placeholder: intent.placeholder || "Write a comment",
+              keys: polish.keys(),
+              onSubmit: () => void save(),
+            }),
+          ),
+        ]
+      : []
+    const error = errorText
+      ? [ui.text(errorText, { key: "loom-write-error", size: 13, w: "full", wrap: true, color: "status-danger" })]
+      : []
+    if (inline) {
+      // An edit takes the comment body's place; a reply or new comment is a tinted band.
+      if (editing) {
+        // Thread edits are keyed thread:comment and sit under the name at 44; conversation edits at 58.
+        const pl = target.includes(":") ? 44 : 58
+        return ui.col({ key: "loom-inline-editor", w: "full", gap: 7, pl, pr: 16, pt: 2, pb: 9 }, [
+          ...field,
+          ...error,
+          buttons,
+        ])
+      }
+      return ui.col(
+        { key: "loom-inline-editor", w: "full", px: 16, py: 10, gap: 7, fill: "#80808006", shrink: false },
+        [rule(intent.inline === "compose" ? "bottom" : "top"), ...field, ...error, buttons],
+      )
+    }
+    // Laid out as Desktop's dialog: a 16-point header with title and description,
+    // the fields, then a right-aligned footer.
+    const options = busy ? [] : intent.options?.(update) || []
+    const note = typeof intent.note === "string" ? [{ text: intent.note }] : intent.note
+    const description = note
+      ? [ui.rich(note, { size: 12, lineHeight: 17, color: "text-muted", w: "full", wrap: true })]
+      : [`${prKey(pr)} · ${pr.branch} · ${pr.headSha.slice(0, 8)} · @${pr.viewer || "unknown"}`, intent.context].map(
+          (line) => ui.text(line, { size: 13, lineHeight: 20, color: "text-muted", w: "full", wrap: true }),
+        )
+    const fields = [...options, ...field, ...error]
+    return ui.col({ key: "loom-write-form", w: "full" }, [
+      ui.col({ w: "full", pad: 16, gap: 4 }, [
+        ui.text(intent.title, {
+          size: 15,
+          lineHeight: 20,
+          weight: "medium",
+          color: "text-strong",
+          w: "full",
+          wrap: true,
         }),
+        ...description,
       ]),
-    ]
-    return inline
-      ? ui.col({ key: "loom-inline-editor", w: "full", pad: 8, gap: 6, radius: 8, fill: "surface-1" }, children)
-      : form.frame({ key: "loom-write-form", w: "full", h: "full", pad: 16, gap: 10, scrollY: true }, children)
+      ...(fields.length ? [ui.col({ w: "full", px: 16, gap: 8 }, fields)] : []),
+      ui.row({ w: "full", pad: 16 }, [buttons]),
+    ])
   }
-  ctx.AddDialog({ id, title: "GitHub", size: "large", onDismiss: dismiss, render })
-  /** @param {Detail} pr @param {import("./pr-scroll").Row[]} rows @param {boolean} virtual */
-  function inlineEditor(pr, rows, virtual) {
+  ctx.AddDialog({ id, size: "normal", radius: 12, hideScrollbar: true, onDismiss: dismiss, render })
+  /** @param {Detail} pr @param {import("./pr-scroll").Row[]} rows */
+  function inlineEditor(pr, rows) {
     changed.Version()
     const item = current
     if (!item?.intent.inline || item.session !== routed() || item.pr.id !== pr.id || item.pr.viewer !== pr.viewer)
@@ -226,8 +274,9 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
         if (current === item && visible(pr)) editor.Focus()
       })
     }
-    if (virtual) return render()
-    rows.splice(index + 1, 0, { id: "editor:" + item.intent.inline, render: () => [render()] })
+    // A reply opens above its thread's footer; an edit or new comment follows its row.
+    const at = rows[index].reply === item.intent.inline ? index : index + 1
+    rows.splice(at, 0, { id: "editor:" + item.intent.inline, render: () => [render()] })
   }
   Sessions.RoutedChanged.Connect(() => {
     if (current && current.session !== routed()) close()
@@ -242,6 +291,40 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
   return {
     open: (/** @type {Detail} */ pr, /** @type {Intent} */ intent) => void open(pr, intent),
     inline: inlineEditor,
+    editing: () => (current?.intent.inline && current.session === routed() ? current.intent.inline : ""),
   }
+}
+// Merge confirms with a green split button: the action, then the method caret.
+/** @param {string} label @param {boolean} disabled @param {()=>void} onPress @param {UiNode[]} tools */
+function mergeButton(label, disabled, onPress, tools) {
+  return ui.row(
+    {
+      h: 30,
+      radius: 6,
+      align: "center",
+      clip: true,
+      border: "#3fb95066",
+      fill: "#3fb95024",
+      opacity: disabled ? 0.6 : undefined,
+    },
+    [
+      ui.row(
+        {
+          key: "loom-write-confirm",
+          role: "button",
+          label,
+          focusable: true,
+          disabled,
+          h: "full",
+          px: 14,
+          align: "center",
+          hover: "#3fb9503d",
+          onPress,
+        },
+        [ui.text(label, { size: 13, weight: "medium", color: "status-success", noWrap: true })],
+      ),
+      ...(tools.length ? [ui.box({ w: 1, h: "full", fill: "#3fb95066" }, []), ...tools] : []),
+    ],
+  )
 }
 module.exports = { writeDialog }

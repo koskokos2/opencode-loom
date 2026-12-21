@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>PR header polish playground</title>
+<style>
+  :root {
+    --bg: #1a1a18;
+    --panel: #1e1e1c;
+    --surface: #2a2a27;
+    --hover: #30302d;
+    --border: #3a3a36;
+    --border-weak: #2e2e2b;
+    --strong: #f1f1ee;
+    --base: #d9d9d5;
+    --muted: #a3a39e;
+    --faint: #75756f;
+    --green: #9ad25c;
+    --green-soft: rgba(154, 210, 92, 0.14);
+    --red: #f2668b;
+    --red-soft: rgba(242, 102, 139, 0.14);
+    --amber: #e3b45a;
+    --amber-soft: rgba(227, 180, 90, 0.12);
+    --blue: #5aa0f8;
+    --blue-soft: rgba(90, 160, 248, 0.13);
+    --pink: #ef6aa0;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--base); font: 13px/1.4 var(--sans); }
+  .controls {
+    position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+    padding: 12px 20px; background: #141413; border-bottom: 1px solid var(--border-weak);
+  }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
+  .controls input[type="checkbox"] { accent-color: var(--blue); }
+  .controls .sep { width: 1px; height: 18px; background: var(--border); }
+  .controls button {
+    background: var(--surface); color: var(--base); border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 10px; font: inherit; cursor: pointer;
+  }
+  .controls button:hover { background: var(--hover); }
+  .stage { display: flex; flex-wrap: wrap; gap: 28px; padding: 24px 20px 60px; align-items: flex-start; }
+  .col h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+  .frame { background: var(--panel); border: 1px solid var(--border-weak); border-radius: 10px; overflow: hidden; }
+  .notes { max-width: 980px; margin: 0 20px 40px; color: var(--muted); }
+  .notes h3 { color: var(--base); font-size: 13px; margin: 18px 0 6px; }
+  .notes li { margin: 3px 0; }
+
+  /* header */
+  .head { display: flex; flex-direction: column; }
+  .title-row { display: flex; gap: 8px; align-items: flex-start; }
+  .state { flex: none; color: var(--green); margin-top: 2px; }
+  .title { flex: 1; min-width: 0; margin: 0; color: var(--strong); font-weight: 600; letter-spacing: -0.15px; }
+  .title a { color: inherit; text-decoration: none; }
+  .title a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+  .copy {
+    display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; border-radius: 5px;
+    color: var(--faint); cursor: pointer; border: 0; background: none; padding: 0;
+  }
+  .copy:hover { background: var(--hover); color: var(--base); }
+  .tools { flex: none; display: flex; align-items: center; gap: 1px; margin: -2px 0; color: var(--faint); }
+  .num { display: flex; gap: 5px; margin-right: 3px; font-size: 11.5px; }
+  .num b { font-family: var(--mono); font-weight: 600; }
+  .icon-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--faint); }
+  .icon-btn:hover { background: var(--hover); color: var(--base); }
+
+  .meta { display: flex; flex-direction: column; padding-left: 24px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 11.5px; }
+  .branch { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .add { color: var(--green); } .del { color: var(--red); }
+  .stats { font-family: var(--mono); font-size: 11px; display: inline-flex; gap: 4px; padding: 1px 5px; margin: -1px -5px -1px 0; border-radius: 4px; }
+  .stats:hover, .behind:hover { background: var(--hover); }
+  .behind { display: inline-flex; gap: 3px; align-items: center; padding: 1px 5px; border-radius: 4px; color: var(--muted); }
+  .author { color: var(--base); font-weight: 500; }
+  .dot::before { content: "·"; color: var(--faint); }
+  .status { color: var(--base); }
+  .status.soft { color: var(--amber); }
+  .pill {
+    height: 20px; padding: 0 8px; border-radius: 10px; display: inline-flex; align-items: center; font-size: 11.5px;
+    border: 1px solid var(--border); color: var(--muted); background: transparent; white-space: nowrap;
+  }
+  .pill.merge { background: var(--surface); color: var(--faint); }
+  .pills { display: inline-flex; gap: 6px; }
+  .rev { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
+  .rev svg { color: var(--faint); }
+
+  /* proposed reviewer chips */
+  .revs-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); margin-right: 2px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 3px; border-radius: 11px;
+    font-size: 11.5px; white-space: nowrap; background: var(--surface); color: var(--muted);
+  }
+  .chip .badge { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .chip.approved { color: var(--base); background: var(--green-soft); }
+  .chip.approved .badge { background: var(--green); color: #12200a; }
+  .chip.changes { color: var(--base); background: var(--red-soft); }
+  .chip.changes .badge { background: var(--red); color: #2a0a14; }
+  .chip.commented .badge { background: var(--blue-soft); color: var(--blue); }
+  .chip.pending .badge { background: var(--amber-soft); color: var(--amber); }
+  .chip.team { background: transparent; border: 1px dashed var(--border); padding-left: 6px; }
+  .chip.team .badge { width: auto; height: auto; background: none; color: var(--faint); }
+  .rev-summary { color: var(--faint); font-size: 11px; margin-left: 2px; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-weak); }
+  .tab { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; color: var(--muted); font-size: 12.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.on { color: var(--strong); border-bottom-color: var(--strong); }
+  .tab .count { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .tab .tdot { width: 6px; height: 6px; border-radius: 50%; }
+  .body { padding: 14px 16px; color: var(--faint); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="controls">
+  <label><input type="checkbox" id="o-actions" checked /> Actions to the right</label>
+  <label><input type="checkbox" id="o-reviewers" checked /> Clear reviewer states</label>
+  <label><input type="checkbox" id="o-copy" checked /> Quieter copy icon</label>
+  <label><input type="checkbox" id="o-roomy" checked /> Roomier, consistent spacing</label>
+  <span class="sep"></span>
+  <label>Panel width <input type="range" id="o-width" min="340" max="760" value="560" /> <span id="o-width-v"></span></label>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="o-short" /> Short title</label>
+  <button id="o-none">Proposed = current</button>
+  <button id="o-all">All on</button>
+</div>
+
+<div class="stage">
+  <div class="col"><h2>Current</h2><div class="frame" id="current"></div></div>
+  <div class="col"><h2>Proposed</h2><div class="frame" id="proposed"></div></div>
+</div>
+
+<div class="notes">
+  <h3>What each toggle changes</h3>
+  <ul>
+    <li><b>Actions to the right</b>: the author, age and review status read as one line of facts. <b>Request changes</b> and <b>Merge</b> move to the right edge, and wrap together to the right when the line is too narrow.</li>
+    <li><b>Clear reviewer states</b>: each reviewer is a chip with a coloured badge. Approved is green, changes requested red, commented blue, waiting amber; teams are dashed and come last. A short count of each state follows the list, which is sorted by state.</li>
+    <li><b>Quieter copy icon</b>: 13 px instead of 16 px, faint until hovered, so it doesn't compete with the title's last line.</li>
+    <li><b>Roomier, consistent spacing</b>: one 4-point scale. Header padding 14/16/12/16 (was 8/10/8/16), 8 between the title and the meta block (was 4), 8 between meta lines (was 4), 12 above the reviewers, 34 px tabs (was 30), 20 px title leading.</li>
+  </ul>
+</div>
+
+<script>
+const data = {
+  long: "feat(payments): retry stuck top-up transactions with a higher network fee (PAY-142)",
+  short: "Retry stuck top-ups",
+  repo: "payments-api",
+  number: 4521,
+  branch: "feat/pay-142-retry-stuck-topups",
+  base: "main",
+  add: 3707,
+  del: 533,
+  author: "dana-k",
+  age: "1h",
+  status: "Review required",
+  reviewers: [
+    { name: "Core", state: "team" },
+    { name: "Tech Leads", state: "team" },
+    { name: "alex-rivera", state: "pending" },
+    { name: "mkato", state: "pending" },
+    { name: "jlee", state: "commented" },
+    { name: "sam-ortiz", state: "pending" },
+    { name: "priya", state: "approved" },
+  ],
+}
+
+const svg = {
+  pr: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4" cy="3.5" r="1.6"/><circle cx="4" cy="12.5" r="1.6"/><circle cx="12" cy="12.5" r="1.6"/><path d="M4 5.1v5.8M12 10.9V6.5a2 2 0 0 0-2-2H7.5"/><path d="M9 3l-1.5 1.5L9 6"/></svg>',
+  close: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4" cy="3.5" r="1.6"/><circle cx="4" cy="12.5" r="1.6"/><path d="M4 5.1v5.8"/><circle cx="12" cy="12.5" r="1.6"/><path d="M10.5 2.5l3 3M13.5 2.5l-3 3M12 8v2.9"/></svg>',
+  refresh: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg>',
+  copy: (s) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>`,
+  lock: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
+  clock: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>',
+  ring: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5"/></svg>',
+  check: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+  checkBold: '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+  x: '<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  bubble: '<svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg>',
+  clockBold: '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.2"/></svg>',
+  update: '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg>',
+}
+
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+
+function header(o) {
+  const sp = o.roomy
+    ? { pad: "14px 16px 12px 16px", titleGap: 8, metaGap: 8, revGap: 12, tab: 34, lead: 20 }
+    : { pad: "8px 10px 8px 16px", titleGap: 4, metaGap: 4, revGap: 4, tab: 30, lead: 19.6 }
+  const title = o.short ? data.short : data.long
+  const copySize = o.copy ? 13 : 16
+  const copyBox = o.copy ? 18 : 24
+  const copy = `<button class="copy" title="Copy link" style="width:${copyBox}px;height:${copyBox}px;margin:-4px 0 -4px ${o.copy ? 4 : 4}px;${o.copy ? "opacity:.8" : ""}">${svg.copy(copySize)}</button>`
+
+  const pills = `<span class="pills"><span class="pill">Request changes</span><span class="pill merge">Merge</span></span>`
+  const facts = `<span class="author">@${data.author}</span><span class="dot"></span><span>${data.age}</span><span class="dot"></span><span class="status${o.roomy || o.actions ? " soft" : ""}">${data.status}</span>`
+
+  const authorRow = o.actions
+    ? `<div class="row" style="gap:6px 8px">${facts}<span style="margin-left:auto;padding-left:4px">${pills}</span></div>`
+    : `<div class="row" style="gap:${sp.metaGap}px 8px">${facts}${pills}</div>`
+
+  let reviewers
+  if (o.reviewers) {
+    const order = { approved: 0, changes: 1, commented: 2, pending: 3, team: 4 }
+    const sorted = [...data.reviewers].sort((a, b) => order[a.state] - order[b.state])
+    const badge = { approved: svg.checkBold, changes: svg.x, commented: svg.bubble, pending: svg.clockBold, team: svg.lock }
+    const tip = { approved: "Approved", changes: "Requested changes", commented: "Commented", pending: "Review requested", team: "Team review requested" }
+    const count = (s) => data.reviewers.filter((r) => r.state === s).length
+    const summary = [
+      count("approved") && `${count("approved")} approved`,
+      count("changes") && `${count("changes")} changes requested`,
+      count("commented") && `${count("commented")} commented`,
+      count("pending") + count("team") && `${count("pending") + count("team")} waiting`,
+    ].filter(Boolean).join(" · ")
+    reviewers = `<div class="row" style="gap:6px;margin-top:${sp.revGap - sp.metaGap}px">${sorted
+      .map((r) => `<span class="chip ${r.state}" title="${tip[r.state]}"><span class="badge">${badge[r.state]}</span>${esc(r.name)}</span>`)
+      .join("")}<span class="rev-summary">${summary}</span></div>`
+  } else {
+    const icon = { team: svg.lock, pending: svg.clock, commented: svg.ring, approved: `<span style="color:var(--green)">${svg.check}</span>` }
+    reviewers = `<div class="row" style="gap:8px;margin-top:${sp.revGap - sp.metaGap}px">${data.reviewers
+      .map((r) => `<span class="rev">${icon[r.state]}${esc(r.name)}</span>`)
+      .join("")}</div>`
+  }
+
+  return `
+  <div class="head" style="padding:${sp.pad}">
+    <div class="title-row" style="margin-bottom:${sp.titleGap}px">
+      <span class="state">${svg.pr}</span>
+      <h1 class="title" style="font-size:14.5px;line-height:${sp.lead}px"><a href="#">${esc(title).replace(/-/g, "\u2011")}</a>${copy}</h1>
+      <span class="tools">
+        <span class="num"><span>${data.repo}</span><b>#${data.number}</b></span>
+        <span class="icon-btn" title="Close">${svg.close}</span>
+        <span class="icon-btn" title="Refresh">${svg.refresh}</span>
+      </span>
+    </div>
+    <div class="meta" style="gap:${sp.metaGap}px">
+      <div class="row" style="gap:${sp.metaGap}px 8px">
+        <span class="branch">${data.branch} → ${data.base}</span>
+        <span class="stats"><span class="add">+${data.add}</span><span class="del">−${data.del}</span></span>
+        <span class="behind">${svg.update} Update</span>
+      </div>
+      ${authorRow}
+      ${reviewers}
+    </div>
+  </div>
+  <div class="tabs" style="padding:0 ${o.roomy ? 10 : 10}px">
+    <span class="tab on" style="height:${sp.tab}px"><span class="tdot" style="background:var(--blue)"></span>Threads <span class="count">14</span></span>
+    <span class="tab" style="height:${sp.tab}px"><span class="tdot" style="background:var(--pink)"></span>Conversation <span class="count">0/5</span></span>
+    <span class="tab" style="height:${sp.tab}px">Checks <span class="count">36/36</span></span>
+    <span class="tab" style="height:${sp.tab}px">Description</span>
+  </div>
+  <div class="body">Thread list…</div>`
+}
+
+const $ = (id) => document.getElementById(id)
+function render() {
+  const width = +$("o-width").value
+  $("o-width-v").textContent = width + " px"
+  const short = $("o-short").checked
+  for (const id of ["current", "proposed"]) $(id).style.width = width + "px"
+  $("current").innerHTML = header({ short })
+  $("proposed").innerHTML = header({
+    short,
+    actions: $("o-actions").checked,
+    reviewers: $("o-reviewers").checked,
+    copy: $("o-copy").checked,
+    roomy: $("o-roomy").checked,
+  })
+}
+document.querySelectorAll(".controls input").forEach((el) => el.addEventListener("input", render))
+$("o-none").onclick = () => { for (const k of ["actions", "reviewers", "copy", "roomy"]) $("o-" + k).checked = false; render() }
+$("o-all").onclick = () => { for (const k of ["actions", "reviewers", "copy", "roomy"]) $("o-" + k).checked = true; render() }
+render()
+</script>
+</body>
+</html>

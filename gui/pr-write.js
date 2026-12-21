@@ -1,6 +1,15 @@
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./pr-history").Detail} Detail */
-/** @typedef {{title:string,action:string,context:string,direct?:boolean,inline?:string,draft?:{key:string,initial:string,optional?:boolean},danger?:boolean,options?:(update:()=>void)=>UiNode[],success?:string,alternative?:Intent,write:(body:string,latest:Detail,active:()=>boolean)=>Promise<GithubWrite>}} Intent */
+/**
+ * @typedef {{
+ *   title:string, action:string, context:string, direct?:boolean, inline?:string,
+ *   draft?:{key:string,initial:string,optional?:boolean}, danger?:boolean,
+ *   options?:(update:()=>void)=>UiNode[], actionTools?:(update:()=>void)=>UiNode[],
+ *   success?:string, quiet?:boolean, note?:string|UiRichSegment[], placeholder?:string, busy?:string, tone?:"merge",
+ *   alternative?:Intent, write:(body:string,latest:Detail,active:()=>boolean)=>Promise<GithubWrite>
+ * }} Intent
+ * `note` replaces the dialog's revision line and context; `quiet` skips the success toast.
+ */
 
 // One action at a time per PR. Capture the session and reviewed revision
 // before starting the action. Switching away cancels pending preparation.

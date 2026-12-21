@@ -11,3 +11,5 @@ export function parseHunkTail(text: string): { kind: "add" | "del" | "ctx"; num?
 export { taskMarks } from "../../src/task-list"
 export { badgeOf } from "../../src/pr-panel/file-badges"
 export { formatDuration } from "../../src/pr-panel/format"
+export { relative } from "../../src/pr-panel/format"
+export { firstLine } from "../../src/pr-panel/first-line"

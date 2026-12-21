@@ -2,37 +2,47 @@ var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __moduleCache = /* @__PURE__ */ new WeakMap;
+function __accessProp(key) {
+  return this[key];
+}
 var __toCommonJS = (from) => {
-  var entry = __moduleCache.get(from), desc;
+  var entry = (__moduleCache ??= new WeakMap).get(from), desc;
   if (entry)
     return entry;
   entry = __defProp({}, "__esModule", { value: true });
-  if (from && typeof from === "object" || typeof from === "function")
-    __getOwnPropNames(from).map((key) => !__hasOwnProp.call(entry, key) && __defProp(entry, key, {
-      get: () => from[key],
-      enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-    }));
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (var key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(entry, key))
+        __defProp(entry, key, {
+          get: __accessProp.bind(from, key),
+          enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+        });
+  }
   __moduleCache.set(from, entry);
   return entry;
 };
+var __moduleCache;
+var __returnValue = (v) => v;
+function __exportSetter(name, newValue) {
+  this[name] = __returnValue.bind(null, newValue);
+}
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, {
       get: all[name],
       enumerable: true,
       configurable: true,
-      set: (newValue) => all[name] = () => newValue
+      set: __exportSetter.bind(all, name)
     });
 };
 
 // src/agent-activity.ts
 var exports_agent_activity = {};
 __export(exports_agent_activity, {
-  relativeTime: () => relativeTime,
-  observeActivity: () => observeActivity,
+  RELATIVE_TIME_TICK_MS: () => RELATIVE_TIME_TICK_MS,
   formatElapsed: () => formatElapsed,
-  RELATIVE_TIME_TICK_MS: () => RELATIVE_TIME_TICK_MS
+  observeActivity: () => observeActivity,
+  relativeTime: () => relativeTime
 });
 module.exports = __toCommonJS(exports_agent_activity);
 
@@ -166,14 +176,14 @@ function observeActivity() {
     if (type.startsWith("session.inbox.")) {
       if (typeof data.inboxID !== "string")
         return;
-      const key2 = JSON.stringify(["inbox", id, data.inboxID]);
-      if (type === "session.inbox.enqueued" && !completed.has(key2) && record(data.item) && data.item.type === "user") {
-        remember(pending, key2, root, 500);
+      const key = JSON.stringify(["inbox", id, data.inboxID]);
+      if (type === "session.inbox.enqueued" && !completed.has(key) && record(data.item) && data.item.type === "user") {
+        remember(pending, key, root, 500);
         return true;
       }
       if (type === "session.inbox.delivered" || type === "session.inbox.cancelled") {
-        remember(completed, key2, true, 1000);
-        return pending.delete(key2);
+        remember(completed, key, true, 1000);
+        return pending.delete(key);
       }
       return;
     }

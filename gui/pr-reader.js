@@ -10,19 +10,20 @@ const { discussionWindows } = require("./pr-window")
 const { sectionTabs } = require("./pr-tabs")
 const { checkRows } = require("./pr-checks")
 const { threads } = require("./pr-threads")
-const { reviewerRows } = require("./pr-reviewers")
-const { byline } = require("./pr-author")
+const { titleRow, metaRows } = require("./pr-header")
+const { blockerBand } = require("./pr-blockers")
 const { markdownRenderer } = require("./pr-markdown")
 const { commentActions } = require("./pr-comments")
 const { writeDialog } = require("./pr-write-dialog")
 const { handoff } = require("./pr-handoff")
 const { decisions } = require("./pr-decisions")
 const { reviewFiles } = require("./pr-files")
-const { stateIcon, createMarkMenu } = require("./pr-mark")
-const { copyControl } = require("./pr-copy")
+const { createMarkMenu } = require("./pr-mark")
+const { loadError, rule } = require("./pr-parts")
 
-// Only the panel render can draw images. Keep the PR header and commenter
-// avatars there, and let Rune build deferred rows for text-only sections.
+// Only the panel render can draw images. Keep commenter avatars there, and let
+// Rune build deferred rows for text-only sections. Row 0 is the header, which
+// sits above the scroll frame; it stays in the rows so saved positions hold.
 /** @param {WindowContext} ctx */
 function discussionList(ctx) {
   const readingList = scrollFades(ctx)
@@ -42,21 +43,17 @@ function discussionList(ctx) {
         grow: 1,
         minH: 0,
         scrollY: true,
-        gap: 8,
+        pb: 28,
         onScroll: measured?.onScroll ?? position.onScroll,
       },
-      [
-        ui.col({ w: "full", gap: 4 }, [...rows[0].render(), measured?.header]),
-        ...(measured?.content ?? discussionRows(rows, key, version, tab, position, virtual)),
-      ],
+      measured?.content ?? discussionRows(rows, key, version, tab, position, virtual),
     )
   }
 }
-/** @param {import("./pr-scroll").Row[]} rows @param {string} key @param {string} version @param {string} tab
+/** @param {import("./pr-scroll").Row[]} rows @param {string} key @param {string} version @param {string} _tab
  * @param {import("./pr-scroll").Position} position @param {boolean} virtual */
-function discussionRows(rows, key, version, tab, position, virtual) {
-  const render = (/** @type {number} */ i) =>
-    ui.col({ w: "full", gap: 8, px: tab === "Description" ? 6 : 0 }, rows[i + 1].render())
+function discussionRows(rows, key, version, _tab, position, virtual) {
+  const render = (/** @type {number} */ i) => ui.col({ w: "full" }, rows[i + 1].render())
   if (!virtual)
     return rows.slice(1).map((r, i) => {
       if (!r.id.startsWith("editor:")) return render(i)
@@ -81,7 +78,6 @@ function discussionRows(rows, key, version, tab, position, virtual) {
       key: key + ":discussion",
       scrollY: false,
       w: "full",
-      gap: 8,
       count: rows.length - 1,
       estimatedRowHeight: 90,
       version,
@@ -93,71 +89,6 @@ function discussionRows(rows, key, version, tab, position, virtual) {
   ]
 }
 
-/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {boolean} narrow */
-function titleRow(ctx, pr, prefix, narrow) {
-  return ui.row({ w: "full", pl: 6, gap: 8, align: "center", hoverGroup: true }, [
-    stateIcon(pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : pr.draft ? "draft" : "open", 16),
-    ui.text(pr.title, {
-      key: prefix + "title",
-      size: narrow ? 14 : 14.5,
-      maxLines: narrow ? 3 : undefined,
-      help: pr.title,
-      weight: "semibold",
-      wrap: true,
-      grow: 1,
-      minW: 0,
-      color: "text-strong",
-    }),
-    copyControl(ctx, prefix + "copy-link", "link", pr.url),
-  ])
-}
-
-/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {()=>void} onPress */
-function branchRow(ctx, pr, prefix, onPress) {
-  return ui.row({ gap: 8, pl: 30, align: "center", w: "full" }, [
-    ui.frame(
-      {
-        key: prefix + "copy-branch",
-        role: "button",
-        direction: "row",
-        align: "center",
-        h: 24,
-        focusable: true,
-        minW: 0,
-        grow: 1,
-        radius: 4,
-        label: "Copy branch name",
-        help: `Copy branch name · ${pr.branch}`,
-        hover: "surface-hover",
-        onPress: () => {
-          ctx.services.System.CopyText(pr.branch)
-          ctx.services.Toast.Show({ title: "Copied branch" })
-        },
-      },
-      [
-        ui.text(`${pr.branch} → ${pr.base}`, {
-          key: prefix + "branch",
-          size: 11.5,
-          mono: true,
-          grow: 1,
-          minW: 0,
-          truncate: true,
-          color: "text-muted",
-          help: `${pr.branch} → ${pr.base} · ${pr.headSha}`,
-        }),
-      ],
-    ),
-    ui.text(`+${pr.additions}`, { color: "status-success", size: 12 }),
-    ui.text(`−${pr.deletions}`, { color: "status-danger", size: 12 }),
-    ui.button({
-      key: prefix + "files",
-      text: `${pr.files} ${pr.files === 1 ? "file" : "files"}`,
-      size: "small",
-      variant: "ghost-muted",
-      onPress,
-    }),
-  ])
-}
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
 /** @typedef {{loading:boolean,at:number,error:string,pr?:Detail,history:ReturnType<typeof historyPages>}} Page */
@@ -179,6 +110,77 @@ function createPage(key, pages, rpc, notify) {
   }
   return page
 }
+// Whether a folder belongs to another repository than the PR, so its branch
+// can't be checked out there. True until the folder's repository is read.
+/** @param {Rpc} rpc @param {()=>void} change */
+function folderRepoCheck(rpc, change) {
+  // A folder's repository; null when it has none or the read failed, undefined while it's read.
+  /** @type {Map<string,string|null|undefined>} */
+  const repos = new Map()
+  /** @param {string} directory @param {string} repo */
+  return (directory, repo) => {
+    if (!directory) return true
+    if (!repos.has(directory)) {
+      repos.set(directory, undefined)
+      void rpc("githubFolderRepos", { directories: [directory] })
+        .then((result) => repos.set(directory, result.repos[directory] ?? null))
+        .catch(() => repos.set(directory, null))
+        .finally(change)
+    }
+    const known = repos.get(directory)
+    return known === undefined || (!!known && known.toLowerCase() !== repo.toLowerCase())
+  }
+}
+/** @param {string} prefix @param {()=>void} onPress */
+function openTabButton(prefix, onPress) {
+  return ui.iconButton({
+    key: prefix + "open",
+    label: "Open in tab",
+    icon: "opencode-worktree-sidebar:loom-expand-h",
+    variant: "ghost-muted",
+    size: "small",
+    onPress,
+  })
+}
+/** @param {Ref} ref @param {string} prefix @param {()=>void} back @param {UiNode[]} openTab */
+function backRow(ref, prefix, back, openTab) {
+  return ui.row({ w: "full", align: "center", gap: 5, pad: 10, shrink: false }, [
+    rule("bottom"),
+    ui.iconButton({
+      key: prefix + "back",
+      icon: "arrow-left",
+      label: "Back to pull requests",
+      size: "small",
+      variant: "ghost",
+      onPress: back,
+    }),
+    ui.text(`${ref.repo} #${ref.number}`, { grow: 1, minW: 0, truncate: true, color: "text-muted", size: 12 }),
+    ...openTab,
+  ])
+}
+/** The loading or error state, as 2.5's empty panel: a dimmed column with Retry under the message.
+ * @param {string} error @param {string} prefix @param {boolean} loading @param {()=>void} reload */
+function emptyState(error, prefix, loading, reload) {
+  return ui.col({ w: "full", gap: 10, px: 16, py: 24, opacity: 0.7, shrink: false }, [
+    ui.row({ w: "full", gap: 6, align: "center" }, [
+      ...(error ? [] : [ui.box({ mr: 2 }, [ui.loader({ size: 10 })])]),
+      ui.text(error ? loadError(error) : "Loading pull request…", { size: 13, wrap: true, grow: 1, minW: 0 }),
+    ]),
+    ...(error
+      ? [
+          ui.button({
+            key: prefix + "refresh",
+            text: "Retry",
+            icon: "refresh",
+            size: "small",
+            variant: "ghost",
+            disabled: loading,
+            onPress: reload,
+          }),
+        ]
+      : []),
+  ])
+}
 /** @param {string} id */
 function identity(id) {
   const route = panelRoute(id)
@@ -188,14 +190,12 @@ function identity(id) {
 function reviewTab(id) {
   const route = panelRoute(id)
   if (!route?.number || !route.repo) return []
-  const title =
-    route.panel === "changes"
-      ? `#${route.number} changes · ${route.repo}`
-      : `#${route.number} ${route.repo.split("/")[1]}`
-  return [{ instance: id, title }]
+  if (route.panel === "changes") return [{ instance: id, title: `#${route.number} changes · ${route.repo}` }]
+  return [{ instance: id, title: `#${route.number} PR`, icon: "opencode-worktree-sidebar:loom-pr" }]
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review @param {import("./pr-decisions").Tracker} merges @param {()=>void} refreshLists */
-function installReader(ctx, data, panels, review, merges, refreshLists) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review
+ * @param {ReturnType<typeof import("./git-actions").installGit>} git @param {import("./pr-decisions").Tracker} merges @param {()=>void} refreshLists */
+function installReader(ctx, data, panels, review, git, merges, refreshLists) {
   const { Layout, Sessions, System, Server, Dialog } = ctx.services
   const changed = ctx.CreateSignal()
   data.openIn.changed.Connect(() => changed.Fire())
@@ -205,6 +205,9 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   const viewOf = readingViews(ctx)
   const files = reviewFiles(ctx)
   const discussion = discussionList(ctx)
+  /** @type {Set<string>} */
+  const expandedBlockers = new Set()
+  const otherRepo = folderRepoCheck(data.rpc, () => changed.Fire())
   /** @type {TaskHandle|undefined} */
   let timer
   let disposed = false
@@ -228,8 +231,10 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         (preview === prKey(pr) && Layout.PanelState("prs", session) === "visible"))
     )
   })
-  const actions = commentActions(data.rpc, write.open, handoff(ctx, data, panels.exit))
-  const reviews = decisions(ctx, data.rpc, write.open, merges)
+  const agent = handoff(ctx, data, panels.exit)
+  const actions = commentActions(data.rpc, write.open, agent, write.editing)
+  const reviews = decisions(ctx, data.rpc, write.open, merges, (pr) => void agent.draft(pr, "base", true))
+  reviews.changed.Connect(() => changed.Fire())
   /** @param {Ref} ref @param {boolean} [force] */
   async function load(ref, force = false) {
     if (disposed || !valid(ref)) return
@@ -262,9 +267,9 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         }
         page.error =
           result.status === "logged-out"
-            ? "Sign in to the GitHub CLI."
+            ? "The GitHub CLI isn't signed in. Run gh auth login in a terminal, then refresh."
             : result.status === "missing"
-              ? "Install the GitHub CLI."
+              ? "Install the GitHub CLI (gh) to see your pull requests here."
               : result.message || "Could not read this pull request."
       }
     } catch {
@@ -289,35 +294,31 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   function github(ref) {
     if (valid(ref)) System.OpenExternal(`https://github.com/${ref.repo}/pull/${ref.number}`)
   }
-  const markdown = markdownRenderer(System, ctx, panels.exit)
-  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {Page["history"]} history @param {number} width @returns {import("./pr-scroll").Row[]} */
-  function body(pr, view, history, width) {
-    const { tab } = view
-    if (tab === "Checks") return checkRows(ctx, pr, view.checks, () => changed.Fire(), actions, reviews)
+  const markdown = markdownRenderer(System, ctx, panels.exit, () => changed.Fire())
+  /** @param {Detail} pr @param {ReturnType<typeof viewOf>} view @param {string} tab @param {Page["history"]} history
+   * @param {{width:number,rail:(rows:import("./pr-scroll").Row[])=>UiNode[]}} layout @returns {{bar?:UiNode,rows:import("./pr-scroll").Row[]}} */
+  function body(pr, view, tab, history, layout) {
+    if (tab === "Checks") return { rows: checkRows(ctx, pr, view.checks, () => changed.Fire(), actions, reviews) }
     if (tab === "Conversation")
-      return conversationRows(pr, view.openRead, history, comments, actions, markdown, () => changed.Fire())
+      return {
+        rows: conversationRows(pr, view.openRead, history, comments, actions, markdown, () => changed.Fire()),
+      }
     if (tab === "Threads") {
       const update = () => changed.Fire()
-      return threads(
-        ctx,
-        data,
-        pr,
-        history,
-        view.threads,
-        markdown,
-        update,
-        comments,
-        actions,
-        (thread) => {
-          panels.exit()
-          data.changes.reveal(pr, thread)
-        },
-        width,
-      )
+      const reveal = (/** @type {Detail["threads"][number]} */ thread) => {
+        panels.exit()
+        data.changes.reveal(pr, thread)
+      }
+      return threads(ctx, data, pr, history, view.threads, markdown, update, comments, actions, reveal, layout)
     }
-    const rows = markdown.description(pr.description || "No description provided.", pr.repo)
-    if (pr.canEditDescription) rows.push({ id: "tasks", render: () => actions.description(pr) })
-    return rows
+    const editable = pr.canEditDescription
+    return {
+      rows: markdown.description(
+        pr.description,
+        pr.repo,
+        actions.task(pr, { id: pr.id, body: pr.description }, !!editable),
+      ),
+    }
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] @param {number} [width] */
   function render(ref, surface, back, width = 0) {
@@ -328,109 +329,111 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     const prefix = surface === "queue" ? "loom-preview-" : "loom-detail-"
     const key = [Sessions.Routed()?.id, surface, prKey(ref)].join(":")
     const view = viewOf(Sessions.Routed()?.id || "", surface, prKey(ref))
-    const { tab } = view
-    const content = [
-      ui.row({ w: "full", pl: back ? 0 : 6, align: "center", gap: 5 }, [
-        ...(back
-          ? [
-              ui.iconButton({
-                key: prefix + "back",
-                icon: "arrow-left",
-                label: "Back to pull requests",
-                size: "small",
-                variant: "ghost",
-                onPress: back,
-              }),
-            ]
-          : []),
-        ui.text(`${ref.repo} #${ref.number}`, { grow: 1, minW: 0, truncate: true, color: "text-muted", size: 12 }),
-        ...(page?.loading ? [ui.loader({ size: 14 })] : []),
-        ui.iconButton({
-          key: prefix + "refresh",
-          icon: "refresh",
-          label: "Refresh pull request",
-          size: "small",
-          variant: "ghost",
-          disabled: !!page?.loading,
-          onPress: () => void load(ref, true),
-        }),
-        ui.iconButton({
-          key: prefix + "github",
-          icon: "github",
-          label: "Open on GitHub",
-          size: "small",
-          variant: "ghost",
-          onPress: () => github(ref),
-        }),
-        ...(surface === "queue"
-          ? [
-              ui.iconButton({
-                key: prefix + "open",
-                label: "Open in tab",
-                icon: "opencode-worktree-sidebar:loom-expand-h",
-                variant: "ghost-muted",
-                size: "small",
-                onPress: () => open(ref),
-              }),
-            ]
-          : []),
-      ]),
-    ]
-    if (page?.error)
-      content.push(ui.text(page.error.slice(0, 500), { size: 13, color: "status-warning", wrap: true, w: "full" }))
+    const reload = () => void load(ref, true)
+    const startReview = () => {
+      const current = Sessions.Routed()
+      if (current?.serverId !== "local") return
+      panels.exit()
+      task.defer(() => {
+        if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
+      })
+    }
+    const openTab = surface === "queue" ? [openTabButton(prefix, () => open(ref))] : []
+    /** @type {UiNode[]} */
+    const content = back ? [backRow(ref, prefix, back, openTab)] : []
+    if (page?.error && !pr) content.push(emptyState(page.error, prefix, page.loading, reload))
     if (pr) {
       data.generation()
-      const git = data.git.get(Sessions.Routed()?.directory || "")
-      const narrow = width <= 420 && !Dialog.IsOpen("full-width")
-      const wide = width >= 580 || Dialog.IsOpen("full-width")
-      const details = () => [
-        titleRow(ctx, pr, prefix, narrow),
-        branchRow(ctx, pr, prefix, () => {
-          panels.exit()
-          Layout.OpenPanel("pr", { instance: diffInstance(ref) })
-        }),
-        ui.row({ w: "full", pl: 30, gap: narrow ? 5 : 8, align: "center", wrap: true }, [
-          ...byline(ctx, pr, prefix),
-          ui.button({
-            key: prefix + "review",
-            text: "Review PR",
-            size: "small",
-            onPress: () => {
-              const current = Sessions.Routed()
-              if (current?.serverId !== "local") return
-              panels.exit()
-              task.defer(() => {
-                if (Sessions.Routed()?.id === current.id) review(current.directory, ref)
-              })
+      const directory = Sessions.Routed()?.directory || ""
+      const state = data.git.get(directory)
+      const full = Dialog.IsOpen("full-width")
+      const narrow = width <= 420 && !full
+      const tab = view.tab === "Description" && !pr.description.trim() ? "Threads" : view.tab
+      const local = Sessions.Routed()?.serverId === "local"
+      content.push(
+        // The header spaces on a 4-point scale: 8 between the title and the meta
+        // lines, and 8 between those lines.
+        ui.col({ w: "full", pl: 16, pr: 16, pt: 14, pb: 12, gap: 8, shrink: false }, [
+          titleRow(
+            ctx,
+            pr,
+            prefix,
+            { narrow, inline: width > 1500 },
+            {
+              loading: page.loading,
+              refresh: reload,
+              tools: [...reviews.stateAction(pr, prefix), ...(back ? [] : openTab)],
             },
+          ),
+          metaRows(ctx, pr, prefix, {
+            width,
+            full,
+            openDiff: () => {
+              panels.exit()
+              Layout.OpenPanel("pr", { instance: diffInstance(ref) })
+            },
+            update: () => void reviews.updateMenu(pr, prefix + "behind"),
+            updating: reviews.updating(pr),
+            actions: reviews.header(pr, prefix),
           }),
-          ...reviews.header(pr, prefix),
         ]),
-        ...reviewerRows(ctx, pr, prefix, view.reviewers, () => changed.Fire(), git, wide),
-        ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
+        ...blockerBand({
+          pr,
+          prefix,
+          error: page.error,
+          loading: page.loading,
+          git: state,
+          otherRepo: otherRepo(directory, pr.repo),
+          reload,
+          checkout: startReview,
+          pull: () => {
+            panels.exit()
+            void git.request("pull", directory)
+          },
+          showChecks: () => {
+            view.select("Checks")
+            changed.Fire()
+          },
+          agent: (source) => actions.agent(pr, source, "blocker-" + source, "ghost"),
+          perform: (id, anchor) => void reviews.perform(pr, id, anchor),
+          reviews,
+          askBase: () => void agent.draft(pr, "base", true),
+          canAsk: local,
+          open: expandedBlockers,
+          change: () => changed.Fire(),
+        }),
         sectionTabs(prefix, tab, pr, comments, narrow, (name) => {
           view.select(name)
           changed.Fire()
         }),
-      ]
-      const rows = [{ id: "header", render: details }, ...body(pr, view, page.history, width)]
+      )
+      const wide = width >= 720 || full
+      const { bar, rows: sectionRows } = body(pr, view, tab, page.history, {
+        width,
+        rail: (threadRows) => files.toggle(threadRows, wide),
+      })
+      const rows = [{ id: "header", render: () => [] }, ...sectionRows]
       const listKey = key + ":" + tab
       const virtual = rows.length > 20 || new Set(rows.flatMap((r) => (r.path ? [r.path] : []))).size > 1
-      const editor = write.inline(pr, rows, virtual)
+      write.inline(pr, rows)
       const position = view.position(rows)
-      const version = `${changed.Version()}:${comments.version()}:${narrow}:${git?.branch}:${git?.head}:${git?.behind}`
+      const version = `${changed.Version()}:${comments.version()}:${narrow}:${state?.branch}:${state?.head}:${state?.behind}`
       const list = discussion(rows, listKey, version, tab, position, virtual)
+      if (bar) content.push(bar)
       content.push(
-        tab === "Threads" && (width >= 680 || Dialog.IsOpen("full-width"))
-          ? files(rows, list, (index) => {
+        tab === "Threads"
+          ? files.wrap(rows, list, wide, view.threads.file.path, (index) => {
+              const row = rows[index]
+              const thread = pr.threads.find((th) => th.id === row.id)
+              view.threads.file.path = row.path || ""
+              if (thread && view.threads.folded(thread)) view.threads.fold(thread)
               view.position.jump(index)
               changed.Fire()
             })
           : list,
-        ...(editor ? [editor] : []),
       )
-    } else if (!page?.error) content.push(ui.text("Loading pull request…", { size: 13, color: "text-muted" }))
-    return ui.col({ key: prefix + "page", w: "full", h: "full", pad: 10, gap: 9, clip: true }, content)
+    } else if (!page?.error) content.push(emptyState("", prefix, false, reload))
+    return ui.col({ key: prefix + "page", w: "full", h: "full", clip: true }, content)
   }
   function refreshVisible() {
     timer = undefined

@@ -22,6 +22,7 @@ function compose(rpc, pr, thread) {
   const reply = {
     title: thread ? "Reply to review thread" : "Comment on pull request",
     action: thread ? "Post reply" : "Post comment",
+    placeholder: thread ? "Write a reply on GitHub…" : "Comment on pull request…",
     inline: thread ? "reply:" + thread.id : "compose",
     context: thread ? `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}` : pr.title,
     draft: { key: thread ? "reply:" + thread.id : "comment", initial: "" },
@@ -60,7 +61,7 @@ function compose(rpc, pr, thread) {
 }
 /** @param {Rpc} rpc @param {Thread} thread @returns {Intent} */
 function resolve(rpc, thread) {
-  const action = thread.resolved ? "Reopen thread" : "Resolve thread"
+  const action = thread.resolved ? "Unresolve thread" : "Resolve thread"
   return {
     direct: true,
     title: action,
@@ -102,8 +103,9 @@ function edit(rpc, c, remove, thread) {
   const expected = c.body
   return {
     title: remove ? "Delete comment?" : "Edit comment",
-    action: remove ? "Delete" : "Save changes",
+    action: remove ? "Delete comment" : "Save",
     danger: remove,
+    note: remove ? "This deletes the comment on GitHub for everyone. It can't be undone." : undefined,
     inline: remove ? undefined : thread ? thread.id + ":" + c.id : c.id,
     context: remove ? `@${c.author}\n${expected}` : `@${c.author} · ${thread?.path || "Conversation"}`,
     draft: remove ? undefined : { key: "edit:" + c.id, initial: expected },
@@ -176,74 +178,114 @@ function suggestion(rpc, pr, thread, c, replacement) {
     },
   }
 }
-/** @param {Rpc} rpc @param {(pr:Detail,intent:Intent)=>void} open @param {ReturnType<typeof import("./pr-handoff").handoff>} agent */
-function commentActions(rpc, open, agent) {
+/** @param {Rpc} rpc @param {(pr:Detail,intent:Intent)=>void} open @param {ReturnType<typeof import("./pr-handoff").handoff>} agent
+ * @param {()=>string} editing The inline editor's key, if one is open. */
+function commentActions(rpc, open, agent, editing) {
   const ui = require("@opencode/ui")
-  /** @param {Detail} pr @param {string} id @param {string} label @param {()=>Intent} intent */
-  const button = (pr, id, label, intent) =>
+  /** @param {Detail} pr @param {string} id @param {string} label @param {string|undefined} icon @param {()=>Intent} intent @param {ButtonVariant} [variant] @param {string} [help] */
+  const button = (pr, id, label, icon, intent, variant = "ghost-muted", help) =>
     ui.button({
       key: "loom-pr-" + id,
       text: label,
-      icon:
-        label === "Edit"
-          ? "edit"
-          : label === "Reply"
-            ? "comment"
-            : label === "Resolve"
-              ? "check"
-              : label === "Comment"
-                ? "plus"
-                : undefined,
+      icon,
+      help,
       size: "small",
-      variant: "ghost-muted",
+      variant,
       onPress: () => open(pr, intent()),
     })
-  /** @param {Detail} pr @param {{id:string,body:string}} item */
-  function tasks(pr, item) {
-    return taskMarks(item.body).map((at, index) => {
+  /** @param {Comment} c @param {Thread} [thread] */
+  const editKey = (c, thread) => (thread ? thread.id + ":" + c.id : c.id)
+  // Ticking a checklist item saves it on GitHub straight away.
+  /** @param {Detail} pr @param {{id:string,body:string}} item @param {boolean} editable */
+  function task(pr, item, editable) {
+    if (!editable) return
+    const marks = taskMarks(item.body)
+    return (/** @type {number} */ index) => {
+      if (index >= marks.length) return
+      const at = marks[index]
       const checked = item.body[at] === " "
-      const label = checked ? "Check" : "Uncheck"
       const end = item.body.indexOf("\n", at)
       const value = item.body.slice(at + 2, end < 0 ? undefined : end).trim()
-      return button(pr, `task-${item.id}-${index}`, `${label} · ${value.slice(0, 40)}`, () => ({
-        title: `${label} task`,
-        direct: true,
-        action: label,
-        context: value,
-        write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: item.body }),
-      }))
-    })
+      return () =>
+        open(pr, {
+          title: `${checked ? "Check" : "Uncheck"} task`,
+          direct: true,
+          quiet: true,
+          action: checked ? "Check" : "Uncheck",
+          context: value,
+          write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: item.body }),
+        })
+    }
   }
   /** @param {Detail} pr @param {Comment} c @param {Thread} [thread] */
-  function actions(pr, c, thread) {
+  function tools(pr, c, thread) {
     const own = pr.viewer === c.author
-    const list = thread ? [] : agent(pr, c, c.id)
-    if (own && c.canEdit) list.push(button(pr, "edit-" + c.id, "Edit", () => edit(rpc, c, false, thread)))
-    if (own && c.canDelete) list.push(button(pr, "delete-" + c.id, "Delete", () => edit(rpc, c, true, thread)))
-    if (c.canEdit) list.push(...tasks(pr, c))
-    if (thread && c.body.length <= 64000 && (c.body.includes("```") || c.body.includes("~~~"))) {
-      for (const [i, part] of splitSuggestions(c.body).entries()) {
-        if (part.kind !== "suggestion") continue
-        const intent = suggestion(rpc, pr, thread, c, part.lines)
-        if (intent) list.push(button(pr, `suggest-${c.id}-${i}`, "Commit suggestion", () => intent))
-      }
+    if (!own || editing() === editKey(c, thread)) return []
+    /** @param {string} id @param {IconName} icon @param {string} label @param {boolean} remove */
+    const tool = (id, icon, label, remove) =>
+      ui.iconButton({
+        key: "loom-pr-" + id + "-" + c.id,
+        icon,
+        label,
+        help: label,
+        size: "small",
+        variant: "ghost-muted",
+        onPress: () => open(pr, edit(rpc, c, remove, thread)),
+      })
+    return [
+      ...(c.canEdit ? [tool("edit", "pencil-line", "Edit comment", false)] : []),
+      ...(c.canDelete ? [tool("delete", "trash", "Delete comment", true)] : []),
+    ]
+  }
+  // Each suggestion block's commit button, by its place among the body's parts.
+  /** @param {Detail} pr @param {Thread} thread @param {Thread["comments"][number]} c */
+  function suggestions(pr, thread, c) {
+    /** @type {Map<number,UiNode>} */
+    const found = new Map()
+    if (c.body.length > 64000 || !(c.body.includes("```") || c.body.includes("~~~"))) return found
+    for (const [i, part] of splitSuggestions(c.body).entries()) {
+      if (part.kind !== "suggestion") continue
+      const intent = suggestion(rpc, pr, thread, c, part.lines)
+      if (intent)
+        found.set(
+          i,
+          button(pr, `suggest-${c.id}-${i}`, "Commit suggestion", "check", () => intent, "ghost"),
+        )
     }
-    return list.length ? [ui.row({ w: "full", gap: thread ? 4 : 2, mt: 4, wrap: true }, list)] : []
+    return found
+  }
+  /** @param {Detail} pr @param {Comment} c @param {Thread} [thread] @param {UiNode[]} [lead] */
+  function actions(pr, c, thread, lead = []) {
+    const list = [...lead, ...(thread ? [] : agent(pr, c, c.id))]
+    return list.length ? [ui.row({ w: "full", gap: 2, wrap: true, align: "center" }, list)] : []
   }
   /** @param {Detail} pr @param {Thread} t */
   function footer(pr, t) {
-    return ui.row({ w: "full", gap: 4, px: 10, pb: 8, wrap: true }, [
-      ...(t.replyTo > 0 ? [button(pr, "reply-" + t.id, "Reply", () => compose(rpc, pr, t))] : []),
-      button(pr, "resolve-" + t.id, t.resolved ? "Reopen" : "Resolve", () => resolve(rpc, t)),
-      ...agent(pr, [t], t.id),
-    ])
+    return ui.row(
+      { w: "full", gap: 4, px: 10, pb: 8, wrap: true, align: "center", opacity: t.resolved ? 0.68 : undefined },
+      [
+        ...(!t.resolved && t.replyTo > 0
+          ? [button(pr, "reply-" + t.id, "Reply", "bubble-5", () => compose(rpc, pr, t))]
+          : []),
+        t.resolved
+          ? button(pr, "resolve-" + t.id, "Unresolve", "arrow-undo-down", () => resolve(rpc, t))
+          : button(pr, "resolve-" + t.id, "Resolve", "check", () => resolve(rpc, t)),
+        ui.box({ w: 1, h: 14, mx: 4, fill: "border-base" }, []),
+        ...agent(pr, [t], t.id),
+      ],
+    )
   }
   return {
     agent,
     actions,
+    tools,
+    task,
+    suggestions,
     footer,
-    comment: (/** @type {Detail} */ pr) => button(pr, "comment", "Comment", () => compose(rpc, pr)),
-    description: (/** @type {Detail} */ pr) => tasks(pr, { id: pr.id, body: pr.description }),
+    /** @param {Comment} c @param {Thread} [thread] */
+    editing: (c, thread) => editing() === editKey(c, thread),
+    comment: (/** @type {Detail} */ pr) =>
+      pr.state === "OPEN" ? [button(pr, "comment", "Comment", "plus", () => compose(rpc, pr), "ghost")] : [],
   }
 }
 module.exports = { compose, resolve, edit, suggestion, commentActions }

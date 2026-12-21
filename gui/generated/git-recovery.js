@@ -2,38 +2,48 @@ var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __moduleCache = /* @__PURE__ */ new WeakMap;
+function __accessProp(key) {
+  return this[key];
+}
 var __toCommonJS = (from) => {
-  var entry = __moduleCache.get(from), desc;
+  var entry = (__moduleCache ??= new WeakMap).get(from), desc;
   if (entry)
     return entry;
   entry = __defProp({}, "__esModule", { value: true });
-  if (from && typeof from === "object" || typeof from === "function")
-    __getOwnPropNames(from).map((key) => !__hasOwnProp.call(entry, key) && __defProp(entry, key, {
-      get: () => from[key],
-      enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-    }));
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (var key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(entry, key))
+        __defProp(entry, key, {
+          get: __accessProp.bind(from, key),
+          enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+        });
+  }
   __moduleCache.set(from, entry);
   return entry;
 };
+var __moduleCache;
+var __returnValue = (v) => v;
+function __exportSetter(name, newValue) {
+  this[name] = __returnValue.bind(null, newValue);
+}
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, {
       get: all[name],
       enumerable: true,
       configurable: true,
-      set: (newValue) => all[name] = () => newValue
+      set: __exportSetter.bind(all, name)
     });
 };
 
 // src/git-recovery.ts
 var exports_git_recovery = {};
 __export(exports_git_recovery, {
-  plainGitOutput: () => plainGitOutput,
-  failureReportText: () => failureReportText,
-  failureHeadline: () => failureHeadline,
+  PUSH_COMMAND: () => PUSH_COMMAND,
   commitHookFailed: () => commitHookFailed,
-  PUSH_COMMAND: () => PUSH_COMMAND
+  failureHeadline: () => failureHeadline,
+  failureReportText: () => failureReportText,
+  plainGitOutput: () => plainGitOutput
 });
 module.exports = __toCommonJS(exports_git_recovery);
 function plainGitOutput(output) {
@@ -42,8 +52,8 @@ function plainGitOutput(output) {
 function failureHeadline(output, max = 160) {
   const lines = plainGitOutput(output).replace(/\r\n/g, `
 `).split(`
-`).map((line2) => line2.slice(line2.lastIndexOf("\r") + 1).trim()).filter(Boolean);
-  const reason = lines.find((line2) => /^(fatal|error):/i.test(line2))?.replace(/^(fatal|error):\s*/i, "");
+`).map((line) => line.slice(line.lastIndexOf("\r") + 1).trim()).filter(Boolean);
+  const reason = lines.find((line) => /^(fatal|error):/i.test(line))?.replace(/^(fatal|error):\s*/i, "");
   const line = reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : lines.at(-1) ?? "";
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }

@@ -2,46 +2,56 @@ var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __moduleCache = /* @__PURE__ */ new WeakMap;
+function __accessProp(key) {
+  return this[key];
+}
 var __toCommonJS = (from) => {
-  var entry = __moduleCache.get(from), desc;
+  var entry = (__moduleCache ??= new WeakMap).get(from), desc;
   if (entry)
     return entry;
   entry = __defProp({}, "__esModule", { value: true });
-  if (from && typeof from === "object" || typeof from === "function")
-    __getOwnPropNames(from).map((key) => !__hasOwnProp.call(entry, key) && __defProp(entry, key, {
-      get: () => from[key],
-      enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-    }));
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (var key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(entry, key))
+        __defProp(entry, key, {
+          get: __accessProp.bind(from, key),
+          enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+        });
+  }
   __moduleCache.set(from, entry);
   return entry;
 };
+var __moduleCache;
+var __returnValue = (v) => v;
+function __exportSetter(name, newValue) {
+  this[name] = __returnValue.bind(null, newValue);
+}
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, {
       get: all[name],
       enumerable: true,
       configurable: true,
-      set: (newValue) => all[name] = () => newValue
+      set: __exportSetter.bind(all, name)
     });
 };
 
 // src/folder-groups.ts
 var exports_folder_groups = {};
 __export(exports_folder_groups, {
-  wordsMatch: () => wordsMatch,
-  withoutMembers: () => withoutMembers,
-  withKnownColors: () => withKnownColors,
-  updateGroup: () => updateGroup,
-  removeGroup: () => removeGroup,
-  pruneGroups: () => pruneGroups,
-  nextGroupColor: () => nextGroupColor,
-  groupSuggestions: () => groupSuggestions,
-  groupOf: () => groupOf,
-  defaultGroupName: () => defaultGroupName,
-  addToGroup: () => addToGroup,
+  GROUP_COLORS: () => GROUP_COLORS,
   addGroup: () => addGroup,
-  GROUP_COLORS: () => GROUP_COLORS
+  addToGroup: () => addToGroup,
+  defaultGroupName: () => defaultGroupName,
+  groupOf: () => groupOf,
+  groupSuggestions: () => groupSuggestions,
+  nextGroupColor: () => nextGroupColor,
+  pruneGroups: () => pruneGroups,
+  removeGroup: () => removeGroup,
+  updateGroup: () => updateGroup,
+  withKnownColors: () => withKnownColors,
+  withoutMembers: () => withoutMembers,
+  wordsMatch: () => wordsMatch
 });
 module.exports = __toCommonJS(exports_folder_groups);
 var GROUP_COLORS = ["purple", "pink", "green", "cyan", "lime", "slate", "coral", "brown", "pear"];

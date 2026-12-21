@@ -6,6 +6,17 @@ const {
   parseHunkTail,
   taskMarks,
 } = require("./generated/reader-text")
+const { rule, readingWidth, plural, t } = require("./pr-parts")
+const {
+  botPreview,
+  collapseClosedDetails,
+  stripHtmlComments,
+  isLongBotComment,
+  visibleText,
+  textLineCount,
+  openAllDetails,
+  FOLD_MIN_HIDDEN_CHARS,
+} = require("./generated/bot-comments")
 /** @typedef {import("../src/rpc/github-types").ReviewThread} Thread */
 /** @typedef {import("./pr-scroll").Row} Row */
 /** @param {string} href */
@@ -50,17 +61,18 @@ function links(line, repo) {
   plain(line.slice(at))
   return result
 }
-/** @typedef {{kind:"markdown",source:string}|{kind:"image",label:string,src:string,href?:string}|{kind:"suggestion",lines:string[]}|{kind:"alert",label:string,source:string}} Block */
+/** @typedef {{kind:"markdown",source:string}|{kind:"image",label:string,src:string,href?:string}|{kind:"suggestion",lines:string[],part:number}|{kind:"alert",label:string,source:string}|{kind:"task",index:number,checked:boolean,text:string,depth:number}} Block */
 /** @param {string} source @param {string} repo @param {boolean} suggestions */
 function blocks(source, repo, suggestions) {
   /** @type {Block[]} */
   const result = []
   const text = source.slice(0, 64000).replace(/[\uD800-\uDBFF]$/, "")
   let images = 0
+  let tasks = 0
   const parts = suggestions ? splitSuggestions(text) : [/** @type {const} */ ({ kind: "markdown", text })]
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     if (part.kind === "suggestion") {
-      result.push(part)
+      result.push({ ...part, part: index })
       continue
     }
     const marks = new Set(taskMarks(part.text))
@@ -109,11 +121,19 @@ function blocks(source, repo, suggestions) {
         continue
       }
       const box = line.indexOf("[") + 1
-      const rendered = marks.has(start + box)
-        ? line.slice(0, box - 1) + (line[box] === " " ? "☐" : "☑") + line.slice(box + 2)
-        : line
+      if (marks.has(start + box)) {
+        flush()
+        result.push({
+          kind: "task",
+          index: tasks++,
+          checked: line[box] !== " ",
+          text: line.slice(box + 2).trim(),
+          depth: Math.floor((/^\s*/.exec(line)?.[0].length ?? 0) / 2),
+        })
+        continue
+      }
       if (!line.trim() && pending.length > 18) flush()
-      else pending.push(links(rendered.replace(/!\[/g, "["), repo))
+      else pending.push(links(line.replace(/!\[/g, "["), repo))
     }
     flush()
   }
@@ -121,8 +141,67 @@ function blocks(source, repo, suggestions) {
     result.push({ kind: "markdown", source: "Content shortened. Open the PR on GitHub for the full text." })
   return result
 }
-/** @param {WindowContext["services"]["System"]} system @param {WindowContext} ctx @param {()=>void} exit */
-function markdownRenderer(system, ctx, exit) {
+/** @type {Record<string,{color:Color,icon:IconName}>} */
+const alerts = {
+  note: { color: "#4493f8", icon: "info" },
+  tip: { color: "#3fb950", icon: "help" },
+  important: { color: "#ab7df8", icon: "speech-bubble" },
+  warning: { color: "#d29922", icon: "warning" },
+  caution: { color: "#f85149", icon: "outline-hexagonal-warning" },
+}
+/** @typedef {{kind:"add"|"del"|"ctx",num?:number,text:string}} Line */
+// Numbered diff rows with tinted additions and deletions. Long lines scroll
+// sideways rather than wrap, like the 2.5 panel's hunks.
+/** @param {Line[]} lines @param {number} [py] */
+function diffLines(lines, py = 0) {
+  const ui = require("@opencode/ui")
+  // A horizontal scroller lays its children in a row and doesn't size to them,
+  // so it holds one column of lines and gets their height.
+  return ui.col({ w: "full", h: lines.length * 18 + py * 2, py, scrollX: true }, [
+    ui.col({ w: "full" }, [
+      ...lines.map((line) =>
+        ui.row(
+          {
+            w: "full",
+            pr: 10,
+            fill: line.kind === "add" ? "#3fb95016" : line.kind === "del" ? "#f8514916" : undefined,
+          },
+          [
+            ui.text(line.num ? String(line.num) : "", {
+              w: 40,
+              pr: 10,
+              size: 11,
+              mono: true,
+              lineHeight: 18,
+              textAlign: "end",
+              color: "text-faint",
+              shrink: false,
+            }),
+            ui.text(line.kind === "add" ? "+" : line.kind === "del" ? "−" : "", {
+              w: 14,
+              size: 11,
+              mono: true,
+              lineHeight: 18,
+              textAlign: "center",
+              shrink: false,
+              color: line.kind === "add" ? "status-success" : line.kind === "del" ? "status-danger" : "text-muted",
+            }),
+            ui.text(line.text, {
+              size: 11,
+              mono: true,
+              lineHeight: 18,
+              noWrap: true,
+              shrink: false,
+              color: line.kind === "ctx" ? "text-muted" : "text-base",
+            }),
+          ],
+        ),
+      ),
+    ]),
+  ])
+}
+/** @param {WindowContext["services"]["System"]} system @param {WindowContext} ctx @param {()=>void} exit @param {()=>void} change */
+function markdownRenderer(system, ctx, exit, change) {
   const ui = require("@opencode/ui")
   const { Dialog, Sessions } = ctx.services
   /** @type {Extract<Block,{kind:"image"}>|undefined} */
@@ -166,22 +245,47 @@ function markdownRenderer(system, ctx, exit) {
         if (e.href && githubLink(e.href)) system.OpenExternal(e.href)
       },
     })
-  /** @param {Block} block @param {Thread} [thread] */
-  function render(block, thread) {
+  /** @type {Set<string>} */
+  const expandedBots = new Set()
+  /** @typedef {{key?:string,bot?:boolean,thread?:Thread,commit?:Map<number,UiNode>,task?:(index:number)=>(()=>void)|undefined}} BodyOptions */
+  /** @param {Block} block @param {BodyOptions} [options] */
+  function render(block, options = {}) {
     if (block.kind === "markdown") return markdown(block.source)
-    if (block.kind === "alert")
-      return ui.col({ w: "full", pad: 8, gap: 4, fill: "surface-1", radius: 6 }, [
-        ui.text(block.label.toUpperCase(), {
-          weight: "semibold",
-          size: 12,
-          color: ["warning", "caution"].includes(block.label) ? "status-warning" : "text-strong",
-        }),
-        markdown(block.source),
+    if (block.kind === "alert") {
+      const tone = alerts[block.label] ?? alerts.note
+      return ui.row({ w: "full", pl: 12, py: 4 }, [
+        ui.box({ pin: { left: 0, top: 0, bottom: 0 }, w: 3, fill: tone.color }, []),
+        ui.col({ w: "full", gap: 4 }, [
+          ui.row({ gap: 6, align: "center" }, [
+            ui.icon(tone.icon, { size: 14, color: tone.color }),
+            ui.text(block.label[0].toUpperCase() + block.label.slice(1), {
+              size: 12.5,
+              weight: "semibold",
+              color: tone.color,
+            }),
+          ]),
+          markdown(block.source),
+        ]),
       ])
+    }
+    if (block.kind === "task") {
+      const toggle = options.task?.(block.index)
+      return ui.row({ w: "full", pl: block.depth * 18 }, [
+        ui.checkbox({
+          key: `loom-pr-task-${options.key}-${block.index}`,
+          text: block.text.replace(/[*_`~]/g, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"),
+          checked: block.checked,
+          disabled: !toggle,
+          onChange: () => toggle?.(),
+        }),
+      ])
+    }
     if (block.kind === "image") {
       return ui.button({
         text: "View image · " + block.label,
         size: "small",
+        variant: "ghost-muted",
+        icon: "photo",
         help: block.src,
         onPress: () => {
           const session = Sessions.Routed()
@@ -194,65 +298,87 @@ function markdownRenderer(system, ctx, exit) {
         },
       })
     }
-    const target = thread && suggestionTarget(thread)
-    return ui.col({ w: "full", pad: 8, fill: "surface-1", radius: 6, gap: 3 }, [
-      ui.text("Suggested change" + (target && !target.atHead ? " · Original revision" : ""), {
-        size: 12,
-        weight: "semibold",
-      }),
-      ...(target
-        ? [
-            ui.text(target.lines.map((l) => "− " + l).join("\n"), {
-              mono: true,
-              size: 12,
-              color: "status-danger",
-              wrap: true,
-              w: "full",
-            }),
-          ]
-        : []),
-      ui.text(block.lines.map((l) => "+ " + l).join("\n") || "Delete selected lines", {
-        mono: true,
-        size: 12,
-        color: "status-success",
-        wrap: true,
-        w: "full",
-      }),
+    const target = options.thread && suggestionTarget(options.thread)
+    const commit = options.commit?.get(block.part)
+    /** @type {Line[]} */
+    const lines = []
+    for (const [i, text] of (target?.lines ?? []).entries())
+      lines.push({ kind: "del", num: (target?.start ?? 0) + i, text })
+    for (const text of block.lines) lines.push({ kind: "add", text })
+    return ui.col({ w: "full", my: 6, radius: 6, border: "border-base", clip: true }, [
+      ui.row({ w: "full", minH: 28, pl: 10, pr: 4, py: 2, gap: 6, align: "center" }, [
+        rule("bottom"),
+        ui.text("Suggested change", {
+          size: 11.5,
+          opacity: 0.85,
+          grow: 1,
+          minW: 0,
+          truncate: true,
+        }),
+        ...(commit ? [commit] : []),
+      ]),
+      ...(block.lines.length || target ? [diffLines(lines, 3)] : []),
+      ...(block.lines.length
+        ? []
+        : [ui.text("Deletes the commented lines", { size: 11.5, color: "text-muted", px: 10, py: 6 })]),
     ])
   }
-  /** @param {string} source @param {string} repo @param {Thread} [thread] */
-  function body(source, repo, thread) {
-    return ui.col(
-      { gap: 5, w: "full" },
-      blocks(source, repo, !!thread).map((block) => render(block, thread)),
-    )
+  // A long bot comment folds to its first line and any alerts, so a warning at
+  // the end of a report still shows. Whether it folds depends only on text
+  // outside closed <details>.
+  /** @param {string} source @param {string} repo @param {BodyOptions} [options] */
+  function body(source, repo, options = {}) {
+    const key = options.key || ""
+    const shown = options.bot ? collapseClosedDetails(stripHtmlComments(source)) : ""
+    const preview = options.bot ? botPreview(source) : ""
+    const foldable =
+      !!options.bot &&
+      isLongBotComment(shown) &&
+      visibleText(shown).length - visibleText(preview).length >= FOLD_MIN_HIDDEN_CHARS
+    const folded = foldable && !expandedBots.has(key)
+    const hidden = Math.max(0, textLineCount(openAllDetails(source)) - textLineCount(preview))
+    const label = !folded ? t("pr.showLess") : hidden > 0 ? plural("pr.showMoreLines", hidden) : t("pr.showMore")
+    return ui.col({ gap: 5, w: "full", maxW: readingWidth }, [
+      ...blocks(folded ? preview : source, repo, !!options.thread && !folded).map((block) =>
+        render(block, folded ? { key } : options),
+      ),
+      ...(foldable
+        ? [
+            ui.frame(
+              {
+                key: "loom-bot-more-" + key,
+                role: "button",
+                focusable: true,
+                label,
+                mt: -1,
+                onPress: () => {
+                  if (!expandedBots.delete(key)) expandedBots.add(key)
+                  change()
+                },
+              },
+              [ui.text(label, { size: 11.5, color: "#4f94f4" })],
+            ),
+          ]
+        : []),
+    ])
   }
-  /** @param {string} source @param {string} repo @returns {Row[]} */
-  function description(source, repo) {
-    return blocks(source, repo, false).map((block, index) => ({
+  /** @param {string} source @param {string} repo @param {BodyOptions["task"]} [task] @returns {Row[]} */
+  function description(source, repo, task) {
+    return blocks(source, repo, false).map((block, index, all) => ({
       id: `description:${index}`,
-      render: () => [render(block)],
+      render: () => [
+        ui.col(
+          { w: "full", maxW: readingWidth + 32, px: 16, pt: index ? 5 : 12, pb: index === all.length - 1 ? 16 : 0 },
+          [render(block, { key: "description", task })],
+        ),
+      ],
     }))
   }
   /** @param {Thread} thread */
   function hunk(thread) {
     const tail = parseHunkTail(thread.diffHunk)
-    return tail.length
-      ? [
-          ui.col(
-            { w: "full", fill: "surface-1", radius: 6, pad: 6 },
-            tail.map((line) =>
-              ui.text(`${line.num || ""} ${line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "} ${line.text}`, {
-                mono: true,
-                size: 12,
-                w: "full",
-                wrap: true,
-                color: line.kind === "add" ? "status-success" : line.kind === "del" ? "status-danger" : "text-muted",
-              }),
-            ),
-          ),
-        ]
-      : []
+    if (!tail.length) return []
+    return [ui.col({ w: "full", fill: "#80808005", opacity: 0.82 }, [rule("bottom", "#8080800f"), diffLines(tail, 3)])]
   }
   return { body, description, hunk }
 }

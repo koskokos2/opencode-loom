@@ -8,7 +8,7 @@ test("a long discussion keeps the visible rows and a bounded buffer, including a
   const rows = Array.from({ length: 5001 }, (_, i) => ({ id: String(i) }))
   const heights = new Map(rows.map(({ id }, i) => [id, i % 3 === 0 ? 320 : 51]))
   const start = [0]
-  for (const { id } of rows) start.push(start.at(-1) + heights.get(id) + 8)
+  for (const { id } of rows) start.push(start.at(-1) + heights.get(id))
   for (const top of [0, 870, start[2900] + 7, start[5001] - 758, start[5001] + 2000]) {
     const { first, end, before, after } = windowRange(rows, heights, top, 750, 0)
     expect(first).toBeGreaterThanOrEqual(1)
@@ -178,10 +178,13 @@ test("thread filters use authorship and published replies and stay visible until
   const data = { ...pr, threads: [thread("a"), others, { ...thread("b"), resolved: true }] }
   const view = threadState(0)
   const rows = view.rows(data)
-  expect([...view.folded]).toEqual(["b"])
-  view.folded.delete("b")
-  view.rows(data)
-  expect(view.folded.size).toBe(0)
+  const resolved = data.threads[2]
+  expect(data.threads.map(view.folded)).toEqual([false, false, true])
+  view.fold(resolved)
+  expect(view.folded(resolved)).toBe(false)
+  // Reopening a thread the reader never toggled unfolds it.
+  expect(view.folded({ ...thread("c"), resolved: true })).toBe(true)
+  expect(view.folded(thread("c"))).toBe(false)
   expect(rows.counts).toEqual({ you: 1, others: 1, resolved: 1 })
   expect(rows.visible).toHaveLength(2)
   const author = threadState(0).rows({ ...data, viewerIsAuthor: true })

@@ -68,14 +68,25 @@ function threadState(since) {
   let known
   /** @type {Set<string>} */
   const stay = new Set()
-  /** @type {Set<string>} */
-  const folded = new Set()
+  // A thread folds when it is resolved unless the reader toggled it.
+  /** @type {Map<string,boolean>} */
+  const overrides = new Map()
+  /** @param {Thread} t */
+  const folded = (t) => overrides.get(t.id) ?? t.resolved === true
+  /** @param {Thread} t */
+  const fold = (t) => overrides.set(t.id, !folded(t))
+  // The file the reader last opened from a thread or the files rail.
+  const file = { path: "" }
   /** @param {Detail} pr */
   function rows(pr) {
     const groups = shown || new Set(pr.viewerIsAuthor ? ["you"] : ["you", "others"])
     const counts = { you: 0, others: 0, resolved: 0 }
-    const visible = pr.threads.filter((t) => {
-      if (t.resolved && !known?.has(t.id)) folded.add(t.id)
+    // Threads on one file stay together, in the order each file first appears.
+    /** @type {Map<string,number>} */
+    const order = new Map()
+    for (const t of pr.threads) if (!order.has(t.path)) order.set(t.path, order.size)
+    const sorted = [...pr.threads].sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0))
+    const visible = sorted.filter((t) => {
       const group = t.resolved ? "resolved" : threadWaitsForViewer(pr, t) ? "you" : "others"
       counts[group]++
       const first = t.comments.at(0)
@@ -98,6 +109,6 @@ function threadState(since) {
     }
     return { visible, counts, groups, toggle }
   }
-  return { rows, folded }
+  return { rows, folded, fold, file }
 }
 module.exports = { readingViews, threadState, tabs }

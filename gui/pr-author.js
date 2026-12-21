@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
-const { relativeTime } = require("./generated/agent-activity")
+const { relative } = require("./generated/reader-text")
+const { pill, rule, t } = require("./pr-parts")
 const { githubLink } = require("./pr-markdown")
 
 // Match src/pr-panel/avatar.tsx's initials and hsl(hue 40% 46%) when an
@@ -28,7 +29,7 @@ function avatar(login, url, size = 20) {
       .toUpperCase() || "?"
   const fallback = () =>
     ui.box({ w: size, h: size, radius: size / 2, center: true, fill: `#${channel(0)}${channel(8)}${channel(4)}` }, [
-      ui.text(initials, { size: size * 0.475, weight: "semibold", color: "#ffffff" }),
+      ui.text(initials, { size: size >= 32 ? 12 : size * 0.475, weight: "semibold", color: "#ffffff" }),
     ])
   if (!url || !/^https:\/\/avatars\.githubusercontent\.com\/[\w./?=&%-]+$/i.test(url)) return fallback()
   return ui.image({ src: url, w: size, h: size, radius: size / 2, fit: "cover", label: "Avatar: " + login }, [
@@ -36,109 +37,162 @@ function avatar(login, url, size = 20) {
   ])
 }
 
-/** @param {WindowContext} ctx @param {{id:string,url:string,author:string,avatarUrl?:string,created:number,isBot:boolean,role?:string,pending?:boolean}} c
- * @param {boolean} fresh @param {UiNode[]} [tools] */
-function authorRow(ctx, c, fresh, tools = []) {
-  const age = c.created ? relativeTime(c.created, ctx.services.System.Now()) : ""
-  return ui.row({ w: "full", gap: 8, align: "center" }, [
+/** @param {string} text @param {boolean} [bot] */
+function tag(text, bot = false) {
+  return ui.box(
+    {
+      px: 5,
+      h: 18,
+      center: true,
+      radius: 4,
+      border: bot ? "#a371f757" : "border-base",
+      fill: bot ? "#a371f71f" : undefined,
+    },
+    [ui.text(text, { size: 10, color: bot ? "#b88cff" : "text-muted", noWrap: true })],
+  )
+}
+
+/** @typedef {{id:string,url:string,author:string,avatarUrl?:string,created:number,isBot:boolean,role?:string,pending?:boolean}} Commenter */
+/** @typedef {{author?:boolean,fresh?:boolean,tags?:UiNode[],tools?:UiNode[],preview?:string,avatarSize?:number}} AuthorOptions */
+// Avatar, name and role tags, the age linking to GitHub, then state tags, a
+// folded comment's first line and the comment's own tools at the end.
+/** @param {WindowContext} ctx @param {Commenter} c @param {AuthorOptions} [options] */
+function authorRow(ctx, c, options = {}) {
+  const age = c.created ? relative(c.created, ctx.services.System.Now()) : ""
+  return ui.row({ w: "full", gap: 8, align: "center", minH: 20 }, [
     avatar(c.author, c.avatarUrl),
-    ...(fresh
-      ? [ui.box({ pin: { left: 15, top: 1 }, w: 7, h: 7, radius: 4, fill: "#4f94f4", border: "bg-base" }, [])]
-      : []),
-    ui.text("@" + c.author, { size: 12, weight: "semibold", truncate: true, minW: 0, help: c.author }),
-    ...(c.role || c.isBot || c.pending
-      ? [
-          ui.box({ px: 5, radius: 4, border: "border-weak" }, [
-            ui.text(c.pending ? "Pending" : c.role || "Bot", { size: 10, color: c.isBot ? "#b88cff" : "text-muted" }),
-          ]),
-        ]
-      : []),
-    ...(githubLink(c.url)
-      ? [
-          ui.frame(
-            {
-              key: "loom-comment-link-" + c.id,
-              role: "button",
-              focusable: true,
-              help: "Open comment on GitHub",
-              label: "Open comment on GitHub",
-              hoverGroup: true,
-              minW: 0,
-              h: 20,
-              justify: "center",
-              onPress: () => ctx.services.System.OpenExternal(c.url),
-            },
-            [ui.text(`${age} ↗`, { size: 11.5, color: "text-weak", hoverGroupColor: "text-strong", truncate: true })],
-          ),
-        ]
-      : [ui.text(age, { size: 11.5, color: "text-weak", minW: 0, truncate: true })]),
-    ui.box({ grow: 1 }, []),
-    ...tools,
+    ui.row({ grow: 1, minW: 0, gap: 6, align: "center" }, [
+      ui.text(c.author, {
+        size: 12,
+        weight: "semibold",
+        truncate: true,
+        minW: 0,
+        shrink: true,
+        color: options.preview ? "text-weak" : "text-base",
+        help: c.author,
+      }),
+      ...(options.author ? [tag("Author")] : []),
+      ...(c.pending ? [tag("Pending")] : []),
+      ...(c.isBot ? [tag("Bot", true)] : []),
+      ...(c.role ? [tag(c.role)] : []),
+      ...(githubLink(c.url)
+        ? [
+            ui.frame(
+              {
+                key: "loom-comment-link-" + c.id,
+                role: "button",
+                focusable: true,
+                help: "Open comment on GitHub",
+                label: "Open comment on GitHub",
+                hoverGroup: true,
+                shrink: false,
+                h: 20,
+                justify: "center",
+                onPress: () => ctx.services.System.OpenExternal(c.url),
+              },
+              [ui.text(`${age} ↗`, { size: 11.5, color: "text-muted", hoverGroupColor: "text-base", noWrap: true })],
+            ),
+          ]
+        : [ui.text(age, { size: 11.5, color: "text-muted", noWrap: true })]),
+      ...(options.fresh ? [pill("New", "new")] : []),
+      ...(options.tags || []),
+      options.preview
+        ? ui.text(options.preview, { size: 12, color: "text-weak", grow: 1, minW: 0, truncate: true })
+        : ui.box({ grow: 1 }, []),
+    ]),
+    ...(options.tools?.length ? [ui.row({ gap: 2, align: "center", my: -4 }, options.tools)] : []),
   ])
 }
 
-/** @param {UiNode} header @param {UiNode[]} body @param {number} [inset] */
-function commentRow(header, body, inset = 28) {
-  return ui.col({ w: "full", px: 6, py: 4, gap: 4 }, [
-    ui.box({ pin: { top: 0, left: inset + 6, right: 6 }, h: 1, fill: "border-weak" }, []),
-    header,
-    ui.col({ w: "full", pl: inset, gap: 4 }, body),
-  ])
+/** @typedef {{pl:number,pr:number,pt:number,pb:number,inset:number,divider?:{left:number,right:number},accent?:Color,opacity?:number}} RowLayout */
+// One comment: a header, then the body indented to start under the name. A
+// rule between comments starts at the name, so the avatars read as a column.
+/** @param {UiNode} header @param {UiNode[]} body @param {RowLayout} layout */
+function commentRow(header, body, layout) {
+  return ui.col(
+    { w: "full", pl: layout.pl, pr: layout.pr, pt: layout.pt, pb: layout.pb, gap: 4, opacity: layout.opacity },
+    [
+      ...(layout.accent ? [ui.box({ pin: { left: 0, top: 0, bottom: 0 }, w: 2, fill: layout.accent }, [])] : []),
+      ...(layout.divider ? [rule("top", "#8080801a", layout.divider)] : []),
+      header,
+      ...(body.length ? [ui.col({ w: "full", pl: layout.inset, gap: 4 }, body)] : []),
+    ],
+  )
 }
+
+/** @param {import("./pr-history").Detail} pr @returns {{tone:"ok"|"danger"|"warn"|"muted",label:string}|undefined} */
+function inlineStatus(pr) {
+  if (pr.state !== "OPEN") return
+  if (pr.review === "CHANGES_REQUESTED") return { tone: "danger", label: "Changes requested" }
+  if (pr.mergeState === "CLEAN" && pr.mergeable !== "CONFLICTING" && !pr.draft)
+    return { tone: "ok", label: "Ready to merge" }
+  if (pr.review === "APPROVED") return { tone: "ok", label: "Approved" }
+  if (pr.mergeState === "BEHIND") return { tone: "warn", label: "Behind base" }
+  if (pr.review === "REVIEW_REQUIRED") return { tone: "muted", label: "Review required" }
+}
+
+const separator = () => ui.text("·", { size: 11.5, color: "text-muted", opacity: 0.35, mx: -3 })
+
 /** @param {WindowContext} ctx @param {import("./pr-history").Detail} pr @param {string} prefix */
 function byline(ctx, pr, prefix) {
   const now = ctx.services.System.Now()
-  const url = pr.authorProfile?.url
+  const profile = pr.authorProfile ?? {}
+  const url = profile.url
   const label = "@" + pr.author
-  const ready =
-    pr.state === "OPEN" &&
-    !pr.draft &&
-    pr.mergeState === "CLEAN" &&
-    pr.mergeable !== "CONFLICTING" &&
-    pr.review !== "CHANGES_REQUESTED" &&
-    pr.review !== "REVIEW_REQUIRED" &&
-    pr.checks !== "FAILURE" &&
-    pr.checks !== "ERROR" &&
-    !pr.checkItems.some((c) => c.status === "fail")
-  const help = [pr.authorProfile?.name || label, pr.created && `Opened ${relativeTime(pr.created, now)}`]
-    .filter(Boolean)
-    .join(" · ")
-  const name = ui.text(label, {
-    size: 12,
-    color: "text-muted",
-    hoverGroupColor: "text-strong",
-    truncate: true,
-    minW: 0,
-    help,
-  })
+  const age = relative(pr.created, now)
+  const opened = !age ? "" : age === "now" ? t("pr.author.openedJustNow") : t("pr.author.opened", { age })
+  const link = !!url && githubLink(url)
+  const name = ui.text(label, { size: 11.5, weight: "medium", color: "text-base", truncate: true, minW: 0 })
+  const card = ui.col({ minW: 160, maxW: 260, gap: 6 }, [
+    ui.row({ gap: 8, align: "center" }, [
+      avatar(pr.author, profile.avatarUrl, 32),
+      ui.col({ minW: 0, shrink: true }, [
+        ui.text(profile.name || pr.author, { size: 13, weight: "semibold", wrap: true }),
+        ...(profile.name ? [ui.text(label, { size: 11, mono: true, opacity: 0.65 })] : []),
+      ]),
+    ]),
+    ...(opened ? [ui.text(opened, { size: 12, wrap: true })] : []),
+    ...(link ? [ui.text(t("pr.reviewer.open"), { size: 11, opacity: 0.6 })] : []),
+  ])
+  const status = inlineStatus(pr)
   return [
-    avatar(pr.author, pr.authorProfile?.avatarUrl),
-    url && githubLink(url)
-      ? ui.row(
-          {
-            key: prefix + "author",
-            role: "button",
-            label,
-            help,
-            focusable: true,
-            hoverGroup: true,
-            minW: 0,
-            onPress: () => ctx.services.System.OpenExternal(url),
-          },
-          [name],
-        )
-      : name,
-    ui.text(
-      [pr.updated && relativeTime(pr.updated, now), pr.draft ? "Draft" : pr.state === "OPEN" ? "" : pr.state]
-        .filter(Boolean)
-        .join(" · "),
-      {
-        size: 12,
-        color: "text-muted",
-      },
-    ),
-    ...(ready ? [ui.text("Ready to merge", { size: 12, color: "status-success" })] : []),
-    ui.text(pr.headSha.slice(0, 8), { mono: true, color: "text-muted", size: 11 }),
+    ui.tooltip({ key: prefix + "author-card", side: "bottom", align: "start" }, [
+      link
+        ? ui.row(
+            {
+              key: prefix + "author",
+              role: "button",
+              label: [profile.name || pr.author, opened].filter(Boolean).join(", "),
+              focusable: true,
+              minW: 0,
+              onPress: () => ctx.services.System.OpenExternal(url),
+            },
+            [name],
+          )
+        : name,
+      card,
+    ]),
+    separator(),
+    ui.text(relative(pr.updated, now), { size: 11.5, color: "text-muted", noWrap: true }),
+    ...(status
+      ? [
+          separator(),
+          ui.text(status.label, {
+            key: prefix + "status",
+            size: 11.5,
+            weight: "medium",
+            noWrap: true,
+            color:
+              status.tone === "ok"
+                ? "status-success"
+                : status.tone === "danger"
+                  ? "status-danger"
+                  : status.tone === "warn"
+                    ? "status-warning"
+                    : "text-muted",
+          }),
+        ]
+      : []),
   ]
 }
-module.exports = { authorRow, commentRow, byline, avatar }
+module.exports = { authorRow, commentRow, byline, avatar, inlineStatus, separator, tag }

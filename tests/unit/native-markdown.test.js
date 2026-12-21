@@ -45,9 +45,12 @@ test("GitHub alert, tasks and suggestion blocks are kept separate from code", ()
   const source = "> [!NOTE]\n> #7\n\n- [x] Done\n- [ ] Later\n\n```\n- [x] @sample\n```\n```suggestion\nnew line\n```"
   const data = blocks(source, repo, true)
   expect(data[0]).toEqual({ kind: "alert", label: "note", source: "[#7](https://github.com/example/demo/issues/7)\n" })
-  expect(data[1].source).toContain("☑ Done\n- ☐ Later")
-  expect(data[1].source).toContain("```\n- [x] @sample\n```")
-  expect(data[2]).toEqual({ kind: "suggestion", lines: ["new line"] })
+  expect(data.slice(1, 3)).toEqual([
+    { kind: "task", index: 0, checked: true, text: "Done", depth: 0 },
+    { kind: "task", index: 1, checked: false, text: "Later", depth: 0 },
+  ])
+  expect(data[3].source).toContain("```\n- [x] @sample\n```")
+  expect(data[4]).toEqual({ kind: "suggestion", lines: ["new line"], part: 1 })
   const long = blocks("x".repeat(63999) + "😀", repo, false)
   expect(long[0].source).toHaveLength(63999)
   expect(long[1].source).toContain("shortened")

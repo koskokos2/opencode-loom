@@ -5,7 +5,8 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 ## 2026-12-21
 
 - Removed **Agent activity** previews and **Since I last looked**, with their setting and saved checkpoints. Sidebar timers and marks stay. Marks and folder icons adapt to available space. Faded edges indicate more rows.
-- Write and edit PR comments inline. Reply drafts survive incoming replies. Long discussions show avatars. Hover **Reviewers** for statuses. **Attach** adds a removable chip.
+- PR tabs on macOS match Desktop 2.5: a fixed header, blockers with fixes, the thread bar, files rail, folding bot reports and task checkboxes. **Merge** explains when it can’t run.
+- Write, edit and polish PR comments inline; reply drafts survive incoming replies. Long discussions show avatars. **Attach** adds a removable chip.
 - **Commit**, **Push**, **Commit & Push** and routine reviews run directly. The rocket checks overlapping edits. Discards and push retries still ask.
 - Right-click sessions in **Inbox** or **History** for actions, or Linear tickets in **All** for linked PRs.
 - Fixed **Sessions** sizing and lost searches when switching tabs. Single activity counts open the session.

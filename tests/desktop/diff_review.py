@@ -66,8 +66,7 @@ def check_diff_review(out, env, launch, tap, key):
         + [
             tap("side-tab-opencode-worktree-sidebar-prs", 9.5),
             tap("loom-preview-open", 10.5),
-            tap("loom-detail-actions", 12),
-            tap("popup-item-approve", 12.6),
+            tap("loom-detail-approve", 12.4),
             tap("loom-write-confirm", 13.5),
             tap("side-tab-opencode-worktree-sidebar-changes_example_demo_17", 15.5),
         ],

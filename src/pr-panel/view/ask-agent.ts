@@ -3,6 +3,7 @@ import type { Accessor, Setter } from "solid-js"
 import type { PromptKey, PromptVars } from "../../prompts"
 import type { PrCheck, PrConversationComment, ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
+import { firstLine } from "../first-line"
 import { handles, threadText } from "../thread-text"
 import type { Details, PrTarget } from "../types"
 
@@ -18,23 +19,6 @@ export type AskAgentDeps = {
 
 export function createAskAgent(input: AskAgentDeps) {
   const { copiedPath, ctx, deps, markThreadsSeen, props, setCopiedBranch, setCopiedPath } = input
-  // A one-line preview for collapsed comments and threads: the first line with text, without Markdown markers.
-  const firstLine = (body: string) =>
-    (
-      body
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .split("\n")
-        .map((line) =>
-          line
-            .replace(/<[^>]*>/g, "")
-            .replace(/^\s*(?:>+|#+|[-*+]|\d+\.)\s*/, "")
-            .replace(/[*_`~]/g, "")
-            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-            .trim(),
-        )
-        .find((line) => line.length > 0 && !/^\[!\w+\]$/.test(line)) ?? ""
-    ).slice(0, 200)
-
   const composer = () => ctx.screen.current()?.composer
   const canAsk = () => !!composer()?.delivery() && !!composer()?.quotable()
   // Attaching only fills the message box, so it doesn't need the session to accept a message right now.

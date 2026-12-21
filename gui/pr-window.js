@@ -2,7 +2,8 @@
 // context. Keep just the visible discussion and a buffer of nearby comments
 // in the panel render. The surrounding column still owns the native scroll.
 /** @typedef {import("./pr-scroll").Row} Row */
-const gap = 8
+// Rows carry their own spacing, and the header sits above the scroll frame.
+const gap = 0
 const buffer = 480
 
 // A pinned column takes no space. Rune reports its scroll range after layout
@@ -30,7 +31,7 @@ function marker(measure) {
 /** @param {Row[]} rows @param {Map<string,number>} heights @param {number} top @param {number} viewport @param {number} target */
 function windowRange(rows, heights, top, viewport, target) {
   const offsets = [0]
-  for (let i = 0; i < rows.length; i++) offsets.push(offsets[i] + (heights.get(rows[i].id) ?? (i ? 90 : 190)) + gap)
+  for (let i = 0; i < rows.length; i++) offsets.push(offsets[i] + (heights.get(rows[i].id) ?? (i ? 90 : 0)) + gap)
   const total = offsets[rows.length] - gap
   const seek = target > 0 && target < rows.length
   const start = Math.max(0, Math.min(seek ? offsets[target + 1] - viewport : top, total - viewport))
@@ -60,7 +61,7 @@ function discussionWindow(ctx, instance) {
       const current = new Set(rows.map((r) => r.id))
       for (const id of heights.keys()) if (!current.has(id)) heights.delete(id)
     }
-    const size = (/** @type {number} */ i) => heights.get(rows[i].id) ?? (i ? 90 : 190)
+    const size = (/** @type {number} */ i) => heights.get(rows[i].id) ?? (i ? 90 : 0)
     const target = position.scrollToIndex
     if (jump !== position.jump) {
       jump = position.jump
@@ -121,9 +122,6 @@ function discussionWindow(ctx, instance) {
     }
     if (after) content.push(ui.box({ h: after - gap, shrink: false }, []))
     return {
-      header: marker((h) => {
-        heights.set("header", h)
-      }),
       content,
       /** @param {UiEvent} event */
       onScroll(event) {

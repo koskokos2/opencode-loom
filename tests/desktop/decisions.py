@@ -34,12 +34,8 @@ def check_decisions(out, launch, tap, key):
     confirm = "loom-write-confirm"
 
     def action(name, choice, events=()):
-        return launch(
-            name,
-            [tap("loom-preview-actions", 2.7), tap("popup-item-" + choice, 3.2), *events]
-            + ([] if choice in ("update", "reopen") else [tap(confirm, 5)]),
-            7,
-        )
+        opener = [tap("loom-preview-" + choice, 2.7), *events]
+        return launch(name, opener + ([] if choice == "reopen" else [tap(confirm, 5)]), 7)
 
     scenario.write_text("stale")
     assert "loom-write-error" in action("stale", "approve") and not calls()
@@ -53,8 +49,7 @@ def check_decisions(out, launch, tap, key):
             tap("loom-preview-request", 3.2),
             {"type": "type", "text": "Recheck expiry", "t": 4, "every": 0.015},
             tap("loom-write-cancel", 4.8),
-            tap("loom-preview-actions", 5.5),
-            tap("popup-item-request", 6),
+            tap("loom-preview-request", 5.5),
             tap(confirm, 6.8),
         ],
         9,
@@ -63,11 +58,28 @@ def check_decisions(out, launch, tap, key):
     assert "event=REQUEST_CHANGES" in calls()[-1][1] and "body=Recheck expiry" in calls()[-1][1]
     assert "repos/example/demo/pulls/17/reviews/99/events" in calls()[-1][1]
     scenario.write_text("draft")
-    launch("mark-ready", [tap("loom-preview-ready", 2.7), tap(confirm, 4)], 7)
+    # The draft notice shares the blocker band with the wrong-branch notice, so open the summary first.
+    launch(
+        "mark-ready",
+        [tap("loom-preview-blocker-summary", 2.7), tap("loom-preview-ready", 3.3), tap(confirm, 4.4)],
+        7.4,
+    )
     assert calls()[-1][0] == "ready"
-    scenario.write_text("review")
-    action("update", "update", [tap("popup-item-update-rebase", 4)])
+    # A behind branch shares the blocker band with the wrong-branch notice. Its
+    # caret picks the method that Update then uses.
+    scenario.write_text("behind")
+    launch(
+        "update",
+        [
+            tap("loom-preview-blocker-summary", 2.7),
+            tap("loom-preview-update-method", 3.3),
+            tap("popup-item-update-rebase", 3.9),
+            tap("loom-preview-update", 4.6),
+        ],
+        7,
+    )
     assert "method=REBASE" in calls()[-1][1]
+    scenario.write_text("review")
     action("close", "close")
     assert calls()[-1][0] == "close"
     scenario.write_text("closed")
@@ -105,12 +117,11 @@ def check_decisions(out, launch, tap, key):
         assert ("--failed" in calls()[-1][1]) == (run == "failed")
         assert ("--job" in calls()[-1][1]) == (run == "34")
     scenario.write_text("uncertain")
-    options = [tap("loom-method-squash", 3.9), tap("loom-delete-branch", 4.4)]
+    options = [tap("loom-merge-method", 3.7), tap("popup-item-method-squash", 4.1), tap("loom-delete-branch", 4.5)]
     pending = launch(
         "uncertain",
         [
-            tap("loom-preview-actions", 2.7),
-            tap("popup-item-merge", 3.2),
+            tap("loom-preview-merge", 2.7),
             *options,
             tap(confirm, 5),
             key("i", 6.8, cmd=True, alt=True),

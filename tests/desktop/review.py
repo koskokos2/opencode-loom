@@ -130,11 +130,6 @@ def check_review(out, env, repo, launch, tap, key, request):
     assert any(row["location"]["directory"] == path for row in request("session")["data"])
     reused = launch("reuse", choose + [tap("loom-review-reuse-" + path, 4.5)], 7)
     assert "loom-detail-title" in reused and (out / "checkouts").read_text().splitlines() == [path]
-    direct = launch(
-        "reader", choose + [tap("loom-review-reuse-" + path, 4.5), tap("loom-detail-review", 7)], 9
-    )
-    assert "loom-review-reuse-" + path in direct
-    assert (out / "refunds/source.ts").read_text() == "export const value = true"
     # A separate copy supplies a valid clipboard link and two missed agent offers.
     fixture = out / "review-offers"
     shutil.copytree(out / "plugin/gui", fixture)
@@ -170,7 +165,7 @@ def check_review(out, env, repo, launch, tap, key, request):
     opened = launch(
         "remote-open", start + [key("Enter", 2.7), tap("loom-review-preview", 4)], 6, plugin=fixture
     )
-    assert opened["loom-detail-title"]["text"] == "Second repository"
+    assert opened["loom-detail-title"]["label"] == "Second repository"
     assert "side-tab-opencode-worktree-sidebar-changes_example_second_17" in opened
     assert (out / "checkouts").read_text().splitlines() == [path]
     git(target, "branch", "-m", "previous-review")

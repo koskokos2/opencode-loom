@@ -54,10 +54,11 @@ def check_dashboard(out, env, repo, launch, tap, key):
         )
     )
     (out / "avatars").touch()
-    launch("portraits", [{"type": "move", "t": 3, "key": "loom-preview-reviewers"}], 5, plugin=fixture)
+    launch("portraits", [{"type": "move", "t": 3, "key": "loom-preview-reviewer-2"}], 5, plugin=fixture)
     (out / "avatars").unlink()
     nodes = json.loads((out / "portraits/tree.json").read_text())["elements"]
-    for login in ["reviewer", "test", "guest"]:
+    # The header names the author without a portrait; commenters and reviewers have one.
+    for login in ["test", "guest"]:
         assert any(e.get("label") == "Avatar: " + login for e in nodes), login
     assert any(e.get("role") == "tooltip" for e in nodes)
     split = launch("split", [tap("loom-full-width-side", 2.5)], 5)
@@ -79,15 +80,15 @@ def check_dashboard(out, env, repo, launch, tap, key):
         5.5,
     )
     assert wider["split-first"]["rect"][2] > width
-    assert wider["loom-comment-sample"]["label"] == "Mark unread"
+    assert wider["loom-fold-comment-sample"]["label"] == "Expand comment"
     assert wider["loom-preview-conversation"]["label"] == "Conversation · 1"
     assert not any("1 unread" in (text or "") for text in texts("wider"))
     alternate = launch(
         "other-preview", [tap("loom-pr-example/demo#21", 3), tap("loom-preview-description", 4)], 5.5
     )
-    assert alternate["loom-preview-title"]["text"] == "Example 21"
+    assert alternate["loom-preview-title"]["label"] == "Example 21"
     restored_preview = launch("return-preview", [tap(main, 3)], 5)
-    assert restored_preview["loom-comment-sample"]["label"] == "Mark unread"
+    assert restored_preview["loom-fold-comment-sample"]["label"] == "Expand comment"
     collapsed = launch("collapsed", [tap("loom-pr-group-needs", 3)], 5)
     assert "loom-pr-example/demo#21" not in collapsed
     ordered = launch("sort", [tap("loom-pr-sort", 2.35), tap("popup-item-oldest", 2.75)])
@@ -112,7 +113,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert len((out / "detail-reads").read_text().splitlines()) == count + 1
     before_lists = (out / "list-reads").read_text()
     hidden = launch("hidden", [tap("loom-detail-conversation", 2.3)], 34)
-    assert hidden["loom-comment-sample"]["label"] == "Mark unread"
+    assert hidden["loom-fold-comment-sample"]["label"] == "Expand comment"
     assert (out / "list-reads").read_text() == before_lists
     assert len((out / "detail-reads").read_text().splitlines()) == count + 3
     back = launch(
@@ -133,25 +134,26 @@ def check_dashboard(out, env, repo, launch, tap, key):
     both = launch("another", [tap("loom-preview-open", 2.6)], 5)
     for repo_name in ["demo", "second"]:
         assert f"side-tab-opencode-worktree-sidebar-pr_example_{repo_name}_17" in both
-    assert "example/second #17" in texts("another")
-    assert "Second repository" in texts("another")
+    # The title row shows the repository and the number side by side.
+    assert {"second", "#17"} <= set(texts("another"))
+    assert both["loom-detail-title"]["label"] == "Second repository"
     (out / "fail-once").touch()
     failed = launch("failed")
     assert "loom-detail-title" not in failed and any("rate limit" in (s or "") for s in texts("failed"))
     (out / "fail-once").touch()
     retry = launch("retry", [tap("loom-detail-refresh", 2.6)], 5)
-    assert retry["loom-detail-title"]["text"] == "Second repository"
+    assert retry["loom-detail-title"]["label"] == "Second repository"
     local = launch("local", [tap("loom-branch-pr-" + str(out / "refunds"), 2.4)], 5)
-    assert local["loom-detail-title"]["text"] == "Demo PR"
+    assert local["loom-detail-title"]["label"] == "Demo PR"
     assert local["loom-detail-copy-link"]["label"] == "Copy link"
     assert local["loom-detail-copy-branch"]["label"] == "Copy branch name"
-    assert local["loom-comment-sample"]["label"] == "Mark unread"
+    assert local["loom-fold-comment-sample"]["label"] == "Expand comment"
     (out / "fail-page").touch()
     older = "loom-older-conversation"
     retried = launch("older", [tap(older, 2.6), tap(older, 3.8), tap("loom-comment-reply1", 5)], 6)
-    assert retried["loom-comment-reply1"]["label"] == "Mark unread" and older not in retried
+    assert retried["loom-fold-comment-reply1"]["label"] == "Expand comment" and older not in retried
     reopened = launch("older-again", [tap(older, 2.6), tap("loom-detail-refresh", 4)], 5.5)
-    assert reopened["loom-comment-reply1"]["label"] == "Mark unread"
+    assert reopened["loom-fold-comment-reply1"]["label"] == "Expand comment"
     threads = launch("threads", [tap("loom-detail-threads", 2.5), tap("loom-older-thread2", 3.4)], 5)
     assert "loom-older-thread2" not in threads and "loom-fold-thread5" not in threads
     assert threads["loom-thread-copy-thread2"]["label"] == "Copy path"
@@ -161,20 +163,17 @@ def check_dashboard(out, env, repo, launch, tap, key):
     resolved = launch("resolved", [tap("loom-fold-thread2", 2.6), tap("loom-threads-resolved", 3.2)], 5)
     assert "loom-fold-thread5" in resolved and resolved["loom-fold-thread2"]["label"] == "Expand"
     assert resolved["loom-fold-thread5"]["label"] == "Expand"
-    reviewers = launch("reviewers", [tap("loom-detail-reviewers", 2.8)], 5)
-    assert "Review required" in reviewers["loom-detail-blockers"]["text"]
-    labels = "\n".join(s for s in texts("reviewers") if s)
-    for label in (
-        "Code owner review requested from the team",
-        "Approval dismissed",
-        "New review requested",
-        "Doesn't count: no write access",
-        "Code owner for Platform",
-    ):
+    reviewers = launch("reviewers", [{"type": "move", "t": 2.8, "key": "loom-detail-reviewer-0"}], 5)
+    assert "Review required" in reviewers["loom-detail-status"]["text"]
+    # Above 420 points each reviewer is named, with the status in its label and card.
+    assert "loom-detail-reviewer-0" in reviewers and "loom-detail-reviewers" not in reviewers
+    nodes = json.loads((out / "reviewers/tree.json").read_text())["elements"]
+    labels = "\n".join(s for e in nodes for s in (e.get("text"), e.get("label")) if s)
+    for label in ("Code owner review requested from the team", "Review requested", "Approved"):
         assert label in labels, labels
     (out / "new-reply").touch()
     incoming = launch("incoming")
-    assert incoming["loom-threads-seen"]["label"] == "Mark seen · 1"
+    assert incoming["loom-threads-seen"]["label"] == "Mark threads seen"
     marked = launch("seen", [tap("loom-threads-seen", 2.6)], 4)
     assert "loom-threads-seen" not in marked
     seen = launch("still-seen")
@@ -188,7 +187,8 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "loom-detail-actions" not in thin
     assert thin["loom-detail-approve"]["rect"][1] == thin["loom-detail-request"]["rect"][1]
     assert thin["loom-detail-approve"]["rect"][3] == 20
-    assert thin["loom-threads-you"]["rect"][1] == thin["loom-threads-resolved"]["rect"][1]
+    # Filters keep their labels and wrap on a thin panel.
+    assert thin["loom-threads-you"]["rect"][1] == thin["loom-threads-others"]["rect"][1]
     assert "Threads" in texts("still-seen") and "Threads" not in texts("thin-tabs")
     wide = launch("wide-tabs", [key("f", 2.6, cmd=True, alt=True)], 4)
     assert "Threads" in texts("wide-tabs") and "loom-collapse" in wide

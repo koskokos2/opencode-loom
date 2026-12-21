@@ -18,7 +18,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const panels = installPanels(ctx)
   const git = installGit(ctx, data)
   const review = installReview(ctx, data, git)
-  const prs = installPrs(ctx, data, panels, review)
+  const prs = installPrs(ctx, data, panels, review, git)
   installSettings(ctx, data, prs.records)
   const tree = createTree(ctx, data, prs.reader, git)
   quickAction(ctx, data.rpc)
