@@ -83,6 +83,7 @@ function rerun(rpc, pr, failed, job) {
   const ids = runs(pr, failed)
   const action = job ? "Re-run job" : failed ? "Re-run failed" : "Re-run all"
   return {
+    direct: failed || !!job,
     action,
     title: action,
     context: job
@@ -110,8 +111,8 @@ function decisions(ctx, rpc, write, tracker) {
   const methods = (key) => savedValue(Store, key, { list: /** @type {{repo:string,method:Method}[]} */ ([]) })
   const mergeMethods = methods("mergeMethods"),
     updateMethods = methods("updateMethods")
-  /** @param {Detail} pr @param {boolean} updating */
-  function choose(pr, updating) {
+  /** @param {Detail} pr @param {boolean} updating @param {string} anchorKey */
+  async function choose(pr, updating, anchorKey) {
     const store = updating ? updateMethods : mergeMethods
     const repo = pr.repo.toLowerCase()
     const saved = store.Get().list.find((v) => v.repo.toLowerCase() === repo)
@@ -121,7 +122,21 @@ function decisions(ctx, rpc, write, tracker) {
       choices.find((m) => m === saved?.method) || choices.find((m) => m === pr.merge?.defaultMethod) || choices[0]
     let remove = false
     const action = updating ? "Update branch" : "Merge"
+    if (updating) {
+      const session = Sessions.Routed()?.id
+      const selected = await Menu.OpenAsync({
+        anchorKey,
+        items: choices.map((m) => ({
+          id: "update-" + m,
+          title: m === "rebase" ? "Update with rebase" : "Update with merge",
+          checked: method === m,
+        })),
+      })
+      if (session !== Sessions.Routed()?.id || (selected !== "update-merge" && selected !== "update-rebase")) return
+      method = selected === "update-merge" ? "merge" : "rebase"
+    }
     write(pr, {
+      direct: updating,
       title: action,
       action,
       context: updating
@@ -211,12 +226,12 @@ function decisions(ctx, rpc, write, tracker) {
     const session = Sessions.Routed()?.id
     const id = await Menu.OpenAsync({ anchorKey, items })
     if (!id || session !== Sessions.Routed()?.id) return
-    if (items.some((item) => item.id === id)) perform(pr, id)
+    if (items.some((item) => item.id === id)) void perform(pr, id, anchorKey)
   }
-  /** @param {Detail} pr @param {string} id */
-  function perform(pr, id) {
+  /** @param {Detail} pr @param {string} id @param {string} anchorKey */
+  function perform(pr, id, anchorKey) {
     if (id === "approve" || id === "request") return write(pr, decision(rpc, pr, id === "request"))
-    if (id === "merge" || id === "update") return choose(pr, id === "update")
+    if (id === "merge" || id === "update") return choose(pr, id === "update", anchorKey)
     if (id === "ready")
       return write(pr, {
         title: "Ready for review?",
@@ -234,7 +249,8 @@ function decisions(ctx, rpc, write, tracker) {
       action: close ? "Close pull request" : "Reopen pull request",
       danger: close,
       context: "Optionally include a comment. The branch stays in place.",
-      draft: { key: id, initial: "", optional: true },
+      direct: !close,
+      draft: close ? { key: id, initial: "", optional: true } : undefined,
       write(body, next) {
         if (!(close ? next.canClose : next.canReopen)) throw new Error("You can no longer change this pull request.")
         return rpc("githubSetPullRequestState", {
@@ -277,7 +293,7 @@ function decisions(ctx, rpc, write, tracker) {
                     fill: id === "merge" ? "#3fb95024" : undefined,
                     hover: positive ? "#3fb95032" : "surface-hover",
                     hoverGroup: true,
-                    onPress: () => perform(pr, id),
+                    onPress: () => void perform(pr, id, key),
                   },
                   [
                     ...(id === "approve" ? [ui.icon("check", { size: 12, color: "status-success" })] : []),

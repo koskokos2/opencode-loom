@@ -1,8 +1,8 @@
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./pr-history").Detail} Detail */
-/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {Detail} pr @param {WindowContext} ctx @param {()=>void} exit @param {()=>void} refresh */
-function diffReview(rpc, binding, pr, ctx, exit, refresh) {
-  const { Dialog, Layout, Sessions } = ctx.services
+/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {Detail} pr @param {WindowContext} ctx @param {()=>void} refresh */
+function diffReview(rpc, binding, pr, ctx, refresh) {
+  const { Layout, Sessions } = ctx.services
   const ref = { repo: pr.repo, number: pr.number }
   const pending = new Set()
   let listed = new Set()
@@ -60,13 +60,6 @@ function diffReview(rpc, binding, pr, ctx, exit, refresh) {
           body.length > 65536
         )
           throw Error("Invalid review comment")
-        exit()
-        const confirmed = await Dialog.ConfirmAsync({
-          title: `Comment on ${prKey(pr)}?`,
-          body: `${path}:${line} (${side}) · ${pr.headSha.slice(0, 8)} · @${pr.viewer}\n\n${body}`,
-          confirmLabel: "Post comment",
-        })
-        if (!confirmed || !active()) return { ok: false, output: "Comment not posted." }
         submit = () =>
           rpc("githubCommentLines", { ...ref, path, commitId: pr.headSha, body, line, side, startSide, startLine })
       }
@@ -74,6 +67,7 @@ function diffReview(rpc, binding, pr, ctx, exit, refresh) {
       const latest = result.pr
       if (
         !active() ||
+        !listed.has(path) ||
         result.status !== "ok" ||
         !latest ||
         prKey(latest) !== prKey(pr) ||

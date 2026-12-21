@@ -52,7 +52,7 @@ def check_recovery(out, run, tap, key, git, env, request, url, repo, gui):
     patch = launch("patch", inspect + [tap("loom-backup-unstaged", 4.85)], 6)
     assert "loom-backup-patch" in patch
     assert "+unstaged" in texts("patch") and "-staged" in texts("patch")
-    restore = inspect + [tap("loom-backup-restore", 5.15), key("Enter", 6.05)]
+    restore = inspect + [tap("loom-backup-restore", 5.15)]
     launch("restore", restore, 7.7)
 
     def verify(folder):
@@ -85,7 +85,7 @@ def check_recovery(out, run, tap, key, git, env, request, url, repo, gui):
     assert "Local branches:" in draft["prompt"]["text"]
     assert not request("session/" + session["id"] + "/message")["data"]
     # With no origin configured this is a real, local-only failure.
-    failure = command("push") + [key("Enter", 3.4)]
+    failure = command("push")
     failed = launch("failure", failure)
     assert "loom-git-fix" in failed
     prompt = launch("fix", failure + [tap("loom-git-fix", 4.5)], 6)["prompt"]["text"]

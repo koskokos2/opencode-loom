@@ -25,7 +25,11 @@ function insertQuote(ctx, binding, message, exit) {
     return Toast.Error("Finish editing the current message before attaching this change.")
   exit()
   if (Sessions.Routed()?.id !== session.id) return
-  Composer.InsertText(`\n${message.comment.trim() ? message.comment.trim() + "\n\n" : ""}${message.text}\n`)
+  if (message.comment.trim()) Composer.InsertText(`\n${message.comment.trim()}\n\n${message.text}\n`)
+  else if (
+    !Composer.AttachNote({ title: message.text.split("\n", 1)[0].slice(0, 120) || "Git changes", text: message.text })
+  )
+    return Toast.Error("Could not attach this change to the current message.")
   Composer.Focus()
 }
 module.exports = { insertQuote }

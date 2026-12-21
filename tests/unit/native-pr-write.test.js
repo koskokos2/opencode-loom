@@ -76,6 +76,7 @@ test("PR submission rechecks viewer, revision, base and session, and refuses con
     { viewer: "other" },
     { headSha: "new" },
     { base: "other" },
+    { baseSha: "new" },
     { repo: "other/demo" },
     { id: "other" },
     { state: "CLOSED" },

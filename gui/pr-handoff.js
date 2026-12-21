@@ -114,7 +114,14 @@ function handoff(ctx, data, exit) {
     if (quote.length > 128000) return Toast.Error("This review is too large to attach.")
     exit()
     if (Sessions.Routed()?.id !== session.id) return
-    Composer.InsertText(`\n${quote}\n`)
+    if (
+      !Composer.AttachNote({
+        title: `#${pr.number}`,
+        text: quote,
+        href: `https://github.com/${pr.repo}/pull/${pr.number}`,
+      })
+    )
+      return Toast.Error("Could not attach this review to the current message.")
     Composer.Focus()
   }
   /** @param {Detail} pr @param {Source} source @param {string} id */

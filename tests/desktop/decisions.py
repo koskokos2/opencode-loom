@@ -36,7 +36,8 @@ def check_decisions(out, launch, tap, key):
     def action(name, choice, events=()):
         return launch(
             name,
-            [tap("loom-preview-actions", 2.7), tap("popup-item-" + choice, 3.2), *events, tap(confirm, 5)],
+            [tap("loom-preview-actions", 2.7), tap("popup-item-" + choice, 3.2), *events]
+            + ([] if choice in ("update", "reopen") else [tap(confirm, 5)]),
             7,
         )
 
@@ -65,7 +66,7 @@ def check_decisions(out, launch, tap, key):
     launch("mark-ready", [tap("loom-preview-ready", 2.7), tap(confirm, 4)], 7)
     assert calls()[-1][0] == "ready"
     scenario.write_text("review")
-    action("update", "update", [tap("loom-method-rebase", 4)])
+    action("update", "update", [tap("popup-item-update-rebase", 4)])
     assert "method=REBASE" in calls()[-1][1]
     action("close", "close")
     assert calls()[-1][0] == "close"
@@ -95,7 +96,8 @@ def check_decisions(out, launch, tap, key):
     for run in ["34", "failed", "all"]:
         checked = launch(
             "run-" + run,
-            [tap("loom-preview-checks", 2.7), tap("loom-rerun-" + run, 3.5), tap(confirm, 4.4)],
+            [tap("loom-preview-checks", 2.7), tap("loom-rerun-" + run, 3.5)]
+            + ([tap(confirm, 4.4)] if run == "all" else []),
             6,
         )
         assert checked["loom-preview-checks"]["label"] == "Checks · 1/2"

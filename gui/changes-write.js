@@ -106,7 +106,6 @@ function operation(rpc, directory, files, method, input, instructions) {
   const push = input.push === true
   return {
     title: push ? "Commit & Push" : "Commit",
-    confirmation: push ? undefined : `${message}\n\nStaged files:\n${staged.join("\n")}`,
     run: () => rpc("gitCommit", { directory, message, push, snapshot }),
   }
 }
@@ -117,6 +116,8 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
   const git = tree.git
   /** @type {{version:string,snapshot:string}|undefined} */
   let draft
+  /** @type {GitState|undefined} */
+  let approved
   /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {()=>boolean} current */
   async function write(method, input, files, version, current) {
     const active = () => {
@@ -141,6 +142,25 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       return state
     }
     try {
+      const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
+      if (method === "checkShipping") {
+        approved = undefined
+        if (!overlap()) return { ok: true }
+        const before = await check()
+        exit()
+        if (
+          !(await Dialog.ConfirmAsync({
+            title: "Commit & Push?",
+            body: `Multiple sessions edited files in ${directory}. Stage everything, draft a message, commit and push?`,
+            confirmLabel: "Continue",
+          })) ||
+          !active() ||
+          !sameCheckout(before, await check())
+        )
+          return { ok: false }
+        approved = before
+        return { ok: true }
+      }
       const op = operation(data.rpc, directory, files, method, input, instructions)
       if (
         method === "gitCommit" &&
@@ -149,9 +169,14 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       )
         throw Error("The staged changes moved. Review them and draft again.")
       const state = await check()
-      const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
       const warned = overlap()
-      // Commit & Push stays in the viewer, including the rocket's final step.
+      if (method === "gitDraftCommit" && input.shipping === true) {
+        const permission = approved
+        approved = undefined
+        if (warned && (!permission || !sameCheckout(permission, state)))
+          throw Error("Overlapping edits detected. Review the changes and start again.")
+      }
+      // Both commit actions stay in the viewer. Discards require approval.
       if (op.confirmation) {
         exit()
         const confirmed = await Dialog.ConfirmAsync({

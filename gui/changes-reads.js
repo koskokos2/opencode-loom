@@ -74,7 +74,9 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
       write &&
       binding.tab === "changes" &&
       typeof method === "string" &&
-      ["gitStage", "gitUnstage", "gitApplyPatch", "gitRevert", "gitDraftCommit", "gitCommit"].includes(method)
+      ["checkShipping", "gitStage", "gitUnstage", "gitApplyPatch", "gitRevert", "gitDraftCommit", "gitCommit"].includes(
+        method,
+      )
     ) {
       const expected = version
       return write(method, input, files, version, () => !closed && !cancelled.has(id) && version === expected)

@@ -112,17 +112,15 @@ def check_review(out, env, repo, launch, tap, key, request):
         tap("popup-item-review", 3.6),
         key("Enter", 5),
     ]
-    for action in ("new", "checkout"):
-        cancel = folder + [tap("loom-review-" + action + "-" + str(repo), 6.5), tap("loom-review-close", 7)]
-        closed = launch("cancel-" + action, cancel, 8)
-        assert "loom-review-confirm" not in closed and not (out / "checkouts").exists()
+    closed = launch("cancel-folder", folder + [tap("loom-review-close", 7)], 8)
+    assert "loom-review-confirm" not in closed and not (out / "checkouts").exists()
     launch("cancel", choose + [tap(dirty, 4.3), tap("loom-review-close", 4.8)], 5.7)
     assert not (out / "checkouts").exists() and not git(repo, "stash", "list")
     assert (out / "refunds/source.ts").read_text() == "export const value = true"
     view = launch("preview", choose + [tap(preview, 4.3)], 7)
     assert "loom-detail-title" in view and not (out / "checkouts").exists()
     assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in view
-    new = launch("create", choose + [tap(create, 4.3), tap("loom-review-confirm", 4.9)], 9)
+    new = launch("create", choose + [tap(create, 4.3)], 9)
     assert "loom-detail-title" in new
     [path] = (out / "checkouts").read_text().splitlines()
     target = Path(path)
@@ -185,7 +183,7 @@ def check_review(out, env, repo, launch, tap, key, request):
     assert not git(refunds, "status", "--porcelain")
     git(refunds, "branch", "-m", "saved-review")
     clean = "loom-review-checkout-" + str(repo)
-    checked = launch("clean", choose + [tap(clean, 4.4), tap("loom-review-confirm", 5)], 9)
+    checked = launch("clean", choose + [tap(clean, 4.4)], 9)
     assert "loom-detail-title" in checked
     assert git(repo, "branch", "--show-current") == "contributor/test"
     assert (out / "checkouts").read_text().splitlines() == [path, str(refunds), str(repo)]

@@ -15,3 +15,10 @@ test("large session groups and explicit Counts fold independently of available s
   expect([...foldedGroups(sizes, false)]).toEqual(["waiting"])
   expect([...foldedGroups(sizes, true)]).toEqual(["waiting", "running", "unread", "pr"])
 })
+
+test("resizing the strip folds marks in priority order and restores them when it grows", () => {
+  const sizes = { waiting: 3, running: 3, unread: 3, pr: 4 }
+  expect([...foldedGroups(sizes, false, 320)]).toEqual([])
+  expect([...foldedGroups(sizes, false, 120)]).toEqual(["running", "unread", "pr", "waiting"])
+  expect([...foldedGroups(sizes, false, 320)]).toEqual([])
+})

@@ -247,8 +247,8 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
           ? []
           : t.comments.map((c, i) => ({
               id: t.id + ":" + c.id,
-              render: () => [
-                commentRow(authorRow(ctx, c, fresh.has(c.url)), [
+              render: (/** @type {boolean} */ virtual = false) => [
+                commentRow(authorRow(ctx, c, fresh.has(c.url), [], virtual), [
                   markdown.body(c.body, pr.repo, t),
                   ...actions.actions(pr, c, t),
                   ...(i === 0 && t.earlier ? more(history, t.id, `Earlier replies · ${t.earlier.count}`) : []),

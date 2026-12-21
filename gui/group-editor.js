@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
+const { measureWidth } = require("./viewport-size")
 const {
   GROUP_COLORS,
   addGroup,
@@ -27,6 +28,7 @@ const tint = (color) => (Object.hasOwn(colors, color) ? colors[color] : colors.p
 function groupEditor(ctx, data) {
   const categories = scrollFades(ctx, "bg-base", 24, 24)
   const grid = scrollFades(ctx, "bg-base", 24, 24)
+  const width = measureWidth(ctx, 680)
   const { Dialog, System, Toast } = ctx.services
   const groups = data.prefs.groups
   const name = ctx.CreateEditor()
@@ -110,9 +112,11 @@ function groupEditor(ctx, data) {
       query ? wordsMatch(icon.terms, query) : !category || icon.category === category,
     )
     if (query) matches.sort((a, b) => Number(wordsMatch(b.name, query)) - Number(wordsMatch(a.name, query)))
-    const columns = ctx.services.Layout.Narrow() ? 9 : 18
+    const usable = width.get() - 32
+    const columns = Math.max(1, Math.floor((usable + 4) / 36))
     const accent = tint(group.color)
     return ui.col({ w: "full", h: "full", pad: 16, gap: 10 }, [
+      width.marker("loom-group-width"),
       ui.row({ w: "full", align: "center", gap: 10 }, [
         ui.box(
           {
@@ -217,7 +221,7 @@ function groupEditor(ctx, data) {
             minH: 0,
             estimatedRowHeight: 36,
             count: Math.ceil(matches.length / columns),
-            version: JSON.stringify([query, category, columns, group.color, group.icon]),
+            version: JSON.stringify([query, category, usable, group.color, group.icon]),
             rowKey: (i) => "icon-row-" + matches[i * columns].name,
             renderRow: (i) =>
               ui.row(
@@ -227,9 +231,7 @@ function groupEditor(ctx, data) {
                     {
                       key: "loom-icon-" + icon.name,
                       h: 32,
-                      grow: 1,
-                      minW: 0,
-                      maxW: 34,
+                      w: (usable + 4) / columns - 4,
                       center: true,
                       role: "button",
                       focusable: true,

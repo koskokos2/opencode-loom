@@ -1,9 +1,9 @@
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./pr-history").Detail} Detail */
-/** @typedef {{title:string,action:string,context:string,draft?:{key:string,initial:string,optional?:boolean},danger?:boolean,options?:(update:()=>void)=>UiNode[],success?:string,alternative?:Intent,write:(body:string,latest:Detail,active:()=>boolean)=>Promise<GithubWrite>}} Intent */
+/** @typedef {{title:string,action:string,context:string,direct?:boolean,inline?:string,draft?:{key:string,initial:string,optional?:boolean},danger?:boolean,options?:(update:()=>void)=>UiNode[],success?:string,alternative?:Intent,write:(body:string,latest:Detail,active:()=>boolean)=>Promise<GithubWrite>}} Intent */
 
 // One action at a time per PR. Capture the session and reviewed revision
-// before opening a dialog. Switching away cancels pending preparation.
+// before starting the action. Switching away cancels pending preparation.
 /** @param {Rpc} rpc @param {()=>string|undefined} routed */
 function reviewWrites(rpc, routed) {
   const pending = new Set()
@@ -25,6 +25,7 @@ function reviewWrites(rpc, routed) {
         pr.id !== latest.id ||
         prKey(latest) !== key ||
         latest.headSha !== pr.headSha ||
+        latest.baseSha !== pr.baseSha ||
         latest.branch !== pr.branch ||
         latest.base !== pr.base ||
         latest.state !== pr.state

@@ -113,8 +113,8 @@ function conversations(ctx, invalidate) {
     const count = match(counts.Get().list, key)?.count
     return count ? `${count} unread` : ""
   }
-  /** @param {Detail} pr @param {Detail["conversation"][number]} c @param {boolean} isNew @param {Set<string>} expanded @param {()=>void} change */
-  function header(pr, c, isNew, expanded, change) {
+  /** @param {Detail} pr @param {Detail["conversation"][number]} c @param {boolean} isNew @param {Set<string>} expanded @param {()=>void} change @param {boolean} virtual */
+  function header(pr, c, isNew, expanded, change, virtual) {
     const ui = require("@opencode/ui")
     const { authorRow } = require("./pr-author")
     const folded = !isNew && !expanded.has(c.id)
@@ -135,24 +135,30 @@ function conversations(ctx, invalidate) {
         },
       }),
       ui.box({ grow: 1, minW: 0 }, [
-        authorRow(ctx, c, isNew, [
-          ...(warningKind(c.body, c.isBot) ? [ui.text("Warning", { size: 11, color: "status-warning" })] : []),
-          ...(pr.viewer === c.author
-            ? []
-            : [
-                ui.button({
-                  key: "loom-comment-" + c.id,
-                  size: "small",
-                  variant: "ghost-muted",
-                  text: isNew ? "Mark read" : "Mark unread",
-                  onPress: () => {
-                    expanded.delete(c.id)
-                    mark(pr, c, isNew)
-                    change()
-                  },
-                }),
-              ]),
-        ]),
+        authorRow(
+          ctx,
+          c,
+          isNew,
+          [
+            ...(warningKind(c.body, c.isBot) ? [ui.text("Warning", { size: 11, color: "status-warning" })] : []),
+            ...(pr.viewer === c.author
+              ? []
+              : [
+                  ui.button({
+                    key: "loom-comment-" + c.id,
+                    size: "small",
+                    variant: "ghost-muted",
+                    text: isNew ? "Mark read" : "Mark unread",
+                    onPress: () => {
+                      expanded.delete(c.id)
+                      mark(pr, c, isNew)
+                      change()
+                    },
+                  }),
+                ]),
+          ],
+          virtual,
+        ),
       ]),
     ])
   }
@@ -205,9 +211,9 @@ function conversationRows(pr, expanded, history, comments, actions, markdown, ch
     ...(pr.conversationMore ? [{ id: "older", render: () => more(history, "", "Older comments") }] : []),
     ...pr.conversation.map((c) => ({
       id: c.id,
-      render: () => [
+      render: (/** @type {boolean} */ virtual = false) => [
         commentRow(
-          comments.header(pr, c, unread.has(c.id), expanded, change),
+          comments.header(pr, c, unread.has(c.id), expanded, change, virtual),
           unread.has(c.id) || expanded.has(c.id)
             ? [markdown.body(c.body, pr.repo), ...actions.actions(pr, c)]
             : [ui.text(c.body.trim().split("\n", 1)[0], { size: 12, color: "text-muted", w: "full", truncate: true })],

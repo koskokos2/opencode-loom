@@ -3,6 +3,7 @@ function mountDemoSession(host, esc) {
   const log = host.querySelector("[role=log]")
   const draft = host.querySelector("[data-session-draft]")
   const input = draft.querySelector("textarea")
+  const attachments = draft.querySelector(".review-attachments")
   function line(kind, html) {
     const row = document.createElement("div")
     row.className = kind
@@ -11,18 +12,30 @@ function mountDemoSession(host, esc) {
     log.scrollTop = log.scrollHeight
   }
   function clearDraft() {
+    attachments.replaceChildren()
     draft.reset()
     draft.hidden = true
   }
   draft.querySelector("[data-clear-draft]").onclick = clearDraft
   draft.onsubmit = (event) => {
     event.preventDefault()
-    if (!input.value.trim()) return
-    line("msg-u", `<div class="attached-text">${esc(input.value.trim())}</div>`)
+    const text = [input.value.trim(), ...Array.from(attachments.children, (chip) => chip.value)]
+      .filter(Boolean)
+      .join("\n\n")
+    if (!text) return
+    line("msg-u", `<div class="attached-text">${esc(text)}</div>`)
     clearDraft()
   }
   function attach(text) {
-    input.value = [input.value.trimEnd(), text].filter(Boolean).join("\n\n") + "\n\n"
+    const chip = document.createElement("button")
+    chip.type = "button"
+    chip.value = text
+    const label = text.split("\n", 1)[0]
+    chip.textContent = `×  ${label}`
+    chip.setAttribute("aria-label", `Remove ${label}`)
+    chip.title = text
+    chip.onclick = () => chip.remove()
+    attachments.append(chip)
     draft.hidden = false
     input.focus()
     input.setSelectionRange(input.value.length, input.value.length)

@@ -62,31 +62,27 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     assert str(repo) in text("open-in") and "loom-popup-filter" not in editor
     assert "Copy path" in text("open-in"), text("open-in")[-13:]
     push = [tap("loom-push-" + str(repo), 1.85)]
-    launch("confirm-push", push)
-    assert "Push main?" in text("confirm-push"), text("confirm-push")[-10:]
     assert command(remote, "rev-parse", "main") == original
     # The first hook output should be visible while the child is still running.
     hook = repo / ".git/hooks/pre-push"
     hook.write_text("#!/bin/sh\necho 'Checking local push' >&2\nsleep 3\nexit 1\n")
     hook.chmod(0o700)
-    streaming = launch("streaming", push + [key("Enter", 2.9)], 4.3)
+    streaming = launch("streaming", push, 3.8)
     assert "Running" in streaming["loom-git-status"]["text"]
     assert "Checking local push" in text("streaming"), text("streaming")[-10:]
     hook.unlink()
     assert command(remote, "rev-parse", "main") == original
-    cancelled = launch("cancel-push", push + [key("Escape", 2.6)])
-    assert "loom-git-status" not in cancelled
     assert command(remote, "rev-parse", "main") == original
     offline = out / "unavailable.git"
     remote.rename(offline)
     try:
-        failed = launch("offline-push", push + [key("Enter", 2.9)], 5)
+        failed = launch("offline-push", push, 5)
         assert "Failed" in failed["loom-git-status"]["text"]
         assert "loom-push-" + str(repo) in failed
         assert command(offline, "rev-parse", "main") == original
     finally:
         offline.rename(remote)
-    sent = launch("push", push + [key("Enter", 2.9), key("Enter", 2.96)])
+    sent = launch("push", push)
     assert sent["loom-git-status"]["text"] == "Push main · Completed"
     assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "main")
     assert "loom-push-" + str(repo) not in sent
@@ -105,7 +101,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     hook.write_text("#!/bin/sh\necho push >> .git/push-attempts\n")
     hook.chmod(0o700)
     try:
-        lost = launch("lost-push", push + [key("Enter", 2.9), key("Enter", 2.96)], 5.5, plugin=plugin)
+        lost = launch("lost-push", push, 5.5, plugin=plugin)
         assert "Result unknown" in lost["loom-git-status"]["text"]
         assert "loom-git-dismiss" in lost and "loom-git-fix" not in lost
         assert "Check the checkout before retrying" in "\n".join(text("lost-push"))
@@ -115,7 +111,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
         commit(repo, "dismiss.txt", "Check dismissal")
         dismissed = launch(
             "dismiss-unknown",
-            push + [key("Enter", 2.9), tap("loom-git-dismiss", 4.6), key("i", 5.3, cmd=True, alt=True)],
+            push + [tap("loom-git-dismiss", 4.6), key("i", 5.3, cmd=True, alt=True)],
             6.5,
             plugin=plugin,
         )
@@ -190,7 +186,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     commit(peer, "four.txt", "Updated again")
     command(peer, "push")
     git("fetch")
-    rebase = palette("> rebase branch:topic") + [key("Enter", 3.55)]
+    rebase = palette("> rebase branch:topic")
     rebased = launch("rebase", rebase, 5.4)
     assert "Completed" in rebased["loom-git-status"]["text"], text("rebase")[-10:]
     assert command(repo, "rev-parse", "HEAD^") == command(remote, "rev-parse", "main")
@@ -214,7 +210,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     )
     assert "loom-git-stash" in reopened
     assert "Failed" in reopened["loom-git-status"]["text"]
-    retry = pull + [tap("loom-git-stash", 4.3), key("Enter", 5.25)]
+    retry = pull + [tap("loom-git-stash", 4.3)]
     conflict = launch("reapply", retry, 7.3)
     assert "loom-git-backup" in conflict and "loom-git-stash" not in conflict
     assert "Failed" in conflict["loom-git-status"]["text"]
@@ -255,7 +251,7 @@ def check_worktrees(out, repo, launch, folder, palette, tap, key, request, comma
     main = launch("main-menu", folder)
     assert "popup-item-worktree-remove" not in main
     assert "popup-item-worktree-create" not in main and "popup-item-watcher" not in main
-    launch("worktree-create", palette("> new worktree branch:main") + [key("Enter", 4.1)], 6.3)
+    launch("worktree-create", palette("> new worktree branch:main"), 6.3)
     added = paths() - before
     assert len(added) == 1, text("worktree-create")[-10:]
     path = next(iter(added))

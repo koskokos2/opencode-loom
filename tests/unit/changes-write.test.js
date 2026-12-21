@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { operation, workingWrites } from "../../gui/changes-write"
 import { diffReview } from "../../gui/changes-review"
 import { changesReads } from "../../gui/changes-reads"
+import { insertQuote } from "../../gui/changes-agent"
 
 const directory = "checkout"
 const file = { path: "a.ts", staged: "M", unstaged: "M" }
@@ -30,14 +31,14 @@ function fixture() {
     },
   }
   const data = {
-    agents: { conflicts: () => [] },
+    agents: { conflicts: () => (env.overlap ? [{ directory }] : []) },
     invalidate() {},
     refreshFolder() {},
     rpc: async (method, input) => {
       if (method === "gitState") return { states: [env.state] }
       if (method === "gitChanges") {
         const unchanged = env.unchanged
-        env.afterRead?.()
+        await env.afterRead?.()
         return { unchanged }
       }
       calls.push([method, input])
@@ -64,6 +65,27 @@ function fixture() {
     send: (method, input = {}, version = "one") => submit(method, { directory, ...input }, files, version, () => true),
   }
 }
+test("Attach adds a chip to the routed composer; questions stay editable and changing sessions cancels both", () => {
+  const { ctx, env } = fixture()
+  const events = []
+  ctx.services.Composer = {
+    Active: () => true,
+    Composing: () => false,
+    Directory: () => directory,
+    AttachNote: (note) => events.push(note),
+    InsertText: (text) => events.push(text),
+    Focus: () => events.push("focus"),
+  }
+  const text = "a.ts:1\n+const size = 1"
+  const quote = (comment, exit = () => {}) => insertQuote(ctx, binding, { text, comment }, exit)
+  quote("")
+  quote("Why?")
+  quote("", () => {
+    env.session = "other"
+  })
+  quote("Stop")
+  expect(events).toEqual([{ title: "a.ts:1", text }, "focus", `\nWhy?\n\n${text}\n`, "focus"])
+})
 test("renderer loss before and after Git dispatch drops late replies and never replays a write", async () => {
   for (const dispatched of [false, true]) {
     const { env, submit, calls, git } = fixture()
@@ -81,7 +103,7 @@ test("renderer loss before and after Git dispatch drops late replies and never r
       return resume.promise
     }
     if (dispatched) env.inFlight = hold
-    else env.confirm = hold
+    else env.afterRead = hold
     const pending = page.receive(commit)
     await entered.promise
     await page.receive(commit)
@@ -97,7 +119,7 @@ test("renderer loss before and after Git dispatch drops late replies and never r
     replacement.close()
   }
 })
-test("file and patch staging stay in the viewer; discard and commit still require confirmation", async () => {
+test("file and patch staging and commit stay in the viewer; only discard requires confirmation", async () => {
   const { env, calls, send } = fixture()
   let prompts = 0
   env.confirm = () => {
@@ -109,9 +131,15 @@ test("file and patch staging stay in the viewer; discard and commit still requir
   expect(prompts).toBe(0)
   expect((await send("gitApplyPatch", { target: "discard", patch })).ok).toBe(false)
   expect((await send("gitRevert", { tracked: ["a.ts"], untracked: [] })).ok).toBe(false)
-  expect((await send("gitCommit", { message: "Change" })).ok).toBe(false)
-  expect(prompts).toBe(3)
-  expect(calls.map(([method]) => method)).toEqual(["gitStage", "gitUnstage", "gitApplyPatch", "gitApplyPatch"])
+  expect((await send("gitCommit", { message: "Change" })).ok).toBe(true)
+  expect(prompts).toBe(2)
+  expect(calls.map(([method]) => method)).toEqual([
+    "gitStage",
+    "gitUnstage",
+    "gitApplyPatch",
+    "gitApplyPatch",
+    "gitCommit",
+  ])
 })
 test("Draft stays in place; staging afterward still allows a reviewed manual commit", async () => {
   const { env, calls, send } = fixture()
@@ -127,7 +155,7 @@ test("Draft stays in place; staging afterward still allows a reviewed manual com
   expect(calls).toEqual([["gitDraftCommit", { directory, instructions: "Use the saved prompt", shipping: false }]])
   expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(true)
   expect((await send("gitCommit", { message: "Edited draft" }, "new-index")).ok).toBe(true)
-  expect(events).toEqual(["exit", "Commit?"])
+  expect(events).toEqual([])
 })
 test("Commit & Push and the rocket dispatch once without a prompt or leaving Full width", async () => {
   for (const shipping of [false, true]) {
@@ -148,6 +176,19 @@ test("Commit & Push and the rocket dispatch once without a prompt or leaving Ful
     ])
   }
 })
+test("the rocket checks overlapping edits before staging and uses that approval only once", async () => {
+  const { env, send, calls } = fixture()
+  env.confirm = () => false
+  expect((await send("checkShipping", {})).ok).toBe(true)
+  env.overlap = true
+  expect((await send("checkShipping", {})).ok).toBe(false)
+  expect((await send("gitDraftCommit", { shipping: true })).ok).toBe(false)
+  expect(calls).toHaveLength(0)
+  env.confirm = () => true
+  expect((await send("checkShipping", {})).ok).toBe(true)
+  expect((await send("gitDraftCommit", { shipping: true })).ok).toBe(true)
+  expect((await send("gitDraftCommit", { shipping: true })).ok).toBe(false)
+})
 test("stage, draft and commit stop if activity, branch, index or session changes during validation", async () => {
   for (const change of [
     { busy: true },
@@ -166,12 +207,7 @@ test("stage, draft and commit stop if activity, branch, index or session changes
     ]) {
       const { env, calls, send } = fixture()
       const mutate = () => Object.assign(env, change)
-      if (method !== "gitCommit" || input.push) env.afterRead = mutate
-      else
-        env.confirm = () => {
-          mutate()
-          return true
-        }
+      env.afterRead = mutate
       expect((await send(method, input)).ok).toBe(false)
       expect(calls).toEqual([])
     }
@@ -215,14 +251,7 @@ test("line comments and viewed marks require a listed path and fresh revision an
     calls.push([method, input])
     return { ok: true }
   }
-  const review = diffReview(
-    rpc,
-    { ...binding, tab: "changes/example/demo/17" },
-    pr,
-    ctx,
-    () => {},
-    () => {},
-  )
+  const review = diffReview(rpc, { ...binding, tab: "changes/example/demo/17" }, pr, ctx, () => {})
   const active = () => true
   const mark = { prId: "PR", path: "a.ts", viewed: true }
   const comment = { ...ref, commitId: pr.headSha, line: 1, path: "a.ts", side: "RIGHT", body: "Please check" }
@@ -234,16 +263,12 @@ test("line comments and viewed marks require a listed path and fresh revision an
     expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
   }
   latest = pr
-  env.confirm = () => {
-    env.serverId = "remote"
-    return true
-  }
-  expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
-  env.serverId = "local"
-  env.confirm = () => false
-  await review("githubCommentLines", comment, active)
+  let checks = 0
+  expect((await review("githubCommentLines", comment, () => ++checks === 1)).ok).toBe(false)
   expect(calls).toEqual([])
-  env.confirm = () => true
+  env.confirm = () => {
+    throw Error("Unexpected second prompt")
+  }
   await review("githubCommentLines", comment, active)
   await review("githubSetViewed", mark, active)
   expect(calls.map(([name]) => name)).toEqual(["githubCommentLines", "githubSetViewed"])

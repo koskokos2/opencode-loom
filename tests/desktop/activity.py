@@ -63,7 +63,27 @@ def check_activity(out, run, tap, key, menu, gui, capture):
     opened = run("open-agent", preview + [tap("loom-agent-open", 2.1)])
     assert "Migrate config" in opened["title-button"]["label"]
     hover = fitted + [{"type": "move", "t": 1.4, "key": "loom-session-" + identity}]
-    run("hover", hover)
+    assert "loom-agent-open" not in run("hover-delay", hover, fixture_at=1.5)
+    peek = run("hover", hover)
+    assert "loom-agent-open" in peek
+    assert "loom-agent-open" not in run("hover-close", hover + [tap("loom-agent-close", 2.2)])
+    assert peek["loom-agent-preview"]["rect"][:3] == [x + width + 8, y - 12, 320]
+    for mode in ["vertical", "horizontal"]:
+        dock = run("hover-dock-" + mode, [key("r", cmd=True, alt=True), hover[-1]], mode)
+        dx, dy, *_ = dock["loom-session-" + identity]["rect"]
+        assert dock["loom-agent-preview"]["rect"][:3] == [dx - 328, dy - 12, 320]
+    transfer = hover + [{"type": "move", "t": 2, "key": "loom-agent-open"}]
+    assert "loom-agent-open" in run("hover-transfer", transfer)
+    assert "loom-agent-open" not in run(
+        "hover-away", transfer + [{"type": "move", "t": 2.5, "x": 850, "y": 320}]
+    )
+    assert (
+        "Migrate config"
+        in run("hover-open", transfer + [tap("loom-agent-open", 2.4)])["title-button"]["label"]
+    )
+    assert "loom-agent-open" in run(
+        "hover-pin", hover + [tap(mark, 2.1), {"type": "move", "t": 2.5, "x": 850, "y": 320}]
+    )
     session_key = "loom-session-" + identity
     title = initial[session_key]["label"]
 
@@ -125,6 +145,7 @@ def check_activity(out, run, tap, key, menu, gui, capture):
     for mode in ["click", "off"]:
         plugin = seeded(out, gui, "preview-" + mode, {"agentPreview": {"mode": mode}})
         result = run(mode, hover, plugin=plugin)
+        assert "loom-agent-open" not in result
         assert (mark in result) == (mode == "click")
 
 

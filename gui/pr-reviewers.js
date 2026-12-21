@@ -78,9 +78,10 @@ function checkoutNote(pr, git) {
   if (git.behind) return `Local branch is ${git.behind} ${git.behind === 1 ? "commit" : "commits"} behind its upstream`
   return `Local HEAD ${git.head.slice(0, 8)} differs from this PR`
 }
-/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {{expanded:boolean}} state @param {()=>void} update @param {GitState|undefined} git */
-function reviewerRows(ctx, pr, prefix, state, update, git) {
+/** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {{expanded:boolean}} state @param {()=>void} update @param {GitState|undefined} git @param {boolean} wide */
+function reviewerRows(ctx, pr, prefix, state, update, git, wide) {
   const ui = require("@opencode/ui")
+  const { avatar } = require("./pr-author")
   const issues = blockers(pr)
   const note = checkoutNote(pr, git)
   const result =
@@ -121,82 +122,123 @@ function reviewerRows(ctx, pr, prefix, state, update, git) {
     uncounted: "circle-ban-sign",
     "code-owner": "lock",
   })
-  result.push(
-    ui.row({ w: "full", pl: 30, align: "center", gap: 6 }, [
-      ui.row(
-        {
-          key: prefix + "reviewers",
-          label: `Reviewers · ${rows.length}`,
-          help: state.expanded ? undefined : counts.join(" · "),
-          role: "button",
-          focusable: true,
-          selected: state.expanded,
-          gap: 8,
-          px: 7,
-          h: 22,
-          radius: 11,
-          align: "center",
-          hover: "surface-hover",
-          border: "border-weak",
-          onPress: () => {
-            state.expanded = !state.expanded
-            update()
-          },
-        },
-        [
-          ...Array.from(groups, ([mark, count]) =>
-            ui.row({ align: "center", gap: 3 }, [
-              ui.icon(marks[mark], {
-                size: 12,
-                color: mark === "approved" ? "status-success" : mark === "changes" ? "status-danger" : "text-muted",
-              }),
-              ui.text(count, { size: 11.5, color: "text-muted", tabular: true }),
-            ]),
+  if (!wide)
+    result.push(
+      ui.row({ w: "full", pl: 30, align: "center", gap: 6 }, [
+        ui.tooltip({ key: prefix + "reviewer-summary", side: "bottom", align: "start", disabled: state.expanded }, [
+          ui.row(
+            {
+              key: prefix + "reviewers",
+              label: `Reviewers · ${rows.length}`,
+              role: "button",
+              focusable: true,
+              selected: state.expanded,
+              gap: 8,
+              px: 7,
+              h: 22,
+              radius: 11,
+              align: "center",
+              hover: "surface-hover",
+              border: "border-weak",
+              onPress: () => {
+                state.expanded = !state.expanded
+                update()
+              },
+            },
+            [
+              ...Array.from(groups, ([mark, count]) =>
+                ui.row({ align: "center", gap: 3 }, [
+                  ui.icon(marks[mark], {
+                    size: 12,
+                    color: mark === "approved" ? "status-success" : mark === "changes" ? "status-danger" : "text-muted",
+                  }),
+                  ui.text(count, { size: 11.5, color: "text-muted", tabular: true }),
+                ]),
+              ),
+              ui.icon(state.expanded ? "chevron-down" : "chevron-right", { size: 12, color: "text-muted" }),
+            ],
           ),
-          ui.icon(state.expanded ? "chevron-down" : "chevron-right", { size: 12, color: "text-muted" }),
-        ],
-      ),
-    ]),
-  )
-  if (state.expanded)
+          ui.col({ w: 242, gap: 5 }, [
+            ui.text(counts.join(" · "), { size: 12, weight: "semibold", wrap: true, w: "full" }),
+            ...rows
+              .slice(0, 6)
+              .map((r) =>
+                ui.row({ w: "full", gap: 6, align: "center" }, [
+                  avatar(r.profile.login, r.profile.avatarUrl),
+                  ui.text(`${r.label} · ${r.status}`, { size: 12, wrap: true, grow: 1, minW: 0 }),
+                ]),
+              ),
+            ...(rows.length > 6
+              ? [ui.text(`Show all ${rows.length} reviewers`, { size: 12, color: "text-muted" })]
+              : []),
+          ]),
+        ]),
+      ]),
+    )
+  const people = []
+  if (wide || state.expanded)
     for (const [i, row] of rows.entries()) {
       const url = row.profile.url
       const link = url && githubLink(url)
       const label = `${row.label} · ${[row.status, ...row.notes].join(" · ")}`
-      result.push(
-        ui.row(
-          {
-            w: "full",
-            pl: 30,
-            pr: 6,
-            py: 2,
-            align: "center",
-            gap: 5,
-            ...(link
-              ? {
-                  key: prefix + "reviewer-" + i,
-                  role: /** @type {const} */ ("button"),
-                  label,
-                  focusable: true,
-                  help: `Open ${row.profile.name || row.label} on GitHub`,
-                  hover: /** @type {const} */ ("surface-hover"),
-                  onPress: () => ctx.services.System.OpenExternal(url),
-                }
-              : {}),
-          },
-          [
-            ...(row.mark === "code-owner" ? [ui.icon("lock", { size: 13 })] : []),
-            ui.text(label, {
-              size: 13,
-              grow: 1,
-              minW: 0,
-              wrap: true,
-            }),
-            ...(link ? [ui.icon("arrow-up-right", { size: 12, color: "icon-weak" })] : []),
-          ],
-        ),
+      people.push(
+        ui.tooltip({ key: prefix + "reviewer-info-" + i, side: "bottom", align: "start" }, [
+          ui.row(
+            {
+              key: prefix + "reviewer-" + i,
+              label,
+              w: wide ? undefined : "full",
+              pl: wide ? 4 : 30,
+              pr: 6,
+              py: 2,
+              align: "center",
+              gap: 5,
+              ...(link
+                ? {
+                    role: /** @type {const} */ ("button"),
+                    focusable: true,
+                    hover: /** @type {const} */ ("surface-hover"),
+                    onPress: () => ctx.services.System.OpenExternal(url),
+                  }
+                : {}),
+            },
+            [
+              ...(wide ? [] : [avatar(row.profile.login, row.profile.avatarUrl)]),
+              ...(wide || row.mark === "code-owner"
+                ? [
+                    ui.icon(marks[row.uncounted ? "uncounted" : row.mark], {
+                      size: 13,
+                      color:
+                        row.mark === "approved"
+                          ? "status-success"
+                          : row.mark === "changes"
+                            ? "status-danger"
+                            : "text-muted",
+                    }),
+                  ]
+                : []),
+              ui.text(wide ? row.profile.login : label, {
+                size: wide ? 12 : 13,
+                grow: wide ? undefined : 1,
+                minW: 0,
+                wrap: true,
+              }),
+              ...(link && !wide ? [ui.icon("arrow-up-right", { size: 12, color: "icon-weak" })] : []),
+            ],
+          ),
+          ui.col({ w: 236, gap: 6 }, [
+            ui.row({ w: "full", gap: 8, align: "center" }, [
+              avatar(row.profile.login, row.profile.avatarUrl, 32),
+              ui.text(row.profile.name || row.label, { weight: "semibold", size: 13, grow: 1, minW: 0, wrap: true }),
+            ]),
+            ...[row.status, ...row.notes].map((line) => ui.text(line, { w: "full", size: 12, wrap: true })),
+            ...(link ? [ui.text("Open on GitHub ↗", { size: 12, color: "text-muted" })] : []),
+          ]),
+        ]),
       )
     }
+  if (wide) result.push(ui.row({ w: "full", pl: 26, wrap: true, gap: 4, align: "center" }, people))
+  else result.push(...people)
   return result
 }
 module.exports = { reviewerRows, summary, blockers, checkoutNote }

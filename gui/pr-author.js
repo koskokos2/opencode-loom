@@ -4,8 +4,8 @@ const { githubLink } = require("./pr-markdown")
 
 // Match src/pr-panel/avatar.tsx's initials and hsl(hue 40% 46%). Virtual
 // rows draw these locally, including when the avatar URL is missing.
-/** @param {string} login */
-function avatar(login) {
+/** @param {string} login @param {string} [url] @param {number} [size] */
+function avatar(login, url, size = 20) {
   let hash = 0
   for (const char of login) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   const hue = hash % 360
@@ -26,17 +26,22 @@ function avatar(login) {
       .join("")
       .slice(0, 2)
       .toUpperCase() || "?"
-  return ui.box({ w: 20, h: 20, radius: 10, center: true, fill: `#${channel(0)}${channel(8)}${channel(4)}` }, [
-    ui.text(initials, { size: 9.5, weight: "semibold", color: "#ffffff" }),
+  const fallback = () =>
+    ui.box({ w: size, h: size, radius: size / 2, center: true, fill: `#${channel(0)}${channel(8)}${channel(4)}` }, [
+      ui.text(initials, { size: size * 0.475, weight: "semibold", color: "#ffffff" }),
+    ])
+  if (!url || !/^https:\/\/avatars\.githubusercontent\.com\/[\w./?=&%-]+$/i.test(url)) return fallback()
+  return ui.image({ src: url, w: size, h: size, radius: size / 2, fit: "cover", label: "Avatar: " + login }, [
+    fallback(),
   ])
 }
 
-/** @param {WindowContext} ctx @param {{id:string,url:string,author:string,created:number,isBot:boolean,role?:string,pending?:boolean}} c
- * @param {boolean} fresh @param {UiNode[]} [tools] */
-function authorRow(ctx, c, fresh, tools = []) {
+/** @param {WindowContext} ctx @param {{id:string,url:string,author:string,avatarUrl?:string,created:number,isBot:boolean,role?:string,pending?:boolean}} c
+ * @param {boolean} fresh @param {UiNode[]} [tools] @param {boolean} [virtual] */
+function authorRow(ctx, c, fresh, tools = [], virtual = false) {
   const age = c.created ? relativeTime(c.created, ctx.services.System.Now()) : ""
   return ui.row({ w: "full", gap: 8, align: "center" }, [
-    avatar(c.author),
+    avatar(c.author, virtual ? undefined : c.avatarUrl),
     ...(fresh
       ? [ui.box({ pin: { left: 15, top: 1 }, w: 7, h: 7, radius: 4, fill: "#4f94f4", border: "bg-base" }, [])]
       : []),
@@ -107,6 +112,7 @@ function byline(ctx, pr, prefix) {
     help,
   })
   return [
+    avatar(pr.author, pr.authorProfile?.avatarUrl),
     url && githubLink(url)
       ? ui.row(
           {
@@ -135,4 +141,4 @@ function byline(ctx, pr, prefix) {
     ui.text(pr.headSha.slice(0, 8), { mono: true, color: "text-muted", size: 11 }),
   ]
 }
-module.exports = { authorRow, commentRow, byline }
+module.exports = { authorRow, commentRow, byline, avatar }

@@ -386,6 +386,11 @@ if sys.argv[1] == "gh":
                 }
 
             pr["reviewThreads"]["nodes"] = [thread(2, False), thread(5, True)]
+            if (Path.home() / "avatars").exists():
+                photo = "https://avatars.githubusercontent.com/u/1?s=40&v=4"
+                pr["author"]["avatarUrl"] = photo
+                pr["latestOpinionatedReviews"]["nodes"][0]["author"]["avatarUrl"] = photo
+                pr["reviewThreads"]["nodes"][0]["head"]["nodes"][0]["author"]["avatarUrl"] = photo
             if writes.exists():
                 if (Path.home() / "suggestion").exists():
                     pr["headRefOid"] = (Path.home() / "suggestion").read_text().strip()

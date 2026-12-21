@@ -1,7 +1,7 @@
 /** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"|"discard"|"commit"|"draft"|"stage"|"unstage"} GitAction */
 /** @typedef {import("../src/rpc/git-types").GitBranch} Branch */
 /** @typedef {{current?:string,defaultBranch?:string,home?:string,branches:Branch[]}} Branches */
-/** @typedef {{action:GitAction,directory:string,branch?:string,head?:string,upstream?:string,target?:Branch,base?:string,stash?:boolean}} Plan */
+/** @typedef {{action:GitAction,directory:string,branch?:string,head?:string,upstream?:string,tracking?:string,target?:Branch,base?:string,stash?:boolean}} Plan */
 
 /** @type {Record<GitAction,string>} */
 const labels = {
@@ -56,23 +56,27 @@ function branchOptions(list, preferred) {
   return options.sort((a, b) => Number(b === first) - Number(a === first))
 }
 
-/** @param {Pick<Plan,"directory"|"head"|"upstream"|"branch">} plan @param {GitState} state */
+/** @param {Pick<Plan,"directory"|"head"|"upstream"|"branch"|"tracking">} plan @param {GitState} state */
 function sameCheckout(plan, state) {
   return (
     plan.directory === state.directory &&
     plan.branch === state.branch &&
     plan.head === state.head &&
-    plan.upstream === state.upstream
+    plan.upstream === state.upstream &&
+    plan.tracking === state.tracking
   )
 }
 // Pull and merge can be invoked from a cached sidebar row. If the label
 // no longer describes the target, show the fresh plan before proceeding.
 /** @param {Plan} plan @param {GitState|undefined} shown @param {boolean} agents */
 function needsConfirmation(plan, shown, agents) {
-  if (agents || plan.stash) return true
+  if (agents && plan.action !== "push") return true
+  if (plan.stash) return plan.action !== "pull" && plan.action !== "switch"
   if (plan.action === "switch") return false
   if (!shown || !sameCheckout(plan, shown)) return true
-  if (plan.action === "pull") return false
+  if (plan.action === "pull" || plan.action === "push") return false
+  if (plan.action === "rebase" && plan.base && plan.base === shown.base)
+    return !!(plan.upstream || plan.tracking) && plan.upstream !== `origin/${plan.base}`
   if (plan.action === "merge" && plan.base && plan.base === shown.base) return false
   return true
 }

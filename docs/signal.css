@@ -565,6 +565,24 @@ body > .wrap:has(> .nav) {
   display: block;
   margin: 4px 0;
 }
+.review-attachments {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.review-attachments button {
+  flex: none;
+  max-width: 180px;
+  padding: 6px 9px;
+  border: 1px solid var(--bd);
+  border-radius: 7px;
+  background: var(--l2);
+  color: var(--tx);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
 .review-compose textarea {
   display: block;
   width: 100%;

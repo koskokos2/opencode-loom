@@ -93,8 +93,8 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
   }
   /** @type {ReturnType<typeof collect> | undefined} */
   let cached
-  /** @param {Set<string>} unread */
-  return (unread) => {
+  /** @param {Set<string>} unread @param {number} width */
+  return (unread, width) => {
     if (!enabled.Get().shown) return []
     const model = data.groups()
     if (cached?.model !== model) cached = collect(model, unread)
@@ -103,6 +103,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     const folded = foldedGroups(
       { waiting: by.waiting.length, running: by.running.length, unread: by.unread.length, pr: prs.size },
       style.Get().by === "counts",
+      width - 8,
     )
     const active = data.prefs.sidebar().only
     const controls = []
@@ -226,7 +227,18 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     }
     return [
       ui.row(
-        { key: "loom-activity", h: 22, pl: 5, pr: 3, mb: 4, w: "full", align: "center", gap: 6, clip: true },
+        {
+          key: "loom-activity",
+          h: 22,
+          pl: 5,
+          pr: 3,
+          mb: 4,
+          w: "full",
+          align: "center",
+          gap: width < 148 ? 2 : 6,
+          clip: true,
+          scrollX: width < 148,
+        },
         controls,
       ),
     ]

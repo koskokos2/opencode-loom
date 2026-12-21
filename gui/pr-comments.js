@@ -22,6 +22,7 @@ function compose(rpc, pr, thread) {
   const reply = {
     title: thread ? "Reply to review thread" : "Comment on pull request",
     action: thread ? "Post reply" : "Post comment",
+    inline: thread ? thread.id + ":" + thread.comments.at(-1)?.id : "compose",
     context: thread ? `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}` : pr.title,
     draft: { key: thread ? "reply:" + thread.id : "comment", initial: "" },
     write(body, latest) {
@@ -61,6 +62,7 @@ function compose(rpc, pr, thread) {
 function resolve(rpc, thread) {
   const action = thread.resolved ? "Reopen thread" : "Resolve thread"
   return {
+    direct: true,
     title: action,
     action,
     context: `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}`,
@@ -102,6 +104,7 @@ function edit(rpc, c, remove, thread) {
     title: remove ? "Delete comment?" : "Edit comment",
     action: remove ? "Delete" : "Save changes",
     danger: remove,
+    inline: remove ? undefined : thread ? thread.id + ":" + c.id : c.id,
     context: remove ? `@${c.author}\n${expected}` : `@${c.author} · ${thread?.path || "Conversation"}`,
     draft: remove ? undefined : { key: "edit:" + c.id, initial: expected },
     async write(body, latest, active) {
@@ -140,6 +143,7 @@ function suggestion(rpc, pr, thread, c, replacement) {
       : ""
   return {
     title: "Commit suggestion",
+    direct: true,
     action: "Commit suggestion",
     context: `Commit directly to ${pr.branch} on GitHub.\n${thread.path}:${target.start}\n${target.lines
       .map((l) => "- " + l)
@@ -203,6 +207,7 @@ function commentActions(rpc, open, agent) {
       const value = item.body.slice(at + 2, end < 0 ? undefined : end).trim()
       return button(pr, `task-${item.id}-${index}`, `${label} · ${value.slice(0, 40)}`, () => ({
         title: `${label} task`,
+        direct: true,
         action: label,
         context: value,
         write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: item.body }),

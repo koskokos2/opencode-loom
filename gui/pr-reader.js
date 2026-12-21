@@ -20,6 +20,50 @@ const { reviewFiles } = require("./pr-files")
 const { stateIcon, createMarkMenu } = require("./pr-mark")
 const { copyControl } = require("./pr-copy")
 
+// Images and rich tooltips need the panel render context. Keep the header
+// in the scroll owner and reserve virtual rows for large discussions and
+// file navigation. Both share one native scroll position.
+/** @param {import("./pr-scroll").Row[]} rows @param {string} key @param {string} version @param {string} tab
+ * @param {import("./pr-scroll").Position} position @param {boolean} virtual */
+function discussionRows(rows, key, version, tab, position, virtual) {
+  const render = (/** @type {number} */ i) =>
+    ui.col({ w: "full", gap: 8, px: tab === "Description" ? 6 : 0 }, rows[i + 1].render(virtual))
+  if (!virtual)
+    return rows.slice(1).map((r, i) => {
+      if (!r.id.startsWith("editor:")) return render(i)
+      // Rune only exposes scroll-to-index on a list. Reveal the bottom of
+      // the form without placing the keyboard editor in a virtual row.
+      return ui.col({ w: "full" }, [
+        render(i),
+        ui.virtualList({
+          key: key + ":" + r.id,
+          scrollY: false,
+          w: "full",
+          count: 1,
+          estimatedRowHeight: 1,
+          version,
+          renderRow: () => ui.box({ h: 1 }, []),
+          scrollToIndex: 0,
+        }),
+      ])
+    })
+  return [
+    ui.virtualList({
+      key: key + ":discussion",
+      scrollY: false,
+      w: "full",
+      gap: 8,
+      count: rows.length - 1,
+      estimatedRowHeight: 90,
+      version,
+      rowKey: (i) => key + ":" + rows[i + 1].id,
+      renderRow: render,
+      scrollToIndex: position.scrollToIndex > 0 ? position.scrollToIndex - 1 : undefined,
+      onVisibleRows: (event) => position.onVisibleRows({ ...event, last: (event.last ?? 0) + 1 }),
+    }),
+  ]
+}
+
 /** @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {boolean} narrow */
 function titleRow(ctx, pr, prefix, narrow) {
   return ui.row({ w: "full", pl: 6, gap: 8, align: "center", hoverGroup: true }, [
@@ -146,9 +190,17 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     refreshLists()
     data.invalidate()
   }
-  const write = writeDialog(ctx, data.rpc, panels.exit, afterWrite)
-  const actions = commentActions(data.rpc, write, handoff(ctx, data, panels.exit))
-  const reviews = decisions(ctx, data.rpc, write, merges)
+  let preview = ""
+  const write = writeDialog(ctx, data.rpc, panels.exit, afterWrite, (pr) => {
+    const session = Sessions.Routed()?.id
+    return (
+      !!session &&
+      (Layout.PanelState(instance(pr), session) === "visible" ||
+        (preview === prKey(pr) && Layout.PanelState("prs", session) === "visible"))
+    )
+  })
+  const actions = commentActions(data.rpc, write.open, handoff(ctx, data, panels.exit))
+  const reviews = decisions(ctx, data.rpc, write.open, merges)
   /** @param {Ref} ref @param {boolean} [force] */
   async function load(ref, force = false) {
     if (disposed || !valid(ref)) return
@@ -240,6 +292,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] @param {number} [width] */
   function render(ref, surface, back, width = 0) {
+    if (surface === "queue") preview = prKey(ref)
     changed.Version()
     const page = pages.get(prKey(ref))
     const pr = page?.pr
@@ -300,6 +353,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
       data.generation()
       const git = data.git.get(Sessions.Routed()?.directory || "")
       const narrow = width <= 420 && !Dialog.IsOpen("full-width")
+      const wide = width >= 580 || Dialog.IsOpen("full-width")
       const details = () => [
         titleRow(ctx, pr, prefix, narrow),
         branchRow(ctx, pr, prefix, () => {
@@ -323,7 +377,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
           }),
           ...reviews.header(pr, prefix),
         ]),
-        ...reviewerRows(ctx, pr, prefix, view.reviewers, () => changed.Fire(), git),
+        ...reviewerRows(ctx, pr, prefix, view.reviewers, () => changed.Fire(), git, wide),
         ...(pr.mergeable === "CONFLICTING" && pr.state === "OPEN" ? actions.agent(pr, "conflicts", "conflicts") : []),
         sectionTabs(prefix, tab, pr, comments, narrow, (name) => {
           view.select(name)
@@ -331,20 +385,15 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         }),
       ]
       const rows = [{ id: "header", render: details }, ...body(pr, view, page.history, width)]
-      const list = readingList.list({
-        key: key + ":" + tab,
-        w: "full",
-        grow: 1,
-        minH: 0,
-        gap: 8,
-        count: rows.length,
-        estimatedRowHeight: 90,
-        version: `${changed.Version()}:${comments.version()}:${narrow}:${git?.branch}:${git?.head}:${git?.behind}`,
-        rowKey: (i) => key + ":" + tab + ":" + rows[i].id,
-        renderRow: (i) =>
-          ui.col({ w: "full", gap: i === 0 ? 4 : 8, px: i > 0 && tab === "Description" ? 6 : 0 }, rows[i].render()),
-        ...view.position(rows),
-      })
+      const listKey = key + ":" + tab
+      const virtual = rows.length > 20 || new Set(rows.flatMap((r) => (r.path ? [r.path] : []))).size > 1
+      const editor = write.inline(pr, rows, virtual)
+      const position = view.position(rows)
+      const version = `${changed.Version()}:${comments.version()}:${narrow}:${git?.branch}:${git?.head}:${git?.behind}`
+      const list = readingList.frame(
+        { key: listKey, w: "full", grow: 1, minH: 0, scrollY: true, gap: 8, onScroll: position.onScroll },
+        [ui.col({ w: "full", gap: 4 }, details()), ...discussionRows(rows, listKey, version, tab, position, virtual)],
+      )
       content.push(
         tab === "Threads" && (width >= 680 || Dialog.IsOpen("full-width"))
           ? files(rows, list, (index) => {
@@ -352,6 +401,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
               changed.Fire()
             })
           : list,
+        ...(editor ? [editor] : []),
       )
     } else if (!page?.error) content.push(ui.text("Loading pull request…", { size: 13, color: "text-muted" }))
     return ui.col({ key: prefix + "page", w: "full", h: "full", pad: 10, gap: 9, clip: true }, content)
@@ -417,6 +467,9 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
     markMenu: createMarkMenu(ctx, open, github),
     comments,
     review,
+    leavePreview: () => {
+      preview = ""
+    },
   }
 }
 module.exports = { installReader }

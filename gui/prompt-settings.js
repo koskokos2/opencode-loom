@@ -46,7 +46,16 @@ function promptSettings(ctx) {
     editor.SetText(initial?.text || defaults[key])
     changed.Fire()
   }
-  function save() {
+  async function save() {
+    if (initial && (!editor.Text().trim() || editor.Text().trim() === defaults[key].trim())) {
+      const before = initial
+      const confirmed = await Dialog.ConfirmAsync({
+        title: `Reset ${names[key]}?`,
+        body: "Replace the saved instructions with the current default.",
+        confirmLabel: "Reset",
+      })
+      if (!confirmed || initial !== before) return
+    }
     if (JSON.stringify(initial) !== JSON.stringify(saved()))
       return Toast.Error("This prompt changed in another window. Copy your draft and reopen the editor.")
     try {
@@ -115,7 +124,7 @@ function promptSettings(ctx) {
           onPress: () => editor.SetText(defaults[key]),
         }),
         ui.button({ key: "loom-prompt-cancel", text: "Cancel", onPress: () => Dialog.Close() }),
-        ui.button({ key: "loom-prompt-save", text: "Save", variant: "neutral", onPress: save }),
+        ui.button({ key: "loom-prompt-save", text: "Save", variant: "neutral", onPress: () => void save() }),
       ]),
     ])
   }

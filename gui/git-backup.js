@@ -17,7 +17,6 @@ function installBackup(ctx, data, recovery, busy, locks) {
   let expanded = ""
   let error = ""
   let disposed = false
-  const isDisposed = () => disposed
   function clear() {
     version++
     preview = undefined
@@ -58,19 +57,6 @@ function installBackup(ctx, data, recovery, busy, locks) {
     clear()
     Dialog.Close()
     try {
-      const confirmed = await Dialog.ConfirmAsync({
-        title: separate ? "Restore in new worktree?" : "Restore changes?",
-        body:
-          `${directory}\nBackup ${sha.slice(0, 12)}\n` +
-          (separate
-            ? "Create a detached worktree at the backup’s original commit."
-            : "Restore the index and working copy here.") +
-          " The stash stays available.",
-        confirmLabel: "Restore",
-      })
-      if (isDisposed()) return
-      if (!confirmed) return inspect(directory, sha)
-      if (!separate && busy(directory)) throw new Error("An agent started working here. Review the backup again.")
       const result = await data.rpc("gitRestoreBackup", { directory, sha, separate })
       if (!result.ok) throw new Error(result.output)
       if (!disposed) {

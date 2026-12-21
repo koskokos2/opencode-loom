@@ -21,6 +21,7 @@ export type ChangesPanelDeps = {
   PolishField: PolishField
   rpc: () => Rpc | undefined
   hasOverlap: (directory: string) => boolean
+  checkShipping?: () => Promise<boolean>
   retryPush: (directory: string) => void
   reviewChanges: (directory: string, draft?: boolean) => void
   /** Schedules the panel's reads alongside the window's other automatic ones; without it they run at once. */

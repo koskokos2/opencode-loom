@@ -87,7 +87,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     desktop: { os: initial.platform },
     appearance: { font: () => "var(--loom-mono)" },
     toast: { show },
-    // The native write handler confirms the actual targets immediately before execution.
+    // Discard and retry prompts are handled by their native write handlers.
     dialogs: { confirm: async () => true },
     system: {
       openExternal: () => send({ kind: "openFiles" }),
@@ -202,6 +202,15 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     prompt: (key) => (key === "changes.explainPrompt" && initial.explain?.trim() ? initial.explain : translate(key)),
     commitInstructions: () => "",
     hasOverlap: () => false,
+    async checkShipping() {
+      try {
+        const result = await reads.request("checkShipping", { directory })
+        return !!result && typeof result === "object" && "ok" in result && result.ok === true
+      } catch {
+        show({ title: "Could not verify the checkout. Refresh and try again." })
+        return false
+      }
+    },
     snapshot: () => undefined,
     openIn: (folder, file) => {
       const action = editor()

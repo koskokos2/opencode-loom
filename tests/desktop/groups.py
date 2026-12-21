@@ -126,6 +126,19 @@ def check_groups(out, run, tap, key, menu):
         matching(compact, "loom-picker-folders-drag-")[0], matching(compact, "loom-popup-dir-")[1], 1.4
     )
     small = run("compact-editor", popup + [gesture], "sessions", width=400, scheme="dark")
+    resized = run(
+        "resize-icons",
+        popup + [gesture, {"type": "resize", "t": 2.5, "dw": 112, "dh": 0, "dur": 0.4}],
+        "sessions",
+        width=400,
+    )
+    for grid in (small, resized, editor):
+        left, _, span, _ = grid["loom-group-width"]["rect"]
+        top = grid["loom-icon-cat"]["rect"][1]
+        first_row = [r["rect"] for r in matching(grid, "loom-icon-") if r["rect"][1] == top]
+        assert len(first_row) == int((span - 32 + 4) // 36)
+        assert all(r[2] >= 32 for r in first_row)
+        assert abs(max(x + w for x, _, w, _ in first_row) - (left + span - 16)) < 0.1
     assert small["loom-icon-cat"]["rect"][2] >= 32
     assert small["loom-group-find"]["rect"][0] + small["loom-group-find"]["rect"][2] < 400
     query = start + [

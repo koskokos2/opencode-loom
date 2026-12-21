@@ -30,7 +30,7 @@ function installReview(ctx, data, git) {
   let items = []
   /** @type {Review|undefined} */
   let review
-  /** @type {{choice:Choice,state:GitState}|undefined} */
+  /** @type {GitState|undefined} */
   let confirmation
   /** @type {TaskHandle|undefined} */
   let timer
@@ -117,12 +117,8 @@ function installReview(ctx, data, git) {
       openReviewPanels(Layout, ref)
       return
     }
-    if (
-      choice !== "preview" &&
-      choice !== "reuse" &&
-      (!confirmation || confirmation.choice !== choice || confirmation.state !== state)
-    ) {
-      confirmation = { choice, state }
+    if (choice === "stash" && confirmation !== state) {
+      confirmation = state
       changed.Fire()
       return
     }

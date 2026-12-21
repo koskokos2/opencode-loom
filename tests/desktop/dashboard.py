@@ -1,6 +1,7 @@
 """Native dashboard with overlapping local, GitHub and Linear results."""
 
 import json
+import shutil
 import subprocess
 
 
@@ -42,7 +43,25 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "loom-threads-you" in narrow and "loom-fold-thread2" in narrow
     assert narrow["loom-preview-approve"]["rect"][1] == narrow["loom-preview-request"]["rect"][1]
     assert narrow["loom-preview-title"]["rect"][0] == narrow["loom-preview-branch"]["rect"][0]
+    fixture = out / "avatar-reader"
+    shutil.copytree(out / "plugin/gui", fixture)
+    author = fixture / "pr-author.js"
+    assert "src: url," in author.read_text()
+    author.write_text(
+        author.read_text().replace(
+            "src: url,",
+            'src:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",',
+        )
+    )
+    (out / "avatars").touch()
+    launch("portraits", [{"type": "move", "t": 3, "key": "loom-preview-reviewers"}], 5, plugin=fixture)
+    (out / "avatars").unlink()
+    nodes = json.loads((out / "portraits/tree.json").read_text())["elements"]
+    for login in ["reviewer", "test", "guest"]:
+        assert any(e.get("label") == "Avatar: " + login for e in nodes), login
+    assert any(e.get("role") == "tooltip" for e in nodes)
     split = launch("split", [tap("loom-full-width-side", 2.5)], 5)
+    assert "loom-preview-reviewer-0" in split and "loom-preview-reviewers" not in split
     assert "loom-preview-title" in split and "loom-pr-search" in split
     assert any("1 unread" in (text or "") for text in texts("split"))
     assert split["loom-preview-conversation"]["label"] == "Conversation · 0/1"

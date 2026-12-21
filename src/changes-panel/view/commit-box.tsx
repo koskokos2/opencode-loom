@@ -80,7 +80,9 @@ export function createCommitBox(input: CommitBoxDeps) {
     const directory = props.directory
     const moved = () => props.directory !== directory
     try {
-      if (
+      if (deps.checkShipping) {
+        if (!(await deps.checkShipping())) return
+      } else if (
         deps.hasOverlap(directory) &&
         !(await ctx.dialogs.confirm({
           title: ctx.t("changes.commit.ship"),

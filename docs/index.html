@@ -900,6 +900,29 @@
       .sess.flat {
         padding-left: 8px;
       }
+      .app.activity-card {
+        position: fixed;
+        z-index: 1200;
+        width: min(320px, calc(100vw - 16px));
+        max-height: calc(100vh - 16px);
+        overflow: auto;
+        border-radius: 12px;
+        border: 1px solid var(--bd);
+        padding: 14px;
+        box-shadow: 0 6px 22px #0004;
+      }
+      .activity-card button {
+        float: right;
+        cursor: pointer;
+        color: var(--tx);
+        background: var(--l2);
+        border-radius: 5px;
+        padding: 3px 8px;
+      }
+      .activity-card details {
+        margin: 8px 0;
+        cursor: pointer;
+      }
       .ttl {
         flex: 1;
         min-width: 0;
@@ -4235,7 +4258,8 @@
           <strong>Copy branch name</strong> and <strong>Git status and setup</strong>. Press
           <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
           and preview the matching conversation. Right-click a match to insert a reference in your draft. Click a
-          sidebar timer to open <strong>Agent activity</strong> beside the session. Check task progress or expand
+          sidebar timer to pin <strong>Agent activity</strong>, or hover over a session and move into its card. The
+          activity strip and folder icon grid adapt to available space. Check task progress or expand
           <strong>Files reported this run</strong>. When two sessions edit the same file within ten minutes, open
           <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
@@ -4245,21 +4269,22 @@
           folder to move a session directly. Moving a running session waits for the current step and leaves edits in the
           original folder. <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or
           unstage files and lines directly. <strong>Draft</strong> asks the model for an editable message immediately.
-          <strong>Commit &amp; Push</strong> runs without confirmation. The rocket stages everything, drafts, commits
-          and pushes in one click. If drafting fails, <strong>Inbox → Retry drafting</strong> regenerates just the
-          message. Select lines for an editable agent question or a GitHub review comment. Choose
-          <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare branch
-          revisions against the PR target or saved review base. Use <strong>Open in editor</strong> on the toolbar or in
-          <strong>More options</strong> for the checkout. Use the button beside <strong>Copy path</strong> for the local
-          file in Git changes or a PR thread. In <strong>Pull requests</strong>, combine sources, collapse priority
-          groups or paste a GitHub PR link. The first visit opens on <strong>Threads</strong>. Counts show unresolved
-          threads, read progress and passing checks. Narrow panels keep the icons and counts. Click the branch to copy
-          it or a comment’s age to open it on GitHub. Read comments start folded. <strong>Mark all read</strong> offers
-          <strong>Undo</strong>. Expand <strong>Reviewers</strong> to see dismissed approvals and outstanding code owner
-          reviews. Read the threads waiting for you, load earlier replies and compare suggested changes inline. Use
-          <strong>Attach</strong> to quote a thread without sending. Choose <strong>Reply &amp; resolve</strong> to post
-          and close a thread, <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to
-          prepare an editable agent draft. Submit a review or merge from the header. Check durations and open logs in
+          <strong>Commit</strong> and <strong>Commit &amp; Push</strong> run directly. The rocket stages everything,
+          drafts, commits and pushes. It asks first for overlapping edits. If drafting fails,
+          <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an editable agent
+          question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
+          <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Use
+          <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout. Use the
+          button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
+          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The first
+          visit opens on <strong>Threads</strong>. Counts show unresolved threads, read progress and passing checks.
+          Narrow panels keep the icons and counts. Click the branch to copy it or a comment’s age to open it on GitHub.
+          Read comments start folded. <strong>Mark all read</strong> offers <strong>Undo</strong>. Hover
+          <strong>Reviewers</strong> for avatars and statuses. Expand the list to see dismissed approvals and
+          outstanding code owner reviews. Write, reply and edit in the panel. Use <strong>Attach</strong> to add a
+          removable chip to the composer. Choose <strong>Reply &amp; resolve</strong> to post and close a thread,
+          <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare an editable
+          agent draft. Submit a review or merge from the header. Check durations and open logs in
           <strong>Checks</strong>. Track pending merges in <strong>Inbox</strong>. Use <strong>Mark seen</strong> to
           clear new reply indicators. <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers
           your place in each discussion. <strong>Open in tab</strong> keeps the PR beside your local session without
@@ -4270,12 +4295,13 @@
           <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
           <strong>Review PR in Loom</strong> service copies a selected link and checks that OpenCode is in front before
           sending the shortcut. If macOS blocks the keystroke, press it yourself in OpenCode. Choose
-          <strong>Set up → Replace</strong> to update it. Agent-created PRs can open automatically or appear above the
+          <strong>Install or replace</strong> to update it. Agent-created PRs can open automatically or appear above the
           composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. Click ↓ to pull or
           ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree or delete a linked
-          checkout. Routine pulls, branch switches and clean merges run directly. Follow Git’s output and reopen
-          failures in <strong>Inbox</strong>. In <strong>Git activity</strong>, inspect staged, unstaged and untracked
-          changes before restoring a backup. <strong>Fix in new session</strong> prepares a draft for you to review.
+          checkout. Routine pushes, pulls, branch switches and clean merges run directly. Rebasing pushed commits
+          requires confirmation. Follow Git’s output and reopen failures in <strong>Inbox</strong>. In
+          <strong>Git activity</strong>, inspect staged, unstaged and untracked changes before restoring a backup.
+          <strong>Fix in new session</strong> prepares a draft for you to review.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -5016,7 +5042,7 @@
               <h3><span class="rflow-n">4</span>Do something else meanwhile</h3>
               <p>
                 The sidebar shows it running, a <strong>!</strong> when it needs your permission or an answer, and a dot
-                when it’s done. Hover for a summary or click the timer to keep <strong>Agent activity</strong> open.
+                when it’s done. Hover to explore <strong>Agent activity</strong> or click the timer to pin the card.
                 <strong>Inbox</strong> puts blockers first. Compare commits and CI with
                 <strong>Since I last looked</strong>, snooze updates or choose <strong>Sessions only</strong>.
               </p>
@@ -5395,6 +5421,7 @@
     <template id="demo-session">
       <div class="convo" role="log" aria-label="Demo session" aria-live="polite"></div>
       <form class="review-compose" data-session-draft hidden>
+        <div class="review-attachments"></div>
         <label>Session draft · unsent<textarea rows="3"></textarea></label>
         <button type="button" class="gbtn" data-clear-draft>Discard draft</button
         ><button class="flow-action" type="submit">Send to session</button>
@@ -5869,24 +5896,90 @@
         function statusHTML(s, key) {
           if (s.status === "waiting") return `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
           if (s.status === "running")
-            return `<span class="tm" data-run="${key}" data-tip-raw="Running · shell<br>2 tasks complete · 2 files reported<br>Click to pin the preview">${fmtElapsed(s.elapsed)}</span><span class="spin" data-tip="Running"></span>`
+            return `<span class="tm" data-run="${key}">${fmtElapsed(s.elapsed)}</span><span class="spin"></span>`
           if (s.status === "unread") return `<span class="udot wts-dot wts-dot-unread" data-tip="Unread"></span>`
           return `<span class="tm">${s.time || "now"}</span>`
         }
-        document.addEventListener(
-          "click",
-          (event) => {
-            const timer = event.target.closest(".sess [data-run]")
-            if (!timer) return
-            event.stopPropagation()
-            desktopPreview.open(timer, {
-              title: "Agent activity",
-              description: "Running · shell",
-              body: `<div class="wts-backup"><small>Last activity · 2s ago</small><progress max="3" value="2" style="height:6px;width:100%"></progress><p>✓ Update refund calculation</p><p>✓ Add unit tests</p><p>○ Run integration tests</p><details><summary>Files reported this run · 2</summary>src/refunds.ts<br>tests/refunds.ts</details></div>`,
-            })
-          },
-          true,
-        )
+        {
+          const card = document.createElement("aside")
+          card.className = "app activity-card"
+          card.setAttribute("aria-label", "Agent activity")
+          let delay, anchor, pinned
+          function close() {
+            clearTimeout(delay)
+            card.remove()
+            anchor = pinned = undefined
+          }
+          function leave() {
+            if (!pinned) {
+              clearTimeout(delay)
+              delay = setTimeout(close, 180)
+            }
+          }
+          function show(row, pin) {
+            clearTimeout(delay)
+            if (!row.isConnected) return close()
+            if (pin && pinned === row) return close()
+            if (pin) pinned = row
+            if (anchor === row) return
+            anchor = row
+            const running = row.querySelector("[data-run]")
+            card.innerHTML = `<button aria-label="Close">×</button><b>${esc(row.querySelector(".ttl").textContent)}</b>
+              ${
+                running
+                  ? `<p>Running · shell</p><progress max="3" value="2" style="height:6px;width:100%"></progress>
+              <p>✓ Update refund calculation<br>✓ Add unit tests<br>○ Run integration tests</p>
+              <details><summary>Files reported this run · 2</summary>src/refunds.ts<br>tests/refunds.ts</details>`
+                  : `<p>${row.querySelector(".attn") ? "Waiting for you" : row.classList.contains("unread") ? "Unread" : "Idle"}</p>`
+              }
+              <button>Open session</button>`
+            card.firstElementChild.onclick = close
+            card.lastElementChild.onclick = () => {
+              close()
+              row.click()
+            }
+            document.body.append(card)
+            const rect = row.getBoundingClientRect()
+            card.style.left = Math.max(8, Math.min(innerWidth - card.offsetWidth - 8, rect.right + 8)) + "px"
+            card.style.top = Math.max(8, Math.min(innerHeight - card.offsetHeight - 8, rect.top - 12)) + "px"
+          }
+          card.onmouseenter = () => clearTimeout(delay)
+          card.onmouseleave = leave
+          document.addEventListener("mouseover", (e) => {
+            const row = e.target.closest(".wts-session-row")
+            if (!row || pinned || row.closest(".pop") || row.contains(e.relatedTarget)) return
+            close()
+            delay = setTimeout(() => show(row, false), 400)
+          })
+          document.addEventListener("mouseout", (e) => {
+            const row = e.target.closest(".wts-session-row")
+            if (row && !row.contains(e.relatedTarget)) leave()
+          })
+          document.addEventListener(
+            "click",
+            (e) => {
+              const timer = e.target.closest(".sess [data-run]")
+              if (!timer) {
+                if (!card.contains(e.target)) close()
+                return
+              }
+              e.stopPropagation()
+              show(timer.closest(".sess"), true)
+            },
+            true,
+          )
+          document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") close()
+          })
+          window.addEventListener("resize", close)
+          window.addEventListener(
+            "scroll",
+            (e) => {
+              if (!card.contains(e.target)) close()
+            },
+            true,
+          )
+        }
         function rollup(f) {
           const ss = f.sessions
           if (ss.some((s) => s.status === "waiting"))
@@ -6055,7 +6148,7 @@
                 sum + (!n ? 0 : 12 + (folded.has(st) ? markWidth[st] + 4 + String(n).length * 7 : n * markWidth[st])),
               0,
             )
-          for (const st of ["running", "unread", "pr"]) {
+          for (const st of ["running", "unread", "pr", "waiting"]) {
             if (!width || needed() <= width) break
             if (counts[st] > 1) folded.add(st)
           }
@@ -6541,7 +6634,7 @@
                 )
               }
               const pushed = rebase && f.branch !== "main"
-              if (!f.changed && !rebase && !running) return merge()
+              if (!f.changed && !pushed && !running) return merge()
               const stash = rebase
                 ? `Stash local changes, rebase ${f.branch} onto origin/${demoBase(f).replace(/^origin\//, "")}, then reapply your changes? A named stash backup is kept.`
                 : `Stash local changes, merge ${demoBase(f)} into ${f.branch}, then reapply your changes? A named stash backup is kept.`
@@ -6620,7 +6713,7 @@
               }, 1100)
             }
             const action = kind === "pull" ? "Pull" : "Push"
-            if (kind === "pull" && !running) return run()
+            if (kind === "push" || !running) return run()
             return desktopPreview.confirm(trigger, {
               title: `${action} ${f.branch}?`,
               description: [f.name, running && desktopText["git.runningWarning"]].filter(Boolean).join(" · "),
@@ -8910,13 +9003,7 @@
               const subject = S.commitMsg.trim().split("\n")[0]
               const files = snapshot((l) => l.staged && !l.clean)
               if (!subject || !files.length) return
-              if (push) return finishCommit()
-              return desktopPreview.confirm(doCommit, {
-                title: "Commit?",
-                description: `${subject} · ${files.length} staged`,
-                label: "Commit",
-                onConfirm: finishCommit,
-              })
+              return finishCommit()
               function finishCommit() {
                 if (opt.commitHookFailure && /^wip:/i.test(subject)) {
                   opt.outcome.textContent = `Local example · ${opt.commitHookFailure}`
@@ -10214,8 +10301,9 @@
                 toast(`${esc(action)} · ${esc(folder.name)}`)
               }
               if (
-                (action === "Pull" || (action === "Merge" && !folder.changed)) &&
-                !folder.sessions.some((s) => s.status === "running")
+                action === "Push" ||
+                ((action === "Pull" || (!folder.changed && (action === "Merge" || folder.branch === "main"))) &&
+                  !folder.sessions.some((s) => s.status === "running"))
               )
                 return run()
               return desktopPreview.confirm(row, {
@@ -10740,7 +10828,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Right-click a session for Pin or Pin globally. Right-click a group for Edit or Ungroup. Hold Option while opening a folder menu for alternate Git actions.",
+              "Hover a session for its activity card. Click the timer to pin it. Activity marks and the group icon grid adapt to the available width.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],
@@ -10776,7 +10864,7 @@
             siteId: "review",
             chapter: "Review flow",
             title:
-              "Start from a Sprint ticket. Click a thread’s file path to see the diff. Attach a quote to a draft or post with Reply & resolve.",
+              "Hover Reviewers for avatars and status. Write and edit in the PR panel, attach a thread to your draft or post with Reply & resolve.",
             parts: ["review-flow"],
             w: 1180,
           },
@@ -10811,7 +10899,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "At 0 staged, you can still use Draft. Commit & Push runs immediately. The rocket stages everything, drafts, commits and pushes in one click.",
+              "Commit, Push and Commit & Push run directly. The rocket stages everything and asks first when sessions have overlapping edits.",
             parts: ["changes"],
             fit: false,
           },

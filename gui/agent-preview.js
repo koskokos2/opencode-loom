@@ -3,6 +3,7 @@ const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { status } = require("./model")
 const { titleScroll } = require("./title-scroll")
+const { activityHover } = require("./activity-hover")
 const { relativeTime, formatElapsed, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
 
 /** @param {string[]} tasks */
@@ -33,6 +34,17 @@ function installPreview(ctx, data) {
   const { agents } = data
   const titles = titleScroll(ctx)
   const preference = savedValue(Store, "agentPreview", { mode: "hover" })
+  const hover = activityHover(
+    ctx,
+    () => preference.Get().mode === "hover",
+    (id) => {
+      if (selected !== id) expanded = false
+      selected = id
+      anchored = true
+      return render()
+    },
+  )
+  preference.Changed.Connect(hover.hide)
   const time = savedValue(Store, "activityTime", { shown: false })
   const labels = ctx.CreateSignal()
   /** @type {TaskHandle | undefined} */
@@ -73,7 +85,7 @@ function installPreview(ctx, data) {
   ctx.AddSetting({
     id: "agent-preview",
     title: "Agent activity previews",
-    description: "Show a summary on hover or click a session’s status mark to see details.",
+    description: "Hover a session for activity details or click its status mark to pin the card.",
     render: () =>
       ui.select({
         label: "Agent activity previews",
@@ -123,8 +135,10 @@ function installPreview(ctx, data) {
     }
   }
   function close() {
-    if (anchored) Popover.Close()
-    else Dialog.Close()
+    hover.hide()
+    if (anchored) {
+      if (Popover.IsOpen("activity-card")) Popover.Close()
+    } else Dialog.Close()
   }
   /** @param {string} id */
   function open(id) {
@@ -295,6 +309,7 @@ function installPreview(ctx, data) {
   /** @param {string} id @param {string} [anchorKey] */
   function show(id, anchorKey) {
     if (!enabled()) return
+    hover.hide()
     selected = id
     expanded = false
     anchored = !!anchorKey
@@ -311,13 +326,10 @@ function installPreview(ctx, data) {
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     Dialog.Open("agent-activity")
   }
-  /** @param {Item} item @param {Set<string>} marks */
-  function help(item, marks) {
-    if (item.draft || preference.Get().mode !== "hover") return item.title
-    const { state, elapsed, run, tool, hint } = summary(item, marks)
-    const details = [state, elapsed, run?.model].filter(Boolean).join(" · ")
-    return [item.title, details, tool, hint].filter(Boolean).join("\n")
+  /** @param {Item} item @param {boolean} dialog */
+  function help(item, dialog) {
+    if (dialog || item.draft || preference.Get().mode !== "hover") return item.title
   }
-  return { show, enabled, help, version, lastActive, titles }
+  return { show, enabled, help, version, lastActive, titles, hover }
 }
 module.exports = { installPreview }

@@ -80,14 +80,21 @@ test("switch suggests the home branch, avoids remote duplicates and retains occu
 })
 test("routine Git actions run directly only for the expected checkout without agents or stashing", () => {
   const shown = { directory: "/repo", head: "1", branch: "feature", upstream: "origin/feature", base: "main" }
-  for (const action of ["switch", "pull", "merge"]) {
+  for (const action of ["switch", "pull", "merge", "push"]) {
     const plan = { ...shown, action }
     expect(needsConfirmation(plan, shown, false)).toBe(false)
-    expect(needsConfirmation(plan, shown, true)).toBe(true)
-    expect(needsConfirmation({ ...plan, stash: true }, shown, false)).toBe(true)
+    expect(needsConfirmation(plan, shown, true)).toBe(action !== "push")
+    expect(needsConfirmation({ ...plan, stash: true }, shown, false)).toBe(action !== "pull" && action !== "switch")
   }
-  for (const action of ["discard", "push", "rebase"])
-    expect(needsConfirmation({ ...shown, action }, shown, false)).toBe(true)
+  for (const action of ["discard", "rebase"]) expect(needsConfirmation({ ...shown, action }, shown, false)).toBe(true)
+  for (const upstream of [undefined, "origin/main"]) {
+    const plan = { ...shown, action: "rebase", upstream }
+    expect(needsConfirmation(plan, plan, false)).toBe(false)
+    expect(needsConfirmation({ ...plan, stash: true }, plan, false)).toBe(true)
+  }
+  const fork = { ...shown, action: "rebase", upstream: undefined, tracking: "fork/feature" }
+  expect(needsConfirmation(fork, fork, false)).toBe(true)
+  expect(needsConfirmation({ ...shown, action: "push", head: "changed" }, shown, false)).toBe(true)
   expect(needsConfirmation({ ...shown, action: "pull", branch: "new" }, shown, false)).toBe(true)
   expect(needsConfirmation({ ...shown, action: "merge", base: "next" }, shown, false)).toBe(true)
 })

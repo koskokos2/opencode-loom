@@ -177,14 +177,7 @@ function worktrees(ctx, data, locked) {
     pending.add(directory)
     try {
       if (id === "worktree-remove") await remove(project, directory)
-      else if (
-        id === "worktree-create" &&
-        (await Dialog.ConfirmAsync({
-          title: "Create a new worktree?",
-          body: `Start at the current commit in ${directory} with a detached HEAD. Uncommitted changes stay here. Create a branch before committing.`,
-          confirmLabel: "Create worktree",
-        }))
-      ) {
+      else if (id === "worktree-create") {
         const path = await createWorktree(Server, project.id, directory)
         if (!disposed) Tabs.Open({ server: "local", directory: path })
       }

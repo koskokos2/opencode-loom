@@ -64,7 +64,6 @@ def check_diff_review(out, env, launch, tap, key):
         "comment",
         draft
         + [
-            key("Enter", 8),
             tap("side-tab-opencode-worktree-sidebar-prs", 9.5),
             tap("loom-preview-open", 10.5),
             tap("loom-detail-actions", 12),

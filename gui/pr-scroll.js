@@ -1,5 +1,6 @@
 /** @typedef {{tab:string,anchor?:string,top:number,offset:number}} Spot */
-/** @typedef {{id:string,path?:string,render:()=>ReturnType<typeof import("@opencode/ui").col>[]}} Row */
+/** @typedef {{id:string,path?:string,render:(virtual?:boolean)=>ReturnType<typeof import("@opencode/ui").col>[]}} Row */
+/** @typedef {ReturnType<ReturnType<ReturnType<typeof scrollMemory>["position"]>>} Position */
 /** @param {unknown} value @returns {value is Spot} */
 function validSpot(value) {
   return (

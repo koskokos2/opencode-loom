@@ -87,7 +87,7 @@ function installChanges(ctx, data, tree, panels) {
           source,
           base: (branch) => workingBase(data, binding.directory, branch, bases.Get().list),
           turn: () => lastTurn(ctx, binding.sessionId),
-          review: pr ? diffReview(data.rpc, binding, pr, ctx, panels.exit, () => void tree.reloadPr(pr)) : undefined,
+          review: pr ? diffReview(data.rpc, binding, pr, ctx, () => void tree.reloadPr(pr)) : undefined,
           write:
             binding.tab === "changes"
               ? workingWrites(
@@ -164,7 +164,9 @@ function installChanges(ctx, data, tree, panels) {
         panels.exit()
         task.defer(() => {
           if (owner === binding && Layout.PanelState(binding.tab, binding.sessionId) === "visible" && !Dialog.AnyOpen())
-            void tree.git.request(message.kind === "switch" ? "switch" : "push", binding.directory)
+            void (message.kind === "switch"
+              ? tree.git.request("switch", binding.directory)
+              : tree.git.retryPush(binding.directory))
         })
       }
     },

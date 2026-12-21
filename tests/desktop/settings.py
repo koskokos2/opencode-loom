@@ -96,7 +96,8 @@ def check_settings(out, run, tap, key):
         + [
             tap("loom-prompt-reset", 5.7),
             tap("loom-prompt-save", 6.2),
-            tap("js:opencode-worktree-sidebar:setting:agent-prompts", 7),
+            key("Enter", 6.8),
+            tap("js:opencode-worktree-sidebar:setting:agent-prompts", 7.5),
         ],
     )
 

@@ -147,8 +147,8 @@ function installGit(ctx, data) {
   }
   /** @param {GitState} git @param {GitAction} action @returns {Promise<Plan|undefined>} */
   async function prepare(git, action) {
-    const { directory, branch, head, upstream } = git
-    const plan = { directory, branch, head, upstream, action }
+    const { directory, branch, head, upstream, tracking } = git
+    const plan = { directory, branch, head, upstream, tracking, action }
     const pr = data.prs.get(directory)
     const preferred = pr?.branch === branch && pr?.state !== "merged" ? pr?.base : undefined
     if (action === "switch") {
@@ -186,7 +186,7 @@ function installGit(ctx, data) {
     }
     return plan
   }
-  /** @param {GitAction} action @param {string} directory @param {Plan} [retry] */
+  /** @param {GitAction} action @param {string} directory @param {Plan|"push"} [retry] */
   async function request(action, directory, retry) {
     if (isDisposed()) return
     const run = running.get(directory)
@@ -201,13 +201,13 @@ function installGit(ctx, data) {
       if (disposed || Dialog.AnyOpen()) return
       if (!actions(git).includes(action))
         throw new Error(action === "discard" ? "No changes to discard." : "This action requires a checked-out branch.")
-      const plan = retry ? { ...retry, stash: true } : await prepare(git, action)
+      const plan = retry && retry !== "push" ? { ...retry, stash: true } : await prepare(git, action)
       if (!plan || isDisposed() || Dialog.AnyOpen()) return
       if (!sameCheckout(plan, git)) throw new Error("The checkout changed. Reopen the folder menu.")
       const title = actionTitle(plan)
       const agents = busy(directory)
       const confirmed =
-        !needsConfirmation(plan, shown, agents) ||
+        (retry !== "push" && !needsConfirmation(plan, shown, agents)) ||
         (await Dialog.ConfirmAsync({
           title: title + "?",
           body: [
@@ -215,7 +215,10 @@ function installGit(ctx, data) {
             `${plan.branch || "Detached HEAD"} · ${plan.head?.slice(0, 8) || "No commits"}`,
             plan.upstream && `Upstream: ${plan.upstream}`,
             action === "push" && "Git will push using the remote and refspec configured for this checkout.",
-            action === "rebase" && "Rebasing rewrites local commits.",
+            action === "rebase" &&
+              (plan.upstream !== `origin/${plan.base}` && (plan.upstream || plan.tracking)
+                ? `Rebasing rewrites commits already pushed to ${plan.upstream || plan.tracking}. The next push may require a force push.`
+                : "Rebasing rewrites local commits."),
             action === "discard" &&
               "Move staged, unstaged and untracked changes under this folder into a named stash. Ignored files and nested repositories stay in place.",
             plan.stash
@@ -309,7 +312,7 @@ function installGit(ctx, data) {
                 }),
               ]
             : []),
-        ...recoveryAction(run, close, data, request),
+        ...recoveryAction(run, close, data, retryPush),
         ...(retry
           ? [
               ui.button({
@@ -341,8 +344,10 @@ function installGit(ctx, data) {
       current = undefined
     },
   })
+  const retryPush = (/** @type {string} */ directory) => request("push", directory, "push")
   return {
     request,
+    retryPush,
     busy,
     /** @param {string} directory */
     reserve(directory) {
@@ -375,8 +380,8 @@ function dismissNotice(run, failures, data, close) {
     },
   })
 }
-/** @param {Run} run @param {()=>void} close @param {TreeData} data @param {(action:GitAction,directory:string)=>Promise<void>} request */
-function recoveryAction(run, close, data, request) {
+/** @param {Run} run @param {()=>void} close @param {TreeData} data @param {(directory:string)=>Promise<void>} retryPush */
+function recoveryAction(run, close, data, retryPush) {
   if (!run.recovery) return []
   const directory = run.plan.directory
   const draft = run.plan.action === "draft" && !run.unconfirmed
@@ -388,7 +393,7 @@ function recoveryAction(run, close, data, request) {
       onPress: () => {
         close()
         task.defer(() => {
-          if (push) void request("push", directory)
+          if (push) void retryPush(directory)
           else void data.changes.working(directory, undefined, draft ? "draft" : undefined)
         })
       },

@@ -139,6 +139,7 @@ function dashboardState(ctx, data, panels, records, reader) {
     void reader.load(selected)
   }
   function back() {
+    reader.leavePreview()
     update({ selected: undefined })
     task.defer(() => {
       if (here()) Layout.Focus("loom-pr-search")

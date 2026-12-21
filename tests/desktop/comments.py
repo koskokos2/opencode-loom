@@ -40,6 +40,12 @@ def check_comments(out, launch, tap, key, repo, env, git):
     start = [tap("loom-pr-comment", 2.7), type_text("Check cache limits", 3.4)]
     (out / "deny").touch()
     failed = launch("failure", start + [tap(confirm, 4.2)], 6)
+    assert "loom-inline-editor" in failed
+    assert (
+        failed["loom-pr-comment"]["rect"][1]
+        < failed["loom-inline-editor"]["rect"][1]
+        < failed["loom-fold-comment-sample"]["rect"][1]
+    )
     assert "Posting denied" in failed["loom-write-error"]["text"] and not writes()
     (out / "deny").touch()
     launch(
@@ -50,7 +56,7 @@ def check_comments(out, launch, tap, key, repo, env, git):
     )
     assert writes() == [["comment", "Check cache limits"]], writes()
     expand = [tap("loom-fold-comment-sample", 2.2)]
-    launch("task", expand + [tap("loom-pr-task-sample-0", 2.7), tap(confirm, 3.5)], 6)
+    launch("task", expand + [tap("loom-pr-task-sample-0", 2.7)], 6)
     assert body.read_text() == "- [x] Verify tests"
     launch(
         "edit",
@@ -59,7 +65,7 @@ def check_comments(out, launch, tap, key, repo, env, git):
             tap("loom-pr-edit-sample", 2.7),
             key("a", 3.4, cmd=True),
             type_text("Verified", 3.7),
-            tap(confirm, 4.6),
+            key("Enter", 4.6, cmd=True),
         ],
         7,
     )
@@ -86,7 +92,7 @@ def check_comments(out, launch, tap, key, repo, env, git):
     assert inbox in waiting and "Awaiting your reply" in (out / "waiting/tree.json").read_text()
     resolved = launch(
         "resolve",
-        [tap("loom-pr-resolve-thread2", 2.7), tap(confirm, 3.5), key("i", 5.8, cmd=True, alt=True)],
+        [tap("loom-pr-resolve-thread2", 2.7), key("i", 5.8, cmd=True, alt=True)],
         7.5,
     )
     assert writes()[-1] == ["resolve", ""] and len(writes()) == 6
@@ -99,17 +105,16 @@ def check_comments(out, launch, tap, key, repo, env, git):
             tap("loom-threads-resolved", 2.7),
             tap("loom-fold-thread5", 3.3),
             tap("loom-pr-resolve-thread5", 4),
-            tap(confirm, 4.8),
         ],
         7,
     )
     assert writes()[-1] == ["reopen", ""]
     git("switch", "-c", "test")
     (out / "suggestion").write_bytes(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=env))
-    commit = [tap("loom-pr-suggest-reply2-0", 2.9), tap(confirm, 3.7)]
+    commit = [tap("loom-pr-suggest-reply2-0", 2.9)]
     (out / "changed-line").touch()
-    stale = launch("stale", commit, 6)
-    assert "code changed" in stale["loom-write-error"]["text"] and len(writes()) == 7
+    launch("stale", commit, 6)
+    assert "code changed" in (out / "stale/tree.json").read_text() and len(writes()) == 7
     (out / "changed-line").unlink()
     launch("committed", commit, 6)
     assert writes()[-1] == ["suggestion", "// cache\nreplacement\n"]
@@ -118,6 +123,7 @@ def check_comments(out, launch, tap, key, repo, env, git):
     assert len(writes()) == 8
     attached = launch("attach-thread", [tap("loom-attach-thread2", 3)], 5)
     assert "loom-thread-copy-thread2" in attached
+    assert any(k and k.startswith("quote-chip-") for k in attached)
     assert "example/demo#17:" in (out / "attach-thread/tree.json").read_text()
     launch(
         "reply-resolve",

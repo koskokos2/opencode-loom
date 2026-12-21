@@ -1,6 +1,6 @@
 const ui = require("@opencode/ui")
 /** @typedef {import("./review-checkout").Choice} Choice */
-/** @param {import("./review-checkout").Review} review @param {{choice:Choice,state:GitState}|undefined} confirmation
+/** @param {import("./review-checkout").Review} review @param {GitState|undefined} confirmation
  * @param {boolean} running @param {(choice:Choice,state?:GitState)=>Promise<void>} pick
  * @param {ReturnType<typeof import("./scroll-fades").scrollFades>} targets */
 function reviewTargets(review, confirmation, running, pick, targets) {
@@ -24,22 +24,14 @@ function reviewTargets(review, confirmation, running, pick, targets) {
     line(`${pr.state} · ${pr.localBranch} → ${pr.base} · ${pr.headSha.slice(0, 8)}`),
   ]
   if (confirmation) {
-    const { choice, state } = confirmation
+    const state = confirmation
     children.push(
       line(state.directory),
       line(`Current: ${state.branch || "Detached HEAD"} · ${state.head?.slice(0, 8) || "No commits"}`),
       line(
-        choice === "new"
-          ? "Create a linked worktree and check out the PR there. Local changes stay in the original folder."
-          : choice === "stash"
-            ? `Move local changes in ${state.changes} files, including untracked files, to a stash before switching branches. Restore the backup later from Git activity.`
-            : "Switch this folder to the review branch and fetch the base from origin.",
+        `Move local changes in ${state.changes} files, including untracked files, to a stash before switching branches. Restore the backup later from Git activity.`,
       ),
-      button(
-        choice === "new" ? "Create and check out" : choice === "stash" ? "Back up and check out" : "Confirm checkout",
-        choice,
-        state,
-      ),
+      button("Back up and check out", "stash", state),
     )
   } else if (!folders.length) {
     children.push(

@@ -90,11 +90,11 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     drafted = launch("draft", draft, 8, plugin=plugin)
     assert "loom-collapse" in drafted and "plugin-prompt-card" not in drafted
     launch("collapse-after-stage", [tap("loom-collapse", 4.5)], 6)
-    manual = launch("draft-commit", [click(996, 653, 5), key("Enter", 7, cmd=True)], 9, plugin=plugin)
-    assert manual["plugin-prompt-card"]["label"] == "Commit?"
-    assert "Editable draft" in (out / "draft-commit/tree.json").read_text()
+    manual = launch("draft-commit", [click(996, 653, 5), key("Enter", 7, cmd=True)], 9)
+    assert "plugin-prompt-card" not in manual
+    assert read("log", "-1", "--format=%s") == "Editable draft"
+    file.write_text("export const size = 22\n")
     before = read("rev-parse", "HEAD")
-    git("restore", "--staged", "size.ts")
     rocket = launch("rocket", [click(1043, 653, 5)], 10)
     assert "plugin-prompt-card" not in rocket
     assert read("rev-parse", "HEAD^") == before
@@ -112,7 +112,7 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     start = read("rev-parse", "HEAD")
     message = "DEMO-1 Increase size"
     write = [click(800, 693, 5), {"type": "type", "text": message, "t": 5.4, "every": 0.02}]
-    submit = write + [key("Enter", 6.2, cmd=True), key("Enter", 7.4)]
+    submit = write + [key("Enter", 6.2, cmd=True)]
 
     def recovery(action):
         return [
@@ -134,13 +134,21 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     retry = [click(1043, 653, 5), *recovery("draft")]
     notice = launch("retry-draft-notice", retry, 12, plugin=plugin)
     assert notice["loom-recover-change"]["label"] == "Retry drafting"
+    # Capture the manually submitted message without committing in the probe.
+    writer = plugin / "changes-write.js"
+    writer.write_text(
+        writer.read_text().replace(
+            "const result = await op.run()",
+            'if(method==="gitCommit"){await Dialog.AlertAsync({title:"Manual submit",body:input.message});throw Error("Intercepted")}\nconst result = await op.run()',
+        )
+    )
     drafted = launch(
         "retry-draft",
         retry + [tap("loom-recover-change", 11.5), click(795, 765, 14)],
         16,
         plugin=plugin,
     )
-    assert drafted["plugin-prompt-card"]["label"] == "Commit?"
+    assert drafted["plugin-prompt-card"]["label"] == "Manual submit"
     assert "Editable draft" in (out / "retry-draft/tree.json").read_text()
     assert read("rev-parse", "HEAD") == start
     failed = launch("hook", submit + recovery("commit"), 12)

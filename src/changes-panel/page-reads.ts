@@ -1,6 +1,7 @@
 import type { PageSession } from "./page-channel"
 
 type Method =
+  | "checkShipping"
   | "gitStage"
   | "gitUnstage"
   | "gitRevert"
@@ -38,6 +39,7 @@ export function pageReads(session: PageSession) {
         abort,
         [
           "githubCommentLines",
+          "checkShipping",
           "gitStage",
           "gitUnstage",
           "gitRevert",
