@@ -66,7 +66,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "loom-preview-title" in split and "loom-pr-search" in split
     assert any("1 unread" in (text or "") for text in texts("split"))
     assert split["loom-preview-conversation"]["label"] == "Conversation · 0/1"
-    assert split["loom-preview-threads"]["rect"][3] == 30
+    assert split["loom-preview-threads"]["rect"][3] == 34
     divider = "loom-pr-split-divider"
     width = split["split-first"]["rect"][2]
     wider = launch(
