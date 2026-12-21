@@ -60,3 +60,21 @@ Fix lint warnings in the code you changed. Disable a rule in `.oxlintrc.json` on
 Files listed in `scripts/file-size-baseline.json` (and, for TypeScript, the `max-lines` override in `.oxlintrc.json`) are pending a split. Don't add new code to them; put it in a new module. `bun run lint` fails when a listed file grows or a new file passes 800 lines. After a split shrinks a listed file, run `bun scripts/check-file-sizes.ts --update`; once a file is under 800 lines, remove it from both lists. Do the same for the `max-lines-per-function` override once a file has no function over 300 lines.
 
 When a change touches the GUI (`src/**/*.tsx`, `src/gui/`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
+
+### Headless Desktop testing (OpenCode 2.6 / Rune)
+
+Keep the Playwright checks above. Check `package.json` before testing in Desktop: the current `dist/gui-experimental.cjs` is a Desktop 2.5 SolidJS bundle. Rune skips it. A host screenshot alone cannot verify Loom.
+
+For a Rune-compatible GUI, also use Desktop's built-in offscreen harness. Set `app` to the native Desktop executable (on macOS, `Contents/MacOS/OpenCode` inside the app bundle), `opencode` to the OpenCode checkout and `gui` to the trusted directory containing Loom's Psychoscript `plugin.toml`:
+
+```sh
+out=$(mktemp -d)
+fixture="$opencode/packages/desktop/apps/desktop/assets/fixture.json"
+RUNE_DIRS_ROOT="$out/rune" "$app" --fixture "$fixture" --scene session \
+  --plugin-dir "${gui:?Set gui to the manifest directory}" --at 2 \
+  --size 1200x900 --scale 1 --snap "$out/ui.png" --tree "$out/ui.json"
+```
+
+- Inspect the PNG and JSON for the changed Loom surface. Add `--script "$out/events.json"` to replay timed input, e.g. `{"events":[{"t":0.5,"type":"tap","key":"element-key-from-tree"}]}`. Set `--at` after the last event. See `packages/desktop/README.md` and `packages/desktop/apps/desktop/scripts/` in the OpenCode checkout.
+- For RPC and workspace flows, replace the fixture and scene flags with `--live --server "$url" --realtime --session "$id"`. Use an isolated server with Loom registered in temporary global config, a disposable Git repository and fake `gh` responses. `--plugin-dir` loads the GUI without prompting; the server plugin loads separately.
+- Verify the affected sidebar, panel or dialog and the resulting state. Keep captures temporary and report which host and flows you actually tested.
