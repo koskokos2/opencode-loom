@@ -1,10 +1,13 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { available, decode, createDraftOpener } = require("./draft-model")
 const { aliasEditor } = require("./alias-editor")
 
 /** @param {WindowContext} ctx */
 function installAliases(ctx) {
+  const manager = scrollFades(ctx)
+  const picker = scrollFades(ctx, "surface-1")
   const { Store, Dialog, Models, Composer, System, Toast } = ctx.services
   const legacy = savedValue(Store, "settings", { modelPicker: false })
   const after = savedValue(Store, "afterCreate", { do: "alias" })
@@ -83,7 +86,7 @@ function installAliases(ctx) {
     const editing = editor.render()
     if (editing) return editing
     const rows = list()
-    return ui.frame({ pad: 14, gap: 10, w: "full", h: "full", scrollY: true }, [
+    return manager.frame({ key: "loom-alias-list", pad: 14, gap: 10, w: "full", h: "full", scrollY: true }, [
       ui.text("Model aliases", { size: 16, weight: "semibold" }),
       ui.text("Choose a model and reasoning level for new sessions.", {
         size: 13,
@@ -230,7 +233,7 @@ function installAliases(ctx) {
         keys: ["ArrowUp", "ArrowDown", "Enter"],
       }),
       rows.length
-        ? ui.virtualList({
+        ? picker.list({
             key: "loom-alias-choices",
             w: "full",
             h: Math.min(8, rows.length) * 32,

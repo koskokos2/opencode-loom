@@ -51,6 +51,14 @@ def check_groups(out, run, tap, key, menu):
     assert folded[second["key"]]["rect"][1] < second["rect"][1]
     create = start + [drag(source, second, 1.4)]
     editor = check("group-editor", create)
+    for viewport in ("loom-group-icons", "loom-categories"):
+        assert viewport + "-fade-start" not in editor
+        rect = editor[viewport + "-fade-end"]["rect"]
+        assert rect[2 if viewport == "loom-categories" else 3] == 24
+    x, y, w, h = editor["loom-categories"]["rect"]
+    scroll = {"type": "scroll", "t": 2.4, "x": x + w / 2, "y": y + h / 2, "dx": -250, "dur": 0.5}
+    shifted = check("categories-scroll", create + [scroll])
+    assert "loom-categories-fade-start" in shifted and "loom-categories-fade-end" in shifted
     assert len(matching(editor, "loom-icon-")) > 25
     assert "loom-group-save" in editor
     assert editor["loom-group-chip"]["rect"][2:] == [32, 32]
@@ -65,6 +73,7 @@ def check_groups(out, run, tap, key, menu):
         {"type": "type", "text": "kitten", "t": 2.8},
     ]
     icons = check("icon-search", change)
+    assert "loom-group-icons-fade-start" not in icons and "loom-group-icons-fade-end" not in icons
     assert "loom-icon-cat" in icons and "loom-icon-dog" not in icons
     assert "loom-categories" not in icons
     # The list keeps the current session visible, which can clip the first group.

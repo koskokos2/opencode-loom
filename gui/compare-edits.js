@@ -1,7 +1,9 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(item:Item,group:Folder)=>Promise<void>} move */
 function installComparison(ctx, data, move) {
+  const edits = scrollFades(ctx)
   const { Dialog, Server, Tabs } = ctx.services
   const { agents } = data
   const changed = ctx.CreateSignal()
@@ -162,7 +164,7 @@ function installComparison(ctx, data, move) {
       )
     }
     return ui.col({ key: "loom-comparison", w: "full", h: "full", pad: 16, gap: 8 }, [
-      ui.col({ w: "full", grow: 1, minH: 0, scrollY: true, gap: 6 }, parts),
+      edits.frame({ key: "loom-edit-list", w: "full", grow: 1, minH: 0, scrollY: true, gap: 6 }, parts),
       ui.row({ w: "full", justify: "start" }, [
         ui.button({
           key: "loom-compare-changes",

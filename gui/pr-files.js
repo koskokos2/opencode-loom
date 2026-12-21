@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { scrollFades } = require("./scroll-fades")
 /** @param {import("./pr-scroll").Row[]} rows */
 function fileIndex(rows) {
   /** @type {Map<string,{path:string,index:number,count:number}>} */
@@ -13,6 +14,7 @@ function fileIndex(rows) {
 }
 /** @param {WindowContext} ctx */
 function reviewFiles(ctx) {
+  const rail = scrollFades(ctx)
   const ui = require("@opencode/ui")
   const saved = savedValue(ctx.services.Store, "prFilesRail", { shown: true })
   /** @param {import("./pr-scroll").Row[]} rows @param {UiNode} list @param {(index:number)=>void} jump */
@@ -31,8 +33,8 @@ function reviewFiles(ctx) {
     return ui.row({ w: "full", grow: 1, minH: 0, gap: 10 }, [
       ui.col({ w: 182, h: "full", gap: 6 }, [
         toggle,
-        ui.col(
-          { w: "full", grow: 1, minH: 0, scrollY: true, gap: 4 },
+        rail.frame(
+          { key: "loom-thread-rail", w: "full", grow: 1, minH: 0, scrollY: true, gap: 4 },
           files.map(({ path, index, count }) =>
             ui.button({
               key: "loom-thread-file-" + index,

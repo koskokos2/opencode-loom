@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 
 /** @param {string} provider @param {string} model */
 const key = (provider, model) => JSON.stringify([provider, model])
@@ -35,6 +36,7 @@ function reasoningOptions(value) {
 
 /** @param {WindowContext} ctx @param {StoreValue<{list:ModelAlias[]}>} aliases @param {()=>void} redraw */
 function aliasEditor(ctx, aliases, redraw) {
+  const modelList = scrollFades(ctx)
   const { Models, Composer, Server, System, Toast } = ctx.services
   const name = ctx.CreateEditor()
   const search = ctx.CreateEditor()
@@ -122,7 +124,7 @@ function aliasEditor(ctx, aliases, redraw) {
         w: "full",
       }),
       rows.length
-        ? ui.virtualList({
+        ? modelList.list({
             key: "loom-alias-models",
             count: rows.length,
             w: "full",

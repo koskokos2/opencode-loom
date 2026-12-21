@@ -6,6 +6,7 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 - **Commit & Push** and the rocket now run directly in **Git changes** without a confirmation dialog.
 - Right-click a session in **Inbox** or **History** to reach its actions directly. Right-click a Linear ticket in **All** to open a linked PR.
+- Scrollable lists fade at the edges where more items are out of view, including the sidebar, **Sessions**, PRs and file lists.
 - Fixed the oversized **Sessions** popup. It uses the 2.5 width and adjusts to the window height.
 
 ## 2026-12-20

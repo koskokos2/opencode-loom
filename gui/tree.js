@@ -12,6 +12,7 @@ const { installPreview } = require("./agent-preview")
 const { installComparison } = require("./compare-edits")
 const { installCheckpoints } = require("./checkpoints")
 const { folderCommands } = require("./folder-commands")
+const { scrollFades } = require("./scroll-fades")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function createSearch(ctx, data) {
@@ -164,6 +165,8 @@ function createSessionRow(data, preview, actions, select) {
 }
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-reader").installReader>} reader @param {import("./review-checkout").Git} git */
 function createTree(ctx, data, reader, git) {
+  const sidebarRows = scrollFades(ctx, "bg-weak", 20, 32)
+  const popupRows = scrollFades(ctx, "surface-1", 20, 32)
   const { Tabs, Sessions, Dialog, Menu } = ctx.services
   const { search, popup, history, cursor, changed } = createSearch(ctx, data)
   const {
@@ -394,7 +397,7 @@ function createTree(ctx, data, reader, git) {
     if (rows.length)
       children.push(
         ui.frame({ key: prefix + "tree", role: "list", focusGroup: true, grow: 1, minH: 0, w: "full", clip: true }, [
-          ui.virtualList({
+          (dialog ? popupRows : sidebarRows).list({
             key: prefix + "rows",
             grow: 1,
             w: "full",

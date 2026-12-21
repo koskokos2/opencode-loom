@@ -348,3 +348,15 @@ button.wcp-files-button:hover,
   padding-bottom: 12px;
   scrollbar-gutter: stable;
 }
+
+:is(.wcp-list, .wcp-files-list)[data-fade-top] {
+  mask-image: linear-gradient(transparent, #000 14px);
+}
+
+:is(.wcp-list, .wcp-files-list)[data-fade-bottom] {
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+
+:is(.wcp-list, .wcp-files-list)[data-fade-top][data-fade-bottom] {
+  mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent);
+}

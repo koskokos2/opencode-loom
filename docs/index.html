@@ -3165,6 +3165,25 @@
         --tree-bleed: 0px;
         padding: 0;
       }
+      .sidebar-rows,
+      .pop-list:has(.tree) {
+        --loom-fade-top: 20px;
+        --loom-fade-bottom: 32px;
+      }
+      .demo-list[data-fade-top] {
+        mask-image: linear-gradient(transparent, #000 var(--loom-fade-top, 14px));
+      }
+      .demo-list[data-fade-bottom] {
+        mask-image: linear-gradient(#000 calc(100% - var(--loom-fade-bottom, 18px)), transparent);
+      }
+      .demo-list[data-fade-top][data-fade-bottom] {
+        mask-image: linear-gradient(
+          transparent,
+          #000 var(--loom-fade-top, 14px),
+          #000 calc(100% - var(--loom-fade-bottom, 18px)),
+          transparent
+        );
+      }
       .prbar {
         display: flex;
         align-items: center;
@@ -4202,15 +4221,16 @@
           for <strong>Changes</strong>, <strong>Pin</strong> or <strong>Pin globally</strong>. Very short windows show
           native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
           screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
-          <strong>Archive</strong>. Keep the pointer over a long session title to read the end as it slides into view.
-          Turn on reduced motion to keep titles still. Click a pin to unpin. The <strong>Sessions</strong> popup adapts
-          to the window height and is at most 480 points wide. The keyboard button restores shortcut hints and the eye
-          controls tab visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR
-          for its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between
-          titles and history beside the search field. Click a PR mark in the activity strip to open it or a grouped
-          count to choose a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports
-          dragging folder icons to group worktrees, finding checkouts by PR number, recent searches, activity filters,
-          indexed History and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
+          <strong>Archive</strong>. A faded list edge shows where you can scroll for more. It clears when you reach that
+          end. Keep the pointer over a long session title to read the end as it slides into view. Turn on reduced motion
+          to keep titles still. Click a pin to unpin. The <strong>Sessions</strong> popup adapts to the window height
+          and is at most 480 points wide. The keyboard button restores shortcut hints and the eye controls tab
+          visibility. <strong>New</strong> shows recently active folders first. Right-click a folder or PR for its menu.
+          In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between titles and
+          history beside the search field. Click a PR mark in the activity strip to open it or a grouped count to choose
+          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folder
+          icons to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History
+          and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
           <code>&gt;</code> for <strong>Loom commands</strong>, including <strong>New worktree</strong>,
           <strong>Copy branch name</strong> and <strong>Git status and setup</strong>. Press
           <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
@@ -7250,6 +7270,19 @@
           input.select()
         })
 
+        function fadeList(list) {
+          if (!list) return
+          const update = () => {
+            const { scrollTop, scrollHeight, clientHeight } = list
+            list.toggleAttribute("data-fade-top", scrollTop > 2)
+            list.toggleAttribute("data-fade-bottom", scrollHeight - clientHeight - scrollTop > 2)
+          }
+          list.classList.add("demo-list")
+          list.addEventListener("scroll", update, { passive: true })
+          new ResizeObserver(update).observe(list)
+          new MutationObserver(update).observe(list, { childList: true })
+        }
+
         function mountSidebar(root, model, cfg) {
           const filter = {
             open: false,
@@ -7273,6 +7306,7 @@
             keepSearch = false
           const strip = $(".astrip", root),
             rows = $(".sidebar-rows", root)
+          fadeList(rows)
           const trigger = $("[data-sfilter]", root),
             menu = $("[data-filter-menu]", root)
           let stripHTML
@@ -8498,6 +8532,7 @@
         ${showTree ? `<aside class="cp-tree">${treeHTML()}${narrow ? "" : commitHTML()}</aside>` : ""}
       </div>
        `
+            fadeList($(".cp-tree-list", root))
             syncOpenButtons(root)
             if (opt.inspectOnly) {
               for (const action of root.querySelectorAll(
@@ -10104,6 +10139,7 @@
         : desktopPreview.searchField(ph, popQuery())
     }</div>
     <div class="pop-list" role="tabpanel">${popBody()}</div>${foot}`
+          fadeList($(".pop-list", pop))
           const rows = $$("[data-nav]", pop)
           if (P.hl >= rows.length) P.hl = rows.length - 1
           // Every list keeps its first openable row highlighted, so Enter always acts.
@@ -10729,7 +10765,7 @@
             siteId: "keyboard",
             chapter: "Keyboard",
             title:
-              "Press ⌘⇧E for the compact Sessions popup. Right-click a session in Inbox or History for its actions. In PRs, use ← and → to switch lists.",
+              "Press ⌘⇧E for Sessions. Faded edges show where to scroll. Right-click a session in Inbox or History for actions. In PRs, ← and → switch lists.",
             parts: ["keys", "pop"],
             split: true,
           },

@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { prKey } = require("./generated/pr-queue")
 const { panelRoute, diffInstance } = require("./panel-history")
 const { valid, instance } = require("./pr-dashboard-model")
@@ -130,6 +131,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
   const pages = new Map()
   const viewOf = readingViews(ctx)
   const files = reviewFiles(ctx)
+  const readingList = scrollFades(ctx)
   /** @type {TaskHandle|undefined} */
   let timer
   let disposed = false
@@ -329,7 +331,7 @@ function installReader(ctx, data, panels, review, merges, refreshLists) {
         }),
       ]
       const rows = [{ id: "header", render: details }, ...body(pr, view, page.history, width)]
-      const list = ui.virtualList({
+      const list = readingList.list({
         key: key + ":" + tab,
         w: "full",
         grow: 1,

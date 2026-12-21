@@ -1,10 +1,12 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { reviewWrites } = require("./pr-write")
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {import("./pr-write").Intent} Intent */
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {()=>void} exit @param {(pr:Detail)=>void} refresh */
 function writeDialog(ctx, rpc, exit, refresh) {
+  const form = scrollFades(ctx)
   const { Dialog, Sessions, Server, Toast } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
@@ -100,7 +102,7 @@ function writeDialog(ctx, rpc, exit, refresh) {
       changed.Version()
       if (!current) return ui.col({}, [])
       const { pr, intent } = current
-      return ui.col({ w: "full", h: "full", pad: 16, gap: 10, scrollY: true }, [
+      return form.frame({ key: "loom-write-form", w: "full", h: "full", pad: 16, gap: 10, scrollY: true }, [
         ui.text(intent.title, { size: 16, weight: "semibold" }),
         ui.text(`${prKey(pr)} · ${pr.branch} · ${pr.headSha.slice(0, 8)} · @${pr.viewer || "unknown"}`, {
           size: 13,

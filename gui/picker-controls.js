@@ -128,9 +128,10 @@ function choiceChip(key, label, selected, onPress, options = {}) {
   )
 }
 
-/** @param {string} message @param {boolean} [busy] @param {UiNode[]} [actions] */
-function emptyResults(message, busy = false, actions = []) {
-  return ui.col(
+/** @param {ReturnType<typeof import("./scroll-fades").scrollFades>} viewport
+ * @param {string} message @param {boolean} [busy] @param {UiNode[]} [actions] */
+function emptyResults(viewport, message, busy = false, actions = []) {
+  return viewport.frame(
     {
       key: "loom-empty-results",
       w: "full",

@@ -90,6 +90,9 @@ export function createScrollViewport(element: () => HTMLElement | undefined) {
       frame = 0
       const top = target.scrollTop
       const height = target.clientHeight
+      const remaining = target.scrollHeight - height - top
+      target.toggleAttribute("data-fade-top", top > 2)
+      target.toggleAttribute("data-fade-bottom", remaining > 2)
       setViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }))
     }
     const schedule = () => {
@@ -99,6 +102,9 @@ export function createScrollViewport(element: () => HTMLElement | undefined) {
     target.addEventListener("scroll", schedule, { passive: true })
     const observer = new ResizeObserver(schedule)
     observer.observe(target)
+    // Both file lists keep off-screen rows as padding on the last child.
+    // Filtering or folding can shrink it without resizing the viewport.
+    if (target.lastElementChild) observer.observe(target.lastElementChild, { box: "border-box" })
     onCleanup(() => {
       cancelAnimationFrame(frame)
       target.removeEventListener("scroll", schedule)

@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const {
   GROUP_COLORS,
   addGroup,
@@ -24,6 +25,8 @@ const tint = (color) => (Object.hasOwn(colors, color) ? colors[color] : colors.p
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function groupEditor(ctx, data) {
+  const categories = scrollFades(ctx, "bg-base", 24, 24)
+  const grid = scrollFades(ctx, "bg-base", 24, 24)
   const { Dialog, System, Toast } = ctx.services
   const groups = data.prefs.groups
   const name = ctx.CreateEditor()
@@ -179,8 +182,8 @@ function groupEditor(ctx, data) {
       ...(query
         ? []
         : [
-            ui.frame(
-              { key: "loom-categories", direction: "row", w: "full", h: 24, align: "center", gap: 4, scrollX: true },
+            categories.frame(
+              { key: "loom-categories", w: "full", h: 24, align: "center", gap: 4, scrollX: true },
               ["", ...new Set(icons().map((icon) => icon.category))].map((value) =>
                 ui.box(
                   {
@@ -207,7 +210,7 @@ function groupEditor(ctx, data) {
             ),
           ]),
       matches.length
-        ? ui.virtualList({
+        ? grid.list({
             key: "loom-group-icons",
             w: "full",
             grow: 1,

@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { choiceChip, emptyResults, copyLogin } = require("./picker-controls")
 const { clusterByTicket } = require("./generated/pr-queue")
@@ -13,6 +14,7 @@ const { prSelection } = require("./pr-selection")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review */
 function installPrs(ctx, data, panels, review) {
+  const popupList = scrollFades(ctx, "surface-1")
   const { Dialog, Layout, Sessions } = ctx.services
   const changed = ctx.CreateSignal()
   const popup = { source: "mine", editor: ctx.CreateEditor() }
@@ -241,7 +243,7 @@ function installPrs(ctx, data, panels, review) {
       ...(message
         ? [
             !rows.length && !link
-              ? emptyResults(message, busy)
+              ? emptyResults(popupList, message, busy)
               : ui.row({ align: "center", gap: 8, px: 10, py: 2, w: "full" }, [
                   ...(busy ? [ui.loader({ size: 14 })] : []),
                   ui.text(message, { size: 13, color: "text-muted", truncate: true, grow: 1, minW: 0, help: message }),
@@ -259,7 +261,7 @@ function installPrs(ctx, data, panels, review) {
         : []),
       ...(clusters.length
         ? [
-            ui.virtualList({
+            popupList.list({
               key: prefix + "pr-list",
               grow: 1,
               minH: 0,

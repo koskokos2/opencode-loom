@@ -126,6 +126,8 @@ def check_reader(out, launch, tap, key):
     assert visible(launch("restored-again", [], 5)) == restored
     up = {**wheel, "dy": 4600}
     opened = launch("thread-start", [up, tap("loom-preview-threads", 4.6)], 6)
+    assert not any(k and k.endswith(":Threads-fade-start") for k in opened)
+    assert any(k and k.endswith(":Threads-fade-end") and v["rect"][3] == 18 for k, v in opened.items())
     assert "loom-fold-thread2" in opened
     assert "Suggested change" in texts("thread-start") and "+ const limit = 40" in texts("thread-start")
 
@@ -134,7 +136,9 @@ def check_reader(out, launch, tap, key):
             k for k, v in tree.items() if k and k.startswith("loom-fold-thread") and 100 < v["rect"][1] < 750
         }
 
-    down = threads(launch("thread-down", [wheel], 6))
+    scrolled = launch("thread-down", [wheel], 6)
+    assert any(k and k.endswith(":Threads-fade-start") and v["rect"][3] == 14 for k, v in scrolled.items())
+    down = threads(scrolled)
     assert down and not threads(opened).intersection(down)
     again = threads(launch("thread-restored", [], 5))
     assert down.intersection(again), (down, again)

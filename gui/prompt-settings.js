@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { scrollFades } = require("./scroll-fades")
 const { EDITABLE_PROMPTS } = require("./generated/prompts")
 /** @type {Record<string,string>} */
 const defaults = require("./generated/settings-text").prompts
@@ -27,6 +28,7 @@ function updatePrompt(list, key, text) {
 }
 /** @param {WindowContext} ctx */
 function promptSettings(ctx) {
+  const form = scrollFades(ctx)
   const ui = require("@opencode/ui")
   const { Store, Dialog, Toast } = ctx.services
   const prompts = savedValue(Store, "prompts", { list: /** @type {Edit[]} */ ([]) })
@@ -62,7 +64,7 @@ function promptSettings(ctx) {
     changed.Version()
     const spec = EDITABLE_PROMPTS.find((p) => p.key === key)
     const vars = spec?.vars.map((v) => `{{${v}}}`).join(", ")
-    return ui.col({ w: "full", h: "full", gap: 8, pad: 16, scrollY: true }, [
+    return form.frame({ key: "loom-prompt-form", w: "full", h: "full", gap: 8, pad: 16, scrollY: true }, [
       ui.select({
         key: "loom-prompt-choice",
         label: "Agent prompt",

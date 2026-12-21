@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { installWatcher } = require("./git-watcher")
 const { worktrees } = require("./worktrees")
 const { installBackup } = require("./git-backup")
@@ -45,8 +46,16 @@ function statusRow(run, status) {
     }),
   ])
 }
+/** @param {Plan} plan */
+function actionTitle(plan) {
+  const { action, base, target } = plan
+  if (action === "discard") return "Discard changes"
+  if (base) return `${labels[action]} ${action === "rebase" ? "onto " : ""}origin/${base}`
+  return target ? `Switch to ${target.name}` : `${labels[action]} ${plan.branch}`
+}
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installGit(ctx, data) {
+  const logView = scrollFades(ctx)
   const { Dialog, Server, System, Toast } = ctx.services
   const changed = ctx.CreateSignal()
   /** @type {Set<string>} */
@@ -195,14 +204,7 @@ function installGit(ctx, data) {
       const plan = retry ? { ...retry, stash: true } : await prepare(git, action)
       if (!plan || isDisposed() || Dialog.AnyOpen()) return
       if (!sameCheckout(plan, git)) throw new Error("The checkout changed. Reopen the folder menu.")
-      const title =
-        action === "discard"
-          ? "Discard changes"
-          : plan.base
-            ? `${labels[action]} ${action === "rebase" ? "onto " : ""}origin/${plan.base}`
-            : plan.target
-              ? `Switch to ${plan.target.name}`
-              : `${labels[action]} ${plan.branch}`
+      const title = actionTitle(plan)
       const agents = busy(directory)
       const confirmed =
         !needsConfirmation(plan, shown, agents) ||
@@ -256,7 +258,7 @@ function installGit(ctx, data) {
     return ui.col({ w: "full", h: "full", pad: 12, gap: 9 }, [
       statusRow(run, status),
       ui.text(plan.directory, { size: 12, color: "text-muted", truncate: true, help: plan.directory }),
-      ui.col({ w: "full", minH: 0, grow: 1, scrollY: true }, [
+      logView.frame({ key: "loom-git-output", w: "full", minH: 0, grow: 1, scrollY: true }, [
         ui.code({ key: "loom-git-log", content: output || status, w: "full", wrap: true }),
       ]),
       ...(done?.stashBackup

@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { panelViews } = require("./pr-views")
 const { prKey } = require("./generated/pr-queue")
 const { relativeTime } = require("./generated/agent-activity")
@@ -206,6 +207,7 @@ function dashboardState(ctx, data, panels, records, reader) {
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels
  * @param {Records} records @param {()=>void} account @param {Reader} reader */
 function installDashboard(ctx, data, panels, records, account, reader) {
+  const queueList = scrollFades(ctx)
   const { System, Dialog } = ctx.services
   let mounted = ""
   let target = 0
@@ -442,7 +444,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
         : []),
       ...(entries.length
         ? [
-            ui.virtualList({
+            queueList.list({
               key,
               w: "full",
               grow: 1,

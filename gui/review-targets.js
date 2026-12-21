@@ -1,8 +1,9 @@
 const ui = require("@opencode/ui")
 /** @typedef {import("./review-checkout").Choice} Choice */
 /** @param {import("./review-checkout").Review} review @param {{choice:Choice,state:GitState}|undefined} confirmation
- * @param {boolean} running @param {(choice:Choice,state?:GitState)=>Promise<void>} pick */
-function reviewTargets(review, confirmation, running, pick) {
+ * @param {boolean} running @param {(choice:Choice,state?:GitState)=>Promise<void>} pick
+ * @param {ReturnType<typeof import("./scroll-fades").scrollFades>} targets */
+function reviewTargets(review, confirmation, running, pick, targets) {
   const { pr, folders } = review
   const holder = folders.find((state) => state.branch === pr.localBranch)
   const canCheckout = pr.state === "OPEN" && !!pr.headSha && !!pr.localBranch
@@ -85,6 +86,6 @@ function reviewTargets(review, confirmation, running, pick) {
       )
     }
   }
-  return ui.col({ w: "full", grow: 1, minH: 0, gap: 10, scrollY: true }, children)
+  return targets.frame({ key: "loom-review-targets", w: "full", grow: 1, minH: 0, gap: 10, scrollY: true }, children)
 }
 module.exports = { reviewTargets }

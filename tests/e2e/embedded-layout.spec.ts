@@ -234,6 +234,26 @@ test("Commit controls keep their insets, visible labels and neutral colors acros
   }
 })
 
+test("file lists fade only toward hidden rows, including after filtering", async ({ page }) => {
+  await openViewer(page, 60, true)
+  async function check(selector: string) {
+    const list = page.locator(selector)
+    await expect(list).toHaveCSS("mask-image", /18px/)
+    await expect(list).not.toHaveCSS("mask-image", /14px/)
+    await list.evaluate((el) => (el.scrollTop = (el.scrollHeight - el.clientHeight) / 2))
+    await expect(list).toHaveCSS("mask-image", /14px.*18px/)
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect(list).toHaveCSS("mask-image", /14px/)
+    await expect(list).not.toHaveCSS("mask-image", /18px/)
+  }
+  await check(".wcp-list")
+  await page.locator(".wcp-files-toggle").click()
+  await page.locator(".wcp-files-button").click()
+  await check(".wcp-files-list")
+  await page.locator(".wcp-files-search").fill("item-42")
+  await expect(page.locator(".wcp-files-list")).toHaveCSS("mask-image", "none")
+})
+
 test("File-list controls fill the strip and Reset appears without moving filter rows", async ({ page }) => {
   await openViewer(page, 1, false, "test")
   const toggle = page.locator(".wcp-files-toggle")

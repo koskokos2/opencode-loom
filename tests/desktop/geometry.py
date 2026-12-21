@@ -155,6 +155,7 @@ def check_large(out, run, tap, fixture, render, menu):
     large.write_text(json.dumps(data))
     scroll = {"type": "scroll", "t": 1.15, "x": 125, "y": 441, "dy": -5300, "dur": 1}
     scrolled = run("large-scroll", menu("side") + [scroll], source=large)
+    assert "loom-rows-fade-start" in scrolled and "loom-rows-fade-end" in scrolled
     assert 0 < len(titles(scrolled)) < 100 and any("Review batch" in title for title in titles(scrolled))
     results = run(
         "large-filter",
@@ -163,6 +164,7 @@ def check_large(out, run, tap, fixture, render, menu):
         source=large,
     )
     assert titles(results) == ["Review batch 4999"]
+    assert "loom-rows-fade-start" not in results and "loom-rows-fade-end" not in results
 
     def anchor(rows):
         assert_fit(rows)

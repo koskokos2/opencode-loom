@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
 const { choiceChip, emptyResults } = require("./picker-controls")
@@ -15,6 +16,8 @@ const authors = { user: "You", assistant: "Agent", compaction: "Summary", title:
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree */
 function createHistory(ctx, data, tree) {
+  const matches = scrollFades(ctx, "surface-1")
+  const scopes = scrollFades(ctx, "surface-1", 28, 40)
   const { Server, Sessions, Dialog, Tabs, Composer, Menu, Toast, I18n } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
@@ -255,6 +258,8 @@ function createHistory(ctx, data, tree) {
     const revision = changed.Version()
     editor.Version()
     return renderHistory({
+      matches,
+      scopes,
       copySetting: needsIndex
         ? () => {
             ctx.services.System.CopyText(indexSetting)
@@ -295,6 +300,7 @@ function createHistory(ctx, data, tree) {
 }
 
 /** @param {{
+ * matches:ReturnType<typeof scrollFades>, scopes:ReturnType<typeof scrollFades>,
  * toggle:UiNode, revision:number, editor:Editor, rows:Match[], cursor:number, expanded:string, sessionKeys:string[],
  * preview?:RpcResults["sessionTextRead"], full:boolean,toggleFull:()=>void,newest:boolean, wider:string,message:string,
  * projects:Project[],project?:Project,scope:(project?:Project)=>void,
@@ -476,10 +482,9 @@ function renderHistory(view) {
       view.toggle,
     ]),
     ui.row({ w: "full", align: "center", gap: 6 }, [
-      ui.frame(
+      view.scopes.frame(
         {
           key: "loom-history-projects",
-          direction: "row",
           align: "center",
           grow: 1,
           minW: 0,
@@ -503,7 +508,7 @@ function renderHistory(view) {
       : []),
     ...(view.copySetting
       ? [
-          emptyResults(message, false, [
+          emptyResults(view.matches, message, false, [
             ui.text(indexSetting, { mono: true, size: 12, wrap: true }),
             ui.button({
               key: "loom-history-copy-setting",
@@ -522,11 +527,15 @@ function renderHistory(view) {
           ]),
         ]
       : message
-        ? [rows.length ? ui.text(message, { size: 13, pad: 8, color: "text-muted" }) : emptyResults(message)]
+        ? [
+            rows.length
+              ? ui.text(message, { size: 13, pad: 8, color: "text-muted" })
+              : emptyResults(view.matches, message),
+          ]
         : []),
     ...(rows.length
       ? [
-          ui.virtualList({
+          view.matches.list({
             key: "loom-history",
             count: rows.length,
             w: "full",

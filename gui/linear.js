@@ -1,7 +1,9 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {ReturnType<typeof import("./pr-data").createPrData>} records */
 function installLinear(ctx, rpc, records) {
+  const teamList = scrollFades(ctx)
   const { Dialog, System } = ctx.services
   const changed = ctx.CreateSignal()
   const code = ctx.CreateEditor()
@@ -240,7 +242,7 @@ function installLinear(ctx, rpc, records) {
         ]),
       )
     }
-    return ui.frame({ w: "full", h: "full", pad: 16, gap: 14, scrollY: true }, children)
+    return teamList.frame({ key: "loom-linear-list", w: "full", h: "full", pad: 16, gap: 14, scrollY: true }, children)
   }
   function open() {
     if (Dialog.IsOpen("linear")) return

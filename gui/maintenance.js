@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 /** @type {Record<string,string>} */
 const text = require("./generated/git-text")
@@ -6,6 +7,7 @@ const text = require("./generated/git-text")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(health:Health)=>void} draft */
 function installMaintenance(ctx, data, draft) {
+  const reports = scrollFades(ctx)
   const { Store, System, Toast, Dialog, Server } = ctx.services
   const options = savedValue(Store, "maintenance", { enabled: true, branches: 300, stashes: 50 })
   /** @type {StoreValue<{repos:string[]}>} */
@@ -215,7 +217,7 @@ function installMaintenance(ctx, data, draft) {
         if (health) parts.push(ui.text(health.details, { w: "full", size: 12, wrap: true, color: "text-muted" }))
       }
     }
-    return ui.col({ w: "full", h: "full", scrollY: true, gap: 9, pad: 12 }, parts)
+    return reports.frame({ key: "loom-maintenance-list", w: "full", h: "full", scrollY: true, gap: 9, pad: 12 }, parts)
   }
   ctx.AddDialog({ id: "maintenance", title: "Repository maintenance", size: "large", render })
   ctx.AddSetting({

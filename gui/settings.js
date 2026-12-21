@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { scrollFades } = require("./scroll-fades")
 const { promptSettings } = require("./prompt-settings")
 const { tabRetention } = require("./tab-retention")
 /** @param {TreeData} data @param {ReturnType<ReturnType<typeof tabRetention>>} counts @param {boolean} connected */
@@ -25,6 +26,8 @@ function diagnostics(data, counts, connected) {
 }
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./pr-data").createPrData>} records */
 function installSettings(ctx, data, records) {
+  const details = scrollFades(ctx)
+  const changelog = scrollFades(ctx)
   const ui = require("@opencode/ui")
   const { Store, Server, Dialog, System, I18n, App, Toast } = ctx.services
   const counts = tabRetention(ctx, data)
@@ -114,7 +117,7 @@ function installSettings(ctx, data, records) {
     render: () => {
       changed.Version()
       const text = report()
-      return ui.col({ w: "full", h: "full", pad: 16, gap: 10, scrollY: true }, [
+      return details.frame({ key: "loom-diagnostics-body", w: "full", h: "full", pad: 16, gap: 10, scrollY: true }, [
         ui.text("Counts and timings for this window. No names, folder paths, prompts or credentials.", {
           wrap: true,
           w: "full",
@@ -145,7 +148,7 @@ function installSettings(ctx, data, records) {
     title: "Loom changelog",
     size: "large",
     render: () =>
-      ui.col(
+      changelog.frame(
         { key: "loom-release-notes", w: "full", h: "full", scrollY: true, gap: 8, pad: 16 },
         days.flatMap((day) => [
           ui.text(day.date, { weight: "semibold", size: 15, mt: 8 }),

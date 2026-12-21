@@ -1,9 +1,11 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { installTimeline } = require("./git-timeline")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./recovery").recovery>} recovery
  * @param {(directory:string)=>boolean} busy @param {Set<string>} locks */
 function installBackup(ctx, data, recovery, busy, locks) {
+  const backupList = scrollFades(ctx)
   const { Dialog, Toast, Tabs } = ctx.services
   const changed = ctx.CreateSignal()
   const timeline = installTimeline(ctx, data, recovery, inspect)
@@ -130,7 +132,7 @@ function installBackup(ctx, data, recovery, busy, locks) {
       }
     }
     return ui.col({ pad: 12, gap: 8, h: "full", w: "full" }, [
-      ui.col({ grow: 1, minH: 0, w: "full", scrollY: true, gap: 6 }, parts),
+      backupList.frame({ key: "loom-backup-list", grow: 1, minH: 0, w: "full", scrollY: true, gap: 6 }, parts),
       ui.row({ w: "full", gap: 6, wrap: true }, [
         ui.button({
           key: "loom-backup-back",

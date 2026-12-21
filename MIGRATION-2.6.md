@@ -824,6 +824,15 @@ Desktop draws its own field border, keycaps and scrollbars. The history toggle r
 - [x] **Verify** — Checked one dispatch per submission, the rocket’s staged snapshot, active sessions, checkout identity, index changes and lost replies. Exercised the website demo with the button, keyboard shortcut, rocket and standalone **Commit**.
 - [x] **Hunt and retest** — On Desktop 2.6.6 the rocket staged an unstaged file, drafted with a simulated model and pushed one real commit to a disposable local remote. Tested a rejecting hook, a rejected button push, shortcut submission, push-only retry and a lost reply. Inspected the screenshots and element trees. Passed 1,453 automated tests, 45 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
 
+### 2026-12-21 · Scroll fades on macOS 2.6.6
+
+- [x] **Compare** — Checked the masks and scroll thresholds in frozen Loom `13ba90d`. Restored 20/32 points at the top and bottom of the sidebar and **All**, 14/18 in PRs, 24 at both edges of the icon picker and 28/40 across **History** project filters.
+- [x] **Implement** — Applied the same behavior to other native lists, scrolling dialogs and the two **Git changes** file lists. Desktop’s plugin API exposes scroll geometry but no mask. Fixed gradients use the theme background. The fade signal fires only when an edge changes, independently of row versions and PR position tracking.
+- [x] **Verify** — Inspected light and dark captures at the start, middle and end, including right-to-left categories. Checked a list that fits, live resizing, filtering, arrow-key jumps, and hover and secondary clicks inside the fade. Replayed the sidebar, **Sessions**, groups, aliases, activity, settings, search, Inbox, Git, recovery, PR dashboard, review and reader. Verified the website demos in Chromium.
+- [x] **Hunt and retest** — Native horizontal categories needed a row to receive scroll events. Chromium retained a stale mask when filtering down to one file. Both file lists now measure the virtual rows and viewport together. Confirmed that removing just the new CSS rules reproduces the previous contract hash.
+- [x] **Performance** — Compared four runs per build against `c6b3832` with 5,000 extra sessions. The same rows stayed visible at the same offsets. Across runs, median frame CPU time rose from 0.86 to 1.12 ms and the 95th percentile from 2.83 to 4.06 ms. All frames after startup met the 16.67 ms budget.
+- [x] **Checks** — Passed 1,456 automated tests, 46 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

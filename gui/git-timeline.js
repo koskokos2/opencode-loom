@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 /** @type {Record<string,string>} */
 const text = require("./generated/git-text")
 /** @typedef {RpcResults["gitActivity"]["entries"][number]} Entry */
@@ -50,6 +51,7 @@ function describe(item, restored, i18n) {
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {Recovery} recovery @param {(path:string,sha:string)=>void} inspect */
 function installTimeline(ctx, data, recovery, inspect) {
+  const logList = scrollFades(ctx)
   const { Dialog, System, Sessions, I18n } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
@@ -273,7 +275,7 @@ function installTimeline(ctx, data, recovery, inspect) {
       ),
       ...(message ? [ui.text(message, { color: "status-warning", size: 13, wrap: true, w: "full" })] : []),
       selected.length
-        ? ui.virtualList({
+        ? logList.list({
             key: "loom-log-rows",
             count: selected.length,
             grow: 1,

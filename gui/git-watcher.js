@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { priorities, statusInput } = require("./git-model")
 const setup = "git config --local core.fsmonitor true"
 const cache = "git config --local core.untrackedCache true"
@@ -41,8 +42,8 @@ function folderRow(path, check, rank, running, loading, i18n) {
   ])
 }
 
-/** @param {WindowContext} ctx @param {boolean} supported */
-function optimizations(ctx, supported) {
+/** @param {WindowContext} ctx @param {boolean} supported @param {ReturnType<typeof scrollFades>} info */
+function optimizations(ctx, supported, info) {
   /** @param {string} command @param {string} label */
   const copy = (command, label) =>
     ui.row({ w: "full", gap: 6, align: "center" }, [
@@ -51,7 +52,7 @@ function optimizations(ctx, supported) {
     ])
   /** @param {string} text */
   const note = (text) => ui.text(text, { size: 13, w: "full", color: "text-muted", wrap: true })
-  return ui.col({ w: "full", gap: 6, scrollY: true, maxH: 225 }, [
+  return info.frame({ key: "loom-optimization-list", w: "full", gap: 6, scrollY: true, maxH: 225 }, [
     ui.text("Built-in file watcher", { size: 14, weight: "semibold" }),
     ...(supported
       ? [
@@ -71,6 +72,8 @@ function optimizations(ctx, supported) {
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installWatcher(ctx, data) {
+  const folderList = scrollFades(ctx)
+  const hints = scrollFades(ctx)
   const { Dialog, System, Sessions } = ctx.services
   let expanded = false
   const changed = ctx.CreateSignal()
@@ -207,7 +210,7 @@ function installWatcher(ctx, data) {
           ]
         : []),
       paths.length
-        ? ui.virtualList({
+        ? folderList.list({
             key: "loom-watcher-list",
             w: "full",
             grow: 1,
@@ -236,7 +239,7 @@ function installWatcher(ctx, data) {
           },
         }),
       ]),
-      ...(expanded ? [optimizations(ctx, !!info?.watcherSupported)] : []),
+      ...(expanded ? [optimizations(ctx, !!info?.watcherSupported, hints)] : []),
     ])
   }
   ctx.AddDialog({ id: "git-status", title: "Git status", size: "large", render, onDismiss: clear })

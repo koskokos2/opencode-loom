@@ -1,11 +1,31 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { status } = require("./model")
 const { titleScroll } = require("./title-scroll")
 const { relativeTime, formatElapsed, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
 
+/** @param {string[]} tasks */
+function taskProgress(tasks) {
+  const done = tasks.filter((task) => task.startsWith("✓ ")).length
+  return ui.box(
+    {
+      key: "loom-task-progress",
+      w: "full",
+      h: 6,
+      radius: 3,
+      fill: "surface-3",
+      clip: true,
+      label: `${done} of ${tasks.length} tasks complete`,
+    },
+    [ui.box({ h: 6, w: `${(100 * done) / tasks.length}%`, fill: "status-info", radius: 3 }, [])],
+  )
+}
+
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installPreview(ctx, data) {
+  const card = scrollFades(ctx)
+  const dialogBody = scrollFades(ctx, "surface-1")
   const { Sessions, Tabs, Dialog, Store, System, Popover } = ctx.services
   const changed = ctx.CreateSignal()
   let expanded = false
@@ -180,21 +200,7 @@ function installPreview(ctx, data) {
     ]
     if (!run) body.push(ui.text("No steps observed in this window yet.", { color: "text-muted", size: 13 }))
     if (run?.tasks.length) {
-      const done = run.tasks.filter((task) => task.startsWith("✓ ")).length
-      body.push(
-        ui.box(
-          {
-            key: "loom-task-progress",
-            w: "full",
-            h: 6,
-            radius: 3,
-            fill: "surface-3",
-            clip: true,
-            label: `${done} of ${run.tasks.length} tasks complete`,
-          },
-          [ui.box({ h: 6, w: `${(100 * done) / run.tasks.length}%`, fill: "status-info", radius: 3 }, [])],
-        ),
-      )
+      body.push(taskProgress(run.tasks))
       for (const task of run.tasks) body.push(ui.text(task, { size: 13, w: "full", wrap: true }))
     }
     if (run?.files.length) {
@@ -257,7 +263,10 @@ function installPreview(ctx, data) {
       },
       [
         header,
-        ui.col({ w: "full", maxH: 320, gap: 6, scrollY: true }, body),
+        (anchored ? card : dialogBody).frame(
+          { key: "loom-agent-list", w: "full", maxH: 320, gap: 6, scrollY: true },
+          body,
+        ),
         ui.row({ w: "full", gap: 8, mt: 6, align: "center", justify: "end" }, [
           ui.button({
             key: "loom-agent-changes",

@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { changes, previous, remember, snapshot } = require("./checkpoint-model")
 const { githubLink } = require("./palette-model")
@@ -10,6 +11,7 @@ const { githubLink } = require("./palette-model")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(pr:BranchPr)=>void} openPr */
 function installCheckpoints(ctx, data, openPr) {
+  const changesList = scrollFades(ctx)
   const { Store, Dialog, Sessions, System, Tabs, Server, I18n } = ctx.services
   /** @type {StoreValue<{list:Point[]}>} */
   const store = savedValue(Store, "checkpoints", { list: [] })
@@ -273,7 +275,10 @@ function installCheckpoints(ctx, data, openPr) {
     rows.push(...others(view))
     if (!rows.length) rows.push(line("Open a session in a Git worktree to start tracking changes."))
     return ui.col({ key: "loom-since", w: "full", h: "full", pad: 12, gap: 8 }, [
-      ui.col({ key: "loom-since-body-" + visit?.directory, w: "full", grow: 1, minH: 0, gap: 7, scrollY: true }, rows),
+      changesList.frame(
+        { key: "loom-since-body-" + visit?.directory, w: "full", grow: 1, minH: 0, gap: 7, scrollY: true },
+        rows,
+      ),
       ui.row({ gap: 6, w: "full" }, buttons),
     ])
   }

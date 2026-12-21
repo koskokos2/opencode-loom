@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { paletteQuery } = require("./generated/palette-query")
 const { results } = require("./palette-model")
@@ -8,6 +9,7 @@ const { results } = require("./palette-model")
  * @param {ReturnType<typeof import("./prs").installPrs>} prs @param {()=>void} next
  * @param {(tab:string,query?:string)=>void} switchTab */
 function createPalette(ctx, data, tree, prs, next, switchTab) {
+  const matches = scrollFades(ctx, "surface-1")
   const { Dialog, Sessions, System, Server, Tabs, Menu } = ctx.services
   const editor = tree.popup
   const changed = ctx.CreateSignal()
@@ -192,7 +194,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     const body = [ui.row({ key: "loom-picker-search", gap: 4, mb: 8, w: "full", h: 28, align: "center" }, header)]
     if (items.length)
       body.push(
-        ui.virtualList({
+        matches.list({
           key: "loom-palette",
           grow: 1,
           minH: 0,

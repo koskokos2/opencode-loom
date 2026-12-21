@@ -46,7 +46,49 @@ def check_picker_frame(rows, width=1200, height=800):
             assert size == 31
 
 
+def check_scroll_fades(out, run, key):
+    # The current session opens in the middle of the short viewport.
+    for popup in (False, True):
+        prefix = "loom-popup-rows" if popup else "loom-rows"
+        start = [key("e", cmd=True, shift=True)] if popup else []
+        for name, delta, top, bottom in [
+            ("first", 1600, False, True),
+            ("middle", 0, True, True),
+            ("last", -1600, True, False),
+        ]:
+            wheel = {"type": "scroll", "t": 1, "x": 520 if popup else 105, "y": 364, "dy": delta, "dur": 0.5}
+            rows = run(
+                prefix + "-" + name,
+                start + ([wheel] if delta else []),
+                "sessions",
+                height=540,
+                scheme="light" if popup else "dark",
+            )
+            x, y, w, h = rows[prefix]["rect"]
+            assert (prefix + "-fade-start" in rows) == top
+            assert (prefix + "-fade-end" in rows) == bottom
+            if top:
+                assert rows[prefix + "-fade-start"]["rect"] == [x, y, w, 20]
+            if bottom:
+                assert rows[prefix + "-fade-end"]["rect"] == [x, y + h - 32, w, 32]
+            if name == "middle" and not popup:
+                # Exercise a real pointer hit in the gradient, without targeting a key.
+                point = {"x": x + 90, "y": y + h - 15}
+                hover = {"type": "move", "t": 0.8, **point}
+                moved = run("fade-hover", [hover], "sessions", height=540, scheme="dark")
+                button = next(
+                    v["rect"]
+                    for k, v in moved.items()
+                    if k and k.startswith("loom-archive-") and y + h - 32 < v["rect"][1] < y + h
+                )
+                assert contrast(out / "fade-hover", button) > 30
+                click = {"type": "secondary-click", "t": 1.3, **point}
+                menu = run("fade-menu", [hover, click], "sessions", height=540, scheme="dark")
+                assert "popup-item-changes" in menu
+
+
 def check_appearance(out, run, tap, key, fixture):
+    check_scroll_fades(out, run, key)
     root = Path(__file__).resolve().parents[2]
     # Hold the native startup state in a disposable plugin. Real Chromium
     # startup timing varies too much to capture this frame reliably.
@@ -152,6 +194,8 @@ def check_appearance(out, run, tap, key, fixture):
     )
     start = [key("e", cmd=True, shift=True)]
     picker = run("appearance-picker", start, "sessions")
+    assert "loom-rows-fade-start" not in picker and "loom-rows-fade-end" not in picker
+    assert "loom-popup-rows-fade-end" in picker
     check_picker_frame(picker)
     check_picker_frame(run("picker-top-tabs", start, "horizontal", height=900), height=900)
     resized = run(

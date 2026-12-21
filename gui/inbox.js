@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { notices, partition, midnight, afterChecks } = require("./inbox-model")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
@@ -89,6 +90,7 @@ function inboxState(ctx, data, records, tree) {
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {Records} records @param {()=>void} open */
 function createInbox(ctx, data, tree, records, open) {
+  const noticeList = scrollFades(ctx, "surface-1")
   const { Dialog, Menu, Tabs, Server } = ctx.services
   const { read, snooze } = inboxState(ctx, data, records, tree)
   const editor = ctx.CreateEditor()
@@ -279,7 +281,7 @@ function createInbox(ctx, data, tree, records, open) {
         }),
       ]),
       items.length
-        ? ui.virtualList({
+        ? noticeList.list({
             key: "loom-choice-list",
             count: items.length,
             w: "full",

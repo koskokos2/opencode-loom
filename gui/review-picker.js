@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { pasted, valid } = require("./pr-dashboard-model")
 const { openReviewPanels } = require("./panel-history")
 const { reviewCheckout } = require("./review-checkout")
@@ -11,6 +12,8 @@ const { stateIcon } = require("./pr-mark")
 /** @typedef {RpcResults["githubSearchReviewPrs"]["items"][number]} Item */
 /** @param {WindowContext} ctx @param {TreeData} data @param {import("./review-checkout").Git} git */
 function installReview(ctx, data, git) {
+  const resultsList = scrollFades(ctx)
+  const targetList = scrollFades(ctx)
   const { Dialog, Sessions, System, Server, Layout, Toast } = ctx.services
   const changed = ctx.CreateSignal()
   const editor = ctx.CreateEditor()
@@ -224,7 +227,7 @@ function installReview(ctx, data, git) {
           ]
         : []),
       ...(review
-        ? [reviewTargets(review, confirmation, running, pick)]
+        ? [reviewTargets(review, confirmation, running, pick, targetList)]
         : [
             ui.text(source, { size: 12, truncate: true, color: "text-muted", help: source }),
             ui.field({
@@ -246,7 +249,7 @@ function installReview(ctx, data, git) {
               : []),
             ...(items.length
               ? [
-                  ui.virtualList({
+                  resultsList.list({
                     key: "loom-review-results",
                     w: "full",
                     grow: 1,

@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { scrollFades } = require("./scroll-fades")
 const { createInbox } = require("./inbox")
 const { createHistory } = require("./history")
 const { createPalette } = require("./palette")
@@ -17,6 +18,7 @@ const tabs = [
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {ReturnType<typeof import("./pr-reader").installReader>} reader */
 function createChoices(ctx, data, tree, reader) {
+  const folders = scrollFades(ctx, "surface-1")
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
   let cursor = 0
@@ -85,7 +87,7 @@ function createChoices(ctx, data, tree, reader) {
         }),
       ]),
       rows.length
-        ? ui.virtualList({
+        ? folders.list({
             key: "loom-choice-list",
             count,
             grow: 1,
@@ -107,7 +109,7 @@ function createChoices(ctx, data, tree, reader) {
                 (e) => void tree.folderMenu(rows[i].group, true, e),
               ),
           })
-        : emptyResults(filter ? "No matches" : "No local folders"),
+        : emptyResults(folders, filter ? "No matches" : "No local folders"),
     ])
   }
   return {
