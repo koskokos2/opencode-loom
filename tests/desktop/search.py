@@ -4,6 +4,7 @@ from secrets import token_hex
 from threading import Event
 from time import time
 
+from groups import plain_menu
 from sidebar import elements, seeded
 
 
@@ -104,8 +105,10 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     assert ticket in search("ticket", "DEMO-1")
     ticket_menu = search("ticket-actions", "DEMO-1", [tap(ticket, 2.7, secondary=True)])
     assert ticket_menu["popup-item-copy"]["label"] == "Copy ticket link"
+    assert "example/demo #17" in plain_menu(out, "ticket-actions")
     pr_menu = search("pr-actions", "pr:ready #17", [tap(pr, 2.7, secondary=True)])
     assert "popup-item-reader" in pr_menu and "popup-item-since" in pr_menu
+    assert plain_menu(out, "pr-actions")[:2] == ["Since I last looked", "Open on GitHub"]
     hidden = seeded(out, gui, "hidden-team", {"sprintTeams": {"hidden": ["team"]}})
     assert ticket not in search("hidden-team", "DEMO-1", plugin=hidden)
     preview = [key("ArrowRight", 2.7)]
@@ -118,6 +121,18 @@ def check_search(out, run, tap, key, request, url, directories, second, gui):
     assert row in collapsed and collapsed["loom-preview-" + other["id"]]["label"] == "Preview"
     menu = search("actions", "sapphire", [key("Enter", 2.8, shift=True)], history=True)
     assert "popup-item-reference" in menu
+    labels = plain_menu(out, "actions")
+    assert labels[:3] == ["Open", "Preview", "Reference in current session"]
+    assert labels[-7:] == ["Rename", "Move", "Fork", "Changes", "Pin", "Pin globally", "Archive"], labels
+    assert "popup-item-session" not in menu
+    pinned = search(
+        "history-pin",
+        "sapphire",
+        [tap(row, 2.7, secondary=True), tap("popup-item-global", 3.2), key(".", 3.9, cmd=True)],
+        history=True,
+        at=4.6,
+    )
+    assert row in pinned and pinned["popup-item-unpin"]["label"] == "Unpin globally"
     reference = run(
         "reference",
         [

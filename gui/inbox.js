@@ -114,6 +114,10 @@ function createInbox(ctx, data, tree, records, open) {
   async function menu(row, event, later = false) {
     const sleeping = mode === "snoozed"
     if (sleeping && later) return snooze(row, "restore")
+    const session =
+      !later && row.kind === "session"
+        ? tree.sessionOptions(event, row.item, row.folder, data.unread().has(row.item.id), true)
+        : undefined
     const title =
       row.kind === "pr"
         ? `Open PR #${row.pr.number}`
@@ -121,30 +125,26 @@ function createInbox(ctx, data, tree, records, open) {
           ? "Show Git output"
           : row.kind === "collision"
             ? "Compare edits"
-            : row.kind === "git"
-              ? "Changes"
-              : row.request
-                ? "Open request"
-                : "Open session"
+            : "Changes"
     const choice = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-later-" + noticeKey(row) }),
       items: [
-        ...(later
+        ...(sleeping
+          ? [{ id: "restore", title: "Restore" }]
+          : [
+              { id: "tomorrow", title: "Until tomorrow" },
+              { id: "update", title: "Until the next update" },
+              ...(row.checking ? [{ id: "checks", title: "Until checks finish" }] : []),
+            ]),
+        ...(session?.items ?? []),
+        ...(later || session
           ? []
           : /** @type {MenuEntry[]} */ ([
-              { id: "open", title, icon: "arrow-up-right" },
-              ...(row.kind === "session" ? [{ id: "actions", title: "Session actions", icon: "checklist" }] : []),
-              ...(row.kind === "git" ? [{ id: "folder", title: "Folder actions", icon: "folder" }] : []),
-              ...(row.kind === "pr" ? [{ id: "copy", title: "Copy PR link", icon: "copy" }] : []),
               { kind: "separator" },
+              { id: "open", title },
+              ...(row.kind === "git" ? [{ id: "folder", title: "Folder actions" }] : []),
+              ...(row.kind === "pr" ? [{ id: "copy", title: "Copy PR link" }] : []),
             ])),
-        ...(sleeping
-          ? [{ id: "restore", title: "Restore", icon: "arrow-undo-down" }]
-          : [
-              { id: "tomorrow", title: "Until tomorrow", icon: "clock" },
-              { id: "update", title: "Until next update", icon: "refresh" },
-              ...(row.checking ? [{ id: "checks", title: "Until checks finish", icon: "check" }] : []),
-            ]),
       ],
     })
     if (
@@ -154,12 +154,12 @@ function createInbox(ctx, data, tree, records, open) {
       !read().entries.some((item) => item.key === row.key && item.version === row.version)
     )
       return
+    editor.Focus()
     if (choice === "open") return visit(row)
     if (choice === "copy" && row.kind === "pr") return ctx.services.System.CopyText(row.pr.url)
     if (choice === "folder" && row.kind === "git") return tree.folderMenu(row.folder, true, event)
-    if (choice === "actions" && row.kind === "session")
-      return tree.sessionMenu(event, row.item, row.folder, data.unread().has(row.item.id), true)
-    snooze(row, choice)
+    if (["restore", "tomorrow", "update", "checks"].includes(choice)) return snooze(row, choice)
+    return session?.run(choice)
   }
   /** @param {Notice} row */
   function visit(row) {

@@ -83,20 +83,23 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (row.kind === "folder") return tree.folderMenu(row.group, true, event, true)
     if (row.kind !== "link") return
     const token = revision
+    const links = row.linked || []
     const id = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
-        ...(row.review ? [{ id: "reader", title: `Open PR #${row.review.pr.number}`, icon: "review" }] : []),
+        ...(row.review ? [{ id: "since", title: "Since I last looked" }] : []),
+        ...links.map((pr, i) => ({ id: `linked-${i}`, title: `${pr.repo} #${pr.number}` })),
         {
           id: "open",
           title: row.review ? "Open on GitHub" : "Open in Linear",
-          icon: row.review ? "github" : "arrow-up-right",
         },
-        { id: "copy", title: row.review ? "Copy PR link" : "Copy ticket link", icon: "copy" },
-        ...(row.review ? [{ id: "since", title: "Since I last looked", icon: "clock" }] : []),
+        ...(row.review ? [{ id: "reader", title: `Open PR #${row.review.pr.number}` }] : []),
+        { id: "copy", title: row.review ? "Copy PR link" : "Copy ticket link" },
       ],
     })
     if (token !== revision || !valid(row)) return
+    const linked = links.find((_, i) => id === `linked-${i}`)
+    if (linked) return System.OpenExternal(linked.url)
     if (id === "reader" && row.review) return open(row)
     if (id === "copy") System.CopyText(row.url)
     if (id === "open") System.OpenExternal(row.url)

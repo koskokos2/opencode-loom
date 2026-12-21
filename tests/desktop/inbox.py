@@ -1,5 +1,6 @@
 """Inbox grouping, attention shortcuts, snoozing and restoring in Desktop."""
 
+from groups import plain_menu
 from sidebar import elements, seeded
 
 
@@ -13,7 +14,11 @@ def check_inbox(out, run, tap, key):
     choices = [(k, v["label"]) for k, v in rows.items() if k and k.startswith("loom-choice-ses_")]
     first, title = choices[0]
     context = run("inbox-actions", start + [tap(first, 1, secondary=True)])
-    assert "popup-item-open" in context and "popup-item-actions" in context
+    assert "popup-item-read" in context and "popup-item-actions" not in context
+    labels = plain_menu(out, "inbox-actions")
+    assert labels[:2] == ["Until tomorrow", "Until the next update"]
+    assert labels[2] in ("Mark as read", "Mark as unread")
+    assert labels[3:] == ["Changes", "Pin", "Pin globally"]
     assert rows["loom-inbox-all"]["rect"][3] == 22
     next_item = key("n", 0.45, cmd=True, alt=True)
     assert run("inbox-next", [next_item])["title-button"]["label"] == title

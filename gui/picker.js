@@ -151,6 +151,22 @@ function installPicker(ctx, data, tree, prs) {
   let usedKeys = false
   let showHints = false
   let selected = "all"
+  // The 2.5 fit dialog centered a min(70vh, 640px) body. Only the
+  // overlay reports the whole window, including the optional tab bar.
+  let height = 560
+  ctx.AddSlot({
+    id: "picker-size",
+    at: "window.overlay",
+    render: (_, bounds) => {
+      if (!bounds.height || !Number.isFinite(bounds.height)) return null
+      const next = Math.min(640, Math.round(bounds.height * 0.7))
+      if (height !== next) {
+        height = next
+        if (Dialog.IsOpen("switcher")) changed.Fire()
+      }
+      return null
+    },
+  })
   /** @type {TaskHandle|undefined} */
   let focus
   const editors = new Map([
@@ -310,7 +326,9 @@ function installPicker(ctx, data, tree, prs) {
   ctx.AddDialog({
     id: "switcher",
     title: "Sessions",
-    size: "large",
+    size: "normal",
+    radius: 12,
+    hideScrollbar: true,
     onDismiss: close,
     render: () => {
       changed.Version()
@@ -319,7 +337,7 @@ function installPicker(ctx, data, tree, prs) {
       return ui.frame(
         {
           w: "full",
-          h: "full",
+          h: height,
           gap: 6,
           pt: 12,
           px: 6,
@@ -330,44 +348,45 @@ function installPicker(ctx, data, tree, prs) {
           },
         },
         [
-          ui.row({ w: "full", gap: 4, align: "center", wrap: true }, [
+          ui.row({ w: "full", gap: 4, mb: 2, align: "center", wrap: true }, [
             ...showing.map(({ id, label }) =>
               pickerTab(id, label, id === "active" ? needs : 0, selected === id, () => choose(id)),
             ),
-            ui.box({ grow: 1 }, []),
-            ui.iconButton({
-              key: "loom-keyboard",
-              icon: "opencode-worktree-sidebar:loom-keyboard",
-              label: "Keyboard shortcuts",
-              help: [
-                "⇥ Switch tabs · ⌘1–5 Jump to tab",
-                "⌘F Focus search · ⌘⇧. Visible tabs",
-                "↑↓ Move · ↵ Open · ⌘. Actions",
-                selected === "messages" && "→ Preview · ← Back · ⌥P Change project",
-                (selected === "messages" || selected === "all") && "⌥↵ Switch between titles and history",
-                selected === "prs" && "← → Switch PR list with an empty search",
-                selected === "new" && tree.aliases.remembered() && "⌥↵ Choose alias",
-                "⌘W Close",
-              ]
-                .filter(Boolean)
-                .join("\n"),
-              size: "small",
-              variant: "ghost-muted",
-              onPress: () => {
-                showHints = !showHints
-                changed.Fire()
-              },
-            }),
-            ui.iconButton({
-              key: "loom-tabs",
-              icon: "eye",
-              label: "Visible tabs",
-              help: "Visible tabs · Mod+Shift+.",
-              size: "small",
-              variant: "ghost-muted",
-              onPress: () => void customize(),
-            }),
-            closeButton(() => shortcut("mod+w")),
+            ui.row({ grow: 1, shrink: false, gap: 3, pr: 8, justify: "end", align: "center" }, [
+              ui.iconButton({
+                key: "loom-keyboard",
+                icon: "opencode-worktree-sidebar:loom-keyboard",
+                label: "Keyboard shortcuts",
+                help: [
+                  "⇥ Switch tabs · ⌘1–5 Jump to tab",
+                  "⌘F Focus search · ⌘⇧. Visible tabs",
+                  "↑↓ Move · ↵ Open · ⌘. Actions",
+                  selected === "messages" && "→ Preview · ← Back · ⌥P Change project",
+                  (selected === "messages" || selected === "all") && "⌥↵ Switch between titles and history",
+                  selected === "prs" && "← → Switch PR list with an empty search",
+                  selected === "new" && tree.aliases.remembered() && "⌥↵ Choose alias",
+                  "⌘W Close",
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+                size: "small",
+                variant: "ghost-muted",
+                onPress: () => {
+                  showHints = !showHints
+                  changed.Fire()
+                },
+              }),
+              ui.iconButton({
+                key: "loom-tabs",
+                icon: "eye",
+                label: "Visible tabs",
+                help: "Visible tabs · Mod+Shift+.",
+                size: "small",
+                variant: "ghost-muted",
+                onPress: () => void customize(),
+              }),
+              closeButton(() => shortcut("mod+w")),
+            ]),
           ]),
           selected === "all"
             ? ui.col({ grow: 1, minH: 0, w: "full" }, [

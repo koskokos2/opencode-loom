@@ -168,36 +168,37 @@ function createHistory(ctx, data, tree) {
     const pin = pinned.find(({ item }) => item.id === row.sessionID)
     const group = pin?.group || groups.find((g) => g.path === row.directory)
     const item = pin?.item || group?.items.find((i) => i.id === row.sessionID)
+    const session =
+      item && group && !row.archived
+        ? tree.sessionOptions(event, item, group, data.unread().has(item.id), true)
+        : undefined
     const choice = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
       items: [
-        { id: "open", title: "Open session", icon: "arrow-up-right" },
-        ...(match
-          ? [{ id: "preview", title: expanded === row.sessionID ? "Collapse preview" : "Preview", icon: "eye" }]
-          : []),
-        ...(canReference ? [{ id: "reference", title: "Reference in current session", icon: "edit" }] : []),
-        ...(item && !row.archived ? [{ id: "session", title: "Session actions", icon: "checklist" }] : []),
+        { id: "open", title: "Open" },
+        ...(match ? [{ id: "preview", title: expanded === row.sessionID ? "Hide preview" : "Preview" }] : []),
+        ...(canReference ? [{ id: "reference", title: "Reference in current session" }] : []),
         { kind: "separator" },
-        { id: "archive", title: row.archived ? "Unarchive" : "Archive", icon: "archive" },
+        ...(session?.items ?? [{ id: "archive", title: row.archived ? "Unarchive" : "Archive" }]),
       ],
     })
     if (token !== version || !Dialog.IsOpen("switcher")) return
-    if (choice === "open") open(row)
-    if (choice === "preview") void show(row)
-    if (choice === "session" && item && group && !row.archived)
-      return tree.sessionMenu(event, item, group, data.unread().has(item.id), true)
+    // Closing a pointer menu leaves no focused field. Keep the next
+    // keyboard action on the same result when the picker stays open.
+    editor.Focus()
+    if (choice === "open") return open(row)
+    if (choice === "preview") return void show(row)
     if (choice === "reference" && canReference && Composer.Active() && Sessions.Routed()?.id === here?.id) {
       stop()
       Dialog.Close()
       const prefix = match?.messageID ? `See message ${match.messageID} in earlier` : "See earlier"
       Composer.InsertText(`${prefix} session “${row.title}” (${match?.session || row.sessionID}). `)
       Composer.Focus()
-    }
-    if (choice === "archive") {
+    } else if (choice === "archive") {
       stop()
       Dialog.Close()
       await setArchived(row, !row.archived, true)
-    }
+    } else if (choice) return session?.run(choice)
   }
   /** @param {Match} row @param {boolean} archived @param {boolean} offerUndo */
   async function setArchived(row, archived, offerUndo) {

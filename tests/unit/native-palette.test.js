@@ -77,6 +77,16 @@ test("typed search combines Git, project and activity filters across pinned sess
   expect(keys("> switch branch:missing")).toEqual([])
   expect(keys("> inbox")).toEqual(["tab-active"])
 })
+test("ticket menus include only GitHub links for the listed repository and PR number", () => {
+  const ticket = {
+    id: "DEMO-1",
+    title: "Fix retries",
+    url: "https://linear.app/demo/issue/DEMO-1",
+    prs: [pr, { ...pr, number: 18 }, { ...pr, url: "https://example.org/other" }],
+  }
+  const [hit] = results("DEMO-1", data, lists, { tickets: [ticket] }, [])
+  expect(hit.linked).toEqual([pr])
+})
 test("a PR shared by a branch and the dashboard retains reviewers without duplicating results", () => {
   expect(keys("repo:tools pr:ready #17 @review")).toEqual(["pr-sample/tools#17"])
   expect(keys("pr:failed #17")).toEqual([])

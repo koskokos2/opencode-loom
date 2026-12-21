@@ -54,27 +54,41 @@ function historyButton(messages, onPress) {
   })
 }
 
-/** @param {string[]} keys @param {string} label */
-function hint(keys, label) {
-  return ui.row({ align: "center", gap: 5, shrink: false }, [
-    ...keys.map((key) => ui.keybind({ keys: key })),
-    ui.text(label, { size: 11, color: "text-muted" }),
-  ])
-}
-
 /** @param {string} tab @param {()=>void} hide @param {boolean} canAsk */
 function pickerFooter(tab, hide, canAsk) {
+  const alias = tab === "new" && canAsk
+  const compact = tab === "prs" || alias
+  /** @param {string[]} keys @param {string} label */
+  function hint(keys, label) {
+    return ui.row({ align: "center", gap: compact ? 3 : 5, shrink: false }, [
+      ...keys.map((key) => ui.keybind({ keys: key })),
+      ui.text(label, { size: 11, color: "text-muted" }),
+    ])
+  }
   return ui.row({ key: "loom-shortcuts", w: "full", align: "center", px: 8, pt: 7, gap: 8 }, [
-    ui.box({ pin: { top: 0, left: 0, right: 0 }, h: 1, fill: "border-weak" }, []),
-    ui.row({ grow: 1, minW: 0, align: "center", gap: 14, wrap: true }, [
-      hint(["Tab"], "Switch tabs"),
+    ui.box({ pin: { top: 0, left: -6, right: -6 }, h: 1, fill: "border-weak" }, []),
+    ui.row({ grow: 1, minW: 0, align: "center", gap: compact ? 6 : 14, wrap: true }, [
+      hint(["Tab"], "switch tab"),
       ...(tab === "prs" ? [hint(["ArrowLeft", "ArrowRight"], "Switch PR list")] : []),
-      hint(["ArrowUp", "ArrowDown"], "Move"),
-      hint(["Enter"], tab === "new" ? "Create" : "Open"),
-      hint(["mod+."], "Actions"),
-      ...(tab === "new" && canAsk ? [hint(["alt+Enter"], "Choose alias")] : []),
+      hint(["ArrowUp", "ArrowDown"], "move"),
+      hint(["Enter"], "open"),
+      ...(alias ? [hint(["alt+Enter"], "choose alias")] : []),
+      hint(["mod+."], "actions"),
     ]),
-    ui.button({ key: "loom-hide-hints", text: "Hide", size: "small", variant: "ghost-muted", onPress: hide }),
+    ui.box(
+      {
+        key: "loom-hide-hints",
+        label: "Hide",
+        role: "button",
+        focusable: true,
+        h: 24,
+        px: 4,
+        center: true,
+        hoverGroup: true,
+        onPress: hide,
+      },
+      [ui.text("Hide", { size: 11, color: "text-muted", hoverGroupColor: "text-strong" })],
+    ),
   ])
 }
 

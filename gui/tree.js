@@ -437,6 +437,7 @@ function createTree(ctx, data, reader, git) {
     recentSearches: () => void history.recent(),
     select,
     sessionMenu,
+    sessionOptions: session.options,
     folderMenu,
     draft,
     aliases,

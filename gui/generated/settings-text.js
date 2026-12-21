@@ -15,6 +15,13 @@ module.exports = {
   },
   "days": [
     {
+      "date": "2026-12-21",
+      "lines": [
+        "• Right-click a session in Inbox or History to reach its actions directly. Right-click a Linear ticket in All to open a linked PR.",
+        "• Fixed the oversized Sessions popup. It uses the 2.5 width and adjusts to the window height."
+      ]
+    },
+    {
       "date": "2026-12-20",
       "lines": [
         "• Fit Sidebar is the default. Filter restores idle counts and inline ages. Right-click for Recent searches and activity filters.",
@@ -100,18 +107,6 @@ module.exports = {
         "• Full width now works on every side panel tab, including terminals. Each session remembers your choice.",
         "• See when Loom last changed at the top of Settings › Loom, and open the changelog from there.",
         "• Fixed new sessions and other clicks stalling while GitHub was slow, incorrect PR links in the sidebar, and unresponsive checkboxes in older PR comments."
-      ]
-    },
-    {
-      "date": "2026-12-11",
-      "lines": [
-        "• Review several PRs alongside your local changes in separate tabs, even for repos you haven't cloned.",
-        "• A PR's blue dot now means someone is waiting for your reply. Filter review threads by whose turn it is.",
-        "• Commit suggested changes, tick checkboxes and re-run GitHub Actions directly from the PR panel.",
-        "• Move a session to another folder, even while it's running. Loom waits for the current step to finish.",
-        "• Jump to sidebar search with ⌘⇧F (Ctrl+Shift+F). Clear sidebar search controls how long your search stays after opening a session.",
-        "• Fix in new session now covers failed worktree and PR actions, staging and discarding changes.",
-        "• Fixed long diffs showing outdated lines after small edits."
       ]
     }
   ],

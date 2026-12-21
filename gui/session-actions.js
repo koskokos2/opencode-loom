@@ -198,41 +198,51 @@ function sessionActions(ctx, data, expand, preview, since) {
   }
   /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog @param {boolean} [result] */
   async function menu(e, item, folder, unread, dialog, result = false) {
+    const actions = options(e, item, folder, unread, dialog)
+    const id = await Menu.OpenAsync({
+      ...anchor(dialog, e),
+      items: result ? [{ id: "since", title: "Since I last looked" }, ...actions.items] : actions.items,
+    })
+    if (id === "since") return since({ directory: folder.path, id: item.id })
+    if (id) return actions.run(id)
+  }
+  /** @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
+  function options(e, item, folder, unread, dialog) {
     const pins = data.pins.Get()
     const local = pins.local.includes(item.id)
     const global = pins.global.includes(item.id)
-    const id = await Menu.OpenAsync({
-      ...anchor(dialog, e),
-      items: [
-        ...(result ? [{ id: "since", title: "Since I last looked" }] : []),
-        ...(!dialog && preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
-        { id: "read", title: unread ? "Mark as read" : "Mark as unread" },
-        { kind: "separator" },
-        ...(Server.IsLive()
-          ? [
-              { id: "rename", title: "Rename" },
-              { id: "move", title: "Move" },
-              { id: "fork", title: "Fork" },
-            ]
-          : []),
-        ...(folder.path ? [{ id: "changes", title: "Changes" }] : []),
-        { kind: "separator" },
-        {
-          id: local ? "unpin" : "local",
-          title: local ? "Unpin" : "Pin",
-        },
-        {
-          id: global ? "unpin" : "global",
-          title: global ? "Unpin globally" : "Pin globally",
-        },
-        ...(Server.IsLive()
-          ? /** @type {MenuEntry[]} */ ([{ kind: "separator" }, { id: "archive", title: "Archive" }])
-          : []),
-      ],
-    })
+    /** @type {MenuEntry[]} */
+    const items = [
+      ...(!dialog && preview.enabled() ? [{ id: "activity", title: "Agent activity" }] : []),
+      { id: "read", title: unread ? "Mark as read" : "Mark as unread" },
+      { kind: "separator" },
+      ...(Server.IsLive()
+        ? [
+            { id: "rename", title: "Rename" },
+            { id: "move", title: "Move" },
+            { id: "fork", title: "Fork" },
+          ]
+        : []),
+      ...(folder.path ? [{ id: "changes", title: "Changes" }] : []),
+      { kind: "separator" },
+      {
+        id: local ? "unpin" : "local",
+        title: local ? "Unpin" : "Pin",
+      },
+      {
+        id: global ? "unpin" : "global",
+        title: global ? "Unpin globally" : "Pin globally",
+      },
+      ...(Server.IsLive()
+        ? /** @type {MenuEntry[]} */ ([{ kind: "separator" }, { id: "archive", title: "Archive" }])
+        : []),
+    ]
+    return { items, run: (/** @type {string} */ id) => run(id, e, item, folder, unread, dialog) }
+  }
+  /** @param {string} id @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
+  async function run(id, e, item, folder, unread, dialog) {
     if (id === "activity") return preview.show(item.id)
     if (id === "changes") return data.changes.working(folder.path, item.id)
-    if (id === "since") return since({ directory: folder.path, id: item.id })
     if (id === "read") {
       const ids = new Set(data.marks.Get().unread)
       if (unread) ids.delete(item.id)
@@ -263,6 +273,7 @@ function sessionActions(ctx, data, expand, preview, since) {
   }
   return {
     menu,
+    options,
     pin,
     archive: (/** @type {Item} */ item, /** @type {Folder} */ folder, /** @type {boolean} */ dialog) =>
       perform("archive", item, folder, dialog, undefined),

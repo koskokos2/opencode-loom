@@ -31,6 +31,21 @@ def contrast(case, rect):
     return max(levels) - min(levels)
 
 
+def check_picker_frame(rows, width=1200, height=800):
+    # Desktop 2.5 fit dialog, with Loom's .wts-dialog height.
+    frame = rows["plugin-dialog-opencode-worktree-sidebar.switcher"]
+    w, h = min(width - 32, 480), min(round(height * 0.7), 640)
+    x, y = (width - w) / 2, (height - h) / 2
+    assert frame["rect"] == [x, y, w, h] and frame["radius"] == 12, frame["rect"]
+    assert rows["loom-all"]["rect"][:2] == [x + 6, y + 12]
+    assert rows["loom-picker-close"]["rect"] == [x + w - 38, y + 14, 24, 24]
+    if "loom-shortcuts" in rows:
+        left, top, span, size = rows["loom-shortcuts"]["rect"]
+        assert left == x + 6 and span == w - 12 and top + size == y + h - 8
+        if w == 480:
+            assert size == 31
+
+
 def check_appearance(out, run, tap, key, fixture):
     root = Path(__file__).resolve().parents[2]
     # Hold the native startup state in a disposable plugin. Real Chromium
@@ -137,6 +152,24 @@ def check_appearance(out, run, tap, key, fixture):
     )
     start = [key("e", cmd=True, shift=True)]
     picker = run("appearance-picker", start, "sessions")
+    check_picker_frame(picker)
+    check_picker_frame(run("picker-top-tabs", start, "horizontal", height=900), height=900)
+    resized = run(
+        "picker-resize",
+        start
+        + [
+            {"type": "type", "text": "retry", "t": 0.85},
+            {"type": "resize", "dh": -240, "dw": -500, "dur": 0.45, "t": 1.25},
+        ],
+        "sessions",
+    )
+    check_picker_frame(resized, width=700, height=560)
+    assert resized["input"]["focused"] and resized["input"]["text"] == "retry"
+    assert picker["loom-picker-search"]["rect"] == [366, 168, 468, 28]
+    assert picker["loom-popup-tree"]["rect"][:3] == [366, 204, 468]
+    for tab, height in [("active", 540), ("messages", 1100), ("prs", 800)]:
+        result = run("picker-size-" + tab, start + [tap("loom-popup-" + tab, 0.9)], "sessions", height=height)
+        check_picker_frame(result, height=height)
     assert picker["loom-all"]["rect"][3] == 28 and picker["loom-inbox-count"]["rect"][3] == 16
     assert picker["loom-all"]["rect"][0] == picker["loom-popup-filter"]["rect"][0]
     assert picker["loom-history-toggle"]["rect"][1] > picker["loom-tabs"]["rect"][1]
@@ -151,9 +184,13 @@ def check_appearance(out, run, tap, key, fixture):
         < picker["loom-picker-close"]["rect"][0]
     )
     hidden = start + [tap("loom-keyboard", 0.9)]
-    assert "loom-hide-hints" not in run("appearance-hints", hidden, "sessions")
+    no_hints = run("appearance-hints", hidden, "sessions")
+    check_picker_frame(no_hints)
+    assert "loom-hide-hints" not in no_hints
+    assert no_hints["loom-popup-tree"]["rect"][3] > picker["loom-popup-tree"]["rect"][3]
     assert "loom-tabs" not in run("appearance-close", hidden + [tap("loom-picker-close", 1.4)], "sessions")
     narrow = run("appearance-prs", start + [tap("loom-popup-prs", 0.9)], "sessions", width=400)
+    check_picker_frame(narrow, width=400)
     assert narrow["loom-tabs"]["rect"][1] == narrow["loom-picker-close"]["rect"][1]
     assert narrow["loom-panel-open"]["rect"][1] == narrow["loom-popup-refresh"]["rect"][1]
     assert narrow["loom-panel-open"]["rect"][1] > narrow["loom-popup-pr-search"]["rect"][1]
@@ -162,10 +199,12 @@ def check_appearance(out, run, tap, key, fixture):
     assert x - left == 24 and width - w == 48 and y - top == 48
     new = start + [tap("loom-popup-new", 0.9)]
     choices = run("appearance-new", new, "sessions", scheme="dark")
+    check_picker_frame(choices)
     folders = [v for k, v in choices.items() if k and k.startswith("choice-") and v.get("label")]
     assert folders[0]["label"] == "lumen" and folders[0]["itemSelected"]
     assert folders[1]["label"] == "harbor"
     folder_menu = run("appearance-new-menu", new + [key(".", 1.4, cmd=True)], "sessions")
+    assert folder_menu["popup-menu"]["rect"][2] == 160
     assert "popup-item-new" not in folder_menu and "popup-item-group" in folder_menu
     assert "popup-item-changes" in folder_menu and "popup-item-more" not in folder_menu
     activity = next(

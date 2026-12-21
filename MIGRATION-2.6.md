@@ -807,6 +807,17 @@ The checks used isolated profiles, simulated GitHub writes and simulated Linear 
 
 Desktop samples Option when the menu opens. To switch between the two sets of actions, reopen the menu with Option held or released. The native shell retains its own typography and padding.
 
+### 2026-12-21 · Sessions popup on macOS 2.6.6
+
+- [x] **Compare** — Frozen Loom `13ba90d` uses `size="fit"` in `dialog/popup.tsx`. Desktop `v2.5.1` maps that to the normal 480-point frame, with 16 points clear on each side in small windows. `popup.css` sets the body to 70% of the window height up to 640 points. The Chromium test host hard-codes a wider frame, so the native comparison uses the upstream CSS and archived screenshot.
+- [x] **Implement** — Replaced the 680 × 600 preset with the centered 480-point frame and 12-point corners. A `window.overlay` slot reads the window height and draws nothing. The controls at the right stay together. Restored the search offset, footer divider and compact hints.
+- [x] **Menus** — Compared `inbox.tsx`, `message-results.tsx` and `palette.tsx`. Restored text-only entries and flattened the session commands in **Inbox** and **History**. Snooze choices come first in **Inbox**. PR search starts with **Since I last looked**. Ticket menus list validated GitHub links. Kept additional open and copy commands on remote results.
+- [x] **Verify** — Measured 480 × 560 at 1200 × 800, 368 × 420 at 400 × 600 and the 640-point cap in tall windows. Inspected all five tabs, normal and compact headers, hints, history previews and native menu screenshots. Folder and session menus measure 160 points; **Reference in current session** takes the History menu to 198. Checked the website demo in Chromium.
+- [x] **Hunt** — A first pass using the sidebar height lost 25 points under top tabs. Switched to full-window bounds, checked zoom, and resized an open search to 700 × 560 with its query and focus intact. Fixed the close button dropping below the eye at 400 points and the PR footer wrapping at 480.
+- [x] **Retest** — Pinning from a pointer menu left History without keyboard focus. Restored focus and verified that **Pin globally** followed by ⌘. shows **Unpin globally** on the same result. Replayed layout, stress, grouping, aliases, session commands, Inbox and search in isolated Desktop 2.6.6 profiles. Rechecked all five demo tabs for overflow. Typecheck, lint, Ruff, 1,453 automated tests, 45 Chromium journeys, build and package smoke passed.
+
+Desktop draws its own field border, keycaps and scrollbars. The history toggle remains beside the search field to preserve the native clear button and keyboard handling. Shortcut hints can wrap in narrow windows.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

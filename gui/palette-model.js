@@ -12,11 +12,11 @@ const { actions, labels } = require("./git-model")
  * {kind:"activity"|"changes"|"watcher"|"worktree-create",group:Folder} |
  * {kind:"copy-branch",group:Folder,branch:string} |
  * {kind:"tab",tab:string,query?:string} |
- * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string} |
+ * {kind:"link",url:string,review?:import("./checkpoint-model").Review,directory?:string,linked?:Sprint["tickets"][number]["prs"]} |
  * {kind:"history",id:string} |
  * {kind:"refresh"|"next"|"since"|"maintenance"})} Result */
 
-/** @param {BranchPr} pr */
+/** @param {Pick<BranchPr,"repo"|"number"|"url">} pr */
 function githubLink(pr) {
   const expected = `https://github.com/${pr.repo}/pull/${pr.number}`
   return (
@@ -250,7 +250,15 @@ function addRemote(rows, matches, local, hidden, lists, sprint) {
         people: ticket.assignee ? [ticket.assignee] : [],
       })
     )
-      rows.push({ kind: "link", key: "ticket-" + ticket.id, section: "Linear", url: ticket.url, title, detail })
+      rows.push({
+        kind: "link",
+        key: "ticket-" + ticket.id,
+        section: "Linear",
+        url: ticket.url,
+        title,
+        detail,
+        linked: ticket.prs.filter(githubLink),
+      })
   }
 }
 
