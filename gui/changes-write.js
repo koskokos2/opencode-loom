@@ -106,7 +106,7 @@ function operation(rpc, directory, files, method, input, instructions) {
   const push = input.push === true
   return {
     title: push ? "Commit & Push" : "Commit",
-    confirmation: `${message}\n\nStaged files:\n${staged.join("\n")}`,
+    confirmation: push ? undefined : `${message}\n\nStaged files:\n${staged.join("\n")}`,
     run: () => rpc("gitCommit", { directory, message, push, snapshot }),
   }
 }
@@ -151,8 +151,7 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       const state = await check()
       const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
       const warned = overlap()
-      // Only discard and commit leave the viewer. The rocket's draft is
-      // preparation for the final Commit & Push confirmation.
+      // Commit & Push stays in the viewer, including the rocket's final step.
       if (op.confirmation) {
         exit()
         const confirmed = await Dialog.ConfirmAsync({
@@ -160,7 +159,6 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
           body: [
             directory,
             `${state.branch || "Detached HEAD"} · ${state.head?.slice(0, 8) || "No commits"}`,
-            input.push && `Push to ${state.tracking || state.upstream || "the configured remote"}`,
             warned && "Multiple sessions edited files in this checkout. Review the affected files before continuing.",
             op.confirmation,
           ]

@@ -45,7 +45,12 @@ function fixture() {
       if (env.disconnect) throw Error("private transport error")
       if (method === "gitDraftCommit")
         return { ok: true, message: "Change", snapshot: input.shipping ? "a".repeat(64) : undefined }
-      return { ok: env.ok, output: env.ok ? "" : "Hook failed", committed: env.ok, pushed: false }
+      return {
+        ok: env.ok,
+        output: env.ok ? "" : "Hook failed",
+        committed: env.ok,
+        pushed: env.ok && input.push === true,
+      }
     },
   }
   const git = { reserve: () => () => {}, busy: () => env.busy, failures: new Map() }
@@ -124,21 +129,24 @@ test("Draft stays in place; staging afterward still allows a reviewed manual com
   expect((await send("gitCommit", { message: "Edited draft" }, "new-index")).ok).toBe(true)
   expect(events).toEqual(["exit", "Commit?"])
 })
-test("the rocket asks once, after drafting, and cancelling prevents both commit and push", async () => {
-  const { env, calls, send } = fixture()
-  const events = []
-  env.exit = () => events.push("exit")
-  env.confirm = ({ title }) => {
-    events.push(title)
-    return false
+test("Commit & Push and the rocket dispatch once without a prompt or leaving Full width", async () => {
+  for (const shipping of [false, true]) {
+    const { env, calls, send } = fixture()
+    const events = []
+    env.exit = () => events.push("exit")
+    env.confirm = ({ title }) => {
+      events.push(title)
+      return false
+    }
+    const { message, snapshot } = shipping ? await send("gitDraftCommit", { shipping }) : { message: "Edited draft" }
+    if (shipping) expect(snapshot).toBe("a".repeat(64))
+    const result = await send("gitCommit", { message, snapshot, push: true })
+    expect(result).toMatchObject({ committed: true, pushed: true })
+    expect(events).toEqual([])
+    expect(calls.filter(([method]) => method === "gitCommit")).toEqual([
+      ["gitCommit", { directory, message, push: true, snapshot }],
+    ])
   }
-  const { message, snapshot } = await send("gitDraftCommit", { shipping: true })
-  expect(snapshot).toBe("a".repeat(64))
-  expect(events).toEqual([])
-  const result = await send("gitCommit", { message, snapshot, push: true })
-  expect(result).toMatchObject({ committed: false, pushed: false })
-  expect(events).toEqual(["exit", "Commit & Push?"])
-  expect(calls.map(([method]) => method)).toEqual(["gitDraftCommit"])
 })
 test("stage, draft and commit stop if activity, branch, index or session changes during validation", async () => {
   for (const change of [
@@ -147,17 +155,24 @@ test("stage, draft and commit stop if activity, branch, index or session changes
     { session: "other" },
     { serverId: "remote" },
     { state: { ...state, head: "b".repeat(40) } },
+    { state: { ...state, branch: "other" } },
+    { state: { ...state, upstream: "origin/other" } },
   ]) {
-    for (const method of ["gitStage", "gitDraftCommit", "gitCommit"]) {
+    for (const [method, input] of [
+      ["gitStage", { paths: ["a.ts"] }],
+      ["gitDraftCommit", {}],
+      ["gitCommit", { message: "Change" }],
+      ["gitCommit", { message: "Change", push: true }],
+    ]) {
       const { env, calls, send } = fixture()
       const mutate = () => Object.assign(env, change)
-      if (method !== "gitCommit") env.afterRead = mutate
+      if (method !== "gitCommit" || input.push) env.afterRead = mutate
       else
         env.confirm = () => {
           mutate()
           return true
         }
-      expect((await send(method, method === "gitStage" ? { paths: ["a.ts"] } : { message: "Change" })).ok).toBe(false)
+      expect((await send(method, input)).ok).toBe(false)
       expect(calls).toEqual([])
     }
   }

@@ -818,6 +818,12 @@ Desktop samples Option when the menu opens. To switch between the two sets of ac
 
 Desktop draws its own field border, keycaps and scrollbars. The history toggle remains beside the search field to preserve the native clear button and keyboard handling. Shortcut hints can wrap in narrow windows.
 
+### 2026-12-21 · Direct Commit & Push on macOS
+
+- [x] **Implement** — The **Commit & Push** button, ⌘⇧↵ and the rocket now dispatch from **Git changes** without leaving **Full width** or asking for confirmation. Standalone **Commit**, **Push**, **Retry push only** and discard keep their prompts.
+- [x] **Verify** — Checked one dispatch per submission, the rocket’s staged snapshot, active sessions, checkout identity, index changes and lost replies. Exercised the website demo with the button, keyboard shortcut, rocket and standalone **Commit**.
+- [x] **Hunt and retest** — On Desktop 2.6.6 the rocket staged an unstaged file, drafted with a simulated model and pushed one real commit to a disposable local remote. Tested a rejecting hook, a rejected button push, shortcut submission, push-only retry and a lost reply. Inspected the screenshots and element trees. Passed 1,453 automated tests, 45 Chromium journeys, typecheck, lint, Ruff, build and package smoke.
+
 ## After migration
 
 - [ ] Compare a native `ui.virtualList` file diff prototype with embedded Changes for rendering, selection, patch actions, restoration and memory. The trial parsed and scrolled 8,400 rows; full behavior remains unproven.

@@ -100,7 +100,11 @@ Stage and unstage files, hunks or selected lines directly in the working copy, i
 
 Open **Commit** and choose **Stage all** beside **Draft** to stage the remaining unstaged files. In narrow panels the buttons move below the staged count, and shortcut hints hide to keep **Commit & Push** readable. Use the checkbox above the file list to stage or unstage just the visible files. For multiple files, the **Commit** row shows a spinner and the selection size until the list refreshes. You can keep typing a commit message while Git updates the index in one operation.
 
-**Draft** sends the change summary and diff to the configured model immediately. The message stays editable in the panel, including in **Full width**. You can draft before staging. The polish wand sends just the field or selected text. Press <kbd>⌘↵</kbd> or <kbd>Ctrl+Enter</kbd> in the commit field to confirm a commit, adding Shift to push too. The rocket stages and drafts directly, then asks once for **Commit & Push**. It requires a single tracked destination and checks the staged snapshot again before committing. Open failed actions in **Inbox** for output, **Review changes**, **Retry drafting** or **Retry push only**. Retrying a draft regenerates only the message, even after a failed rocket draft.
+**Draft** sends the change summary and diff to the configured model immediately. The message stays editable in the panel, including in **Full width**. You can draft before staging. The polish wand sends just the field or selected text.
+
+**Commit & Push** (<kbd>⌘⇧↵</kbd>) commits the staged files with your message and pushes immediately, without a confirmation dialog. The rocket stages everything, drafts a message and runs **Commit & Push** automatically. It requires a single tracked destination and checks the staged snapshot again before committing. **Commit** alone (<kbd>⌘↵</kbd>) still asks for confirmation.
+
+Open failed actions in **Inbox** for output, **Review changes**, **Retry drafting** or **Retry push only**. Retrying a draft regenerates only the message, even after a failed rocket draft.
 
 If Loom loses the server reply, **Inbox** shows **Result unknown**. The action may have completed. Inspect the working copy, commit history and remote before deciding whether to retry. Loom never repeats the request automatically. Choose **Dismiss notice** to remove the warning.
 
@@ -243,7 +247,7 @@ Chips above the review threads choose what they list: **Waiting for you**, **Wai
 
 ## Turn a ticket into a pull request
 
-Start a session in the ticket's worktree and paste the ticket ID. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. The rocket beside **Draft** stages everything, asks first for known overlapping agent edits, and drafts from the staged snapshot. If the branch, HEAD, staged content or push destination changes, it stops and keeps the message. Choose **Review changes** or **Start again**. The rocket requires a tracked branch with one unambiguous push destination.
+Start a session in the ticket's worktree and paste the ticket ID. Review its changes, stage what you want to keep, then **Draft** a commit message and **Commit & Push**. The rocket beside **Draft** stages everything, drafts from the staged snapshot, commits and pushes in one click. If the branch, HEAD, staged content or push destination changes, it stops and keeps the message. Choose **Review changes** or **Start again**. The rocket requires a tracked branch with one unambiguous push destination.
 
 **Settings › Loom › About › View diagnostics** shows session and draft counts, queued requests, Git fetch and PR read times, GitHub API quota and sidebar compatibility. **Refresh** takes another snapshot. **Copy diagnostics** copies only the displayed metrics and status, without session names, paths, drafts or credentials. If the sidebar layout is incompatible, Loom leaves the built-in list visible and offers **Diagnostics**. The Sessions pop-up still works.
 

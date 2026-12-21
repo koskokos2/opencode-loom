@@ -505,6 +505,10 @@ def check_live(cli):
             from embed import prepare_embed
 
             prepare_embed(out, plugin_root / "gui", repo)
+        if args.diff_write:
+            from diff_write import stub_model
+
+            stub_model(plugin_root)
     settings = {"plugins": [str(plugin_root)], "mcp": {"servers": servers}}
     if args.moves or args.activity or args.git or args.recovery:
         from moves import check_moves, model

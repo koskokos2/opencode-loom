@@ -4224,22 +4224,22 @@
           discovers worktrees changed outside Desktop. Choose an existing folder to move a session directly. Moving a
           running session waits for the current step and leaves edits in the original folder.
           <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or unstage files and
-          lines directly. <strong>Draft</strong> asks the model for an editable message immediately. The rocket stages
-          and drafts before asking once for <strong>Commit &amp; Push</strong>. If drafting fails,
-          <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an editable agent
-          question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
-          <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Use
-          <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout. Use the
-          button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
-          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The first
-          visit opens on <strong>Threads</strong>. Counts show unresolved threads, read progress and passing checks.
-          Narrow panels keep the icons and counts. Click the branch to copy it or a comment’s age to open it on GitHub.
-          Read comments start folded. <strong>Mark all read</strong> offers <strong>Undo</strong>. Expand
-          <strong>Reviewers</strong> to see dismissed approvals and outstanding code owner reviews. Read the threads
-          waiting for you, load earlier replies and compare suggested changes inline. Use <strong>Attach</strong> to
-          quote a thread without sending. Choose <strong>Reply &amp; resolve</strong> to post and close a thread,
-          <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare an editable
-          agent draft. Submit a review or merge from the header. Check durations and open logs in
+          lines directly. <strong>Draft</strong> asks the model for an editable message immediately.
+          <strong>Commit &amp; Push</strong> runs without confirmation. The rocket stages everything, drafts, commits
+          and pushes in one click. If drafting fails, <strong>Inbox → Retry drafting</strong> regenerates just the
+          message. Select lines for an editable agent question or a GitHub review comment. Choose
+          <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare branch
+          revisions against the PR target or saved review base. Use <strong>Open in editor</strong> on the toolbar or in
+          <strong>More options</strong> for the checkout. Use the button beside <strong>Copy path</strong> for the local
+          file in Git changes or a PR thread. In <strong>Pull requests</strong>, combine sources, collapse priority
+          groups or paste a GitHub PR link. The first visit opens on <strong>Threads</strong>. Counts show unresolved
+          threads, read progress and passing checks. Narrow panels keep the icons and counts. Click the branch to copy
+          it or a comment’s age to open it on GitHub. Read comments start folded. <strong>Mark all read</strong> offers
+          <strong>Undo</strong>. Expand <strong>Reviewers</strong> to see dismissed approvals and outstanding code owner
+          reviews. Read the threads waiting for you, load earlier replies and compare suggested changes inline. Use
+          <strong>Attach</strong> to quote a thread without sending. Choose <strong>Reply &amp; resolve</strong> to post
+          and close a thread, <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to
+          prepare an editable agent draft. Submit a review or merge from the header. Check durations and open logs in
           <strong>Checks</strong>. Track pending merges in <strong>Inbox</strong>. Use <strong>Mark seen</strong> to
           clear new reply indicators. <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers
           your place in each discussion. <strong>Open in tab</strong> keeps the PR beside your local session without
@@ -5035,10 +5035,10 @@
               <h3><span class="rflow-n">8</span>Commit and push</h3>
               <p>
                 <strong>Draft</strong> writes a message in the repo’s style; edit it, then
-                <strong>Commit &amp; Push</strong>, or click the rocket to stage everything and draft before a single
-                confirmation. It asks first for overlapping agent edits and stops if the branch, revision or staged
-                snapshot changes. Open <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push
-                without committing again. If the commit or the push fails,
+                <strong>Commit &amp; Push</strong> runs immediately. The rocket stages everything, drafts, commits and
+                pushes automatically. It stops if the branch, revision, staged files or push destination changes. Open
+                <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push without committing again.
+                If the commit or the push fails,
                 <strong>Fix in new session</strong>
                 sends the agent what you asked for, the folder’s Git state just before, and Git’s output, so it can
                 finish the job or tell you it’s already done. Edit what it asks the agent to do in
@@ -5103,7 +5103,8 @@
               Click ✱ in Loom to open <strong>Git changes</strong>. Its count matches the unfiltered
               <strong>Uncommitted</strong> total, including individual files in new folders. Choose the view menu to
               switch between <strong>Staged</strong>, <strong>Unstaged</strong>, <strong>Last agent turn</strong> and
-              <strong>Commits</strong>. Stage a file directly and draft a message. Desktop asks before committing.
+              <strong>Commits</strong>. Stage a file and draft a message. <strong>Commit</strong> asks first.
+              <strong>Commit &amp; Push</strong> runs immediately.
             </p>
             <details class="try">
               <summary>What appears while Git changes opens?</summary>
@@ -8873,17 +8874,13 @@
               const subject = S.commitMsg.trim().split("\n")[0]
               const files = snapshot((l) => l.staged && !l.clean)
               if (!subject || !files.length) return
-              if (ship) paint()
-              const label = push ? "Commit & Push" : "Commit"
-              return desktopPreview.confirm(
-                root.querySelector(ship ? "[data-ship]" : `[data-do-commit="${doCommit.dataset.doCommit}"]`),
-                {
-                  title: `${label}?`,
-                  description: `${subject} · ${files.length} staged`,
-                  label,
-                  onConfirm: finishCommit,
-                },
-              )
+              if (push) return finishCommit()
+              return desktopPreview.confirm(doCommit, {
+                title: "Commit?",
+                description: `${subject} · ${files.length} staged`,
+                label: "Commit",
+                onConfirm: finishCommit,
+              })
               function finishCommit() {
                 if (opt.commitHookFailure && /^wip:/i.test(subject)) {
                   opt.outcome.textContent = `Local example · ${opt.commitHookFailure}`
@@ -9171,6 +9168,16 @@
           window.addEventListener("pointerup", finishSelection)
           window.addEventListener("pointercancel", finishSelection)
           root.addEventListener("keydown", (e) => {
+            if (
+              e.target.matches("[data-commit-msg]") &&
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              !e.isComposing
+            ) {
+              e.preventDefault()
+              if (!e.repeat) root.querySelector(`[data-do-commit="${e.shiftKey ? "push" : "commit"}"]`)?.click()
+              return
+            }
             if (e.target.matches("[data-file-search]")) {
               if (e.key === "Escape" && narrow) {
                 e.preventDefault()
@@ -10766,7 +10773,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Open the checkout from the toolbar or More options, or a file beside Copy path. Draft fills the message immediately. The rocket stages and drafts before you confirm Commit & Push.",
+              "Draft fills the message for editing. Commit & Push runs immediately. The rocket stages everything, drafts, commits and pushes in one click.",
             parts: ["changes"],
             fit: false,
           },

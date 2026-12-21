@@ -4,6 +4,17 @@ import shutil
 import subprocess
 
 
+def stub_model(plugin_root):
+    # Keep the server's real staged snapshot, commit hooks and local push.
+    handler = plugin_root / "src/server/changes-handlers.ts"
+    source = handler.read_text()
+    generate = "await ctx.experimental.generate.text({ prompt })"
+    assert source.count(generate) == 1
+    handler.write_text(
+        source.replace(generate, '{ text: input.shipping ? "Rocket draft" : "Editable draft" }')
+    )
+
+
 def check_diff_write(out, env, repo, git, launch, tap, key):
     assert repo.resolve().is_relative_to(out) and env["GIT_ALLOW_PROTOCOL"] == "file"
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
@@ -58,8 +69,7 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     assert "loom-collapse" in full
     assert read("diff", "--cached", "--name-only") == "size.ts"
     assert read("show", ":size.ts") == "export const size = 20"
-    # Intercept the model call in a disposable plugin. Neither test accepts
-    # a commit; only the final button or shortcut should open a prompt.
+    # Intercept writes in the retry probe. A retry must only regenerate the draft.
     plugin = out / "draft-probe"
     shutil.copytree(out / "plugin/gui", plugin)
     rpc = plugin / "rpc.js"
@@ -83,9 +93,16 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     manual = launch("draft-commit", [click(996, 653, 5), key("Enter", 7, cmd=True)], 9, plugin=plugin)
     assert manual["plugin-prompt-card"]["label"] == "Commit?"
     assert "Editable draft" in (out / "draft-commit/tree.json").read_text()
-    rocket = launch("rocket", [click(1043, 653, 5)], 9, plugin=plugin)
-    assert rocket["plugin-prompt-card"]["label"] == "Commit & Push?"
-    assert "Rocket draft" in (out / "rocket/tree.json").read_text()
+    before = read("rev-parse", "HEAD")
+    git("restore", "--staged", "size.ts")
+    rocket = launch("rocket", [click(1043, 653, 5)], 10)
+    assert "plugin-prompt-card" not in rocket
+    assert read("rev-parse", "HEAD^") == before
+    assert read("log", "-1", "--format=%s") == "Rocket draft"
+    assert read("rev-parse", "HEAD") == read("--git-dir", str(remote), "rev-parse", "main")
+    assert not read("status", "--porcelain")
+    file.write_text("export const size = 21\n")
+    git("add", "size.ts")
     hooks = out / "test-hooks"
     hooks.mkdir()
     git("config", "core.hooksPath", str(hooks))
@@ -136,8 +153,8 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
         "#!/bin/sh\nif test -e rejected; then exit 0; fi\ntouch rejected\necho 'Reject test push' >&2\nexit 1\n"
     )
     reject.chmod(0o700)
-    push = write + [key("Enter", 6.2, cmd=True, shift=True), key("Enter", 7.4)]
-    rejected = launch("rejected", push + recovery("push"), 12)
+    push = write + [key("Enter", 6.2, cmd=True, shift=True)]
+    rejected = launch("rejected", write + [click(1030, 765, 6.2)] + recovery("push"), 12)
     assert rejected["loom-recover-change"]["label"] == "Retry push only"
     assert read("log", "-1", "--format=%s") == message
     assert read("rev-parse", "HEAD") != read("--git-dir", str(remote), "rev-parse", "main")
