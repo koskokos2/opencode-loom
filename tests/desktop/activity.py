@@ -68,6 +68,31 @@ def check_activity(out, run, tap, key, menu, gui, capture):
     assert "loom-agent-open" in peek
     assert "loom-agent-open" not in run("hover-close", hover + [tap("loom-agent-close", 2.2)])
     assert peek["loom-agent-preview"]["rect"][:3] == [x + width + 8, y - 12, 320]
+    crowded = json.loads(source.read_text())
+    crowded["status_events"][-1]["data"]["files"] = [f"example-{i}.ts" for i in range(24)]
+    many_files = out / "many-files.json"
+    many_files.write_text(json.dumps(crowded))
+    for name, trigger in [("hover-short", hover[-1]), ("pin-short", tap(mark, 1.4))]:
+        short = capture(
+            name,
+            [
+                key("r", cmd=True, alt=True),
+                {"type": "scroll", "t": 0.8, "x": 1050, "y": 200, "dy": 300, "dur": 0.2},
+                trigger,
+                tap("loom-agent-files", 2.1),
+            ],
+            source=many_files,
+            height=370,
+            scene="status",
+        )
+        assert "loom-agent-list-fade-end" in short
+        card = short.get("loom-agent-preview") or next(
+            e for e in elements(out, name) if e["path"].endswith(":popover:activity-card")
+        )
+        _, top, _, height = card["rect"]
+        assert top >= 0 and top + height <= 370
+        _, button, _, size = short["loom-agent-open"]["rect"]
+        assert button + size <= 362
     for mode in ["vertical", "horizontal"]:
         dock = run("hover-dock-" + mode, [key("r", cmd=True, alt=True), hover[-1]], mode)
         dx, dy, *_ = dock["loom-session-" + identity]["rect"]

@@ -59,11 +59,13 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     def click(x, y, t):
         return {"type": "tap", "x": x, "y": y, "t": t}
 
-    stage = [click(741, 112, 5)]
-    launch("stage", stage, 8)
+    # Desktop starts a fresh browser for each capture. The first checkbox
+    # and view menu can still be loading five seconds into a cold launch.
+    stage = [click(739, 112, 7)]
+    launch("stage", stage, 10)
     assert read("diff", "--cached", "--name-only") == "size.ts"
     # The staged file has left Unstaged. Switch to All before toggling it back.
-    launch("unstage", [click(770, 75, 4.5), click(770, 162, 5.2), click(741, 112, 6.5)], 9)
+    launch("unstage", [click(770, 75, 7), click(770, 170, 8), click(739, 112, 9.5)], 12)
     assert read("diff", "--cached", "--name-only") == ""
     full = launch("restage", [tap("loom-full-width-side", 4.5), click(59, 107, 6)], 8)
     assert "loom-collapse" in full
@@ -197,10 +199,12 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
             'if(method==="gitCommit")throw Error("lost")\nreturn reply.json.output',
         )
     )
+    # Here the embed only starts loading after we leave the PR tab.
+    delayed = [{**event, "t": event["t"] + 4} for event in submit + recovery("commit")]
     lost = launch(
         "unconfirmed",
-        [tap("side-tab-opencode-worktree-sidebar-changes", 2), *submit, *recovery("commit")],
-        13,
+        [tap("side-tab-opencode-worktree-sidebar-changes", 2), *delayed],
+        17,
         plugin=plugin,
     )
     assert "Result unknown" in lost["loom-git-status"]["text"]

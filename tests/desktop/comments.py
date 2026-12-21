@@ -131,3 +131,19 @@ def check_comments(out, launch, tap, key, repo, env, git):
         7,
     )
     assert writes()[-2:] == [["reply", "Done"], ["resolve", ""]]
+    arriving = out / "reply-on-refresh"
+    arriving.touch()
+    before = writes()
+    refreshed = launch(
+        "incoming-reply",
+        [
+            tap("loom-pr-reply-thread2", 2.7),
+            type_text("Still checking", 3.4),
+            tap("loom-preview-refresh", 4.1),
+        ],
+        6,
+    )
+    assert "loom-comment-link-incoming" in refreshed
+    assert "loom-inline-editor" in refreshed
+    assert "Still checking" in (out / "incoming-reply/tree.json").read_text()
+    assert writes() == before

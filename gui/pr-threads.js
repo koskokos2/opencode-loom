@@ -247,6 +247,8 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
           ? []
           : t.comments.map((c, i) => ({
               id: t.id + ":" + c.id,
+              // The reply form follows the footer even when a refresh replaces the last comment.
+              reply: i === t.comments.length - 1 ? "reply:" + t.id : undefined,
               render: (/** @type {boolean} */ virtual = false) => [
                 commentRow(authorRow(ctx, c, fresh.has(c.url), [], virtual), [
                   markdown.body(c.body, pr.repo, t),

@@ -31,7 +31,22 @@ function fixture() {
     },
   }
   const data = {
-    agents: { conflicts: () => (env.overlap ? [{ directory }] : []) },
+    groups() {},
+    agents: {
+      conflicts: () =>
+        env.overlap
+          ? [
+              {
+                directory,
+                file: "a.ts",
+                rows: [
+                  { id: "one", at: 1 },
+                  { id: "two", at: env.editAt ?? 2 },
+                ],
+              },
+            ]
+          : [],
+    },
     invalidate() {},
     refreshFolder() {},
     rpc: async (method, input) => {
@@ -188,6 +203,67 @@ test("the rocket checks overlapping edits before staging and uses that approval 
   expect((await send("checkShipping", {})).ok).toBe(true)
   expect((await send("gitDraftCommit", { shipping: true })).ok).toBe(true)
   expect((await send("gitDraftCommit", { shipping: true })).ok).toBe(false)
+})
+test("the rocket stops if a new overlap appears while drafting or an approved overlap changes", async () => {
+  for (const original of [false, true]) {
+    const { env, send, calls } = fixture()
+    env.overlap = original
+    expect((await send("checkShipping")).ok).toBe(true)
+    const { snapshot, message } = await send("gitDraftCommit", { shipping: true })
+    env.overlap = true
+    env.editAt = 3
+    expect((await send("gitCommit", { snapshot, message, push: true })).ok).toBe(false)
+    expect(calls.map(([method]) => method)).toEqual(["gitDraftCommit"])
+  }
+})
+test("an overlap that changes during confirmation needs a fresh review", async () => {
+  const { env, send } = fixture()
+  env.overlap = true
+  env.confirm = () => {
+    env.editAt = 5
+    return true
+  }
+  expect((await send("checkShipping")).ok).toBe(false)
+  expect((await send("gitDraftCommit", { shipping: true })).ok).toBe(false)
+})
+test("the rocket rechecks overlaps before staging and leaves manual staging available after stopping", async () => {
+  for (const original of [false, true]) {
+    const { env, send, calls } = fixture()
+    env.overlap = original
+    expect((await send("checkShipping")).ok).toBe(true)
+    env.overlap = true
+    env.editAt = 3
+    expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(false)
+    expect(calls).toEqual([])
+    expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(true)
+  }
+})
+test("approved edits can proceed through staging, drafting and pushing with one confirmation", async () => {
+  const { env, send } = fixture()
+  let prompts = 0
+  env.overlap = true
+  env.confirm = () => {
+    prompts++
+    return true
+  }
+  expect((await send("checkShipping")).ok).toBe(true)
+  expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(true)
+  const { message, snapshot } = await send("gitDraftCommit", { shipping: true }, "staged")
+  expect(snapshot).toBe("a".repeat(64))
+  expect((await send("gitCommit", { message, snapshot, push: true }, "staged")).pushed).toBe(true)
+  expect(prompts).toBe(1)
+})
+test("a refresh cannot replace the reviewed files before the rocket stages or drafts", async () => {
+  for (const [method, input] of [
+    ["gitStage", { paths: ["a.ts"] }],
+    ["gitDraftCommit", { shipping: true }],
+  ]) {
+    const { env, send, calls } = fixture()
+    env.overlap = true
+    expect((await send("checkShipping")).ok).toBe(true)
+    expect((await send(method, input, "different-index")).ok).toBe(false)
+    expect(calls).toEqual([])
+  }
 })
 test("stage, draft and commit stop if activity, branch, index or session changes during validation", async () => {
   for (const change of [

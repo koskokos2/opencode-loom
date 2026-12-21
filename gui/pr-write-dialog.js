@@ -218,7 +218,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
     const item = current
     if (!item?.intent.inline || item.session !== routed() || item.pr.id !== pr.id || item.pr.viewer !== pr.viewer)
       return
-    const index = rows.findIndex((row) => row.id === item.intent.inline)
+    const index = rows.findIndex((row) => row.id === item.intent.inline || row.reply === item.intent.inline)
     if (index < 0) return
     if (item.focus) {
       item.focus = false

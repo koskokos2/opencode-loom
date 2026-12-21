@@ -405,9 +405,12 @@ if sys.argv[1] == "gh":
                     viewerCanUpdate=True,
                     viewerCanDelete=True,
                 )
-            if (Path.home() / "new-reply").exists():
+            arriving = Path.home() / "reply-on-refresh"
+            if (Path.home() / "new-reply").exists() or (arriving.exists() and arriving.read_text()):
                 latest = pr["reviewThreads"]["nodes"][0]["comments"]["nodes"][0]
                 latest.update(createdAt="2099-01-01T00:00:00Z", url=link + "#discussion_r999", id="incoming")
+            if arriving.exists():
+                arriving.write_text("loaded")
             if (Path.home() / "long-reader").exists():
                 pr["body"] = (
                     "> [!WARNING]\n> Test the expiry path.\n\nSee @reviewer, #17 and a12bc34.\n\n- [x] Basic checks\n- [ ] Verify expiry\n\n`@literal #111`"

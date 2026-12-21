@@ -22,7 +22,7 @@ function compose(rpc, pr, thread) {
   const reply = {
     title: thread ? "Reply to review thread" : "Comment on pull request",
     action: thread ? "Post reply" : "Post comment",
-    inline: thread ? thread.id + ":" + thread.comments.at(-1)?.id : "compose",
+    inline: thread ? "reply:" + thread.id : "compose",
     context: thread ? `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}` : pr.title,
     draft: { key: thread ? "reply:" + thread.id : "comment", initial: "" },
     write(body, latest) {

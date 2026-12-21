@@ -7,9 +7,10 @@ const { activityHover } = require("./activity-hover")
 const { relativeTime, formatElapsed, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
 
 /** @param {string[]} tasks */
-function taskProgress(tasks) {
+function taskRows(tasks) {
+  if (!tasks.length) return []
   const done = tasks.filter((task) => task.startsWith("✓ ")).length
-  return ui.box(
+  const progress = ui.box(
     {
       key: "loom-task-progress",
       w: "full",
@@ -21,6 +22,7 @@ function taskProgress(tasks) {
     },
     [ui.box({ h: 6, w: `${(100 * done) / tasks.length}%`, fill: "status-info", radius: 3 }, [])],
   )
+  return [progress, ...tasks.map((task) => ui.text(task, { size: 13, w: "full", wrap: true }))]
 }
 
 /** @param {WindowContext} ctx @param {TreeData} data */
@@ -213,10 +215,7 @@ function installPreview(ctx, data) {
       ...(hint ? [ui.text(hint, { size: 13, wrap: true, w: "full", color: "status-warning" })] : []),
     ]
     if (!run) body.push(ui.text("No steps observed in this window yet.", { color: "text-muted", size: 13 }))
-    if (run?.tasks.length) {
-      body.push(taskProgress(run.tasks))
-      for (const task of run.tasks) body.push(ui.text(task, { size: 13, w: "full", wrap: true }))
-    }
+    if (run) body.push(...taskRows(run.tasks))
     if (run?.files.length) {
       const label = `Files reported this run · ${run.files.length}`
       body.push(
@@ -265,6 +264,7 @@ function installPreview(ctx, data) {
         }),
       )
     if (info.length) body.push(ui.text(info.join(" · "), { color: "text-muted", size: 12, wrap: true, w: "full" }))
+    const bodyHeight = anchored ? hover.bodyHeight() : 320
     return ui.col(
       {
         key: "loom-agent-preview",
@@ -278,7 +278,7 @@ function installPreview(ctx, data) {
       [
         header,
         (anchored ? card : dialogBody).frame(
-          { key: "loom-agent-list", w: "full", maxH: 320, gap: 6, scrollY: true },
+          { key: "loom-agent-list", w: "full", maxH: bodyHeight, gap: 6, scrollY: true },
           body,
         ),
         ui.row({ w: "full", gap: 8, mt: 6, align: "center", justify: "end" }, [

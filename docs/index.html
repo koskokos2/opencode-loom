@@ -923,6 +923,10 @@
         margin: 8px 0;
         cursor: pointer;
       }
+      .activity-card .activity-body {
+        max-height: min(320px, calc(100vh - 120px));
+        overflow: auto;
+      }
       .ttl {
         flex: 1;
         min-width: 0;
@@ -4260,38 +4264,39 @@
           and preview the matching conversation. Right-click a match to insert a reference in your draft. Click a
           sidebar timer to pin <strong>Agent activity</strong>, or hover over a session and move into its card. The
           activity strip and folder icon grid adapt to available space. Check task progress or expand
-          <strong>Files reported this run</strong>. When two sessions edit the same file within ten minutes, open
-          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
-          <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item or choose
-          <strong>Since I last looked</strong> to compare commits with your last visit. Loom checks the current folder
-          every 10 seconds for local edits and pushes, starting when the window opens. Right-click the sidebar filter
-          and choose <strong>Refresh Git status</strong> to check now and discover new worktrees. Choose an existing
-          folder to move a session directly. Moving a running session waits for the current step and leaves edits in the
-          original folder. <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱ to stage or
-          unstage files and lines directly. <strong>Draft</strong> asks the model for an editable message immediately.
-          <strong>Commit</strong> and <strong>Commit &amp; Push</strong> run directly. The rocket stages everything,
-          drafts, commits and pushes. It asks first for overlapping edits. If drafting fails,
-          <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an editable agent
-          question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
-          <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Use
-          <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout. Use the
-          button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
+          <strong>Files reported this run</strong>. Long lists scroll inside the card. When two sessions edit the same
+          file within ten minutes, open <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder
+          warning. Press <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item
+          or choose <strong>Since I last looked</strong> to compare commits with your last visit. Loom checks the
+          current folder every 10 seconds for local edits and pushes, starting when the window opens. Right-click the
+          sidebar filter and choose <strong>Refresh Git status</strong> to check now and discover new worktrees. Choose
+          an existing folder to move a session directly. Moving a running session waits for the current step and leaves
+          edits in the original folder. <strong>Archive</strong> works immediately with <strong>Undo</strong>. Click ✱
+          to stage or unstage files and lines directly. <strong>Draft</strong> asks the model for an editable message
+          immediately. <strong>Commit</strong> and <strong>Commit &amp; Push</strong> run directly. The rocket stages
+          everything, drafts, commits and pushes. It asks first about overlapping edits and stops if they change. If
+          drafting fails, <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an
+          editable agent question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s
+          latest edits or <strong>Commits</strong> to compare branch revisions against the PR target or saved review
+          base. Use <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout.
+          Use the button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
           <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The first
           visit opens on <strong>Threads</strong>. Counts show unresolved threads, read progress and passing checks.
           Narrow panels keep the icons and counts. Click the branch to copy it or a comment’s age to open it on GitHub.
           Read comments start folded. <strong>Mark all read</strong> offers <strong>Undo</strong>. Hover
           <strong>Reviewers</strong> for avatars and statuses. Expand the list to see dismissed approvals and
-          outstanding code owner reviews. Write, reply and edit in the panel. Use <strong>Attach</strong> to add a
-          removable chip to the composer. Choose <strong>Reply &amp; resolve</strong> to post and close a thread,
-          <strong>Commit suggestion</strong> to apply matching lines, or <strong>Fix</strong> to prepare an editable
-          agent draft. Submit a review or merge from the header. Check durations and open logs in
-          <strong>Checks</strong>. Track pending merges in <strong>Inbox</strong>. Use <strong>Mark seen</strong> to
-          clear new reply indicators. <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers
-          your place in each discussion. <strong>Open in tab</strong> keeps the PR beside your local session without
-          switching branches. Click the file count to read GitHub’s diff, or a thread’s file path to jump to the line.
-          Choose a local clone under <strong>Source</strong> to inspect individual commits. Loom remembers the clone for
-          this session. <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose
-          <strong>Review PR</strong> for a new worktree or <strong>No checkout</strong>. The shortcut
+          outstanding code owner reviews. Write, reply and edit in the panel. Your draft stays open when a new reply
+          arrives. Use <strong>Attach</strong> to add a removable chip to the composer. Choose
+          <strong>Reply &amp; resolve</strong> to post and close a thread, <strong>Commit suggestion</strong> to apply
+          matching lines, or <strong>Fix</strong> to prepare an editable agent draft. Submit a review or merge from the
+          header. Check durations and open logs in <strong>Checks</strong>. Track pending merges in
+          <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
+          <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
+          <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
+          count to read GitHub’s diff, or a thread’s file path to jump to the line. Choose a local clone under
+          <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this session.
+          <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose <strong>Review PR</strong> for
+          a new worktree or <strong>No checkout</strong>. The shortcut
           <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
           <strong>Review PR in Loom</strong> service copies a selected link and checks that OpenCode is in front before
           sending the shortcut. If macOS blocks the keystroke, press it yourself in OpenCode. Choose
@@ -5905,6 +5910,13 @@
           card.className = "app activity-card"
           card.setAttribute("aria-label", "Agent activity")
           let delay, anchor, pinned
+          function positionCard() {
+            if (!anchor) return
+            const rect = anchor.getBoundingClientRect()
+            card.style.left = Math.max(8, Math.min(innerWidth - card.offsetWidth - 8, rect.right + 8)) + "px"
+            card.style.top = Math.max(8, Math.min(innerHeight - card.offsetHeight - 8, rect.top - 12)) + "px"
+          }
+          new ResizeObserver(positionCard).observe(card)
           function close() {
             clearTimeout(delay)
             card.remove()
@@ -5924,7 +5936,7 @@
             if (anchor === row) return
             anchor = row
             const running = row.querySelector("[data-run]")
-            card.innerHTML = `<button aria-label="Close">×</button><b>${esc(row.querySelector(".ttl").textContent)}</b>
+            card.innerHTML = `<button aria-label="Close">×</button><b>${esc(row.querySelector(".ttl").textContent)}</b><div class="activity-body">
               ${
                 running
                   ? `<p>Running · shell</p><progress max="3" value="2" style="height:6px;width:100%"></progress>
@@ -5932,16 +5944,14 @@
               <details><summary>Files reported this run · 2</summary>src/refunds.ts<br>tests/refunds.ts</details>`
                   : `<p>${row.querySelector(".attn") ? "Waiting for you" : row.classList.contains("unread") ? "Unread" : "Idle"}</p>`
               }
-              <button>Open session</button>`
+              </div><button>Open session</button>`
             card.firstElementChild.onclick = close
             card.lastElementChild.onclick = () => {
               close()
               row.click()
             }
             document.body.append(card)
-            const rect = row.getBoundingClientRect()
-            card.style.left = Math.max(8, Math.min(innerWidth - card.offsetWidth - 8, rect.right + 8)) + "px"
-            card.style.top = Math.max(8, Math.min(innerHeight - card.offsetHeight - 8, rect.top - 12)) + "px"
+            positionCard()
           }
           card.onmouseenter = () => clearTimeout(delay)
           card.onmouseleave = leave
@@ -10828,7 +10838,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Hover a session for its activity card. Click the timer to pin it. Activity marks and the group icon grid adapt to the available width.",
+              "Hover a session for its activity card. Click the timer to pin it. Scroll long file lists inside the card. Marks and folder icons adapt to the available width.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],
@@ -10864,7 +10874,7 @@
             siteId: "review",
             chapter: "Review flow",
             title:
-              "Hover Reviewers for avatars and status. Write and edit in the PR panel, attach a thread to your draft or post with Reply & resolve.",
+              "Hover Reviewers for avatars and status. Reply drafts stay open as new replies arrive. Attach a thread or post with Reply & resolve.",
             parts: ["review-flow"],
             w: 1180,
           },
@@ -10899,7 +10909,7 @@
             siteId: "changes",
             chapter: "Git changes live demos",
             title:
-              "Commit, Push and Commit & Push run directly. The rocket stages everything and asks first when sessions have overlapping edits.",
+              "Commit, Push and Commit & Push run directly. The rocket asks before staging overlapping edits and stops if those edits change.",
             parts: ["changes"],
             fit: false,
           },

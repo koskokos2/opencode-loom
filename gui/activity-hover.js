@@ -6,6 +6,8 @@ const ui = require("@opencode/ui")
 function activityHover(ctx, enabled, render) {
   const { Dialog, Popover, Sessions, I18n } = ctx.services
   const changed = ctx.CreateSignal()
+  const resized = ctx.CreateSignal()
+  let available = 0
   /** @type {TaskHandle|undefined} */
   let timer
   let over = ""
@@ -61,6 +63,12 @@ function activityHover(ctx, enabled, render) {
     id: "activity-hover",
     render: (_, bounds) => {
       changed.Version()
+      // The popover renderer doesn't receive window bounds. Share the
+      // overlay height so pinned cards can keep their actions on screen too.
+      if (bounds.height && available !== bounds.height) {
+        available = bounds.height
+        resized.Fire()
+      }
       if (!visible || !bounds.width || !bounds.height || Dialog.AnyOpen()) return null
       const x = Math.min(width + (right ? 10 : 11) + 8, bounds.width - 328)
       const y = Math.max(8, Math.min(right ? bounds.height + top : top, bounds.height - height - 8))
@@ -107,6 +115,12 @@ function activityHover(ctx, enabled, render) {
       return (/** @type {boolean} */ entered) => row(rows[i].item?.id ?? "", entered, rows, i, inset, span, docked)
     },
     hide,
+    bodyHeight() {
+      resized.Version()
+      // Reserve 104 points for a two-line title, actions, padding and gaps,
+      // plus 8 points of window margin on each side.
+      return available ? Math.min(320, Math.max(0, available - 120)) : 320
+    },
     heights,
     /** @param {UiEvent} event */
     range(event) {

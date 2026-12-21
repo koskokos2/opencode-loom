@@ -109,14 +109,32 @@ function operation(rpc, directory, files, method, input, instructions) {
     run: () => rpc("gitCommit", { directory, message, push, snapshot }),
   }
 }
+// A session can edit a shared file again while the prompt is open or the
+// model is drafting. Only the edits already reviewed may proceed. Entries
+// that age out of the overlap window do not invalidate the remaining ones.
+/** @param {TreeData} data @param {string} directory */
+function overlappingEdits(data, directory) {
+  /** @type {Set<string>} */
+  const edits = new Set()
+  for (const conflict of data.agents.conflicts()) {
+    if (conflict.directory !== directory) continue
+    for (const row of conflict.rows) edits.add(JSON.stringify([conflict.file, row.id, row.at]))
+  }
+  return edits
+}
+/** @param {Set<string>} edits @param {Set<string>|undefined} reviewed */
+function checkOverlaps(edits, reviewed) {
+  for (const edit of edits)
+    if (!reviewed?.has(edit)) throw Error("Overlapping edits changed. Review the changes and start again.")
+}
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions */
 function workingWrites(ctx, data, tree, binding, exit, instructions) {
   const { Sessions, Dialog, Layout, Toast, System } = ctx.services
   const { directory, sessionId } = binding
   const git = tree.git
-  /** @type {{version:string,snapshot:string}|undefined} */
+  /** @type {{version:string,snapshot:string,edits:Set<string>}|undefined} */
   let draft
-  /** @type {GitState|undefined} */
+  /** @type {{state?:GitState,edits:Set<string>,version?:string}|undefined} */
   let approved
   /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {()=>boolean} current */
   async function write(method, input, files, version, current) {
@@ -142,10 +160,19 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       return state
     }
     try {
-      const overlap = () => data.agents.conflicts().some((c) => c.directory === directory)
+      const overlap = () => overlappingEdits(data, directory)
+      // Only the next write can use a preflight. Successful staging carries
+      // it forward to the draft; a stopped rocket leaves manual writes alone.
+      const permission = approved
+      approved = undefined
       if (method === "checkShipping") {
-        approved = undefined
-        if (!overlap()) return { ok: true }
+        draft = undefined
+        data.groups() // Reconcile recent tool events even if the sidebar is hidden.
+        const edits = overlap()
+        if (!edits.size) {
+          approved = { edits, version }
+          return { ok: true }
+        }
         const before = await check()
         exit()
         if (
@@ -158,7 +185,8 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
           !sameCheckout(before, await check())
         )
           return { ok: false }
-        approved = before
+        checkOverlaps(overlap(), edits)
+        approved = { state: before, edits, version }
         return { ok: true }
       }
       const op = operation(data.rpc, directory, files, method, input, instructions)
@@ -169,13 +197,19 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
       )
         throw Error("The staged changes moved. Review them and draft again.")
       const state = await check()
-      const warned = overlap()
-      if (method === "gitDraftCommit" && input.shipping === true) {
-        const permission = approved
-        approved = undefined
-        if (warned && (!permission || !sameCheckout(permission, state)))
-          throw Error("Overlapping edits detected. Review the changes and start again.")
+      const edits = overlap()
+      const staging = method === "gitStage" && permission?.version !== undefined
+      const drafting = method === "gitDraftCommit" && input.shipping === true
+      if (drafting) draft = undefined
+      if (staging || drafting) {
+        if (
+          (permission?.version !== undefined && permission.version !== version) ||
+          (permission?.state && !sameCheckout(permission.state, state))
+        )
+          throw Error("The checkout changed. Review the changes and start again.")
+        checkOverlaps(edits, permission?.edits)
       }
+      if (method === "gitCommit" && input.snapshot !== undefined) checkOverlaps(edits, draft?.edits)
       // Both commit actions stay in the viewer. Discards require approval.
       if (op.confirmation) {
         exit()
@@ -184,7 +218,8 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
           body: [
             directory,
             `${state.branch || "Detached HEAD"} · ${state.head?.slice(0, 8) || "No commits"}`,
-            warned && "Multiple sessions edited files in this checkout. Review the affected files before continuing.",
+            !!edits.size &&
+              "Multiple sessions edited files in this checkout. Review the affected files before continuing.",
             op.confirmation,
           ]
             .filter(Boolean)
@@ -194,8 +229,8 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
         })
         if (!confirmed) return { ok: false, output: "Cancelled.", committed: false, pushed: false }
       }
-      if (!active() || !sameCheckout(state, await check()) || (!warned && overlap()))
-        throw Error("The checkout changed.")
+      if (!active() || !sameCheckout(state, await check())) throw Error("The checkout changed.")
+      checkOverlaps(overlap(), edits)
       const result = await op.run().catch(() => {
         return {
           ok: false,
@@ -205,10 +240,11 @@ function workingWrites(ctx, data, tree, binding, exit, instructions) {
         }
       })
       const unconfirmed = "unconfirmed" in result
+      if (staging && result.ok) approved = { state, edits }
       // A normal draft is editable text. Only the rocket binds the staged
       // snapshot; drafting before staging must still allow a manual commit.
       if (result.ok && "message" in result)
-        draft = input.shipping === true && result.snapshot ? { version, snapshot: result.snapshot } : undefined
+        draft = input.shipping === true && result.snapshot ? { version, snapshot: result.snapshot, edits } : undefined
       if ("committed" in result && result.committed) draft = undefined
       const action = failureAction(method, input.target, result)
       if ("committed" in result && result.committed) {

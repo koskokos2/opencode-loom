@@ -4,9 +4,9 @@ Changes are listed by the day they land on `main`, newest first. The `stable` br
 
 ## 2026-12-21
 
-- Hover a session to inspect **Agent activity** and use its controls. Click the timer to pin it. Activity marks and folder icons adapt to available space.
-- Write comments, replies and edits in the PR panel. Hover **Reviewers** to see statuses and avatars. **Attach** adds a removable composer chip.
-- **Commit**, **Push**, **Commit & Push** and ordinary review actions run directly. The rocket asks before staging overlapping edits. Discards and push retries still ask.
+- Hover a session for **Agent activity**. Click the timer to pin it. Cards, activity marks and folder icons adapt to the available space.
+- Write and edit PR comments in the panel. Reply drafts stay open when new replies arrive. Hover **Reviewers** for avatars and statuses. **Attach** adds a removable composer chip.
+- **Commit**, **Push**, **Commit & Push** and routine review actions run directly. The rocket asks about overlapping edits and stops if they change. Discards and push retries still ask.
 - Right-click a session in **Inbox** or **History** to reach its actions directly. Right-click a Linear ticket in **All** to open a linked PR.
 - Scrollable lists fade at the edges where more items are out of view, including the sidebar, **Sessions**, PRs and file lists.
 - Fixed the oversized **Sessions** popup. It uses the 2.5 width and adjusts to the window height.
