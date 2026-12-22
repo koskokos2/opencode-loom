@@ -22,6 +22,8 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1500, height: 900 } } }],
   webServer: {
     command: "bunx vite --config tests/e2e/vite.config.ts",
+    // Let Vite exit and remove the server's fixtures before Playwright kills the process group.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
     cwd: new URL("../..", import.meta.url).pathname,
     url: `http://localhost:${port}/`,
     reuseExistingServer: !process.env.CI,
