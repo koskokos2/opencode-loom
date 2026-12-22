@@ -61,6 +61,12 @@ Files listed in `scripts/file-size-baseline.json` (and, for TypeScript, the `max
 
 When a change touches the GUI (`src/**/*.tsx`, `src/gui/`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
 
+### Temporary test data
+
+- Use the suite's temporary workspace helpers. Remove checkouts, fake CLI state, profiles, browser engines and caches on both success and failure.
+- Keep only screenshots, diagnostic JSON and logs from failed Desktop runs or successful runs selected for visual review. Use `--keep-captures` when available. At startup, remove marked captures and abandoned workspaces older than 24 hours. Preserve active runs, symlinks and unmarked directories.
+- For manual checks, create a private directory and clean it up after inspection. Never clear the shared temporary directory or delete by prefix alone.
+
 ### Headless Desktop testing (OpenCode 2.6 / Rune)
 
 Keep the Playwright checks above. Check `package.json` before testing in Desktop: the current `dist/gui-experimental.cjs` is a Desktop 2.5 SolidJS bundle. Rune skips it. A host screenshot alone cannot verify Loom.
@@ -68,11 +74,15 @@ Keep the Playwright checks above. Check `package.json` before testing in Desktop
 For a Rune-compatible GUI, also use Desktop's built-in offscreen harness. Set `app` to the native Desktop executable (on macOS, `Contents/MacOS/OpenCode` inside the app bundle), `opencode` to the OpenCode checkout and `gui` to the trusted directory containing Loom's Psychoscript `plugin.toml`:
 
 ```sh
-out=$(mktemp -d)
-fixture="$opencode/packages/desktop/apps/desktop/assets/fixture.json"
-RUNE_DIRS_ROOT="$out/rune" "$app" --fixture "$fixture" --scene session \
-  --plugin-dir "${gui:?Set gui to the manifest directory}" --at 2 \
-  --size 1200x900 --scale 1 --snap "$out/ui.png" --tree "$out/ui.json"
+(
+  out=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$out"' EXIT
+  fixture="$opencode/packages/desktop/apps/desktop/assets/fixture.json"
+  RUNE_DIRS_ROOT="$out/rune" "$app" --fixture "$fixture" --scene session \
+    --plugin-dir "${gui:?Set gui to the manifest directory}" --at 2 \
+    --size 1200x900 --scale 1 --snap "$out/ui.png" --tree "$out/ui.json"
+  # Inspect or copy the PNG and JSON before leaving this subshell.
+)
 ```
 
 - Inspect the PNG and JSON for the changed Loom surface. Add `--script "$out/events.json"` to replay timed input, e.g. `{"events":[{"t":0.5,"type":"tap","key":"element-key-from-tree"}]}`. Set `--at` after the last event. See `packages/desktop/README.md` and `packages/desktop/apps/desktop/scripts/` in the OpenCode checkout.
