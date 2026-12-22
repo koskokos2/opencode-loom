@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "../../support/workspace"
 import type { GitCheck, GitInfo, GitResult, GitState } from "../../support/seams"
 import { startPlugin } from "../../support/plugin-host"
 
@@ -19,9 +19,10 @@ afterEach(() => {
 })
 
 function fixture(format = "sha1") {
-  const directory = mkdtempSync(join(tmpdir(), "loom-merge-"))
+  const directory = tempDir("merge")
   fixtures.push(directory)
-  const git = (...args: string[]) => execFileSync("git", ["-C", directory, ...args], { encoding: "utf8" }).trim()
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", directory, ...args], { env: process.env, encoding: "utf8" }).trim()
   const write = (file: string, text: string) => writeFileSync(join(directory, file), text)
   const read = (file: string) => readFileSync(join(directory, file), "utf8")
   git("init", "-q", "-b", "main", `--object-format=${format}`, "--template=")

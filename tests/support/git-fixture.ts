@@ -1,25 +1,19 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "./workspace"
 
-// Every fixture lives under one directory per test process, removed when the process exits.
-let root: string | undefined
-const fixtureRoot = () => {
-  if (!root) {
-    root = mkdtempSync(join(tmpdir(), "loom-test-"))
-    const created = root
-    process.on("exit", () => rmSync(created, { recursive: true, force: true }))
-  }
-  return root
-}
-
-/** A new empty directory for this test process. */
-export const tempDir = (name = "dir") => mkdtempSync(join(fixtureRoot(), `${name}-`))
+export { tempDir }
 
 /** Runs git in `directory` and returns its trimmed stdout; throws with git's stderr when it fails. */
 export const git = (directory: string, ...args: string[]) =>
-  execFileSync("git", ["-C", directory, ...args], { encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 }).trim()
+  execFileSync("git", ["-C", directory, ...args], {
+    // Bun can otherwise inherit the pre-preload environment, including the user's commit signing settings.
+    env: process.env,
+    encoding: "utf8",
+    stdio: "pipe",
+    maxBuffer: 1 << 28,
+  }).trim()
 
 export type Repo = ReturnType<typeof repoAt>
 
@@ -75,11 +69,11 @@ export const openRepo = (directory: string) => repoAt(directory)
  */
 export function createRemotePair(files?: Record<string, string>) {
   const remote = tempDir("origin") + "/origin.git"
-  execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote], { stdio: "pipe" })
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote], { env: process.env, stdio: "pipe" })
   const upstream = createRepo({ files, name: "upstream" })
   upstream.git("remote", "add", "origin", remote)
   upstream.git("push", "-q", "-u", "origin", "main")
   const clonePath = join(tempDir("clone"), "checkout")
-  execFileSync("git", ["clone", "-q", remote, clonePath], { stdio: "pipe" })
+  execFileSync("git", ["clone", "-q", remote, clonePath], { env: process.env, stdio: "pipe" })
   return { remote, upstream, local: repoAt(clonePath) }
 }

@@ -1,14 +1,13 @@
 // Imported first by the Vite config, before the plugin's modules load: they copy `process.env` into the environment of
 // every `git` and `gh` they run, so the fake `gh` and the isolated git config have to be in place by then.
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { tempDir } from "../../support/workspace"
 
 const support = fileURLToPath(new URL("../../support/", import.meta.url))
 
 if (!process.env.LOOM_FAKE_GH_DIR) {
-  process.env.LOOM_FAKE_GH_DIR = mkdtempSync(join(tmpdir(), "loom-e2e-gh-"))
+  process.env.LOOM_FAKE_GH_DIR = tempDir("fake-gh")
   process.env.PATH = `${join(support, "bin")}${delimiter}${process.env.PATH ?? ""}`
 }
 process.env.GIT_AUTHOR_NAME = "Test"

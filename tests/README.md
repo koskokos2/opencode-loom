@@ -22,7 +22,7 @@ Each native capture includes a PNG, Desktop’s element and accessibility trees 
 
 Set `LOOM_TEST_DESKTOP_VERSION=2.6.6` to run the same checks against the matching Desktop and bundled CLI. The default fixture uses macOS `sips` to measure the **+** and **Archive** glyphs before and during hover in both themes. Inspect the `appearance-*` screenshots for alignment. The Inbox and activity fixtures replay explicit running events because 2.6.6 clears background runs when a scene settles.
 
-- `desktop/run.py`: native Desktop 2.6.4 checks (GUI contract 1.22). Run `python3 tests/desktop/run.py "$app" "$opencode" --cli "$cli"` with the native executable, matching OpenCode checkout and bundled CLI. The harness checks the macOS bundle version when present and the CLI version for every live run. It reads the GUI directory from the package export, uses isolated temporary profiles and prints a capture directory. Omit `--cli` for fixture-only checks. The live cases create local sessions and worktrees, change files and stage one in a disposable repo. Inspect PNGs alongside the tree assertions.
+- `desktop/run.py`: native Desktop 2.6.4 checks (GUI contract 1.22). Run `python3 tests/desktop/run.py "$app" "$opencode" --cli "$cli"` with the native executable, matching OpenCode checkout and bundled CLI. The harness checks the macOS bundle version when present and the CLI version for every live run. It reads the GUI directory from the package export and uses isolated temporary profiles. Omit `--cli` for fixture-only checks. The live cases create local sessions and worktrees, change files and stage one in a disposable repo. Add `--keep-captures` to inspect PNGs alongside the tree assertions after a successful run.
 - The default fixture checks the narrow titlebar, combined search filters, clearing, dismissal and `>` command dispatch. Use `--stress` without `--cli` for 5,000 additional sessions across 100 folders, scroll position during resize, width drag, RTL, keyboard recovery, a second footer, missing manifests, disable and reload. Inspect `light-960`, `dark-960` and `dark-1280` for double-resolution sidebar captures. The `scroll-sidebar-peek` scene starts with the sidebar already raised. Test pointer entry and exit separately in an interactive window.
 - Use `--settings` for the native prompt editor, diagnostics and release notes. A disposable copy intercepts editor launches and checks the folder and application ID for automatic, preferred, unavailable and disabled editor settings. `--installed --cli "$cli"` checks seeded preferences through restarts. `--retention --cli "$cli"` instruments a disposable copy to open 49 session tabs and verify the cleared tab closes while the pin and unsent draft survive.
 - Use `--live-only --cli "$cli"` to check two concurrent Desktop processes against one disposable server. Each has an isolated profile. Verify independent filters and routes, shared Git updates, then search loaded sessions after the harness stops its server.
@@ -77,6 +77,12 @@ bun test -u                   # rewrite snapshots after an intended contract cha
 Bun type-checks nothing on its own: `bun run typecheck` also checks the tests.
 
 `bun run bench` checks p95 grouping and search on 5,000 synthetic sessions across 100 folders (<30 ms). In Chromium it times ten warm interactions from dispatch to visible layout: opening Sessions (<50 ms median) and switching between two cached sessions (<100 ms median). The separate `session-switch` suite checks every frame for incorrect diffs. Set `LOOM_CHROMIUM` to use an existing browser executable for the Playwright tests.
+
+## Temporary files
+
+Bun and the Playwright server share a helper that gives each process its own disposable directory for Git repositories and fake `gh` state. The Desktop runner removes its profiles, browser engines, caches and checkouts on success and failure. Failed Desktop checks and runs with `--keep-captures` print a separate directory containing only screenshots, event scripts, trees, metrics and logs.
+
+The next run using the same temporary directory removes marked captures and abandoned workspaces once they are 24 hours old. Active processes, unmarked directories and symlinks are skipped. Copy any diagnostics you need longer elsewhere.
 
 ## Writing tests
 

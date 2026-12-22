@@ -10,7 +10,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,12 +19,14 @@ from threading import Event
 from time import monotonic
 
 from capture import check_capture
+from workspace import desktop_workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / json.loads((ROOT / "package.json").read_text())["exports"]["./gui-experimental"]
 parser = argparse.ArgumentParser()
 parser.add_argument("app", type=Path)
 parser.add_argument("checkout", type=Path)
+parser.add_argument("--keep-captures", action="store_true", help="Keep successful captures for 24 hours")
 parser.add_argument(
     "--packed", type=Path, help="Check a trusted unpacked Loom directory with its production node_modules"
 )
@@ -137,20 +138,7 @@ if desktop_version and desktop_version != TARGET:
     parser.error(f"Expected Desktop {TARGET}, got {desktop_version}")
 print("Desktop:", desktop_version or app.name, flush=True)
 fixture = args.checkout.resolve() / "packages/desktop/apps/desktop/assets/fixture.json"
-out = Path(tempfile.mkdtemp(prefix="loom-desktop-")).resolve()
-print("Captures:", out, flush=True)
 password = secrets.token_hex(20)
-env = {
-    "HOME": str(out),
-    "PATH": f"{out}{os.pathsep}/usr/bin:/bin",
-    "TMPDIR": str(out),
-    "XDG_DATA_HOME": str(out / "data"),
-    "XDG_CACHE_HOME": str(out / "cache"),
-    "XDG_STATE_HOME": str(out / "state"),
-    "XDG_CONFIG_HOME": str(out / "config"),
-    "OPENCODE_SERVER_PASSWORD": password,
-    "GIT_CONFIG_NOSYSTEM": "1",
-}
 
 
 def tap(key, t, *, secondary=False):
@@ -1033,31 +1021,43 @@ def check_live(cli):
             proc.wait(timeout=10)
 
 
-if args.activity and not args.cli:
-    from activity import check_activity
+with desktop_workspace(args.keep_captures) as out:
+    env = {
+        "HOME": str(out),
+        "PATH": f"{out}{os.pathsep}/usr/bin:/bin",
+        "TMPDIR": str(out),
+        "XDG_DATA_HOME": str(out / "data"),
+        "XDG_CACHE_HOME": str(out / "cache"),
+        "XDG_STATE_HOME": str(out / "state"),
+        "XDG_CONFIG_HOME": str(out / "config"),
+        "OPENCODE_SERVER_PASSWORD": password,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    if args.activity and not args.cli:
+        from activity import check_activity
 
-    check_activity(out, running_scene, tap, key, menu, MANIFEST.parent)
-elif args.sidebar and not args.cli:
-    from sidebar import check_sidebar
+        check_activity(out, running_scene, tap, key, menu, MANIFEST.parent)
+    elif args.sidebar and not args.cli:
+        from sidebar import check_sidebar
 
-    check_sidebar(out, run, tap, key, menu, MANIFEST.parent)
-elif args.settings:
-    from settings import check_settings
+        check_sidebar(out, run, tap, key, menu, MANIFEST.parent)
+    elif args.settings:
+        from settings import check_settings
 
-    check_settings(out, run, tap, key)
-elif args.linear:
-    from linear import check_linear
+        check_settings(out, run, tap, key)
+    elif args.linear:
+        from linear import check_linear
 
-    check_linear(out, run, tap, key, menu, MANIFEST.parent)
-elif args.groups and not args.cli:
-    from groups import check_groups
+        check_linear(out, run, tap, key, menu, MANIFEST.parent)
+    elif args.groups and not args.cli:
+        from groups import check_groups
 
-    check_groups(out, run, tap, key, menu)
-elif args.aliases:
-    check_aliases()
-elif args.stress:
-    check_stress()
-elif not live_case and not args.sidebar and not args.groups and not args.activity:
-    check_layout()
-if args.cli:
-    check_live(args.cli.resolve())
+        check_groups(out, run, tap, key, menu)
+    elif args.aliases:
+        check_aliases()
+    elif args.stress:
+        check_stress()
+    elif not live_case and not args.sidebar and not args.groups and not args.activity:
+        check_layout()
+    if args.cli:
+        check_live(args.cli.resolve())

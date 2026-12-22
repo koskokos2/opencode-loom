@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "../../support/workspace"
 import { startPlugin } from "../../support/plugin-host"
 
 // Background fetch, as the sidebar sees it: it asks for its folders and learns which ones fetched, from the reply or
@@ -55,7 +55,7 @@ const waitFor = async (check: () => boolean, ms = 10_000) => {
  * remote through a script that logs each fetch's start and end, and can be told to fail or to take longer.
  */
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "loom-fetch-"))
+  const root = tempDir("fetch")
   fixtures.push(root)
   const remote = join(root, "remote.git")
   const clone = join(root, "clone")
@@ -179,7 +179,7 @@ test("asks that overlap fetch each repository once", async () => {
 
 test("skips folders outside a repository and still fetches the others", async () => {
   const repo = fixture()
-  const plain = mkdtempSync(join(tmpdir(), "loom-fetch-plain-"))
+  const plain = tempDir("fetch-plain")
   fixtures.push(plain)
   const head = repo.push()
   expect(await fetchFolders([repo], [plain, "relative/path", repo.clone])).toEqual([repo.clone])

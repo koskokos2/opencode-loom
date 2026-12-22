@@ -5,9 +5,9 @@
 // --eval also works against the Changes bench page (bench/panel).
 // Usage: bun tests/session-switch/run.ts [filter] [--workers N] [--url http://localhost:5198/] [--chrome <path>]
 import { spawn, type ChildProcess } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "../support/workspace"
 
 // Connect middleware and timers ignore a callback's promise; this runs the async work on its own, as before.
 const detached =
@@ -34,6 +34,7 @@ if (script && requested && requested !== "1") {
   process.exit(2)
 }
 const workers = script ? 1 : Math.max(1, Number(requested || 4) || 1)
+const gitEnv = { GIT_CONFIG_GLOBAL: join(import.meta.dir, "../support/gitconfig"), GIT_CONFIG_NOSYSTEM: "1" }
 
 // Everything started for the run, stopped on any exit.
 const cleanups: (() => void)[] = []
@@ -66,6 +67,7 @@ async function startServer(at: string, fixture: string, port?: number) {
     stdio: "ignore",
     env: {
       ...process.env,
+      ...gitEnv,
       SWITCH_FIXTURE: fixture,
       SWITCH_STATIC: "1",
       ...(port ? { SWITCH_PORT: String(port) } : {}),
@@ -101,7 +103,7 @@ function watch(at: string) {
 
 /** Opens `at` in its own headless Chrome and returns a way to evaluate expressions in the page once it's ready. */
 async function openPage(at: string) {
-  const profile = mkdtempSync(join(tmpdir(), "switch-chrome-"))
+  const profile = tempDir("switch-chrome")
   const port = 9300 + Math.floor(Math.random() * 500)
   const chrome = spawn(
     chromePath,
@@ -173,9 +175,12 @@ async function openPage(at: string) {
 
 /** A fixture of its own, built in a temporary directory and removed with the run. */
 async function makeFixture() {
-  const dir = mkdtempSync(join(tmpdir(), "switch-fixture-"))
+  const dir = tempDir("switch-fixture")
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  const build = spawn("bun", [join(import.meta.dir, "make-fixture.ts"), dir], { stdio: "ignore" })
+  const build = spawn("bun", [join(import.meta.dir, "make-fixture.ts"), dir], {
+    stdio: "ignore",
+    env: { ...process.env, ...gitEnv },
+  })
   const code = await new Promise<number | null>((resolve) => build.on("exit", resolve))
   if (code !== 0) fail(`Couldn't build a fixture in ${dir}`)
   return dir

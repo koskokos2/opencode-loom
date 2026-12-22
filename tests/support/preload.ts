@@ -1,11 +1,13 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { afterAll } from "bun:test"
 import { delimiter, join } from "node:path"
+import { cleanupWorkspace, tempDir } from "./workspace"
+
+afterAll(cleanupWorkspace)
 
 // The plugin copies `process.env` into the environment of every `git` and `gh` it runs when its modules load, so the
 // fake `gh` has to be first on PATH, and its state directory known, before any test imports them.
 if (!process.env.LOOM_FAKE_GH_DIR) {
-  process.env.LOOM_FAKE_GH_DIR = mkdtempSync(join(tmpdir(), "loom-fake-gh-"))
+  process.env.LOOM_FAKE_GH_DIR = tempDir("fake-gh")
   process.env.PATH = `${join(import.meta.dir, "bin")}${delimiter}${process.env.PATH ?? ""}`
 }
 // Commits made by fixtures and by the plugin need an identity, whatever the machine's git config says.
