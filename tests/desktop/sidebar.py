@@ -88,7 +88,7 @@ def check_focus(out, run, tap, key, menu, gui):
     # The host's settled scene can clear background activity. Count the actual
     # strip, create and archive buttons plus the roving selection.
     fitted = menu("sessions")
-    buttons = ("loom-jump-", "loom-only-", "loom-add-", "loom-archive-")
+    buttons = ("loom-jump-", "loom-only-", "loom-add-", "loom-archive-", "loom-close-draft-")
     count = 2 + sum(bool(k and k.startswith(buttons)) for k in run("focus-start", fitted, "sessions"))
     forward = fitted + [key("Tab", 1.1 + i * 0.06) for i in range(count)]
     assert run("forward", forward, "sessions")["location-trigger"]["focused"]
@@ -112,7 +112,8 @@ def check_focus(out, run, tap, key, menu, gui):
         tap("loom-filter-options", 1.7, secondary=True),
         key("Escape", 1.9),
     ]
-    draft += [key("Tab", 2.1 + i * 0.06) for i in range(count)]
+    draft_count = 2 + sum(bool(k and k.startswith(buttons)) for k in run("focus-draft", draft, "sessions"))
+    draft += [key("Tab", 2.1 + i * 0.06) for i in range(draft_count)]
     assert run("draft-tab", draft, "sessions")["prompt"]["focused"]
     switcher = draft + [key("Tab", 4.65, shift=True)]
     assert "loom-popup-filter" in run("draft-reverse", switcher, "sessions")
@@ -143,7 +144,40 @@ def check_focus(out, run, tap, key, menu, gui):
     assert y > 0 and h > 0 and y + h <= 800
 
 
+def check_close_draft(out, run, tap, key):
+    from appearance import contrast
+
+    initial = run("draft-start")
+    plus = next(k for k in initial if k and k.startswith("loom-add-"))
+    start = [tap(plus, 0.5)]
+    for popup in (False, True):
+        name = "draft-popup" if popup else "draft-sidebar"
+        prefix = "loom-popup-" if popup else "loom-"
+        events = start + ([key("e", 1.2, cmd=True, shift=True)] if popup else [])
+        rows = run(name, events)
+        close = next(k for k in rows if k and k.startswith(prefix + "close-draft-"))
+        assert rows[close]["label"].startswith("Close draft:")
+        assert prefix + "archive-" + close.removeprefix(prefix + "close-draft-") not in rows
+        # Draft IDs vary across launches. Hit the revealed button by position.
+        x, y, w, h = rows[close]["rect"]
+        point = {"x": x + w / 2, "y": y + h / 2}
+        hover = {"type": "move", "t": 1.8, **point}
+        run(name + "-hover", events + [hover])
+        assert contrast(out / (name + "-hover"), rows[close]["rect"]) > 30
+        click = {"type": "tap", "t": 2.2, **point}
+        closed = run(name + "-closed", events + [hover, click])
+        assert not any(k and k.startswith(("loom-close-draft-", "loom-popup-close-draft-")) for k in closed)
+        assert sorted(titles(closed)) == sorted(titles(initial))
+        if not popup:
+            typed = {"type": "type", "text": "Unsent note", "t": 1}
+            filled = start + [typed, hover, click]
+            assert "Unsent note" not in run("draft-with-text-closed", filled)["prompt"]["text"]
+            reopen = filled + [key("t", 2.7, cmd=True, shift=True)]
+            assert run("draft-reopen", reopen)["prompt"]["text"] == typed["text"]
+
+
 def check_sidebar(out, run, tap, key, menu, gui):
+    check_close_draft(out, run, tap, key)
     search = [key("s", 1.35, cmd=True, alt=True), {"type": "type", "t": 1.7, "text": "Retry uploads"}]
     for name, events, mode, width in [
         ("fitted", menu("sessions"), "sessions", 1200),

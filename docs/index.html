@@ -4263,24 +4263,25 @@
           a group to fold it. Right-click for <strong>Edit</strong> or <strong>Ungroup</strong>. Right-click a session
           for <strong>Changes</strong>, <strong>Pin</strong> or <strong>Pin globally</strong>. Very short windows show
           native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
-          screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
-          <strong>Archive</strong>. A faded list edge shows where you can scroll for more. It clears when you reach that
-          end. Keep the pointer over a long session, folder, branch or group name to read the end as it slides into
-          view. Turn on reduced motion to keep names still. Click a pin to unpin. The <strong>Sessions</strong> popup
-          adapts to the window height and is at most 480 points wide. The keyboard button restores shortcut hints and
-          the eye controls tab visibility. Each tab keeps its search until you close the popup.
-          <strong>New</strong> shows recently active folders first. Right-click a folder or PR for its menu. In
-          <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between titles and
-          history beside the search field. Click a PR mark in the activity strip to open it or a grouped count to choose
-          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folders
-          to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History and a
-          shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type <code>&gt;</code> for
-          <strong>Loom commands</strong>, including <strong>New worktree</strong>, <strong>Copy branch name</strong> and
-          <strong>Git status and setup</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into
-          <strong>History</strong>, narrow it to a project and preview the matching conversation. Right-click a match to
-          insert a reference in your draft. The activity strip and folder icon grid adapt to available space. A session
-          count of one opens that session. Larger counts filter the sidebar. When two sessions edit the same file within
-          ten minutes, open <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
+          screen readers or plugin footers. Hover a folder for <strong>+</strong>, a draft for
+          <strong>Close draft</strong> (×) or a session for <strong>Archive</strong>. A faded list edge shows where you
+          can scroll for more. It clears when you reach that end. Keep the pointer over a long session, folder, branch
+          or group name to read the end as it slides into view. Turn on reduced motion to keep names still. Click a pin
+          to unpin. The <strong>Sessions</strong> popup adapts to the window height and is at most 480 points wide. The
+          keyboard button restores shortcut hints and the eye controls tab visibility. Each tab keeps its search until
+          you close the popup. <strong>New</strong> shows recently active folders first. Right-click a folder or PR for
+          its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between
+          titles and history beside the search field. Click a PR mark in the activity strip to open it or a grouped
+          count to choose a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports
+          dragging folders to group worktrees, finding checkouts by PR number, recent searches, activity filters,
+          indexed History and a shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type
+          <code>&gt;</code> for <strong>Loom commands</strong>, including <strong>New worktree</strong>,
+          <strong>Copy branch name</strong> and <strong>Git status and setup</strong>. Press
+          <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a project
+          and preview the matching conversation. Right-click a match to insert a reference in your draft. The activity
+          strip and folder icon grid adapt to available space. A session count of one opens that session. Larger counts
+          filter the sidebar. When two sessions edit the same file within ten minutes, open
+          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item until tomorrow
           or its next update. Loom checks the current folder every 10 seconds for local edits and pushes, starting when
           the window opens. Right-click the sidebar filter and choose <strong>Refresh Git status</strong> to check now
@@ -4478,7 +4479,7 @@
                   <div class="set-row">
                     <div class="lab">
                       <b>Worktree sidebar · 2.6.4 preview</b>
-                      <span data-fit-hint>Titles use the full row until you hover for + or Archive.</span>
+                      <span data-fit-hint>Hover for +, Close draft or Archive.</span>
                     </div>
                     <select aria-label="Worktree sidebar" data-fit-preview>
                       <option>Keep OpenCode list below</option>
@@ -5916,8 +5917,10 @@
           if (s < 3600) return Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s"
           return Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m"
         }
-        const archiveBtn = () =>
-          `<button type="button" class="mini" data-act="archive" data-tip="Archive" aria-label="Archive">${ic("archive")}</button>`
+        const sessionButton = (draft) =>
+          draft
+            ? `<button type="button" class="mini" data-act="close-draft" data-tip="Close draft" aria-label="Close draft">${ic("x")}</button>`
+            : `<button type="button" class="mini" data-act="archive" data-tip="Archive" aria-label="Archive">${ic("archive")}</button>`
         function statusHTML(s, key) {
           if (s.status === "waiting") return `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
           if (s.status === "running")
@@ -6167,7 +6170,7 @@
                 : s.status || c.time
                   ? statusHTML(s, global ? "" : `${fi}:${si}`)
                   : ""
-            return `<div class="row wts-row wts-session-row sess ${s.active ? "active wts-active" : ""} ${s.status === "unread" ? "unread wts-unread" : ""}" ${attrs}${nav}>${pin}<span class="ttl wts-label" data-mq="end">${esc(s.title)}</span>${archiveBtn()}${folder}${status}</div>`
+            return `<div class="row wts-row wts-session-row sess ${s.active ? "active wts-active" : ""} ${s.status === "unread" ? "unread wts-unread" : ""}" ${attrs}${nav}>${pin}<span class="ttl wts-label" data-mq="end">${esc(s.title)}</span>${sessionButton(s.draft)}${folder}${status}</div>`
           }
           let rows = ""
           m.pinned.forEach((s, pg) => {
@@ -6674,17 +6677,21 @@
                   return gitAction(f, act, a)
                 if (act === "pr") return openDemoPr(Number(a.dataset.prNumber))
                 if (act === "new") {
-                  const empty = f.sessions.find((s) => s.title === "Untitled session")
+                  const empty = f.sessions.find((s) => s.draft)
                   if (empty) {
                     setActive(m, fi, f.sessions.indexOf(empty))
                     rerender()
-                    return toast("Reopened the unused session in " + esc(f.name))
+                    return toast("Reopened the draft in " + esc(f.name))
                   }
-                  f.sessions.unshift({ title: "Untitled session", time: "now" })
+                  f.sessions.unshift({ title: "New session", draft: true, time: "now" })
                   f.collapsed = false
                   setActive(m, fi, 0)
                   rerender()
                   return
+                }
+                if (act === "close-draft") {
+                  f.sessions.splice(+row.dataset.s, 1)
+                  return rerender()
                 }
                 if (act === "archive")
                   return row.dataset.pg != null
@@ -6764,6 +6771,7 @@
             )
               return
             e.preventDefault()
+            if (row.querySelector('[data-act="close-draft"]')) return
             if (row.classList.contains("fold") || row.dataset.newf) {
               const f = row.dataset.newf
                 ? m.folders.find((item) => item.name === row.dataset.newf)
@@ -9364,7 +9372,7 @@
         fitPreview.onchange = () => {
           $("[data-fit-hint]").textContent = [
             "Keep the OpenCode list below Loom. Right-click the filter for Sessions.",
-            "Titles use the full row until you hover for + or Archive.",
+            "Hover for +, Close draft or Archive.",
             "Choose Tabs → Side in Desktop. Native actions stay above Loom.",
             "Use with top tabs in windows at least 900 points wide.",
             "Restore native navigation. The Sessions picker stays available.",
@@ -10263,13 +10271,13 @@
           P.hl = -1
           P.tab = visiblePopTabs()[0]
           const f = popM.folders.find((x) => x.name === folder)
-          const spare = f.sessions.find((s) => s.title === "Untitled session")
-          if (!spare) f.sessions.unshift({ title: "Untitled session", time: "now" })
+          const spare = f.sessions.find((s) => s.draft)
+          if (!spare) f.sessions.unshift({ title: "New session", draft: true, time: "now" })
           f.collapsed = false
           setActive(popM, popM.folders.indexOf(f), spare ? f.sessions.indexOf(spare) : 0)
           P.qs[0] = ""
           paintPop(true)
-          const opened = `${spare ? "Reopened the unused session" : "New session"} in ${esc(folder)}`
+          const opened = `${spare ? "Reopened the draft" : "New session"} in ${esc(folder)}`
           const alias = ALIASES.find((item) => item.name === a)
           const how = alias
             ? `${opened} · <b>${esc(alias.name)}</b> · ${esc(alias.desc)}`
@@ -10386,6 +10394,11 @@
               const home = popM.folders.find((x) => x.name === folder)
               if (home) home.sessions.push(session)
             } else popM.folders[+r.dataset.f].sessions[+r.dataset.s].pinned = false
+            return paintPop(true)
+          }
+          if (q('[data-act="close-draft"]')) {
+            const r = q(".row")
+            popM.folders[+r.dataset.f].sessions.splice(+r.dataset.s, 1)
             return paintPop(true)
           }
           if (q('[data-act="archive"]')) {
@@ -10723,7 +10736,7 @@
             siteId: "sidebar",
             chapter: "Session status",
             title:
-              "Hover for activity and click the timer to pin it. A count of one opens the session. Larger session counts filter the sidebar.",
+              "Click + to open a draft, then hover it for Close draft (×). A count of one opens the session. Larger counts filter the sidebar.",
             w: 1080,
             split: true,
             parts: ["status-sidebar", "legend"],

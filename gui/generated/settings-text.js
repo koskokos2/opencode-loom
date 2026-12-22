@@ -17,13 +17,13 @@ module.exports = {
     {
       "date": "2026-12-22",
       "lines": [
-        "• PR changes on macOS open from a matching local clone and follow new commits in place, waiting behind New commits while you select or write. ↓3 shows how far your branch is behind.",
-        "• Pull, Push and other folder Git actions on macOS run behind a small notice. Failures stay visible with a retry or fix.",
-        "• On macOS, Fork starts from any message, Move searches folders, whole folder rows drag into groups and holding + picks a model alias.",
-        "• PR icons in the macOS sidebar open a card with reviews, checks and commits behind the base. Search arrows reach folders, and long folder and branch names scroll.",
-        "• Fixed macOS sidebar filters getting stuck, sessions jumping while sorted by status, stale Git counts during long runs, and lists losing their place.",
-        "• Fixed PR replies, approvals and merges on macOS being refused whenever the base branch moved.",
-        "• Fixed macOS reviewer dates, re-run checks, Pull on fork checkouts, View diff missing files, discarding -- comment lines and white flashes in dark themes."
+        "• On macOS, PR changes use a matching local clone and follow commits automatically. New commits waits while you select or write. ↓3 means three commits behind.",
+        "• Folder Git actions like Pull and Push run in the background. Failure notices stay visible with a retry or fix.",
+        "• Fork from any message, search folders in Move, drag folder rows into groups and hold + to pick a model alias.",
+        "• Hover a draft in the sidebar or Sessions → All for Close draft.",
+        "• Sidebar PR icons show reviews, checks and commits behind base. Search arrows reach folders. Long folder and branch names scroll.",
+        "• Fixed stuck sidebar filters, jumping sessions, stale Git counts, lost scroll positions and PR actions blocked by base branch updates.",
+        "• Fixed reviewer dates, re-run checks, Pull on forks, missing View diff files, discarding -- comment lines and dark theme flashes."
       ]
     },
     {

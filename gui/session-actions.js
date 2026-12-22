@@ -8,7 +8,7 @@ const CREATE = "new-worktree"
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand */
 function sessionActions(ctx, data, expand) {
-  const { Server, Dialog, Menu, System, Toast } = ctx.services
+  const { Server, Dialog, Menu, System, Tabs, Toast } = ctx.services
   const pending = new Set()
   const archive = createArchive(ctx, data)
   const fork = createFork(ctx)
@@ -210,6 +210,9 @@ function sessionActions(ctx, data, expand) {
     menu,
     options,
     pin,
+    closeDraft(/** @type {string} */ id) {
+      if (Tabs.List().some((tab) => tab.id === id && tab.kind === "draft" && tab.server === "local")) Tabs.Close(id)
+    },
     archive: (/** @type {Item} */ item, /** @type {Folder} */ folder, /** @type {boolean} */ dialog) =>
       perform("archive", item, folder, dialog),
     move: (/** @type {Item} */ item, /** @type {Folder} */ folder) => perform("move", item, folder, true),

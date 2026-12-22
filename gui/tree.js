@@ -59,7 +59,7 @@ function createSessionRow(data, time, titles, actions, select) {
     const contents = [
       titles.label(key, item.title, {
         size: 13,
-        mr: item.draft ? 0 : titles.margin(key),
+        mr: titles.margin(key),
         weight: unread ? "semibold" : active ? "medium" : "regular",
         color: active || unread ? "text-strong" : "text-muted",
         hoverGroupColor: "text-strong",
@@ -88,25 +88,24 @@ function createSessionRow(data, time, titles, actions, select) {
           ],
         ),
       )
-    if (!item.draft)
-      contents.push(
-        ui.box(
-          {
-            key: prefix + "archive-" + item.id,
-            role: "button",
-            label: "Archive " + item.title,
-            help: "Archive session",
-            revealOnHover: true,
-            fill: titles.margin(key) ? (dialog ? "bg-base" : "bg-weak") : undefined,
-            w: 14,
-            h: 14,
-            center: true,
-            focusable: true,
-            onPress: () => void actions.archive(item, row.group, dialog),
-          },
-          [ui.icon("archive", { size: 14, color: "icon-base" })],
-        ),
-      )
+    contents.push(
+      ui.box(
+        {
+          key: prefix + (item.draft ? "close-draft-" : "archive-") + item.id,
+          role: "button",
+          label: (item.draft ? "Close draft: " : "Archive ") + item.title,
+          help: item.draft ? "Close draft" : "Archive session",
+          revealOnHover: true,
+          fill: titles.margin(key) ? (dialog ? "bg-base" : "bg-weak") : undefined,
+          w: 14,
+          h: 14,
+          center: true,
+          focusable: true,
+          onPress: item.draft ? () => actions.closeDraft(item.id) : () => void actions.archive(item, row.group, dialog),
+        },
+        [ui.icon(item.draft ? "close" : "archive", { size: 14, color: "icon-base" })],
+      ),
+    )
     if (inset) contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
     if (kind) {
       const elapsed = kind === "running" ? data.agents.elapsed(item.id) : ""
