@@ -1,5 +1,6 @@
 const { valid, instance } = require("./pr-dashboard-model")
 const { savedValue } = require("./stores")
+const { addSetting } = require("./settings-page")
 
 /** @typedef {import("../src/rpc/github-types").AgentPr} Offer */
 /** @param {unknown} value @returns {value is Offer} */
@@ -110,7 +111,7 @@ function agentPrs(ctx, rpc) {
     epoch++
   })
   task.defer(() => void sync())
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "agent-prs",
     title: "When an agent creates a pull request",
     render: () =>

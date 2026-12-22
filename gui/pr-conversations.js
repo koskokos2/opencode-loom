@@ -47,6 +47,13 @@ function conversations(ctx, invalidate) {
     const at = watched(pr).reduce((time, c) => Math.max(time, c.created), Math.max(System.Now(), before?.at || 0))
     replace(threads, { key, at, own: [] })
   }
+  /** Marks the new ones among a thread's comments seen, once you act on them.
+   * @param {Detail} pr @param {{url:string}[]} comments */
+  function readThread(pr, comments) {
+    const unseen = fresh(pr)
+    const urls = comments.map((c) => c.url).filter((url) => unseen.has(url))
+    if (urls.length) markSeen(pr, urls)
+  }
   const counts = savedValue(Store, "convoUnread", { list: /** @type {{key:string,count:number}[]} */ ([]) })
   const latest = savedValue(Store, "convoLatest", { list: /** @type {{key:string,at:number}[]} */ ([]) })
   counts.Changed.Connect(invalidate)
@@ -206,6 +213,7 @@ function conversations(ctx, invalidate) {
     label,
     fresh,
     seen: markSeen,
+    read: readThread,
     version: () => threads.Version() + read.Version(),
     header,
     readButton,

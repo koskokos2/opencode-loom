@@ -6,6 +6,52 @@ import subprocess
 from contextlib import closing
 
 
+def check_live_pr(out, launch, tap, repo, env, revision):
+    """Push to the PR while its diff is open, leaving the folder's own branch behind."""
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+
+    def rev(name):
+        return subprocess.check_output(["git", "rev-parse", name], cwd=repo, env=env, text=True).strip()
+
+    def commit(parent, content):
+        """A commit the folder's branch doesn't have, without touching its files."""
+        blob = subprocess.check_output(
+            ["git", "hash-object", "-w", "--stdin"], cwd=repo, env=env, input=content, text=True
+        ).strip()
+        index = {**env, "GIT_INDEX_FILE": str(out / "pr-index")}
+        subprocess.run(["git", "read-tree", parent], cwd=repo, env=index, check=True)
+        entry = f"100644,{blob},pushed.ts"
+        subprocess.run(["git", "update-index", "--add", "--cacheinfo", entry], cwd=repo, env=index, check=True)
+        tree = subprocess.check_output(["git", "write-tree"], cwd=repo, env=index, text=True).strip()
+        return subprocess.check_output(
+            ["git", *identity, "commit-tree", tree, "-p", parent, "-m", "Push more"], cwd=repo, env=env, text=True
+        ).strip()
+
+    first = commit(revision, "export const pushed = 1\n")
+    second = commit(first, "export const pushed = 2\n")
+    assert rev("HEAD") == revision
+    (out / "diff-branch").write_text("feat/tile-cache")
+
+    def push(sha):
+        (out / "diff-next-at").unlink(missing_ok=True)
+        (out / "diff-next").write_text(sha)
+
+    tab = "side-tab-opencode-worktree-sidebar-"
+    push(first)
+    launch("pr-live", [tap(tab + "prs", 24), tap(tab + "changes_example_demo_17", 26)], 29)
+    assert (out / "diff-head").read_text() == first
+    live = (out / "pr-live/tree.json").read_text()
+    assert "loom-retry-embed" not in live and "#17 has new commits" in live
+    # The tab also checks every 30 seconds while it's on screen. A selection holds the update.
+    push(second)
+    launch("pr-held", [{"type": "tap", "x": 736, "y": 144, "t": 8}], 45)
+    assert (out / "diff-head").read_text() == second
+    assert "has new commits" not in (out / "pr-held/tree.json").read_text()
+    for name in ["diff-next", "diff-next-at", "diff-branch"]:
+        (out / name).unlink()
+    assert rev("HEAD") == revision
+
+
 def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert repo.resolve().is_relative_to(out)
     git("switch", "-c", "feat/tile-cache")
@@ -115,18 +161,33 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert "Open a checkout of this repository" in (out / "unrelated-thread/tree.json").read_text()
     git("remote", "set-url", "origin", "https://github.com/example/demo.git")
     chooser("restored-thread", thread, file)
+    base = subprocess.check_output(["git", "rev-parse", revision + "~1"], cwd=repo, env=env, text=True).strip()
+    (out / "diff-base").write_text(base)
     diff = launch("pr-diff", [tap("loom-preview-threads", 3), tap("loom-thread-diff-thread2", 4)], 10)
     assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in diff
-    assert "loom-retry-embed" not in diff and (out / "pr-diffs").read_text().splitlines() == [
-        "example/demo#17"
-    ]
-    launch("clone", [tap("loom-diff-source", 4), tap("popup-item-clone-0", 5)], 10)
-    assert revision[:8] in (out / "clone/tree.json").read_text()
-    assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 2
+    # The session's folder has the PR's repository, so nothing is read from GitHub's diff.
+    assert "loom-retry-embed" not in diff and not (out / "pr-diffs").exists()
+    assert "loom-diff-source" not in diff
+    # A thread also reaches a diff that is already open, expanding the file collapsed here.
+    # The page tests assert the position; the capture shows the open file.
+    prefix = "side-tab-opencode-worktree-sidebar-"
+    again = launch(
+        "pr-diff-again",
+        [
+            tap(prefix + "changes_example_demo_17", 3),
+            click(718, 112, 5.5),
+            tap(prefix + "prs", 6.5),
+            tap("loom-thread-diff-thread2", 8),
+        ],
+        12,
+    )
+    assert "loom-retry-embed" not in again and "loom-preview-threads" not in again
+    check_live_pr(out, launch, tap, repo, env, revision)
+    # The folder can't fetch this revision, so the tab falls back to GitHub's diff.
     (out / "diff-head").write_text("f" * 40)
-    launch("fallback", [], 10)
-    assert "local comparison unavailable" in (out / "fallback/tree.json").read_text()
-    assert (out / "pr-diffs").read_text().splitlines().count("example/demo#17") == 3
+    fallback = launch("fallback", [], 10)
+    assert "loom-retry-embed" not in fallback
+    assert (out / "pr-diffs").read_text().splitlines() == ["example/demo#17"]
     local = launch("local-again", [tap("side-tab-opencode-worktree-sidebar-changes", 3)], 8)
     assert "loom-retry-embed" not in local and mode()["mode"] == "all"
     assert before == status()

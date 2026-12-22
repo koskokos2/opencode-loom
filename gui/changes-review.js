@@ -1,11 +1,14 @@
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./pr-history").Detail} Detail */
-/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {Detail} pr @param {WindowContext} ctx @param {()=>void} refresh */
-function diffReview(rpc, binding, pr, ctx, refresh) {
+/** The files GitHub last listed for a head commit. The page asks again only when that commit changes.
+ * @typedef {{headSha?:string,paths:Set<string>}} Listed */
+/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {Detail} pr @param {WindowContext} ctx @param {()=>void} refresh
+ * @param {{listed?:Listed,moved?:()=>void}} [options] */
+function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set() }, moved } = {}) {
   const { Layout, Sessions } = ctx.services
   const ref = { repo: pr.repo, number: pr.number }
   const pending = new Set()
-  let listed = new Set()
+  if (listed.headSha !== pr.headSha) Object.assign(listed, { headSha: pr.headSha, paths: new Set() })
   let version = 0
   /** @param {unknown} method @param {Record<string,unknown>} input @param {()=>boolean} current */
   async function request(method, input, current) {
@@ -29,11 +32,11 @@ function diffReview(rpc, binding, pr, ctx, refresh) {
         throw Error("Wrong review")
       const token = ++version
       const result = await rpc("githubViewedFiles", ref)
-      if (result.ok && token === version && active()) listed = new Set(Object.keys(result.files))
+      if (result.ok && token === version && active()) listed.paths = new Set(Object.keys(result.files))
       return result
     }
     const { path, body, line, side, startSide, startLine, viewed } = input
-    if (typeof path !== "string" || !listed.has(path) || pending.has(path)) throw Error("Unlisted review path")
+    if (typeof path !== "string" || !listed.paths.has(path) || pending.has(path)) throw Error("Unlisted review path")
     const mark = method === "githubSetViewed"
     pending.add(path)
     try {
@@ -67,18 +70,20 @@ function diffReview(rpc, binding, pr, ctx, refresh) {
       const latest = result.pr
       if (
         !active() ||
-        !listed.has(path) ||
+        !listed.paths.has(path) ||
         result.status !== "ok" ||
         !latest ||
         prKey(latest) !== prKey(pr) ||
         latest.id !== pr.id ||
         latest.viewer !== pr.viewer ||
-        latest.headSha !== pr.headSha ||
-        latest.baseSha !== pr.baseSha ||
-        latest.base !== pr.base ||
-        latest.state !== pr.state
-      )
-        return { ok: false, output: "The PR or account changed. Refresh the diff." }
+        // A comment names the commit it was written against, which GitHub keeps after a push. A viewed mark
+        // applies to the file as it is now. Neither depends on the PR being open or on new commits in its base.
+        (mark && latest.headSha !== pr.headSha) ||
+        latest.base !== pr.base
+      ) {
+        moved?.()
+        return { ok: false, output: "The PR or account changed. Try again once the diff updates." }
+      }
       const posted = await submit()
       if (posted.ok && !mark) refresh()
       return posted

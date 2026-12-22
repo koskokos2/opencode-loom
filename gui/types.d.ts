@@ -45,6 +45,7 @@ type RpcResults = {
   gitSwitch: import("../src/rpc/git-types").GitResult
   gitMergeBase: import("../src/rpc/git-types").GitResult
   gitCommits: import("../src/rpc/git-types").BranchCommits
+  gitCompare: { ahead?: number; behind?: number; branch?: string }
   gitFetchPr: import("../src/rpc/git-types").PrFetch
   gitRangeFiles: { files: import("../src/rpc/git-types").ChangedFile[]; total: number }
   gitFileDiff: import("../src/rpc/git-types").FileDiff
@@ -152,6 +153,8 @@ type TreeRow = {
   canReduce?: boolean
   collection?: FolderGroup
   rail?: FolderGroup["color"]
+  /** The id of the folder group this row belongs to. */
+  member?: string
   global?: boolean
   flat?: boolean
 }
@@ -163,6 +166,7 @@ type TreeOptions = ReturnType<ReturnType<typeof import("./preferences").preferen
   cutoff?: number
   ignore: { changes: boolean; ahead: boolean }
   current?: string
+  held?: { id: string; rank: number }
   unread: Set<string>
   limits: Map<string, number>
 }

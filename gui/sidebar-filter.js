@@ -110,7 +110,7 @@ function installSidebarFilter(ctx, data, actions) {
             { w: "full", gap: 3, px: 6, pt: 2, pb: 8, label: "Idle after" },
             Object.entries(filters.ages).map(([value, description]) => {
               const age = Number(value)
-              const text = !age ? "Now" : age % 7 ? age + "d" : age / 7 + "w"
+              const text = !age ? "Now" : age === 30 ? "1m" : age % 7 ? age + "d" : age / 7 + "w"
               const help = age ? `Idle after ${description} without activity` : "Idle as soon as it's read"
               const selected = age === days
               return ui.box(

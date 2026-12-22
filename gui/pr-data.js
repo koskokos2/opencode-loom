@@ -1,5 +1,5 @@
 const { savedValue } = require("./stores")
-const { readQueues, sprintStatuses } = require("./pr-lists")
+const { readQueues, sprintStatuses, patchRows } = require("./pr-lists")
 const { mergeTracker } = require("./pr-merges")
 // Both PR surfaces subscribe to the same load. A view can close while Linear
 // registers its tools; only a visible Sprint view should ask for another page.
@@ -158,6 +158,21 @@ function createPrData(ctx, data, watching) {
       if (token === listEpoch) finishList()
     }
   }
+  /** @param {import("./pr-history").Detail} pr @param {number} waiting */
+  function apply(pr, waiting) {
+    if (lists?.status === "ok")
+      lists = {
+        ...lists,
+        prs: patchRows(lists.prs, pr, waiting),
+        requested: lists.requested && patchRows(lists.requested, pr, waiting),
+      }
+    if (sprint?.status === "ok")
+      sprint = {
+        ...sprint,
+        tickets: sprint.tickets.map((ticket) => ({ ...ticket, prs: patchRows(ticket.prs, pr, waiting) })),
+      }
+    notify()
+  }
   function reset() {
     epoch++
     stop()
@@ -198,6 +213,7 @@ function createPrData(ctx, data, watching) {
   })
   return {
     merges,
+    apply,
     teams,
     enabled,
     reset,

@@ -1,5 +1,4 @@
 const { panelRoute } = require("./panel-history")
-const { savedValue } = require("./stores")
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./changes-embed").Binding} Binding */
 /** @typedef {import("./pr-history").Detail} Detail */
@@ -32,156 +31,262 @@ function workingBase(data, directory, branch, saved) {
   const match = saved.find((item) => item.directory === directory && item.branch === current)
   if (match) return { base: match.base }
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {(binding:Binding)=>void} restart */
-function sources(ctx, data, restart) {
-  const { Layout, Menu, Toast } = ctx.services
-  const changed = ctx.CreateSignal()
-  const choices = savedValue(ctx.services.Store, "prChangesSources", {
-    list: /** @type {{key:string,directory:string}[]} */ ([]),
-  })
-  /** @param {Binding} b */
-  function key(b) {
-    const route = panelRoute(b.tab)
-    return `${b.sessionId}\n${route?.repo?.toLowerCase()}#${route?.number}`
+/** The visible folders with a remote on the repository, in sidebar order after the session's own.
+ * @param {TreeData} data @param {string} directory @param {string} name @param {()=>boolean} active */
+async function clonesOf(data, directory, name, active) {
+  const hidden = data.prefs.options().hidden
+  const paths = Array.from(new Set([directory, ...data.projects().flatMap((p) => p.directories)])).filter(
+    (p) => p && !hidden.has(p),
+  )
+  const repo = name.toLowerCase()
+  const folders = []
+  for (let i = 0; i < paths.length && active(); i += 100) {
+    const directories = paths.slice(i, i + 100)
+    const { repos, remotes } = await data.rpc("githubFolderRepos", { directories })
+    for (const path of directories)
+      if ((remotes?.[path] ?? [repos[path] || ""]).some((r) => r.toLowerCase() === repo)) folders.push(path)
   }
+  return folders
+}
+/** The folder already in use stays while it still has the repository. Otherwise a folder on the PR's branch comes
+ * first, then the session's own folder, then any other clone.
+ * @param {TreeData} data @param {string} directory @param {Detail} pr @param {string|undefined} used @param {()=>boolean} active */
+async function bestClone(data, directory, pr, used, active) {
+  const folders = await clonesOf(data, directory, pr.repo, active)
+  if (used && folders.includes(used)) return used
+  const rank = (/** @type {string} */ path) =>
+    (pr.branch && data.git.get(path)?.branch === pr.branch ? 0 : 2) + (path === directory ? 0 : 1)
+  return folders.sort((a, b) => rank(a) - rank(b))[0]
+}
+/** @typedef {{source?:Source,pr?:Detail}} Shown */
+/** What the page needs to know about the PR it shows. @param {Shown} shown */
+function pagePr({ source, pr }) {
+  return {
+    branch: pr?.branch,
+    headSha: pr?.headSha,
+    review: pr?.viewer && pr.headSha ? { id: pr.id, headSha: pr.headSha } : undefined,
+    comparison: source
+      ? { directory: source.directory, headSha: source.headSha, base: source.base, baseSha: source.baseSha }
+      : undefined,
+  }
+}
+/** @param {Detail|undefined} a @param {Detail} b */
+const samePr = (a, b) =>
+  a?.id === b.id &&
+  a.headSha === b.headSha &&
+  a.base === b.base &&
+  a.baseSha === b.baseSha &&
+  a.branch === b.branch &&
+  a.viewer === b.viewer
+const CHECK_SECONDS = 30
+const FOCUS_AGE_MS = 15000
+/** Keeps a PR's Changes tab on the PR's latest commits. New commits are fetched first and then offered to the page,
+ * which keeps the diff it shows until it accepts them.
+ * @param {WindowContext} ctx @param {TreeData} data @param {(binding:Binding,message:object)=>boolean} send
+ * @param {(pr:Detail)=>void} [seen] Hears what GitHub last said about the PR. */
+function sources(ctx, data, send, seen) {
+  const { Toast, Layout, System } = ctx.services
   /** @type {Binding|undefined} */
   let current
-  let busy = false
-  let label = ""
+  /** @type {Shown} */
+  let shown = {}
+  /** @type {{id:number,next:Shown,sent:boolean}[]} */
+  let offers = []
+  let offerId = 0
+  let rendered = false
+  let checking = false
+  /** The page shows that the latest commits couldn't be loaded. */
+  let failed = false
+  /** A clone has the repository but couldn't be read, so GitHub's diff stands in for it. */
+  let unread = false
+  /** Refresh was pressed while another check ran. */
+  let again = false
+  let compares = 0
+  let checkedAt = 0
+  let behind = 0
+  let focused = true
+  /** @type {TaskHandle|undefined} */
+  let timer
+  /** @param {Binding} b */
+  function refOf(b) {
+    const route = panelRoute(b.tab)
+    if (route?.panel === "changes" && route.repo && route.number) return { repo: route.repo, number: route.number }
+  }
   /** @param {Binding} b */
   const visible = (b) => current === b && Layout.PanelState(b.tab, b.sessionId) === "visible"
-  /** @param {Binding} b @param {string} directory */
-  function select(b, directory) {
-    if (!visible(b)) return
-    choices.Set({
-      list: [...choices.Get().list.filter((item) => item.key !== key(b)), { key: key(b), directory }].slice(-400),
-    })
-    restart(b)
-  }
-  /** @param {Binding} b */
-  async function choose(b) {
-    const route = panelRoute(b.tab)
-    if (busy || !route?.repo || !visible(b)) return
-    busy = true
-    changed.Fire()
+  /** @param {{repo:string,number:number}} ref @returns {Promise<Detail|undefined>} */
+  async function details(ref) {
     try {
-      const hidden = data.prefs.options().hidden
-      const paths = Array.from(new Set([b.directory, ...data.projects().flatMap((p) => p.directories)])).filter(
-        (p) => p && !hidden.has(p),
-      )
-      const folders = []
-      for (let i = 0; i < paths.length && visible(b); i += 100) {
-        const directories = paths.slice(i, i + 100)
-        const { repos, remotes } = await data.rpc("githubFolderRepos", { directories })
-        const repo = route.repo.toLowerCase()
-        for (const path of directories)
-          if ((remotes?.[path] ?? [repos[path] || ""]).some((r) => r.toLowerCase() === repo)) folders.push(path)
-      }
-      if (!visible(b)) return
-      if (!folders.length) Toast.Show({ title: "No matching clone found", description: route.repo })
-      const id = await Menu.OpenAsync({
-        anchorKey: "loom-diff-source",
-        items: [{ id: "github", title: "GitHub" }, ...folders.map((path, i) => ({ id: "clone-" + i, title: path }))],
-      })
-      if (id === "github") select(b, "")
-      else if (id) {
-        const path = folders.find((_, i) => id === "clone-" + i)
-        if (path) select(b, path)
+      const result = await data.rpc("githubPullRequest", ref)
+      if (result.status === "ok" && result.pr && prKey(result.pr) === prKey(ref)) {
+        seen?.(result.pr)
+        return result.pr
       }
     } catch {
-      if (visible(b)) Toast.Error("Could not list local clones.")
-    } finally {
-      if (current === b) {
-        busy = false
-        changed.Fire()
-      }
+      // The caller keeps what it shows.
     }
   }
-  /** @param {Binding} b @param {(source?:Source,detail?:Detail)=>void} render */
-  function ready(b, render) {
-    current = b
-    label = "GitHub"
-    const directory = choices.Get().list.find((item) => item.key === key(b))?.directory
-    const route = panelRoute(b.tab)
-    if (route?.panel !== "changes" || !route.repo || !route.number) return render()
-    const ref = { repo: route.repo, number: route.number }
-    busy = true
-    changed.Fire()
+  /** @param {Binding} b @param {Detail} pr @returns {Promise<Shown & {failed?:boolean}>} */
+  async function resolve(b, pr) {
     const active = () => current === b
-    const load = async () => {
-      /** @type {Detail|undefined} */
-      let pr
-      /** @type {Source|undefined} */
-      let source
-      try {
-        // Both sources need the same identity and revision for review actions.
-        const result = await data.rpc("githubPullRequest", ref)
-        if (!active()) return
-        if (result.status === "ok" && result.pr && prKey(result.pr) === prKey(ref)) pr = result.pr
-        if (
-          directory &&
-          pr &&
-          !data.prefs.options().hidden.has(directory) &&
-          (directory === b.directory || data.projects().some((p) => p.directories.includes(directory)))
-        ) {
-          source = await localSource(data.rpc, pr, directory, active)
-        }
-      } catch {
-        // GitHub's diff is still available. Without verified details it is read-only.
-      }
-      if (!active()) return
-      if (source) label = `${source.directory.split(/[\\/]/).pop()} · ${source.headSha.slice(0, 8)}`
-      else if (directory) label = "GitHub · local comparison unavailable"
-      busy = false
-      changed.Fire()
-      render(source, pr)
+    try {
+      const directory = await bestClone(data, b.directory, pr, shown.source?.directory, active)
+      return { pr, source: directory ? await localSource(data.rpc, pr, directory, active) : undefined }
+    } catch {
+      return { pr, failed: true }
     }
-    void load()
   }
-  /** @param {Binding} b @param {UiNode} content */
-  function wrap(b, content) {
-    const ui = require("@opencode/ui")
-    if (b.tab === "changes") return content
-    changed.Version()
-    const owner = current && key(current) === key(b) ? current : undefined
-    return ui.col({ w: "full", h: "full", clip: true }, [
-      ui.row({ w: "full", align: "center", gap: 6, px: 10, py: 4 }, [
-        ui.button({
-          key: "loom-diff-source",
-          text: "Source",
-          size: "small",
-          disabled: busy || !owner,
-          onPress: () => owner && void choose(owner),
-        }),
-        ui.text(busy ? "Checking clone…" : owner ? label : "", {
-          size: 12,
-          color: "text-muted",
-          grow: 1,
-          minW: 0,
-          truncate: true,
-          help: owner && !busy ? label : undefined,
-        }),
-        ui.button({
-          key: "loom-diff-reload",
-          text: "Refresh",
-          size: "small",
-          disabled: busy || !owner,
-          onPress: () => {
-            if (owner) restart(owner)
-          },
-        }),
-      ]),
-      ui.col({ w: "full", grow: 1, minH: 0, clip: true }, [content]),
-    ])
+  /** @param {Binding} b @param {(shown:Shown)=>void} render */
+  function ready(b, render) {
+    reset()
+    current = b
+    const ref = refOf(b)
+    if (!ref) return render({})
+    void (async () => {
+      const pr = await details(ref)
+      if (current !== b) return
+      // Without a clone, GitHub's diff is still available. Without verified details it is read-only.
+      const next = pr ? await resolve(b, pr) : {}
+      if (current !== b) return
+      shown = { pr: next.pr, source: next.source }
+      unread = "failed" in next && !!next.failed
+      rendered = true
+      checkedAt = System.Now()
+      render(shown)
+      void compare(b)
+      schedule(b)
+    })()
+  }
+  /** @param {Binding} b */
+  function schedule(b) {
+    timer = task.delay(CHECK_SECONDS, () => {
+      timer = undefined
+      if (current !== b) return
+      // The PR panel may have just read the same PR beside this tab.
+      if (focused && visible(b) && System.Now() - checkedAt >= FOCUS_AGE_MS) void check(b)
+      schedule(b)
+    })
+  }
+  /** Tells the page how many of the PR's commits its folder's own branch lacks. @param {Binding} b */
+  async function compare(b) {
+    const { source, pr } = shown
+    if (!visible(b)) return
+    const token = ++compares
+    let count = 0
+    // A fork can use the same branch name for something else.
+    if (source && pr && !pr.fork) {
+      try {
+        const result = await data.rpc("gitCompare", { directory: source.directory, sha: source.headSha })
+        if (result.branch === pr.branch) count = result.behind ?? 0
+      } catch {
+        return
+      }
+    }
+    if (current !== b || token !== compares || count === behind) return
+    if (send(b, { kind: "prBehind", behind: count })) behind = count
+  }
+  /** Offers wait here while another tab covers this one. @param {Binding} b */
+  function deliver(b) {
+    const offer = offers.at(-1)
+    if (!offer || offer.sent || !visible(b)) return
+    offer.sent = send(b, { kind: "prUpdate", id: offer.id, pr: pagePr(offer.next) })
+  }
+  /** @param {Binding} b @param {{force?:boolean,clones?:boolean}} [options] */
+  async function check(b, { force = false, clones = force } = {}) {
+    const ref = refOf(b)
+    if (!ref || current !== b || !rendered) return
+    if (checking) {
+      again ||= force
+      return
+    }
+    checking = true
+    const pr = await details(ref)
+    if (current !== b) return
+    checkedAt = System.Now()
+    const next = pr && (await prepare(b, pr, clones))
+    if (current !== b) return
+    checking = false
+    if (again) {
+      again = false
+      void check(b, { force: true })
+    }
+    if (!pr) {
+      if (force) Toast.Error(`Could not refresh #${ref.number} from GitHub. Try again.`)
+      return
+    }
+    if (next?.failed) {
+      // The diff on screen is still correct for its own commits, so it stays until the new ones can be read.
+      failed = true
+      if (visible(b)) send(b, { kind: "prFailed" })
+      if (force) Toast.Error(`Could not load the new commits for #${ref.number}. Try again.`)
+      return
+    }
+    failed = false
+    if (next) offers = [...offers.slice(-3), { id: ++offerId, next, sent: false }]
+    deliver(b)
+    void compare(b)
+  }
+  /** What the page should move to, or nothing when it's up to date.
+   * @param {Binding} b @param {Detail} pr @param {boolean} clones @returns {Promise<Shown & {failed?:boolean}|undefined>} */
+  async function prepare(b, pr, clones) {
+    const latest = offers.at(-1)?.next ?? shown
+    if (samePr(latest.pr, pr) && !failed && !unread && (latest.source || !clones)) return
+    const next = await resolve(b, pr)
+    if (current !== b) return
+    unread = !!next.failed
+    if (next.failed && shown.source) return next
+    if (samePr(latest.pr, pr) && latest.source?.directory === next.source?.directory && !failed) return
+    return { pr, source: next.source }
+  }
+  function reset() {
+    current = undefined
+    shown = {}
+    offers = []
+    rendered = checking = failed = unread = again = false
+    behind = 0
+    timer?.cancel()
+    timer = undefined
+  }
+  ctx.FocusChanged.Connect((value) => {
+    focused = value
+    if (value && current) focus(current)
+  })
+  /** The tab came back on screen. @param {Binding} b */
+  function focus(b) {
+    if (!visible(b)) return
+    deliver(b)
+    if (System.Now() - checkedAt >= FOCUS_AGE_MS) void check(b, { clones: true })
+    else void compare(b)
   }
   return {
     ready,
-    wrap,
-    reset() {
-      current = undefined
-      busy = false
-      label = ""
+    focus,
+    /** @param {Binding} b */
+    refresh: (b) => check(b, { force: true }),
+    /** The PR panel read this PR. Its read may have started before the latest one here, so a difference is only a
+     * reason to check. @param {Detail} pr */
+    observe(pr) {
+      const ref = current && refOf(current)
+      if (!current || !ref || prKey(ref) !== prKey(pr)) return
+      if (!samePr((offers.at(-1)?.next ?? shown).pr, pr)) void check(current)
+      else if (!failed && !unread) checkedAt = System.Now()
     },
+    /** A review action found that the PR had moved. @param {Binding} b */
+    moved: (b) => void check(b),
+    /** Git changed in a folder. @param {string} directory */
+    folderChanged(directory) {
+      if (current && shown.source?.directory === directory) void compare(current)
+    },
+    /** The page now shows this offer. @param {Binding} b @param {unknown} id @returns {Shown|undefined} */
+    accept(b, id) {
+      const offer = current === b ? offers.find((item) => item.id === id) : undefined
+      if (!offer) return
+      shown = offer.next
+      offers = offers.filter((item) => item.id > offer.id)
+      void compare(b)
+      return shown
+    },
+    reset,
   }
 }
-module.exports = { localSource, sources, workingBase }
+module.exports = { localSource, pagePr, sources, workingBase }

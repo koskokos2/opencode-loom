@@ -2,7 +2,7 @@ const ui = require("@opencode/ui")
 const { relativeTime } = require("./generated/agent-activity")
 const { groupOf } = require("./generated/folder-groups")
 const { tint } = require("./group-editor")
-const { prMark } = require("./pr-mark")
+const { branchPr } = require("./branch-pr")
 
 /** @param {Groups} model @param {TreeData} data */
 function recentFolders(model, data) {
@@ -88,21 +88,7 @@ function choiceRow(row, data, reader, now, selected, canAsk, pick, onContextMenu
         ...(detail
           ? [
               ui.row({ w: "full", align: "center", gap: 4 }, [
-                ...(pr
-                  ? [
-                      ui.frame(
-                        {
-                          key: "loom-choice-pr-" + key,
-                          role: "button",
-                          label: `${pr.repo} #${pr.number}`,
-                          focusable: true,
-                          onPress: () => reader.open(pr),
-                          onContextMenu: (e) => void reader.markMenu(pr, e),
-                        },
-                        [prMark(pr, reader.comments.label(pr))],
-                      ),
-                    ]
-                  : []),
+                ...(pr ? [branchPr(data, reader, pr, { key: "loom-choice-pr-" + key, path: key, size: 14 })] : []),
                 ui.text(detail, { size: 11, color: "text-muted", truncate: true, minW: 0, grow: 1 }),
               ]),
             ]

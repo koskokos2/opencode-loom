@@ -150,7 +150,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     const text = editor.Text()
     const current = Sessions.Routed()?.directory
     const available = prs.records.enabled.Get().shown ? sprint : undefined
-    const items = results(text, data, lists, available, history, current)
+    const items = results(text, data, lists, available, history, current, prs.reader.comments.label)
     rows = items
     rendered = text
     cursor = selection

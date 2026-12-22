@@ -1,6 +1,7 @@
 const { threadText, handles } = require("./generated/reader-text")
 const { fillPrompt } = require("./generated/prompts")
 const { savedValue } = require("./stores")
+const { toolButton } = require("./pr-parts")
 /** @type {Record<string,string>} */
 const text = require("./generated/reviewer-text")
 /** @typedef {import("./pr-history").Detail} Detail */
@@ -93,8 +94,9 @@ function reviewDraft(ctx, data, exit) {
   }
   return draft
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {()=>void} exit */
-function handoff(ctx, data, exit) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {()=>void} exit
+ * @param {(pr:Detail,threads:Detail["threads"])=>void} used Hears which threads were handed over. */
+function handoff(ctx, data, exit, used) {
   const ui = require("@opencode/ui")
   const draft = reviewDraft(ctx, data, exit)
   const { Composer, Sessions, Toast } = ctx.services
@@ -124,11 +126,17 @@ function handoff(ctx, data, exit) {
       })
     )
       return Toast.Error("Could not attach this review to the current message.")
+    if (Array.isArray(source)) used(pr, source)
     Composer.Focus()
   }
+  /** @param {Detail} pr @param {Source} source @param {boolean} fix */
+  function hand(pr, source, fix) {
+    if (Array.isArray(source)) used(pr, source)
+    void draft(pr, source, fix)
+  }
   // Toolbars use full-strength ghost buttons; a thread or comment footer uses muted ones.
-  /** @param {Detail} pr @param {Source} source @param {string} id @param {ButtonVariant} [variant] */
-  function buttons(pr, source, id, variant = "ghost-muted") {
+  /** @param {Detail} pr @param {Source} source @param {string} id @param {ButtonVariant} [variant] @param {boolean} [compact] */
+  function buttons(pr, source, id, variant = "ghost-muted", compact = false) {
     const all = Array.isArray(source) && source.length > 1
     const everything = all && source.length === pr.threads.filter((t) => !t.resolved).length
     const comment = !Array.isArray(source) && typeof source !== "string" ? source : undefined
@@ -156,28 +164,28 @@ function handoff(ctx, data, exit) {
     return [
       ...(fixable
         ? [
-            ui.button({
+            toolButton(compact, {
               key: "loom-fix-" + id,
-              icon: "edit",
+              icon: "opencode-worktree-sidebar:loom-fix",
               text: fix,
               help: source === "conflicts" ? undefined : hint("fix"),
               size: "small",
               variant,
-              onPress: () => void draft(pr, source, true),
+              onPress: () => hand(pr, source, true),
             }),
           ]
         : []),
       ...(typeof source === "string"
         ? []
         : [
-            ui.button({
+            toolButton(compact, {
               key: "loom-ask-" + id,
-              icon: "comment",
+              icon: "opencode-worktree-sidebar:loom-ask",
               text: all ? (everything ? "Ask all" : `Ask ${source.length}`) : "Ask",
               help: hint("ask"),
               size: "small",
               variant,
-              onPress: () => void draft(pr, source, false),
+              onPress: () => hand(pr, source, false),
             }),
             ...(all
               ? []

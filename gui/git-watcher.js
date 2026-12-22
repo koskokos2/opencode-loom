@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { priorities, statusInput } = require("./git-model")
+const { addSetting } = require("./settings-page")
 const setup = "git config --local core.fsmonitor true"
 const cache = "git config --local core.untrackedCache true"
 /** @typedef {import("../src/rpc/git-types").GitCheck} GitCheck */
@@ -178,7 +179,7 @@ function installWatcher(ctx, data) {
         ),
       ]),
       ui.text(
-        "While focused, Loom checks the current folder every 10 seconds, active folders every 20 seconds and other folders every minute.",
+        "While its window is visible, Loom checks the current folder every 10 seconds, active folders every 20 seconds and other folders every minute.",
         { size: 13, wrap: true, w: "full", color: "text-muted" },
       ),
       ui.row({ w: "full", gap: 6, align: "center" }, [
@@ -244,7 +245,7 @@ function installWatcher(ctx, data) {
   }
   ctx.AddDialog({ id: "git-status", title: "Git status", size: "large", render, onDismiss: clear })
   ctx.AddCommand({ id: "git-status", title: "Loom: Git status and setup", run: () => open() })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "git-file-watcher",
     title: "Git status",
     render: () =>

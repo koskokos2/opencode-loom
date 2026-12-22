@@ -1,4 +1,6 @@
 const { savedValue } = require("./stores")
+const { rerunJobs } = require("./generated/rerun-requests")
+const { mergeLabel } = require("./pr-merges")
 const { pendingRuns, retryable } = require("./pr-checks")
 const { plural, t, withCode } = require("./pr-parts")
 /** @typedef {import("./pr-history").Detail} Detail */
@@ -8,19 +10,6 @@ const { plural, t, withCode } = require("./pr-parts")
 /** @param {Detail} pr */
 function canReview(pr) {
   return pr.state === "OPEN" && !pr.draft && !pr.viewerIsAuthor && pr.author !== pr.viewer && !!pr.headSha
-}
-/** @param {Detail} pr */
-function canMerge(pr) {
-  return (
-    pr.state === "OPEN" &&
-    !pr.draft &&
-    !!pr.headSha &&
-    !!pr.merge?.canMerge &&
-    !pr.merge.pending &&
-    !!pr.merge.methods.length &&
-    pr.mergeable !== "CONFLICTING" &&
-    pr.mergeState !== "DIRTY"
-  )
 }
 /** @param {Detail} pr */
 function canDelete(pr) {
@@ -47,13 +36,10 @@ function decision(rpc, pr, request) {
     },
   }
 }
-/** @param {Rpc} rpc @param {Detail} pr @param {Tracker} tracker @param {Method} method @param {boolean} remove @param {string} title */
+/** Merges the commit on screen; GitHub refuses if the PR has moved on or can't merge. Returns nothing when the answer
+ * was lost, which leaves the merge unconfirmed.
+ * @param {Rpc} rpc @param {Detail} pr @param {Tracker} tracker @param {Method} method @param {boolean} remove @param {string} title */
 async function merge(rpc, pr, tracker, method, remove, title) {
-  const prior = tracker.find(pr)
-  if (prior && prior.state !== "failed")
-    throw new Error("A merge is already recorded. Check Inbox before trying again.")
-  if (!canMerge(pr) || !pr.merge?.methods.includes(method) || (remove && !canDelete(pr)))
-    throw new Error("Merge options changed. Refresh the pull request.")
   try {
     const result = await rpc("githubMergePullRequest", {
       repo: pr.repo,
@@ -61,13 +47,12 @@ async function merge(rpc, pr, tracker, method, remove, title) {
       sha: pr.headSha,
       method,
       ...(title.trim() && method !== "rebase" ? { title } : {}),
-      ...(remove ? { branch: pr.branch, deleteBranch: true } : {}),
+      ...(remove && canDelete(pr) ? { branch: pr.branch, deleteBranch: true } : {}),
     })
-    if (result.ok) tracker.record(pr, result.pending || "merged")
+    tracker.record(pr, result.ok ? result.pending || "merged" : "failed")
     return result
   } catch {
     tracker.record(pr, "pending")
-    throw new Error("GitHub’s response was lost. Check Inbox and refresh before trying again.")
   }
 }
 /** @param {Detail} pr @param {boolean} failed */
@@ -83,8 +68,9 @@ function runs(pr, failed) {
     ),
   ).sort((a, b) => a - b)
 }
-/** @param {Rpc} rpc @param {Detail} pr @param {boolean} failed @param {number} [job] @returns {Intent} */
-function rerun(rpc, pr, failed, job) {
+/** @param {Rpc} rpc @param {Detail} pr @param {boolean} failed @param {number} [job]
+ * @param {(pr:Detail,jobs:import("./generated/rerun-requests").RerunRequest["jobs"])=>void} [started] @returns {Intent} */
+function rerun(rpc, pr, failed, job, started) {
   const ids = runs(pr, failed)
   const action = job ? "Re-run job" : failed ? "Re-run failed" : "Re-run all"
   return {
@@ -96,17 +82,21 @@ function rerun(rpc, pr, failed, job) {
     context: job
       ? `Restart ${pr.checkItems.find((c) => c.jobId === job)?.name}.`
       : `Restart ${failed ? "unsuccessful" : "all"} jobs in ${ids.length} workflow runs.`,
-    write(_, latest) {
+    async write(_, latest) {
       const pending = pendingRuns(latest)
       if (
         latest.state !== "OPEN" ||
         !latest.merge?.canMerge ||
         (job
           ? !latest.checkItems.some((c) => c.jobId === job && retryable(c, pending))
-          : !ids.length || ids.join() !== runs(latest, failed).join())
+          : !ids.length || !ids.every((id) => runs(latest, failed).includes(id)))
       )
         throw new Error("The checks changed. Refresh and try again.")
-      return rpc("githubRerunChecks", job ? { repo: pr.repo, job } : { repo: pr.repo, runs: ids, failed })
+      const result = await rpc("githubRerunChecks", job ? { repo: pr.repo, job } : { repo: pr.repo, runs: ids, failed })
+      const check = pr.checkItems.find((c) => c.jobId === job)
+      const what = job && check ? check : failed ? "failed" : "all"
+      if (result.ok) started?.(pr, rerunJobs(pr.checkItems, what, ids))
+      return result
     },
   }
 }
@@ -121,13 +111,10 @@ const methodHint = (m) =>
 function mergeState(pr, tracker) {
   const settings = pr.merge
   if (!settings?.canMerge || !settings.methods.length || pr.draft || pr.state !== "OPEN") return
-  const tracked = tracker.find(pr)?.state || settings.pending
-  if (tracked === "queued" || tracked === "auto" || settings.pending)
-    return {
-      reason: t(`pr.merge.${tracked === "queued" ? "queued" : tracked === "auto" ? "auto" : "pending"}`, {
-        number: pr.number,
-      }),
-    }
+  const tracked = tracker.find(pr)
+  // An unconfirmed or failed merge can be tried again, and one of an older commit says nothing about this one.
+  if (tracked?.pr.headSha === pr.headSha && tracked.state !== "failed" && tracked.state !== "pending")
+    return { reason: mergeLabel(tracked.state, pr.number) }
   if (settings.queue) return { reason: t("pr.mergeQueue") }
   if (pr.mergeable === "CONFLICTING" || pr.mergeState === "DIRTY") return { reason: t("pr.mergeConflicts") }
   if (pr.mergeState === "BEHIND") return { reason: t("pr.mergeBehind") }
@@ -225,18 +212,17 @@ function mergeIntent(ctx, rpc, tracker, pr, commitTitle, saved, remember) {
             ),
           ]
         : [],
-    async write(_, latest) {
-      if (
-        latest.baseSha !== pr.baseSha ||
-        latest.merge?.deleteBranch !== pr.merge?.deleteBranch ||
-        latest.checks !== pr.checks ||
-        latest.review !== pr.review ||
-        latest.mergeState !== pr.mergeState
-      )
-        throw new Error("The merge target changed. Refresh first.")
-      const result = await merge(rpc, latest, tracker, method, remove, commitTitle.Text())
-      if (result.ok) remember(method)
-      return result
+    asShown: true,
+    quiet: true,
+    async write() {
+      const result = await merge(rpc, pr, tracker, method, remove, commitTitle.Text())
+      if (result && !result.ok) return result
+      if (result) remember(method)
+      ctx.services.Toast.Show({
+        title: mergeLabel(result ? result.pending || "merged" : "pending", pr.number),
+        description: result?.output || undefined,
+      })
+      return { ok: true, output: "" }
     },
   }
   return intent
@@ -254,8 +240,7 @@ function updateIntent(rpc, pr, method, inFlight, changed, remember) {
     success: t("pr.updatedToast", { base: pr.base }),
     context: `Bring ${pr.branch} up to date with ${pr.base} on GitHub.`,
     async write(_, latest) {
-      if (!latest.canUpdateBranch || latest.baseSha !== pr.baseSha)
-        throw new Error("Branch or permissions changed. Refresh first.")
+      if (!latest.canUpdateBranch) throw new Error("Branch or permissions changed. Refresh first.")
       inFlight.add(pr.id)
       changed.Fire()
       try {
@@ -274,8 +259,9 @@ function updateIntent(rpc, pr, method, inFlight, changed, remember) {
   }
 }
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {(pr:Detail,intent:Intent)=>void} write @param {Tracker} tracker
- * @param {(pr:Detail)=>void} askBase Drafts a prompt asking the agent to merge the base locally. */
-function decisions(ctx, rpc, write, tracker, askBase) {
+ * @param {(pr:Detail)=>void} askBase Drafts a prompt asking the agent to merge the base locally.
+ * @param {Parameters<typeof rerun>[4]} started */
+function decisions(ctx, rpc, write, tracker, askBase, started) {
   const ui = require("@opencode/ui")
   const { Store, Sessions, Menu } = ctx.services
   /** @param {string} key */
@@ -297,7 +283,10 @@ function decisions(ctx, rpc, write, tracker, askBase) {
     return {
       choices,
       method:
-        choices.find((m) => m === saved?.method) || choices.find((m) => m === pr.merge?.defaultMethod) || choices[0],
+        choices.find((m) => m === saved?.method) ||
+        // Updating merges the base unless you've picked a rebase, which rewrites the branch.
+        (!updating && choices.find((m) => m === pr.merge?.defaultMethod)) ||
+        choices[0],
     }
   }
   /** @param {Detail} pr @param {boolean} updating @param {Method} method */
@@ -384,6 +373,7 @@ function decisions(ctx, rpc, write, tracker, askBase) {
     if (id === "update") return updateMenu(pr, anchorKey)
     if (id === "ready")
       return write(pr, {
+        anyRevision: true,
         title: t("pr.markReadyTitle", { number: pr.number }),
         action: "Mark ready",
         note: t("pr.markReadyDescription"),
@@ -396,6 +386,7 @@ function decisions(ctx, rpc, write, tracker, askBase) {
       })
     const close = id === "close"
     write(pr, {
+      anyRevision: true,
       title: close ? t("pr.closeTitle", { number: pr.number }) : "Reopen pull request",
       action: close ? "Close pull request" : "Reopen pull request",
       note: close ? t("pr.closeDescription") : undefined,
@@ -506,7 +497,7 @@ function decisions(ctx, rpc, write, tracker, askBase) {
   function checks(pr, job) {
     if (pr.state !== "OPEN" || !pr.merge?.canMerge) return []
     const button = (/** @type {boolean} */ failed) => {
-      const intent = rerun(rpc, pr, failed, job)
+      const intent = rerun(rpc, pr, failed, job, started)
       if (job)
         return ui.iconButton({
           key: "loom-rerun-" + job,
@@ -544,4 +535,4 @@ function decisions(ctx, rpc, write, tracker, askBase) {
     changed,
   }
 }
-module.exports = { decisions, decision, merge, rerun, canMerge, canReview, runs, mergeState, methodLabel }
+module.exports = { decisions, decision, merge, rerun, canReview, runs, mergeState, mergeIntent }

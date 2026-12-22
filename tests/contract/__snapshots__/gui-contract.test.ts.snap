@@ -3759,7 +3759,11 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.prCommentWhitespace": "Turn off Ignore whitespace to comment on the PR",
     "changes.prFromFolder": "#{{number}} ({{branch}}) at its latest commit on GitHub · diff from local clone {{folder}}",
     "changes.prFromGitHub": "#{{number}} ({{branch}}) at its latest commit on GitHub · diff from GitHub, no local clone of this repo",
+    "changes.prLocalBehind.one": "your local branch is {{count}} commit behind this PR",
+    "changes.prLocalBehind.other": "your local branch is {{count}} commits behind this PR",
     "changes.prMoved": "#{{number}} has new commits. Its changes now show them.",
+    "changes.prNewBase": "New base",
+    "changes.prNewCommits": "New commits",
     "changes.prPost": "Post to GitHub",
     "changes.prPostFailed": "Couldn't post the comment",
     "changes.prPosted": "Commented on PR #{{number}}",
@@ -3769,9 +3773,12 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.prSourceGone": "#{{number}} can't be read from {{folder}} anymore",
     "changes.prSourceNow": "Its changes are now read from {{folder}}.",
     "changes.prTitle": "#{{number}} changes",
+    "changes.prUpdateDraft": "Shown once you finish your comment. Click to show now and discard it",
+    "changes.prUpdateFailed": "Couldn't load the latest commits. Click to try again",
+    "changes.prUpdateHeld": "Show them now, or clear your selection to update",
     "changes.prVisible": "Visible on GitHub",
     "changes.previewFailed": "Couldn't fetch #{{number}} from GitHub.",
-    "changes.previewFetching": "Fetching #{{number}} from GitHub…",
+    "changes.previewFetching": "Loading #{{number}} changes…",
     "changes.previewMismatch": "#{{number}} is in {{other}}, but this folder is {{repo}}.",
     "changes.pushOnly": "Push the current branch in {{directory}}? This includes all outgoing commits. No new commit will be created.",
     "changes.refresh": "Refresh",
@@ -3785,6 +3792,7 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.retry": "Retry",
     "changes.retryDraft": "Retry drafting",
     "changes.retryPush": "Retry push only",
+    "changes.revealMissing": "{{file}} isn’t in this diff any more.",
     "changes.revert": "Discard changes",
     "changes.revertAll": "Discard all changes",
     "changes.revertDescription": "The file goes back to its last staged or committed version. This can't be undone.",
@@ -4414,7 +4422,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "pr.markReady": "Mark ready",
     "pr.markReadyDescription": "This removes draft status on GitHub and notifies requested reviewers.",
     "pr.markReadyTitle": "Mark #{{number}} ready for review?",
-    "pr.markSeen": "Mark threads seen",
+    "pr.markSeen": "Mark seen",
     "pr.markUnread": "Mark unread",
     "pr.markedRead.one": "Marked {{count}} comment read",
     "pr.markedRead.other": "Marked {{count}} comments read",
@@ -4953,7 +4961,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 302295,
-  "sha256": "3c9bc5587f36d43dcbd60789cc5ce8e4ee475255f1ac2dd1dfee960f68257f70",
+  "length": 303089,
+  "sha256": "f8ce4cb011c451840bfff5888024672fa7335584b118ee152f510b3fc32a628b",
 }
 `;

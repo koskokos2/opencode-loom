@@ -1,17 +1,19 @@
-import { createSignal, Show } from "solid-js"
+import { createSignal, Show, untrack } from "solid-js"
 import { render } from "solid-js/web"
 import type { Context } from "@opencode/plugin/gui"
 import { createChangesPanel } from "../changes-panel"
 import { createIndexActivity } from "./index-activity"
 import { createPolishField } from "../polish"
 import { changesCache, commitsCache, remoteCache, viewedMemory, viewedWrites } from "./caches"
-import { prOfChangesTab } from "./pr-ref"
+import { prOfChangesTab, prRefKey } from "./pr-ref"
 import type { ChangesPanelDeps } from "./deps"
 import { controls, pageIcons, theme, translate } from "./page-controls"
 import { pageTooltip } from "./page-tooltip"
+import { pageToasts } from "./page-toasts"
+import { createPagePr } from "./page-pr"
 import type { PageSession } from "./page-channel"
 import type { pageReads } from "./page-reads"
-import { isTurn, type PagePrefs, type PageState } from "./page-state"
+import { isTurn, type PagePrefs, type PageSpot, type PageState } from "./page-state"
 import "../changes.css"
 import "../styles/tree/spinner.css"
 import "../styles/tree/busy.css"
@@ -19,8 +21,9 @@ import "../styles/tree/busy.css"
 export function mount(session: PageSession, reads: ReturnType<typeof pageReads>, initial: PageState) {
   const { sessionId: id, send } = session
   const pr = prOfChangesTab(session.tab)
-  const comparison = pr ? initial.comparison : undefined
-  const directory = comparison?.directory ?? session.directory
+  const live = pr && createPagePr(pr, initial, send)
+  const current = () => live?.source().directory ?? session.directory
+  const directory = current()
   remoteCache.clear()
   viewedMemory.clear()
   viewedWrites.clear()
@@ -41,15 +44,17 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     consumed = seq
     return true
   }
+  const [revealed, setRevealed] = createSignal<ReturnType<NonNullable<ChangesPanelDeps["revealTarget"]>>>()
+  let reveals = 0
+  const reveal = ({ path, line, lineOffset }: PageSpot) => {
+    if (!pr || !path) return
+    setRevealed({ sessionID: id, pr: prRefKey(pr), path, seq: ++reveals, at: { line, lineOffset } })
+  }
+  if (initial.reveal) reveal(initial.reveal)
   const [prefs, setPrefs] = createSignal(initial.prefs)
   const [editor, setEditor] = createSignal(initial.editor)
-  const [feedback, setFeedback] = createSignal("")
-  let timer: number | undefined
-  function show({ title, description }: { title: string; description?: string }) {
-    setFeedback(description ? `${title} · ${description.slice(0, 240)}` : title)
-    window.clearTimeout(timer)
-    timer = window.setTimeout(() => setFeedback(""), 1800)
-  }
+  const toasts = pageToasts(send)
+  const { show, feedback } = toasts
   const pending = new Map<string, number>()
   function save(field: string, value: unknown, delayKey?: string) {
     if (!delayKey) return send({ kind: "settings", field, value })
@@ -81,7 +86,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     ui: controls,
     t: translate,
     plural: (key: string, n: number) => translate(`${key}.${n === 1 ? "one" : "other"}`, { count: n }),
-    sessions: { current: () => ({ id, directory }) },
+    sessions: { current: () => ({ id, directory: current() }) },
     screen: { current: () => ({ composer }) },
     layout: { state: () => (visible() ? "visible" : "listed") },
     desktop: { os: initial.platform },
@@ -125,7 +130,11 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     githubViewedFiles: (input: unknown) => reads.request("githubViewedFiles", input),
     githubSetViewed: (input: unknown) => reads.request("githubSetViewed", input),
     githubCommentLines: (input: unknown) => reads.request("githubCommentLines", input),
-    gitFetchPr: async () => ({ ok: !!comparison, head: comparison?.headSha }),
+    gitFetchPr: async () => {
+      // Called from the panel's folder effect, which must not run again for each push.
+      const head = untrack(() => live?.shown().comparison?.headSha)
+      return { ok: !!head, head }
+    },
     gitCommits: (input: unknown) => reads.request("gitCommits", input),
     gitRangeFiles: (input: unknown) => reads.request("gitRangeFiles", input),
     gitFileDiff: (input: unknown) => reads.request("gitFileDiff", input),
@@ -145,7 +154,9 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const indexActivity = createIndexActivity(translate)
   const deps: ChangesPanelDeps = {
     indexActivity,
-    inspectOnly: !!pr && !initial.review,
+    get inspectOnly() {
+      return !!live && !live.shown().review
+    },
     embedded: true,
     lastTurn: pr
       ? undefined
@@ -164,22 +175,10 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
         },
     workingTarget: () =>
       working() ? { sessionID: id, mode: "unstaged", seq: working(), draft: takeDraft } : undefined,
-    prDetails: pr
-      ? {
-          get: () => ({
-            ...pr,
-            branch: initial.branch || pr.repo,
-            base: comparison?.base ?? "",
-            baseSha: comparison?.baseSha,
-            id: initial.review?.id,
-            headSha: initial.review?.headSha ?? comparison?.headSha,
-            title: "",
-            url: `https://github.com/${pr.repo}/pull/${pr.number}`,
-            state: "open",
-          }),
-          refresh: () => {},
-        }
-      : undefined,
+    prDetails: live && { get: live.details, refresh: () => void send({ kind: "refreshPr" }) },
+    prStatus: live?.status,
+    revealTarget: revealed,
+    hold: live?.setHold,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the embedded bridge provides the scoped subset used by Changes
     rpc: () => rpc as unknown as ReturnType<ChangesPanelDeps["rpc"]>,
     PolishField: createPolishField({
@@ -198,7 +197,12 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     }),
     retryPush: () => send({ kind: "retryPush" }),
     reviewChanges: () => setWorking((seq) => seq + 1),
-    fixFailure: () => show({ title: "Open Inbox for Git output and recovery options." }),
+    fixFailure: (report) => {
+      if (!send({ kind: "fix", report })) show({ title: "Could not reach Desktop." })
+    },
+    reportFailure: (title, report, headline) => {
+      if (!send({ kind: "failureReport", title, headline, report })) show({ title, description: headline })
+    },
     prompt: (key) => (key === "changes.explainPrompt" && initial.explain?.trim() ? initial.explain : translate(key)),
     commitInstructions: () => "",
     hasOverlap: () => false,
@@ -268,7 +272,20 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const dispose = render(
     () => (
       <>
-        <panel.View sessionID={id} directory={directory} pr={pr} remote={!!pr && !comparison} />
+        <Show when={live} fallback={<panel.View sessionID={id} directory={directory} />}>
+          {(tab) => (
+            <Show when={tab().source()} keyed>
+              {(from) => (
+                <panel.View
+                  sessionID={id}
+                  directory={from.directory ?? session.directory}
+                  pr={pr}
+                  remote={!from.directory}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
         <Show when={feedback()}>
           <div role="status" class="loom-feedback">
             {feedback()}
@@ -280,6 +297,9 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   )
   return {
     setEditor,
+    pr: live,
+    reveal,
+    toastAction: toasts.run,
     working: (draft: boolean) => {
       retryDraft = !pr && draft
       setWorking((seq) => seq + 1)
@@ -296,7 +316,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
       tooltip.dispose()
       dispose()
       indexActivity.finish()
-      window.clearTimeout(timer)
+      toasts.dispose()
       for (const job of pending.values()) window.clearTimeout(job)
     },
   }

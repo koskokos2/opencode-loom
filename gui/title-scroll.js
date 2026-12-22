@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { addSetting } = require("./settings-page")
 /** @param {WindowContext} ctx */
 function titleScroll(ctx) {
   const ui = require("@opencode/ui")
@@ -9,17 +10,19 @@ function titleScroll(ctx) {
   let phase
   let period = 0
   let hovered = ""
+  let group = ""
   /** @type {TaskHandle|undefined} */
   let timer
   // Rune hides the glyph but still lays out its 14-point box and 6-point
   // gap. Give that width back to the text until the pointer enters.
-  /** @param {string} key @param {boolean} entered @param {string} [title] */
-  function reveal(key, entered, title) {
+  /** @param {string} key @param {boolean} entered @param {string} [title] @param {string} [member] The row's folder group. */
+  function reveal(key, entered, title, member = "") {
     if (!entered && hovered !== key) return
     const next = entered ? key : ""
     if (next === hovered) return
     cancel()
     hovered = next
+    group = entered ? member : ""
     // Skip very short names, but allow even a few wide characters to scroll.
     if (
       entered &&
@@ -58,20 +61,20 @@ function titleScroll(ctx) {
   App.ReducedMotionChanged.Connect(stop)
   ctx.services.Sessions.RoutedChanged.Connect(stop)
   enabled.Changed.Connect(stop)
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "marquee",
-    title: "Scroll long session titles on hover",
+    title: "Scroll long names on hover",
     keywords: "Loom sidebar marquee",
     render: () =>
       ui.switch({
         key: "loom-marquee",
-        label: "Scroll long titles",
+        label: "Scroll long names on hover",
         checked: enabled.Get().enabled,
         onChange: () => enabled.Set({ enabled: !enabled.Get().enabled }),
       }),
   })
-  /** @param {string} key @param {string} title @param {UiTextProps} style */
-  function label(key, title, style) {
+  /** @param {string} key @param {string} title @param {UiTextProps} style @param {number} [height] */
+  function label(key, title, style, height = 22) {
     if (key !== hovered || !phase) return ui.text(title, { ...style, truncate: true, grow: 1, minW: 0 })
     const reverse = phase === "end" || phase === "back"
     const moving = phase === "out" || phase === "back"
@@ -81,7 +84,7 @@ function titleScroll(ctx) {
     // forward and one full title backward in sync: the net travel is just
     // the overflow. The inner row grows to fill spare room, so fitting text
     // stays still. Keys separate the sweeps from the stationary endpoints.
-    return ui.row({ grow: 1, minW: 0, h: 22, align: "center", clip: true }, [
+    return ui.row({ grow: 1, minW: 0, h: height, align: "center", clip: true }, [
       ui.row(
         {
           key: "title-" + phase,
@@ -101,6 +104,8 @@ function titleScroll(ctx) {
     label,
     reveal,
     margin: (/** @type {string} */ key) => (hovered === key ? 0 : -20),
+    /** The folder group under the pointer. */
+    group: () => group,
     version: () => changed.Version(),
   }
 }

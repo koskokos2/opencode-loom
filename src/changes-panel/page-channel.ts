@@ -6,7 +6,7 @@ export type PageSession = { sessionId: string; tab: string; directory: string; s
 
 /** Accept only a new host binding or a frame for the current one. */
 export function listenForChanges(
-  onBind: (session: PageSession) => void,
+  onBind: (session: PageSession, theme: unknown) => void,
   receive: (data: unknown) => void,
   fail: (message: string) => void,
   visibility?: (visible: boolean) => void,
@@ -23,6 +23,19 @@ export function listenForChanges(
   }
   function offline() {
     if (scope) post({ v: 1, kind: "offline", scope })
+  }
+  // Desktop reveals the page on "ready". Wait for the cleared, themed page to
+  // reach the screen first. A hidden page may get no frames, so don't rely on them.
+  function painted(done: () => void) {
+    let waiting = true
+    const finish = () => {
+      if (!waiting) return
+      waiting = false
+      window.clearTimeout(timer)
+      done()
+    }
+    const timer = window.setTimeout(finish, 100)
+    requestAnimationFrame(() => requestAnimationFrame(finish))
   }
   function listen(event: Event) {
     if (!(event instanceof CustomEvent)) return
@@ -83,8 +96,14 @@ export function listenForChanges(
         return () => window.clearTimeout(timer)
       },
     })
-    onBind({ sessionId: msg.sessionId, tab: msg.tab, directory: msg.directory, send: peer.send })
-    post({ v: 1, kind: "ready", scope })
+    onBind(
+      { sessionId: msg.sessionId, tab: msg.tab, directory: msg.directory, send: peer.send },
+      "theme" in msg ? msg.theme : undefined,
+    )
+    const bound = peer
+    painted(() => {
+      if (peer === bound) post({ v: 1, kind: "ready", scope })
+    })
   }
   window.addEventListener("opencode:message", listen)
   window.addEventListener("pagehide", offline)

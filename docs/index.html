@@ -3914,6 +3914,25 @@
           animation: none;
         }
       }
+      .wpr-body {
+        position: relative;
+      }
+      .wpr-rail[data-menu] {
+        position: absolute;
+        top: 4px;
+        right: 8px;
+        z-index: 25;
+        width: 240px;
+        max-height: calc(100% - 8px);
+        padding: 8px 6px;
+        border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
+        border-radius: 8px;
+        background: var(--v2-background-bg-layer-01, #1f1f1f);
+        box-shadow: var(--v2-elevation-floating, 0 6px 20px rgb(0 0 0 / 0.4));
+      }
+      .wpr-thread-bar[data-compact] .wpr-tool-label {
+        display: none;
+      }
     </style>
     <link rel="stylesheet" href="signal.css" />
     <link rel="stylesheet" href="desktop/tree.css" />
@@ -3981,6 +4000,30 @@
         />
         <circle cx="5" cy="4" r="1.5" stroke="currentColor" />
         <circle cx="11" cy="4" r="1.5" stroke="currentColor" />
+      </symbol>
+      <symbol id="i-fix" viewBox="0 0 16 16" stroke="none" fill="none">
+        <path
+          d="M12.3 1.9L9.8 4.4V6.2H11.6L14.1 3.7C14.9 6.6 12.6 9.3 9.6 8.6L4.4 13.8L2.2 11.6L7.4 6.4C6.7 3.4 9.4 1.1 12.3 1.9Z"
+          stroke="currentColor"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-ask" viewBox="0 0 16 16" stroke="none" fill="none">
+        <path d="M1.5 1.5H14.5V12H10L8 14.5L6 12H1.5Z" stroke="currentColor" stroke-linejoin="round" />
+        <path
+          d="M6.2 5.4C6.2 4.3 7 3.7 8 3.7S9.8 4.4 9.8 5.3C9.8 6.6 8 6.6 8 7.9M8 9.6V9.7"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-seen" viewBox="0 0 16 16" stroke="none" fill="none">
+        <path
+          d="M1.5 8C3 5 5.3 3.5 8 3.5S13 5 14.5 8C13 11 10.7 12.5 8 12.5S3 11 1.5 8Z"
+          stroke="currentColor"
+          stroke-linejoin="round"
+        />
+        <circle cx="8" cy="8" r="2" stroke="currentColor" />
       </symbol>
       <symbol id="i-comment" viewBox="0 0 16 16" stroke="none" fill="none">
         <path
@@ -4222,22 +4265,22 @@
           native navigation until there’s room for Loom again. Choose <strong>Keep OpenCode list below</strong> for
           screen readers or plugin footers. Hover a folder for <strong>+</strong> or a session for
           <strong>Archive</strong>. A faded list edge shows where you can scroll for more. It clears when you reach that
-          end. Keep the pointer over a long session title to read the end as it slides into view. Turn on reduced motion
-          to keep titles still. Click a pin to unpin. The <strong>Sessions</strong> popup adapts to the window height
-          and is at most 480 points wide. The keyboard button restores shortcut hints and the eye controls tab
-          visibility. Each tab keeps its search until you close the popup. <strong>New</strong> shows recently active
-          folders first. Right-click a folder or PR for its menu. In <strong>PRs</strong>, move with ↑ and ↓ and press
-          Enter to open the selection. Switch between titles and history beside the search field. Click a PR mark in the
-          activity strip to open it or a grouped count to choose a PR. Copy the link beside a PR title or the path
-          beside a thread. The preview also supports dragging folder icons to group worktrees, finding checkouts by PR
-          number, recent searches, activity filters, indexed History and a shared PR list. In <strong>All</strong>, try
-          <code>repo:tools is:unread</code> or type <code>&gt;</code> for <strong>Loom commands</strong>, including
-          <strong>New worktree</strong>, <strong>Copy branch name</strong> and <strong>Git status and setup</strong>.
-          Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into <strong>History</strong>, narrow it to a
-          project and preview the matching conversation. Right-click a match to insert a reference in your draft. The
-          activity strip and folder icon grid adapt to available space. A session count of one opens that session.
-          Larger counts filter the sidebar. When two sessions edit the same file within ten minutes, open
-          <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
+          end. Keep the pointer over a long session, folder, branch or group name to read the end as it slides into
+          view. Turn on reduced motion to keep names still. Click a pin to unpin. The <strong>Sessions</strong> popup
+          adapts to the window height and is at most 480 points wide. The keyboard button restores shortcut hints and
+          the eye controls tab visibility. Each tab keeps its search until you close the popup.
+          <strong>New</strong> shows recently active folders first. Right-click a folder or PR for its menu. In
+          <strong>PRs</strong>, move with ↑ and ↓ and press Enter to open the selection. Switch between titles and
+          history beside the search field. Click a PR mark in the activity strip to open it or a grouped count to choose
+          a PR. Copy the link beside a PR title or the path beside a thread. The preview also supports dragging folders
+          to group worktrees, finding checkouts by PR number, recent searches, activity filters, indexed History and a
+          shared PR list. In <strong>All</strong>, try <code>repo:tools is:unread</code> or type <code>&gt;</code> for
+          <strong>Loom commands</strong>, including <strong>New worktree</strong>, <strong>Copy branch name</strong> and
+          <strong>Git status and setup</strong>. Press <kbd data-keys="alt Enter">⌥↵</kbd> to carry a search into
+          <strong>History</strong>, narrow it to a project and preview the matching conversation. Right-click a match to
+          insert a reference in your draft. The activity strip and folder icon grid adapt to available space. A session
+          count of one opens that session. Larger counts filter the sidebar. When two sessions edit the same file within
+          ten minutes, open <strong>Compare edits</strong> from <strong>Inbox</strong> or the folder warning. Press
           <kbd data-keys="mod alt N">⌘⌥N</kbd> to move through <strong>Needs you</strong>. Snooze an item until tomorrow
           or its next update. Loom checks the current folder every 10 seconds for local edits and pushes, starting when
           the window opens. Right-click the sidebar filter and choose <strong>Refresh Git status</strong> to check now
@@ -4264,22 +4307,23 @@
           Choose <strong>Reply &amp; resolve</strong> to post and close a thread, <strong>Commit suggestion</strong> to
           apply matching lines, or <strong>Fix</strong> to prepare an editable agent draft. Submit a review or merge
           from the header. Check durations and open logs in <strong>Checks</strong>. Track pending merges in
-          <strong>Inbox</strong>. Use <strong>Mark threads seen</strong> to clear new reply indicators.
+          <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
           <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
           <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
-          count to read GitHub’s diff, or a thread’s file path to jump to the line. Choose a local clone under
-          <strong>Source</strong> to inspect individual commits. Loom remembers the clone for this session. If the clone
-          is unavailable, you can still review the GitHub diff when Loom verifies the PR and account.
-          <strong>Add to composer</strong> inserts a Sprint ticket’s ID and title. Choose <strong>Review PR</strong> for
-          a new worktree or <strong>No checkout</strong>. The shortcut
-          <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
-          <strong>Review PR in Loom</strong> service copies a selected link and checks that OpenCode is in front before
-          sending the shortcut. If macOS blocks the keystroke, press it yourself in OpenCode. Choose
-          <strong>Install or replace</strong> to update it. Agent-created PRs can open automatically or appear above the
-          composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. Click ↓ to pull or
-          ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree or delete a linked
-          checkout. Routine pushes, pulls, branch switches and clean merges run directly. Rebasing pushed commits
-          requires confirmation. Follow Git’s output and reopen failures in <strong>Inbox</strong>. In
+          count to read the diff, or a thread’s file path to jump to the line. A matching local clone is used
+          automatically, so you can inspect individual commits. An open diff follows new commits in place, or waits
+          behind <strong>New commits</strong> while you select lines or write. If the clone is unavailable, you can
+          still review the GitHub diff when Loom verifies the PR and account. <strong>Add to composer</strong> inserts a
+          Sprint ticket’s ID and title. Choose <strong>Review PR</strong> for a new worktree or
+          <strong>No checkout</strong>. The shortcut <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard
+          for a PR link. The optional macOS <strong>Review PR in Loom</strong> service copies a selected link and checks
+          that OpenCode is in front before sending the shortcut. If macOS blocks the keystroke, press it yourself in
+          OpenCode. Choose <strong>Install or replace</strong> to update it. Agent-created PRs can open automatically or
+          appear above the composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>.
+          Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree
+          or delete a linked checkout. Routine pushes, pulls, branch switches and clean merges run directly. Rebasing
+          pushed commits requires confirmation. Git runs in the background with a small notice. Choose
+          <strong>Show output</strong> for Git’s log, or reopen failures in <strong>Inbox</strong>. In
           <strong>Git activity</strong>, inspect staged, unstaged and untracked changes before restoring a backup.
           <strong>Fix in new session</strong> prepares a draft for you to review.
         </p>
@@ -4371,9 +4415,9 @@
             <span class="sym app" style="background: #161616"
               ><span style="width: 1.5px; height: 18px; border-radius: 1px; background: #a28af0"></span></span
             ><span
-              ><b>Folder group</b>Drag one folder icon onto another folder to group them. Click the group to fold it
-              into one row with its repositories and most urgent marker. In the 2.6 preview, browse icons by category or
-              search across categories in <strong>Edit group</strong>.</span
+              ><b>Folder group</b>Drag one folder onto another to group them. Click the group to fold it into one row
+              with its repositories and most urgent marker. In the 2.6 preview, browse icons by category or search
+              across categories in <strong>Edit group</strong>.</span
             >
           </div>
         </div>
@@ -4448,10 +4492,10 @@
                 <div class="set-card">
                   <div class="set-row">
                     <div class="lab">
-                      <b id="l-marquee">Scroll long session titles on hover</b
+                      <b id="l-marquee">Scroll long names on hover</b
                       ><span
-                        >Hover over a long session title to see it slide to the end, pause and return. Titles stay still
-                        with reduced motion or when this setting is off.</span
+                        >Hover over a long session, folder, branch or group name to see it slide to the end, pause and
+                        return. Names stay still with reduced motion or when this setting is off.</span
                       >
                     </div>
                     <button
@@ -4764,9 +4808,9 @@
           <p>
             In <strong>Model aliases</strong>, use <strong>Add alias</strong> or <strong>Edit alias</strong> to search
             models and choose a reasoning level. You can also save the composer’s current choice. Restore
-            <strong>Hidden folders</strong> or check the current <strong>Sessions shortcut</strong> in Loom’s plugin
-            settings. Under <strong>Extensions → Plugins → Loom</strong>, edit <strong>Agent prompts</strong>, toggle
-            the polish wand, Sprint and title scrolling, or view recent changes and diagnostics. Above 45 local session
+            <strong>Hidden folders</strong> or check the current <strong>Sessions shortcut</strong> on the
+            <strong>Loom</strong> settings page. There you can also edit <strong>Agent prompts</strong>, toggle the
+            polish wand, Sprint and title scrolling, or view recent changes and diagnostics. Above 45 local session
             tabs, Loom keeps pins, active sessions, unknown drafts and drafts with attachments open.
             <strong>Don’t ask again</strong> remembers separate choices for the sidebar and <strong>New</strong>.
             Option-click the folder’s <strong>+</strong> to override it, or use <strong>Choose alias</strong> or
@@ -4929,8 +4973,9 @@
                 there. What’s holding it up sits under the header, each with its fix. The Threads tab opens on the
                 threads <strong>Waiting for you</strong>; the chips beside it add <strong>Waiting on others</strong> and
                 <strong>Resolved</strong>, which start collapsed. In a wide 2.6.4 review, choose a file to jump to its
-                first matching thread. The files button at the end of the thread bar hides the list for more room. Resolving a thread
-                refreshes <strong>Inbox</strong> even when the branch is checked out.
+                first matching thread. The files button at the end of the thread bar hides the list for more room, or
+                opens it in a popup when the panel is narrow. Resolving a thread refreshes <strong>Inbox</strong> even
+                when the branch is checked out.
               </p>
             </li>
             <li>
@@ -5998,7 +6043,7 @@
           [7, "1w", "Idle after a week without activity"],
           [14, "2w", "Idle after 2 weeks without activity"],
           [21, "3w", "Idle after 3 weeks without activity"],
-          [30, "30d", "Idle after 30 days without activity"],
+          [30, "1m", "Idle after 1 month without activity"],
         ]
         const idleFolder = (f, flt) =>
           !(f.sessions || []).some((s) => !flt.hideIdle || !idleSession(s, flt.idleAfter)) &&
@@ -6217,8 +6262,8 @@
                 : ""
             const meta = `${c.branch || c.counts ? prIcon(f) : ""}${dot}${c.branch && f.branch ? `<span class="wts-branch-line"><span class="br wts-branch" data-mq="mid">${esc(f.branch)}</span></span>` : ""}${git ? `<span class="counts wts-git">${git}</span>` : ""}`
             rows += `<div class="fgroup wts-worktree wts-flat ${collapsed || !list.length ? "wts-collapsed" : ""}">`
-            rows += `<div class="row wts-row wts-worktree-row fold ${collapsed && hasActive ? "active" : ""} ${empty ? "empty" : ""}" data-f="${fi}"${nav} data-tip="~/dev/${esc(f.name)}">
-      <span class="ficon wts-folder-icon" draggable="true" style="cursor:grab" data-tip="Drag onto another folder to group">${ic(collapsed ? "folder" : "folder-open")}</span>
+            rows += `<div class="row wts-row wts-worktree-row fold ${collapsed && hasActive ? "active" : ""} ${empty ? "empty" : ""}" data-f="${fi}" draggable="true"${nav} data-tip="~/dev/${esc(f.name)}">
+      <span class="ficon wts-folder-icon">${ic(collapsed ? "folder" : "folder-open")}</span>
       <div class="fstack wts-stack"><span class="fname" data-mq="mid">${esc(f.name)}</span><div class="meta wts-meta">${meta}</div></div>
       <span class="wts-actions"><button type="button" class="wts-add" data-act="new" aria-label="New session in this worktree" data-tip="New session in this worktree">${ic("plus")}</button></span>
       <span class="fstat wts-folder-status">${st}</span>
@@ -6238,7 +6283,7 @@
               if (!showAll && (more || lim > c.per)) {
                 rows += `<div class="more wts-more">`
                 if (more) {
-                  rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more (${more})</button>`
+                  rows += `<button type="button" data-act="more" data-f="${fi}"${nav}>Show more</button>`
                   const hiddenSessions = list.filter((entry) => !shown.includes(entry)).map(([s]) => s)
                   const hiddenUnread = hiddenSessions.filter((s) => s.status === "unread").length
                   if (hiddenSessions.some((s) => s.status === "waiting"))
@@ -6377,9 +6422,9 @@
           const rerender = () => render()
           let dragged
           root.addEventListener("dragstart", (e) => {
-            const source = e.target.closest(".fold[data-f] .ficon")
+            const source = e.target.closest(".fold[data-f]")
             if (!source) return
-            dragged = m.folders[source.closest(".fold").dataset.f]
+            dragged = m.folders[source.dataset.f]
             e.dataTransfer.effectAllowed = "move"
             e.dataTransfer.setData("text/plain", dragged.name)
           })
@@ -6396,11 +6441,13 @@
             e.preventDefault()
             const from = dragged
             dragged = undefined
-            const folder = row.matches(".fold") && m.folders[row.dataset.f]
+            const host = m.folders[row.dataset.f]
+            const folder = row.matches(".fold") && host
             if (from === folder) return
             const groups = (m.groups ||= [])
-            const group = groups.find((g) => g.id === row.dataset.g || (folder && g.members.includes(folder.name)))
+            const group = groups.find((g) => g.id === row.dataset.g || (host && g.members.includes(host.name)))
             if (group?.members.includes(from.name)) return
+            if (!group && !folder && !groups.some((g) => g.members.includes(from.name))) return
             const before = clone(groups)
             for (const g of groups) g.members = g.members.filter((name) => name !== from.name)
             if (group) group.members.push(from.name)
@@ -6557,56 +6604,26 @@
             }
             const run = () => {
               const title = kind === "pull" ? "Pull" : "Push"
-              const rejection = kind === "push" && f.pushFailure
-              const dialog = desktopPreview.open(trigger, {
-                title,
-                description: `${f.name} · ${f.branch}`,
-                body: `<div class="wts-git-run"><div class="wts-git-run-status"><span class="wts-spinner"></span>${title === "Pull" ? "Pulling…" : "Pushing…"}</div><details><summary>Show output</summary><pre class="wts-git-log">git ${kind}</pre></details></div>`,
-              })
+              const progress = toast(kind === "pull" ? "Pulling…" : "Pushing…")
               setTimeout(() => {
-                if (rejection) {
-                  const fixPush = () => {
-                    if (dialog.open) dialog.close()
+                progress.remove()
+                if (kind === "push" && f.pushFailure)
+                  return recoveryToast("Push rejected", f.pushFailure, () =>
                     toast(
                       "New session opened with a report: the push you asked for, the branch state before it and Git’s error.",
-                    )
-                  }
-                  if (!dialog.open) return recoveryToast("Push rejected", rejection, fixPush)
-                  const status = $(".wts-git-run-status", dialog)
-                  status.innerHTML = `${ic("circle-x")}<span>Push rejected</span>`
-                  status.classList.add("wts-git-failed")
-                  $(".wts-git-log", dialog).textContent += `\n\n${rejection}`
-                  $("details", dialog).open = true
-                  const button = desktopPreview.button("Fix in new session", "contrast", "data-fix-push")
-                  $('[data-slot="dialog-content"]', dialog).insertAdjacentHTML(
-                    "beforeend",
-                    `<div data-slot="dialog-footer">${button}</div>`,
+                    ),
                   )
-                  $("[data-fix-push]", dialog).onclick = fixPush
-                  return
-                }
-                if (kind === "pull" && f.changed && dialog.open) {
-                  const blocked = "Your local changes to the following files would be overwritten by merge:"
-                  const status = $(".wts-git-run-status", dialog)
-                  status.innerHTML = `${ic("circle-x")}<span>${blocked}</span>`
-                  status.classList.add("wts-git-failed")
-                  $(".wts-git-log", dialog).textContent =
-                    `error: ${blocked}\n\tsrc/refunds.ts\nPlease commit your changes or stash them before you merge.\nAborting`
-                  $("details", dialog).open = true
-                  const button = desktopPreview.button("Stash, pull and reapply", "contrast", "data-stash-pull")
-                  $('[data-slot="dialog-content"]', dialog).insertAdjacentHTML(
-                    "beforeend",
-                    `<div data-slot="dialog-footer">${button}</div>`,
-                  )
-                  $("[data-stash-pull]", dialog).onclick = () => {
-                    dialog.close()
-                    f.down = 0
-                    rerender()
-                    toast(`Pulled · local changes reapplied, stash backup kept · ${esc(f.name)}`)
-                  }
-                  return
-                }
-                if (dialog.open) dialog.close()
+                if (kind === "pull" && f.changed)
+                  return toast(
+                    '<strong>Pull failed</strong><span class="atoast-detail">Your local changes to the following files would be overwritten by merge: src/refunds.ts</span>',
+                    "Stash, pull and reapply",
+                    () => {
+                      f.down = 0
+                      rerender()
+                      toast(`Pulled · local changes reapplied, stash backup kept · ${esc(f.name)}`)
+                    },
+                    10000,
+                  ).classList.add("atoast-recovery")
                 f[kind === "pull" ? "down" : "up"] = 0
                 rerender()
                 toast(`${title} finished · ${esc(f.name)}`)

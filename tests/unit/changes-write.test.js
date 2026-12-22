@@ -70,13 +70,23 @@ function fixture() {
     },
   }
   const git = { reserve: () => () => {}, busy: () => env.busy, failures: new Map() }
-  const submit = workingWrites(ctx, data, git, binding, () => env.exit?.(), "Use the saved prompt")
+  let settled = 0
+  const submit = workingWrites(
+    ctx,
+    data,
+    git,
+    binding,
+    () => env.exit?.(),
+    "Use the saved prompt",
+    () => settled++,
+  )
   return {
     ctx,
     env,
     calls,
     git,
     submit,
+    settled: () => settled,
     send: (method, input = {}, version = "one") => submit(method, { directory, ...input }, files, version, () => true),
   }
 }
@@ -315,7 +325,7 @@ test("shipping accepts only the issued snapshot and failures clear on retry", as
   await send("gitCommit", input)
   expect(git.failures.size).toBe(0)
 })
-test("line comments and viewed marks require a listed path and fresh revision and account", async () => {
+test("line comments and viewed marks require a listed path and the same account, and marks the latest revision", async () => {
   const { ctx, env } = fixture()
   const ref = { repo: "example/demo", number: 17 }
   const pr = { ...ref, id: "PR", viewer: "viewer", headSha: state.head, baseSha: "base", state: "OPEN" }
@@ -333,11 +343,12 @@ test("line comments and viewed marks require a listed path and fresh revision an
   const comment = { ...ref, commitId: pr.headSha, line: 1, path: "a.ts", side: "RIGHT", body: "Please check" }
   await expect(review("githubSetViewed", mark, active)).rejects.toThrow()
   await review("githubViewedFiles", ref, active)
-  for (const change of [{ viewer: "other" }, { headSha: "new" }, { baseSha: "different" }]) {
+  for (const change of [{ viewer: "other" }, { headSha: "new" }, { base: "release" }]) {
     latest = { ...pr, ...change }
     expect((await review("githubSetViewed", mark, active)).ok).toBe(false)
-    expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
   }
+  latest = { ...pr, viewer: "other" }
+  expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
   latest = pr
   let checks = 0
   expect((await review("githubCommentLines", comment, () => ++checks === 1)).ok).toBe(false)
@@ -348,4 +359,91 @@ test("line comments and viewed marks require a listed path and fresh revision an
   await review("githubCommentLines", comment, active)
   await review("githubSetViewed", mark, active)
   expect(calls.map(([name]) => name)).toEqual(["githubCommentLines", "githubSetViewed"])
+  // Someone pushed while the comment was being written. It still belongs to the commit it was written against.
+  latest = { ...pr, headSha: "new" }
+  expect((await review("githubCommentLines", comment, active)).ok).toBe(true)
+  expect(calls.at(-1)[1].commitId).toBe(pr.headSha)
+})
+test("a review keeps its listed files when only the base branch moved", async () => {
+  const { ctx } = fixture()
+  const ref = { repo: "example/demo", number: 17 }
+  const pr = { ...ref, id: "PR", viewer: "viewer", headSha: state.head, baseSha: "base", state: "OPEN" }
+  let latest = pr
+  const rpc = async (method) => {
+    if (method === "githubViewedFiles") return { ok: true, files: { "a.ts": "UNVIEWED" } }
+    return method === "githubPullRequest" ? { status: "ok", pr: latest } : { ok: true }
+  }
+  const tab = { ...binding, tab: "changes/example/demo/17" }
+  const active = () => true
+  const mark = { prId: "PR", path: "a.ts", viewed: true }
+  let stale = 0
+  const options = { listed: { paths: new Set() }, moved: () => stale++ }
+  const open = (current) => diffReview(rpc, tab, current, ctx, () => {}, options)
+  await open(pr)("githubViewedFiles", ref, active)
+  latest = { ...pr, baseSha: "moved" }
+  const next = open(latest)
+  expect((await next("githubSetViewed", mark, active)).ok).toBe(true)
+  // Marking a file after a push asks for the new commits rather than leaving that to the person.
+  latest = { ...latest, headSha: "new" }
+  expect((await next("githubSetViewed", mark, active)).ok).toBe(false)
+  expect(stale).toBe(1)
+  await expect(open(latest)("githubSetViewed", mark, active)).rejects.toThrow("Unlisted")
+})
+test("a hunk can delete an SQL comment or add a line that starts with ++, but not smuggle in another file", () => {
+  const stage = (text) =>
+    operation(async () => {}, directory, files, "gitApplyPatch", { directory, patch: text, target: "stage" })
+  const head = "--- a/a.ts\n+++ b/a.ts\n"
+  expect(() => stage(head + "@@ -1,2 +1,2 @@\n--- old note\n+++ counter\n same\n")).not.toThrow()
+  expect(() => stage(head + "@@ -1,1 +0,0 @@\n--- last\n\\ No newline at end of file\n")).not.toThrow()
+  for (const body of [
+    "@@ -1,1 +1,1 @@\n-old\n+new\n--- a/b.ts\n+++ b/b.ts\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+    "@@ -1,1 +1,1 @@\n-old\n+new\n+extra\n",
+    "@@ -1,2 +1,1 @@\n-old\n+new\n",
+  ])
+    expect(() => stage(head + body)).toThrow("Expected one file patch.")
+})
+test("a cancelled or refused write is settled natively, so the page's own report stays quiet", async () => {
+  const { env, ctx, calls, send, settled } = fixture()
+  const errors = []
+  ctx.services.Toast.Error = (text) => errors.push(text)
+  env.confirm = () => false
+  await send("gitRevert", { tracked: ["a.ts"], untracked: [] })
+  expect(errors).toEqual([])
+  expect(settled()).toBe(1)
+  env.busy = true
+  await send("gitStage", { paths: ["a.ts"] })
+  expect(errors).toHaveLength(1)
+  expect(settled()).toBe(2)
+  env.busy = false
+  await send("gitStage", { paths: ["a.ts"] })
+  expect(settled()).toBe(2)
+  expect(calls).toHaveLength(1)
+})
+test("the discard prompt says what happens to the files listed", () => {
+  const listed = new Map([
+    ["a.ts", { path: "a.ts", unstaged: "M" }],
+    ["new.ts", { path: "new.ts", unstaged: "?" }],
+  ])
+  const prompt = (tracked, untracked) =>
+    operation(async () => {}, directory, listed, "gitRevert", { directory, tracked, untracked }).confirmation
+  expect(prompt([], ["new.ts"])).toBe("The new file is deleted. This can't be undone.")
+  expect(prompt(["a.ts"], [])).toContain("The file goes back")
+  expect(prompt(["a.ts"], ["new.ts"])).toContain("New files are deleted, and changed files go back")
+})
+test("viewed marks and comments survive a merge and a moving base branch", async () => {
+  const { ctx } = fixture()
+  const ref = { repo: "example/demo", number: 17 }
+  const pr = { ...ref, id: "PR", viewer: "viewer", headSha: state.head, base: "main", baseSha: "base", state: "OPEN" }
+  const rpc = async (method) => {
+    if (method === "githubViewedFiles") return { ok: true, files: { "a.ts": "UNVIEWED" } }
+    return method === "githubPullRequest"
+      ? { status: "ok", pr: { ...pr, baseSha: "moved", state: "MERGED" } }
+      : { ok: true }
+  }
+  const active = () => true
+  const review = diffReview(rpc, { ...binding, tab: "changes/example/demo/17" }, pr, ctx, () => {})
+  await review("githubViewedFiles", ref, active)
+  expect((await review("githubSetViewed", { prId: "PR", path: "a.ts", viewed: true }, active)).ok).toBe(true)
+  const comment = { ...ref, path: "a.ts", commitId: pr.headSha, body: "Note", line: 1, side: "RIGHT" }
+  expect((await review("githubCommentLines", comment, active)).ok).toBe(true)
 })

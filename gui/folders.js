@@ -10,16 +10,18 @@ const {
 const { groupEditor, tint } = require("./group-editor")
 const { savedValue } = require("./stores")
 const { summary } = require("./activity")
+const { addSetting } = require("./settings-page")
+const { folderDrag } = require("./folder-drag")
 
-/** @param {WindowContext} ctx @param {TreeData} data */
-function createFolders(ctx, data) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./title-scroll").titleScroll>} titles */
+function createFolders(ctx, data, titles) {
   const { Menu, Store } = ctx.services
   const store = data.prefs.groups
   const groups = () => store.Get().list
   const editor = groupEditor(ctx, data)
   /** @type {StoreValue<{enabled:boolean;dismissed:string[]}>} */
   const suggestions = savedValue(Store, "groupSuggestions", { enabled: true, dismissed: [] })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "suggest-groups",
     title: "Suggest folder groups",
     description: "Find worktrees on the same branch across repositories.",
@@ -104,58 +106,22 @@ function createFolders(ctx, data) {
   /** @param {string} path */
   const visible = (path) =>
     !!path && !data.prefs.options().hidden.has(path) && data.groups().groups.some((g) => g.path === path)
+  /** @param {string} path */
+  const removeFrom = (path) => store.Set({ list: withoutMembers(groups(), [path]) })
   /** @param {string} id @param {string} path */
   function join(id, path) {
     if (!visible(path) || groupOf(groups(), path)?.id === id) return
     store.Set({ list: addToGroup(groups(), id, [path]) })
   }
-  /** @param {boolean} dialog */
-  const scope = (dialog) => (dialog ? "loom-picker-folders" : "loom-tree-folders")
-  /** @param {Folder} target @param {boolean} dialog @param {boolean} expanded */
-  function handle(target, dialog, expanded) {
+  const drag = folderDrag(ctx, { groups, visible, join, leave: removeFrom, create: editor.open })
+  /** @param {Folder} target @param {boolean} expanded */
+  function icon(target, expanded) {
     const member = groupOf(groups(), target.path)
-    const icon = ui.icon(expanded ? "opencode-worktree-sidebar:loom-folder-open" : "folder", {
+    return ui.icon(expanded ? "opencode-worktree-sidebar:loom-folder-open" : "folder", {
       size: 14,
       hoverGroupColor: member ? tint(member.color) : "text-strong",
       color: member ? tint(member.color) : "icon-base",
-      cursor: "grab",
     })
-    if (!target.path) return icon
-    return ui.dragItem({ key: scope(dialog) + "-drag-" + target.path, group: scope(dialog), data: target.path }, [icon])
-  }
-  /** @param {UiNode} content @param {boolean} dialog @param {string} key */
-  function ungroupTarget(content, dialog, key) {
-    if (!groups().length) return content
-    return ui.dropZone(
-      {
-        key: scope(dialog) + "-remove-" + key,
-        group: scope(dialog),
-        w: "full",
-        onDrop: ({ data: path }) => {
-          if (path && visible(path) && groupOf(groups(), path)) store.Set({ list: withoutMembers(groups(), [path]) })
-        },
-      },
-      [content],
-    )
-  }
-  /** @param {Folder} target @param {UiNode} content @param {boolean} dialog */
-  function dropTarget(target, content, dialog) {
-    if (!target.path) return content
-    const group = scope(dialog)
-    return ui.dropZone(
-      {
-        key: group + "-drop-" + target.path,
-        w: "full",
-        group,
-        onDrop: ({ data: path }) => {
-          if (!path || path === target.path || !visible(path) || !visible(target.path)) return
-          const member = groupOf(groups(), target.path)
-          if (member) join(member.id, path)
-          else editor.open([target.path, path])
-        },
-      },
-      [content],
-    )
   }
   /** @param {string} key */
   function toggle(key) {
@@ -222,77 +188,80 @@ function createFolders(ctx, data) {
         for (const path of project.directories) if (project.name) names.set(path, project.name)
       for (const member of members) repositories.add(names.get(member.path) || member.name)
     }
-    const title = ui.text(collection.name, {
-      revealOnHover: !folded && !!collection.icon && !collection.showName,
-      color: folded ? "text-strong" : color,
-      weight: "semibold",
-      size,
-      grow: 1,
-      minW: 0,
-      truncate: true,
-    })
-    const icon = collection.icon
+    const height = folded ? Math.ceil(size * 1.25) : 22
+    // Pointing anywhere in the group shows a name its icon stands in for.
+    const concealed = !folded && !!collection.icon && !collection.showName && titles.group() !== collection.id
+    const title = titles.label(
+      anchor,
+      collection.name,
+      {
+        revealOnHover: concealed,
+        color: folded ? "text-strong" : color,
+        weight: "semibold",
+        size,
+      },
+      height,
+    )
+    const repos = [...repositories].join(" · ")
+    const symbol = collection.icon
       ? editor.image(collection.icon, collection.color, 14)
       : folded
         ? ui.icon("folder", { size: 14, color })
         : ui.box({ w: 14, h: 14, center: true }, [ui.box({ w: 8, h: 8, radius: 4, fill: color }, [])])
-    return ui.dropZone(
+    return ui.frame(
       {
-        key: scope(dialog) + "-collection-" + collection.id,
-        group: scope(dialog),
+        direction: "col",
+        key: anchor,
+        h: folded ? Math.ceil(size * 1.25) + 26 : 22,
+        mb: folded ? 0 : 2,
         w: "full",
-        onDrop: ({ data: path }) => {
-          if (path) join(collection.id, path)
-        },
+        align: "center",
+        gap: 2,
+        justify: "center",
+        px: 8,
+        radius: folded && !dialog ? 0 : 8,
+        selected:
+          folded &&
+          items.some((item) => (item.draft ? item.active : current?.serverId === "local" && current.id === item.id)),
+        hoverGroup: true,
+        role: "button",
+        label: collection.name,
+        help: collection.name + "\n" + members.map((member) => member.name).join(", "),
+        focusable: true,
+        hover: "surface-hover",
+        onHover: (e) =>
+          titles.reveal(
+            anchor,
+            !!e.entered,
+            repos.length > collection.name.length ? repos : collection.name,
+            collection.id,
+          ),
+        onPress: () => toggle(row.key),
+        onContextMenu: (e) => void edit(collection, anchor, e),
       },
       [
-        ui.frame(
-          {
-            direction: "col",
-            key: anchor,
-            h: folded ? Math.ceil(size * 1.25) + 26 : 22,
-            mb: folded ? 0 : 2,
-            w: "full",
-            align: "center",
-            gap: 2,
-            justify: "center",
-            px: 8,
-            radius: folded && !dialog ? 0 : 8,
-            selected:
-              folded &&
-              items.some((item) =>
-                item.draft ? item.active : current?.serverId === "local" && current.id === item.id,
-              ),
-            hoverGroup: true,
-            role: "button",
-            label: collection.name,
-            help: collection.name + "\n" + members.map((member) => member.name).join(", "),
-            focusable: true,
-            hover: "surface-hover",
-            onPress: () => toggle(row.key),
-            onContextMenu: (e) => void edit(collection, anchor, e),
-          },
-          [
-            ui.row({ w: "full", h: folded ? Math.ceil(size * 1.25) : 22, align: "center", gap: 6 }, [
-              icon,
-              title,
-              ...(row.open ? [] : summary({ ...row.group, items }, data.unread())),
-              ui.text(String(members.length), { size: 12, color: "text-muted", revealOnHover: true }),
-            ]),
-            ...(folded
-              ? [
-                  ui.text([...repositories].join(" · "), {
-                    key: scope(dialog) + "-repos-" + collection.id,
-                    w: "full",
-                    pl: 20,
+        ui.row({ w: "full", h: height, align: "center", gap: 6 }, [
+          symbol,
+          title,
+          ...(row.open ? [] : summary({ ...row.group, items }, data.unread())),
+        ]),
+        ...(folded
+          ? [
+              ui.row({ w: "full", pl: 20 }, [
+                titles.label(
+                  anchor,
+                  repos,
+                  {
+                    key: (dialog ? "loom-popup-repos-" : "loom-repos-") + collection.id,
                     size: 11,
                     color: "text-muted",
-                    truncate: true,
-                  }),
-                ]
-              : []),
-          ],
-        ),
+                  },
+                  14,
+                ),
+              ]),
+            ]
+          : []),
+        ...(folded ? drag.hint(row, dialog) : []),
       ],
     )
   }
@@ -310,8 +279,17 @@ function createFolders(ctx, data) {
   const membership = (path) => groupOf(groups(), path)
   /** @param {string} path @param {string} id */
   function removeMember(path, id) {
-    if (membership(path)?.id === id) store.Set({ list: withoutMembers(groups(), [path]) })
+    if (membership(path)?.id === id) removeFrom(path)
   }
-  return { expand, choose, header, handle, dropTarget, ungroupTarget, suggestion, membership, removeMember }
+  return {
+    expand,
+    choose,
+    header,
+    icon,
+    drag,
+    suggestion,
+    membership,
+    removeMember,
+  }
 }
 module.exports = { createFolders }

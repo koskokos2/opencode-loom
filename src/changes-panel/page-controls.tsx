@@ -47,15 +47,18 @@ for (const [name, svg] of Object.entries(artwork)) {
 type Size = "small" | "normal" | "large"
 function Icon(p: { name: string; class?: string; size?: Size }) {
   const pixels = () => (p.size === "small" ? 14 : p.size === "large" ? 20 : 16)
+  // Desktop 2.5 drew an unknown name as its plus glyph.
+  const glyph = () => icons[p.name] ?? icons.plus
   return (
     <svg
+      data-slot="icon-svg"
       width={pixels()}
       height={pixels()}
-      viewBox={icons[p.name]?.viewBox}
+      viewBox={glyph().viewBox}
       fill="none"
       class={p.class}
       aria-hidden="true"
-      innerHTML={icons[p.name]?.body}
+      innerHTML={glyph().body}
     />
   )
 }
@@ -98,19 +101,39 @@ export const controls = {
     </button>
   ),
   Tooltip: (p: { value: string; children: JSX.Element }) => (
-    <span data-component="tooltip-v2-trigger" data-tip={p.value}>
+    <div data-component="tooltip-v2-trigger" data-tip={p.value}>
       {p.children}
-    </span>
+    </div>
   ),
-  TextInput: (p: { label: string; placeholder: string; value: string; onInput: (s: string) => void }) => (
-    <input
-      type="search"
+  // Desktop 2.5's text input markup, so its stylesheet applies unchanged.
+  TextInput: (p: {
+    type?: string
+    label: string
+    placeholder: string
+    value: string
+    disabled?: boolean
+    class?: string
+    onInput: (s: string) => void
+  }) => (
+    <div
       data-component="text-input-v2"
-      aria-label={p.label}
-      placeholder={p.placeholder}
-      value={p.value}
-      onInput={(e) => p.onInput(e.currentTarget.value)}
-    />
+      data-appearance="base"
+      data-surface="base"
+      data-disabled={p.disabled ? "" : undefined}
+      class={p.class}
+    >
+      <div data-slot="text-input-v2-value">
+        <input
+          data-slot="text-input-v2-input"
+          type={p.type ?? "text"}
+          aria-label={p.label}
+          placeholder={p.placeholder}
+          value={p.value}
+          disabled={p.disabled}
+          onInput={(e) => p.onInput(e.currentTarget.value)}
+        />
+      </div>
+    </div>
   ),
 }
 const text: Record<string, string> = {
@@ -127,9 +150,15 @@ export function translate(key: string, params: Record<string, string | number> =
   return (text[key] || key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name] ?? ""))
 }
 export function theme(value: PageTheme) {
-  const style = document.documentElement.style
+  const root = document.documentElement
+  const style = root.style
   style.colorScheme = value.dark ? "dark" : "light"
+  // Desktop 2.5's tokens switch on this attribute.
+  root.dataset.colorScheme = value.dark ? "dark" : "light"
   for (const [name, color] of Object.entries(value.colors)) style.setProperty(`--${name}`, color)
-  style.setProperty("--font-family-sans", `${JSON.stringify(value.sans)}, system-ui`)
-  style.setProperty("--loom-mono", `${JSON.stringify(value.mono)}, monospace`)
+  const sans = `${JSON.stringify(value.sans)}, "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
+  const mono = `${JSON.stringify(value.mono)}, "OpenMono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
+  style.setProperty("--font-family-sans", sans)
+  style.setProperty("--font-family-mono", mono)
+  style.setProperty("--loom-mono", mono)
 }

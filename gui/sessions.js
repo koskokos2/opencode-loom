@@ -183,6 +183,12 @@ function sessionIndex(ctx, saved, invalidate) {
     unread,
     update,
     error: () => error,
+    ready: () => ready,
+    /** The session has finished work nobody has seen, even if it's open now. @param {string} id */
+    unviewed: (id) => {
+      const row = rows.get(id)
+      return !!row?.idle && row.idle > (row.viewed || 0)
+    },
     complete: () => ready && !more && !error && !full && !pending && !dirty.size,
     unused: (/** @type {string} */ directory) =>
       ready ? Array.from(rows.values()).find((s) => s.directory === directory && s.empty)?.id : undefined,

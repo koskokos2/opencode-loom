@@ -1,48 +1,17 @@
 const { decodeSession } = require("./sessions")
 const { createWorktree } = require("./worktrees")
+const { createArchive } = require("./archive")
+const { createFork } = require("./fork")
+const { moveTargets } = require("./move-targets")
+
+const CREATE = "new-worktree"
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(folder:Folder,force:boolean)=>void} expand */
 function sessionActions(ctx, data, expand) {
-  const { Server, Dialog, Tabs, Menu, Sessions, Toast } = ctx.services
+  const { Server, Dialog, Menu, System, Toast } = ctx.services
   const pending = new Set()
-  /** @type {string[]} */
-  let visited = []
-  function current() {
-    const session = Sessions.Routed()
-    return session?.serverId === "local" ? session.id : undefined
-  }
-  function remember() {
-    const id = current()
-    if (id) visited = [id, ...visited.filter((other) => other !== id)].slice(0, 50)
-  }
-  remember()
-  Sessions.RoutedChanged.Connect(remember)
-  /** @param {Folder} folder @param {string} id */
-  function leaveTarget(folder, id) {
-    const mode = data.prefs.afterArchive.Get().go
-    if (mode === "stay" || current() !== id) return
-    const listed = new Set(data.index.list().map((s) => s.id))
-    const previous = mode === "previous" && visited.find((other) => other !== id && listed.has(other))
-    const rows = folder.items.filter((item) => !item.draft)
-    const i = rows.findIndex((item) => item.id === id)
-    const target = previous || rows[i + 1]?.id || rows[i - 1]?.id
-    return () => {
-      if (current() && current() !== id) return
-      if (target) Tabs.Open({ server: "local", sessionId: target })
-      else Tabs.Open({ server: "local", directory: folder.path })
-    }
-  }
-  /** @param {string} path @param {string} id */
-  async function unarchive(path, id) {
-    try {
-      const response = await Server.RequestAsync("PATCH", path, { archived: false }, { server: "local" })
-      if (!response.ok) throw new Error()
-      data.index.refresh()
-      Tabs.Open({ server: "local", sessionId: id })
-    } catch {
-      Toast.Error("Could not unarchive session")
-    }
-  }
+  const archive = createArchive(ctx, data)
+  const fork = createFork(ctx)
   // A queued move can outlive this window. Check the inbox first so a move
   // delivered between the two reads is caught by the location check.
   /** @param {string} path @param {string} id @param {string} source */
@@ -85,22 +54,19 @@ function sessionActions(ctx, data, expand) {
               : "loom-filter-options",
         }
   }
-  /** @param {Folder} folder @param {string} path @param {Item} item @param {boolean} dialog @param {UiEvent|undefined} e */
-  async function move(folder, path, item, dialog, e) {
-    const targets = data.groups().groups.filter((g) => g.path && g.path !== folder.path)
-    const project = data.projects().find((p) => p.directories.includes(folder.path))
-    const choice = await Menu.OpenAsync({
-      ...anchor(dialog, e),
-      items: [
-        ...(project ? [{ id: "create", title: "New worktree" }] : []),
-        ...targets.map((g, i) => ({ id: String(i), title: g.path })),
-      ],
+  /** @param {Folder} folder @param {string} path @param {Item} item @param {()=>void} close */
+  async function move(folder, path, item, close) {
+    const { project, options: targets } = moveTargets(data, folder, System.Now())
+    const choice = await Dialog.SelectAsync({
+      title: `Move “${item.title}” to`,
+      placeholder: "Search folders",
+      options: [...(project ? [{ value: CREATE, label: "New worktree" }] : []), ...targets],
     })
     if (!choice) return
-    const target = targets.find((_, i) => String(i) === choice)
-    const create = choice === "create" && project
+    close()
+    const create = choice === CREATE && project
+    const target = create ? undefined : data.groups().groups.find((group) => group.path === choice)
     if (!create && !target) return
-    if (dialog) Dialog.Close()
     if (
       create &&
       !(await Dialog.ConfirmAsync({
@@ -137,53 +103,30 @@ function sessionActions(ctx, data, expand) {
       Toast.Show({ title: "Session will move after this step", description: directory })
     if (target) expand(target, true)
   }
-  /** @param {string} action @param {Item} item @param {Folder} folder @param {boolean} dialog @param {UiEvent|undefined} e */
-  async function perform(action, item, folder, dialog, e) {
+  /** @param {string} action @param {Item} item @param {Folder} folder @param {boolean} dialog */
+  async function perform(action, item, folder, dialog) {
     if (!Server.IsLive() || pending.has(item.id)) return
     pending.add(item.id)
     try {
-      if (dialog && action !== "move") Dialog.Close()
-      const path = "/api/session/" + Server.EncodeUri(item.id)
-      if (action === "fork") {
-        const response = await Server.RequestAsync("POST", path + "/fork", {}, { server: "local" })
-        /** @type {unknown} */
-        const json = response.json
-        if (
-          !response.ok ||
-          !json ||
-          typeof json !== "object" ||
-          !("data" in json) ||
-          !json.data ||
-          typeof json.data !== "object" ||
-          !("id" in json.data) ||
-          typeof json.data.id !== "string"
-        )
-          throw new Error("Could not fork the session")
-        Tabs.Open({ sessionId: json.data.id, server: "local" })
-      } else if (action === "move") await move(folder, path, item, dialog, e)
-      else {
-        let input
-        if (action === "rename") {
-          const title = await Dialog.PromptAsync({
-            title: "Rename session",
-            initial: item.title,
-            confirmLabel: "Rename",
-          })
-          if (!title?.trim() || title.trim() === item.title) return
-          input = { title: title.trim() }
-        } else if (action === "archive") input = { archived: true }
-        else return
-        const leave = action === "archive" ? leaveTarget(folder, item.id) : undefined
-        const response = await Server.RequestAsync("PATCH", path, input, { server: "local" })
-        if (!response.ok) throw new Error("Could not update the session")
-        if (action === "archive") {
-          leave?.()
-          Toast.Show({
-            title: "Archived " + item.title,
-            actions: [{ label: "Undo", run: () => void unarchive(path, item.id) }],
-          })
-        }
+      // Cancelling a choice goes back to Sessions, so that closes only once there is one.
+      const close = () => {
+        if (dialog) Dialog.Close()
       }
+      if (action !== "fork" && action !== "move") close()
+      const path = "/api/session/" + Server.EncodeUri(item.id)
+      if (action === "fork") await fork(path, close)
+      else if (action === "move") await move(folder, path, item, close)
+      else if (action === "archive") await archive(item, path)
+      else if (action === "rename") {
+        const title = await Dialog.PromptAsync({
+          title: "Rename session",
+          initial: item.title,
+          confirmLabel: "Rename",
+        })
+        if (!title?.trim() || title.trim() === item.title) return
+        const response = await Server.RequestAsync("PATCH", path, { title: title.trim() }, { server: "local" })
+        if (!response.ok) throw new Error("Could not update the session")
+      } else return
       if (action === "rename") data.index.update(item.id)
       else data.index.refresh()
     } catch (error) {
@@ -231,10 +174,10 @@ function sessionActions(ctx, data, expand) {
         ? /** @type {MenuEntry[]} */ ([{ kind: "separator" }, { id: "archive", title: "Archive" }])
         : []),
     ]
-    return { items, run: (/** @type {string} */ id) => run(id, e, item, folder, unread, dialog) }
+    return { items, run: (/** @type {string} */ id) => run(id, item, folder, unread, dialog) }
   }
-  /** @param {string} id @param {UiEvent|undefined} e @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
-  async function run(id, e, item, folder, unread, dialog) {
+  /** @param {string} id @param {Item} item @param {Folder} folder @param {boolean} unread @param {boolean} dialog */
+  async function run(id, item, folder, unread, dialog) {
     if (id === "changes") return data.changes.working(folder.path, item.id)
     if (id === "read") {
       const ids = new Set(data.marks.Get().unread)
@@ -252,8 +195,7 @@ function sessionActions(ctx, data, expand) {
         else await Dialog.AlertAsync({ title: "Could not mark session read" })
       }
     }
-    if (id === "fork" || id === "rename" || id === "archive" || id === "move")
-      await perform(id, item, folder, dialog, e)
+    if (id === "fork" || id === "rename" || id === "archive" || id === "move") await perform(id, item, folder, dialog)
     if (id !== "local" && id !== "global" && id !== "unpin") return
     pin(item, id)
   }
@@ -269,8 +211,8 @@ function sessionActions(ctx, data, expand) {
     options,
     pin,
     archive: (/** @type {Item} */ item, /** @type {Folder} */ folder, /** @type {boolean} */ dialog) =>
-      perform("archive", item, folder, dialog, undefined),
-    move: (/** @type {Item} */ item, /** @type {Folder} */ folder) => perform("move", item, folder, true, undefined),
+      perform("archive", item, folder, dialog),
+    move: (/** @type {Item} */ item, /** @type {Folder} */ folder) => perform("move", item, folder, true),
   }
 }
 

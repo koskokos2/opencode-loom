@@ -59,6 +59,14 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     def click(x, y, t):
         return {"type": "tap", "x": x, "y": y, "t": t}
 
+    discard = [click(1162, 112, 7)]
+    launch("discard-prompt", discard, 9)
+    assert "Discard changes in size.ts?" in (out / "discard-prompt/tree.json").read_text()
+    # Cancelling is a choice, not a failure to report.
+    launch("discard-cancelled", discard + [key("Escape", 9)], 11)
+    tree = (out / "discard-cancelled/tree.json").read_text()
+    assert "Discard changes in" not in tree and "Cancelled" not in tree and "Fix in new session" not in tree
+    assert read("status", "--porcelain") == "M size.ts"
     # Desktop starts a fresh browser for each capture. The first checkbox
     # and view menu can still be loading five seconds into a cold launch.
     stage = [click(739, 112, 7)]
@@ -181,8 +189,17 @@ def check_diff_write(out, env, repo, git, launch, tap, key):
     assert read("rev-parse", "HEAD") == read("--git-dir", str(remote), "rev-parse", "main")
     assert not read("status", "--porcelain")
     (out / "diff-head").write_text(read("rev-parse", "HEAD"))
-    launch("linked", [tap("side-tab-opencode-worktree-sidebar-prs", 3), tap("loom-pr-example/demo#17", 5)], 7)
-    assert read("rev-parse", "--short=8", "HEAD") in (out / "linked/tree.json").read_text()
+    # The header leaves the revision out, as Desktop 2.5's did; the review dialog names the one it would approve.
+    launch(
+        "linked",
+        [
+            tap("side-tab-opencode-worktree-sidebar-prs", 3),
+            tap("loom-pr-example/demo#17", 5),
+            tap("loom-preview-approve", 7),
+        ],
+        8.5,
+    )
+    assert "commit " + read("rev-parse", "HEAD")[:7] in (out / "linked/tree.json").read_text()
     # A successful local commit can outlive its RPC reply. The result must
     # lead to inspection, never a second commit or an implicit push.
     pushed = read("rev-parse", "HEAD")

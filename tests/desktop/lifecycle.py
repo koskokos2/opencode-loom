@@ -53,7 +53,7 @@ def check_windows(out, sessions):
     for name, active in [("event", sessions[0]), ("other-window", sessions[2])]:
         rows = elements(out, name)
         assert any(e.get("text") == active["title"] and e["rect"][0] > 250 for e in rows)
-        assert sum(e.get("label") == "Changes · 2" and "loom-rows" in e["path"] for e in rows) == 1
+        assert sum(e.get("label") == "2 changed files · Changes" and "loom-rows" in e["path"] for e in rows) == 1
         shown = [e["label"] for e in rows if e.get("key", "").startswith("loom-session-")]
         expected = [s["title"] for s in sessions if name == "event" or "refunds" in s["title"]]
         assert sorted(shown) == sorted(expected), shown

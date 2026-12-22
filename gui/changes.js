@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { createChangesEmbed } = require("./changes-embed")
 const { changesReads } = require("./changes-reads")
-const { sources, workingBase } = require("./changes-source")
+const { pagePr, sources, workingBase } = require("./changes-source")
 const { lastTurn } = require("./changes-turn")
 const { insertQuote } = require("./changes-agent")
 const { diffReview } = require("./changes-review")
@@ -9,13 +9,19 @@ const { panelRoute } = require("./panel-history")
 const { workingWrites } = require("./changes-write")
 const { savedValue } = require("./stores")
 const { changesState } = require("./changes-state")
+const { recovery } = require("./recovery")
 
 /** @param {ThemeService} theme @returns {import("../src/changes-panel/page-state").PageTheme} */
 function appearance(theme) {
+  const dark = theme.IsDark()
+  const weak = theme.Resolve("text-weak")
+  const base = theme.Resolve("text-base")
+  const strong = theme.Resolve("text-strong")
   return {
-    dark: theme.IsDark(),
+    dark,
     sans: theme.Font("sans"),
     mono: theme.Font("mono"),
+    // Tokens left out here keep Desktop 2.5's fixed values from the page's copy of its kit.
     colors: {
       "v2-background-bg-base": theme.Resolve("bg-base"),
       "v2-background-bg-layer-01": theme.Resolve("surface-1"),
@@ -26,39 +32,100 @@ function appearance(theme) {
       "v2-overlay-simple-overlay-pressed": theme.Resolve("surface-press"),
       "v2-icon-icon-muted": theme.Resolve("icon-weak"),
       "v2-icon-icon-base": theme.Resolve("icon-base"),
-      "v2-text-text-base": theme.Resolve("text-base"),
+      "v2-text-text-base": base,
       "v2-text-text-faint": theme.Resolve("text-faint"),
       "v2-text-text-muted": theme.Resolve("text-muted"),
-      "v2-text-text-weak": theme.Resolve("text-weak"),
-      "v2-text-action-primary-base": theme.Resolve("text-interactive"),
       "v2-state-fg-danger": theme.Resolve("status-danger"),
       "v2-state-fg-success": theme.Resolve("status-success"),
       "v2-state-fg-warning": theme.Resolve("status-warning"),
+      // Desktop 2.5's syntax and diff colours for its standard themes.
       "syntax-critical": theme.Resolve("status-danger"),
-      "syntax-info": theme.Resolve("status-info"),
+      "syntax-info": dark ? "#93e9f6" : "#0092a8",
       "syntax-warning": theme.Resolve("status-warning"),
-      "syntax-diff-add": theme.Resolve("status-success"),
-      "syntax-diff-delete": theme.Resolve("status-danger"),
-      "syntax-comment": theme.Resolve("text-muted"),
-      "syntax-punctuation": theme.Resolve("text-weak"),
-      "syntax-operator": theme.Resolve("text-strong"),
-      "syntax-constant": theme.Resolve("status-warning"),
-      "syntax-variable": theme.Resolve("text-strong"),
-      "syntax-keyword": theme.Resolve("text-interactive"),
-      "syntax-string": theme.Resolve("status-success"),
-      "syntax-regexp": theme.Resolve("status-danger"),
-      "syntax-type": theme.Resolve("status-info"),
-      "syntax-property": theme.Resolve("status-info"),
-      "syntax-primitive": theme.Resolve("text-interactive"),
+      "syntax-diff-add": dark ? "#9bcd97" : "#3a8437",
+      "syntax-diff-delete": dark ? "#faa494" : "#ca2d17",
+      "syntax-comment": weak,
+      "syntax-punctuation": dark ? weak : base,
+      "syntax-operator": dark ? weak : base,
+      "syntax-constant": dark ? "#93e9f6" : "#007b80",
+      "syntax-variable": strong,
+      "syntax-keyword": weak,
+      "syntax-string": dark ? "#00ceb9" : "#006656",
+      "syntax-regexp": base,
+      "syntax-type": dark ? "#ecf58c" : "#596600",
+      "syntax-property": dark ? "#ff9ae2" : "#ed6dc8",
+      "syntax-primitive": dark ? "#ffba92" : "#fb4804",
     },
   }
 }
 
+/** @param {unknown} value @returns {import("../src/git-recovery").FailureReport|undefined} */
+function failureReport(value) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("action" in value) ||
+    typeof value.action !== "string" ||
+    !("source" in value) ||
+    typeof value.source !== "string" ||
+    !("directory" in value) ||
+    typeof value.directory !== "string" ||
+    !("output" in value) ||
+    typeof value.output !== "string" ||
+    !("at" in value) ||
+    typeof value.at !== "number"
+  )
+    return
+  const details =
+    "details" in value && Array.isArray(value.details)
+      ? value.details.flatMap((/** @type {unknown} */ d) =>
+          d && typeof d === "object" && "label" in d && "text" in d
+            ? typeof d.label === "string" && typeof d.text === "string"
+              ? [{ label: d.label, text: d.text }]
+              : []
+            : [],
+        )
+      : []
+  const pr =
+    "pr" in value &&
+    value.pr &&
+    typeof value.pr === "object" &&
+    "repo" in value.pr &&
+    typeof value.pr.repo === "string" &&
+    "number" in value.pr &&
+    typeof value.pr.number === "number"
+      ? { repo: value.pr.repo, number: value.pr.number }
+      : undefined
+  return {
+    action: value.action,
+    source: value.source,
+    directory: value.directory,
+    output: value.output,
+    at: value.at,
+    ...(details.length ? { details } : {}),
+    ...(pr ? { pr } : {}),
+    ...("command" in value && typeof value.command === "string" ? { command: value.command } : {}),
+  }
+}
+
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git
- * @param {ReturnType<typeof import("./panels").installPanels>} panels @param {(ref:import("./pr-dashboard-model").Ref)=>void} reloadPr */
-function installChanges(ctx, data, git, panels, reloadPr) {
-  const { Sessions, Layout, System, Theme, App, Dialog } = ctx.services
+ * @param {ReturnType<typeof import("./panels").installPanels>} panels @param {{afterWrite:(pr:import("./pr-history").Detail)=>void,seen:(pr:import("./pr-history").Detail)=>void}} prPanel */
+function installChanges(ctx, data, git, panels, prPanel) {
+  const { Sessions, Layout, System, Theme, App, Dialog, Toast } = ctx.services
   const state = changesState(ctx)
+  const fixes = recovery(ctx)
+  // A write the person cancelled or was already told about. It covers the page's one report of that write.
+  let settledAt = -Infinity
+  function takeSettled() {
+    const recent = System.Now() - settledAt < 5000
+    settledAt = -Infinity
+    return recent
+  }
+  // A failed write already showed its native toast with Show output.
+  /** @param {string} directory */
+  const reported = (directory) =>
+    takeSettled() ||
+    [...git.failures.values()].some((run) => run.plan.directory === directory && System.Now() - run.at < 5000)
   const bases = savedValue(ctx.services.Store, "reviewBases", {
     list: /** @type {{directory:string,branch:string,base:string}[]} */ ([]),
   })
@@ -69,26 +136,39 @@ function installChanges(ctx, data, git, panels, reloadPr) {
   let reads
   /** @param {PanelProps} props */
   const identify = ({ sessionId, directory, instance }) => ({ sessionId, directory, tab: instance || "changes" })
-  const sourcePicker = sources(ctx, data, (binding) => {
-    if (owner !== binding) return
-    embed.unbind()
-    embed.bind(binding)
-  })
+  const prSource = sources(
+    ctx,
+    data,
+    (binding, message) => owner === binding && embed.send(binding, message),
+    prPanel.seen,
+  )
+  /** @type {import("./changes-review").Listed} */
+  let listed = { paths: new Set() }
+  /** @param {import("./changes-embed").Binding} binding @param {import("./pr-history").Detail|undefined} pr */
+  const reviewOf = (binding, pr) =>
+    pr
+      ? diffReview(data.rpc, binding, pr, ctx, () => prPanel.afterWrite(pr), {
+          listed,
+          moved: () => prSource.moved(binding),
+        })
+      : undefined
   const embed = createChangesEmbed(ctx, () => require("./generated/changes-page"), {
+    theme: () => appearance(Theme),
     unbound() {
-      sourcePicker.reset()
+      prSource.reset()
+      listed = { paths: new Set() }
       owner = undefined
       reads?.close()
       reads = undefined
     },
     ready(binding) {
       owner = binding
-      sourcePicker.ready(binding, (source, pr) => {
+      prSource.ready(binding, (shown) => {
         reads = changesReads(data.rpc, binding, (reply) => embed.send(binding, reply), {
-          source,
+          source: shown.source,
           base: (branch) => workingBase(data, binding.directory, branch, bases.Get().list),
           turn: () => lastTurn(ctx, binding.sessionId),
-          review: pr ? diffReview(data.rpc, binding, pr, ctx, () => reloadPr(pr)) : undefined,
+          review: reviewOf(binding, shown.pr),
           write:
             binding.tab === "changes"
               ? workingWrites(
@@ -98,6 +178,7 @@ function installChanges(ctx, data, git, panels, reloadPr) {
                   binding,
                   panels.exit,
                   prompts.Get().list.find((p) => p.key === "changes.commitDraftPrompt")?.text,
+                  () => (settledAt = System.Now()),
                 )
               : undefined,
         })
@@ -107,18 +188,15 @@ function installChanges(ctx, data, git, panels, reloadPr) {
         const initial = {
           ...saved,
           editor: binding.tab === "changes" ? data.openIn.describe() : undefined,
-          review: pr?.viewer && pr.headSha ? { id: pr.id, headSha: pr.headSha } : undefined,
+          ...pagePr(shown),
           spots: jump ? [jump] : saved.spots,
+          reveal: jump,
           theme: appearance(Theme),
           platform: App.Platform,
           explain: prompts.Get().list.find((p) => p.key === "changes.explainPrompt")?.text,
           polishPrompt: prompts.Get().list.find((p) => p.key === "text.polishPrompt")?.text,
           working: !!working,
           retryDraft: working === "draft",
-          branch: pr?.branch,
-          comparison: source
-            ? { directory: source.directory, headSha: source.headSha, base: source.base, baseSha: source.baseSha }
-            : undefined,
         }
         if (!embed.send(binding, { kind: "render", initial })) embed.fail("Could not send the saved Changes view.")
       })
@@ -127,8 +205,30 @@ function installChanges(ctx, data, git, panels, reloadPr) {
       if (!message || typeof message !== "object" || !("kind" in message) || binding !== owner) return
       if (message.kind === "read" || message.kind === "cancel") return void reads?.receive(message)
       if (message.kind === "failure") return embed.fail("Could not draw Git changes.")
+      if (message.kind === "refreshPr") return void prSource.refresh(binding)
+      if (message.kind === "prShown") {
+        const shown = prSource.accept(binding, "id" in message ? message.id : undefined)
+        if (shown) reads?.update({ source: shown.source, review: reviewOf(binding, shown.pr) })
+        return
+      }
       if (message.kind === "quote") return insertQuote(ctx, binding, message, panels.exit)
       if (message.kind === "settings") return state.update(binding, message)
+      if (message.kind === "toast") return pageToast(binding, message)
+      if (message.kind === "failureReport" || message.kind === "fix") {
+        const report = "report" in message ? failureReport(message.report) : undefined
+        if (!report) return
+        if (message.kind === "fix") return fixes.fix(report)
+        if (reported(report.directory)) return
+        const title = "title" in message && typeof message.title === "string" ? message.title : "Git action failed"
+        const headline = "headline" in message && typeof message.headline === "string" ? message.headline : undefined
+        Toast.Show({
+          variant: "error",
+          title,
+          description: headline,
+          actions: [{ label: "Fix in new session", run: () => fixes.fix(report) }],
+        })
+        return
+      }
       if (message.kind === "openFiles") {
         const route = panelRoute(binding.tab)
         if (route?.repo && route.number)
@@ -172,11 +272,39 @@ function installChanges(ctx, data, git, panels, reloadPr) {
       }
     },
   })
+  /** @param {import("./changes-embed").Binding} binding @param {object} message */
+  function pageToast(binding, message) {
+    const title = "title" in message && typeof message.title === "string" ? message.title : ""
+    const id = "id" in message && typeof message.id === "string" ? message.id : ""
+    if (!title || !id) return
+    const error = "error" in message && message.error === true
+    if (error && reported(binding.directory)) return
+    const description =
+      "description" in message && typeof message.description === "string" ? message.description : undefined
+    const labels =
+      "actions" in message && Array.isArray(message.actions)
+        ? message.actions
+            .flatMap((/** @type {unknown} */ label) => (typeof label === "string" ? [label] : []))
+            .slice(0, 3)
+        : []
+    Toast.Show({
+      title,
+      description,
+      variant: error ? "error" : undefined,
+      actions: labels.map((label, index) => ({
+        label,
+        variant: index ? "secondary" : undefined,
+        run: () => {
+          if (!embed.send(binding, { kind: "toastAction", id, index }))
+            Toast.Error(`Could not run ${label}. Its Git changes tab was closed or reloaded.`)
+        },
+      })),
+    })
+  }
   data.changes.onOpen(() => {
+    // Until the diff is drawn the thread to show waits, and goes with the first view.
     if (owner && data.changes.pendingJump(owner)) {
-      const binding = owner
-      embed.unbind()
-      embed.bind(binding)
+      if (reads) embed.send(owner, { kind: "reveal", spot: data.changes.takeJump(owner) })
       return
     }
     if (!owner) return
@@ -215,6 +343,8 @@ function installChanges(ctx, data, git, panels, reloadPr) {
       Layout.PanelState(owner.tab, owner.sessionId) === "visible"
     )
       embed.send(owner, { kind: "changed" })
+    if (payload && typeof payload === "object" && "directory" in payload && typeof payload.directory === "string")
+      prSource.folderChanged(payload.directory)
   })
   function local() {
     return Sessions.Routed()?.serverId === "local"
@@ -225,7 +355,9 @@ function installChanges(ctx, data, git, panels, reloadPr) {
       id: "changes",
       title: "Git changes",
       focus(props) {
-        if (local()) embed.bind(identify(props))
+        if (!local()) return
+        embed.bind(identify(props))
+        if (owner) prSource.focus(owner)
       },
       close(props) {
         if (Sessions.Routed()?.id === props.sessionId && owner?.tab === (props.instance || "changes")) embed.unbind()
@@ -234,10 +366,11 @@ function installChanges(ctx, data, git, panels, reloadPr) {
         if (!local()) return ui.text("Git changes is available for local sessions.", { pad: 16, wrap: true })
         if (!props.active) return ui.col({}, [])
         const binding = identify(props)
-        return sourcePicker.wrap(binding, embed.render(binding))
+        return embed.render(binding)
       },
     },
     "Inspect uncommitted files and branch commits",
   )
+  return { observePr: prSource.observe }
 }
 module.exports = { installChanges, appearance }

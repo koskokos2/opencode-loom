@@ -17,6 +17,7 @@ test("resize and timer draws reuse results until the query, active session, mode
     {
       groups: () => model,
       unread: () => new Set(),
+      held: () => undefined,
       tree: { Get: () => ({ collapsed: [] }) },
       git: new Map(),
       prefs: {
@@ -218,4 +219,48 @@ test("session index ignores children and archives, uses activity time, and rejec
   expect(decodeSession({ ...session, parentID: "parent" })).toBeUndefined()
   expect(decodeSession({ ...session, time: { archived: 1 } })).toBeUndefined()
   expect(() => decodeSession({ ...session, id: undefined })).toThrow()
+})
+
+test("folders sort by name the way people count, ignoring case", () => {
+  const paths = ["/w/app-10", "/w/Zebra", "/w/app-2", "/w/apple", "/w/App-1", "/b/app-2"]
+  const model = groupSessions([], [], [{ id: "p", directories: paths }], pins)
+  expect(model.groups.map((group) => group.path)).toEqual([
+    "/w/App-1",
+    "/b/app-2",
+    "/w/app-2",
+    "/w/app-10",
+    "/w/apple",
+    "/w/Zebra",
+  ])
+})
+
+test("status order applies within pins, ranks unread work that restarts as running and holds the open session", () => {
+  const model = groupSessions(
+    [
+      local("read", "/app", 9),
+      { ...local("restarted", "/app", 8), busy: true },
+      local("unread", "/app", 1),
+      { ...local("waiting", "/app", 2), status: "waiting-question" },
+      local("pin", "/app", 7),
+      { ...local("pin-waiting", "/app", 3), status: "waiting-question" },
+    ],
+    [],
+    [],
+    { local: ["pin", "pin-waiting"], global: [] },
+  )
+  const options = { byStatus: true, limit: 0, unread: new Set(["unread", "restarted"]) }
+  const order = ["pin-waiting", "pin", "waiting", "unread", "restarted", "read"]
+  expect(list(model, "", [], options).ids).toEqual(order)
+  // Opening a session reads it. It keeps the place it was opened from.
+  const opened = { ...options, unread: new Set(["restarted"]), held: { id: "unread", rank: 1 } }
+  expect(list(model, "", [], opened).ids).toEqual(order)
+  expect(list(model, "", [], { ...opened, held: undefined }).ids.at(-1)).toBe("unread")
+})
+
+test("search arrows reach folders and rows know their group", () => {
+  const model = groupSessions([local("a", "/shop"), local("b", "/tools")], [], [], pins)
+  const groups = [{ id: "g", name: "Storefront", color: "cyan", members: ["/shop"], created: 1 }]
+  const { rows, targets } = visibleRows(model, new Map(), new Set(), "o", { ...defaults, groups })
+  expect(targets.map((i) => rows[i].key)).toEqual(["dir-/shop", "session-a", "dir-/tools", "session-b"])
+  expect(rows.map((row) => row.member)).toEqual([undefined, "g", "g", undefined, undefined])
 })

@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { copyControl } = require("./pr-copy")
 const { authorRow, commentRow } = require("./pr-author")
-const { band, pill, plural, rule, t: words } = require("./pr-parts")
+const { band, pill, plural, rule, t: words, toolButton } = require("./pr-parts")
 const { localFile } = require("./open-folder")
 const { badgeOf, firstLine } = require("./generated/reader-text")
 const { threadWaitsForViewer } = require("./generated/threads")
@@ -112,14 +112,18 @@ function pathParts(path) {
     }),
   ]
 }
-// Chips drop their labels from the right, one at a time, until the bar fits.
-/** @param {number} width @param {number} tools */
-function chipLabels(width, tools) {
-  const widths = [128, 136, 88]
-  let shown = 3
-  let need = 22 + 10 + tools + widths.reduce((sum, w) => sum + w, 0)
-  while (shown > 0 && width && need > width) need -= widths[--shown] - 40
-  return shown
+// Actions become icons first, all together. Chips then drop their labels from the
+// right, one at a time, until the bar fits. A width of 0 is unknown and keeps every label.
+/** @param {number} width @param {{bulk:number,seen:number,rail:number}} tools */
+function barFit(width, { bulk, seen, rail }) {
+  // Widths with two-digit counts and the gap after each item, as Desktop lays them out.
+  const widths = [138, 152, 107]
+  const rest = 22 + 10 + rail * 28 + widths.reduce((sum, w) => sum + w, 0)
+  const compact = !!width && rest + bulk * 88 + seen * 108 > width
+  let need = rest + (compact ? (bulk + seen) * 28 : bulk * 88 + seen * 108)
+  let labels = 3
+  while (labels > 0 && width && need > width) need -= widths[--labels] - 47
+  return { compact, labels }
 }
 /** @param {WindowContext} ctx @param {TreeData} data @param {import("./pr-history").Detail} pr @param {History} history
  * @param {ReturnType<typeof import("./pr-reading").threadState>} view
@@ -133,26 +137,29 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
   const fresh = comments.fresh(pr)
   const { visible, counts, groups, toggle } = view.rows(pr)
   const open = visible.filter((t) => !t.resolved)
-  const bulk = open.length > 1 ? actions.agent(pr, open, "all", "ghost") : []
-  const seen = fresh.size
-    ? [
-        ui.button({
-          key: "loom-threads-seen",
-          icon: "check",
-          size: "small",
-          variant: "ghost",
-          text: words("pr.markSeen"),
-          help: words("pr.newThreadComments"),
-          onPress: () => {
-            comments.seen(pr)
-            change()
-          },
-        }),
-      ]
-    : []
+  const bulk = (/** @type {boolean} */ compact) =>
+    open.length > 1 ? actions.agent(pr, open, "all", "ghost", compact) : []
+  const seen = (/** @type {boolean} */ compact) => [
+    toolButton(compact, {
+      key: "loom-threads-seen",
+      icon: "opencode-worktree-sidebar:loom-seen",
+      size: "small",
+      variant: "ghost",
+      text: words("pr.markSeen"),
+      help: words("pr.newThreadComments"),
+      onPress: () => {
+        comments.seen(pr)
+        change()
+      },
+    }),
+  ]
   /** @param {UiNode[]} rail */
   const makeBar = (rail) => {
-    const labelled = chipLabels(layout.width, bulk.length * 88 + seen.length * 140 + rail.length * 28)
+    const { compact, labels: labelled } = barFit(layout.width, {
+      bulk: bulk(false).length,
+      seen: fresh.size ? 1 : 0,
+      rail: rail.length,
+    })
     /** @param {Group} id @param {string} label @param {number} i */
     const chip = (id, label, i) => {
       const on = groups.has(id)
@@ -192,15 +199,15 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
       )
     }
     const bar =
-      pr.threads.length || seen.length || rail.length
+      pr.threads.length || fresh.size || rail.length
         ? ui.row({ w: "full", align: "center", gap: 2, pl: 12, pr: 10, py: 4, shrink: false, wrap: true }, [
             rule("bottom"),
             ui.row(
               { gap: 4, mr: 6, align: "center", shrink: false },
               groupNames.map(([id, label], i) => chip(id, label, i)),
             ),
-            ...bulk,
-            ...seen,
+            ...bulk(compact),
+            ...(fresh.size ? seen(compact) : []),
             ui.box({ grow: 1 }, []),
             ...rail,
           ])
@@ -216,7 +223,7 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
           ? words("pr.nothingForYou")
           : words("pr.noMatchingThreads")
     return {
-      bar: makeBar([]),
+      bar: makeBar(pr.threads.length ? layout.rail([]) : []),
       rows: [
         {
           id: "empty",
@@ -271,11 +278,7 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
       const folding = !view.folded(t)
       view.fold(t)
       view.file.path = t.path
-      if (folding && t.comments.some((c) => fresh.has(c.url)))
-        comments.seen(
-          pr,
-          t.comments.map((c) => c.url),
-        )
+      if (folding) comments.read(pr, t.comments)
       change()
     }
     /** @type {import("./pr-scroll").Row[]} */
@@ -388,6 +391,10 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
             authorRow(ctx, c, {
               author: c.author === pr.author,
               fresh: fresh.has(c.url) && !t.resolved,
+              opened: () => {
+                comments.read(pr, [c])
+                change()
+              },
               tools: actions.tools(pr, c, t),
             }),
             editing
@@ -417,9 +424,13 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
       })
     })
     // The reply form opens above the footer, even when a refresh replaces the last comment.
-    items.push({ id: t.id + ":footer", reply: "reply:" + t.id, render: () => [actions.footer(pr, t)] })
+    items.push({
+      id: t.id + ":footer",
+      reply: "reply:" + t.id,
+      render: () => [actions.footer(pr, t, () => comments.read(pr, t.comments))],
+    })
     return items
   })
   return { bar: makeBar(layout.rail(rows)), rows }
 }
-module.exports = { threads, more }
+module.exports = { threads, more, barFit }

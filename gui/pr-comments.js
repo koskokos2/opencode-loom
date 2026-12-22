@@ -3,15 +3,10 @@ const { taskMarks, splitSuggestions, suggestionTarget } = require("./generated/r
 /** @typedef {Detail["threads"][number]} Thread */
 /** @typedef {Detail["conversation"][number]|Thread["comments"][number]} Comment */
 /** @typedef {import("./pr-write").Intent} Intent */
-/** @param {Detail} latest @param {Thread} thread */
-function currentThread(latest, thread) {
+/** @param {Detail} latest @param {Thread} thread @param {boolean} [sameState] Whether it must still be open or resolved. */
+function currentThread(latest, thread, sameState = true) {
   const next = latest.threads.find((t) => t.id === thread.id)
-  if (
-    !next ||
-    next.replyTo !== thread.replyTo ||
-    next.resolved !== thread.resolved ||
-    next.outdated !== thread.outdated
-  )
+  if (!next || next.replyTo !== thread.replyTo || (sameState && next.resolved !== thread.resolved))
     throw new Error("The thread changed. Refresh and try again.")
   return next
 }
@@ -20,6 +15,11 @@ function compose(rpc, pr, thread) {
   const { repo, number } = pr
   /** @type {Intent} */
   const reply = {
+    anyRevision: true,
+    follow(next) {
+      const current = thread && next.threads.find((t) => t.id === thread.id)
+      return current && compose(rpc, next, current)
+    },
     title: thread ? "Reply to review thread" : "Comment on pull request",
     action: thread ? "Post reply" : "Post comment",
     placeholder: thread ? "Write a reply on GitHub…" : "Comment on pull request…",
@@ -28,7 +28,7 @@ function compose(rpc, pr, thread) {
     draft: { key: thread ? "reply:" + thread.id : "comment", initial: "" },
     write(body, latest) {
       if (!thread) return rpc("githubCommentPullRequest", { repo, number, body })
-      const { replyTo } = currentThread(latest, thread)
+      const { replyTo } = currentThread(latest, thread, false)
       return rpc("githubReplyThread", { repo, number, replyTo, body })
     },
   }
@@ -64,6 +64,7 @@ function resolve(rpc, thread) {
   const action = thread.resolved ? "Unresolve thread" : "Resolve thread"
   return {
     direct: true,
+    anyRevision: true,
     title: action,
     action,
     context: `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}`,
@@ -102,6 +103,7 @@ async function findComment(rpc, pr, thread, id, active) {
 function edit(rpc, c, remove, thread) {
   const expected = c.body
   return {
+    anyRevision: true,
     title: remove ? "Delete comment?" : "Edit comment",
     action: remove ? "Delete comment" : "Save",
     danger: remove,
@@ -211,9 +213,16 @@ function commentActions(rpc, open, agent, editing) {
           title: `${checked ? "Check" : "Uncheck"} task`,
           direct: true,
           quiet: true,
+          anyRevision: true,
           action: checked ? "Check" : "Uncheck",
           context: value,
           write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: item.body }),
+          // Another tick can follow before the panel reloads, and it's checked against this text.
+          applied: () => {
+            const body = item.body.slice(0, at) + (checked ? "x" : " ") + item.body.slice(at + 1)
+            if (item.id === pr.id) pr.description = body
+            item.body = body
+          },
         })
     }
   }
@@ -259,17 +268,42 @@ function commentActions(rpc, open, agent, editing) {
     const list = [...lead, ...(thread ? [] : agent(pr, c, c.id))]
     return list.length ? [ui.row({ w: "full", gap: 2, wrap: true, align: "center" }, list)] : []
   }
-  /** @param {Detail} pr @param {Thread} t */
-  function footer(pr, t) {
+  /** @param {Detail} pr @param {Thread} t @param {()=>void} acted */
+  function footer(pr, t, acted) {
+    /** @param {(rpc:Rpc)=>Intent} intent */
+    const act = (intent) => () => {
+      acted()
+      return intent(rpc)
+    }
     return ui.row(
       { w: "full", gap: 4, px: 10, pb: 8, wrap: true, align: "center", opacity: t.resolved ? 0.68 : undefined },
       [
         ...(!t.resolved && t.replyTo > 0
-          ? [button(pr, "reply-" + t.id, "Reply", "bubble-5", () => compose(rpc, pr, t))]
+          ? [
+              button(
+                pr,
+                "reply-" + t.id,
+                "Reply",
+                "bubble-5",
+                act((r) => compose(r, pr, t)),
+              ),
+            ]
           : []),
         t.resolved
-          ? button(pr, "resolve-" + t.id, "Unresolve", "arrow-undo-down", () => resolve(rpc, t))
-          : button(pr, "resolve-" + t.id, "Resolve", "check", () => resolve(rpc, t)),
+          ? button(
+              pr,
+              "resolve-" + t.id,
+              "Unresolve",
+              "arrow-undo-down",
+              act((r) => resolve(r, t)),
+            )
+          : button(
+              pr,
+              "resolve-" + t.id,
+              "Resolve",
+              "check",
+              act((r) => resolve(r, t)),
+            ),
         ui.box({ w: 1, h: 14, mx: 4, fill: "border-base" }, []),
         ...agent(pr, [t], t.id),
       ],

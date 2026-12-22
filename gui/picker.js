@@ -7,6 +7,7 @@ const { pickerKeys, sessionKeys, registerSessions } = require("./picker-keys")
 const { savedValue } = require("./stores")
 const { pickerTab, pickerFooter, historyButton, emptyResults } = require("./picker-controls")
 const { recentFolders, folderChoices, choiceRow } = require("./picker-folders")
+const { addSetting } = require("./settings-page")
 
 const tabs = [
   { id: "all", label: "All" },
@@ -50,7 +51,7 @@ function createChoices(ctx, data, tree, reader) {
     choices = rows
     const now = ctx.services.System.Now()
     const count = rows.length
-    const canAsk = tree.aliases.remembered()
+    const canAsk = tree.aliases.canAsk("popup")
     cursor = selectedPath
       ? Math.max(
           0,
@@ -138,9 +139,7 @@ function installPicker(ctx, data, tree, prs) {
   const visibility = savedValue(Store, "popupTabVisibility", { hidden: [] })
   const choices = createChoices(ctx, data, tree, prs.reader)
   const history = createHistory(ctx, data, tree)
-  const inbox = createInbox(ctx, data, tree, prs.records, () =>
-    Dialog.IsOpen("switcher") ? choose("active") : open("active"),
-  )
+  const inbox = createInbox(ctx, data, tree, prs, () => (Dialog.IsOpen("switcher") ? choose("active") : open("active")))
   const hints = savedValue(Store, "popupHints", { uses: 0 })
   const palette = createPalette(ctx, data, tree, prs, inbox.next, (tab, query) => {
     if (tab === "all") tree.popup.SetText("")
@@ -229,6 +228,7 @@ function installPicker(ctx, data, tree, prs) {
     prs.picker.editor.SetText("")
     history.reset()
     if (id === "messages") history.editor.SetText(text || tree.search.Text())
+    if (!Dialog.IsOpen("switcher")) tree.resetPopup()
     Dialog.Open("switcher")
     choose(id || (shown.some((t) => t.id === wanted) ? wanted : shown[0].id))
     data.discover()
@@ -306,7 +306,7 @@ function installPicker(ctx, data, tree, prs) {
     editor.KeyPressed.Connect(shortcut)
     editor.Submitted.Connect(usedKeyboard)
   }
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "popup-tab",
     title: "Open Sessions on",
     render: () =>
@@ -337,6 +337,7 @@ function installPicker(ctx, data, tree, prs) {
     render: () => {
       changed.Version()
       const showing = tabs.filter((t) => t.id === selected || visible().includes(t))
+      if (selected !== "all" || tree.popup.Text().trim()) tree.resetPopup()
       const needs = showing.some((t) => t.id === "active") ? inbox.count() : 0
       return ui.frame(
         {
@@ -368,7 +369,7 @@ function installPicker(ctx, data, tree, prs) {
                   selected === "messages" && "→ Preview · ← Back · ⌥P Change project",
                   (selected === "messages" || selected === "all") && "⌥↵ Switch between titles and history",
                   selected === "prs" && "← → Switch PR list with an empty search",
-                  selected === "new" && tree.aliases.remembered() && "⌥↵ Choose alias",
+                  selected === "new" && tree.aliases.canAsk("popup") && "⌥↵ Choose alias",
                   "⌘W Close",
                 ]
                   .filter(Boolean)
@@ -414,7 +415,7 @@ function installPicker(ctx, data, tree, prs) {
                     hints.Set({ uses: 3 })
                     changed.Fire()
                   },
-                  tree.aliases.remembered(),
+                  tree.aliases.canAsk("popup"),
                 ),
               ]
             : []),

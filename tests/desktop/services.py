@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from threading import Event
 
@@ -67,6 +68,14 @@ def serve(request, root):
 if sys.argv[1] == "gh":
     head = Path.home() / "review-head"
     diff_head = Path.home() / "diff-head"
+    # A push that lands a while after Desktop first reads the PR.
+    diff_next = Path.home() / "diff-next"
+    if diff_next.exists():
+        started = Path.home() / "diff-next-at"
+        if not started.exists() and "reviewThreads" in " ".join(sys.argv):
+            started.write_text(str(time.time()))
+        if started.exists() and time.time() - float(started.read_text()) > 10:
+            diff_head.write_text(diff_next.read_text())
     if sys.argv[2:4] == ["api", "repos/example/demo/pulls/17"]:
         print(diff_head.read_text() if diff_head.exists() else "a" * 40)
         sys.exit()
@@ -447,6 +456,10 @@ if sys.argv[1] == "gh":
                     )
         if (Path.home() / "diff-head").exists():
             pr["headRefOid"] = (Path.home() / "diff-head").read_text()
+            if (Path.home() / "diff-branch").exists():
+                pr["headRefName"] = (Path.home() / "diff-branch").read_text()
+            if (Path.home() / "diff-base").exists():
+                pr["baseRefOid"] = (Path.home() / "diff-base").read_text()
             if pr["reviewThreads"]["nodes"]:
                 pr["reviewThreads"]["nodes"][0]["line"] = 70
         if scenario:

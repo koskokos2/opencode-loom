@@ -1,42 +1,50 @@
 const { reviewerMark, reviewerNotes, reviewerStatus } = require("./generated/reviewer-card")
+const { relative } = require("./generated/reader-text")
 const { githubLink } = require("./pr-markdown")
 /** @type {Record<string,string>} */
 const labels = require("./generated/reviewer-text")
 /** @typedef {import("../src/rpc/github-types").PrReviewer} Reviewer */
 /** @typedef {import("./pr-history").Detail} Detail */
-/** @param {import("./generated/reviewer-card").CardLine} line */
-function text({ key, count, vars }) {
+/** @param {import("./generated/reviewer-card").CardLine} line @param {number} now @returns {string} */
+function text({ key, count, vars, at }, now) {
   const id = count === undefined ? key : key + (count === 1 ? ".one" : ".other")
-  return labels[id].replace(/\{\{(\w+)\}\}/g, (_, /** @type {string} */ field) =>
+  const state = labels[id].replace(/\{\{(\w+)\}\}/g, (_, /** @type {string} */ field) =>
     String(field === "count" ? count : vars?.[field] || ""),
   )
+  const age = at ? relative(at, now) : ""
+  if (!age) return state
+  return text({ key: age === "now" ? "pr.reviewer.justNow" : "pr.reviewer.when", vars: { state, age } }, now)
 }
-/** @param {Reviewer} r */
-function details(r) {
-  const notes = reviewerNotes(r).map(text)
+/** @typedef {{text:string,mark?:keyof typeof marks}} Note */
+/** @param {Reviewer} r @param {number} now */
+function details(r, now) {
+  /** @type {Note[]} */
+  const notes = reviewerNotes(r).map((line) => ({ text: text(line, now) }))
   if (r.dismissed) {
-    const previous = r.dismissed.previous
+    const { previous, at } = r.dismissed
     const label =
       previous === "approved" ? "dismissedApproval" : previous === "changes" ? "dismissedChanges" : "dismissed"
-    if (previous || r.state !== "dismissed") notes.push(labels["pr.reviewer." + label])
+    notes.push({ text: text({ key: "pr.reviewer." + label, at }, now), mark: previous ?? "dismissed" })
   }
   if (r.codeOwnerFor?.length)
-    notes.push(text({ key: "pr.reviewer.codeOwnerFor", vars: { teams: r.codeOwnerFor.join(", ") } }))
+    notes.push({ text: text({ key: "pr.reviewer.codeOwnerFor", vars: { teams: r.codeOwnerFor.join(", ") } }, now) })
   return {
     profile: r,
     label: (r.team ? "" : "@") + r.login,
-    status: text(reviewerStatus(r)),
+    status: text(reviewerStatus(r), now),
     notes,
     mark: reviewerMark(r),
     uncounted: r.uncounted,
   }
 }
-/** @param {Reviewer[]} reviewers */
-function summary(reviewers) {
+/** Reviewers in GitHub's order, and again with whoever holds the PR up first.
+ * @param {Reviewer[]} reviewers @param {number} now */
+function summary(reviewers, now) {
   const order = ["changes", "code-owner", "pending", "commented", "dismissed", "approved"]
-  const rows = reviewers.map(details).sort((a, b) => order.indexOf(a.mark) - order.indexOf(b.mark))
+  const rows = reviewers.map((r) => details(r, now))
+  const urgent = [...rows].sort((a, b) => order.indexOf(a.mark) - order.indexOf(b.mark))
   const counts = order.flatMap((kind) => {
-    const n = rows.filter((r) => r.mark === kind && !r.uncounted).length
+    const n = rows.filter((r) => r.mark === kind).length
     if (!n) return []
     return [
       n +
@@ -48,9 +56,7 @@ function summary(reviewers) {
           : labels["pr.reviewer." + kind].toLowerCase()),
     ]
   })
-  const excluded = rows.filter((r) => r.uncounted).length
-  if (excluded) counts.push(`${excluded} with no write access`)
-  return { rows, counts }
+  return { rows, urgent, counts }
 }
 const marks = /** @type {const} */ ({
   approved: "check",
@@ -65,7 +71,9 @@ const markOpacity = { pending: 0.55, commented: 0.55, dismissed: 0.55, "code-own
 /** @param {string} mark */
 const markColor = (mark) =>
   mark === "approved" ? "status-success" : mark === "changes" ? "status-danger" : "text-muted"
-/** @param {ReturnType<typeof details>} row @param {number} [size] */
+/** The card's status line shows the review itself, or the lock while a code owner's is outstanding. @param {Reviewer} r */
+const cardMark = (r) => (r.codeOwner && r.state === "pending" ? "code-owner" : r.state)
+/** @param {{mark:keyof typeof marks,uncounted?:boolean}} row @param {number} [size] */
 function glyph(row, size = 11) {
   const ui = require("@opencode/ui")
   const opacity = row.uncounted ? 0.45 : markOpacity[row.mark]
@@ -90,18 +98,18 @@ function reviewerItems(ctx, pr, prefix, wide) {
   const ui = require("@opencode/ui")
   const { avatar } = require("./pr-author")
   if (!pr.reviewers.length) return []
-  const { rows, counts } = summary(pr.reviewers)
+  const { rows, urgent, counts } = summary(pr.reviewers, ctx.services.System.Now())
   if (!wide) {
     /** @type {Map<keyof typeof marks,number>} */
     const groups = new Map()
-    for (const row of rows) groups.set(row.mark, (groups.get(row.mark) || 0) + 1)
+    for (const row of urgent) groups.set(row.mark, (groups.get(row.mark) || 0) + 1)
     const key = prefix + "reviewers"
     const open = async () => {
       const picked = await ctx.services.Menu.OpenAsync({
         anchorKey: key,
         label: "Reviewers",
         minWidth: 280,
-        items: rows.map((row, i) => ({
+        items: urgent.map((row, i) => ({
           id: "reviewer-" + i,
           title: row.profile.login,
           icon: marks[row.mark],
@@ -109,7 +117,7 @@ function reviewerItems(ctx, pr, prefix, wide) {
           enabled: !!(row.profile.url && githubLink(row.profile.url)),
         })),
       })
-      const row = picked ? rows[Number(picked.slice("reviewer-".length))] : undefined
+      const row = picked ? urgent[Number(picked.slice("reviewer-".length))] : undefined
       if (row?.profile.url && githubLink(row.profile.url)) ctx.services.System.OpenExternal(row.profile.url)
     }
     return [
@@ -147,7 +155,7 @@ function reviewerItems(ctx, pr, prefix, wide) {
       ui.row(
         {
           key: prefix + "reviewer-" + i,
-          label: `${row.label} · ${[row.status, ...row.notes].join(" · ")}`,
+          label: `${row.label} · ${[...(row.profile.state === "dismissed" ? [] : [row.status]), ...row.notes.map((note) => note.text)].join(" · ")}`,
           align: "center",
           gap: 3,
           shrink: false,
@@ -169,15 +177,25 @@ function reviewerItems(ctx, pr, prefix, wide) {
             ...(handle ? [ui.text(handle, { size: 11, mono: true, opacity: 0.65 })] : []),
           ]),
         ]),
-        ...(row.mark === "dismissed"
+        // A dismissed review has its own line below, which says what it was.
+        ...(row.profile.state === "dismissed"
           ? []
           : [
               ui.row({ gap: 6, align: "center" }, [
-                glyph(row, 12),
+                glyph({ ...row, mark: cardMark(row.profile) }, 12),
                 ui.text(row.status, { size: 12, wrap: true, shrink: true }),
               ]),
             ]),
-        ...row.notes.map((line) => ui.text(line, { w: "full", size: 12, wrap: true })),
+        ...row.notes.map((note) =>
+          note.mark
+            ? ui.row({ gap: 6, align: "center" }, [
+                note.mark === "dismissed"
+                  ? glyph({ mark: "dismissed" }, 12)
+                  : ui.icon(marks[note.mark], { size: 12, color: "text-muted", opacity: 0.55 }),
+                ui.text(note.text, { size: 12, wrap: true, shrink: true }),
+              ])
+            : ui.text(note.text, { w: "full", size: 12, wrap: true }),
+        ),
         ...(link ? [ui.text(labels["pr.reviewer.open"], { size: 11, opacity: 0.6 })] : []),
       ]),
     ])

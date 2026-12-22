@@ -3,6 +3,7 @@ const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 /** @type {Record<string,string>} */
 const text = require("./generated/git-text")
+const { addSetting } = require("./settings-page")
 /** @typedef {import("../src/rpc/git-types").RepoHealth} Health */
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(health:Health)=>void} draft */
@@ -220,7 +221,7 @@ function installMaintenance(ctx, data, draft) {
     return reports.frame({ key: "loom-maintenance-list", w: "full", h: "full", scrollY: true, gap: 9, pad: 12 }, parts)
   }
   ctx.AddDialog({ id: "maintenance", title: "Repository maintenance", size: "large", render })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "repo-maintenance",
     title: "Repository maintenance",
     render: () => ui.button({ text: "Review repositories", size: "small", variant: "neutral", onPress: open }),

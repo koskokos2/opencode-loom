@@ -80,7 +80,14 @@ describe("comparing HEAD with a commit over RPC", () => {
     expect(await host.rpc.gitCompare({ directory: repo.dir, sha: other }, host.signal())).toEqual({
       ahead: 2,
       behind: 1,
+      branch: "topic",
     })
+    expect(await host.rpc.gitCompare({ directory: repo.dir, sha: first }, host.signal())).toEqual({
+      ahead: 1,
+      behind: 0,
+      branch: "topic",
+    })
+    repo.git("switch", "-q", "--detach")
     expect(await host.rpc.gitCompare({ directory: repo.dir, sha: first }, host.signal())).toEqual({
       ahead: 1,
       behind: 0,

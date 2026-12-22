@@ -48,7 +48,9 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
       if (!isAbsolute(directory) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) return {}
       const output = await capture(directory, ["rev-list", "--left-right", "--count", `HEAD...${sha}`], context.signal)
       const match = /^(\d+)\s+(\d+)$/.exec(output?.trim() ?? "")
-      return match ? { ahead: Number(match[1]), behind: Number(match[2]) } : {}
+      if (!match) return {}
+      const branch = (await capture(directory, ["symbolic-ref", "--short", "-q", "HEAD"], context.signal))?.trim()
+      return { ahead: Number(match[1]), behind: Number(match[2]), ...(branch ? { branch } : {}) }
     },
 
     gitFileDiff: (input, context) => {

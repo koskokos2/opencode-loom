@@ -37,7 +37,7 @@ def check_recovery(out, run, tap, key, git, env, request, url, repo, gui):
     other.write_text("untracked\n")
     expected = read("status", "--porcelain")
     discard = command("discard") + [key("Enter", 3.4)]
-    preview = launch("discard", discard + [tap("loom-git-backup", 4.6)], 6.2)
+    preview = launch("discard", discard + [tap("toast-action-0", 4.6)], 6.2)
     assert all("loom-backup-" + kind in preview for kind in ["staged", "unstaged", "untracked"])
     assert not read("status", "--porcelain")
     assert target.read_text() == "initial\n" and not other.exists()
@@ -87,8 +87,8 @@ def check_recovery(out, run, tap, key, git, env, request, url, repo, gui):
     # With no origin configured this is a real, local-only failure.
     failure = command("push")
     failed = launch("failure", failure)
-    assert "loom-git-fix" in failed
-    prompt = launch("fix", failure + [tap("loom-git-fix", 4.5)], 6)["prompt"]["text"]
+    assert "loom-git-status" not in failed and "Push main failed" in texts("failure")
+    prompt = launch("fix", failure + [tap("toast-action-0", 4.5)], 6)["prompt"]["text"]
     assert "Push main" in prompt and "Output:" in prompt and "Branch main" in prompt
     assert "No configured push destination" in prompt
     recent = launch("failed-only", activity + [tap("loom-log-2", 3.5), tap("loom-log-entry-0", 4.1)])
@@ -100,7 +100,7 @@ def check_recovery(out, run, tap, key, git, env, request, url, repo, gui):
     lock.touch(exist_ok=False)
     try:
         locked = launch("locked", discard)
-        assert "Failed" in locked["loom-git-status"]["text"]
+        assert "loom-git-status" not in locked and "Discard changes failed" in texts("locked")
     finally:
         lock.unlink()
     verify(repo)

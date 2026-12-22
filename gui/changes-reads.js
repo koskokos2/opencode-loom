@@ -16,12 +16,14 @@ function relative(path) {
  * base?:(branch?:string)=>{base?:string,baseSha?:string}|undefined}} [options] */
 function changesReads(rpc, binding, send, { source, turn, review, write, base } = {}) {
   const { sessionId } = binding
-  const directory = source?.directory ?? binding.directory
+  const folder = () => source?.directory ?? binding.directory
   const route = panelRoute(binding.tab)
   /** @type {Map<string,import("../src/rpc/git-types").ChangedFile>} */
   let files = new Map()
   /** @type {Map<string, typeof files>} */
   const ranges = new Map()
+  /** @type {Map<string, Promise<RpcResults["gitRangeFiles"]>>} */
+  const rangeReads = new Map()
   let turnRequest = 0
   /** @type {Set<string>} */
   let turnPaths = new Set()
@@ -37,8 +39,25 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
   const pending = new Set()
   /** @type {Set<number>} */
   const cancelled = new Set()
+  /** @param {string} key @param {{directory:string,from:string,to:string}} input */
+  function readRange(key, input) {
+    const running = rangeReads.get(key)
+    if (running) return running
+    const task = rpc("gitRangeFiles", input)
+      .then((result) => {
+        if (!closed && allowed.has(key)) {
+          if (ranges.size >= 8) ranges.delete(ranges.keys().next().value || "")
+          ranges.set(key, new Map(result.files.map((file) => [file.path, file])))
+        }
+        return result
+      })
+      .finally(() => rangeReads.delete(key))
+    rangeReads.set(key, task)
+    return task
+  }
   /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
   async function read(id, method, input) {
+    const directory = folder()
     if (method === "polishText") {
       const { text, kind, instructions } = input
       if (
@@ -120,14 +139,11 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
     const range = typeof from === "string" && typeof to === "string" && allowed.has(key) ? { from, to } : undefined
     if (method === "gitRangeFiles") {
       if (!range) throw new Error("Unlisted commits")
-      const result = await rpc("gitRangeFiles", { directory, ...range })
-      if (!closed && !cancelled.has(id) && allowed.has(key)) {
-        if (ranges.size >= 8) ranges.delete(ranges.keys().next().value || "")
-        ranges.set(key, new Map(result.files.map((file) => [file.path, file])))
-      }
-      return result
+      return readRange(key, { directory, ...range })
     }
     if (method !== "gitFileDiff" && method !== "gitFileImage") throw new Error("Unsupported read")
+    // When the range moves, files still on screen are read before the page asks for the new list.
+    if (mode === "range" && range && !ranges.has(key)) await readRange(key, { directory, ...range })
     const list = mode === "range" ? ranges.get(key) : files
     const file = typeof path === "string" && list?.get(path)
     if (
@@ -179,6 +195,12 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
   }
   return {
     receive,
+    /** The page moved to other PR commits or another folder.
+     * @param {{source?:import("./changes-source").Source,review?:ReturnType<typeof import("./changes-review").diffReview>}} next */
+    update(next) {
+      source = next.source
+      review = next.review
+    },
     /** @param {string} path */
     canOpen(path) {
       if (closed || binding.tab !== "changes" || !relative(path)) return false

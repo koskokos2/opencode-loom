@@ -1,9 +1,14 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
-const { installPanelHistory } = require("./panel-history")
+const { installPanelHistory, panelRoute } = require("./panel-history")
 
 /** @typedef {{id:string,title:string,render:(props:PanelProps)=>UiNode,focus?: (props:PanelProps)=>void, close?:PanelSpec["onClose"], list?:PanelSpec["list"],launcher?:boolean}} Panel */
 /** @typedef {{panel:Panel,props:PanelProps}} Owner */
+/** Names the PR a tab is for, as its tab does. @param {Owner} owner */
+function titleOf({ panel, props }) {
+  const route = panelRoute(props.instance || "")
+  return route?.number ? `#${route.number} ${route.panel === "pr" ? "PR" : "changes"}` : panel.title
+}
 /** @param {WindowContext} ctx */
 function installPanels(ctx) {
   const { Sessions, Dialog, Layout, Store, Composer, Commands } = ctx.services
@@ -136,7 +141,7 @@ function installPanels(ctx) {
           // the 28-point collapse button so the title stays on the window axis.
           ui.box({ w: 28 }, []),
           ui.row({ grow: 1, minW: 0, justify: "center" }, [
-            ui.text(full.panel.title, { key: "loom-expanded-title", weight: "medium", size: 14, truncate: true }),
+            ui.text(titleOf(full), { key: "loom-expanded-title", weight: "medium", size: 14, truncate: true }),
           ]),
           ui.iconButton({
             key: "loom-collapse",

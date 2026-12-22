@@ -19,6 +19,7 @@ from threading import Event
 from time import monotonic
 
 from capture import check_capture
+from sidebar import option
 from workspace import desktop_workspace
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -287,6 +288,10 @@ def check_aliases():
             "effort" in e["path"] and e.get("text", "").lower() == alias["variant"] for e in elements
         )
     assert "loom-remember" in run("independent", pick + new, plugin=plugin)
+    x, y, w, h = run("strip", plugin=plugin)[plus]["rect"]
+    hold = {"type": "drag", "t": 1.9, "x": x + w / 2, "y": y + h / 2, "dx": 0, "dy": 0, "dur": 0.7}
+    held = run("hold", pick + [tap(plus, 1.75), hold], plugin=plugin, fixture_at=3.4)
+    assert "loom-remember" in held
     picker = run("picker", start + [tap("loom-other-model", 1.1)], plugin=plugin)
     assert "model-presets-search" in picker or "picker-search" in picker
     remembered = new + [
@@ -570,11 +575,12 @@ def check_live(cli):
             url = endpoint(proc)
             auth = base64.b64encode(("opencode:" + password).encode()).decode()
 
-            def request(path, payload=None):
+            def request(path, payload=None, method=None):
                 req = urllib.request.Request(
                     url.rstrip("/") + "/api/" + path,
                     headers={"Content-Type": "application/json", "Authorization": "Basic " + auth},
                     data=json.dumps(payload).encode() if payload is not None else None,
+                    method=method,
                 )
                 try:
                     with urllib.request.urlopen(req, timeout=15) as response:
@@ -761,11 +767,7 @@ def check_live(cli):
                 assert request("session/" + session["id"])["data"]["title"] == "Updated title"
                 move = actions + [tap("popup-item-move", 2)]
                 choices = run("move", move, live=active)
-                destination = next(
-                    k
-                    for k, v in choices.items()
-                    if k and k.startswith("popup-item-") and v.get("label") == str(directories[2])
-                )
+                destination = option(choices, directories[2].name)
                 (repo / "wip.txt").write_text("local edits")
                 run("moved", move + [tap(destination, 2.5)], live=active, at=4.6)
                 assert request("session/" + session["id"])["data"]["location"]["directory"] == str(
@@ -774,7 +776,7 @@ def check_live(cli):
                 assert (repo / "wip.txt").read_text() == "local edits" and not (
                     directories[2] / "wip.txt"
                 ).exists()
-                run("fork", actions + [tap("popup-item-fork", 2)], live=active)
+                run("fork", actions + [tap("popup-item-fork", 2), key("Enter", 2.8)], live=active, at=4.6)
                 assert any(
                     row.get("fork", {}).get("sessionID") == session["id"]
                     for row in request("session?limit=20")["data"]
@@ -800,6 +802,22 @@ def check_live(cli):
                     e.get("text") == "feat/refunds" and e["rect"][0] > 250
                     for e in json.loads((out / "archive-last/tree.json").read_text())["elements"]
                 )
+                # Archiving the open session outside Loom follows the same setting.
+                pair = [
+                    request("session", {"title": title, "location": {"directory": str(directories[1])}})["data"]
+                    for title in ("Next in folder", "Archived elsewhere")
+                ]
+
+                def elsewhere():
+                    Event().wait(4)
+                    request("session/" + pair[1]["id"], {"archived": True}, "PATCH")
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    change = pool.submit(elsewhere)
+                    followed = run("archive-elsewhere", live=(url, pair[1]["id"]), at=7)
+                    change.result()
+                assert followed["title-button"]["label"] == "Next in folder"
+                assert "loom-session-" + pair[1]["id"] not in followed
                 return
             if args.cold:
                 session = request("session", {"title": "Checkout", "location": {"directory": str(repo)}})[
@@ -923,7 +941,7 @@ def check_live(cli):
             texts = [e.get("text") for e in tree["elements"] if "loom-rows" in e["path"]]
             assert (
                 "feat/storefront" in texts
-                and result["loom-changes-" + str(out / "storefront")]["label"] == "Changes · 1"
+                and result["loom-changes-" + str(out / "storefront")]["label"] == "1 changed file · Changes"
             ), texts
             assert all(s["title"] in texts for s in sessions)
             for query in ("feat/storefront", "refunds"):
@@ -960,7 +978,7 @@ def check_live(cli):
                     path = "loom-dir-" + urllib.parse.quote(str(directory), safe="") + "/"
                     info = [e.get("text") for e in tree["elements"] if path in e["path"]]
                     assert branch in info and (
-                        result.get("loom-changes-" + str(directory), {}).get("label") == "Changes · 1"
+                        result.get("loom-changes-" + str(directory), {}).get("label") == "1 changed file · Changes"
                     ) == (directory != repo), info
 
             # A write from another client must reach this window via the RPC
@@ -1041,6 +1059,9 @@ with desktop_workspace(args.keep_captures) as out:
         from sidebar import check_sidebar
 
         check_sidebar(out, run, tap, key, menu, MANIFEST.parent)
+        from scroll import check_scroll
+
+        check_scroll(out, run, tap, key, MANIFEST.parent, fixture)
     elif args.settings:
         from settings import check_settings
 

@@ -22,18 +22,24 @@ export type PagePrefs = {
 export type PageView = { mode: WorkMode; commit?: string; turn?: boolean }
 export type PageSpot = ScrollSpot & { view: string }
 export type EditorAction = { label: string; icon: "editor" | "terminal" | "folder"; files: boolean }
-export type PageState = {
+export type PagePr = {
+  branch?: string
+  headSha?: string
+  review?: { id: string; headSha: string }
+  /** The local folder the PR is read from. Without one it's GitHub's own diff. */
+  comparison?: { directory: string; headSha: string; base: string; baseSha?: string }
+}
+export type PageState = PagePr & {
   editor?: EditorAction
   polishPrompt?: string
   explain?: string
-  review?: { id: string; headSha: string }
-  comparison?: { directory: string; headSha: string; base: string; baseSha?: string }
-  branch?: string
   working?: boolean
   retryDraft?: boolean
   prefs: PagePrefs
   view?: PageView
   spots: PageSpot[]
+  /** The file, and the line in it, a review thread asked for. */
+  reveal?: PageSpot
   theme: PageTheme
   platform: string
 }
@@ -79,21 +85,32 @@ export function isEditor(value: unknown): value is EditorAction {
     (value.icon === "editor" || value.icon === "folder" || value.icon === "terminal")
   )
 }
+const optional = (value: unknown) => value === undefined || typeof value === "string"
+export function isPagePr(value: unknown): value is PagePr {
+  if (!record(value) || !optional(value.branch) || !optional(value.headSha)) return false
+  const { comparison: c, review: r } = value
+  if (r !== undefined && (!record(r) || typeof r.id !== "string" || typeof r.headSha !== "string")) return false
+  return (
+    c === undefined ||
+    (record(c) &&
+      typeof c.directory === "string" &&
+      typeof c.headSha === "string" &&
+      typeof c.base === "string" &&
+      optional(c.baseSha))
+  )
+}
+function isSpot(s: unknown): s is PageSpot {
+  return record(s) && typeof s.view === "string" && Number.isFinite(s.offset) && Number.isFinite(s.top)
+}
+export function isReveal(value: unknown): value is PageSpot & { path: string } {
+  return isSpot(value) && typeof value.path === "string" && !!value.path
+}
 export function isPageState(value: unknown): value is PageState {
   if (!record(value) || !isTheme(value.theme) || typeof value.platform !== "string") return false
   if (value.editor !== undefined && !isEditor(value.editor)) return false
-  if (value.branch !== undefined && typeof value.branch !== "string") return false
-  const c = value.comparison
-  if (
-    c !== undefined &&
-    (!record(c) ||
-      typeof c.directory !== "string" ||
-      typeof c.headSha !== "string" ||
-      typeof c.base !== "string" ||
-      (c.baseSha !== undefined && typeof c.baseSha !== "string"))
-  )
-    return false
   const { prefs, view, spots } = value
+  const pr: unknown = value
+  if (!isPagePr(pr)) return false
   return (
     record(prefs) &&
     (prefs.layout === "unified" || prefs.layout === "split") &&
@@ -106,6 +123,7 @@ export function isPageState(value: unknown): value is PageState {
     (view === undefined ||
       (record(view) && work(view.mode) && (view.commit === undefined || typeof view.commit === "string"))) &&
     Array.isArray(spots) &&
-    spots.every((s) => record(s) && typeof s.view === "string" && Number.isFinite(s.offset) && Number.isFinite(s.top))
+    spots.every(isSpot) &&
+    (value.reveal === undefined || isReveal(value.reveal))
   )
 }

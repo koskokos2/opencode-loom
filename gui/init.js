@@ -12,6 +12,7 @@ const { installReview } = require("./review-picker")
 const { quickAction } = require("./quick-action")
 const { agentPrs } = require("./agent-prs")
 const { installSettings } = require("./settings")
+const { installSettingsPage } = require("./settings-page")
 
 module.exports = plugin.defineWindow((ctx) => {
   const data = createData(ctx)
@@ -24,7 +25,9 @@ module.exports = plugin.defineWindow((ctx) => {
   quickAction(ctx, data.rpc)
   agentPrs(ctx, data.rpc)
   installRefresh(ctx, data, git.maintenance.check)
-  installChanges(ctx, data, git, panels, prs.reader.afterWrite)
+  const changes = installChanges(ctx, data, git, panels, prs.reader)
+  prs.reader.onRead(changes.observePr)
   const open = installPicker(ctx, data, tree, prs)
   installLayout(ctx, tree, data, prs.picker.openPanel, open)
+  installSettingsPage(ctx)
 })

@@ -3,6 +3,10 @@ const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { available, decode, createDraftOpener } = require("./draft-model")
 const { aliasEditor } = require("./alias-editor")
+const { addSetting } = require("./settings-page")
+
+/** @param {ModelAlias} alias */
+const describe = (alias) => [alias.providerID, alias.modelID, alias.variant].filter(Boolean).join(" · ")
 
 /** @param {WindowContext} ctx */
 function installAliases(ctx) {
@@ -29,8 +33,6 @@ function installAliases(ctx) {
   /** @type {{folder:Folder,source:"popup"|"sidebar",remember:boolean}|undefined} */
   let pending
   const list = () => aliases.Get().list
-  /** @param {ModelAlias} alias */
-  const describe = (alias) => [alias.providerID, alias.modelID, alias.variant].filter(Boolean).join(" · ")
   async function save() {
     const model = Composer.Model()
     if (!model) {
@@ -135,12 +137,12 @@ function installAliases(ctx) {
   ctx.AddDialog({ id: "aliases", title: "Model aliases", size: "large", render: manage, onDismiss: editor.clear })
   const show = () => Dialog.Open("aliases")
   ctx.AddCommand({ id: "aliases", title: "Loom: Model aliases", run: show })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "aliases",
     title: "Model aliases",
     render: () => ui.button({ text: "Manage", size: "small", onPress: show }),
   })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "after-create",
     title: "After creating a session",
     render: () =>
@@ -310,6 +312,9 @@ function installAliases(ctx) {
       open(folder.path, saved)
     } else open(folder.path, mode === "picker" ? "picker" : "default")
   }
-  return { start, show, remembered: () => after.Get().do === "alias" && !!remembered.Get().popup && !!list().length }
+  // A remembered choice skips the picker. Holding or Option-clicking brings it back.
+  /** @param {"popup"|"sidebar"} source */
+  const canAsk = (source) => after.Get().do === "alias" && !!remembered.Get()[source] && !!list().length
+  return { start, show, canAsk }
 }
 module.exports = { installAliases }

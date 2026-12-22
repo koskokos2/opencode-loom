@@ -1,5 +1,8 @@
 const { labels } = require("./git-model")
 
+/** @type {Partial<Record<Platform,string>>} */
+const fileManagers = { macos: "Finder", windows: "File Explorer" }
+
 // Mirrors the 2.5 folder menu. Desktop reports Option on the opening
 // event, so choose one label and action for each position at that point.
 /** @param {WindowContext} ctx @param {ReturnType<typeof import("./git-actions").installGit>} git
@@ -25,7 +28,9 @@ function folderCommands(ctx, git, directory, state, pr, event) {
     alternate ? { id: "discard", title: labels.discard } : { id: "changes", title: "Changes" },
     alternate ? { id: "copy-pr", title: "Copy PR link", enabled: !!pr } : { id: "review", title: "Review PR" },
     ...(editor && editor.icon !== "folder" ? [{ id: "open-in", title: editor.label }] : []),
-    alternate ? { id: "copy", title: "Copy path" } : { id: "reveal", title: "Reveal in Finder" },
+    alternate
+      ? { id: "copy", title: "Copy path" }
+      : { id: "reveal", title: `Reveal in ${fileManagers[App.Platform] || "File Manager"}` },
     { kind: "separator" },
     { id: "pull", title: labels.pull },
     { id: "push", title: labels.push },

@@ -30,14 +30,12 @@ def check_diff_review(out, env, launch, tap, key):
         18,
     )
     assert (out / "pr-diffs").exists()
-    source = panel["loom-diff-source"]["rect"]
-    refresh = panel["loom-diff-reload"]["rect"]
-    assert source[1] == refresh[1] and source[0] + source[2] + 12 < refresh[0]
+    assert "loom-diff-source" not in panel
 
     def click(x, y, t):
         return {"type": "tap", "x": x, "y": y, "t": t}
 
-    selection = [click(736, 220, 5)]
+    selection = [click(736, 188, 5)]
     launch("selection", selection, 7)
     # Click the selection's Copy button and intercept the host destination.
     # Do not issue a system copy shortcut or access the real clipboard.
@@ -52,11 +50,11 @@ def check_diff_review(out, env, launch, tap, key):
         )
     )
     assert "System.CopyText" not in changes.read_text()
-    launch("copy-probe-result", selection + [click(1126, 253, 5.9)], 8, plugin=plugin)
+    launch("copy-probe-result", selection + [click(1126, 221, 5.9)], 8, plugin=plugin)
     copied = json.loads((out / "copy-probe-result/tree.json").read_text())["elements"]
     assert any(row.get("text") == "export const size3 = 3" for row in copied)
     draft = selection + [
-        click(930, 253, 5.6),
+        click(930, 221, 5.6),
         {"type": "type", "text": "Check the limit", "every": 0.01, "t": 6.4},
         key("Enter", 7, cmd=True),
     ]
@@ -74,11 +72,11 @@ def check_diff_review(out, env, launch, tap, key):
     )
     reviews = [json.loads(l) for l in (out / "decisions-log").read_text().splitlines()]
     assert len(reviews) == 1 and "event=APPROVE" in reviews[0][1] and "commit_id=" + "a" * 40 in reviews[0][1]
-    launch("explain", [click(1125, 144, 5)], 7)
+    launch("explain", [click(1125, 112, 5)], 7)
     assert (
         "Pull request example/demo#17, as GitHub's diff shows it" in (out / "explain/tree.json").read_text()
     )
-    launch("mark", [click(1070, 144, 5)], 8)
+    launch("mark", [click(1070, 112, 5)], 8)
     assert (out / "viewed-log").read_text().splitlines() == ["viewed"]
     args = json.loads((out / "line-comment").read_text())
     assert (
@@ -99,7 +97,6 @@ def check_diff_review(out, env, launch, tap, key):
     ]:
         rows = launch(name, events, 8)
         assert "loom-retry-embed" not in rows
-        assert ("loom-diff-source" in rows) == (name == "review-return")
         embeds = [
             e
             for e in json.loads((out / name / "tree.json").read_text())["elements"]

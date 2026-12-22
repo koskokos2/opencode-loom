@@ -1,13 +1,16 @@
 const ui = require("@opencode/ui")
+const { readiness } = require("./generated/pr-queue")
 const { facts, dot, valid } = require("./pr-dashboard-model")
 
-/** @param {BranchPr} pr @param {string} unread @param {number} [size] */
-function prMark(pr, unread, size = 14) {
-  const color = dot(pr, unread)
-  const help = [`${pr.repo} #${pr.number}`, pr.title, ...facts(pr, false, unread)].join(" · ")
+// A folder's mark sits in a card of its own, so it has no tooltip. `still` is for reduced motion.
+/** @param {BranchPr} pr @param {string} unread @param {number} [size] @param {{folder?:boolean,still?:boolean}} [options] */
+function prMark(pr, unread, size = 14, { folder = false, still = true } = {}) {
+  const color = dot(pr, unread, folder)
+  const help = folder ? undefined : [`${pr.repo} #${pr.number}`, pr.title, ...facts(pr, false, unread)].join(" · ")
+  const loop = !still && readiness(pr, !!unread) === "running" ? "blink:1.4:0.35" : undefined
   return ui.box({ w: size, h: size, help }, [
     stateIcon(pr.state, size),
-    ...(color ? [ui.box({ pin: { right: -2, bottom: -2 }, fill: color, w: 5, h: 5, radius: 3 }, [])] : []),
+    ...(color ? [ui.box({ pin: { right: -2, bottom: -2 }, fill: color, w: 5, h: 5, radius: 3, loop }, [])] : []),
   ])
 }
 /** @param {BranchPr["state"]|"closed"} state @param {number} [size] */

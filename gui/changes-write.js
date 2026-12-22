@@ -1,6 +1,8 @@
 const { sameCheckout } = require("./git-model")
 /** @typedef {import("../src/rpc/git-types").ChangedFile} File */
-/** @typedef {{title:string,confirmation?:string,danger?:boolean,run:()=>Promise<import("../src/rpc/git-types").GitResult|RpcResults["gitCommit"]|RpcResults["gitDraftCommit"]>}} Operation */
+/** @typedef {{title:string,question?:string,confirmation?:string,danger?:boolean,run:()=>Promise<import("../src/rpc/git-types").GitResult|RpcResults["gitCommit"]|RpcResults["gitDraftCommit"]>}} Operation */
+/** @param {string} path */
+const base = (path) => path.slice(path.lastIndexOf("/") + 1)
 /** @param {unknown} value @param {Map<string,File>} files */
 function paths(value, files) {
   if (!Array.isArray(value) || value.length > files.size) throw Error("Invalid selection")
@@ -17,6 +19,27 @@ function paths(value, files) {
     result.add(path)
   }
   return [...result]
+}
+/** Whether the lines are hunks whose headers count exactly the lines under them. Going by the counts keeps a deleted
+ * `-- comment` apart from the header of another file. @param {string[]} lines */
+function wholeHunks(lines) {
+  let before = 0
+  let after = 0
+  for (const line of lines) {
+    if (!before && !after) {
+      const hunk = /^@@ -\d+,(\d+) \+\d+,(\d+) @@$/.exec(line)
+      if (hunk) {
+        before = Number(hunk[1])
+        after = Number(hunk[2])
+        continue
+      }
+    }
+    if (line === "\\ No newline at end of file") continue
+    if (line[0] === "-" || line[0] === " ") before--
+    if (line[0] === "+" || line[0] === " ") after--
+    if (!/^[-+ ]/.test(line) || before < 0 || after < 0) return false
+  }
+  return !before && !after
 }
 /** @param {Rpc} rpc @param {string} directory @param {Map<string,File>} files @param {unknown} method @param {Record<string,unknown>} input @param {string|undefined} instructions @returns {Operation} */
 function operation(rpc, directory, files, method, input, instructions) {
@@ -39,13 +62,19 @@ function operation(rpc, directory, files, method, input, instructions) {
       untracked.some((p) => files.get(p)?.unstaged !== "?")
     )
       throw Error("The selection changed.")
+    const all = [...tracked, ...untracked]
+    const listed = all.length > 1 ? all.slice(0, 8).concat(all.length > 8 ? [`and ${all.length - 8} more`] : []) : []
     return {
       title: "Discard changes",
       danger: true,
+      question: all.length === 1 ? `Discard changes in ${base(all[0])}?` : `Discard changes in ${all.length} files?`,
       confirmation: [
-        "Permanently discard unstaged edits and delete selected untracked files.",
-        ...tracked,
-        ...untracked.map((p) => "Delete: " + p),
+        !untracked.length
+          ? `${tracked.length === 1 ? "The file goes back to its" : "The files go back to their"} last staged or committed version. This can't be undone.`
+          : !tracked.length
+            ? `${untracked.length === 1 ? "The new file is" : "The new files are"} deleted. This can't be undone.`
+            : "New files are deleted, and changed files go back to their last staged or committed version. This can't be undone.",
+        ...(listed.length ? ["", ...listed] : []),
       ].join("\n"),
       run: () => rpc("gitRevert", { directory, tracked, untracked }),
     }
@@ -66,21 +95,19 @@ function operation(rpc, directory, files, method, input, instructions) {
       b !== "+++ b/" + path ||
       !lines[0]?.startsWith("@@ ") ||
       lines.at(-1) !== "" ||
-      lines
-        .slice(0, -1)
-        .some(
-          (l) =>
-            !/^(@@ -\d+,\d+ \+\d+,\d+ @@$|[-+ ]|\\ No newline at end of file$)/.test(l) ||
-            l.startsWith("--- ") ||
-            l.startsWith("+++ "),
-        )
+      !wholeHunks(lines.slice(0, -1))
     )
       throw Error("Expected one file patch.")
     if (!files.get(path)?.[target === "unstage" ? "staged" : "unstaged"]) throw Error("Refresh the file first.")
     return {
       title: target === "stage" ? "Stage selection" : target === "unstage" ? "Unstage selection" : "Discard selection",
       danger: target === "discard",
-      confirmation: target === "discard" ? patch : undefined,
+      ...(target === "discard"
+        ? {
+            question: `Discard the selected changes in ${base(path)}?`,
+            confirmation: "The lines go back to their last staged or committed version. This can't be undone.",
+          }
+        : {}),
       run: () => rpc("gitApplyPatch", { directory, patch, target }),
     }
   }
@@ -127,8 +154,9 @@ function checkOverlaps(edits, reviewed) {
   for (const edit of edits)
     if (!reviewed?.has(edit)) throw Error("Overlapping edits changed. Review the changes and start again.")
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions */
-function workingWrites(ctx, data, git, binding, exit, instructions) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions
+ * @param {()=>void} [settled] The person cancelled, or already saw why the write was refused. */
+function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
   const { Sessions, Dialog, Layout, Toast, System } = ctx.services
   const { directory, sessionId } = binding
   /** @type {{version:string,snapshot:string,edits:Set<string>}|undefined} */
@@ -213,20 +241,21 @@ function workingWrites(ctx, data, git, binding, exit, instructions) {
       if (op.confirmation) {
         exit()
         const confirmed = await Dialog.ConfirmAsync({
-          title: op.title + "?",
+          title: op.question ?? op.title + "?",
           body: [
-            directory,
-            `${state.branch || "Detached HEAD"} · ${state.head?.slice(0, 8) || "No commits"}`,
+            op.confirmation,
             !!edits.size &&
               "Multiple sessions edited files in this checkout. Review the affected files before continuing.",
-            op.confirmation,
           ]
             .filter(Boolean)
-            .join("\n"),
-          confirmLabel: op.title,
+            .join("\n\n"),
+          confirmLabel: op.danger ? "Discard changes" : op.title,
           destructive: !!op.danger,
         })
-        if (!confirmed) return { ok: false, output: "Cancelled.", committed: false, pushed: false }
+        if (!confirmed) {
+          settled?.()
+          return { ok: false, output: "Cancelled.", committed: false, pushed: false }
+        }
       }
       if (!active() || !sameCheckout(state, await check())) throw Error("The checkout changed.")
       checkOverlaps(overlap(), edits)
@@ -280,6 +309,7 @@ function workingWrites(ctx, data, git, binding, exit, instructions) {
     } catch (error) {
       const output = error instanceof Error ? error.message : "Could not complete the Git action. Check the checkout."
       Toast.Error(output)
+      settled?.()
       return { ok: false, output, committed: false, pushed: false }
     } finally {
       release()

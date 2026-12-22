@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { reviewWrites } from "../../gui/pr-write"
 import { compose, resolve, edit, suggestion } from "../../gui/pr-comments"
+import { decision } from "../../gui/pr-decisions"
 import { reviewPrompt, reviewDraft } from "../../gui/pr-handoff"
 
 const comment = {
@@ -72,18 +73,18 @@ test("Reply & resolve never offers a posted reply for retry if resolution fails 
 test("PR submission rechecks viewer, revision, base and session, and refuses concurrent submissions", async () => {
   const { env, rpc, calls, submit } = fixture()
   const reply = compose(rpc, pr, thread)
-  for (const change of [
-    { viewer: "other" },
-    { headSha: "new" },
-    { base: "other" },
-    { baseSha: "new" },
-    { repo: "other/demo" },
-    { id: "other" },
-    { state: "CLOSED" },
-  ]) {
+  const approve = decision(rpc, pr, false)
+  for (const change of [{ viewer: "other" }, { repo: "other/demo" }, { id: "other" }]) {
     env.latest = { ...pr, ...change }
-    await expect(submit(reply)).rejects.toThrow("changed")
+    for (const intent of [reply, approve]) await expect(submit(intent)).rejects.toThrow("changed")
   }
+  for (const change of [{ headSha: "new" }, { base: "other" }, { branch: "other" }, { state: "CLOSED" }]) {
+    env.latest = { ...pr, ...change }
+    await expect(submit(approve)).rejects.toThrow("changed")
+  }
+  env.latest = { ...pr, baseSha: "new" }
+  await submit(approve)
+  expect(calls.splice(0).map(([method]) => method)).toEqual(["githubApprovePullRequest"])
   env.latest = pr
   const cancelled = submit(reply)
   env.session = "two"

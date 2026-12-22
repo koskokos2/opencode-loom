@@ -9,7 +9,10 @@ export type FailureNotice = (title: string, report: FailureReport, summary?: str
  * Reports a failed action with a one-line toast. Its full output, which a commit hook or gh can make hundreds of lines
  * long, opens in a dialog that scrolls it and offers Copy and Fix in new session.
  */
-export function createFailureNotice(input: { ctx: Context; deps: Pick<ChangesPanelDeps, "fixFailure"> }) {
+export function createFailureNotice(input: {
+  ctx: Context
+  deps: Pick<ChangesPanelDeps, "fixFailure" | "reportFailure">
+}) {
   const { ctx, deps } = input
   const ui = ctx.ui
 
@@ -49,6 +52,10 @@ export function createFailureNotice(input: { ctx: Context; deps: Pick<ChangesPan
 
   const showFailure: FailureNotice = (title, report, summary) => {
     const headline = summary ?? failureHeadline(report.output)
+    if (deps.reportFailure) {
+      deps.reportFailure(title, report, headline)
+      return () => {}
+    }
     ctx.toast.show({
       variant: "error",
       title,

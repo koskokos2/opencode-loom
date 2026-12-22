@@ -15,16 +15,28 @@ module.exports = {
   },
   "days": [
     {
+      "date": "2026-12-22",
+      "lines": [
+        "• PR changes on macOS open from a matching local clone and follow new commits in place, waiting behind New commits while you select or write. ↓3 shows how far your branch is behind.",
+        "• Pull, Push and other folder Git actions on macOS run behind a small notice. Failures stay visible with a retry or fix.",
+        "• On macOS, Fork starts from any message, Move searches folders, whole folder rows drag into groups and holding + picks a model alias.",
+        "• PR icons in the macOS sidebar open a card with reviews, checks and commits behind the base. Search arrows reach folders, and long folder and branch names scroll.",
+        "• Fixed macOS sidebar filters getting stuck, sessions jumping while sorted by status, stale Git counts during long runs, and lists losing their place.",
+        "• Fixed PR replies, approvals and merges on macOS being refused whenever the base branch moved.",
+        "• Fixed macOS reviewer dates, re-run checks, Pull on fork checkouts, View diff missing files, discarding -- comment lines and white flashes in dark themes."
+      ]
+    },
+    {
       "date": "2026-12-21",
       "lines": [
-        "• Removed Agent activity previews and Since I last looked, with their setting and saved checkpoints. Sidebar timers and marks stay. Marks and folder icons adapt to available space. Faded edges indicate more rows.",
-        "• PR tabs on macOS match Desktop 2.5: a fixed header, blockers with fixes, the thread bar, files rail, folding bot reports and task checkboxes. Merge explains when it can’t run.",
+        "• Removed Agent activity previews and Since I last looked, with their setting and saved checkpoints. Marks and folder icons adapt to available space.",
+        "• On macOS, PR tabs and Git changes match Desktop 2.5: a fixed PR header, blockers with fixes, the thread bar, 2.5’s buttons and syntax colours, and toasts with Undo or Fix in new session.",
+        "• Loom’s settings have their own Loom page in Settings again.",
         "• Write, edit and polish PR comments inline; reply drafts survive incoming replies. Long discussions show avatars. Attach adds a removable chip.",
         "• Commit, Push, Commit & Push and routine reviews run directly. The rocket checks overlapping edits. Discards and push retries still ask.",
         "• Right-click sessions in Inbox or History for actions, or Linear tickets in All for linked PRs.",
-        "• Fixed Sessions sizing and lost searches when switching tabs. Single activity counts open the session.",
-        "• Fixed stale sidebar counts after external changes. Local Git checks start at launch and repeat while focused.",
-        "• Fixed PR previews losing your place, incorrect source counts and Git changes carrying comparisons between checkouts. Verified GitHub reviews remain available if a clone fails."
+        "• Fixed Sessions sizing, lost searches when switching tabs and stale sidebar counts after external changes. Local Git checks start at launch and repeat while focused.",
+        "• Fixed PR previews losing your place, wrong source counts and Git changes keeping comparisons across checkouts. Verified GitHub reviews survive a failed clone."
       ]
     },
     {
@@ -100,19 +112,6 @@ module.exports = {
         "• Fixed Changes for a folder inside a repository. It lists the whole repository, as the sidebar count does, while Discard all changes still affects only that folder.",
         "• Fixed staging part of a multi-line replacement writing the new lines in the wrong order.",
         "• Fixed PR lists breaking on unreadable GitHub replies, older comments not asking you to sign in to gh, and the Sprint list stopping early when GitHub failed."
-      ]
-    },
-    {
-      "date": "2026-12-12",
-      "lines": [
-        "• Group folders across repos in the sidebar. Loom suggests groups when branches share a name.",
-        "• Review PRs beside a sortable list in the new Pull requests panel. Each session remembers your filters and where you left off.",
-        "• Edit or delete your own comments and close or reopen PRs from the PR panel.",
-        "• Search History by project or partial word. Sessions with all your search terms in one message come first.",
-        "• Recall your last 100 sidebar searches or hold ⇧ when opening a session to keep your search.",
-        "• Full width now works on every side panel tab, including terminals. Each session remembers your choice.",
-        "• See when Loom last changed at the top of Settings › Loom, and open the changelog from there.",
-        "• Fixed new sessions and other clicks stalling while GitHub was slow, incorrect PR links in the sidebar, and unresponsive checkboxes in older PR comments."
       ]
     }
   ],

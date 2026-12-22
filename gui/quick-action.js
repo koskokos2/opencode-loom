@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { addSetting } = require("./settings-page")
 /** @param {WindowContext} ctx @param {Rpc} rpc */
 function quickAction(ctx, rpc) {
   const { App, Toast } = ctx.services
@@ -23,7 +24,7 @@ function quickAction(ctx, rpc) {
       busy = false
     }
   }
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "review-quick-action",
     title: "Review PR in Loom",
     description:

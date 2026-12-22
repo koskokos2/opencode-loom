@@ -72,4 +72,15 @@ async function sprintStatuses(rpc, sprint, lists, stale) {
     tickets: sprint.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map((pr) => fill(pr, found)) })),
   }
 }
-module.exports = { readQueues, sprintStatuses }
+/** Shows what the PR panel just read in the lists, ahead of their next refresh. A closed or merged PR leaves them.
+ * @template {Item} T @param {T[]} rows @param {import("./pr-history").Detail} pr @param {number} waiting */
+function patchRows(rows, pr, waiting) {
+  const key = prKey(pr)
+  if (!rows.some((row) => prKey(row) === key)) return rows
+  const { review, checks, mergeState, draft, updated, title } = pr
+  if (pr.state !== "OPEN") return rows.filter((row) => prKey(row) !== key)
+  return rows.map((row) =>
+    prKey(row) === key ? { ...row, review, checks, mergeState, draft, waiting, updated, title } : row,
+  )
+}
+module.exports = { readQueues, sprintStatuses, patchRows }

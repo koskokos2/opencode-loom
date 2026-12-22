@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { queue, dot, matchingQueue, instance, lane, organize, pasted, valid } from "../../gui/pr-dashboard-model"
-import { readQueues, sprintStatuses } from "../../gui/pr-lists"
+import { facts, queue, dot, matchingQueue, instance, lane, organize, pasted, valid } from "../../gui/pr-dashboard-model"
+import { patchRows, readQueues, sprintStatuses } from "../../gui/pr-lists"
 
 const own = {
   repo: "example/demo",
@@ -156,4 +156,30 @@ test("missing and signed-out gh override a warm list and never start a status lo
     )
     expect(result).toEqual({ status, prs: [] })
   }
+})
+
+test("status lines leave out what other facts already explain, and what a draft or merged PR makes moot", () => {
+  const show = (changes, unread) => facts({ ...own, ...changes }, false, unread)
+  expect(show({})).toEqual(["Approved", "Checks passed", "Ready to merge"])
+  expect(show({ mergeState: "BLOCKED" })).toEqual(["Approved", "Checks passed", "Blocked"])
+  expect(show({ mergeState: "BLOCKED", checks: "FAILURE" })).toEqual(["Approved", "Checks failed"])
+  expect(show({ mergeState: "BLOCKED", waiting: 2 })).not.toContain("Blocked")
+  expect(show({ mergeState: "BEHIND" })).toContain("Behind base, blocks merging")
+  expect(show({ state: "draft", checks: "FAILURE" }, "1 unread")).toEqual(["1 unread", "Draft"])
+  expect(show({ state: "merged" }, "1 unread")).toEqual(["Merged"])
+})
+test("someone else's PR shows only its review in lists and its full status on the folder that has it", () => {
+  const theirs = { ...own, byOthers: true, review: "REVIEW_REQUIRED", checks: "FAILURE" }
+  expect(dot(theirs, "")).toBeUndefined()
+  expect(dot(theirs, "", true)).toBe("status-danger")
+})
+test("lists show what the PR panel read, and drop a PR once it closes", () => {
+  const read = { ...own, repo: "Example/Demo", state: "OPEN", checks: "FAILURE", draft: false, title: "New" }
+  expect(patchRows([own, linked], read, 2)).toMatchObject([
+    { id: "a", checks: "FAILURE", waiting: 2, title: "New" },
+    linked,
+  ])
+  expect(patchRows([own, linked], { ...read, state: "MERGED" }, 0)).toEqual([linked])
+  const others = [linked]
+  expect(patchRows(others, read, 0)).toBe(others)
 })

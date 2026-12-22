@@ -11,8 +11,9 @@ const { failureHeadline } = require("./generated/git-recovery")
  * {kind:"pr",pr:BranchPr} |
  * {kind:"git",folder:Folder})} Notice */
 
-/** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] @param {import("./pr-merges").Entry[]} [merges] */
-function notices(data, lists, failures = [], merges = []) {
+/** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] @param {import("./pr-merges").Entry[]} [merges]
+ * @param {(pr:BranchPr)=>string} [unreadOf] A PR's unread conversation comments. */
+function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
   const { groups, pinned } = data.groups()
   const hidden = data.prefs.options().hidden
   const unread = data.unread()
@@ -93,7 +94,7 @@ function notices(data, lists, failures = [], merges = []) {
       key: "pr:" + key,
       pr,
       title: `${pr.repo} #${pr.number} · ${pr.title}`,
-      detail: require("./pr-merges").labels[state],
+      detail: require("./pr-merges").mergeLabel(state, pr.number),
       priority: state === "failed" ? "needs" : "running",
       version: `${pr.headSha}:${state}:${at}`,
     })
@@ -102,7 +103,8 @@ function notices(data, lists, failures = [], merges = []) {
     if (tracked.has(key)) continue
     if (pr.state !== "open" || !githubLink(pr)) continue
     const review = sources.has("requested")
-    const state = readiness(pr)
+    const comments = pr.byOthers ? "" : unreadOf(pr)
+    const state = readiness(pr, !!comments)
     if (!review && (!state || state === "waiting" || (pr.byOthers && !pr.waiting))) continue
     const checking = pr.checks === "PENDING" || pr.checks === "EXPECTED"
     const reason = review
@@ -112,7 +114,9 @@ function notices(data, lists, failures = [], merges = []) {
         : state === "running"
           ? "Checks running"
           : state === "unresolved"
-            ? "Awaiting your reply"
+            ? pr.waiting
+              ? "Awaiting your reply"
+              : comments
             : pr.mergeState === "DIRTY"
               ? "Merge conflicts"
               : pr.review === "CHANGES_REQUESTED"

@@ -10,8 +10,8 @@ const { choiceChip } = require("./picker-controls")
 /** @typedef {import("./inbox-model").Rule} Rule */
 /** @typedef {ReturnType<typeof import("./pr-data").createPrData>} Records */
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {Records} records @param {TreeView} tree */
-function inboxState(ctx, data, records, tree) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {Records} records @param {TreeView} tree @param {(pr:BranchPr)=>string} unreadOf */
+function inboxState(ctx, data, records, tree, unreadOf) {
   const { Store, System, I18n } = ctx.services
   /** @type {StoreValue<{list:Rule[]}>} */
   const rules = savedValue(Store, "snoozed", { list: [] })
@@ -57,7 +57,7 @@ function inboxState(ctx, data, records, tree) {
       cache.expires > now
     )
       return cache
-    const entries = notices(data, lists, tree.git.failures.values(), records.merges.list())
+    const entries = notices(data, lists, tree.git.failures.values(), records.merges.list(), unreadOf)
     const { list } = rules.Get()
     const view = partition(entries, list, now)
     // Never mutate a store during render. Check the version again in case
@@ -88,11 +88,11 @@ function inboxState(ctx, data, records, tree) {
   return { read, snooze }
 }
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {Records} records @param {()=>void} open */
-function createInbox(ctx, data, tree, records, open) {
+/** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {ReturnType<typeof import("./prs").installPrs>} prs @param {()=>void} open */
+function createInbox(ctx, data, tree, { records, reader }, open) {
   const noticeList = scrollFades(ctx, "surface-1")
   const { Dialog, Menu, Tabs, Server } = ctx.services
-  const { read, snooze } = inboxState(ctx, data, records, tree)
+  const { read, snooze } = inboxState(ctx, data, records, tree, reader.comments.label)
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
   let mode = "all"

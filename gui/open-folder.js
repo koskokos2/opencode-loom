@@ -1,4 +1,5 @@
 const { savedValue } = require("./stores")
+const { addSetting } = require("./settings-page")
 
 // Terminal apps can execute a file passed to them. Only offer known macOS
 // editors and Finder for files, including when Desktop adds another app.
@@ -40,7 +41,7 @@ function installOpenFolder(ctx, disposed) {
   // Desktop's first call starts background detection and can return only
   // Finder. Start it before restoring a saved panel or opening a chooser.
   if (selection.Get().app !== "none") Workspace.OpenInApps()
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "open-in",
     title: "Open folder in",
     description:

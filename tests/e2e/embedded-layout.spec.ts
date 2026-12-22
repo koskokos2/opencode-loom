@@ -584,3 +584,45 @@ test("Changes keeps line and comment actions inside a narrow diff", async ({ pag
   await expect(send).toBeEnabled()
   expect(await send.boundingBox()).toEqual(before)
 })
+
+test("the viewer paints the theme and clears the previous view before Desktop reveals it", async ({ page }) => {
+  await page.addScriptTag({ content: require("../../gui/generated/changes-page.js") })
+  const shown = await page.evaluate(async () => {
+    let frames = 0
+    const count = () => {
+      frames++
+      requestAnimationFrame(count)
+    }
+    requestAnimationFrame(count)
+    const bind = (scope: number, color: string) =>
+      new Promise((resolve) => {
+        const start = frames
+        Object.assign(window, {
+          opencode: {
+            postMessage(frame: { kind: string; scope: number }) {
+              if (frame.kind !== "ready" || frame.scope !== scope) return
+              resolve({
+                color: getComputedStyle(document.body).backgroundColor,
+                scheme: document.documentElement.style.colorScheme,
+                children: document.body.childElementCount,
+                painted: frames > start,
+              })
+            },
+          },
+        })
+        const theme = { dark: true, sans: "Inter", mono: "Menlo", colors: { "v2-background-bg-base": color } }
+        window.dispatchEvent(
+          new CustomEvent("opencode:message", {
+            detail: { v: 1, kind: "bind", scope, sessionId: "test", tab: "changes", directory: "/repo", theme },
+          }),
+        )
+      })
+    const first = await bind(1, "#101010")
+    document.body.append(document.createElement("main"))
+    return [first, await bind(2, "#202020")]
+  })
+  expect(shown).toEqual([
+    { color: "rgb(16, 16, 16)", scheme: "dark", children: 0, painted: true },
+    { color: "rgb(32, 32, 32)", scheme: "dark", children: 0, painted: true },
+  ])
+})

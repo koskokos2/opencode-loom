@@ -54,7 +54,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
         )
     )
     (out / "avatars").touch()
-    launch("portraits", [{"type": "move", "t": 3, "key": "loom-preview-reviewer-2"}], 5, plugin=fixture)
+    launch("portraits", [{"type": "move", "t": 3, "key": "loom-preview-reviewer-0"}], 5, plugin=fixture)
     (out / "avatars").unlink()
     nodes = json.loads((out / "portraits/tree.json").read_text())["elements"]
     # The header names the author without a portrait; commenters and reviewers have one.
@@ -173,7 +173,31 @@ def check_dashboard(out, env, repo, launch, tap, key):
         assert label in labels, labels
     (out / "new-reply").touch()
     incoming = launch("incoming")
-    assert incoming["loom-threads-seen"]["label"] == "Mark threads seen"
+    assert incoming["loom-threads-seen"]["label"] == "Mark seen"
+
+    def one_line(tree):
+        keys = [k for k in tree if k and (k.startswith("loom-threads-") or k in ("loom-fix-all", "loom-ask-all", "loom-thread-files"))]
+        middles = [tree[k]["rect"][1] + tree[k]["rect"][3] / 2 for k in keys if k != "loom-threads-empty"]
+        return max(middles) - min(middles) < 2
+
+    assert one_line(incoming)
+    # The fixture has one open thread, so count it twice to show the bulk actions.
+    bulk = out / "bulk-actions"
+    shutil.copytree(out / "plugin/gui", bulk)
+    source = bulk / "pr-threads.js"
+    listed = "visible.filter((t) => !t.resolved)"
+    assert listed in source.read_text()
+    source.write_text(source.read_text().replace(listed, "visible.flatMap((t) => (t.resolved ? [] : [t, t]))"))
+    icons = launch("thread-actions", plugin=bulk)
+    for name in ["loom-fix-all", "loom-ask-all", "loom-threads-seen"]:
+        assert icons[name]["rect"][2] <= 28 and icons[name]["label"], icons[name]
+    assert one_line(icons)
+    # Without room for the rail, the files button stays and opens the list in a popover.
+    menu = launch("files-menu", [tap("loom-thread-files", 2.6)], 4)
+    assert "loom-thread-rail" not in menu and "loom-thread-file-0" in menu
+    assert one_line(menu) and "cache.ts" in texts("files-menu")
+    picked = launch("files-pick", [tap("loom-thread-files", 2.6), tap("loom-thread-file-0", 3.4)], 5)
+    assert "loom-thread-file-0" not in picked and "loom-fold-thread2" in picked
     marked = launch("seen", [tap("loom-threads-seen", 2.6)], 4)
     assert "loom-threads-seen" not in marked
     seen = launch("still-seen")
@@ -190,6 +214,7 @@ def check_dashboard(out, env, repo, launch, tap, key):
     # Filters keep their labels and wrap on a thin panel.
     assert thin["loom-threads-you"]["rect"][1] == thin["loom-threads-others"]["rect"][1]
     assert "Threads" in texts("still-seen") and "Threads" not in texts("thin-tabs")
-    wide = launch("wide-tabs", [key("f", 2.6, cmd=True, alt=True)], 4)
+    wide = launch("wide-tabs", [key("f", 2.6, cmd=True, alt=True)], 4, plugin=bulk)
     assert "Threads" in texts("wide-tabs") and "loom-collapse" in wide
+    assert wide["loom-fix-all"]["rect"][2] > 40 and one_line(wide)
     assert checkout() == before

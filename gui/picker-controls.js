@@ -40,11 +40,11 @@ function pickerTab(id, label, count, active, onPress) {
   )
 }
 
-/** @param {boolean} messages @param {()=>void} onPress */
-function historyButton(messages, onPress) {
+/** @param {boolean} messages @param {()=>void} onPress @param {string} [key] */
+function historyButton(messages, onPress, key = "loom-history-toggle") {
   const label = messages ? "Search session titles" : "Search history instead of titles"
   return ui.iconButton({
-    key: "loom-history-toggle",
+    key,
     label,
     help: label + " · ⌥↵",
     icon: messages ? "magnifying-glass" : "opencode-worktree-sidebar:loom-text-search",

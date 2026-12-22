@@ -2,6 +2,7 @@ const { prKey } = require("./generated/pr-queue")
 
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {"changes"|"pending"|"draft"} Dot */
+/** @typedef {{ahead?:number,behind?:number}} Distance */
 /** @typedef {{id:string,label:string,severe:boolean,dot:Dot,text:UiNode,actions:UiNode[]}} Blocker */
 
 /** @type {Record<Dot, Color>} */
@@ -15,18 +16,43 @@ function wrongBranch(pr, git) {
 
 // The routed folder is on the PR's branch but behind the PR's head. Local
 // commits that are not on the upstream mean the folder is ahead, not behind.
-/** @param {Detail} pr @param {GitState|undefined} git */
-function unpulled(pr, git) {
+// Without an upstream, as `gh pr checkout` leaves a fork's branch, `distance`
+// counts against the PR's head instead.
+/** @param {Detail} pr @param {GitState|undefined} git @param {Distance} [distance] */
+function unpulled(pr, git, distance) {
   if (pr.state !== "OPEN" || !git?.head || !pr.headSha || git.head === pr.headSha || wrongBranch(pr, git)) return
-  if (!git.upstream && git.behind === undefined) return
-  if ((git.ahead ?? 0) > 0 && !git.behind) return
-  return { count: git.behind ?? 0 }
+  const counts = git.upstream ? git : distance
+  if (!counts || ((counts.ahead ?? 0) > 0 && !counts.behind)) return
+  return { count: counts.behind ?? 0 }
+}
+/** Reads how far a folder with no upstream is from its PR's head, once per pair of commits.
+ * @param {Rpc} rpc @param {()=>void} change */
+function headDistances(rpc, change) {
+  /** @type {Map<string,Distance|undefined>} */
+  const known = new Map()
+  /** @param {string} directory @param {GitState|undefined} git @param {Detail} pr */
+  return (directory, git, pr) => {
+    if (pr.state !== "OPEN" || !git?.head || git.upstream || !pr.headSha || git.head === pr.headSha) return
+    if (wrongBranch(pr, git)) return
+    const key = [directory, git.head, pr.headSha].join("\n")
+    if (!known.has(key)) {
+      known.set(key, undefined)
+      if (known.size > 50) known.delete(known.keys().next().value || "")
+      void rpc("gitCompare", { directory, sha: pr.headSha })
+        .then(({ ahead, behind }) => {
+          known.set(key, { ahead, behind })
+          change()
+        })
+        .catch(() => {})
+    }
+    return known.get(key)
+  }
 }
 
 /**
  * @param {{
  *   pr: Detail, prefix: string, error: string, loading: boolean, git: GitState|undefined,
- *   reload: () => void, checkout: () => void, pull: () => void, showChecks: () => void, otherRepo: boolean,
+ *   reload: () => void, checkout: () => void, pull: () => void, showChecks: () => void, otherRepo: boolean, distance?: Distance,
  *   agent: (source: "ci"|"conflicts") => UiNode[], perform: (id: string, anchorKey: string) => void,
  *   reviews: ReturnType<typeof import("./pr-decisions").decisions>, askBase: () => void, canAsk: boolean,
  *   open: Set<string>, change: () => void,
@@ -83,7 +109,7 @@ function blockerBand(input) {
       // A folder of another repository can't check out this PR's branch.
       actions: input.otherRepo ? [] : [action(prefix + "checkout", t("pr.checkout"), input.checkout)],
     })
-  const behind = input.otherRepo ? undefined : unpulled(pr, git)
+  const behind = input.otherRepo ? undefined : unpulled(pr, git, input.distance)
   if (behind)
     items.push({
       id: "unpulled",
@@ -135,7 +161,7 @@ function blockerBand(input) {
             ]
           : []),
         action(prefix + "ask-base", t("pr.askMergeBase"), input.askBase, {
-          icon: "edit",
+          icon: "opencode-worktree-sidebar:loom-fix",
           help: t("pr.askMergeBaseHint"),
           disabled: !input.canAsk,
         }),
@@ -250,4 +276,4 @@ function blockerBand(input) {
     ]),
   ]
 }
-module.exports = { blockerBand, wrongBranch, unpulled }
+module.exports = { blockerBand, wrongBranch, unpulled, headDistances }

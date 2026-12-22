@@ -26,8 +26,9 @@ function githubLink(pr) {
 }
 
 /** @param {string} text @param {TreeData} data @param {PullRequests|undefined} lists
- * @param {Sprint|undefined} sprint @param {HistoryMatch[]} history @param {string} [current] */
-function results(text, data, lists, sprint, history, current) {
+ * @param {Sprint|undefined} sprint @param {HistoryMatch[]} history @param {string} [current]
+ * @param {(pr:BranchPr)=>string} [unreadOf] A PR's unread conversation comments. */
+function results(text, data, lists, sprint, history, current, unreadOf = () => "") {
   const query = paletteQuery(text)
   const { groups, pinned } = data.groups()
   const hidden = data.prefs.options().hidden
@@ -153,7 +154,7 @@ function results(text, data, lists, sprint, history, current) {
     rows.sort((a, b) => (a.kind === "session" && b.kind === "session" ? b.item.updated - a.item.updated : 0))
   rows.push(...folders)
   if (!query.commands) {
-    if (query.sprint) addRemote(rows, query.matches, data.prs, hidden, lists, sprint)
+    if (query.sprint) addRemote(rows, query.matches, data.prs, hidden, lists, sprint, unreadOf)
     if (query.history) {
       for (const match of history) {
         const excerpt = match.matches.find((m) => m.kind !== "title")
@@ -187,8 +188,9 @@ function results(text, data, lists, sprint, history, current) {
 }
 
 /** @param {Result[]} rows @param {(fields:Fields)=>boolean} matches @param {Map<string,BranchPr>} local
- * @param {Set<string>} hidden @param {PullRequests|undefined} lists @param {Sprint|undefined} sprint */
-function addRemote(rows, matches, local, hidden, lists, sprint) {
+ * @param {Set<string>} hidden @param {PullRequests|undefined} lists @param {Sprint|undefined} sprint
+ * @param {(pr:BranchPr)=>string} unreadOf */
+function addRemote(rows, matches, local, hidden, lists, sprint, unreadOf) {
   const tickets = sprint?.tickets || []
   /** @type {Map<string,{pr:BranchPr,people:Set<string>,directory?:string,count?:number}>} */
   const requests = new Map()
@@ -210,7 +212,7 @@ function addRemote(rows, matches, local, hidden, lists, sprint) {
   }
   for (const [key, { pr, people, directory, count }] of requests) {
     const title = `#${pr.number} · ${pr.title}`
-    const ready = readiness(pr) === "ready"
+    const ready = readiness(pr, !pr.byOthers && !!unreadOf(pr)) === "ready"
     const failed = pr.checks === "FAILURE" || pr.checks === "ERROR"
     const detail = [pr.repo, pr.branch, pr.review, pr.checks, ready ? "Ready to merge" : ""].filter(Boolean).join(" · ")
     if (

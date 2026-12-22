@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
+const { addSetting } = require("./settings-page")
 
 /** @param {WindowContext} ctx @param {()=>void} invalidate */
 function preferences(ctx, invalidate) {
@@ -41,7 +42,7 @@ function preferences(ctx, invalidate) {
   /** @param {string} id @param {string} title @param {()=>string} get @param {(value:string)=>void} set @param {Record<string,string>} choices */
   function select(id, title, get, set, choices) {
     const options = Object.entries(choices).map(([value, label]) => ({ value, label }))
-    ctx.AddSetting({
+    addSetting(ctx, {
       id,
       title,
       keywords: "Loom sidebar worktrees",
@@ -64,7 +65,7 @@ function preferences(ctx, invalidate) {
     7: "1 week",
     14: "2 weeks",
     21: "3 weeks",
-    30: "30 days",
+    30: "1 month",
   }
   select(
     "idle-after",
@@ -130,7 +131,7 @@ function preferences(ctx, invalidate) {
     ["branch-line", "Show branch", branch],
     ["git-line", "Show Git counts", counts],
   ]))
-    ctx.AddSetting({
+    addSetting(ctx, {
       id,
       title,
       render: () =>
@@ -158,7 +159,7 @@ function preferences(ctx, invalidate) {
       folders.Set({ hidden: folders.Get().hidden.filter((path) => id !== "all" && path !== hidden[Number(id)]) })
   }
   ctx.AddCommand({ id: "hidden-folders", title: "Loom: Hidden folders", run: () => void restore() })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "hidden-folders",
     title: "Hidden folders",
     description: "Show a hidden folder in the sidebar and Sessions again.",
@@ -188,6 +189,10 @@ function preferences(ctx, invalidate) {
     only = only === kind ? "" : kind
     invalidate()
   }
+  /** Drops the activity filter without a redraw, for use while the model rebuilds. */
+  function clearOnly() {
+    only = ""
+  }
   const filtered = () => !!only || idle.Get().hide || empty.Get().hide
   const filters = {
     filtered,
@@ -215,6 +220,7 @@ function preferences(ctx, invalidate) {
   }
   return {
     narrow,
+    clearOnly,
     filters,
     sidebar: () => ({
       only,

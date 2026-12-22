@@ -82,3 +82,15 @@ test("only a confirmed terminal check retires a hidden PR's check snooze", () =>
   expect(afterChecks([rule], [{ ...pr, checks: "" }])).toEqual([rule])
   expect(afterChecks([rule, fixed], [{ ...pr, checks: "SUCCESS" }])).toEqual([fixed])
 })
+
+test("unread comments on your own PR put it in Needs you, and on someone else's don't", () => {
+  const data = fixture()
+  const mine = { ...pr, checks: "SUCCESS", review: "APPROVED", mergeState: "CLEAN", byOthers: false, waiting: 0 }
+  const find = (item) => {
+    data.prs.set("/app", item)
+    return notices(data, undefined, [], [], () => "2 unread").find((row) => row.kind === "pr")
+  }
+  expect(find(mine)).toMatchObject({ priority: "needs", detail: expect.stringContaining("2 unread") })
+  expect(find({ ...mine, waiting: 1 }).detail).toContain("Awaiting your reply")
+  expect(find({ ...mine, byOthers: true })).toBeUndefined()
+})

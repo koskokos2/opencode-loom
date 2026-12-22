@@ -147,3 +147,18 @@ def check_comments(out, launch, tap, key, repo, env, git):
     assert "loom-inline-editor" in refreshed
     assert "Still checking" in (out / "incoming-reply/tree.json").read_text()
     assert writes() == before
+    # The new reply is on screen now, so the same form can resolve the thread.
+    arriving.unlink(missing_ok=True)
+    arriving.touch()
+    launch(
+        "read-then-resolve",
+        [
+            tap("loom-pr-reply-thread2", 2.7),
+            key("a", 3.2, cmd=True),
+            type_text("Agreed", 3.4),
+            tap("loom-preview-refresh", 4.1),
+            tap("loom-write-alternative", 5.6),
+        ],
+        8,
+    )
+    assert writes()[len(before) :] == [["reply", "Agreed"], ["resolve", ""]]

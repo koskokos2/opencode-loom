@@ -1,13 +1,14 @@
 const { savedValue } = require("./stores")
 const { priorities } = require("./git-model")
+const { addSetting } = require("./settings-page")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {()=>Promise<void>} health */
 function installRefresh(ctx, data, health) {
-  const { Server, Store, System, Sessions } = ctx.services
+  const { App, Server, Store, System, Sessions } = ctx.services
   const fetch = savedValue(Store, "fetch", { minutes: 3 })
   const choices = [0, 1, 3, 10]
   const interval = () => (choices.includes(fetch.Get().minutes) ? fetch.Get().minutes : 3)
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "background-fetch",
     title: "Fetch in the background",
     render: () =>
@@ -27,6 +28,7 @@ function installRefresh(ctx, data, health) {
   // checks immediately, but wait for confirmed focus before fetching.
   /** @type {boolean | undefined} */
   let focused
+  let visible = true
   let fetching = false
   let disposed = false
   /** @type {TaskHandle|undefined} */
@@ -50,11 +52,11 @@ function installRefresh(ctx, data, health) {
   }
   let tick = 0
   function schedule() {
-    if (timer || focused === false || disposed) return
+    if (timer || !visible || disposed) return
     timer = task.delay(10, () => {
       // Cancelling the running task in Rune also cancels work it schedules.
       timer = undefined
-      if (focused === false || disposed) return
+      if (!visible || disposed) return
       tick = (tick + 1) % 6
       if (Server.IsLive()) {
         const routed = Sessions.Routed()
@@ -72,14 +74,18 @@ function installRefresh(ctx, data, health) {
   }
   ctx.FocusChanged.Connect((value) => {
     focused = value
-    if (!focused) {
-      timer?.cancel()
-      timer = undefined
-      return
-    }
+    if (!focused) return
+    visible = true
     void fetchDue()
     void health()
     schedule()
+  })
+  // Keep counting on a second screen; only a hidden or minimized window rests.
+  App.VisibilityChanged.Connect((value) => {
+    visible = value
+    if (visible) return schedule()
+    timer?.cancel()
+    timer = undefined
   })
   schedule()
   fetch.Changed.Connect(() => void fetchDue())

@@ -3,6 +3,7 @@ const { scrollFades } = require("./scroll-fades")
 const { EDITABLE_PROMPTS } = require("./generated/prompts")
 /** @type {Record<string,string>} */
 const defaults = require("./generated/settings-text").prompts
+const { addSetting } = require("./settings-page")
 /** @typedef {import("../src/prompts").PromptKey} Key */
 /** @typedef {{key:string,text:string,base?:string}} Edit */
 /** @type {Record<Key,string>} */
@@ -130,7 +131,7 @@ function promptSettings(ctx) {
   }
   ctx.AddDialog({ id: "agent-prompts", title: "Agent prompts", size: "large", render })
   ctx.AddCommand({ id: "agent-prompts", title: "Loom: Agent prompts", run: open })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "agent-prompts",
     title: "Agent prompts",
     description: "Edit instructions for Changes, reviews and Git recovery.",

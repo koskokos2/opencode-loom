@@ -24,6 +24,7 @@ function fixture() {
   const routed = { id: "first", directory: "/repo", serverId: "local" }
   const binding = { sessionId: "first", directory: "/repo", tab: "changes" }
   const frames = []
+  const created = []
   const closed = []
   const errors = []
   const received = []
@@ -34,7 +35,10 @@ function fixture() {
     Changed: signal(),
     Message: signal(),
     Available: () => true,
-    CreateAsync: async () => String(++count),
+    CreateAsync: async (options) => {
+      created.push(options)
+      return String(++count)
+    },
     State: () => state,
     EvalAsync: async () => true,
     Close: (id) => closed.push(id),
@@ -53,7 +57,9 @@ function fixture() {
       Layout: { PanelState: () => panel },
     },
   }
+  const look = { dark: true }
   const page = createChangesEmbed(ctx, () => "true", {
+    theme: () => ({ ...look }),
     ready: (owner) => bindings.push(owner),
     failed: (e) => errors.push(e),
     receive: (_, body) => received.push(body),
@@ -71,6 +77,8 @@ function fixture() {
     routed,
     binding,
     frames,
+    look,
+    created,
     jobs,
     closed,
     errors,
@@ -234,4 +242,37 @@ test("switching sessions discards partial inbound and outbound patches", async (
   expect(errors).toEqual([])
   expect(received).toEqual([])
   expect(page.send(first, "stale")).toBe(false)
+})
+
+test("the page starts on Desktop's background and each binding carries the current theme", async () => {
+  const { page, binding, ready, frames, look, created } = fixture()
+  page.bind(binding)
+  await ready()
+  expect(created).toMatchObject([{ url: "about:blank", backgroundColor: "bg-base" }])
+  expect(frames.at(-1).theme).toEqual({ dark: true })
+  page.unbind()
+  look.dark = false
+  page.bind(binding)
+  expect(frames.at(-1)).toMatchObject({ kind: "bind", theme: { dark: false } })
+})
+
+test("reads and accepted commits still arrive just after another tab covers the page; actions don't", async () => {
+  const { page, binding, ready, hide, Embeds, frames, received } = fixture()
+  page.bind(binding)
+  await ready()
+  const { scope } = frames[0]
+  hide("listed")
+  const kinds = ["read", "prShown", "copy", "switch", "cancel", "settings"]
+  kinds.forEach((kind, i) =>
+    Embeds.Message.Fire("1", {
+      v: 1,
+      kind: "part",
+      scope,
+      seq: i + 1,
+      part: 0,
+      last: true,
+      text: JSON.stringify({ kind }),
+    }),
+  )
+  expect(received.map(({ kind }) => kind)).toEqual(["read", "prShown", "cancel", "settings"])
 })

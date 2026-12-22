@@ -537,8 +537,7 @@ body > .wrap:has(> .nav) {
   }
 }
 @container (width < 720px) {
-  .review-dock .wpr-rail,
-  .review-dock .wpr-rail-toggle {
+  .review-dock .wpr-rail:not([data-menu]) {
     display: none;
   }
 }

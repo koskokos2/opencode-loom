@@ -8,6 +8,8 @@ import { createTreePane } from "./changes-panel/view/tree-pane"
 import { createCommitBox } from "./changes-panel/view/commit-box"
 import { createFilesControl } from "./changes-panel/view/files-control"
 import { addIdentifierHighlight } from "./changes-panel/view/identifier-highlight"
+import { createHold } from "./changes-panel/view/hold"
+import { createPrMoves } from "./changes-panel/view/pr-moves"
 import { createToolbar } from "./changes-panel/view/toolbar"
 import { createSections } from "./changes-panel/view/sections"
 import { createScroll } from "./changes-panel/view/scroll"
@@ -21,6 +23,7 @@ import type { ChangesPanelDeps } from "./changes-panel/deps"
 import { createDiffBody } from "./changes-panel/diff-body"
 import { inMode } from "./changes-panel/file-state"
 import { basename } from "./changes-panel/file-tree"
+import type { ScrollSpot } from "./changes-panel/scroll-spot"
 import { createImageCompare } from "./changes-panel/image-compare"
 import { workingMode } from "./changes-panel/modes"
 import type { PrRef } from "./changes-panel/pr-ref"
@@ -354,44 +357,19 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
 
     // Picking a file in the tree scrolls its diff into view, expanding it first when it was collapsed. Its header is
     // the anchor, so it stays at the top while the sections around it load and settle, until the person scrolls.
-    const reveal = (path: string) => {
+    const reveal = (path: string, at?: Pick<ScrollSpot, "line" | "lineOffset">) => {
       setSelected(path)
       setCollapsedFiles(path, false)
       queueMicrotask(() => {
         const offset = untrack(() => sectionOffset(path))
-        if (offset !== undefined) scrollToSpot({ path, offset: 0, top: offset })
+        if (offset !== undefined) scrollToSpot({ path, offset: 0, top: offset, ...at })
       })
     }
 
     // A new base (a PR's target branch became known, or the folder switched branches) changes which commits count.
     // GitHub's own diff of a PR doesn't move with its base branch, so only a new head reloads it (below).
     createEffect(on([commitBase, prBaseSha], () => !remote() && void loadCommits(), { defer: true }))
-    // A push to the PR shows its new commits in place; the files that didn't change keep their place and state.
-    createEffect(
-      on(
-        () => preview()?.headSha,
-        (head, before) => {
-          if (!prKey || !head || head === before) return
-          void loadCommits()
-          const pr = untrack(preview)
-          if (before && pr && untrack(visible))
-            ctx.toast.show({ title: ctx.t("changes.prMoved", { number: pr.number }) })
-        },
-        { defer: true },
-      ),
-    )
-    // A retargeted PR compares with another branch, so the tab starts over on it.
-    createEffect(
-      on(
-        commitBase,
-        (base, before) => {
-          const pr = untrack(preview)
-          if (!prKey || !pr || !base || !before || base === before || !untrack(visible)) return
-          ctx.toast.show({ title: ctx.t("changes.prRetargeted", { number: pr.number, base }) })
-        },
-        { defer: true },
-      ),
-    )
+    createPrMoves({ commitBase, ctx, loadCommits, preview, prKey, visible })
     const {
       loadViewed,
       prCommentState,
@@ -451,10 +429,17 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         lastRevealSeq = req.seq
         setQuery("")
         resetFilters()
-        reveal(req.path)
+        reveal(req.path, req.at)
+      }
+      // An outdated thread's file may have left the PR.
+      const missing = () => {
+        lastRevealSeq = req.seq
+        ctx.toast.show({ title: ctx.t("changes.revealMissing", { file: basename(req.path) }) })
       }
       if (remote()) {
-        if (remoteFiles.loaded && remoteFiles.files.some((item) => item.path === req.path)) show()
+        if (!remoteFiles.loaded) return
+        if (remoteFiles.files.some((item) => item.path === req.path)) show()
+        else missing()
         return
       }
       if (prKey) {
@@ -462,6 +447,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
         if (!rangeLoaded()) return
         if (rangeFiles.files.some((item) => item.path === req.path)) show()
         else if (commitView() !== "all") setCommitView("all")
+        else missing()
         return
       }
       const working = changes.files.find((item) => item.path === req.path)
@@ -536,6 +522,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setMenuOpen,
       setMoreOpen,
     } = createToolbar({ barParts, loadCommits, loadTurn, setFilterOpen, turnView })
+    createHold({ deps, clearLineSelection, commentOpen, draft, fileAsk, fileAskText, lineSelection, setFileAsk })
     const copySelectedLines = createCopyAndKeys({
       closeMenu,
       commentOpen,

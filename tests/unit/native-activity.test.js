@@ -99,7 +99,9 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
   expect(jobs.size).toBe(0)
   now += 1000
   tracker.aggregate([s])
-  now += 1500
+  now += 300
+  expect(tracker.aggregate([s, child])[0].status).toBeUndefined()
+  now += 1200
   expect(tracker.aggregate([s, child])[0]).toMatchObject({ busy: true, status: "waiting-permission" })
   expect(tracker.elapsed("s")).toBe("7s")
   const event = (type) =>
@@ -121,4 +123,45 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
   tracker.clockVersion()
   dispose()
   expect(jobs.size).toBe(0)
+})
+
+test("a permission request shows as waiting once it outlasts automatic approval, and a question shows at once", () => {
+  const jobs = []
+  globalThis.task = {
+    delay: (seconds, job) => {
+      jobs.push({ seconds, job })
+      return { cancel: () => {} }
+    },
+  }
+  const handlers = new Map()
+  let now = 1000
+  let redraws = 0
+  const tracker = trackAgents(
+    {
+      CreateSignal: () => ({ Fire: () => {}, Version: () => 0 }),
+      Disposing: { Connect: () => {} },
+      services: {
+        Sessions: { Get: () => undefined },
+        System: { Now: () => now },
+        Server: { OnEvent: (type) => ({ Connect: (cb) => handlers.set(type, cb) }), Connected: { Connect: () => {} } },
+      },
+    },
+    () => redraws++,
+  )
+  const status = (value) => tracker.aggregate([{ id: "s", status: value }])[0].status
+  const replied = () => handlers.get("permission.replied")({ data: { sessionID: "s" } })
+  expect(status("waiting-question")).toBe("waiting-question")
+  expect(status("waiting-permission")).toBe("busy")
+  expect(jobs.at(-1).seconds).toBeCloseTo(1.2)
+  now += 1000
+  replied()
+  expect(status("waiting-permission")).toBe("busy")
+  now += 1100
+  expect(status("waiting-permission")).toBe("busy")
+  now += 100
+  jobs.at(-1).job()
+  expect(redraws).toBe(1)
+  expect(status("waiting-permission")).toBe("waiting-permission")
+  replied()
+  expect(status("waiting-permission")).toBe("waiting-permission")
 })

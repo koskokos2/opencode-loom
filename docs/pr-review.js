@@ -17,6 +17,8 @@ window.mountPrReview = function ({
   let shownGroups = null
   let stay = new Set()
   let railShown = true
+  let railWide = false
+  let railMenu = false
   const groups = new Map()
   const $ = (selector) => root.querySelector(selector)
   const $$ = (selector) => Array.from(root.querySelectorAll(selector))
@@ -51,7 +53,7 @@ window.mountPrReview = function ({
             }
             </span><span class="wpr-revs-inline"></span><div class="wpr-revs-summary" hidden><button type="button" class="wpr-revs-summary-button" data-revs-summary aria-haspopup="menu" aria-expanded="false"></button><div class="wpr-menu wpr-revs-menu" role="menu" aria-label="Reviewers" hidden></div></div></div></div>
       </header>
-      <div class="wpr-blockers" data-ci-blocker hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="changes"></span><button class="wpr-blocker-link" data-go-checks></button>${action("Fix CI", "data-pr-ci", "edit")}</div></div>
+      <div class="wpr-blockers" data-ci-blocker hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="changes"></span><button class="wpr-blocker-link" data-go-checks></button>${action("Fix CI", "data-pr-ci", "fix")}</div></div>
       <div class="wpr-blockers" data-draft-blocker hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="draft"></span><span class="wpr-blocker-text">Draft pull request</span>${action("Mark ready", "data-mark-ready")}</div></div>
       <div class="wpr-blockers" data-new-commit hidden><div class="wpr-blocker-row"><span class="wpr-dot" data-state="pending"></span><span class="wpr-blocker-text">1 new commit on the PR to pull</span><button class="gbtn" data-pull-commit>Pull</button></div></div>
       <nav class="wpr-tabs" role="tablist" aria-label="Pull request views">
@@ -68,14 +70,14 @@ window.mountPrReview = function ({
           .join("")}</nav>
       <div class="wpr-thread-bar" data-filters>
         <span class="wpr-thread-chips" role="group" aria-label="Show threads" data-chips></span>
-        ${action("Fix all", 'data-pr-fix="all"', "edit")}${action("Ask all", 'data-pr-ask="all"', "comment")}${action("Mark seen", "data-pr-seen hidden", "check")}
+        ${action("Fix all", 'data-pr-fix="all"', "fix")}${action("Ask all", 'data-pr-ask="all"', "ask")}${action("Mark seen", "data-pr-seen hidden", "seen")}
         <span class="wpr-rail-toggle" hidden>${iconButton('data-rail-toggle aria-pressed="true"', "tree", "Hide files with comments")}</span>
       </div>
       <div class="wpr-body"><div class="wpr-scroll">
         <div data-body="threads"><p class="wpr-muted wpr-empty-tab" data-no-threads hidden>No unresolved review threads.</p></div>
         <div class="wpr-desc-pane" data-body="description" hidden><div class="wpr-markdown"><p>${esc(fixture.description)}</p></div></div>
         <div data-body="checks" hidden>
-          <div class="wpr-tab-head" data-check-actions>${action("Fix CI", "data-fix-ci", "edit")}${action("Re-run failed", "data-rerun-failed", "refresh")}${action("Re-run all", "data-rerun-all", "refresh")}</div>
+          <div class="wpr-tab-head" data-check-actions>${action("Fix CI", "data-fix-ci", "fix")}${action("Re-run failed", "data-rerun-failed", "refresh")}${action("Re-run all", "data-rerun-all", "refresh")}</div>
           <div class="wpr-checks-list" data-check-list><button class="wpr-passed-toggle" data-passed hidden></button></div>
         </div>
         <div data-body="convo" hidden><div class="wpr-tab-head">${action("Mark all read", "data-mark-all", "check")}${action("Comment", "data-compose", "plus")}</div>
@@ -97,6 +99,11 @@ window.mountPrReview = function ({
       $('[data-view="pr"]').toggleAttribute("data-narrow", narrow)
       for (const button of $$("[data-pr-tab]")) button.title = narrow ? button.dataset.label : ""
       if (pr) paintReviewers()
+    }
+    if (railWide !== width >= 720) {
+      railWide = width >= 720
+      railMenu = false
+      if (pr) paintThreads()
     }
     joinMeta()
   }).observe($('[data-view="pr"]'))
@@ -223,6 +230,13 @@ window.mountPrReview = function ({
     ["resolved", "Resolved", "Show or hide resolved threads"],
   ]
   // Chips drop their labels from the right until the bar fits on one line.
+  function paintTool(selector, icon, label) {
+    const button = $(selector)
+    button.innerHTML = `${ic(icon)}<span class="wpr-tool-label">${label}</span>`
+    button.setAttribute("aria-label", label)
+    button.dataset.label = label
+  }
+  // Mirrors the plugin: the actions become icons first, then the chips drop their labels from the right.
   function paintChips() {
     const bar = $("[data-filters]")
     const box = $("[data-chips]")
@@ -247,8 +261,17 @@ window.mountPrReview = function ({
         .map((r) => r.top + r.height / 2)
       return !mids.length || Math.max(...mids) - Math.min(...mids) < 6
     }
+    const compact = (on) => {
+      bar.toggleAttribute("data-compact", on)
+      for (const button of bar.querySelectorAll("[data-label]")) {
+        if (on) button.dataset.tip = button.dataset.label
+        else delete button.dataset.tip
+      }
+    }
     let folded = 0
+    compact(false)
     render(0)
+    if (bar.offsetParent && !fits()) compact(true)
     while (folded < chips.length && bar.offsetParent && !fits()) render(++folded)
   }
   function isWarning(comment) {
@@ -373,8 +396,8 @@ window.mountPrReview = function ({
       <form class="wpr-reply-box" data-reply-form="${t.id}" hidden><textarea class="wpr-reply-input" aria-label="Reply to thread on line ${t.line}" placeholder="Write a reply on GitHub…"></textarea>
         <div class="wpr-reply-foot"><span class="sp"></span><button type="button" class="wpr-reply-ghost" data-cancel>Cancel</button><button type="submit" class="wpr-reply-btn" data-and-resolve disabled>Reply &amp; resolve</button>
         <button type="submit" class="wpr-reply-btn wpr-reply-primary" disabled>Post reply${desktopPreview.keyHint()}</button></div></form>
-      <div class="wpr-thread-foot">${action("Reply", `data-reply="${t.id}"`, "comment")}${action("", `data-resolve="${t.id}"`)}<span class="wpr-foot-sep"></span>${action("Fix", `data-pr-fix="${t.id}"`, "edit")}
-         ${action("Ask", `data-pr-ask="${t.id}" data-review-ask`, "comment")}${action("Attach", "data-attach-thread", "quote")}</div></div>`
+      <div class="wpr-thread-foot">${action("Reply", `data-reply="${t.id}"`, "comment")}${action("", `data-resolve="${t.id}"`)}<span class="wpr-foot-sep"></span>${action("Fix", `data-pr-fix="${t.id}"`, "fix")}
+         ${action("Ask", `data-pr-ask="${t.id}" data-review-ask`, "ask")}${action("Attach", "data-attach-thread", "quote")}</div></div>`
     syncOpenButtons(el)
     return el
   }
@@ -487,13 +510,24 @@ window.mountPrReview = function ({
       group.rail.querySelector(".wpr-rail-count").textContent = shown.filter((t) => t.file === file).length
       if (any) visibleGroups++
     }
-    const railAvailable = tab === "threads" && visibleGroups >= 2
-    $(".wpr-rail").hidden = !railAvailable || !railShown
-    $(".wpr-rail-toggle").hidden = !railAvailable
+    // Mirrors the plugin: from 720px the files sit in a rail; narrower, or with one file, the button opens them as a menu.
+    const docked = railWide && visibleGroups >= 2
+    if (docked || !visibleGroups || tab !== "threads") railMenu = false
+    const rail = $(".wpr-rail")
+    rail.hidden = tab !== "threads" || (docked ? !railShown : !railMenu)
+    rail.toggleAttribute("data-menu", !docked)
+    $(".wpr-rail-toggle").hidden = !pr.threads.length
     const railToggle = $("[data-rail-toggle]")
-    const railLabel = railShown ? "Hide files with comments" : "Show files with comments"
-    railToggle.classList.toggle("on", railShown)
-    railToggle.setAttribute("aria-pressed", String(railShown))
+    const railLabel = !docked
+      ? "Files with comments"
+      : railShown
+        ? "Hide files with comments"
+        : "Show files with comments"
+    railToggle.disabled = !visibleGroups
+    railToggle.classList.toggle("on", docked ? railShown : railMenu)
+    railToggle.toggleAttribute("aria-pressed", false)
+    railToggle.toggleAttribute("aria-expanded", false)
+    railToggle.setAttribute(docked ? "aria-pressed" : "aria-expanded", String(docked ? railShown : railMenu))
     railToggle.setAttribute("aria-label", railLabel)
     railToggle.dataset.tip = railLabel
     stay = new Set(shown.map((t) => t.id))
@@ -509,12 +543,13 @@ window.mountPrReview = function ({
           ? `Nothing is waiting for you. <button type="button" class="wpr-text-link" data-chip="others">Show the ${others === 1 ? "one" : others} waiting on others</button>`
           : "No threads match the filters above."
     const fresh = pr.threads.some((t) => !t.done && t.comments.some((c) => c.fresh))
-    $("[data-filters]").hidden = tab !== "threads" || (!pr.threads.length && !fresh && !railAvailable)
+    $("[data-filters]").hidden = tab !== "threads" || (!pr.threads.length && !fresh)
     const all = shownOpen === open
     $('[data-pr-ask="all"]').hidden = shownOpen < 2
     $('[data-pr-fix="all"]').hidden = shownOpen < 2 || !!pr.merged
-    $('[data-pr-ask="all"]').innerHTML = `${ic("comment")}${all ? "Ask all" : `Ask ${shownOpen}`}`
-    $('[data-pr-fix="all"]').innerHTML = `${ic("edit")}${all ? "Fix all" : `Fix ${shownOpen}`}`
+    paintTool('[data-pr-ask="all"]', "ask", all ? "Ask all" : `Ask ${shownOpen}`)
+    paintTool('[data-pr-fix="all"]', "fix", all ? "Fix all" : `Fix ${shownOpen}`)
+    paintTool("[data-pr-seen]", "seen", "Mark seen")
     paintChips()
     $$("[data-pr-ask], [data-pr-fix]").forEach((b) => (b.disabled = busy))
     if (pr.incoming) $$("[data-pr-fix]").forEach((b) => (b.disabled = true))
@@ -595,6 +630,7 @@ window.mountPrReview = function ({
     const fresh = pr.threads.some((t) => !t.done && t.comments.some((c) => c.fresh))
     $('[data-pr-tab="threads"]').dataset.signal = fresh || pr.threads.some(yourTurn) ? "new" : ""
     $("[data-pr-seen]").hidden = !fresh || tab !== "threads"
+    paintChips()
     for (const button of $$("[data-pr-tab]")) {
       const dot = button.querySelector(".wpr-dot")
       dot.hidden = !button.dataset.signal
@@ -720,7 +756,7 @@ window.mountPrReview = function ({
         : action("Mark read", `data-convo-read="${i}"`, "check")
       el.insertAdjacentHTML(
         "beforeend",
-        `<div class="wpr-convo-foot">${mark}${c.bot || pr.merged ? "" : action("Fix", `data-convo-fix="${i}"`, "edit")}${action("Ask", `data-convo-ask="${i}"`, "comment")}${action("Attach", `data-attach-comment="${i}"`, "quote")}</div>`,
+        `<div class="wpr-convo-foot">${mark}${c.bot || pr.merged ? "" : action("Fix", `data-convo-fix="${i}"`, "fix")}${action("Ask", `data-convo-ask="${i}"`, "ask")}${action("Attach", `data-attach-comment="${i}"`, "quote")}</div>`,
       )
       convo.append(el)
     })
@@ -1054,6 +1090,10 @@ window.mountPrReview = function ({
       })
     }
     const b = e.target.closest("button")
+    if (railMenu && !b?.matches("[data-rail-toggle]")) {
+      railMenu = false
+      paintThreads()
+    }
     if (!b || b.closest(".review-changes")) return
     const d = b.dataset
     const t = pr.threads.find((t) => t.id === Number(b.closest("[data-thread]")?.dataset.thread))
@@ -1140,7 +1180,8 @@ window.mountPrReview = function ({
       return session.attach(`#${pr.number} · ${pr.title}\n${context}`)
     }
     if (d.railToggle !== undefined) {
-      railShown = !railShown
+      if ($(".wpr-rail").hasAttribute("data-menu")) railMenu = !railMenu
+      else railShown = !railShown
       return paintThreads()
     }
     if (d.chip) {

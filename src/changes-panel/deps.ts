@@ -97,7 +97,9 @@ export type ChangesPanelDeps = {
    * External request (e.g. clicking a PR thread filename) to reveal a file in this session's Changes panel, or in its
    * tab for the PR `pr` (`owner/repo#number`).
    */
-  revealTarget?: () => { sessionID: string; path: string; seq: number; pr?: string } | undefined
+  revealTarget?: () =>
+    | { sessionID: string; path: string; seq: number; pr?: string; at?: Pick<ScrollSpot, "line" | "lineOffset"> }
+    | undefined
   /**
    * Asks the session's panel to show the working copy as it is now, as the sidebar's change count promises, in `mode`
    * until the fresh listing says another mode lists every file.
@@ -114,12 +116,22 @@ export type ChangesPanelDeps = {
     /** Why the PR's details couldn't be read again, while older ones are shown. */
     error?: (pr: PrRef) => string | undefined
   }
+  /** How the PR a tab shows compares with GitHub's latest and with the folder's own branch. */
+  prStatus?: () => {
+    behind: number
+    /** Newer commits or another base branch that wait for the person, or that couldn't be loaded. */
+    update?: { state: "commits" | "base" | "failed"; draft?: boolean; run: () => void }
+  }
+  /** Told while lines are selected or a comment is open, when the diff shouldn't move. */
+  hold?: (state: { busy: boolean; draft: boolean; clear: () => void }) => void
   /** Called after Commit & Push pushed. */
   pushed?: () => void
   /** The folder's git status as last read, recorded when an action starts in case it fails. */
   snapshot: (directory: string) => FailureState | undefined
   /** Offers a failed action to the agent in a fresh session in the folder. */
   fixFailure: (report: FailureReport) => void
+  /** Reports a failure through the host instead of the panel's own toast and details dialog. */
+  reportFailure?: (title: string, report: FailureReport, headline?: string) => void
 }
 
 // One file per line with its staged and unstaged status, as git's letters.

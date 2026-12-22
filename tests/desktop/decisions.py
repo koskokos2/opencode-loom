@@ -112,7 +112,8 @@ def check_decisions(out, launch, tap, key):
             + ([tap(confirm, 4.4)] if run == "all" else []),
             6,
         )
-        assert checked["loom-preview-checks"]["label"] == "Checks · 1/2"
+        # Re-run jobs count as pending until GitHub lists the new ones, so re-running all leaves none passed.
+        assert checked["loom-preview-checks"]["label"] == ("Checks · 0/2" if run == "all" else "Checks · 1/2")
         assert calls()[-1][0] == "rerun"
         assert ("--failed" in calls()[-1][1]) == (run == "failed")
         assert ("--job" in calls()[-1][1]) == (run == "34")
@@ -129,7 +130,7 @@ def check_decisions(out, launch, tap, key):
         9,
     )
     assert "loom-choice-pr:example/demo#17" in pending
-    assert "Awaiting merge confirmation" in (out / "uncertain/tree.json").read_text()
+    assert "Merge requested for #17 · awaiting confirmation" in (out / "uncertain/tree.json").read_text()
     assert calls()[-1][0] == "merge" and "merge_method=squash" in calls()[-1][1]
     scenario.write_text("merge")
     action("merged", "merge", options)

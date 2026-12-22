@@ -1,3 +1,5 @@
+const { status, byStatus, compareNames } = require("./session-order")
+
 // Keep host objects and layout measurements out of the row model. Paths are local
 // worktree identities; a basename alone cannot distinguish two repos named "api".
 /** @param {LocalSession[]} sessions @param {TabInfo[]} tabs @param {Project[]} projects @param {Pins} pins @returns {Groups} */
@@ -47,18 +49,9 @@ function groupSessions(sessions, tabs, projects, pins) {
     })
   }
   return {
-    groups: Array.from(folders.values()).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    groups: Array.from(folders.values()).sort((a, b) => compareNames(a.name, b.name) || a.path.localeCompare(b.path)),
     pinned: pinned.sort((a, b) => b.item.updated - a.item.updated),
   }
-}
-
-/** @param {Item} item @param {Set<string>} unread */
-function status(item, unread) {
-  if (item.status === "waiting-permission" || item.status === "waiting-question") return "waiting"
-  if (item.busy || item.status === "busy") return "running"
-  if (unread.has(item.id)) return "unread"
-  if (item.status === "error") return "error"
-  return undefined
 }
 
 /** @typedef {Pick<TreeOptions, "current" | "unread" | "cutoff" | "ignore" | "prs" | "groups" | "hidden" | "hideIdle">} IdleOptions */
@@ -108,9 +101,13 @@ function visibleRows(model, git, closed, filter, options) {
   const rows = []
   /** @type {number[]} */
   const sessions = []
+  // Rows the arrow keys visit while searching: sessions and folders.
+  /** @type {number[]} */
+  const targets = []
   /** @param {Folder} group @param {Item} item */
   function add(group, item) {
     sessions.push(rows.length)
+    targets.push(rows.length)
     rows.push({ key: "session-" + item.id, group, item, flat: options.recent })
   }
   /** @type {Map<string,FolderGroup>} */
@@ -140,15 +137,6 @@ function visibleRows(model, git, closed, filter, options) {
       rows[rows.length - 1].global = true
     }
   }
-  /** @param {Item} item */
-  function rank(item) {
-    if (item.draft) return -2
-    if (item.pinned) return -1
-    if (item.status === "waiting-permission" || item.status === "waiting-question") return 0
-    if (options.unread.has(item.id)) return 1
-    if (item.busy || item.status === "busy") return 2
-    return 3
-  }
   const folders = model.groups.filter((group) => !options.hidden.has(group.path))
   if (options.recent) {
     const flat = folders.flatMap((group) => {
@@ -159,7 +147,7 @@ function visibleRows(model, git, closed, filter, options) {
     })
     flat.sort((a, b) => Number(!!b.item.draft) - Number(!!a.item.draft) || b.item.updated - a.item.updated)
     for (const { group, item } of flat) add(group, item)
-    return { rows, sessions }
+    return { rows, sessions, targets }
   }
   /** @type {Map<string,number>} */
   const updated = new Map()
@@ -196,9 +184,10 @@ function visibleRows(model, git, closed, filter, options) {
     }
     const open = narrow || !!filter || !(closed.has(group.key) || closed.has(group.path))
     const start = rows.length
-    rows.push({ key: "dir-" + group.path, group, open, rail: collection?.color })
+    targets.push(start)
+    rows.push({ key: "dir-" + group.path, group, open, rail: collection?.color, member: collection?.id })
     if (!open) continue
-    const sorted = options.byStatus ? [...items].sort((a, b) => rank(a) - rank(b) || b.updated - a.updated) : items
+    const sorted = options.byStatus ? byStatus(items, options.unread, options.held) : items
     const limit = options.limits.get(group.path) ?? options.limit
     let count = 0
     let more = 0
@@ -228,9 +217,13 @@ function visibleRows(model, git, closed, filter, options) {
         hiddenUnread,
         canReduce: limit > options.limit,
       })
-    if (collection) for (let i = start + 1; i < rows.length; i++) rows[i].rail = collection.color
+    if (collection)
+      for (let i = start + 1; i < rows.length; i++) {
+        rows[i].rail = collection.color
+        rows[i].member = collection.id
+      }
   }
-  return { rows, sessions }
+  return { rows, sessions, targets }
 }
 
 // data.groups() keeps the same model until a session, checkout, filter,
@@ -259,6 +252,7 @@ function rowSelector(data, limits) {
       prs: data.prs,
       ...(sidebar || { ignore: { changes: false, ahead: false } }),
       current,
+      held: data.held(),
       limits,
       unread,
     })

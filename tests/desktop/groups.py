@@ -32,6 +32,17 @@ def text(out, name):
     return [e.get("text", "") for e in json.loads((out / name / "tree.json").read_text())["elements"]]
 
 
+def members(out, name, rows):
+    """The folders drawn along a group's rail."""
+
+    def row(path):
+        return path.split("/rows/")[1].split("/")[0] if "/rows/" in path else None
+
+    capture = json.loads((out / name / "tree.json").read_text())["elements"]
+    railed = {row(e["path"]) for e in capture if e["rect"][2] == 1.5}
+    return [k for k, e in rows.items() if k and k.startswith("loom-dir-") and row(e["path"]) in railed]
+
+
 def plain_menu(out, name):
     rows = json.loads((out / name / "tree.json").read_text())["elements"]
     menu = [e for e in rows if "/popup-item-" in e["path"]]
@@ -46,10 +57,12 @@ def check_groups(out, run, tap, key, menu):
     start = menu("sessions")
     base = check("folders", start)
     first, second, *_ = matching(base, "loom-dir-")
-    source = matching(base, "loom-tree-folders-drag-")[0]
+    source = matching(base, "loom-dir-")[0]
     folded = check("click-name", start + [click(first, 1.4)])
     assert folded[second["key"]]["rect"][1] < second["rect"][1]
     create = start + [drag(source, second, 1.4)]
+    run("drop-label", create, "sessions", fixture_at=1.8)
+    assert "Group" in text(out, "drop-label")
     editor = check("group-editor", create)
     for viewport in ("loom-group-icons", "loom-categories"):
         assert viewport + "-fade-start" not in editor
@@ -85,7 +98,6 @@ def check_groups(out, run, tap, key, menu):
     made = check("grouped", save)
     (header,) = matching(made, "loom-group-")
     assert header["label"] == second["label"]
-    assert not matching(made, "loom-tree-folders-options-")
     reveal = save + [{**click(header, 4.5), "type": "secondary-click"}]
     member = save + [tap(first["key"], 4.4, secondary=True)]
     check("group-menu", reveal)
@@ -93,7 +105,7 @@ def check_groups(out, run, tap, key, menu):
     check("member-menu", member)
     assert plain_menu(out, "member-menu")[-2:] == ["Remove from group", "Hide folder"]
     removed = check("remove-via-menu", member + [tap("popup-item-remove-group", 4.9)])
-    assert first["key"] in removed and "1" in text(out, "remove-via-menu")
+    assert members(out, "remove-via-menu", removed) == [second["key"]]
     edit = reveal + [tap("popup-item-edit", 4.9)]
     edited = check("edit-group", edit)
     assert "loom-no-icon" in edited and "cat" in text(out, "edit-group")
@@ -102,28 +114,43 @@ def check_groups(out, run, tap, key, menu):
     collapse = save + [click(header, 4.6)]
     closed = check("collapse-group", collapse)
     (folded,) = matching(closed, "loom-group-")
-    (repos,) = matching(closed, "loom-tree-folders-repos-")
+    (repos,) = matching(closed, "loom-repos-")
     assert header["rect"][3] == 22 and folded["rect"][3] == 44
     assert header["rect"][1] == folded["rect"][1]
     assert first["label"] in repos["text"] and second["label"] in repos["text"]
     assert first["key"] not in closed and second["key"] not in closed
-    third = matching(closed, "loom-tree-folders-drag-")[0]
+    third = matching(closed, "loom-dir-")[0]
     joined = check("add-collapsed", collapse + [drag(third, matching(closed, "loom-group-")[0], 5.6)])
-    assert third["key"] not in joined and "3" in text(out, "add-collapsed")
+    (names,) = matching(joined, "loom-repos-")
+    assert third["key"] not in joined and len(names["text"].split(" · ")) == 3
     release = check(
-        "remove-member", save + [drag(made[source["key"]], matching(made, "loom-session-")[0], 4.7)]
+        "remove-member", save + [drag(made[source["key"]], matching(made, "loom-session-")[-1], 4.7)]
     )
-    assert "1" in text(out, "remove-member") and first["key"] in release
+    assert members(out, "remove-member", release) == [second["key"]]
+    onto = save + [drag(matching(made, "loom-dir-")[-1], made[second["key"]], 4.7)]
+    run("drop-label-add", onto, "sessions", fixture_at=5.13)
+    assert "Add to group" in text(out, "drop-label-add")
+    inside = [
+        row for row in matching(made, "loom-session-") if row["rect"][1] < matching(made, "loom-dir-")[2]["rect"][1]
+    ]
+    kept = check("drop-inside", save + [drag(made[source["key"]], inside[-1], 4.7)])
+    assert members(out, "drop-inside", kept) == [first["key"], second["key"]]
+    # The folder of the open session takes over its highlight while collapsed.
+    opened = next(row for row in matching(base, "loom-session-") if row["fill"] != "#00000000")
+    parent = [row for row in matching(base, "loom-dir-") if row["rect"][1] < opened["rect"][1]][-1]
+    away = {"type": "move", "t": 2, "x": 700, "y": 400}
+    shut = check("collapse-open", start + [click(parent, 1.4), away])
+    assert opened["key"] not in shut and shut[parent["key"]]["fill"] == opened["fill"]
     popup = [key("e", cmd=True, shift=True)]
     all_rows = check("popup-folders", popup)
     pop_drag = drag(
-        matching(all_rows, "loom-picker-folders-drag-")[0], matching(all_rows, "loom-popup-dir-")[1], 1.3
+        matching(all_rows, "loom-popup-dir-")[0], matching(all_rows, "loom-popup-dir-")[1], 1.3
     )
     saved = check("popup-group", popup + [pop_drag, tap("loom-group-save", 2.4)])
     assert matching(saved, "loom-popup-group-") and matching(saved, "loom-group-")
     compact = run("compact-folders", popup, "sessions", width=400)
     gesture = drag(
-        matching(compact, "loom-picker-folders-drag-")[0], matching(compact, "loom-popup-dir-")[1], 1.4
+        matching(compact, "loom-popup-dir-")[0], matching(compact, "loom-popup-dir-")[1], 1.4
     )
     small = run("compact-editor", popup + [gesture], "sessions", width=400, scheme="dark")
     resized = run(
@@ -203,6 +230,9 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
         assert all(
             "popup-item-" + action in actions for action in ("open-pr", "github", "copy-pr", "copy-branch")
         )
+    check("branch-card", [{"type": "move", "t": 3.2, "key": "loom-branch-pr-" + str(first)}])
+    card = text(out, "branch-card")
+    assert any("#17 · Open" in label for label in card) and str(first) not in card
     folder = [tap("loom-dir-" + str(first), 3.2, secondary=True)]
     normal = check("folder-menu", folder)
     expected = [

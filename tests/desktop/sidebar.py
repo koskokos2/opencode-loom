@@ -24,6 +24,13 @@ def instrument_changes(plugin, script, *, replace=False):
     init.write_text(code.replace(call, script if replace else call + "\n" + script, 1))
 
 
+def option(rows, label):
+    """The key of a row in a Desktop choice dialog."""
+    return next(
+        k for k, row in rows.items() if k and k.startswith("plugin-prompt-opt-") and row["label"] == label
+    )
+
+
 def titles(rows):
     return [row["label"] for k, row in rows.items() if k and k.startswith("loom-session-")]
 
@@ -180,8 +187,9 @@ def check_sidebar(out, run, tap, key, menu, gui):
     matches = menu("sessions") + [tap("loom-filter", 1.25), {"type": "type", "t": 1.5, "text": "toolchain"}]
     results = titles(run("boundary-results", matches, "sessions"))
     assert len(results) > 1
-    for case, arrow, expected in [("first", "ArrowUp", results[0]), ("last", "ArrowDown", results[-1])]:
-        steps = 1 if case == "first" else len(results)
+    # The arrows also stop at folder rows, so stay clear of the one above the first session.
+    for case, arrow, expected in [("first", None, results[0]), ("last", "ArrowDown", results[-1])]:
+        steps = len(results) * 2 if arrow else 0
         keys = [key(arrow, 2 + i * 0.1) for i in range(steps)]
         opened = run("boundary-" + case, matches + keys + [key("Enter", 2.2 + steps * 0.1)], "sessions")
         assert any(k and k.startswith("title-") and v.get("text") == expected for k, v in opened.items())
@@ -413,3 +421,6 @@ def check_live_sidebar(out, run, tap, key, menu, gui, repo, env, git, url, reque
     assert any(
         e.get("text") == "feat/new-tree" and "loom-rows" in e["path"] for e in elements(out, "discover-trees")
     )
+    from scroll import check_live_scroll
+
+    check_live_scroll(out, run, tap, gui, detached, repo, create, request, url)

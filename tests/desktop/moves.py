@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 
+from sidebar import option
+
 
 def model(settings):
     class Handler(BaseHTTPRequestHandler):
@@ -71,7 +73,7 @@ def popup_actions(run, tap, key, active, target):
         width=680,
         at=4.5,
     )
-    assert "loom-popup-filter" in cancelled and "popup-item-create" not in cancelled
+    assert "loom-popup-filter" in cancelled and "plugin-prompt-card" not in cancelled
     marked = run(
         "popup-mark", search + [key("Enter", 2.4, shift=True), tap("popup-item-read", 2.95)], live=active
     )
@@ -98,13 +100,8 @@ def check_moves(out, run, tap, key, directories, git, request, url, provider):
     choices = run("targets", actions, live=active)
 
     def move(folder):
-        choice = next(
-            k
-            for k, v in choices.items()
-            if k and k.startswith("popup-item-") and v.get("label") == str(folder)
-        )
-        # Keep the menu open while the other window changes the checkout.
-        return actions + [tap(choice, 4.5)]
+        # Keep the dialog open while the other window changes the checkout.
+        return actions + [tap(option(choices, folder.name), 4.5)]
 
     def location():
         return request(path)["data"]["location"]["directory"]
@@ -137,6 +134,16 @@ def check_moves(out, run, tap, key, directories, git, request, url, provider):
     assert (repo / "local.txt").read_text() == "Unsaved work" and not (target / "local.txt").exists()
     assert moved["loom-session-" + session["id"]]["rect"][1] > moved["loom-dir-" + str(target)]["rect"][1]
     request(path + "/move", {"directory": str(repo)})
+    fork = [*actions[:2], tap("popup-item-fork", 2.1)]
+    prompts = run("fork-choices", fork, live=active)
+    prompt = option(prompts, "Keep this turn active")
+    assert option(prompts, "Whole conversation") < prompt
+    run("fork-prompt", fork + [tap(prompt, 3)], live=active, at=6, writes=True)
+    assert shows("fork-prompt", "Keep this turn active")
+    copy = next(
+        row for row in request("session?limit=20")["data"] if row.get("fork", {}).get("sessionID") == session["id"]
+    )
+    assert not request("session/" + copy["id"] + "/message")["data"]
 
     def during(name, change):
         def external():
@@ -158,7 +165,7 @@ def check_moves(out, run, tap, key, directories, git, request, url, provider):
     assert location() == str(repo) and not removed.exists()
     assert shows("deleted", "Could not move the session") and "loom-dir-" + str(removed) not in rows
     created = run(
-        "new-tree", actions + [tap("popup-item-create", 2.6), key("Enter", 3.2)], live=active, at=6.5
+        "new-tree", actions + [tap(option(choices, "New worktree"), 2.6), key("Enter", 3.2)], live=active, at=6.5
     )
     new = location()
     assert new not in [str(d) for d in directories] and "loom-dir-" + new in created

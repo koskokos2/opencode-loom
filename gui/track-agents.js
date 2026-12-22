@@ -1,5 +1,9 @@
 const { observeActivity, formatElapsed } = require("./generated/agent-activity")
 
+// Desktop can approve a permission request on its own. Only show one that has
+// stayed pending this long, so approved requests don't flash as waiting.
+const ATTENTION_MS = 1200
+
 /** @param {WindowContext} ctx @param {()=>void} invalidate */
 function trackAgents(ctx, invalidate) {
   const { Sessions, Server, System, Toast } = ctx.services
@@ -23,6 +27,10 @@ function trackAgents(ctx, invalidate) {
   let handoff
   /** @type {TaskHandle|undefined} */
   let expiry
+  /** @type {Map<string,number>} */
+  const asked = new Map()
+  /** @type {TaskHandle|undefined} */
+  let attention
   let disposed = false
   let deadline = 0
   // Let each visible render request the next tick. Closing the last surface
@@ -104,11 +112,35 @@ function trackAgents(ctx, invalidate) {
         invalidate()
       })
   }
+  /** @param {LocalSession[]} rows @param {number} now */
+  function settle(rows, now) {
+    let next = Infinity
+    const pending = new Set()
+    const settled = rows.map((s) => {
+      if (s.status !== "waiting-permission") return s
+      pending.add(s.id)
+      const since = asked.get(s.id) ?? now
+      asked.set(s.id, since)
+      if (now - since >= ATTENTION_MS) return s
+      next = Math.min(next, since + ATTENTION_MS)
+      return { ...s, status: /** @type {const} */ ("busy") }
+    })
+    for (const id of asked.keys()) if (!pending.has(id)) asked.delete(id)
+    attention?.cancel()
+    attention = undefined
+    if (Number.isFinite(next) && !disposed)
+      attention = task.delay(Math.max(0.01, (next - now) / 1000), () => {
+        attention = undefined
+        invalidate()
+      })
+    return settled
+  }
   // Keep the model stable on clock ticks. Only a change to a family’s
   // activity (including the end of a quiet interval) needs a new grouping.
-  /** @param {LocalSession[]} rows */
-  function aggregate(rows) {
+  /** @param {LocalSession[]} listed */
+  function aggregate(listed) {
     const now = System.Now()
+    const rows = settle(listed, now)
     children.clear()
     parents.clear()
     for (const s of rows) if (s.parentId) parents.set(s.id, s.parentId)
@@ -172,8 +204,20 @@ function trackAgents(ctx, invalidate) {
     "tool.failed",
   ])
     Server.OnEvent("session." + event, { server: "local" }).Connect(receive)
+  // Each request gets its own delay, unless the session already shows as waiting.
+  Server.OnEvent("permission.replied", { server: "local" }).Connect((event) => {
+    /** @type {unknown} */
+    const payload = event.data
+    if (!payload || typeof payload !== "object" || !("sessionID" in payload)) return
+    if (typeof payload.sessionID !== "string") return
+    const since = asked.get(payload.sessionID)
+    if (since !== undefined && System.Now() - since < ATTENTION_MS) asked.delete(payload.sessionID)
+  })
   Server.Connected.Connect((connected) => {
     if (connected) return
+    asked.clear()
+    attention?.cancel()
+    attention = undefined
     observed = observeActivity()
     running.clear()
     conflicts = []
@@ -190,6 +234,7 @@ function trackAgents(ctx, invalidate) {
     timer?.cancel()
     handoff?.cancel()
     expiry?.cancel()
+    attention?.cancel()
   })
   /** @param {string} id */
   function elapsed(id) {

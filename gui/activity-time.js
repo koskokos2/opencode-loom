@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { relativeTime, RELATIVE_TIME_TICK_MS } = require("./generated/agent-activity")
+const { addSetting } = require("./settings-page")
 
 /** @param {WindowContext} ctx @param {TreeData} data */
 function installActivityTime(ctx, data) {
@@ -11,7 +12,7 @@ function installActivityTime(ctx, data) {
   /** @type {TaskHandle | undefined} */
   let refresh
   ctx.Disposing.Connect(() => refresh?.cancel())
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "activity-time",
     title: "Show last activity time",
     description: "Show how long ago an idle session last ran. Always shown in All.",

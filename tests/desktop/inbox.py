@@ -4,7 +4,11 @@ from groups import plain_menu
 from sidebar import elements
 
 
-def check_inbox(out, run, tap, key):
+def check_inbox(out, launch, tap, key):
+    # A permission request needs attention once it has been pending for 1.2 seconds.
+    def run(name, events):
+        return launch(name, [{**event, "t": event["t"] + 1.5} for event in events])
+
     start = [key("i", 0.45, cmd=True, alt=True)]
     rows = run("inbox", start)
     assert rows["loom-popup-active"]["label"] == "Inbox · 6"

@@ -259,9 +259,41 @@
 }
 
 /* The diff comes from GitHub, not a local clone. */
-.wcp-branch.wcp-preview-remote,
-.wcp-branch.wcp-preview-remote:hover {
-  border-color: var(--v2-state-fg-success, #3fb950);
+.wcp-preview-remote {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: 2px;
+  opacity: 0.55;
+}
+
+.wcp-preview-behind {
+  flex-shrink: 0;
+  color: var(--v2-text-text-muted, inherit);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wcp-preview-update {
+  gap: 4px;
+  height: 26px;
+  margin-left: 4px;
+  animation: wcp-preview-update-in 160ms ease-out;
+}
+
+.wcp-preview-update[data-state="failed"] svg {
+  color: var(--v2-state-fg-warning, #e3a33b);
+}
+
+@keyframes wcp-preview-update-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wcp-preview-update {
+    animation: none;
+  }
 }
 
 .wcp-preview-number {

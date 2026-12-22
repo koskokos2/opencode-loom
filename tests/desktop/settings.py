@@ -43,27 +43,27 @@ def check_editor(out, run, tap, key, gui, folder):
 
 
 def check_settings(out, run, tap, key):
-    settings = [
-        key(",", 0.4, cmd=True),
-        tap("settings-nav-extensions", 0.9),
-        tap("settings-extensions-tab-plugins", 1.4),
-    ]
+    # Loom's settings have their own page in the Settings navigation.
+    settings = [key(",", 0.4, cmd=True), tap("settings-nav-opencode-worktree-sidebar.loom", 0.9)]
     rows = run("settings", settings, "sessions")
-    assert "plugin-switch-opencode-worktree-sidebar" in rows
+    assert "loom-setting-hidden-folders" in rows
     folder = next(k.removeprefix("loom-dir-") for k in rows if k and k.startswith("loom-dir-"))
     gui = Path(__file__).resolve().parents[2] / "gui"
     check_editor(out, run, tap, key, gui, folder)
     plugin = seeded(out, gui, "hidden-settings", {"folders": {"hidden": [folder]}})
     hidden = run("hidden-settings", settings, "sessions", height=3600, plugin=plugin)
     assert "loom-dir-" + folder not in hidden
-    assert "setting-plugin-opencode-worktree-sidebar-popup-shortcut" in hidden
-    assert "setting-plugin-opencode-worktree-sidebar-hidden-folders" in hidden
-    control = "js:opencode-worktree-sidebar:setting:"
-    assert hidden[control + "popup-shortcut"]["text"].endswith("E")
+    assert "loom-setting-popup-shortcut" in hidden and "loom-setting-hidden-folders" in hidden
+    control = "loom-control-"
+
+    def value(name, setting):
+        return next(e["text"] for e in elements(out, name) if control + setting in e["path"] and e.get("text"))
+
+    assert value("hidden-settings", "popup-shortcut").endswith("E")
     restore = settings + [tap(control + "hidden-folders", 2.1), key("ArrowDown", 2.5), key("Enter", 2.9)]
     shown = run("restored-folder", restore, "sessions", height=3600, plugin=plugin)
     assert "loom-dir-" + folder in shown
-    assert shown[control + "hidden-folders"]["text"] == "None"
+    assert value("restored-folder", "hidden-folders") == "None"
 
     def search(text):
         return [
@@ -76,7 +76,7 @@ def check_settings(out, run, tap, key):
     assert any(e.get("text") == "Agent prompts" for e in elements(out, "search"))
 
     def view(name, setting, events=()):
-        button = "js:opencode-worktree-sidebar:setting:" + setting
+        button = control + setting
         return run(name, settings + [tap(button, 2.1), *events], "sessions", height=2200)
 
     assert "loom-prompt-text" in view("prompts", "agent-prompts")
@@ -86,7 +86,7 @@ def check_settings(out, run, tap, key):
         key("a", 3, cmd=True),
         {"type": "type", "text": custom, "every": 0.018, "t": 3.2},
         tap("loom-prompt-save", 4.2),
-        tap("js:opencode-worktree-sidebar:setting:agent-prompts", 5),
+        tap(control + "agent-prompts", 5),
     ]
     view("saved", "agent-prompts", edit)
     view(
@@ -97,7 +97,7 @@ def check_settings(out, run, tap, key):
             tap("loom-prompt-reset", 5.7),
             tap("loom-prompt-save", 6.2),
             key("Enter", 6.8),
-            tap("js:opencode-worktree-sidebar:setting:agent-prompts", 7.5),
+            tap(control + "agent-prompts", 7.5),
         ],
     )
 

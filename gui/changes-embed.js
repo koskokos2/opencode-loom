@@ -1,7 +1,14 @@
 const { createChannel } = require("./generated/channel")
 
 /** @typedef {{sessionId:string,directory:string,tab:string}} Binding */
-/** @typedef {{ready:(binding:Binding)=>void,receive:(binding:Binding,message:unknown)=>void,failed?:(error:string)=>void,unbound?:()=>void}} Handlers */
+/** @typedef {{ready:(binding:Binding)=>void,receive:(binding:Binding,message:unknown)=>void,failed?:(error:string)=>void,unbound?:()=>void,theme?:()=>import("../src/changes-panel/page-state").PageTheme}} Handlers */
+
+// These still count when they arrive just after another tab covered this one. Without them the page would wait for
+// a reply, or show commits the host doesn't know it moved to. Anything that acts on the desktop is dropped.
+const LASTING = new Set(["read", "cancel", "prShown", "settings"])
+/** @param {unknown} body */
+const lasting = (body) =>
+  !!body && typeof body === "object" && "kind" in body && typeof body.kind === "string" && LASTING.has(body.kind)
 
 // The browser belongs to this window. Changing the session or tab replaces
 // its transport, while moving the same tab to full width only moves ui.embed.
@@ -173,7 +180,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
         return safe() && Embeds.PostMessage(id, packet)
       },
       receive: (body) => {
-        if (active()) handlers.receive(binding, body)
+        if (active() || lasting(body)) handlers.receive(binding, body)
       },
       fail,
     })
@@ -195,6 +202,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
         sessionId: current.sessionId,
         tab: current.tab,
         directory: current.directory,
+        theme: handlers.theme?.(),
       })
       // A newly launched engine can take several seconds to deliver its
       // first page messages. Back off without increasing the message count.
@@ -212,7 +220,11 @@ function createChangesEmbed(ctx, bundle, handlers) {
     const token = ++generation
     const until = System.Now() + 45000
     try {
-      const created = await Embeds.CreateAsync({ url: "about:blank", title: "Git changes" })
+      const created = await Embeds.CreateAsync({
+        url: "about:blank",
+        title: "Git changes",
+        backgroundColor: "bg-base",
+      })
       if (obsolete(token)) return Embeds.Close(created)
       id = created
       changed.Fire()

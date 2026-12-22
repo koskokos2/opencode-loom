@@ -45,6 +45,7 @@ function fixture() {
     Disposing: signal(),
     FocusChanged: signal(),
     services: {
+      App: { VisibilityChanged: signal() },
       Server: {
         Connected: signal(),
         IsLive: () => true,
@@ -77,7 +78,7 @@ function fixture() {
   }
   return { ctx, jobs, tick, events }
 }
-test("local Git checks start without a focus event and rearm without cancelling the running task", async () => {
+test("local Git checks start without a focus event, continue in an unfocused window and rearm without cancelling the running task", async () => {
   const { ctx, tick, jobs } = fixture()
   ctx.AddSetting = () => {}
   ctx.services.Sessions.Routed = () => ({ serverId: "local", directory: "/repo" })
@@ -110,7 +111,12 @@ test("local Git checks start without a focus event and rearm without cancelling 
   expect(background).toEqual([])
   expect(cancelled).toHaveLength(0)
   ctx.FocusChanged.Fire(false)
+  expect(jobs.size).toBe(1)
+  ctx.services.App.VisibilityChanged.Fire(false)
   expect(jobs.size).toBe(0)
+  ctx.services.App.VisibilityChanged.Fire(true)
+  expect(jobs.size).toBe(1)
+  expect(background).toEqual([])
   ctx.FocusChanged.Fire(true)
   expect(jobs.size).toBe(1)
   expect(background).toEqual(["gitFetch", "health"])
@@ -118,7 +124,7 @@ test("local Git checks start without a focus event and rearm without cancelling 
   expect(jobs.size).toBe(0)
 })
 
-test("Git maintenance pauses on blur, skips hidden folders and honors disabled fetch", async () => {
+test("Git maintenance pauses while hidden, skips hidden folders and honors disabled fetch", async () => {
   const { ctx, tick, jobs } = fixture()
   const store = ctx.services.Store.Value("fetch", { minutes: 3 })
   ctx.services.Store.Value = () => store
@@ -149,6 +155,7 @@ test("Git maintenance pauses on blur, skips hidden folders and honors disabled f
   await tick()
   expect(polls[1]).toEqual(["/other", "/repo"])
   ctx.FocusChanged.Fire(false)
+  ctx.services.App.VisibilityChanged.Fire(false)
   expect(jobs.size).toBe(0)
   store.Set({ minutes: 0 })
   ctx.FocusChanged.Fire(true)

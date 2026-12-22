@@ -19,6 +19,8 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
   /** @type {{pr:Detail,session:string,intent:Intent,key:string,stale:boolean,focus?:boolean}|undefined} */
   let current
   let busy = false
+  // A one-click action, which leaves an open reply or edit as it is.
+  let acting = false
   let errorText = ""
   function dismiss() {
     if (current?.intent.draft) {
@@ -41,9 +43,8 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
   }
   async function save(alternative = false) {
     const item = current
-    if (!item || item.stale || busy || polish.busy()) return
-    const active = () =>
-      current === item && (item.intent.inline || item.intent.direct ? visible(item.pr) : Dialog.IsOpen(id))
+    if (!item || item.stale || busy || acting || polish.busy()) return
+    const active = () => current === item && (item.intent.inline ? visible(item.pr) : Dialog.IsOpen(id))
     if (!active()) return
     const intent = alternative ? item.intent.alternative : item.intent
     if (!intent) return
@@ -65,20 +66,34 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
       refresh(item.pr)
     } catch (cause) {
       const message = (cause instanceof Error ? cause.message : String(cause)).slice(0, 2000)
-      if (item.intent.direct) {
-        current = undefined
-        Toast.Error(message)
-      } else if (current === item) errorText = message
+      if (current === item) errorText = message
       else Toast.Error(message)
     } finally {
       busy = false
       changed.Fire()
     }
   }
+  /** @param {Detail} pr @param {string} session @param {Intent} intent */
+  async function run(pr, session, intent) {
+    acting = true
+    changed.Fire()
+    try {
+      if (!(await writes.submit(pr, session, intent, "", () => visible(pr)))) return
+      intent.applied?.()
+      if (!intent.quiet) Toast.Show({ title: intent.success || "Updated on GitHub", description: prKey(pr) })
+      refresh(pr)
+    } catch (cause) {
+      Toast.Error((cause instanceof Error ? cause.message : String(cause)).slice(0, 2000))
+    } finally {
+      acting = false
+      changed.Fire()
+    }
+  }
   /** @param {Detail} pr @param {Intent} intent */
   async function open(pr, intent) {
     const session = routed()
-    if (!session || busy || (current && !current.intent.inline) || !visible(pr)) return
+    if (!session || busy || acting || (current && !current.intent.inline) || !visible(pr)) return
+    if (intent.direct) return run(pr, session, intent)
     const key = [session, prKey(pr), pr.viewer, intent.draft?.key].join("\n")
     if (current) {
       // Comment toggles the new-comment form; other actions focus their open form.
@@ -115,7 +130,6 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
       }
       polish.reset()
       editor.SetText(saved?.text ?? intent.draft?.initial ?? "")
-      if (intent.direct) return void save()
       if (intent.inline) return changed.Fire()
       Dialog.Open(id)
       if (intent.draft)
@@ -123,7 +137,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
           if (Dialog.IsOpen(id)) editor.Focus()
         })
     }
-    if (intent.inline || intent.direct) return start()
+    if (intent.inline) return start()
     exit()
     task.defer(() => {
       if (!Dialog.AnyOpen()) start()
@@ -141,7 +155,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
     const tools = busy ? [] : intent.actionTools?.(update) || []
     const confirm =
       intent.tone === "merge"
-        ? mergeButton(label, busy || current.stale, () => void save(), tools)
+        ? mergeButton(label, busy || acting || current.stale, () => void save(), tools)
         : ui.button({
             key: "loom-write-confirm",
             text: label,
@@ -149,7 +163,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
             // Desktop's confirm uses the contrast button; dialogs with a text field submit.
             variant: intent.danger ? "danger" : inline || intent.draft ? "submit" : "primary",
             autofocus: !inline && !intent.draft && !intent.danger,
-            disabled: busy || current.stale,
+            disabled: busy || acting || current.stale,
             onPress: () => void save(),
           })
     const buttons = ui.row(
@@ -187,7 +201,7 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
                 text: intent.alternative.action,
                 size: inline ? "small" : undefined,
                 variant: "outline",
-                disabled: busy || current.stale,
+                disabled: busy || acting || current.stale,
                 onPress: () => void save(true),
               }),
             ]
@@ -266,6 +280,11 @@ function writeDialog(ctx, rpc, exit, refresh, visible) {
     const item = current
     if (!item?.intent.inline || item.session !== routed() || item.pr.id !== pr.id || item.pr.viewer !== pr.viewer)
       return
+    // Submitting checks the thread against what's on screen, so a reply that arrived meanwhile counts as read.
+    if (item.pr !== pr && !busy) {
+      item.pr = pr
+      item.intent = item.intent.follow?.(pr) ?? item.intent
+    }
     const index = rows.findIndex((row) => row.id === item.intent.inline || row.reply === item.intent.inline)
     if (index < 0) return
     if (item.focus) {

@@ -75,8 +75,33 @@ function branchPrs(rpc, git, saved, invalidate, now) {
       if (!disposed && token !== revision) refresh(true)
     }
   }
+  /** Shows what the PR panel just read on the folders with that PR, ahead of the next refresh.
+   * @param {import("./pr-history").Detail} pr @param {number} waiting */
+  function apply(pr, waiting) {
+    /** @type {BranchPr["state"]} */
+    const state = pr.state === "MERGED" ? "merged" : pr.draft ? "draft" : "open"
+    const approvals = pr.reviewers.filter((r) => r.state === "approved").length
+    const { review, checks, mergeState, title } = pr
+    let applied = false
+    for (const [path, old] of byPath) {
+      if (old.number !== pr.number || old.repo.toLowerCase() !== pr.repo.toLowerCase()) continue
+      if (pr.state === "CLOSED") byPath.delete(path)
+      else {
+        const known = { ...old, waiting: old.waiting || 0, approvals: old.approvals || 0 }
+        const next = { ...known, state, waiting, review, checks, mergeState, approvals, title }
+        if (JSON.stringify(next) === JSON.stringify(known)) continue
+        byPath.set(path, next)
+      }
+      applied = true
+    }
+    if (!applied) return
+    // A refresh already under way may have been answered before this read.
+    if (busy) revision++
+    invalidate()
+  }
   return {
     byPath,
+    apply,
     refresh,
     dispose,
     onBranchPrs: (/** @type {(rows:BranchPr[])=>void} */ callback) => {

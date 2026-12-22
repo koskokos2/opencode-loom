@@ -185,7 +185,7 @@ module.exports = {
   "pr.new": "New",
   "pr.newThread": "New thread",
   "pr.newCount": "{{count}} new",
-  "pr.markSeen": "Mark threads seen",
+  "pr.markSeen": "Mark seen",
   "pr.markRead": "Mark read",
   "pr.markUnread": "Mark unread",
   "pr.markAllRead": "Mark all read",

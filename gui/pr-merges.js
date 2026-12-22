@@ -1,20 +1,17 @@
 const { prKey } = require("./generated/pr-queue")
+const { t } = require("./pr-parts")
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {import("../src/rpc/github-types").PendingMerge|"merged"|"failed"} State */
 /** @typedef {{key:string,pr:BranchPr,state:State,at:number,viewer:string}} Entry */
-const labels = {
-  queued: "In the merge queue",
-  auto: "Auto-merge enabled",
-  pending: "Awaiting merge confirmation",
-  merged: "Merged",
-  failed: "Merge needs attention",
-}
+/** @param {State} state @param {number} number */
+const mergeLabel = (state, number) => t(state === "merged" ? "pr.mergedToast" : `pr.merge.${state}`, { number })
 /** @param {Entry} item @param {Detail} pr @param {number} now @returns {State} */
 function outcome(item, pr, now) {
-  if (!pr.headSha || item.state === "merged" || item.state === "failed") return item.state
+  if (!pr.headSha || item.state === "merged") return item.state
   if (pr.headSha !== item.pr.headSha || pr.state === "CLOSED") return "failed"
   if (pr.state === "MERGED") return "merged"
   if (pr.merge?.pending) return pr.merge.pending
+  // GitHub stopped reporting the merge.
   if ((item.state === "queued" || item.state === "auto") && now - item.at > 120000) return "pending"
   return item.state
 }
@@ -44,20 +41,20 @@ function mergeTracker(ctx, rpc, notify) {
   function observe(pr) {
     const item = find(pr)
     if (!item || closed) return
-    if (item.viewer !== pr.viewer) {
+    const reopened = item.state === "merged" && pr.state === "OPEN" && pr.headSha !== item.pr.headSha
+    if (reopened || item.viewer !== pr.viewer) {
       list = list.filter((row) => row !== item)
       notify()
       return
     }
     const next = outcome(item, pr, System.Now())
     if (next === item.state) return
-    list = list.map((row) => (row === item ? { ...row, state: next, at: System.Now() } : row))
-    Toast.Show({ title: labels[next], description: item.key })
-    notify()
+    record({ ...pr, headSha: item.pr.headSha || pr.headSha }, next)
+    Toast.Show({ title: mergeLabel(next, item.pr.number), description: item.key })
   }
   async function refresh() {
     for (const item of list) {
-      if (closed || item.state === "merged" || item.state === "failed" || checking.has(item.key)) continue
+      if (closed || item.state === "merged" || checking.has(item.key)) continue
       checking.add(item.key)
       try {
         const result = await rpc("githubPullRequest", { repo: item.pr.repo, number: item.pr.number })
@@ -78,4 +75,4 @@ function mergeTracker(ctx, rpc, notify) {
   })
   return { record, observe, refresh, find, list: () => list }
 }
-module.exports = { mergeTracker, outcome, labels }
+module.exports = { mergeTracker, outcome, mergeLabel }

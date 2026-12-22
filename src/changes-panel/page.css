@@ -1,133 +1,42 @@
+/* Desktop 2.5 drew this panel with its own kit and global styles. The same
+   files, in the same cascade layers, stand in for them here. */
+@layer theme, base, components, utilities;
+@import "./desktop-kit/colors.css" layer(theme);
+@import "./desktop-kit/tokens.css";
+@import "./desktop-kit/base.css" layer(base);
+@import "./desktop-kit/scrollbar.css" layer(base);
+@import "./desktop-kit/submit.css";
+@import "./desktop-kit/button.css";
+@import "./desktop-kit/icon-button.css";
+@import "./desktop-kit/text-input.css";
+@import "./desktop-kit/tooltip.css";
+
+:root {
+  --font-family-text: var(--font-family-sans);
+  --line-height-large: 150%;
+}
 /* A block parent gives the panel's inline-size container its full width. */
 html,
 body {
   height: 100%;
-  margin: 0;
   overflow: hidden;
-  background: var(--v2-background-bg-base, Canvas);
-  color: var(--v2-text-text-base, CanvasText);
-  font: 13px var(--font-family-sans, system-ui);
-  --v2-elevation-floating: 0 4px 18px #0003;
 }
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-:where(button, input) {
-  font: inherit;
-  color: inherit;
-  padding: 0;
-  margin: 0;
-  background: none;
-  border: none;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-button:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--v2-text-action-primary-base, Highlight);
-  outline-offset: -2px;
-}
-[data-component="tooltip-v2-trigger"] {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-[data-component="tooltip-v2"] {
-  position: fixed;
-  z-index: 1000;
-  max-width: min(320px, 100vw - 8px);
-  max-height: calc(100vh - 8px);
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  padding: 4px 6px;
-  border-radius: 4px;
-  background: var(--v2-background-bg-layer-01, Canvas);
-  box-shadow: var(--v2-elevation-floating);
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 530;
-  letter-spacing: 0.05px;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  user-select: none;
-}
-/* Desktop 2.5 provided these dimensions outside the panel stylesheet.
-   Keep specificity low so the branch chip and compact toolbar can override them. */
-:where([data-component="button-v2"], [data-component="icon-button-v2"]) {
-  display: inline-flex;
-  flex-shrink: 0;
-  justify-content: center;
-  align-items: center;
-  border-radius: 6px;
-  user-select: none;
-}
-:where([data-component="button-v2"]) {
-  gap: 6px;
-  height: 28px;
-  padding-inline: 11px;
-  font-weight: 530;
-  line-height: 20px;
-  letter-spacing: -0.04px;
-  font-variant-numeric: tabular-nums;
-}
-:where([data-component="button-v2"][data-size="small"]) {
-  height: 24px;
-  padding-inline: 9px;
-  border-radius: 4px;
-}
-:where([data-component="button-v2"][data-size="large"]) {
-  height: 32px;
-  padding-inline: 15px;
-}
-:where([data-component="icon-button-v2"]) {
-  width: 24px;
-  height: 24px;
-}
-:where([data-component="icon-button-v2"][data-size="small"]) {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-}
-:where([data-component="icon-button-v2"][data-size="large"]) {
-  width: 28px;
-  height: 28px;
-}
-:where(button)[data-variant="ghost-muted"] {
-  color: var(--v2-text-text-muted);
-}
-:where(button:is(:hover:enabled, [aria-pressed="true"]))[data-variant] {
-  background: var(--v2-overlay-simple-overlay-hover);
-  color: var(--v2-text-text-base);
-}
-/* Keep Desktop defaults below the panel's own active split/context styles. */
-.wcp-bar :where(button[data-variant="ghost-muted"]) {
-  color: var(--v2-icon-icon-muted, var(--v2-text-text-muted));
-  cursor: default;
-}
-.wcp-bar :where(button[data-variant]:is(:active, [aria-pressed="true"]):enabled) {
-  background: var(--v2-overlay-simple-overlay-pressed, var(--v2-overlay-simple-overlay-hover));
-  color: var(--v2-icon-icon-base, var(--v2-text-text-base));
-}
-.wcp-bar button[data-variant]:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.wcp-bar button[data-variant]:focus-visible {
-  outline-offset: 2px;
-}
-.wcp-search input {
-  height: 28px;
-  padding: 0 8px;
-  box-shadow: inset 0 0 0 1px var(--v2-border-border-base);
-  border-radius: 6px;
+/* Desktop 2.5's window body. */
+body {
   background: var(--v2-background-bg-base);
+  color: var(--v2-text-text-base);
+  font-family: var(--font-family-text);
+  font-size: 13px;
+  font-weight: 440;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* Desktop 2.5 bundled OpenMono without ligatures; an installed copy has them. */
+code,
+pre,
+.wcp-lines,
+.wcp-diff {
+  font-variant-ligatures: none;
 }
 .wcp-branch svg {
   flex-shrink: 0;
@@ -213,7 +122,7 @@ input:focus-visible {
   white-space: nowrap;
 }
 .wcp-index-progress .wts-spinner {
-  color: var(--v2-text-action-primary-base, Highlight);
+  color: Highlight;
   margin: 0;
   width: 12px;
   height: 12px;

@@ -700,6 +700,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "behind": {
             "type": "number",
           },
+          "branch": {
+            "type": "string",
+          },
         },
         "type": "object",
       },

@@ -72,6 +72,14 @@ function withCode(key, name, value) {
   const [before, after = ""] = t(key, { [name]: "\u0000" }).split("\u0000")
   return [{ text: before }, { text: value, mono: true, size: 11 }, { text: after }].filter((part) => part.text)
 }
+// A toolbar action that keeps only its icon in a compact bar. The tooltip then names it.
+/** @param {boolean} compact @param {{key:string,icon:string,text:string,help?:string,size:"small",variant:ButtonVariant,onPress:()=>void}} action */
+function toolButton(compact, action) {
+  const ui = require("@opencode/ui")
+  if (!compact) return ui.button(action)
+  const { text, help, ...rest } = action
+  return ui.iconButton({ ...rest, label: text, help: help ? `${text}: ${help}` : text })
+}
 module.exports = {
   withCode,
   loadError,
@@ -80,6 +88,7 @@ module.exports = {
   rule,
   band,
   toolbar,
+  toolButton,
   pill,
   emptyText,
   readingWidth,

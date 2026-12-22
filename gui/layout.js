@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { installSidebarFilter } = require("./sidebar-filter")
+const { addSetting } = require("./settings-page")
 
 const fitHeight = 430
 // Search, activity strip, a complete folder row and the coexistence label.
@@ -27,6 +28,8 @@ function installLayout(ctx, tree, data, openPanel, open) {
   let short = false
   /** @param {string} value */
   const set = (value) => {
+    // The dock is a separate slot with its own list.
+    if ((value === "right") !== (layout.Get() === "right")) tree.detach()
     layout.Set(value)
     changed.Fire()
   }
@@ -39,7 +42,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
     { id: "right", title: "Dock on right" },
     { id: "native", title: "Show OpenCode list" },
   ]
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "left-mode",
     title: "Worktree sidebar",
     description:
@@ -179,9 +182,13 @@ function installLayout(ctx, tree, data, openPanel, open) {
       })
     }
     if (height) short = height < fitHeight && wantsFit()
-    if (short) return null
     if (layout.Get() === "right") return null
-    if (layout.Get() === "native")
+    if (short) {
+      tree.detach()
+      return null
+    }
+    if (layout.Get() === "native") {
+      tree.detach()
       return ui.row({ h: 28, w: "full", align: "center" }, [
         ui.frame(
           {
@@ -203,10 +210,14 @@ function installLayout(ctx, tree, data, openPanel, open) {
           [ui.icon("folder", { size: 16 }), ui.text("Worktrees", { truncate: true, grow: 1 })],
         ),
       ])
+    }
     const header = App.Platform === "windows" ? 0 : 50
     const available = height - header - 10 - (layout.Get() === "sessions" && fit() ? 0 : 147)
     const h = fit() ? Math.ceil(available) + 1 : Math.min(available - 105, Math.floor(available * 0.68))
-    if (h < minimumTreeHeight) return null
+    if (h < minimumTreeHeight) {
+      tree.detach()
+      return null
+    }
     const footer = fit()
       ? afterTree()
       : ui.row({ h: 22, w: "full", align: "center", pl: 8 }, [
@@ -224,7 +235,11 @@ function installLayout(ctx, tree, data, openPanel, open) {
         height = next
         changed.Fire()
       }
-      if (layout.Get() !== "right" || Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) return null
+      if (layout.Get() !== "right") return null
+      if (Layout.Narrow() || (bounds.width ?? 0) < 900 || !height) {
+        tree.detach()
+        return null
+      }
       renderedRequest = searchRequest.Version()
       return ui.col({ key: "loom-right", w: 280, h: "full", pr: 10, pb: 10 }, [
         tree.render(false, "full", filters(), undefined, () => open("messages")),
@@ -250,7 +265,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("left-sidebar", "Switch between worktrees and OpenCode list", restore, "mod+alt+l")
   command("dock", "Toggle worktrees on the right", dock, "mod+alt+r")
   command("refresh", "Refresh worktrees", () => void data.refresh())
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "popup-shortcut",
     title: "Sessions shortcut",
     description: "To change this shortcut, open Settings → Shortcuts and search for Loom: Sessions.",
@@ -290,7 +305,7 @@ function installLayout(ctx, tree, data, openPanel, open) {
   command("next-session", "Next session in tree", () => tree.move(1))
   command("previous-session", "Previous session in tree", () => tree.move(-1))
   const shiftTab = Store.Value("shiftTab", { enabled: true })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "shift-tab",
     title: "Open Sessions with Shift+Tab in the composer",
     render: () =>

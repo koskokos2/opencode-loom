@@ -154,9 +154,7 @@ def check_appearance(out, run, tap, key, fixture):
             assert contrast(out / name, rect) < 10
             assert rows["loom-filter"]["rect"][0] == x + 8
             if prefix == "dir":
-                handle = target.replace("loom-dir-", "loom-tree-folders-drag-")
-                assert rows[handle]["rect"] == [x + 8, y + (h - 14) / 2, 14, 14]
-                assert contrast(out / name, rows[handle]["rect"]) > 30
+                assert contrast(out / name, [x + 8, y + (h - 14) / 2, 14, 14]) > 30
             hover = name + "-" + control
             event = {"type": "move", "t": 0.6, "key": target}
             moved = run(hover, [event], "sessions", scheme=theme, source=source)
@@ -299,15 +297,17 @@ def check_appearance(out, run, tap, key, fixture):
 
     short = page("appearance-short", [])
     more = next(
-        k for k, v in short.items() if k and k.startswith("loom-extend-") and v["label"] == "Show more (7)"
+        k for k, v in short.items() if k and k.startswith("loom-extend-") and v["label"] == "Show more"
     )
     fewer = more.replace("loom-extend-", "loom-reduce-")
     marker = more.replace("loom-extend-", "loom-hidden-status-")
     assert short[marker]["rect"][2:] == [12, 12]
     expand = [tap(more, 0.7)]
     partial = page("appearance-partial", expand)
+    listed = [sum(bool(k and k.startswith("loom-session-")) for k in rows) for rows in (short, partial)]
+    assert listed[1] > listed[0]
     assert marker not in partial
-    assert partial[more]["label"] == "Show more (5)" and partial[fewer]["label"] == "Show less"
+    assert partial[more]["label"] == "Show more" and partial[fewer]["label"] == "Show less"
     reset = page("appearance-reduce", expand + [tap(fewer, 1.3)])
     assert marker in reset
     assert reset[more]["label"] == short[more]["label"] and fewer not in reset

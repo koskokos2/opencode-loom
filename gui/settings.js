@@ -2,6 +2,7 @@ const { savedValue } = require("./stores")
 const { scrollFades } = require("./scroll-fades")
 const { promptSettings } = require("./prompt-settings")
 const { tabRetention } = require("./tab-retention")
+const { addSetting } = require("./settings-page")
 /** @param {TreeData} data @param {ReturnType<ReturnType<typeof tabRetention>>} counts @param {boolean} connected */
 function diagnostics(data, counts, connected) {
   const projects = data.projects()
@@ -33,7 +34,7 @@ function installSettings(ctx, data, records) {
   const counts = tabRetention(ctx, data)
   promptSettings(ctx)
   const polish = savedValue(Store, "polishButton", { enabled: true })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "polish-button",
     title: "Show polish wand",
     keywords: "Loom writing grammar",
@@ -46,7 +47,7 @@ function installSettings(ctx, data, records) {
         onChange: () => polish.Set({ enabled: !polish.Get().enabled }),
       }),
   })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "sprint-prs",
     title: "Show Sprint in Pull requests",
     keywords: "Linear teams",
@@ -164,7 +165,7 @@ function installSettings(ctx, data, records) {
       if (id === "diagnostics") void refresh()
       Dialog.Open(id)
     }
-    ctx.AddSetting({
+    addSetting(ctx, {
       id,
       title,
       description,

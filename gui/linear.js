@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
+const { addSetting } = require("./settings-page")
 
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {ReturnType<typeof import("./pr-data").createPrData>} records */
 function installLinear(ctx, rpc, records) {
@@ -251,7 +252,7 @@ function installLinear(ctx, rpc, records) {
     void load()
   }
   ctx.AddDialog({ id: "linear", title: "Linear account and teams", size: "large", render, onDismiss: cancel })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "linear-account",
     title: "Linear account and teams",
     description: "Connect Linear and choose which teams appear in Sprint.",

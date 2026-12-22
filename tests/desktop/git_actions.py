@@ -67,7 +67,9 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     hook = repo / ".git/hooks/pre-push"
     hook.write_text("#!/bin/sh\necho 'Checking local push' >&2\nsleep 3\nexit 1\n")
     hook.chmod(0o700)
-    streaming = launch("streaming", push, 3.8)
+    quiet = launch("quiet-push", push, 3.8)
+    assert "loom-git-status" not in quiet and "Push main…" in text("quiet-push")
+    streaming = launch("streaming", push + [tap("loom-push-" + str(repo), 3.0)], 4.2)
     assert "Running" in streaming["loom-git-status"]["text"]
     assert "Checking local push" in text("streaming"), text("streaming")[-10:]
     hook.unlink()
@@ -77,13 +79,13 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     remote.rename(offline)
     try:
         failed = launch("offline-push", push, 5)
-        assert "Failed" in failed["loom-git-status"]["text"]
+        assert "loom-git-status" not in failed and "Push main failed" in text("offline-push")
         assert "loom-push-" + str(repo) in failed
         assert command(offline, "rev-parse", "main") == original
     finally:
         offline.rename(remote)
     sent = launch("push", push)
-    assert sent["loom-git-status"]["text"] == "Push main · Completed"
+    assert "loom-git-status" not in sent and "Push main completed" in text("push")
     assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "main")
     assert "loom-push-" + str(repo) not in sent
     # Drop only the acknowledgement, after Git has updated the remote.
@@ -101,7 +103,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     hook.write_text("#!/bin/sh\necho push >> .git/push-attempts\n")
     hook.chmod(0o700)
     try:
-        lost = launch("lost-push", push, 5.5, plugin=plugin)
+        lost = launch("lost-push", push + [tap("toast-action-0", 4.4)], 5.5, plugin=plugin)
         assert "Result unknown" in lost["loom-git-status"]["text"]
         assert "loom-git-dismiss" in lost and "loom-git-fix" not in lost
         assert "Check the checkout before retrying" in "\n".join(text("lost-push"))
@@ -111,7 +113,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
         commit(repo, "dismiss.txt", "Check dismissal")
         dismissed = launch(
             "dismiss-unknown",
-            push + [tap("loom-git-dismiss", 4.6), key("i", 5.3, cmd=True, alt=True)],
+            push + [tap("toast-action-0", 4.0), tap("loom-git-dismiss", 4.6), key("i", 5.3, cmd=True, alt=True)],
             6.5,
             plugin=plugin,
         )
@@ -138,7 +140,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
         change.result()
     assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "HEAD")
     assert "loom-push-" + str(repo) not in refreshed
-    assert refreshed["loom-changes-" + str(repo)]["label"] == "Changes · 1"
+    assert refreshed["loom-changes-" + str(repo)]["label"] == "1 changed file · Changes"
     git("restore", "external.txt")
     command(peer, "pull", "--ff-only")
     commit(peer, "two.txt", "Incoming")
@@ -146,7 +148,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     git("fetch")
     pull = [tap("loom-pull-" + str(repo), 1.95)]
     received = launch("pull", pull)
-    assert received["loom-git-status"]["text"] == "Pull main · Completed"
+    assert "loom-git-status" not in received and "Pull main completed" in text("pull")
     assert (repo / "two.txt").read_text() == "Incoming\n"
     assert "loom-pull-" + str(repo) not in received
     git("branch", "topic")
@@ -158,7 +160,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     ]
     switched = launch("switch", switch, 6.3)
     assert command(repo, "branch", "--show-current") == "topic", text("switch")[-12:]
-    assert "Completed" in switched["loom-git-status"]["text"]
+    assert "loom-git-status" not in switched and "Switch to topic completed" in text("switch")
     commit(peer, "three.txt", "Update base")
     command(peer, "push")
     git("fetch")
@@ -180,7 +182,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
         )
     merge = palette("> merge branch:topic")
     merged = launch("merge", merge, 5.2)
-    assert "Completed" in merged["loom-git-status"]["text"]
+    assert "loom-git-status" not in merged and "Merge origin/main completed" in text("merge")
     assert (repo / "three.txt").read_text() == "Update base\n"
     commit(repo, "extra.txt", "Local commit")
     commit(peer, "four.txt", "Updated again")
@@ -188,7 +190,8 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     git("fetch")
     rebase = palette("> rebase branch:topic")
     rebased = launch("rebase", rebase, 5.4)
-    assert "Completed" in rebased["loom-git-status"]["text"], text("rebase")[-10:]
+    assert "loom-git-status" not in rebased
+    assert "Rebase onto origin/main completed" in text("rebase"), text("rebase")[-10:]
     assert command(repo, "rev-parse", "HEAD^") == command(remote, "rev-parse", "main")
     assert (repo / "extra.txt").read_text() == "Local commit\n"
     git("switch", "main")
@@ -197,21 +200,19 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     command(peer, "push")
     git("fetch")
     failed = launch("blocked", pull)
-    assert "loom-git-stash" in failed and "Failed" in failed["loom-git-status"]["text"]
+    assert "loom-git-status" not in failed and "Stash, pull and reapply" in text("blocked")
     assert (repo / "two.txt").read_text() == "local\n"
-    inbox = launch(
-        "failure-inbox", pull + [tap("loom-git-close", 4.3), key("i", 5.1, cmd=True, alt=True)], 6.2
-    )
+    inbox = launch("failure-inbox", pull + [key("i", 5.1, cmd=True, alt=True)], 6.2)
     assert "loom-choice-failure:" + str(repo) + ":pull" in inbox
     reopened = launch(
         "failure-output",
-        pull + [tap("loom-git-close", 4.3), key("i", 5.1, cmd=True, alt=True), key("Enter", 5.9)],
+        pull + [key("i", 5.1, cmd=True, alt=True), key("Enter", 5.9)],
         7,
     )
     assert "loom-git-stash" in reopened
     assert "Failed" in reopened["loom-git-status"]["text"]
-    retry = pull + [tap("loom-git-stash", 4.3)]
-    conflict = launch("reapply", retry, 7.3)
+    retry = pull + [tap("toast-action-0", 4.3), tap("toast-action-1", 7.0)]
+    conflict = launch("reapply", retry, 8)
     assert "loom-git-backup" in conflict and "loom-git-stash" not in conflict
     assert "Failed" in conflict["loom-git-status"]["text"]
     assert command(repo, "rev-parse", "HEAD") == command(remote, "rev-parse", "main")

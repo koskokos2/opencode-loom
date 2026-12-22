@@ -109,6 +109,8 @@ test("only branch ranges and their own listed files can be read, and rewritten c
     "gitRangeFiles",
     "gitFileDiff",
     "gitRangeFiles",
+    "gitFileDiff",
+    "gitRangeFiles",
     "gitCommits",
   ])
   expect(called[0].input).toEqual({ directory: "/repo" })

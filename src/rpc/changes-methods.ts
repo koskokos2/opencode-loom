@@ -161,7 +161,8 @@ export const changesMethods = methods({
     },
   },
 
-  // Commits on each side of HEAD and another commit; both are omitted when that commit isn't in the folder.
+  // Commits on each side of HEAD and another commit, with the branch HEAD is on; all are omitted when that commit
+  // isn't in the folder.
   gitCompare: {
     input: {
       type: "object",
@@ -171,7 +172,7 @@ export const changesMethods = methods({
     },
     output: {
       type: "object",
-      properties: { ahead: { type: "number" }, behind: { type: "number" } },
+      properties: { ahead: { type: "number" }, behind: { type: "number" }, branch: { type: "string" } },
       additionalProperties: false,
     },
   },

@@ -1,4 +1,5 @@
 const { groupSessions } = require("./model")
+const { status, statusRank } = require("./session-order")
 const { loomRpc } = require("./rpc")
 const { sessionIndex } = require("./sessions")
 const { trackAgents } = require("./track-agents")
@@ -9,6 +10,8 @@ const { priorities, statusInput } = require("./git-model")
 const { pruneGroups } = require("./generated/folder-groups")
 const { changesRoute } = require("./changes-route")
 const { installOpenFolder } = require("./open-folder")
+const { gitEvents } = require("./git-events")
+const { readProjects } = require("./projects")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
@@ -38,7 +41,12 @@ function createData(ctx) {
   let discover = false
   let lastDiscovery = -Infinity
   let projectsReady = false
+  let projectsLoaded = false
+  /** @type {{id:string,rank:number}|undefined} */
+  let held
   const dirtyFolders = new Set()
+  /** @type {Set<string>} */
+  const archiving = new Set()
   let allGit = false
   let disposed = false
   const isDisposed = () => disposed
@@ -93,67 +101,45 @@ function createData(ctx) {
     changed.Version()
     if (!model) {
       model = groupSessions(agents.aggregate(index.list()), Tabs.List(), projects, pins.Get())
+      const { only } = prefs.sidebar()
+      if (only && !countStatus(model)[only]) prefs.clearOnly()
     }
     return model
   }
-  /** @param {string} path */
-  async function list(path) {
-    const result = await Server.RequestAsync("GET", "/api/" + path, undefined, { server: "local" })
-    /** @type {unknown} */
-    const json = result.json
-    if (!result.ok || !Array.isArray(json)) throw new Error("Failed to load folders")
-    return json.map((value) => {
-      /** @type {unknown} */
-      const row = value
-      if (!row || typeof row !== "object") throw new Error("Invalid folder")
-      const time = "time" in row && row.time && typeof row.time === "object" ? row.time : undefined
-      return {
-        id: "id" in row && typeof row.id === "string" ? row.id : "",
-        canonical: "canonical" in row && typeof row.canonical === "string" ? row.canonical : "",
-        directory: "directory" in row && typeof row.directory === "string" ? row.directory : "",
-        name: "name" in row && typeof row.name === "string" ? row.name : "",
-        archived: time && "archived" in time && time.archived,
-        active: time && "active" in time && typeof time.active === "number" ? time.active : 0,
-      }
-    })
+  /** @returns {Set<string>} */
+  const unread = () => new Set([...index.unread(), ...marks.Get().unread])
+  /** @param {Groups} shown */
+  function countStatus(shown) {
+    const ids = unread()
+    const { hidden } = prefs.options()
+    /** @type {Record<string,number>} */
+    const counts = {}
+    const entries = [...shown.pinned, ...shown.groups.flatMap((group) => group.items.map((item) => ({ group, item })))]
+    for (const { group, item } of entries) {
+      const kind = status(item, ids)
+      if (kind && !hidden.has(group.path)) counts[kind] = (counts[kind] || 0) + 1
+    }
+    return counts
+  }
+  /** @param {string} id @returns {{group:Folder,item:Item}|undefined} */
+  function find(id) {
+    const { groups: folders, pinned } = groups()
+    const pin = pinned.find((entry) => entry.item.id === id)
+    if (pin) return pin
+    for (const group of folders) {
+      const item = group.items.find((entry) => entry.id === id)
+      if (item) return { group, item }
+    }
   }
   /** @param {boolean} scan */
   async function loadProjects(scan) {
-    const next = []
-    const active = (await list("project")).filter((p) => p.id && p.id !== "global" && !p.archived && p.canonical)
-    // GET /worktree returns a saved inventory. Only an explicit refresh or
-    // opening Sessions should trigger discovery, never worktree.updated itself.
-    if (scan) {
-      lastDiscovery = ctx.services.System.Now()
-      for (const { id } of active) {
-        if (disposed) return
-        try {
-          const result = await Server.RequestAsync(
-            "POST",
-            "/api/worktree/refresh",
-            { projectID: id },
-            { server: "local" },
-          )
-          if (!result.ok) error = "Could not discover all worktrees"
-        } catch {
-          error = "Could not discover all worktrees"
-        }
-      }
-    }
-    for (const project of active) {
-      if (disposed) return
-      const trees = await list("worktree?projectID=" + Server.EncodeUri(project.id))
-      const directories = Array.from(new Set([project.canonical, ...trees.map((t) => t.directory).filter(Boolean)]))
-      next.push({
-        id: project.id,
-        name: project.name || "",
-        canonical: project.canonical,
-        directories,
-        active: project.active,
-      })
-    }
-    projects = next
+    if (scan) lastDiscovery = ctx.services.System.Now()
+    const next = await readProjects(Server, scan, isDisposed)
+    if (!next) return
+    if (next.partial) error = "Could not discover all worktrees"
+    projects = next.projects
     projectsReady = true
+    projectsLoaded = true
     invalidate()
   }
   async function refresh(full = true) {
@@ -233,6 +219,12 @@ function createData(ctx) {
   }
   Sessions.Changed.Connect(invalidate)
   Sessions.RoutedChanged.Connect((session) => {
+    if (session?.serverId !== "local") held = undefined
+    else if (held?.id !== session.id) {
+      const item = find(session.id)?.item
+      const seen = !index.unviewed(session.id) && !marks.Get().unread.includes(session.id)
+      held = item && { id: item.id, rank: statusRank(item, new Set(seen ? [] : [item.id])) }
+    }
     if (session?.serverId === "local" && marks.Get().unread.includes(session.id))
       marks.Set({ unread: marks.Get().unread.filter((id) => id !== session.id) })
     invalidate()
@@ -242,32 +234,16 @@ function createData(ctx) {
   ctx.FocusChanged.Connect((focused) => {
     if (focused) reload()
   })
-  for (const event of ["session.idle", "file.edited", "vcs.branch.updated"]) {
-    Server.OnEvent(event, { server: "local" }).Connect((e) => {
-      if (e.directory) dirtyFolders.add(e.directory)
-      schedule()
-    })
-  }
-  // A Git notification can concern an inactive checkout. Coalesce affected
-  // directories without listing projects and worktrees on every stage or fetch.
-  for (const event of ["changed", "fetched"]) {
-    Server.OnEvent("rpc.opencode-worktree-sidebar." + event, { server: "local" }).Connect((e) => {
-      if (event === "fetched") lastFetch = ctx.services.System.Now()
-      /** @type {unknown} */
-      const payload = e.data
-      if (payload && typeof payload === "object" && "directory" in payload && typeof payload.directory === "string")
-        dirtyFolders.add(payload.directory)
-      else if (
-        payload &&
-        typeof payload === "object" &&
-        "directories" in payload &&
-        Array.isArray(payload.directories)
-      ) {
-        for (const path of payload.directories) if (typeof path === "string") dirtyFolders.add(path)
-      } else allGit = true
-      schedule()
-    })
-  }
+  gitEvents(ctx, {
+    schedule,
+    touch: (directory) => dirtyFolders.add(directory),
+    touchAll: () => {
+      allGit = true
+    },
+    fetched: () => {
+      lastFetch = ctx.services.System.Now()
+    },
+  })
   pins.Changed.Connect(invalidate)
   tree.Changed.Connect(invalidate)
   marks.Changed.Connect(invalidate)
@@ -296,6 +272,7 @@ function createData(ctx) {
     prs: prs.byPath,
     refreshBranches: () => prs.refresh(true),
     onBranchPrs: prs.onBranchPrs,
+    applyPr: prs.apply,
     rpc,
     refresh,
     /** @param {string[]} [paths] */
@@ -305,8 +282,11 @@ function createData(ctx) {
       else allGit = true
       schedule()
     },
-    refreshFolder: (/** @type {string} */ directory) => {
+    refreshFolder: (/** @type {string} */ directory, siblings = false) => {
       dirtyFolders.add(directory)
+      // Worktrees share remote refs, so a pull or push can move all of their counts.
+      const project = siblings && projects.find((entry) => entry.directories.includes(directory))
+      if (project) for (const path of project.directories) dirtyFolders.add(path)
       forcePrs = true
       schedule()
     },
@@ -320,7 +300,18 @@ function createData(ctx) {
     changes: changesRoute(ctx, index.unused),
     openIn: installOpenFolder(ctx, isDisposed),
     agents,
-    unread: () => new Set([...index.unread(), ...marks.Get().unread]),
+    unread,
+    held: () => held,
+    find,
+    activity: () => countStatus(groups()),
+    /** Whether the session list has yet to arrive, or couldn't be read. */
+    loading: () => {
+      if (!Server.IsLive() || (index.ready() && projectsLoaded)) return
+      return index.error() || error ? "failed" : "loading"
+    },
+    reducedMotion: () => ctx.services.App.ReducedMotion(),
+    /** Sessions Loom is archiving itself, so their events don't also count as archived elsewhere. */
+    archiving,
     prefs,
     generation: () => generation,
     error: () => error || index.error(),

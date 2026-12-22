@@ -140,10 +140,16 @@ export function createViewed(input: ViewedDeps) {
       if (write.at > result.writes) merged[path] = write.state
     for (const path of wanted.keys()) if (current[path]) merged[path] = current[path]
     showViewed(merged)
+    // A file collapsed because it was viewed opens again when a push changed it, so the change isn't missed.
+    for (const [path, state] of Object.entries(merged))
+      if (state === "DISMISSED" && current[path] === "VIEWED") setCollapsedFiles(path, false)
     // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
     if (first) {
+      // A file opened from a review thread stays open.
+      const opened = untrack(() => deps.revealTarget?.()?.path)
       batch(() => {
-        for (const [path, state] of Object.entries(result.files)) if (state === "VIEWED") setCollapsedFiles(path, true)
+        for (const [path, state] of Object.entries(result.files))
+          if (state === "VIEWED" && path !== opened) setCollapsedFiles(path, true)
       })
     }
   }

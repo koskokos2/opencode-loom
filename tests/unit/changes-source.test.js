@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { changesReads } from "../../gui/changes-reads"
 import { localSource, sources, workingBase } from "../../gui/changes-source"
 import { lastTurn, turnFiles } from "../../gui/changes-turn"
@@ -27,29 +27,233 @@ const pr = {
 const commits = { from: "c".repeat(40), head: pr.headSha, baseSha: pr.baseSha, commits: [{ sha: pr.headSha }] }
 const get = async (method) =>
   ({ githubPullRequest: { status: "ok", pr }, gitFetchPr: { ok: true, head: pr.headSha }, gitCommits: commits })[method]
-test("a missing or changed clone falls back to the verified GitHub review, never another PR", async () => {
-  const saved = { list: [{ key: "session-1\nexample/demo#17", directory: "clone" }] }
+const repo = ["example/demo"]
+const originalTask = globalThis.task
+afterEach(() => {
+  if (originalTask) globalThis.task = originalTask
+  else delete globalThis.task
+})
+/** Opens a PR tab over a fake server; `state` can change while it's open. */
+async function open(state) {
+  const tab = { calls: [], toasts: [], sent: [], ticks: [] }
+  let now = 0
+  let focus
+  globalThis.task = {
+    delay: (_, run) => {
+      tab.ticks.push(run)
+      return { cancel: () => (tab.ticks = tab.ticks.filter((item) => item !== run)) }
+    },
+  }
   const ctx = {
-    services: { Store: { Value: () => ({ Get: () => saved, Version: () => 0 }) } },
-    CreateSignal: () => ({ Fire() {} }),
+    FocusChanged: { Connect: (listener) => (focus = listener) },
+    services: {
+      Toast: { Error: (title) => tab.toasts.push(title) },
+      Layout: { PanelState: () => (state.covered ? "listed" : "visible") },
+      System: { Now: () => now },
+    },
   }
-  for (const failure of ["hidden", "fetch", "wrong PR"]) {
-    const calls = []
-    const data = {
-      projects: () => [{ directories: ["clone"] }],
-      prefs: { options: () => ({ hidden: new Set(failure === "hidden" ? ["clone"] : []) }) },
-      async rpc(method) {
-        calls.push(method)
-        if (method === "gitFetchPr") return { ok: false }
-        if (failure === "wrong PR") return { status: "ok", pr: { ...pr, number: 99 } }
-        return get(method)
-      },
-    }
-    const result = Promise.withResolvers()
-    sources(ctx, data, () => {}).ready(binding, (source, detail) => result.resolve({ source, detail }))
-    expect(await result.promise).toEqual({ source: undefined, detail: failure === "wrong PR" ? undefined : pr })
-    expect(calls).toEqual(failure === "fetch" ? ["githubPullRequest", "gitFetchPr"] : ["githubPullRequest"])
+  const data = {
+    projects: () => [{ directories: ["other", "clone", "fork", "session"] }],
+    prefs: { options: () => ({ hidden: new Set(state.hidden) }) },
+    git: { get: (path) => ({ branch: state.branches?.[path] }) },
+    async rpc(method, input) {
+      tab.calls.push(method)
+      if (state.offline) throw Error("offline")
+      if (method === "githubPullRequest") return { status: "ok", pr: { ...pr, ...state.pr } }
+      if (method === "githubFolderRepos") return { repos: {}, remotes: state.remotes ?? {} }
+      if (method === "gitFetchPr") return { ok: !state.stale, head: input.headSha }
+      if (method === "gitCompare") {
+        const branch = state.checkedOut ?? state.branches?.[input.directory]
+        return { ahead: 0, behind: state.behind ?? 0, ...(branch ? { branch } : {}) }
+      }
+      return { ...commits, head: input.head, baseSha: input.baseSha }
+    },
   }
+  tab.seen = []
+  const source = sources(
+    ctx,
+    data,
+    (_, message) => !!tab.sent.push(message),
+    (read) => tab.seen.push(read.headSha),
+  )
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  const shown = await new Promise((resolve) => source.ready(binding, resolve))
+  await settle()
+  return Object.assign(tab, {
+    source,
+    shown,
+    settle,
+    from: shown.source?.directory,
+    pass: (ms) => (now += ms),
+    async tick() {
+      now += 30000
+      tab.ticks.shift()()
+      await settle()
+    },
+    async focus(value) {
+      focus(value)
+      await settle()
+    },
+  })
+}
+const pushed = { headSha: "d".repeat(40) }
+test("a PR tab reads a matching clone on its branch, then the session's folder, then any other clone", async () => {
+  const all = { session: repo, clone: repo, fork: repo }
+  const from = async (state) => (await open(state)).from
+  expect(await from({ remotes: all, branches: { session: "feature", clone: "feature" } })).toBe("session")
+  expect(await from({ remotes: all, branches: { session: "main", fork: "feature" } })).toBe("fork")
+  expect(await from({ remotes: all, branches: { fork: "feature" }, hidden: ["fork"] })).toBe("session")
+  expect(await from({ remotes: { clone: ["me/demo", "Example/Demo"] } })).toBe("clone")
+})
+test("a missing or changed clone falls back to the verified GitHub review, never another PR", async () => {
+  const lookup = ["githubPullRequest", "githubFolderRepos"]
+  for (const [state, detail, calls] of [
+    [{ remotes: { session: ["example/other"] } }, pr, lookup],
+    [{ remotes: { session: repo }, stale: true }, pr, [...lookup, "gitFetchPr"]],
+    [{ remotes: { session: repo }, pr: { number: 99 } }, undefined, ["githubPullRequest"]],
+  ]) {
+    const tab = await open(state)
+    expect(tab.shown).toEqual({ source: undefined, pr: detail })
+    expect(tab.calls).toEqual(calls)
+  }
+})
+test("new commits are fetched before they're offered, and the page decides when to move", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  await tab.tick()
+  expect(tab.sent).toEqual([])
+  state.pr = pushed
+  await tab.tick()
+  expect(tab.calls.slice(-4)).toEqual(["githubFolderRepos", "gitFetchPr", "gitCommits", "gitCompare"])
+  expect(tab.sent).toMatchObject([
+    { kind: "prUpdate", id: 1, pr: { ...pushed, comparison: { directory: "session", ...pushed } } },
+  ])
+  // Waiting for the page doesn't repeat the offer.
+  await tab.tick()
+  expect(tab.sent).toHaveLength(1)
+  expect(tab.source.accept(binding, 7)).toBeUndefined()
+  expect(tab.source.accept(binding, 1).source).toMatchObject(pushed)
+  expect(tab.source.accept(binding, 1)).toBeUndefined()
+})
+test("a PR read by the PR panel is offered when the diff comes back on screen", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  state.covered = true
+  state.pr = pushed
+  tab.source.observe({ ...pr, ...pushed, number: 18 })
+  await tab.settle()
+  tab.source.observe({ ...pr, ...pushed })
+  await tab.settle()
+  expect(tab.calls.filter((method) => method === "githubPullRequest")).toHaveLength(2)
+  expect(tab.calls.filter((method) => method === "gitFetchPr")).toHaveLength(2)
+  expect(tab.sent).toEqual([])
+  state.covered = false
+  tab.source.focus(binding)
+  expect(tab.sent).toMatchObject([{ kind: "prUpdate", id: 1 }])
+})
+test("commits that can't be fetched keep the current diff and are tried again", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  Object.assign(state, { pr: pushed, stale: true })
+  await tab.tick()
+  expect(tab.sent).toEqual([{ kind: "prFailed" }])
+  expect(tab.toasts).toEqual([])
+  await tab.source.refresh(binding)
+  expect(tab.toasts.splice(0)).toEqual(["Could not load the new commits for #17. Try again."])
+  state.stale = false
+  await tab.tick()
+  expect(tab.sent.at(-1)).toMatchObject({ kind: "prUpdate", pr: pushed })
+  state.offline = true
+  await tab.source.refresh(binding)
+  expect(tab.toasts).toEqual(["Could not refresh #17 from GitHub. Try again."])
+})
+test("GitHub's diff moves to a clone once one appears", async () => {
+  const state = { remotes: {} }
+  const tab = await open(state)
+  state.remotes = { clone: repo }
+  await tab.tick()
+  expect(tab.sent).toEqual([])
+  await tab.source.refresh(binding)
+  expect(tab.sent).toMatchObject([{ kind: "prUpdate", pr: { comparison: { directory: "clone" } } }])
+})
+test("the page hears how far the folder's own branch is behind, only on the PR's branch", async () => {
+  const state = { remotes: { session: repo }, branches: { session: "feature" }, behind: 3 }
+  const tab = await open(state)
+  expect(tab.sent).toEqual([{ kind: "prBehind", behind: 3 }])
+  state.behind = 0
+  tab.source.folderChanged("other")
+  tab.source.folderChanged("session")
+  await tab.settle()
+  expect(tab.sent).toEqual([
+    { kind: "prBehind", behind: 3 },
+    { kind: "prBehind", behind: 0 },
+  ])
+  for (const other of [{ branches: { session: "main" } }, { pr: { fork: true } }])
+    expect((await open({ ...state, behind: 3, ...other })).sent).toEqual([])
+})
+test("a clone that couldn't be read at first is tried again without being asked", async () => {
+  const state = { remotes: { session: repo }, stale: true }
+  const tab = await open(state)
+  expect(tab.from).toBeUndefined()
+  await tab.tick()
+  expect(tab.sent).toEqual([])
+  state.stale = false
+  await tab.tick()
+  expect(tab.sent).toMatchObject([{ kind: "prUpdate", pr: { comparison: { directory: "session" } } }])
+})
+test("Refresh pressed during a background check still runs and reports", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  state.offline = true
+  tab.source.observe({ ...pr, ...pushed })
+  await tab.source.refresh(binding)
+  await tab.settle()
+  expect(tab.toasts).toEqual(["Could not refresh #17 from GitHub. Try again."])
+})
+test("a late read from the PR panel can't move the diff back to older commits", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  state.pr = pushed
+  await tab.tick()
+  tab.source.accept(binding, 1)
+  tab.sent.length = 0
+  tab.source.observe(pr)
+  await tab.settle()
+  expect(tab.sent).toEqual([])
+})
+test("switching the folder to another branch clears its behind count, whatever the sidebar last read", async () => {
+  const state = { remotes: { session: repo }, branches: { session: "feature" }, behind: 3 }
+  const tab = await open(state)
+  state.checkedOut = "main"
+  tab.source.folderChanged("session")
+  await tab.settle()
+  expect(tab.sent.at(-1)).toEqual({ kind: "prBehind", behind: 0 })
+})
+test("the PR panel hears about newer commits, and its own reads spare the diff a check", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  state.pr = pushed
+  await tab.tick()
+  expect(tab.seen).toEqual([pr.headSha, pushed.headSha])
+  const reads = () => tab.calls.filter((method) => method === "githubPullRequest").length
+  const before = reads()
+  tab.pass(25000)
+  tab.source.observe({ ...pr, ...pushed })
+  tab.pass(-25000)
+  await tab.tick()
+  expect(reads()).toBe(before)
+  await tab.tick()
+  expect(reads()).toBe(before + 1)
+})
+test("nothing is checked while Desktop is in the background", async () => {
+  const state = { remotes: { session: repo } }
+  const tab = await open(state)
+  await tab.focus(false)
+  const before = tab.calls.length
+  await tab.tick()
+  expect(tab.calls).toHaveLength(before)
+  await tab.focus(true)
+  expect(tab.calls.length).toBeGreaterThan(before)
 })
 test("a local PR comparison requires the selected clone and matching head and base", async () => {
   const load = (rpc) => localSource(rpc, pr, "clone", () => true)
@@ -109,6 +313,19 @@ test("a local PR comparison requires the selected clone and matching head and ba
   await read("gitFileDiff", { ...range, path: "file", mode: "range" })
   expect(calls.map(([m]) => m)).toEqual(["gitRangeFiles", "gitFileDiff"])
   expect(calls[1][1]).toMatchObject({ directory: "clone", ...range, path: "file" })
+  // After a push, files on screen can be read at the new range before its list is asked for.
+  const head = "d".repeat(40)
+  bridge.update({ source: { ...source, headSha: head, commits: { ...commits, head, commits: [{ sha: head }] } } })
+  await read("gitCommits", { head: pr.headSha })
+  expect(replies.at(-1).error).toBeTruthy()
+  await read("gitCommits", { head })
+  calls.length = 0
+  const next = { from: commits.from, to: head }
+  await read("gitFileDiff", { ...next, path: "file", mode: "range" })
+  expect(replies.at(-1).error).toBeUndefined()
+  expect(calls.map(([m]) => m)).toEqual(["gitRangeFiles", "gitFileDiff"])
+  await read("gitFileDiff", { ...range, path: "file", mode: "range" })
+  expect(replies.at(-1).error).toBeTruthy()
 })
 test("last turn ignores truncation markers and cannot read another routed session", async () => {
   const json = {

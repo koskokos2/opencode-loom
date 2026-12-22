@@ -41,42 +41,45 @@ function lane(row, unread) {
   if (pr.state === "draft") return "draft"
   return !pr.byOthers && status === "ready" ? "ready" : "waiting"
 }
-/** @param {BranchPr} pr @param {boolean} [requested] @param {string} [unread] */
-function facts(pr, requested, unread) {
-  return [
-    requested ? "Review requested" : "",
-    unread || "",
-    pr.state === "merged" ? "Merged" : "",
-    pr.state === "draft" ? "Draft" : "",
-    pr.review === "CHANGES_REQUESTED"
-      ? "Changes requested"
-      : pr.review === "APPROVED"
-        ? (pr.approvals || 0) > 1
-          ? `${pr.approvals} approvals`
-          : "Approved"
-        : pr.review === "REVIEW_REQUIRED"
-          ? "Review required"
-          : "",
-    pr.checks === "FAILURE" || pr.checks === "ERROR"
-      ? "Checks failed"
-      : pr.checks === "PENDING" || pr.checks === "EXPECTED"
-        ? "Checks running"
-        : pr.checks === "SUCCESS"
-          ? "Checks passed"
-          : "",
-    pr.mergeState === "DIRTY" ? "Conflicts" : pr.mergeState === "BEHIND" ? "Behind base" : "",
-    readiness(pr, !!unread) === "ready"
-      ? "Ready to merge"
-      : pr.mergeState === "BLOCKED" && pr.review !== "REVIEW_REQUIRED"
-        ? "Blocked"
-        : "",
-    pr.waiting ? `${pr.waiting} waiting` : "",
-  ].filter(Boolean)
+/** @typedef {{label:string,tone:"good"|"bad"|"wait"|"new"|"neutral"}} Fact */
+/** @param {BranchPr} pr @param {boolean} [requested] @param {string} [unread] @returns {Fact[]} */
+function factRows(pr, requested, unread) {
+  /** @type {Fact[]} */
+  const rows = []
+  /** @param {string} label @param {Fact["tone"]} [tone] */
+  const add = (label, tone = "neutral") => rows.push({ label, tone })
+  if (requested) add("Review requested", "new")
+  if (unread && pr.state !== "merged") add(unread, "new")
+  if (pr.state === "merged") add("Merged")
+  if (pr.state === "draft") add("Draft")
+  // Reviews and checks say little about a PR that is merged or still a draft.
+  if (pr.state !== "open") return rows
+  if (pr.review === "CHANGES_REQUESTED") add("Changes requested", "bad")
+  if (pr.review === "APPROVED") add((pr.approvals || 0) > 1 ? `${pr.approvals} approvals` : "Approved", "good")
+  if (pr.review === "REVIEW_REQUIRED") add("Review required")
+  if (pr.checks === "FAILURE" || pr.checks === "ERROR") add("Checks failed", "bad")
+  if (pr.checks === "PENDING" || pr.checks === "EXPECTED") add("Checks running", "wait")
+  if (pr.checks === "SUCCESS") add("Checks passed", "good")
+  if (pr.mergeState === "DIRTY") add("Conflicts", "bad")
+  if (pr.mergeState === "BEHIND") add("Behind base, blocks merging")
+  if (pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") add("Ready to merge", "good")
+  // GitHub doesn't say which rule blocks, so that shows only when nothing else accounts for it.
+  const explained =
+    pr.review === "REVIEW_REQUIRED" ||
+    pr.review === "CHANGES_REQUESTED" ||
+    (!!pr.checks && pr.checks !== "SUCCESS") ||
+    !!pr.waiting
+  if (pr.mergeState === "BLOCKED" && !explained) add("Blocked")
+  if (pr.waiting) add(`${pr.waiting} waiting`, "new")
+  return rows
 }
-/** @param {BranchPr} pr @param {string} unread */
-function dot(pr, unread) {
+/** @param {BranchPr} pr @param {boolean} [requested] @param {string} [unread] */
+const facts = (pr, requested, unread) => factRows(pr, requested, unread).map((fact) => fact.label)
+/** Someone else's PR shows only its review in lists. A folder with it checked out shows everything.
+ * @param {BranchPr} pr @param {string} unread @param {boolean} [folder] */
+function dot(pr, unread, folder = false) {
   if (pr.state !== "open") return
-  if (pr.byOthers)
+  if (pr.byOthers && !folder)
     return pr.review === "CHANGES_REQUESTED" ? "status-danger" : pr.review === "APPROVED" ? "status-success" : undefined
   switch (readiness(pr, !!unread)) {
     case "attention":
@@ -150,4 +153,4 @@ function matchingQueue(rows, sources, query, totals = false) {
   }
   return { rows: matches, counts, link }
 }
-module.exports = { valid, pasted, instance, lane, facts, dot, sorts, organize, queue, matchingQueue }
+module.exports = { factRows, valid, pasted, instance, lane, facts, dot, sorts, organize, queue, matchingQueue }

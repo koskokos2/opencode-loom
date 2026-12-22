@@ -53,7 +53,7 @@ function tag(text, bot = false) {
 }
 
 /** @typedef {{id:string,url:string,author:string,avatarUrl?:string,created:number,isBot:boolean,role?:string,pending?:boolean}} Commenter */
-/** @typedef {{author?:boolean,fresh?:boolean,tags?:UiNode[],tools?:UiNode[],preview?:string,avatarSize?:number}} AuthorOptions */
+/** @typedef {{author?:boolean,fresh?:boolean,opened?:()=>void,tags?:UiNode[],tools?:UiNode[],preview?:string,avatarSize?:number}} AuthorOptions */
 // Avatar, name and role tags, the age linking to GitHub, then state tags, a
 // folded comment's first line and the comment's own tools at the end.
 /** @param {WindowContext} ctx @param {Commenter} c @param {AuthorOptions} [options] */
@@ -88,7 +88,10 @@ function authorRow(ctx, c, options = {}) {
                 shrink: false,
                 h: 20,
                 justify: "center",
-                onPress: () => ctx.services.System.OpenExternal(c.url),
+                onPress: () => {
+                  options.opened?.()
+                  ctx.services.System.OpenExternal(c.url)
+                },
               },
               [ui.text(`${age} ↗`, { size: 11.5, color: "text-muted", hoverGroupColor: "text-base", noWrap: true })],
             ),

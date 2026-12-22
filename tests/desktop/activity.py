@@ -5,7 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
-from sidebar import elements, seeded
+from sidebar import elements, option, seeded
 
 
 def check_activity(out, run, tap, key, menu, gui):
@@ -205,14 +205,10 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
         return [tap("loom-overlap-" + str(repo), 4.1), tap("loom-compare-move-" + second, 5.2)]
 
     result, a, b = journey("move-edits", lambda a, b: move(b))
-    assert "popup-item-create" in result and file.read_text().strip() == "Second edit"
+    assert option(result, "New worktree") and file.read_text().strip() == "Second edit"
     destination = out / "refunds"
-    option = next(
-        k
-        for k, row in result.items()
-        if k and k.startswith("popup-item-") and row.get("label") == str(destination)
-    )
-    result, a, b = journey("moved", lambda a, b: move(b) + [tap(option, 5.9), key("Enter", 7)])
+    choice = option(result, destination.name)
+    result, a, b = journey("moved", lambda a, b: move(b) + [tap(choice, 5.9), key("Enter", 7)])
     assert request("session/" + b)["data"]["location"]["directory"] == str(destination)
     assert file.read_text().strip() == "Second edit" and not (destination / file.name).exists()
     assert "loom-overlap-" + str(repo) not in result

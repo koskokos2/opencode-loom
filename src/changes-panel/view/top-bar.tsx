@@ -85,6 +85,42 @@ export function createTopBar(input: TopBarDeps) {
     ui,
   } = input
 
+  const chipTip = (pr: BranchPullRequest) => {
+    const from = remote()
+      ? ctx.t("changes.prFromGitHub", { number: pr.number, branch: pr.branch })
+      : ctx.t("changes.prFromFolder", { number: pr.number, branch: pr.branch, folder: basename(props.directory) })
+    const count = deps.prStatus?.().behind
+    return count ? `${from} · ${ctx.plural("changes.prLocalBehind", count)}` : from
+  }
+  const UpdateButton = () => (
+    <Show when={deps.prStatus?.().update}>
+      {(update) => {
+        const label = () => ctx.t(update().state === "base" ? "changes.prNewBase" : "changes.prNewCommits")
+        const tip = () =>
+          ctx.t(
+            update().state === "failed"
+              ? "changes.prUpdateFailed"
+              : update().draft
+                ? "changes.prUpdateDraft"
+                : "changes.prUpdateHeld",
+          )
+        return (
+          <ui.Tooltip value={tip()}>
+            <button
+              type="button"
+              class="wcp-empty-action wcp-preview-update"
+              data-state={update().state}
+              aria-label={`${label()}. ${tip()}`}
+              onClick={() => update().run()}
+            >
+              <ui.Icon name={update().state === "failed" ? "warning" : "outline-rotate-clockwise"} size="small" />
+              <Show when={fold() < 4}>{label()}</Show>
+            </button>
+          </ui.Tooltip>
+        )
+      }}
+    </Show>
+  )
   const TopBar = () => (
     <div class="wcp-bar" ref={bindBar}>
       <ModePicker />
@@ -127,25 +163,24 @@ export function createTopBar(input: TopBarDeps) {
       >
         {(pr) => (
           <span class="wcp-branch-slot wcp-preview" ref={setBranchEl}>
-            <ui.Tooltip
-              value={
-                remote()
-                  ? ctx.t("changes.prFromGitHub", { number: pr().number, branch: pr().branch })
-                  : ctx.t("changes.prFromFolder", {
-                      number: pr().number,
-                      branch: pr().branch,
-                      folder: basename(props.directory),
-                    })
-              }
-            >
-              <span class="wcp-branch wcp-preview-chip" classList={{ "wcp-preview-remote": remote() }}>
+            <ui.Tooltip value={chipTip(pr())}>
+              <span class="wcp-branch wcp-preview-chip">
                 <ui.Icon name={deps.icons.pr} size="small" class="wcp-branch-icon" />
                 <span class="wcp-preview-number">#{pr().number}</span>
                 <Show when={fold() < 4}>
                   <BranchName name={pr().branch} />
                 </Show>
+                <Show when={deps.prStatus?.().behind}>
+                  {(count) => <span class="wcp-preview-behind">↓{count()}</span>}
+                </Show>
+                <Show when={remote()}>
+                  <span class="wcp-preview-remote" role="img" aria-label="GitHub">
+                    <ui.Icon name="github" size="small" />
+                  </span>
+                </Show>
               </span>
             </ui.Tooltip>
+            <UpdateButton />
           </span>
         )}
       </Show>

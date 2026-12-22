@@ -2,9 +2,10 @@ const ui = require("@opencode/ui")
 
 const { status } = require("./model")
 const { savedValue } = require("./stores")
-const { prMark } = require("./pr-mark")
+const { branchPr } = require("./branch-pr")
 const { dot } = require("./pr-dashboard-model")
 const { foldedGroups } = require("./activity-layout")
+const { addSetting } = require("./settings-page")
 
 /** @param {string} kind @param {number} count */
 function activityLabel(kind, count) {
@@ -39,14 +40,14 @@ function summary(group, unread) {
   return []
 }
 
-/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow,dialog:boolean)=>void} select
+/** @param {WindowContext} ctx @param {TreeData} data @param {(row:TreeRow)=>void} select
  * @param {ReturnType<typeof import("./pr-reader").installReader>} reader
  * @param {ReturnType<typeof import("./session-actions").sessionActions>["menu"]} sessionMenu */
 function createStrip(ctx, data, select, reader, sessionMenu) {
   const { Store, Menu } = ctx.services
   const enabled = savedValue(Store, "activityStrip", { shown: true })
   const style = savedValue(Store, "stripStyle", { by: "marks" })
-  ctx.AddSetting({
+  addSetting(ctx, {
     id: "strip-style",
     title: "Activity strip",
     description: "Jump to waiting, running or unread sessions and pull requests on local branches.",
@@ -80,7 +81,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     for (const entry of pinned) add(entry.group, entry.item)
     for (const group of groups) for (const item of group.items) add(group, item)
     const total = by.waiting.length + by.running.length + by.unread.length
-    /** @type {Map<string,BranchPr>} */
+    /** @type {Map<string,{pr:BranchPr,path:string}>} */
     const prs = new Map()
     for (const [path, pr] of data.prs)
       if (
@@ -88,7 +89,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
         pr.state !== "merged" &&
         /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i.test(pr.url)
       )
-        prs.set(pr.url, pr)
+        prs.set(pr.url, { pr, path })
     return { model, by, total, prs }
   }
   /** @type {ReturnType<typeof collect> | undefined} */
@@ -114,7 +115,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
       /** @param {{group:Folder,item:Item}} target */
       function open(target) {
         if (data.prefs.sidebar().only) data.prefs.narrow("")
-        select({ ...target, key: target.item.id }, false)
+        select({ ...target, key: target.item.id })
       }
       const buttons = []
       for (const { group, item } of counts ? matches.slice(0, 1) : matches) {
@@ -167,30 +168,19 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     }
     if (prs.size && !folded.has("pr")) {
       const buttons = []
-      for (const pr of prs.values()) {
+      for (const { pr, path } of prs.values())
         buttons.push(
-          ui.frame(
-            {
-              key: `loom-strip-${pr.repo}#${pr.number}`,
-              role: "button",
-              focusable: true,
-              label: `${pr.repo} #${pr.number} · ${pr.title}`,
-              w: 20,
-              h: 20,
-              align: "center",
-              justify: "center",
-              hover: "surface-hover",
-              radius: 5,
-              onPress: () => reader.open(pr),
-              onContextMenu: (e) => void reader.markMenu(pr, e),
-            },
-            [prMark(pr, reader.comments.label(pr))],
-          ),
+          branchPr(data, reader, pr, {
+            key: `loom-strip-${pr.repo}#${pr.number}`,
+            path,
+            size: 14,
+            repo: true,
+            props: { w: 20, h: 20, justify: "center", radius: 5 },
+          }),
         )
-      }
       controls.push(ui.row({ align: "center" }, buttons))
     } else if (prs.size) {
-      const states = new Set(Array.from(prs.values(), (pr) => dot(pr, reader.comments.label(pr))))
+      const states = new Set(Array.from(prs.values(), ({ pr }) => dot(pr, reader.comments.label(pr), true)))
       const color = /** @type {const} */ (["status-danger", "status-info", "status-warning", "status-success"]).find(
         (state) => states.has(state),
       )
@@ -203,7 +193,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
             label: `${prs.size} pull requests`,
             help: Array.from(prs.values())
               .slice(0, 8)
-              .map((pr) => `${pr.repo} #${pr.number} · ${pr.title}`)
+              .map(({ pr }) => `${pr.repo} #${pr.number} · ${pr.title}`)
               .join("\n"),
             h: 20,
             px: 3,
@@ -214,10 +204,10 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
             onPress: () =>
               void Menu.OpenAsync({
                 anchorKey: "loom-strip-prs",
-                items: Array.from(prs, ([id, pr]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
+                items: Array.from(prs, ([id, { pr }]) => ({ id, title: `${pr.repo} #${pr.number} · ${pr.title}` })),
               }).then((id) => {
-                const pr = id && prs.get(id)
-                if (pr) reader.open(pr)
+                const found = id && prs.get(id)
+                if (found) reader.open(found.pr)
               }),
           },
           [

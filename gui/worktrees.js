@@ -156,8 +156,12 @@ function worktrees(ctx, data, locked) {
           skipped++
           continue
         }
+        data.archiving.add(id)
         const archived = await Server.RequestAsync("PATCH", path, { archived: true }, { server: "local" })
-        if (!archived.ok) skipped++
+        if (!archived.ok) {
+          data.archiving.delete(id)
+          skipped++
+        }
       } catch {
         skipped++
       }
