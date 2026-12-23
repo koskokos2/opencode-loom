@@ -163,4 +163,33 @@ test.describe("sidebar", () => {
       expect(await middle("[data-stand-in] > span"), mark).toBeCloseTo(column, 1)
     }
   })
+
+  test("marks that take each other's place are centred in slots of the same width", async ({ page, loom }) => {
+    await loom.open("ses_timeout")
+    const slot = (name: string, html: string) =>
+      page.evaluate(
+        ({ parent, mark }) => {
+          const box = document.createElement("div")
+          box.className = parent
+          box.style.cssText = "position: fixed; width: max-content; margin: 0; padding: 0"
+          box.innerHTML = mark
+          document.body.append(box)
+          const { left, width } = box.getBoundingClientRect()
+          const glyph = box.querySelector("[data-glyph]")!.getBoundingClientRect()
+          box.remove()
+          return { width, middle: glyph.left + glyph.width / 2 - left }
+        },
+        { parent: name, mark: html },
+      )
+    const spinner = '<span class="wts-spinner" style="animation: none" data-glyph></span>'
+    const waiting = '<span class="wts-attention"><svg width="14" height="14" data-glyph></svg></span>'
+    const unread = '<span class="wts-unread-count"><span class="wts-dot wts-dot-unread" data-glyph></span></span>'
+    expect(await slot("wts-folder-status", waiting)).toEqual({ width: 14, middle: 7 })
+    expect(await slot("wts-folder-status", unread)).toEqual({ width: 14, middle: 7 })
+    const running = await slot("wts-folder-status", spinner)
+    expect(running.width - running.middle).toBe(7)
+    expect(await slot("wts-more", waiting)).toEqual({ width: 12, middle: 6 })
+    expect(await slot("wts-more", unread)).toEqual({ width: 12, middle: 6 })
+    expect(await slot("wts-git-run-status", spinner)).toEqual({ width: 14, middle: 7 })
+  })
 })

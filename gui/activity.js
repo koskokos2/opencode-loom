@@ -24,8 +24,14 @@ function filterBar(kind, count, clear) {
   ])
 }
 
-/** @param {NonNullable<ReturnType<typeof status>>} kind @param {number} [size] */
+/** Every kind takes the same 14px box, so marks in different rows share a centre line.
+ * @param {NonNullable<ReturnType<typeof status>>} kind @param {number} [size] The size of the waiting and failed icon. */
 function mark(kind, size = 14) {
+  return ui.box({ w: 14, h: 14, center: true }, [glyph(kind, size)])
+}
+
+/** @param {NonNullable<ReturnType<typeof status>>} kind @param {number} size */
+function glyph(kind, size) {
   if (kind === "running") return ui.loader({ size: 10 })
   if (kind === "unread") return ui.box({ w: 7, h: 7, radius: 4, fill: "#4c6ef5" }, [])
   const color = kind === "error" ? "status-danger" : "status-warning"
@@ -164,7 +170,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
             [
               ...hoverMark.mark(),
               ui.row({ align: "center", gap: 4 }, [
-                ui.box({ w: 14, h: 14, center: true }, [mark(kind, 12)]),
+                mark(kind, 12),
                 ...(counts ? [ui.text(String(matches.length), { size: 11, color: "text-muted" })] : []),
               ]),
             ],

@@ -178,7 +178,7 @@ function observeActivity() {
         return;
       const key = JSON.stringify(["inbox", id, data.inboxID]);
       if (type === "session.inbox.enqueued" && !completed.has(key) && record(data.item) && data.item.type === "user") {
-        remember(pending, key, root, 500);
+        remember(pending, key, { root, session: id, inboxID: data.inboxID }, 500);
         return true;
       }
       if (type === "session.inbox.delivered" || type === "session.inbox.cancelled") {
@@ -241,7 +241,8 @@ function observeActivity() {
     receive,
     reset,
     conflicts,
-    queued: () => new Set(pending.values()),
+    queued: () => new Set([...pending.values()].map((prompt) => prompt.root)),
+    prompts: () => [...pending.values()],
     expires: () => edits.length ? edits[0].at + 600001 : undefined
   };
 }

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { observeActivity } from "../../src/agent-activity"
 import { trackAgents } from "../../gui/track-agents"
-import { tasks } from "../support/tasks"
+import { signal, tasks } from "../support/native-host"
 
 let timers
 afterEach(() => timers?.restore())
@@ -66,12 +66,12 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
   const handlers = new Map()
   timers = tasks()
   const jobs = timers.waiting
+  const Disposing = signal()
   let now = 10000
-  let dispose
   const tracker = trackAgents(
     {
       CreateSignal: () => ({ Fire: () => {}, Version: () => 0 }),
-      Disposing: { Connect: (cb) => (dispose = cb) },
+      Disposing,
       services: {
         Sessions: { Get: () => undefined },
         Servers: { Current: () => "local" },
@@ -117,7 +117,7 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
   expect(tracker.elapsed("s")).toBe("")
   tracker.aggregate([{ ...s, busy: true }])
   tracker.clockVersion()
-  dispose()
+  Disposing.Fire()
   expect(jobs.size).toBe(0)
 })
 

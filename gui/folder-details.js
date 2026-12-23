@@ -62,7 +62,8 @@ function folderDetails(data, path, git, dialog, reader, titles, row) {
           focusable: true,
           ...hoverMark.props,
           px: merge ? 0 : 4,
-          ...(merge ? { w: 14, justify: "center" } : { ml: -2, mr: -2 }),
+          // The merge dot takes the slot of the PR icon, which it never shows beside.
+          ...(merge ? { w: 16, ml: -2, justify: "center" } : { ml: -2, mr: -2 }),
           onPress: (e) => {
             if (action === "changes") return void data.changes.working(path)
             void git.request(merge && (e.alt || e.shift) ? "rebase" : action, path)

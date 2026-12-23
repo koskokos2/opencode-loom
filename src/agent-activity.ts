@@ -20,7 +20,7 @@ function remember<T>(map: Map<string, T>, key: string, value: T, limit: number) 
 export function observeActivity() {
   const calls = new Map<string, Call>()
   const completed = new Map<string, boolean>()
-  const pending = new Map<string, string>()
+  const pending = new Map<string, { root: string; session: string; inboxID: string }>()
   let edits: Edit[] = []
   function reset(root: string) {
     for (const [key, call] of calls) if (call.root === root) calls.delete(key)
@@ -33,7 +33,7 @@ export function observeActivity() {
       if (typeof data.inboxID !== "string") return
       const key = JSON.stringify(["inbox", id, data.inboxID])
       if (type === "session.inbox.enqueued" && !completed.has(key) && record(data.item) && data.item.type === "user") {
-        remember(pending, key, root, 500)
+        remember(pending, key, { root, session: id, inboxID: data.inboxID }, 500)
         return true
       }
       if (type === "session.inbox.delivered" || type === "session.inbox.cancelled") {
@@ -96,7 +96,8 @@ export function observeActivity() {
     receive,
     reset,
     conflicts,
-    queued: () => new Set(pending.values()),
+    queued: () => new Set([...pending.values()].map((prompt) => prompt.root)),
+    prompts: () => [...pending.values()],
     expires: () => (edits.length ? edits[0].at + 600001 : undefined),
   }
 }

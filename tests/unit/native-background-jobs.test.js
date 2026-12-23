@@ -166,3 +166,21 @@ test("a brief drop keeps a background command's running mark", async () => {
   await timers.settle()
   expect(shown([idle])).toBe("running")
 })
+
+test("a command whose end was never reported stops showing as running, without a disconnect", async () => {
+  const replies = [() => listed(), () => listed(job("a", "s")), () => Promise.resolve({ ok: false }), () => listed()]
+  const { shown, update } = tracker(replies)
+  await settle()
+  expect(timers.waiting.size).toBe(0)
+  update(job("a", "s"))
+  for (const left of [2, 1]) {
+    timers.step()
+    await settle()
+    expect(replies).toHaveLength(left)
+    expect(shown([idle])).toBe("running")
+  }
+  timers.step()
+  await settle()
+  expect(shown([idle])).toBeUndefined()
+  expect(timers.waiting.size).toBe(0)
+})

@@ -1,5 +1,9 @@
 const { onLocalConnection, WITH_STATUS } = require("./server-events")
 
+// Desktop drops the events it had waiting when the computer wakes or the window is uncovered, without a disconnect. A job
+// that ended then would show as running for good.
+const RECHECK_SECONDS = 30
+
 /** @param {unknown} value */
 function decodeJob(value) {
   if (!value || typeof value !== "object") return
@@ -27,6 +31,14 @@ function backgroundJobs(ctx, invalidate) {
     retry?.cancel()
     retry = undefined
   }
+  /** @param {number} seconds */
+  function loadAfter(seconds) {
+    retry?.cancel()
+    retry = task.delay(seconds, () => {
+      retry = undefined
+      void load()
+    })
+  }
   async function load() {
     const token = ++revision
     touched.clear()
@@ -36,8 +48,7 @@ function backgroundJobs(ctx, invalidate) {
     // An older server doesn't list background jobs.
     if (reply?.status === 404) return
     if (!reply?.ok) {
-      retry = task.delay(Math.min(60, 2 ** ++failures), () => void load())
-      return
+      return loadAfter(Math.min(60, 2 ** ++failures))
     }
     failures = 0
     /** @type {unknown} */
@@ -48,8 +59,10 @@ function backgroundJobs(ctx, invalidate) {
       const job = decodeJob(value)
       if (job?.running && !touched.has(job.id)) next.set(job.id, job.session)
     }
+    const changed = next.size !== jobs.size || [...next.keys()].some((id) => !jobs.has(id))
     jobs = next
-    invalidate()
+    if (jobs.size) loadAfter(RECHECK_SECONDS)
+    if (changed) invalidate()
   }
   Server.OnEvent("experimental.job.updated", { server: "local" }).Connect((event) => {
     /** @type {unknown} */
@@ -59,8 +72,10 @@ function backgroundJobs(ctx, invalidate) {
     touched.add(job.id)
     // Progress updates repeat the state a job is already in.
     if (jobs.has(job.id) === job.running) return
-    if (job.running) jobs.set(job.id, job.session)
-    else jobs.delete(job.id)
+    if (job.running) {
+      jobs.set(job.id, job.session)
+      if (!retry) loadAfter(RECHECK_SECONDS)
+    } else jobs.delete(job.id)
     invalidate()
   })
   onLocalConnection(ctx, (connected) => {

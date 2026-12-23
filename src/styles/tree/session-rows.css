@@ -395,8 +395,9 @@
   opacity: 0.8;
 }
 
+/* As wide as the waiting mark that can take its place: 14px, or 12px after Show more. */
 .wts-unread-count .wts-dot {
-  margin-right: 0;
+  margin: 0 3.5px;
 }
 
 .wts-menu {

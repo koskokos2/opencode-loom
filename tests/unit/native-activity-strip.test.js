@@ -40,3 +40,12 @@ test("every mark has a button of the same size with the same hover", () => {
     expect(children.at(-1).args[1][0].args[0]).toMatchObject({ w: 14, h: 14 })
   }
 })
+
+test("row marks of every kind are centred in boxes of the same size", () => {
+  const { mark } = loadGui("activity.js")
+  for (const kind of ["waiting", "error", "running", "unread"]) {
+    const [props, children] = mark(kind).args
+    expect(props).toEqual({ w: 14, h: 14, center: true })
+    expect(children).toHaveLength(1)
+  }
+})

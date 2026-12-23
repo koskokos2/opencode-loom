@@ -11,6 +11,7 @@ Changes are listed by the day they land on `main`, newest first.
 - Sidebar search moved to <kbd>⌘⌥S</kbd> (<kbd>Ctrl+Alt+S</kbd>). **Agent activity** previews and **Since I last looked** are gone.
 - Fixed files lost when discarding, stashing, switching, pulling or rebasing over ignored files such as `.env`, and **Delete worktree** deleting other worktrees inside it.
 - Fixed PR lists and **Sprint** missing PRs when GitHub fails or Linear is still connecting.
+- Fixed finished sessions still showing as running after the computer sleeps.
 - Fixed Changes jumping to the top after switching sessions, and viewed files staying expanded in a second session on the same PR.
 
 ## 2026-12-15

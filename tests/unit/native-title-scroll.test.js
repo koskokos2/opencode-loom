@@ -21,6 +21,7 @@ function setup(stores) {
   }
   return {
     titles,
+    data,
     details: () => folderDetails(data, "/app", {}, false, {}, titles, "loom-dir-/app"),
     reduce: () => {
       reduced = true
@@ -34,6 +35,13 @@ test("a branch name that scrolls has no tooltip, while its counts keep theirs", 
   const { details } = setup()
   expect(branchHelp(details())).toBeUndefined()
   expect(find(details(), "loom-changes-/app").help).toContain("2 changed files")
+})
+
+test("the merge dot is centred in the slot a pull request's icon takes in other folders", () => {
+  const { data, details } = setup()
+  data.git.set("/app", { branch: "topic", base: "main", baseBehind: 2 })
+  const dot = find(details(), "loom-merge-/app")
+  expect(dot).toMatchObject({ w: 16, ml: -2, px: 0, justify: "center" })
 })
 
 test("a name that stays still shows in full in a tooltip", () => {

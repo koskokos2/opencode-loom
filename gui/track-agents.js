@@ -1,6 +1,7 @@
 const { observeActivity, formatElapsed } = require("./generated/agent-activity")
 const { backgroundJobs } = require("./background-jobs")
 const { pendingRequests } = require("./pending-requests")
+const { recheckPrompts } = require("./queued-prompts")
 const { onLocalConnection } = require("./server-events")
 
 // Desktop can approve a permission request on its own. Only show one that has
@@ -20,6 +21,7 @@ function trackAgents(ctx, invalidate) {
   /** @type {Map<string,string>} */
   const parents = new Map()
   let observed = observeActivity()
+  const recheck = recheckPrompts(ctx, () => observed, invalidate)
   /** @type {Collision[]} */
   let conflicts = []
   /** @type {((item:Collision)=>void)|undefined} */
@@ -202,6 +204,7 @@ function trackAgents(ctx, invalidate) {
     const family = root(id)
     if (event.type === "session.execution.started" && family === id && !running.has(id)) observed.reset(id)
     if (observed.receive(event.type, payload, family, s?.directory || "", System.Now())) invalidate()
+    recheck()
   }
   for (const event of [
     "execution.started",

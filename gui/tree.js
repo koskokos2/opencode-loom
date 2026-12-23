@@ -508,7 +508,11 @@ function moreButton(row, prefix, change) {
       : row.hiddenFailed
         ? [ui.icon("circle-exclamation", { key, size: 12, color: "status-danger", help: "Failed" })]
         : row.hiddenUnread
-          ? [ui.box({ key, w: 5, h: 5, radius: 3, fill: "#4c6ef5", help: `${row.hiddenUnread} unread` }, [])]
+          ? [
+              ui.box({ key, w: 12, h: 12, center: true, help: `${row.hiddenUnread} unread` }, [
+                ui.box({ w: 5, h: 5, radius: 3, fill: "#4c6ef5" }, []),
+              ]),
+            ]
           : []),
     ...(row.canReduce ? [button(false)] : []),
   ])

@@ -34,13 +34,18 @@
   flex-shrink: 0;
 }
 
+/* As wide as the icon that replaces it, so the text beside it stays put. */
+.wts-git-run-status .wts-spinner {
+  margin: 0 2px;
+}
+
 .wts-git-failed {
   color: var(--v2-state-fg-danger, #e5484d);
 }
 
 .wts-git-progress {
   overflow: hidden;
-  padding-left: 18px;
+  padding-left: 22px;
   font-family: var(--font-family-mono, ui-monospace, monospace);
   font-size: 11px;
   opacity: 0.55;
@@ -50,7 +55,7 @@
 
 .wts-git-toggle {
   align-self: flex-start;
-  margin-left: 10px;
+  margin-left: 14px;
 }
 
 .wts-git-log {
