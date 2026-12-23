@@ -335,10 +335,8 @@ test("draft model selection requires the exact active tab and survives a delayed
   models.push({ providerId: "local", modelId: "a" })
   tab.id = "another"
   await tick()
-  expect(jobs.size).toBe(0)
   expect(changes).toHaveLength(0)
   tab.id = "new"
-  open("/work", alias)
   await tick()
   await tick()
   expect(changes).toEqual([{ providerId: "local", modelId: "a", variant: "high" }])

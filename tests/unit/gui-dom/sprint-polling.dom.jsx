@@ -10,6 +10,7 @@ function refreshing(replies) {
   jest.useFakeTimers()
   const [sprint, setSprint] = createSignal()
   const [shown, setShown] = createSignal(true)
+  const [refreshError, setRefreshError] = createSignal()
   const calls = []
   const held = []
   let running = 0
@@ -39,7 +40,7 @@ function refreshing(replies) {
     setLinearReady: nothing,
     setSprint,
     setSprintLoadedAt: nothing,
-    setSprintRefreshError: nothing,
+    setSprintRefreshError: setRefreshError,
     setSprintTriedAt: nothing,
     sprint,
     sprintTriedAt: () => Date.now(),
@@ -56,6 +57,7 @@ function refreshing(replies) {
     loadSprint,
     setShown,
     most: () => most,
+    refreshError,
     sprint,
     pass: async (ms) => {
       jest.advanceTimersByTime(ms)
@@ -114,5 +116,34 @@ test("a failed answer is followed too while Linear is still loading", async () =
   failing = false
   await view.pass(1_500)
   expect(view.sprint()?.status).toBe("ok")
+  view.dispose()
+})
+
+test("a loaded Sprint list stays and says why GitHub can't be read, also when gh is signed out", async () => {
+  let reply = {}
+  const view = refreshing(() => reply)
+  void view.loadSprint(true)
+  await view.pass(0)
+  await view.answer()
+  const listed = view.sprint().tickets
+  expect(listed).toHaveLength(1)
+  for (const status of ["error", "logged-out", "missing"]) {
+    reply = { status, message: `${status}: details`, tickets: [] }
+    await view.loadSprint(true)
+    expect(view.sprint()).toMatchObject({ status: "ok", tickets: listed })
+    expect(view.refreshError()).toBe(`${status}: details`)
+  }
+  reply = { status: "needs-auth", tickets: [] }
+  await view.loadSprint(true)
+  expect(view.sprint()?.status).toBe("needs-auth")
+  expect(view.refreshError()).toBeUndefined()
+  view.dispose()
+})
+
+test("a first Sprint load that fails has no list to keep", async () => {
+  const view = refreshing(() => ({ status: "logged-out", message: "Sign in", tickets: [] }))
+  await view.loadSprint(true)
+  expect(view.sprint()?.status).toBe("logged-out")
+  expect(view.refreshError()).toBeUndefined()
   view.dispose()
 })

@@ -39,8 +39,8 @@ export type ThreadsTabDeps = {
   ctx: Context
   deps: PrPanelDeps
   drafts: Drafts
+  commentsOf: ReturnType<typeof createEarlierComments>["commentsOf"]
   earlierLeft: ReturnType<typeof createEarlierComments>["earlierLeft"]
-  earlierOf: ReturnType<typeof createEarlierComments>["earlierOf"]
   editing: Accessor<{ id: string } | undefined>
   firstLine: ReturnType<typeof createAskAgent>["firstLine"]
   flashId: Accessor<string | undefined>
@@ -91,8 +91,8 @@ export function createThreadsTab(input: ThreadsTabDeps) {
     ctx,
     deps,
     drafts,
+    commentsOf,
     earlierLeft,
-    earlierOf,
     editing,
     firstLine,
     flashId,
@@ -205,27 +205,20 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                     classList={{ "wpr-flash": flashId() === thread.id }}
                   >
                     <Hunk path={thread.path} diffHunk={thread.diffHunk} />
-                    <For each={thread.comments}>
+                    <For each={commentsOf(thread)}>
                       {(comment, index) => (
                         <>
-                          {renderComment(comment, `t:${thread.id}:${index()}`)}
-                          <Show when={index() === 0 && thread.earlier}>
-                            <Show when={canLoadEarlier(thread)}>
-                              <button
-                                type="button"
-                                class="wpr-convo-older wpr-thread-earlier"
-                                disabled={loadingEarlier(thread)}
-                                aria-busy={loadingEarlier(thread)}
-                                onClick={() => void loadEarlier(thread)}
-                              >
-                                {ctx.plural("pr.loadEarlierReplies", earlierLeft(thread))}
-                              </button>
-                            </Show>
-                            <For each={earlierOf(thread)}>
-                              {(earlierComment) =>
-                                renderComment(earlierComment, `t:${thread.id}:e:${earlierComment.id}`)
-                              }
-                            </For>
+                          {renderComment(comment, `t:${thread.id}:${comment.id}`)}
+                          <Show when={index() === 0 && canLoadEarlier(thread)}>
+                            <button
+                              type="button"
+                              class="wpr-convo-older wpr-thread-earlier"
+                              disabled={loadingEarlier(thread)}
+                              aria-busy={loadingEarlier(thread)}
+                              onClick={() => void loadEarlier(thread)}
+                            >
+                              {ctx.plural("pr.loadEarlierReplies", earlierLeft(thread))}
+                            </button>
                           </Show>
                         </>
                       )}

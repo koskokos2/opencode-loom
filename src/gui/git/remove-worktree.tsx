@@ -2,7 +2,7 @@ import type { OpenCodeClient } from "@opencode/client"
 import { failures } from "./failures"
 import type { Accessor } from "solid-js"
 import type { FailureReport, FailureState } from "../../git-recovery"
-import type { GitState } from "../../rpc/git-types"
+import type { GitState, NestedCheckouts } from "../../rpc/git-types"
 import { loomRpc } from "../../rpc-client"
 import { serverError } from "../format"
 import { basename } from "../paths"
@@ -11,6 +11,10 @@ import type { SessionRow } from "../session-types"
 
 const namePaths = (paths: readonly string[]) =>
   paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` +${paths.length - 3}` : "")
+
+type Submodules = NonNullable<NestedCheckouts["submodules"]>
+const nameWork = (lines: readonly string[]) =>
+  lines.slice(0, 8).join("; ") + (lines.length > 8 ? ` +${lines.length - 8}` : "")
 
 export type RemoveWorktreeDeps = {
   archivingHere: Set<string>
@@ -61,6 +65,23 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
         refuse(ctx.t("worktree.nestedWorktrees", { paths: namePaths(nested.worktrees) }))
       else return nested
     }
+    // git doesn't look for local changes when it refuses because of submodules, and the sidebar's count can be old.
+    const submoduleNotes = async ({ unsaved, complete }: Submodules) => {
+      const fresh = await loomRpc(client)
+        .gitState({ directories: [directory], fresh: true })
+        .catch(() => undefined)
+      const state = fresh?.states.find((item) => item.directory === directory)
+      return [
+        ctx.t("worktree.submodulesForced"),
+        state ? "" : ctx.t("worktree.changesUnchecked"),
+        state?.changes ? ctx.plural("worktree.deleteChanges", state.changes) : "",
+        unsaved.length > 0 ? ctx.t("worktree.submodulesUnsaved", { work: nameWork(unsaved) }) : "",
+        complete ? "" : ctx.t("worktree.submodulesUnchecked"),
+        complete && unsaved.length === 0 ? ctx.t("worktree.submodulesClean") : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    }
     const nested = await inspect()
     if (!nested) return
     const inFolder = await worktreeSessions(client, projectID, directory)
@@ -92,10 +113,14 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
     const at = Date.now()
     let forcedRun = false
     // The dialog can stay open for long, so what's inside is checked again right before each try.
-    const unchanged = async () => {
+    let submodules = nested.submodules
+    const unchanged = async (force = false) => {
       const now = await inspect()
       if (!now) return false
-      const known = now.repositories.every((path) => nested.repositories.includes(path))
+      const known =
+        now.repositories.every((path) => nested.repositories.includes(path)) &&
+        (!force || JSON.stringify(now.submodules) === JSON.stringify(submodules))
+      submodules = now.submodules
       if (known && (now.complete || !nested.complete)) return true
       refuse(ctx.t("worktree.nestedChanged"))
       return false
@@ -120,7 +145,17 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
     // git refuses a worktree with changes until forced. The count above may be stale, so the server decides; the
     // first confirmation already covered changes it knew of.
     let failure = await attempt(false)
-    if (failure?.forceRequired) {
+    // OpenCode doesn't report that git needs force when submodules are the reason.
+    if (failure && submodules) {
+      const agreed = await ctx.dialogs.confirm({
+        title: ctx.t("worktree.submodulesTitle", { folder }),
+        description: await submoduleNotes(submodules),
+        confirm: ctx.t("worktree.deleteAnyway"),
+        danger: true,
+      })
+      if (!agreed || !(await unchanged(true))) return
+      failure = await attempt(true)
+    } else if (failure?.forceRequired) {
       const forced =
         changes > 0 ||
         (await ctx.dialogs.confirm({

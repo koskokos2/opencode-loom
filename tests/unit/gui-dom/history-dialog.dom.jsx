@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { createRoot, createSignal } from "solid-js"
 import { createInbox } from "../../../src/gui/dialog/inbox"
 import { createMessageResults } from "../../../src/gui/dialog/message-results"
+import { createMessageSearch } from "../../../src/gui/dialog/message-search"
 import { createPalette } from "../../../src/gui/dialog/palette"
 import { click, context, show, ui as controls } from "./support"
 
@@ -185,4 +186,51 @@ test("Retry in the Inbox is busy during its own read and one already running", a
   await pause()
   expect(busy()).toBe(false)
   close()
+})
+
+test("a session that can't be unarchived from History says so", async () => {
+  const { server, answer } = fakeServer()
+  const menus = []
+  const toasts = []
+  const Results = createRoot(() =>
+    createMessageResults({
+      ...{ ctx: { ...ctx, toast: { show: ({ title }) => toasts.push(title) } }, ui, server, messageCache: new Map() },
+      ...{ activeID: () => undefined, menu: () => undefined, labelNow: () => 0, projects: () => [] },
+      ...{ messageScope: () => "all", messageSort: () => "best", sidebarProjects: () => [] },
+      ...{ markTerms: (value) => value, plainText: (value) => value, sessionsById: () => new Map() },
+      EmptyState: (props) => <p>{props.children}</p>,
+      openMenu: (_, items) => menus.push(items),
+      setArchived: () => Promise.reject(new Error("Disconnected")),
+    }),
+  )
+  const close = show(() => <Results query={() => "cache"} set={() => {}} />)
+  await answer(found({ ...row("a"), archived: true }))
+  document.querySelector(".wts-text-row").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }))
+  menus[0].find(({ label }) => label === "messages.unarchive").run()
+  await pause()
+  expect(toasts).toEqual(["unarchive.failed"])
+  close()
+})
+
+test("the model picker doesn't open over a session shown since", async () => {
+  const state = { shown: "new", ready: false }
+  const opened = []
+  const run = () => state.ready && !!opened.push(state.shown)
+  const { openModelPicker } = createRoot(() =>
+    createMessageSearch({
+      ctx: { ...ctx, sessions: { current: () => ({ id: state.shown }) }, commands: { run } },
+      ...{ ui, server: () => undefined, sessions: () => [], gitDirectories: () => [], newQuery: () => "" },
+      ...{ activeQuery: () => "", stores: { popupTabVisibility: { value: { hidden: [] } } } },
+      whenRouted: (_, start) => start(),
+    }),
+  )
+  openModelPicker("new")
+  await pause(150)
+  Object.assign(state, { shown: "other", ready: true })
+  await pause(250)
+  expect(opened).toEqual([])
+  state.shown = "new"
+  openModelPicker("new")
+  await pause(150)
+  expect(opened).toEqual(["new"])
 })

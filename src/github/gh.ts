@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { Schema } from "effect"
-import { decodeJson } from "../decode"
+import { decode, decodeJson } from "../decode"
 import type { GitResult } from "../rpc/git-types"
 import { UNCONFIRMED } from "./unconfirmed"
 
@@ -25,14 +25,33 @@ export const run = (command: string, args: string[], maxBuffer = 8 * 1024 * 1024
   })
 
 export const UNEXPECTED_OUTPUT = "Unexpected response from GitHub CLI"
-// What `gh` prints when it has no valid sign-in.
-export const LOGGED_OUT = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i
 /**
  * `gh`'s JSON output decoded with `schema`, or undefined when it isn't JSON (such as an HTML error page from a proxy)
  * or doesn't have the shape the schema describes.
  */
 export const parseOutput = <T>(schema: Schema.ConstraintDecoder<T>, stdout: string): T | undefined =>
   decodeJson(schema, stdout)
+
+const ErrorReply = Schema.Struct({
+  message: Schema.optional(Schema.String),
+  errors: Schema.optional(Schema.Array(Schema.Unknown)),
+})
+const ReplyError = Schema.Struct({ message: Schema.String })
+/**
+ * What `gh` and GitHub say went wrong. A failed query can still print the data it did get, where a title or a comment
+ * may hold any words, so tell one failure from another by this rather than by the whole output.
+ */
+export const failureText = ({ stderr, stdout }: Output) => {
+  const reply = parseOutput(ErrorReply, stdout)
+  const errors = (reply?.errors ?? []).map((error) => decode(ReplyError, error)?.message)
+  return [stderr.trim(), reply?.message, ...errors].filter(Boolean).join("\n")
+}
+
+const LOGGED_OUT = /gh auth login|not logged in|authentication|HTTP 401|bad credentials/i
+// GitHub quotes the repository, branch or person it couldn't find, whose name can hold those words too.
+const QUOTED_NAME = /'[\w./-]+'/g
+/** Whether `gh` failed for want of a valid sign-in. */
+export const isLoggedOut = (output: Output) => LOGGED_OUT.test(failureText(output).replace(QUOTED_NAME, ""))
 
 export const REPO_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 

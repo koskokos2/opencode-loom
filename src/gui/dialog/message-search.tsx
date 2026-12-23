@@ -270,7 +270,8 @@ export function createMessageSearch(deps: MessageSearchDeps) {
     whenRouted(id, () => {
       const started = Date.now()
       const timer = setInterval(() => {
-        if (ctx.commands.run(MODEL_PICKER_COMMAND) || Date.now() - started > 3000) clearInterval(timer)
+        const left = ctx.sessions.current()?.id !== id
+        if (left || ctx.commands.run(MODEL_PICKER_COMMAND) || Date.now() - started > 3000) clearInterval(timer)
       }, 100)
     })
   return {

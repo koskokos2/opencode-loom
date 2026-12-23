@@ -140,7 +140,6 @@ export default Plugin.define({
         currentDialog,
         gitDirectories,
         gitRpc,
-        isPr,
         loads,
         newSession,
         prChangesKey,

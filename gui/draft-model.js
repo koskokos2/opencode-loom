@@ -9,31 +9,41 @@ function decode(value, list, models) {
   return list.find((alias) => "alias:" + alias.id === value && available(alias, models))
 }
 
+/** How long after opening a draft you can come back to it and still get its alias. */
+const RETURN_MS = 60_000
+
 // Tabs.Open returns the ID before Desktop switches to that tab. Never apply
 // a selection to the old composer, or to another draft in the same folder.
 /** @param {WindowContext} ctx */
 function createDraftOpener(ctx) {
-  const { Tabs, Composer, Commands, Models, Toast } = ctx.services
-  /** @type {TaskHandle|undefined} */
-  let timer
-  ctx.Disposing.Connect(() => timer?.cancel())
+  const { Tabs, Composer, Commands, Models, System, Toast } = ctx.services
+  /** The drafts still waiting for their model. @type {Map<string,TaskHandle>} */
+  const timers = new Map()
+  ctx.Disposing.Connect(() => timers.forEach((timer) => timer.cancel()))
   /** @param {string} directory @param {ModelAlias|"default"|"picker"} choice */
   function open(directory, choice) {
-    timer?.cancel()
     const id = Tabs.Open({ directory, server: "local" })
     if (!id) {
       Toast.Error("Could not open the draft")
       return
     }
+    timers.get(id)?.cancel()
     if (choice === "default") return
+    const started = System.Now()
     let attempts = 0
     let applied = false
     function current() {
       const tab = Tabs.List().find((entry) => entry.active)
       return tab?.id === id && tab.kind === "draft" && tab.server === "local" && tab.directory === directory
     }
+    /** @param {number} seconds */
+    const again = (seconds) => void timers.set(id, task.delay(seconds, follow))
     function follow() {
-      if (!current()) return
+      if (!current()) {
+        if (applied || typeof choice === "string") return
+        if (System.Now() - started < RETURN_MS) return again(0.1)
+        return Toast.Error(`Couldn't set the model for “${choice.name}” because you left the draft.`)
+      }
       if (Composer.Active() && Composer.Directory() === directory) {
         if (choice === "picker") {
           if (!Commands.Run("model")) Toast.Error("The model picker is unavailable.")
@@ -53,10 +63,10 @@ function createDraftOpener(ctx) {
           }
         }
       }
-      if (++attempts < 30) timer = task.delay(0.1, follow)
+      if (++attempts < 30) again(0.1)
       else Toast.Error("Check the model in the composer. The selected model or variant was unavailable.")
     }
-    timer = task.delay(0.05, follow)
+    again(0.05)
   }
   return open
 }

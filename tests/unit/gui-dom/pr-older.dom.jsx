@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { createSignal, Show } from "solid-js"
 import { createPrPanel } from "../../../src/pr-panel"
 import { prCache } from "../../../src/pr-panel/cache"
+import { timed } from "../../../src/pr-panel/older-lists"
 import { context, show, ui as plain } from "./support"
 
 const PAGE = 50
@@ -108,6 +109,7 @@ beforeEach(async () => {
     },
     githubEarlierThreadComments: async ({ threadId, cursor }) => {
       reads.push("earlier")
+      await hold
       const { items, more } = before(github.threads.find((item) => item.id === threadId).comments, cursor)
       return { status: "ok", comments: more ? items : items.slice(1), cursor: more }
     },
@@ -141,12 +143,13 @@ beforeEach(async () => {
   const panel = createPrPanel(ctx, {
     PolishField: (item) => <div>{item.children}</div>,
     rpc: () => rpc,
-    readPullRequest: async () => {
-      const read = answer()
-      await opening
-      if (failingRead) throw new Error("Offline")
-      return { status: "ok", pr: read }
-    },
+    readPullRequest: () =>
+      timed(async () => {
+        const read = answer()
+        await opening
+        if (failingRead) throw new Error("Offline")
+        return { status: "ok", pr: read }
+      }),
     targetOf: (id) => (id === "one" ? { repo: "example/demo", number } : undefined),
     views: { get: () => undefined, set: () => {} },
     branchOf: () => "topic",
@@ -308,6 +311,86 @@ test("an older comment changed elsewhere says so while it's being edited, and ca
   expect(document.querySelector("textarea")).toBeNull()
 })
 
+test("the later read of a comment is shown when a deletion brings it back while an older page loads", async () => {
+  github.conversation = comments(100)
+  await refresh()
+  await tab(1)
+  const slow = Promise.withResolvers()
+  hold = slow.promise
+  await press(named("pr.loadOlder"))
+  hold = undefined
+  github.conversation.splice(70, 1)
+  github.conversation[49].body = "Edited elsewhere"
+  await refresh()
+  expect(document.body.textContent).toContain("Edited elsewhere")
+  slow.resolve()
+  await settle()
+  await settle()
+  expect(document.body.textContent).toContain("Edited elsewhere")
+  expect(shows(49)).toBe(false)
+  expect(rows()).toHaveLength(99)
+})
+
+test("an older page read after the PR was updates a comment that a deletion brought into the newest page", async () => {
+  for (const place of ["conversation", "threads"]) {
+    github.conversation = comments(100)
+    github.threads = [longThread(100)]
+    await refresh()
+    await tab(place === "threads" ? 0 : 1)
+    const list = place === "threads" ? github.threads[0].comments : github.conversation
+    list.splice(70, 1)
+    const own = Promise.withResolvers()
+    const slow = Promise.withResolvers()
+    opening = own.promise
+    await refresh()
+    opening = undefined
+    list[49].body = "Edited elsewhere"
+    hold = slow.promise
+    await press(named(place === "threads" ? "pr.loadEarlierReplies" : "pr.loadOlder"))
+    hold = undefined
+    own.resolve()
+    await settle()
+    expect(document.body.textContent).not.toContain("Edited elsewhere")
+    slow.resolve()
+    await settle()
+    await settle()
+    expect(document.body.textContent).toContain("Edited elsewhere")
+    expect(shows(49)).toBe(false)
+  }
+})
+
+test("the box of a comment being edited stays when new ones push it off the page", async () => {
+  github.conversation = comments(50, "me")
+  await refresh()
+  await tab(1)
+  await press(all('[aria-label="pr.editComment"]')[0])
+  await type("Mine")
+  const box = document.querySelector("textarea")
+  box.focus()
+  for (let i = 50; i < 53; i++) github.conversation.push(comment(i))
+  await refresh()
+  expect(document.querySelector("textarea")).toBe(box)
+  expect([box.value, document.activeElement === box, rows().length]).toEqual(["Mine", true, 53])
+  for (let i = 53; i < 160; i++) github.conversation.push(comment(i))
+  await refresh()
+  expect(document.querySelector("textarea").value).toBe("Mine")
+  expect(rows()).toHaveLength(160)
+  await press(named("pr.saveComment"))
+  expect(github.conversation[0].body).toBe("Mine")
+})
+
+test("pages loaded after a comment being edited left the newest one leave no gap", async () => {
+  github.conversation = comments(170, "me")
+  await refresh()
+  await tab(1)
+  await press(all('[aria-label="pr.editComment"]')[0])
+  await type("Mine")
+  github.conversation.push(comment(170))
+  await refresh()
+  while (named("pr.loadOlder")) await press(named("pr.loadOlder"))
+  expect(rows()).toHaveLength(171)
+})
+
 test("a deleted comment goes, and the rest stay", async () => {
   await openOlder(60, "me")
   await press(all('[aria-label="pr.deleteComment"]')[30])
@@ -341,6 +424,19 @@ test("earlier replies stay through new ones, and their checklists keep working",
   await tick(0)
   await tick(1)
   expect(github.threads[0].comments[3].body).toBe("- [x] one\n- [x] two")
+})
+
+test("the box of a reply being edited stays when new replies push it off the page", async () => {
+  github.threads = [longThread(51)]
+  github.threads[0].comments[1].author = "me"
+  await refresh()
+  await press(all('[aria-label="pr.editComment"]')[0])
+  await type("Mine")
+  const box = document.querySelector("textarea")
+  github.threads[0].comments.push(comment(51), comment(52))
+  await refresh()
+  expect(document.querySelector("textarea")).toBe(box)
+  expect(all(".wpr-comment")).toHaveLength(53)
 })
 
 const startReply = async () => {

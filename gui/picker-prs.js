@@ -253,7 +253,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
               : statusLine(message, { busy, px: 10, slot: 10, gap: 8, h: 24 }),
           ]
         : []),
-      ...(result?.status === "logged-out" ? [copyLogin(ctx, prefix)] : []),
+      ...((linear ? reads.sprintSignedOut : lists?.status === "logged-out") ? [copyLogin(ctx, prefix)] : []),
       ...(link && !rows.length
         ? [
             ui.button({

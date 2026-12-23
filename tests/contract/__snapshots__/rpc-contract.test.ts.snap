@@ -1319,6 +1319,25 @@ exports[`RPC contract keeps every method's input and output schema and every eve
             },
             "type": "array",
           },
+          "submodules": {
+            "additionalProperties": false,
+            "properties": {
+              "complete": {
+                "type": "boolean",
+              },
+              "unsaved": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+            },
+            "required": [
+              "unsaved",
+              "complete",
+            ],
+            "type": "object",
+          },
           "worktrees": {
             "items": {
               "type": "string",

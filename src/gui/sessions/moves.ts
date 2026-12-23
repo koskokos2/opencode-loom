@@ -327,7 +327,7 @@ export function createMoves(deps: MovesDeps) {
               () =>
                 ctx.toast.show({
                   variant: "error",
-                  title: ctx.t("archive.failed"),
+                  title: ctx.t("unarchive.failed"),
                 }),
             ),
         },

@@ -7,7 +7,7 @@ import type {
   PrConversationComment,
   ReviewComment,
 } from "../rpc/github-types"
-import { LOGGED_OUT, run } from "./gh"
+import { isLoggedOut, run } from "./gh"
 
 const COMMENT_NODE_FIELDS =
   "id author { login __typename avatarUrl(size: 40) } body createdAt lastEditedAt url viewerCanUpdate viewerCanDelete"
@@ -173,7 +173,7 @@ export async function olderConversation(
     if (output.code === "ENOENT") return { status: "missing" }
     if (output.code !== 0) {
       const message = `${output.stderr}\n${output.stdout}`.trim()
-      return { status: LOGGED_OUT.test(message) ? "logged-out" : "error", message }
+      return { status: isLoggedOut(output) ? "logged-out" : "error", message }
     }
     const parsed = decodeJson(OlderConversationResult, output.stdout)
     if (!parsed) return { status: "error", message: "Unexpected response from GitHub CLI" }
@@ -273,7 +273,7 @@ export async function earlierThreadComments(threadId: string, cursor: string): P
   if (output.code === "ENOENT") return { status: "missing", comments: [] }
   if (output.code !== 0) {
     const message = `${output.stderr}\n${output.stdout}`.trim()
-    return { status: LOGGED_OUT.test(message) ? "logged-out" : "error", message, comments: [] }
+    return { status: isLoggedOut(output) ? "logged-out" : "error", message, comments: [] }
   }
   const parsed = decodeJson(EarlierThreadResult, output.stdout)
   if (!parsed) return { status: "error", message: "Unexpected response from GitHub CLI", comments: [] }

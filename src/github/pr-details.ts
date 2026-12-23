@@ -10,8 +10,9 @@ import {
   parseConversation,
   toReviewComment,
 } from "./conversation"
-import { LOGGED_OUT, run } from "./gh"
+import { failureText, isLoggedOut, run } from "./gh"
 import { CHECKS_PAGE, ChecksPage, remainingPages, THREADS_PAGE, ThreadsPage } from "./pr-pages"
+import { forgetOutdated } from "./pr-lists"
 import { reviewBranchName } from "./repos"
 import { rememberWaiting } from "./thread-turns"
 import { waitingForViewer } from "../review-threads"
@@ -428,11 +429,10 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   if (output.code !== 0) {
     const message = `${output.stderr}\n${output.stdout}`.trim()
     // Also what GitHub says for an issue's number: issues and PRs share numbers.
-    if (/Could not resolve to a PullRequest/i.test(message)) {
+    if (/Could not resolve to a PullRequest/i.test(failureText(output))) {
       return { status: "error", message: `No pull request #${number} in ${repo}` }
     }
-    const loggedOut = LOGGED_OUT.test(message)
-    return { status: loggedOut ? "logged-out" : "error", message }
+    return { status: isLoggedOut(output) ? "logged-out" : "error", message }
   }
   const parsed = decodeJson(DetailsResult, output.stdout)
   if (!parsed) return { status: "error", message: "Unexpected response from GitHub CLI" }
@@ -499,6 +499,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   ).length
   const updated = Date.parse(pr.updatedAt)
   rememberWaiting({ repo, number: pr.number }, { viewer, updated, waiting, partial: !!pages.missing?.threads })
+  forgetOutdated(repo, pr.number, pr.state)
 
   return {
     status: "ok",

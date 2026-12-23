@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import type { Data } from "@opencode/client/solid"
 import type { Context } from "@opencode/plugin/gui"
 
@@ -24,6 +24,9 @@ export type AliasesDeps = {
 }
 
 const SET_MODEL_TIMEOUT_MS = 5_000
+const SET_MODEL_INTERVAL_MS = 150
+// How long a new session can stay off screen, still loading or left for another, and get its model once it shows.
+const RETURN_TIMEOUT_MS = 60_000
 
 // Variant ids are lowercase (`xhigh`, `max`); OpenCode's picker shows them capitalised.
 export const variantLabel = (variant: string) => variant.charAt(0).toUpperCase() + variant.slice(1)
@@ -110,24 +113,35 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
       ? choice.alias.name
       : ctx.t(choice.type === "default" ? "aliases.defaultModel" : "aliases.otherModel")
 
-  // Sets the model on the session on screen, retrying while its composer and the model catalog load.
-  const apply = (alias: ModelAlias) => {
+  const applying = new Set<ReturnType<typeof setInterval>>()
+  onCleanup(() => applying.forEach(clearInterval))
+  // Sets the session's model while it is on screen, retrying while its composer and the model catalog load.
+  const apply = (alias: ModelAlias, sessionID: string) => {
+    const { name, providerID, modelID, variant } = alias
     const started = Date.now()
+    let shown = 0
     const timer = setInterval(() => {
-      const composer = ctx.screen.current()?.composer
-      const done = composer?.setModel({
-        providerID: alias.providerID,
-        modelID: alias.modelID,
-        ...(alias.variant ? { variant: alias.variant } : {}),
-      })
-      if (done) return clearInterval(timer)
-      if (Date.now() - started < SET_MODEL_TIMEOUT_MS) return
+      const here = ctx.sessions.current()?.id === sessionID
+      const model = { providerID, modelID, ...(variant ? { variant } : {}) }
+      const done = here && ctx.screen.current()?.composer.setModel(model)
+      if (here) shown += SET_MODEL_INTERVAL_MS
+      const waiting = here ? shown < SET_MODEL_TIMEOUT_MS : Date.now() - started < RETURN_TIMEOUT_MS
+      if (!done && waiting) return
       clearInterval(timer)
-      ctx.toast.show({ variant: "error", title: ctx.t("aliases.failed", { name: alias.name }) })
-    }, 150)
+      applying.delete(timer)
+      if (!done) ctx.toast.show({ variant: "error", title: ctx.t("aliases.failed", { name }) })
+    }, SET_MODEL_INTERVAL_MS)
+    applying.add(timer)
+  }
+
+  // Compared as text: the store can change a saved alias in place.
+  const versionOf = (id: string) => {
+    const alias = deps.list().find((item) => item.id === id)
+    return alias && JSON.stringify([alias.name, alias.providerID, alias.modelID, alias.variant])
   }
 
   function Editor(props: { alias?: ModelAlias; onDone: () => void }) {
+    const original = props.alias && { id: props.alias.id, version: versionOf(props.alias.id) }
     const [name, setName] = createSignal(props.alias?.name ?? "")
     const [picked, setPicked] = createSignal<{ providerID: string; modelID: string } | undefined>(
       props.alias ? { providerID: props.alias.providerID, modelID: props.alias.modelID } : undefined,
@@ -177,8 +191,10 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
     const save = () => {
       const model = picked()
       if (!model || !name().trim()) return
+      if (original && versionOf(original.id) !== original.version)
+        return ctx.toast.show({ variant: "error", title: ctx.t("aliases.changed") })
       const next: ModelAlias = {
-        id: props.alias?.id ?? crypto.randomUUID(),
+        id: original?.id ?? crypto.randomUUID(),
         name: name().trim(),
         providerID: model.providerID,
         modelID: model.modelID,

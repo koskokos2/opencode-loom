@@ -330,6 +330,92 @@ describe("linearSprintPrs", () => {
     expect(result.message).toContain("gh auth login")
   })
 
+  test("a merged PR already known doesn't pass off a complete failure as an empty Sprint", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.attachments = { "WEB-1": [prUrl(repo, 1), prUrl(repo, 2)], "WEB-4": [prUrl(repo, 3)] }
+    const working = byRefRule([prNode(repo, 1), prNode(repo, 2, "MERGED"), prNode(repo, 3)])
+    fakeGh([working])
+    const host = await pluginFor(linear)
+    expect((await settledPrs(host)).tickets).toHaveLength(2)
+    for (const [stderr, status, message] of [
+      ["gh: HTTP 502", "error", "gh: HTTP 502"],
+      ["gh: API rate limit exceeded", "error", "gh: API rate limit exceeded"],
+      ["gh: Bad credentials (HTTP 401)", "logged-out", expect.stringContaining("gh auth login")],
+    ] as const) {
+      fakeGh([{ args: ["api", "graphql"], code: 1, stderr }])
+      expect(await ask(host)).toMatchObject({ status, message, tickets: [] })
+    }
+    fakeGh([working])
+    const back = await ask(host)
+    expect(back.tickets).toHaveLength(2)
+    expect(back).not.toHaveProperty("refreshError")
+  })
+
+  test("when only some lookups fail, their PRs stay as last seen and the list says so", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    const numbers = Array.from({ length: 30 }, (_, i) => i + 1)
+    linear.attachments = { "WEB-1": numbers.slice(0, 25).map((n) => prUrl(repo, n)) }
+    linear.attachments["WEB-4"] = numbers.slice(25).map((n) => prUrl(repo, n))
+    const nodes = numbers.map((number) => prNode(repo, number))
+    const broken = { args: ["/^n0=26$/"], code: 1, stderr: "gh: HTTP 502" }
+    const listed = (result: SprintPullRequests) => result.tickets.map(({ id, prs }) => [id, prs.length])
+
+    // Nothing was seen of the second lookup yet.
+    fakeGh([broken, byRefRule(nodes)])
+    const host = await pluginFor(linear)
+    const first = await settledPrs(host)
+    expect(first).toMatchObject({ status: "ok", refreshError: "gh: HTTP 502" })
+    expect(listed(first)).toEqual([["WEB-1", 25]])
+
+    fakeGh([byRefRule(nodes)])
+    expect(listed(await ask(host))).toEqual([
+      ["WEB-1", 25],
+      ["WEB-4", 5],
+    ])
+    // The first lookup answers without PR 1, which is gone.
+    fakeGh([broken, byRefRule(nodes.slice(1))])
+    const partial = await ask(host)
+    expect(partial).toMatchObject({ status: "ok", refreshError: "gh: HTTP 502" })
+    expect(listed(partial)).toEqual([
+      ["WEB-1", 24],
+      ["WEB-4", 5],
+    ])
+  })
+
+  test("a lookup that ran out of time for some PRs keeps those, and drops the ones GitHub can't find", async () => {
+    const repo = newRepo()
+    const linear = sprintLinear()
+    linear.attachments = { "WEB-1": [prUrl(repo, 1), prUrl(repo, 2), prUrl(repo, 3)] }
+    fakeGh([byRefRule([1, 2, 3].map((number) => prNode(repo, number)))])
+    const host = await pluginFor(linear)
+    await settledPrs(host)
+    const answer = (p0: unknown, errors: unknown[]) =>
+      fakeGh([
+        {
+          args: ["api", "graphql"],
+          code: 1,
+          stderr: "gh: Something went wrong",
+          json: { data: { p0: { pullRequest: p0 }, p1: { pullRequest: null }, p2: null }, errors },
+        },
+      ])
+    const slow = { message: "Something went wrong", path: ["p1", "pullRequest"] }
+    const gone = { type: "NOT_FOUND", message: "Could not resolve", path: ["p2"] }
+    answer(prNode(repo, 1), [slow, gone])
+    const result = await ask(host)
+    expect(result.refreshError).toBe("gh: Something went wrong")
+    expect(result.tickets[0].prs.map((pr) => pr.number).sort((a, b) => a - b)).toEqual([1, 2])
+
+    answer(prNode(repo, 1), [{ message: "Something went wrong" }, gone])
+    expect((await ask(host)).tickets[0].prs.map((pr) => pr.number).sort((a, b) => a - b)).toEqual([1, 2])
+
+    answer(prNode(repo, 1), [{ ...gone, path: ["p1", "pullRequest"] }, gone])
+    const settled = await ask(host)
+    expect(settled).not.toHaveProperty("refreshError")
+    expect(settled.tickets[0].prs.map((pr) => pr.number)).toEqual([1])
+  })
+
   test("says Linear is still loading when GitHub can't be asked", async () => {
     const repo = newRepo()
     const linear = sprintLinear()

@@ -75,7 +75,15 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     const [expandedBots, setExpandedBots] = createStore<Partial<Record<string, boolean>>>({})
     const [openRead, setOpenRead] = createStore<Partial<Record<string, boolean>>>({})
     const [flashId, setFlashId] = createSignal<string>()
-    const older = createOlder({ ctx, deps, pr, seenKey: () => seenKey(), target })
+    const older = createOlder({
+      ctx,
+      deps,
+      editing: () => editing()?.id,
+      pr,
+      seenKey: () => seenKey(),
+      setPrStore,
+      target,
+    })
     const drafts = createDrafts(() => {
       const shown = target()
       return `${props.sessionID}\n${shown ? prKey(shown) : ""}`
@@ -297,7 +305,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       updateMethod,
       watchRerun: (...args: Parameters<typeof watchRerun>) => watchRerun(...args),
     })
-    const { canLoadEarlier, earlierLeft, earlierOf, freshIn, loadEarlier, loadingEarlier } = createEarlierComments({
+    const { canLoadEarlier, commentsOf, earlierLeft, freshIn, loadEarlier, loadingEarlier } = createEarlierComments({
       fresh,
       older,
     })
@@ -435,7 +443,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       deps,
       drafts,
       earlierLeft,
-      earlierOf,
+      commentsOf,
       editing,
       firstLine,
       flashId,

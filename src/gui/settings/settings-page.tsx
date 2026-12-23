@@ -12,6 +12,7 @@ import { basename } from "../paths"
 import type { GuiContext, GuiStores, LoomClient } from "../plugin-context"
 import type { ShowKind, StripKind } from "../session-types"
 import { SEARCH_CLEAR_CHOICES } from "../stores"
+import { createPromptEditor } from "./prompt-editor"
 import { PROMPT_NAMES, PROMPT_WHERE } from "./prompt-labels"
 
 const FOLDER_SIZES = [13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18] as const
@@ -93,82 +94,14 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
       : ctx.t("settings.notRememberedDescription")
   }
 
-  // Starts from the user's version or the default; saving the default text (or nothing) goes back to the default.
-  const unsavedPrompts = new Map<PromptKey, string>()
-  // Escape and a click outside keep the text for the next time; only Cancel and Save are done with it.
-  const editPrompt = (key: PromptKey) => {
-    const spec = EDITABLE_PROMPTS.find((item) => item.key === key)
-    const start = customPrompt(key) ?? defaultPrompt(key)
-    const left = unsavedPrompts.get(key)
-    const [text, setText] = createSignal(left ?? start)
-    const edit = (value: string) => {
-      setText(value)
-      if (value === start) unsavedPrompts.delete(key)
-      else unsavedPrompts.set(key, value)
-    }
-    const finish = (handle: { close: () => void }) => {
-      unsavedPrompts.delete(key)
-      handle.close()
-    }
-    ctx.dialogs.open((handle) => (
-      <ui.Dialog
-        title={ctx.t("prompts.editTitle", { name: ctx.t(PROMPT_NAMES[key]) })}
-        size="large"
-        footer={
-          <>
-            <ui.Button variant="ghost" onClick={() => edit(defaultPrompt(key))}>
-              {ctx.t("prompts.reset")}
-            </ui.Button>
-            <span class="wts-spacer-flex" />
-            <ui.Button variant="ghost" onClick={() => finish(handle)}>
-              {ctx.t("prompts.cancel")}
-            </ui.Button>
-            <ui.Button
-              variant="submit"
-              onClick={() => {
-                setPrompt(key, text())
-                finish(handle)
-              }}
-            >
-              {ctx.t("prompts.save")}
-            </ui.Button>
-          </>
-        }
-      >
-        <div class="wts-prompt-editor">
-          <p class="wts-prompt-note">{ctx.t(PROMPT_WHERE[key])}</p>
-          <Show when={left !== undefined && text() !== start}>
-            <p class="wts-prompt-note">{ctx.t("prompts.restored")}</p>
-          </Show>
-          <Show when={defaultChanged(key)}>
-            <p class="wts-prompt-note wts-prompt-outdated">{ctx.t("prompts.defaultChangedNote")}</p>
-          </Show>
-          <textarea
-            class="wts-prompt-input"
-            aria-label={ctx.t(PROMPT_NAMES[key])}
-            value={text()}
-            rows={10}
-            autofocus
-            onInput={(event) => edit(event.currentTarget.value)}
-          />
-          <p class="wts-prompt-note">
-            {spec?.vars.length
-              ? ctx.t("prompts.vars", { vars: spec.vars.map((name) => `{{${name}}}`).join(", ") })
-              : ctx.t("prompts.noVars")}{" "}
-            {ctx.t(
-              key === "text.polishPrompt"
-                ? "polish.context"
-                : key === "changes.commitDraftPrompt"
-                  ? "prompts.commitContext"
-                  : key.startsWith("fix.")
-                    ? "prompts.fixContext"
-                    : "prompts.context",
-            )}
-          </p>
-        </div>
-      </ui.Dialog>
-    ))
-  }
+  const { editPrompt, resetPrompt } = createPromptEditor({
+    ctx,
+    customPrompt,
+    defaultChanged,
+    defaultPrompt,
+    setPrompt,
+    ui,
+  })
 
   // Installs the macOS Quick Action behind Services › Review PR in Loom; hidden when the server isn't on macOS.
   const QuickActionRow = () => {
@@ -727,7 +660,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
                             confirm: ctx.t("prompts.resetShort"),
                           })
                           .then((ok) => {
-                            if (ok) setPrompt(spec.key, undefined)
+                            if (ok) resetPrompt(spec.key)
                           })
                       }
                     >

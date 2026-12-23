@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { fakeGh, ghCalls, graphqlQuery, resetGh, type GhRule } from "../../support/fake-gh"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
-import { pullRequestDetails, type PullRequestDetails } from "../../support/seams"
+import { pullRequestDetails, pullRequestsByRef, type PullRequestDetails } from "../../support/seams"
 import {
   argValue,
   bot,
@@ -48,6 +48,35 @@ const load = async (pr: ReturnType<typeof detailsPr>, options: Parameters<typeof
 }
 
 describe("pullRequestDetails", () => {
+  test("a pull request read as closed or merged isn't reused as open by a repeat Sprint request", async () => {
+    const node = {
+      number: 88,
+      title: "Change",
+      url: "https://github.com/acme/web/pull/88",
+      isDraft: false,
+      updatedAt: "2026-01-02T00:00:00Z",
+      headRefName: "change",
+      baseRefName: "main",
+      isCrossRepository: false,
+      author: { login: "alice" },
+      repository: { nameWithOwner: "acme/web" },
+      comments: { totalCount: 0 },
+      reviewThreads: { nodes: [] },
+    }
+    const refs = [{ repo: "acme/web", number: 88 }]
+    const listed = async (state: string) => {
+      fakeGh([{ args: ["api", "graphql", "/n0=88/"], json: { data: { p0: { pullRequest: { ...node, state } } } } }])
+      return (await pullRequestsByRef(refs, true)).prs[0]?.state
+    }
+    expect(await listed("OPEN")).toBe("open")
+    await load(detailsPr(88))
+    expect(await listed("CLOSED")).toBe("open")
+    await load(detailsPr(88, { state: "CLOSED" }))
+    expect(await listed("CLOSED")).toBe("closed")
+    await load(detailsPr(88))
+    expect(await listed("OPEN")).toBe("open")
+  })
+
   test("reads the pull request and asks for its details, commits behind and code owners", async () => {
     answer(
       {

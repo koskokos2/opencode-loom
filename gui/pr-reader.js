@@ -6,6 +6,7 @@ const { panelRoute, diffInstance } = require("./panel-history")
 const { valid, instance } = require("./pr-dashboard-model")
 const { conversations, conversationRows } = require("./pr-conversations")
 const { historyPages } = require("./pr-history")
+const { startOf, timed } = require("./generated/older-lists")
 const { readingViews } = require("./pr-reading")
 const { discussionWindows } = require("./pr-window")
 const { sectionTabs } = require("./pr-tabs")
@@ -101,8 +102,9 @@ function discussionRows(rows, key, version, _tab, position, virtual) {
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
 /** @typedef {{loading:boolean,run:number,at:number,error:string,pr?:Detail,summary?:RpcResults["githubPullRequestSummary"]["pr"],summaryAt?:number,history:ReturnType<typeof historyPages>}} Page */
-/** @param {string} key @param {Map<string,Page>} pages @param {Rpc} rpc @param {(pr:Detail)=>void} notify */
-function createPage(key, pages, rpc, notify) {
+/** @param {string} key @param {Map<string,Page>} pages @param {Rpc} rpc @param {(pr:Detail)=>void} notify
+ * @param {()=>string} editing The inline editor's key. */
+function createPage(key, pages, rpc, notify, editing) {
   /** @type {Page} */
   const page = {
     loading: false,
@@ -117,6 +119,7 @@ function createPage(key, pages, rpc, notify) {
         notify(pr)
       },
       () => page.pr && notify(page.pr),
+      editing,
     ),
   }
   return page
@@ -283,8 +286,8 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
   /** @param {Ref} pr */
   function afterWrite(pr) {
     if (disposed) return
-    // The PR stays on screen. Older comments may have changed, so they're read again when asked for.
-    pages.get(prKey(pr))?.history.clear()
+    // The PR stays on screen. Older comments may have changed, so the loaded ones are read again too.
+    pages.get(prKey(pr))?.history.expire()
     void load(pr, true, true)
     // A checked-out branch takes precedence over the list result in Inbox.
     // Both can still contain the thread state from before this write.
@@ -336,12 +339,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     const key = prKey(ref)
     const old = pages.get(key)
     if (old && ((old.loading && !restart) || (!force && System.Now() - old.at < 30000))) return
-    const page =
-      old ||
-      createPage(key, pages, data.rpc, (pr) => {
-        comments.observed(pr)
-        changed.Fire()
-      })
+    const page = old || createPage(key, pages, data.rpc, (pr) => (comments.observed(pr), changed.Fire()), write.editing)
     const run = ++page.run
     const current = () => pages.get(key) === page && page.run === run
     page.loading = true
@@ -351,11 +349,11 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     changed.Fire()
     if (!page.pr && !page.summary) void readSummary(data.rpc, ref, page, System, () => changed.Fire())
     try {
-      const result = await data.rpc("githubPullRequest", { repo: ref.repo, number: ref.number })
+      const result = await timed(() => data.rpc("githubPullRequest", { repo: ref.repo, number: ref.number }))
       if (!current()) return
       if (result.status === "ok" && result.pr && prKey(result.pr) === key) {
         page.error = ""
-        page.pr = page.history.refresh(result.pr)
+        page.pr = page.history.refresh(result.pr, startOf(result))
         revisions.look(result.pr)
         for (const listener of listeners) listener(result.pr)
         comments.observed(page.pr)

@@ -254,6 +254,15 @@ async function submitReview(repo: string, number: number, sha: string, body?: st
 export const approvePullRequest = (repo: string, number: number, sha: string) => submitReview(repo, number, sha)
 
 type MergeResult = GitResult & { pending?: PendingMerge }
+type MergeInput = {
+  repo: string
+  number: number
+  sha: string
+  method: "merge" | "squash" | "rebase"
+  title?: string
+  branch?: string
+  deleteBranch?: boolean
+}
 const confirmation = Schema.Struct({ merged: Schema.Boolean })
 const awaitingMerge = (output: string): MergeResult => ({ ok: true, pending: "pending", output })
 const UNANSWERED_MERGE = "GitHub didn't confirm the merge. Refresh in a moment to see the result."
@@ -263,15 +272,13 @@ const UNANSWERED_MERGE = "GitHub didn't confirm the merge. Refresh in a moment t
  * `gh pr merge` with the same guard. `deleteBranch` then deletes the head branch on GitHub
  * (callers only offer it for branches in the same repo); local branches are never touched.
  */
-export async function mergePullRequest(input: {
-  repo: string
-  number: number
-  sha: string
-  method: "merge" | "squash" | "rebase"
-  title?: string
-  branch?: string
-  deleteBranch?: boolean
-}): Promise<MergeResult> {
+export async function mergePullRequest(input: MergeInput): Promise<MergeResult> {
+  const result = await startMerge(input)
+  if (!result.pending || !input.deleteBranch) return result
+  return { ...result, output: `${result.output} The branch wasn't deleted, since the merge isn't finished yet.` }
+}
+
+async function startMerge(input: MergeInput): Promise<MergeResult> {
   const { repo, number, sha, method } = input
   if (!REPO_NAME.test(repo) || !Number.isInteger(number) || number <= 0)
     return { ok: false, output: "Invalid pull request" }

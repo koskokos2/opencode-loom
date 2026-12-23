@@ -10,6 +10,7 @@ const Refused = Schema.Struct({
     }),
   ),
 })
+const isRefusal = ({ type }: { type?: string }) => type === "FORBIDDEN" || type === "NOT_FOUND"
 const errorsIn = (stdout: string) => parseOutput(Refused, stdout)?.errors ?? []
 
 /**
@@ -19,7 +20,20 @@ const errorsIn = (stdout: string) => parseOutput(Refused, stdout)?.errors ?? []
 export const partlyRefused = ({ code, stdout }: Output) => {
   if (code === 0 || code === "ENOENT") return false
   const errors = errorsIn(stdout)
-  return errors.length > 0 && errors.every(({ type }) => type === "FORBIDDEN" || type === "NOT_FOUND")
+  return errors.length > 0 && errors.every(isRefusal)
+}
+
+/**
+ * Tells which aliases of a GraphQL query GitHub left without an answer, such as when it ran out of time, as opposed to
+ * those it couldn't find or refused.
+ */
+export function unansweredAliases({ stdout }: Output): (alias: string) => boolean {
+  const errors = errorsIn(stdout)
+  const aliases = (refused: boolean) =>
+    new Set(errors.filter((error) => isRefusal(error) === refused).map(({ path }) => path?.at(0)))
+  const [settled, open] = [aliases(true), aliases(false)]
+  // An error without a path can be about any of them.
+  return (alias) => open.has(alias) || (open.has(undefined) && !settled.has(alias))
 }
 
 // GitHub names the organization, or a repository it can't find, only in the words of some errors.

@@ -174,4 +174,9 @@ export type NestedCheckouts = {
   repositories: string[]
   /** False when some subfolders couldn't be looked through. */
   complete: boolean
+  /**
+   * Only for a worktree that git refuses to delete without force because of its submodules: the work each of them would
+   * lose, in words. `complete` is false when some couldn't be checked.
+   */
+  submodules?: { unsaved: string[]; complete: boolean }
 }

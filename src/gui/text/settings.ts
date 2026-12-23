@@ -251,6 +251,7 @@ export const settingsText = {
   "prompts.defaultChangedNote":
     "The built-in prompt changed since you edited this one. Reset to default to see it; nothing changes until you save.",
   "prompts.restored": "Your unsaved edit is still here. Save or cancel it.",
+  "prompts.changed": "This prompt changed in another window. Copy your text, press Cancel and edit it again.",
   "prompts.cancel": "Cancel",
   "prompts.save": "Save",
   "prompts.vars": "Filled in when sent: {{vars}}.",

@@ -2,6 +2,7 @@ import { readFile, readdir, realpath } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 import type { NestedCheckouts } from "../rpc/git-types"
 import { runGitRead } from "./run"
+import { type Submodule, submoduleWork } from "./submodules"
 
 const SCAN_LIMIT_MS = 10_000
 const READERS = 16
@@ -38,15 +39,17 @@ async function listedWorktrees(folder: string) {
 /** What a folder with a `.git` in it is. A `.git` that can't be read as one still counts as someone's repository. */
 async function kindOf(folder: string) {
   const args = ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"]
+  // Prints a line only for a submodule.
+  args.push("--show-superproject-working-tree")
   const { code, stdout } = await runGitRead(["-C", folder, ...args])
   if (code !== 0) {
     const link = await readFile(join(folder, ".git"), "utf8").catch(() => "")
-    return /^gitdir: .*[\\/]worktrees[\\/][^\\/]+\s*$/.test(link) ? "worktree" : "repository"
+    return { worktree: /^gitdir: .*[\\/]worktrees[\\/][^\\/]+\s*$/.test(link) }
   }
-  const [top, own, common] = stdout.split("\n")
+  const [top, own, common, parent] = stdout.split("\n")
   // Git passes over a folder that only has the name, and answers for the checkout around it.
   if ((await realpath(top).catch(() => top)) !== folder) return
-  return own === common ? "repository" : "worktree"
+  return { worktree: own !== common, ...(parent && { submodule: { gitDir: own, parent } }) }
 }
 
 /** Folders below `root` that have a `.git`, and bare repositories. */
@@ -87,11 +90,24 @@ export async function nestedCheckouts(directory: string, limit = SCAN_LIMIT_MS):
   const [listed, found] = await Promise.all([listedWorktrees(root), scan(root, limit)])
   const worktrees = new Set(listed.filter((path) => path.startsWith(root + sep)))
   const repositories = new Set(found.bare)
+  const submodules: Submodule[] = []
+  let direct = false
   for (const folder of found.checkouts) {
     if (worktrees.has(folder)) continue
     const kind = await kindOf(folder)
-    if (kind) (kind === "worktree" ? worktrees : repositories).add(folder)
+    if (!kind) continue
+    ;(kind.worktree ? worktrees : repositories).add(folder)
+    if (!kind.submodule || kind.worktree) continue
+    const { gitDir, parent } = kind.submodule
+    submodules.push({ gitDir: await realpath(gitDir).catch(() => gitDir), checkout: folder })
+    direct ||= (await realpath(parent).catch(() => parent)) === root
   }
   const named = (paths: Set<string>) => [...paths].map((path) => relative(root, path)).sort()
-  return { worktrees: named(worktrees), repositories: named(repositories), complete: found.complete }
+  const work = await submoduleWork(root, submodules, direct)
+  return {
+    worktrees: named(worktrees),
+    repositories: named(repositories),
+    complete: found.complete,
+    ...(work && { submodules: work }),
+  }
 }

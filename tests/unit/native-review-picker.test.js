@@ -118,6 +118,55 @@ test("Enter during a search chooses from its results, unless the text changes fi
   expect(calls).toContain("githubPullRequest")
 })
 
+test("holding Shift+Enter during a search keeps its meaning, and a later Enter changes it", async () => {
+  for (const [presses, panels] of [
+    [[["Shift+Enter", 0]], 2],
+    [
+      [
+        ["Shift+Enter", 0],
+        ["Enter", 500],
+        ["Enter", 90],
+        ["Enter", 90],
+      ],
+      2,
+    ],
+    [
+      [
+        ["alt+Enter", 0],
+        ["alt+Enter", 500],
+        ["Enter", 90],
+      ],
+      2,
+    ],
+    [
+      [
+        ["Shift+Enter", 0],
+        ["Enter", 900],
+      ],
+      0,
+    ],
+    [
+      [
+        ["Enter", 0],
+        ["Shift+Enter", 90],
+      ],
+      2,
+    ],
+  ]) {
+    const { open, ctx, state, editor } = picker()
+    let now = 5000
+    ctx.services.System.Now = () => now
+    open("/work")
+    for (const [key, after] of presses) {
+      now += after
+      editor.KeyPressed.Fire(key)
+    }
+    await timers.settle()
+    expect(state.panels).toHaveLength(panels)
+    expect(state.dialog).toBe(panels ? undefined : "review-pr")
+  }
+})
+
 test("Enter waits for the first list but does nothing when it is empty", async () => {
   const { open, calls, editor, view } = picker({ search: () => ({ status: "ok", items: [] }) })
   open("/work")

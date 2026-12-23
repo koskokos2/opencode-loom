@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { decode } from "../decode"
 import type { ReviewPrItem, ReviewPrSearch } from "../rpc/github-types"
-import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
+import { failureText, isLoggedOut, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
 import { currentName, lookUpNames, sameName, sameRepo } from "./repo-names"
 import { remoteFor, repoOf } from "./repos"
 
@@ -73,8 +73,7 @@ const toReviewItem = (node: ReviewPrNode): ReviewPrItem => ({
 const ghFailure = (output: Output): ReviewPrSearch => {
   if (output.code === "ENOENT") return { status: "missing", items: [] }
   const message = `${output.stderr}\n${output.stdout}`.trim()
-  const loggedOut = LOGGED_OUT.test(message)
-  return { status: loggedOut ? "logged-out" : "error", message, items: [] }
+  return { status: isLoggedOut(output) ? "logged-out" : "error", message, items: [] }
 }
 
 /**
@@ -109,7 +108,7 @@ export async function searchReviewPullRequests(directory: string, query: string)
       `number=${number}`,
     ])
     // A number that isn't a PR comes back as a GraphQL error; it simply matches nothing.
-    if (output.code !== 0 && !/Could not resolve to a PullRequest/i.test(`${output.stderr}${output.stdout}`)) {
+    if (output.code !== 0 && !/Could not resolve to a PullRequest/i.test(failureText(output))) {
       return { ...ghFailure(output), repo }
     }
     const parsed = parseOutput(NumberLookup, output.stdout || "{}")

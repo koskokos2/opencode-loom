@@ -60,6 +60,6 @@ export type SprintPullRequests = {
   refreshing?: boolean
   /** While `refreshing`, how far Linear's side has got. */
   progress?: SprintProgress
-  /** The last refresh failed; this is the result from before it. */
+  /** The last refresh failed, or part of it did; what it couldn't read is from before it. */
   refreshError?: string
 }

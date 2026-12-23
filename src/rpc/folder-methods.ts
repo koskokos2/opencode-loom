@@ -100,6 +100,13 @@ export const folderMethods = methods({
         repositories: { type: "array", items: { type: "string" } },
         /** False when some subfolders couldn't be looked through. */
         complete: { type: "boolean" },
+        /** The work submodules would lose, for a worktree git only deletes by force because of them. */
+        submodules: {
+          type: "object",
+          properties: { unsaved: { type: "array", items: { type: "string" } }, complete: { type: "boolean" } },
+          required: ["unsaved", "complete"],
+          additionalProperties: false,
+        },
       },
       required: ["worktrees", "repositories", "complete"],
       additionalProperties: false,

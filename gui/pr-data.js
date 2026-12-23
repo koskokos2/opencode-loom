@@ -106,6 +106,8 @@ function createPrData(ctx, data, watching) {
   let loadedAt = 0
   let triedAt = -Infinity
   let sprintError = ""
+  // Also while the list from before gh was signed out is still shown.
+  let sprintSignedOut = false
   let listError = ""
   let epoch = 0
   let listEpoch = 0
@@ -195,7 +197,8 @@ function createPrData(ctx, data, watching) {
       })
       if (stale(token)) return
       sprintError = response.refreshError || response.message || ""
-      if (response.status === "error" && sprint?.status === "ok") {
+      sprintSignedOut = response.status === "logged-out"
+      if (["error", "logged-out", "missing"].includes(response.status) && sprint?.status === "ok") {
         sprint = { ...sprint, refreshing: !!response.refreshing }
         sprintError ||= "Could not refresh Sprint"
       } else sprint = response.status === "ok" ? overlaySprint(keepStatuses(response, sprint, lists), since) : response
@@ -214,6 +217,7 @@ function createPrData(ctx, data, watching) {
     } catch {
       if (stale(token)) return
       sprintError = "Could not load Sprint. Check the Loom server and try again."
+      sprintSignedOut = false
       sprintAt = 0
       if (sprint) sprint = { ...sprint, refreshing: false }
     } finally {
@@ -300,7 +304,7 @@ function createPrData(ctx, data, watching) {
     stop()
     sprintAt = 0
     sprint = undefined
-    loading = sprintAsked = false
+    loading = sprintAsked = sprintSignedOut = false
     sprintError = ""
     notify()
     if (watching()) void readSprint()
@@ -330,7 +334,7 @@ function createPrData(ctx, data, watching) {
     else {
       epoch++
       stop()
-      loading = sprintAsked = false
+      loading = sprintAsked = sprintSignedOut = false
       sprint = undefined
       sprintAt = 0
       sprintError = "Disconnected from the Loom server."
@@ -366,6 +370,7 @@ function createPrData(ctx, data, watching) {
         waiting,
         listAsked,
         sprintAsked,
+        sprintSignedOut,
         pendingStatuses,
         sprintError,
         listError,

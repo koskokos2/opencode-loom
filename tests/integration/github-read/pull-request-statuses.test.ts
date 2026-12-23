@@ -297,7 +297,7 @@ describe("pullRequestsByRef", () => {
     fakeGh([{ args: [Q.byRef], stderr: LOGGED_OUT, code: 4 }])
     expect(await pullRequestsByRef([{ repo: uniqueRepo(), number: 1 }])).toEqual({
       status: "logged-out",
-      message: LOGGED_OUT,
+      message: "Sign in to the GitHub CLI with gh auth login to list pull requests.",
       prs: [],
     })
   })
@@ -306,7 +306,7 @@ describe("pullRequestsByRef", () => {
     fakeGh([{ args: [Q.byRef], stdout: "not json", code: 0 }])
     expect(await pullRequestsByRef([{ repo: uniqueRepo(), number: 1 }])).toEqual({
       status: "error",
-      message: "not json",
+      message: "Unexpected response from GitHub CLI",
       prs: [],
     })
   })

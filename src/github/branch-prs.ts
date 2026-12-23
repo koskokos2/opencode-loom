@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { decode, decodeJson } from "../decode"
 import type { BranchPullRequest, BranchPullRequests } from "../rpc/github-types"
-import { LOGGED_OUT, parseOutput, run } from "./gh"
+import { isLoggedOut, parseOutput, run } from "./gh"
 import { currentName, noteName } from "./repo-names"
 import { githubRepo, originOf } from "./repos"
 import { addWaiting, settleMoreThreads, turnStamp } from "./thread-turns"
@@ -226,9 +226,7 @@ export async function branchPullRequests(
   const output = await run("gh", ["api", "graphql", "-f", `query=${query}`])
   if (output.code === "ENOENT") return { status: "missing", prs: {} }
   if (output.code !== 0 && !onlyMissing(output.stdout)) {
-    const message = `${output.stderr}\n${output.stdout}`.trim()
-    const loggedOut = LOGGED_OUT.test(message)
-    return { status: loggedOut ? "logged-out" : "error", prs: {} }
+    return { status: isLoggedOut(output) ? "logged-out" : "error", prs: {} }
   }
 
   const parsed = parseOutput(Response, output.stdout)

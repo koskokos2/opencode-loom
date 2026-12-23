@@ -164,6 +164,7 @@ describe("retrying after a server error", () => {
     fakeGh([serverError, { args: ["pr", "merge"], stdout: "" }, state("OPEN", {}, true)])
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toMatchObject({
       pending: "queued",
+      output: "Added to the merge queue. The branch wasn't deleted, since the merge isn't finished yet.",
     })
     expect(urls()).not.toContain(DELETE)
   })
@@ -224,7 +225,8 @@ describe("retrying after a server error", () => {
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
       pending: "pending",
-      output: "GitHub accepted the merge but hasn't finished it. Refresh in a moment to see the result.",
+      output:
+        "GitHub accepted the merge but hasn't finished it. Refresh in a moment to see the result. The branch wasn't deleted, since the merge isn't finished yet.",
     })
     expect(urls()).not.toContain(DELETE)
   })
@@ -239,7 +241,8 @@ describe("retrying after a server error", () => {
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
       pending: "auto",
-      output: "Auto-merge is on: GitHub merges the pull request once its requirements are met.",
+      output:
+        "Auto-merge is on: GitHub merges the pull request once its requirements are met. The branch wasn't deleted, since the merge isn't finished yet.",
     })
     expect(urls()).not.toContain(DELETE)
   })
@@ -323,7 +326,7 @@ describe("merging through the asynchronous endpoint", () => {
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
       pending: "queued",
-      output: "Added to the merge queue.",
+      output: "Added to the merge queue. The branch wasn't deleted, since the merge isn't finished yet.",
     })
     expect(urls()).toEqual([MERGE, ASYNC])
   })
@@ -349,7 +352,8 @@ describe("merging through the asynchronous endpoint", () => {
     expect(await mergePullRequest({ ...request, branch: "feature/login", deleteBranch: true })).toEqual({
       ok: true,
       pending: "pending",
-      output: "GitHub is still merging in the background. Refresh in a moment to see the result.",
+      output:
+        "GitHub is still merging in the background. Refresh in a moment to see the result. The branch wasn't deleted, since the merge isn't finished yet.",
     })
     expect(urls()).toEqual([MERGE, ASYNC])
   })

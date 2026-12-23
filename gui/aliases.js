@@ -50,7 +50,7 @@ function aliasRow(row, selected, onPress) {
 function installAliases(ctx) {
   const manager = scrollFades(ctx)
   const picker = scrollFades(ctx, "surface-1")
-  const { Store, Dialog, Models, Composer, System, Toast } = ctx.services
+  const { Store, Dialog, Models, Composer, Server, System, Toast } = ctx.services
   const legacy = savedValue(Store, "settings", { modelPicker: false })
   const after = savedValue(Store, "afterCreate", { do: "alias" })
   if (legacy.Get().modelPicker) {
@@ -72,11 +72,14 @@ function installAliases(ctx) {
   let pending
   const list = () => aliases.Get().list
   // Desktop lists only the models of the server on screen, while a new session always opens on the local one. The
-  // draft checks the model once its own server is showing.
-  const models = () =>
-    onLocalServer(ctx)
-      ? Models.List()
+  // draft checks the model once its own server is showing. Until the server answers after a start, the list is empty
+  // or holds only the models used last.
+  const models = () => {
+    const found = onLocalServer(ctx) && Server.IsLive() ? Models.List() : []
+    return found.length
+      ? found
       : list().map(({ providerID, modelID }) => ({ providerId: providerID, modelId: modelID }))
+  }
   async function save() {
     const model = Composer.Model()
     if (!model) {

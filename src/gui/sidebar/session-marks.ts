@@ -62,7 +62,10 @@ export function createSessionMarks(deps: SessionMarksDeps) {
     setMarked(session.id, false)
     const ref = server()
     if (ref && serverUnread(session) && session.idle !== undefined) {
-      void ref.client.session.view({ sessionID: session.id, idle: session.idle }).then(() => scheduleRow(session.id))
+      void ref.client.session.view({ sessionID: session.id, idle: session.idle }).then(
+        () => scheduleRow(session.id),
+        () => ctx.toast.show({ variant: "error", title: ctx.t("markRead.failed") }),
+      )
     }
   }
 

@@ -402,7 +402,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     const busyLists = git && listing && (reads.listAsked || (blank && lists?.status !== "ok"))
     const busy = !active.length || busySprint || busyLists
     const error = (linear && !busySprint && reads.sprintError) || (git && !busyLists && reads.listError) || ""
-    const loggedOut = (git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")
+    const loggedOut = (git && lists?.status === "logged-out") || (linear && reads.sprintSignedOut)
     const problem = error || sourceProblem(git ? lists : undefined, linear ? sprint : undefined)
     // An error is shown without a spinner, even while other sources load.
     const working = !problem && busy

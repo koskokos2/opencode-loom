@@ -8,10 +8,10 @@ Changes are listed by the day they land on `main`, newest first.
 - Pushing, **Commit & Push** and the rocket stop before a feature branch would land on the default branch.
 - **Comment on PR** and **Viewed** work in **Git changes** on macOS. **Fix** works in a fork’s clone.
 - **Inbox** counts review requests from launch, stays current and offers **Retry**.
-- Fixed **Delete worktree** deleting other worktrees inside it, and files lost when discarding, stashing, switching, pulling or rebasing with untracked or ignored files such as `.env`. **Pull** brings in exactly the commits it checked.
-- Fixed PR comments and unsent drafts being lost, sent twice or misplaced, and one refused repository hiding every PR.
+- Fixed **Delete worktree** deleting other worktrees inside it or failing with submodules, and files lost when discarding, stashing, switching, pulling or rebasing with untracked or ignored files such as `.env`. **Pull** brings in exactly the commits it checked.
+- Fixed PR comments and unsent drafts being lost, sent twice or misplaced, and older comments unloading mid-read.
 - Fixed Enter acting on a different item when a list refreshed, Desktop 2.5 actions reaching the wrong PR, and copied code picking up extra lines.
-- Fixed PRs missing until a restart after a folder got its GitHub remote, and **Sprint** refreshes stopping partway on Desktop 2.5.
+- Fixed PR lists and **Sprint** hiding PRs when GitHub fails, refuses a repository or a folder gets its remote later.
 - Fixed **After archiving the open session** being ignored with several tabs, and **Draft** taking the cursor mid-typing.
 
 ## 2026-12-22

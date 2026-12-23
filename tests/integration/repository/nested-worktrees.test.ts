@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test"
-import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 // @ts-expect-error The Desktop plugin is plain JavaScript, checked by its own project.
 import { worktrees } from "../../../gui/worktrees"
@@ -19,7 +19,10 @@ beforeAll(async () => {
 })
 
 let timers: ReturnType<typeof tasks>
-beforeEach(() => void (timers = tasks()))
+beforeEach(() => {
+  timers = tasks()
+  rpc = loomHost()
+})
 afterEach(() => timers.restore())
 
 /** A repository with a linked worktree that ignores `nested/`. */
@@ -38,6 +41,28 @@ function addClone(path: string) {
   git(dirname(path), "init", "-q", path)
   writeFileSync(join(path, "work.txt"), "unsaved\n")
 }
+
+/** A clean linked worktree with the submodule `lib` checked out, whose own submodule is `deep`. */
+function withSubmodule() {
+  const allow = ["-c", "protocol.file.allow=always", "submodule"]
+  const [deep, lib] = [createRepo(), createRepo()]
+  lib.git(...allow, "add", "-q", deep.dir, "deep")
+  lib.commit("Add deep")
+  const { repo, path } = linked()
+  git(path, ...allow, "add", "-q", lib.dir, "lib")
+  git(path, "commit", "-qm", "Add lib")
+  git(path, ...allow, "update", "-q", "--init", "--recursive")
+  return { repo, path, lib: join(path, "lib") }
+}
+const loomHost = () => ({
+  ...host.rpc,
+  gitNested: ({ directory }: { directory: string }) => nestedCheckouts(directory),
+  gitState: (input: Parameters<PluginHost["rpc"]["gitState"]>[0]) => host.rpc.gitState(input, host.signal()),
+})
+let rpc: ReturnType<typeof loomHost>
+
+let otherProjects: { id: string; canonical: string; directories: string[] }[] = []
+afterEach(() => void (otherProjects = []))
 
 type Outcome = { confirms: string[]; messages: string[]; archived: string[]; opened: unknown[]; attempts: number }
 type Remove = (repo: Repo, path: string, confirmed?: () => void) => Promise<Outcome>
@@ -86,7 +111,7 @@ const removeIn25: Remove = async (repo, path, confirmed) => {
     worktreeSessions: async () => [{ id: "one" }],
   } as unknown as RemoveWorktreeDeps
   const client = {
-    rpc: () => host.rpc,
+    rpc: () => rpc,
     worktree: {
       remove: async ({ force }: { force: boolean }) => {
         out.attempts++
@@ -145,9 +170,9 @@ const removeIn26: Remove = async (repo, path, confirmed) => {
   }
   const data = {
     // The project doesn't know about anything inside the folder.
-    projects: () => [{ id: "p", canonical: repo.dir, directories: [repo.dir, path] }],
+    projects: () => [{ id: "p", canonical: repo.dir, directories: [repo.dir, path] }, ...otherProjects],
     rpc: (method: "gitNested" | "gitState", input: never) =>
-      (host.rpc[method] as (input: unknown, context: unknown) => Promise<unknown>)(input, host.signal()),
+      (rpc[method] as (input: unknown, context: unknown) => Promise<unknown>)(input, host.signal()),
     index: { list: () => [] },
     agents: { running: new Map() },
     archiving: new Set(),
@@ -199,6 +224,67 @@ for (const [version, remove] of [
     expect(confirms[0]).toContain("nested/clone")
     expect(existsSync(path)).toBe(false)
     expect(archived).toEqual(["one"])
+  })
+
+  test(`${version}: a repository that is a project of its own is named too, and its worktree still stops the deletion`, async () => {
+    const { repo, path } = linked()
+    const clone = join(path, "nested/clone")
+    addClone(clone)
+    otherProjects = [{ id: "q", canonical: clone, directories: [clone] }]
+    const { confirms, archived } = await remove(repo, path)
+    expect(confirms.join()).toContain("nested/clone")
+    expect({ archived, there: existsSync(path) }).toEqual({ archived: ["one"], there: false })
+
+    const other = createRepo()
+    const second = linked()
+    const inner = join(second.path, "nested/inner")
+    addWorktree(other, inner)
+    otherProjects = [{ id: "q", canonical: other.dir, directories: [other.dir, inner] }]
+    expect(await remove(second.repo, second.path)).toMatchObject({ confirms: [], attempts: 0 })
+    expect(existsSync(join(inner, "work.txt"))).toBe(true)
+  })
+
+  test(`${version}: a clean worktree with submodules is deleted after a second confirmation`, async () => {
+    const { repo, path } = withSubmodule()
+    const { confirms, attempts, archived } = await remove(repo, path)
+    expect(confirms).toHaveLength(2)
+    expect(confirms[1]).toContain(version === "2.5" ? "worktree.submodulesClean" : "found no unsaved work")
+    expect({ attempts, archived, there: existsSync(path) }).toEqual({ attempts: 2, archived: ["one"], there: false })
+  })
+
+  test(`${version}: the second confirmation names unsaved work in submodules, and local changes`, async () => {
+    const { repo, path, lib } = withSubmodule()
+    writeFileSync(join(lib, "stashed.txt"), "")
+    git(lib, "stash", "-qu")
+    git(join(lib, "deep"), "commit", "-q", "--allow-empty", "-m", "Mine")
+    writeFileSync(join(lib, "one.txt"), "")
+    writeFileSync(join(path, "local.txt"), "")
+    const { confirms } = await remove(repo, path)
+    // The commit in `deep` is also a change in `lib`.
+    expect(confirms[1]).toContain("lib: 2 uncommitted files, 1 stash")
+    expect(confirms[1]).toContain("lib/deep: 1 commit not on a remote branch")
+    expect(confirms[1]).toContain(version === "2.5" ? "worktree.deleteChanges2" : "2 files have local changes.")
+  })
+
+  test(`${version}: work added to a submodule while the second confirmation is open stops the deletion`, async () => {
+    const { repo, path, lib } = withSubmodule()
+    let shown = 0
+    const { attempts, archived } = await remove(repo, path, () => {
+      if (++shown === 2) git(lib, "commit", "-q", "--allow-empty", "-m", "Mine")
+    })
+    expect({ shown, attempts, archived, there: existsSync(lib) }).toEqual({
+      ...{ shown: 2, attempts: 1 },
+      ...{ archived: [], there: true },
+    })
+  })
+
+  test(`${version}: a submodule that can't be checked isn't called clean`, async () => {
+    const { repo, path, lib } = withSubmodule()
+    const gitDir = git(lib, "rev-parse", "--absolute-git-dir")
+    writeFileSync(join(gitDir, "refs/stash"), `${"1".repeat(40)}\n`)
+    const { confirms } = await remove(repo, path)
+    expect(confirms[1]).toContain(version === "2.5" ? "worktree.submodulesUnchecked" : "couldn’t check every submodule")
+    expect(confirms[1]).not.toMatch(/submodulesClean|found no unsaved/)
   })
 
   test(`${version}: a repository that appears after the confirmation stops the deletion`, async () => {
@@ -256,4 +342,31 @@ test("a worktree whose repository is gone, and a folder that is gone, can still 
   repo.remove(".git")
   expect(await nestedCheckouts(path)).toEqual({ worktrees: [], repositories: ["nested/clone"], complete: true })
   expect(await nestedCheckouts(join(path, "nowhere"))).toEqual({ worktrees: [], repositories: [], complete: true })
+})
+
+test("a submodule whose checkout is gone still shows its stash and commits", async () => {
+  const { path, lib } = withSubmodule()
+  writeFileSync(join(lib, "stashed.txt"), "")
+  git(lib, "stash", "-qu")
+  git(lib, "commit", "-q", "--allow-empty", "-m", "Mine")
+  rmSync(lib, { recursive: true })
+  expect((await nestedCheckouts(path)).submodules).toEqual({
+    unsaved: ["lib (not checked out): 1 stash, 1 commit not on a remote branch"],
+    complete: true,
+  })
+})
+
+test("a submodule with its Git folder inside it is found, one never checked out isn't", async () => {
+  const { repo, path } = linked()
+  git(path, "clone", "-q", createRepo().dir, "lib")
+  git(path, "-c", "advice.addEmbeddedRepo=false", "add", "lib")
+  git(path, "commit", "-qm", "Add lib")
+  git(join(path, "lib"), "commit", "-q", "--allow-empty", "-m", "Mine")
+  expect((await nestedCheckouts(path)).submodules).toEqual({
+    unsaved: ["lib: 1 commit not on a remote branch"],
+    complete: true,
+  })
+  const other = `${path}-other`
+  repo.git("worktree", "add", "-q", "--detach", other, "topic")
+  expect(await nestedCheckouts(other)).toEqual({ worktrees: [], repositories: [], complete: true })
 })

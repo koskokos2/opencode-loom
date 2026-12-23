@@ -93,6 +93,7 @@ export const linearHandlers = ({ ctx }: Server) =>
         })
         return prs.length > 0 ? [{ ...ticket, prs }] : []
       })
+      const refreshError = sprint.refreshError || found.message
       return {
         status: "ok",
         cycles: sprint.cycles,
@@ -107,7 +108,7 @@ export const linearHandlers = ({ ctx }: Server) =>
         at: sprint.at,
         ...(sprint.refreshing ? { refreshing: true } : {}),
         ...(sprint.progress ? { progress: sprint.progress } : {}),
-        ...(sprint.refreshError ? { refreshError: sprint.refreshError } : {}),
+        ...(refreshError ? { refreshError } : {}),
       }
     },
   }) satisfies Partial<TypedHandlers>

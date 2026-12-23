@@ -7,6 +7,7 @@ import type { SprintPullRequest, SprintPullRequests } from "../../rpc/linear-typ
 import type { createGitState } from "../git/git-state"
 import type { createLinearAccount } from "../linear/linear-account"
 import type { GuiStores, LoomClient } from "../plugin-context"
+import { patchTickets } from "./panel-reads"
 import type { PrLoads } from "./pr-loads"
 import { PRS_REFRESH_MS } from "./refresh"
 
@@ -58,6 +59,8 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
     if (!direct || loads.sprintLoading()) return
     const rpc = requests.wrap(direct, lane)
     clearTimeout(sprintPoll)
+    const overlay = loads.panelReads.since()
+    loads.repeat.delete("sprint")
     loads.setSprintLoad({ ...(poll ? {} : { list: "running" as const }), statuses: "waiting", count: 0 })
     if (!poll) {
       setSprintTriedAt(Date.now())
@@ -69,7 +72,8 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       if (result.status === "unavailable" && !result.refreshing) setLinearReady(false)
       // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
       refreshing = !!result.refreshing
-      if (sprint()?.status === "ok" && result.status === "error") {
+      const linear = result.status === "unavailable" || result.status === "needs-auth"
+      if (sprint()?.status === "ok" && !linear) {
         setSprintRefreshError(result.message?.split("\n")[0] ?? "")
         // The list kept on screen came from a refresh that is no longer being followed.
         setSprint((current) =>
@@ -100,7 +104,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
         return old ? { ...pr, review: old.review, checks: old.checks } : pr
       }
       setSprintRefreshError(result.refreshError?.split("\n")[0])
-      setSprint({ ...result, tickets: result.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map(keep) })) })
+      setSprint({ ...result, tickets: patchTickets(result.tickets, (rows) => overlay(rows.map(keep))) })
       setSprintLoadedAt(result.at ?? Date.now())
       refreshing = !!result.refreshing
       const ids = [
@@ -117,13 +121,14 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
           current?.status === "ok"
             ? {
                 ...current,
-                tickets: current.tickets.map((ticket) => ({
-                  ...ticket,
-                  prs: ticket.prs.map((pr) => {
-                    const status = pr.id ? statuses.statuses[pr.id] : undefined
-                    return status ? { ...pr, ...status } : pr
-                  }),
-                })),
+                tickets: patchTickets(current.tickets, (rows) =>
+                  overlay(
+                    rows.map((pr) => {
+                      const status = pr.id ? statuses.statuses[pr.id] : undefined
+                      return status ? { ...pr, ...status } : pr
+                    }),
+                  ),
+                ),
               }
             : current,
         )
@@ -136,6 +141,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       if (refreshing && sprintWatchers > 0) pollLater()
       // Teams changed while this load ran: it's out of date already.
       if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
+      if (loads.repeat.has("sprint")) void loadSprint(false, false, "background")
     }
   }
   // While the server refreshes behind a result it already had, the list asks again every SPRINT_POLL_MS (without

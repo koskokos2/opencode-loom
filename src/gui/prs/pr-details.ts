@@ -1,6 +1,7 @@
 import type { Accessor } from "solid-js"
 import { createSignal } from "solid-js"
 import { type PrRef, prRefKey } from "../../changes-panel/pr-ref"
+import { timed } from "../../pr-panel/older-lists"
 import type { PrPreview } from "../../pr-panel/types"
 import type { SchedulerStats } from "../../requests"
 import { createShared, type Lane } from "../../requests"
@@ -95,7 +96,7 @@ export function createPrDetails(deps: PrDetailsDeps) {
       () =>
         requests.schedule(
           options?.lane ?? "interactive",
-          () => rpc.githubPullRequest({ repo: pr.repo, number: pr.number }),
+          () => timed(() => rpc.githubPullRequest({ repo: pr.repo, number: pr.number })),
           { label: "githubPullRequest" },
         ),
       { fresh: options?.fresh },

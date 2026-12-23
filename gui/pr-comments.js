@@ -106,27 +106,33 @@ function resolve(rpc, thread) {
     },
   }
 }
-/** Verify older comments against fresh pages without trusting the cached author or permissions.
+/** Finds a comment in fresh pages, however far back, without trusting the cached author or permissions.
  * @param {Rpc} rpc @param {Detail} pr @param {Thread|undefined} thread @param {string} id */
 async function findComment(rpc, pr, thread, id) {
   const current = thread && currentThread(pr, thread, false)
+  /** @param {{status:string,message?:string}} result */
+  const check = (result) => {
+    if (result.status !== "ok") throw new Error(result.message || "Could not read the comment from GitHub.")
+  }
   let items = current?.comments ?? pr.conversation
   let cursor = current?.earlier?.cursor
   let cursors = pr.conversationMore
-  for (let page = 0; page <= 8; page++) {
+  for (;;) {
     const match = items.find((c) => c.id === id)
-    if (match || page === 8) return match
+    if (match) return match
+    const from = JSON.stringify(current ? cursor : cursors)
     if (current && cursor) {
       const result = await rpc("githubEarlierThreadComments", { threadId: current.id, cursor })
-      if (result.status !== "ok") return
+      check(result)
       items = result.comments
       cursor = result.cursor
     } else if (!current && cursors) {
       const result = await rpc("githubOlderConversation", { repo: pr.repo, number: pr.number, cursors })
-      if (result.status !== "ok") return
+      check(result)
       items = result.conversation || []
       cursors = result.more
     } else return
+    if (JSON.stringify(current ? cursor : cursors) === from) throw new Error("GitHub returned the same page.")
   }
 }
 /** @param {Rpc} rpc @param {Comment} c @param {boolean} remove @param {Thread} [thread] @returns {Intent} */
@@ -151,9 +157,7 @@ function edit(rpc, c, remove, thread) {
         now.author !== c.author ||
         !(remove ? now.canDelete : now.canEdit)
       )
-        throw new Error(
-          "The comment changed, is outside the latest page or can no longer be updated. Refresh and try again.",
-        )
+        throw new Error("The comment changed or can no longer be updated. Refresh and try again.")
       return remove ? rpc("githubDeleteComment", { id: c.id }) : rpc("githubEditComment", { id: c.id, body, expected })
     },
     applied: (shown, body) => (remove ? showDeleted(shown, c.id) : showSaved(shown, c.id, expected, body.trimEnd())),

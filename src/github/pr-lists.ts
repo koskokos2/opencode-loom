@@ -3,8 +3,8 @@ import { decode } from "../decode"
 import { dropOldest } from "../lru"
 import type { SprintPullRequest } from "../rpc/linear-types"
 import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/github-types"
-import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
-import { partlyRefused, refusedNotice } from "./refused"
+import { failureText, isLoggedOut, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
+import { partlyRefused, refusedNotice, unansweredAliases } from "./refused"
 import { currentName, noteName } from "./repo-names"
 import { folderRepos, foldersFor, LISTED_FRESH_MS } from "./repos"
 import { addOwnWaiting, settleMoreThreads } from "./thread-turns"
@@ -171,8 +171,7 @@ const ghFailed = (output: Output, list: string[], folders: Record<string, string
   if (output.code === "ENOENT") return { status: "missing", repos: list, folders, prs: [] }
   if (output.code === 0) return undefined
   const message = `${output.stderr}\n${output.stdout}`.trim()
-  const loggedOut = LOGGED_OUT.test(message)
-  return { status: loggedOut ? "logged-out" : "error", message, repos: list, folders, prs: [] }
+  return { status: isLoggedOut(output) ? "logged-out" : "error", message, repos: list, folders, prs: [] }
 }
 
 /**
@@ -351,6 +350,13 @@ const PRS_KEPT = 500
 const recentPrs = new Map<string, { at: number; viewer: string; pr: SprintPullRequest }>()
 const CLOSED_REUSE_MS = 5 * 60_000
 const OPEN_REUSE_MS = 60_000
+const recentKey = (repo: string, number: number) => `${currentName(repo).toLowerCase()}#${number}`
+
+/** Looks a pull request up again once its details show it was closed, merged or reopened since. */
+export const forgetOutdated = (repo: string, number: number, state: string) => {
+  const recent = recentPrs.get(recentKey(repo, number))
+  if (recent && recent.pr.state !== state.toLowerCase()) recentPrs.delete(recentKey(repo, number))
+}
 
 const refQuery = (count: number) => {
   const vars = Array.from({ length: count }, (_, i) => `$o${i}: String!, $r${i}: String!, $n${i}: Int!`).join(", ")
@@ -363,15 +369,17 @@ const refQuery = (count: number) => {
 
 /**
  * Open, merged and closed pull requests by repo and number, without review decisions and checks (left empty for
- * pullRequestStatuses). PRs GitHub can't find are left out; `status` reports a failure only when nothing could load. A
- * renamed repository's PRs come back under its current name, which `currentName` then gives for the one asked for.
+ * pullRequestStatuses). PRs GitHub can't find are left out. `status` reports a failure when none of the lookups got an
+ * answer, whatever was known without them. When only some did, the others' PRs are as last seen, if they were, and
+ * `message` says what went wrong. A renamed repository's PRs come back under its current name, which `currentName` then
+ * gives for the one asked for.
  * `reuse` takes PRs looked up a moment ago as they were, for repeat requests while a list fills in.
  */
 export async function pullRequestsByRef(
   refs: readonly { repo: string; number: number }[],
   reuse = false,
 ): Promise<{ status: "ok" | "missing" | "logged-out" | "error"; message?: string; prs: SprintPullRequest[] }> {
-  const keyOf = (repo: string, number: number) => `${currentName(repo).toLowerCase()}#${number}`
+  const keyOf = recentKey
   const unique = [...new Map(refs.map((ref) => [keyOf(ref.repo, ref.number), ref])).values()]
   const found: SprintPullRequest[] = []
   // The panel can count a PR's threads while it's kept here, so each use works on a copy.
@@ -408,16 +416,25 @@ export async function pullRequestsByRef(
     ),
   )
   let failed: Output | undefined
+  const unread: typeof wanted = []
   for (const [batch, output] of outputs.entries()) {
     const parsed = parseOutput(RefResult, output.stdout)
     if (!parsed?.data) {
       failed ??= output
+      unread.push(...batches[batch])
       continue
     }
+    const unanswered = unansweredAliases(output)
     const viewer = parsed.data.viewer?.login ?? ""
     for (const [i, ref] of batches[batch].entries()) {
       const node = decode(Node, parsed.data[`p${i}`]?.pullRequest)
-      if (!node) continue
+      if (!node) {
+        if (unanswered(`p${i}`)) {
+          failed ??= output
+          unread.push(ref)
+        }
+        continue
+      }
       noteName(ref.repo, node.repository)
       const state = node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open"
       const item: SprintPullRequest = { ...toPullRequest(node), review: "", checks: "", state }
@@ -431,13 +448,19 @@ export async function pullRequestsByRef(
       add(item, viewer)
     }
   }
-  if (failed && found.length === 0 && wanted.length > 0) {
-    const failure = ghFailed(failed, [], {})
-    return {
-      status: failure?.status ?? "error",
-      message: failure?.message ?? `${failed.stderr}\n${failed.stdout}`.trim(),
-      prs: [],
-    }
+  if (!failed) return { status: "ok", prs: found }
+  const failure = refsFailure(failed)
+  if (unread.length === wanted.length) return { ...failure, prs: [] }
+  for (const ref of unread) {
+    const last = recentPrs.get(keyOf(ref.repo, ref.number))
+    if (last) add(last.pr, last.viewer)
   }
-  return { status: "ok", prs: found }
+  return { status: "ok", message: failure.message, prs: found }
+}
+
+const refsFailure = (output: Output): { status: "missing" | "logged-out" | "error"; message: string } => {
+  if (output.code === "ENOENT") return { status: "missing", message: "Install the GitHub CLI to list pull requests." }
+  if (isLoggedOut(output))
+    return { status: "logged-out", message: "Sign in to the GitHub CLI with gh auth login to list pull requests." }
+  return { status: "error", message: failureText(output).split("\n")[0] || UNEXPECTED_OUTPUT }
 }

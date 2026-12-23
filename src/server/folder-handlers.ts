@@ -30,6 +30,7 @@ import {
   type GitBranch,
   type GitCheck,
   type GitResult,
+  type NestedCheckouts,
   type RepoHealth,
 } from "../rpc/git-types"
 import type { TypedHandlers, Server } from "./context"
@@ -154,7 +155,7 @@ export const folderHandlers = (
       }
     },
 
-    gitNested: async ({ directory }) => {
+    gitNested: async ({ directory }): Promise<NestedCheckouts> => {
       if (!isAbsolute(directory)) throw new Error("Not an absolute path.")
       return nestedCheckouts(directory)
     },

@@ -1,4 +1,4 @@
-import type { Accessor, Setter } from "solid-js"
+import { type Accessor, type Setter, untrack } from "solid-js"
 import type { FailurePr } from "../../git-recovery"
 import type { PrPreview } from "../../pr-panel/types"
 import type { Lane, Scheduler } from "../../requests"
@@ -16,6 +16,7 @@ import type { createBranchPrs } from "./branch-prs"
 import type { createPrDetails } from "./pr-details"
 import type { PrLoads } from "./pr-loads"
 import { merges } from "./merge-tracking"
+import { patchRows, patchTickets } from "./panel-reads"
 import type { LoadStep, PrsLoad } from "./refresh-rows"
 
 export type PrActionsDeps = {
@@ -24,7 +25,6 @@ export type PrActionsDeps = {
   currentDialog: ReturnType<typeof createPopup>["currentDialog"]
   gitDirectories: ReturnType<typeof createGitState>["gitDirectories"]
   gitRpc: () => LoomClient | undefined
-  isPr: ReturnType<typeof createPrDetails>["isPr"]
   loads: PrLoads
   newSession: (directory: string, options?: { skip?: string; keepCollapsed?: boolean }) => Promise<string | undefined>
   prChangesKey: ReturnType<typeof createChangesWiring>["prChangesKey"]
@@ -64,6 +64,8 @@ export function createPrActions(deps: () => PrActionsDeps) {
     if (!direct || loads.prsLoading()) return
     const rpc = requests.wrap(direct, lane)
     void merges(deps().ctx).refresh(rpc)
+    const overlay = loads.panelReads.since()
+    loads.repeat.delete("prs")
     loads.setPrsLoad({ mine: "running", requested: "running", statuses: "waiting", count: 0 })
     const step = (change: (load: PrsLoad) => Partial<PrsLoad>) =>
       loads.setPrsLoad((load) => load && { ...load, ...change(load) })
@@ -114,10 +116,12 @@ export function createPrActions(deps: () => PrActionsDeps) {
         })
         if (!statuses) return
         const fill = (items: PullRequest[]) =>
-          items.map((pr) => {
-            const status = pr.id ? statuses.statuses[pr.id] : undefined
-            return status ? { ...pr, ...status } : pr
-          })
+          overlay(
+            items.map((pr) => {
+              const status = pr.id ? statuses.statuses[pr.id] : undefined
+              return status ? { ...pr, ...status } : pr
+            }),
+          )
         setPrs((current) =>
           current?.status === "ok"
             ? { ...current, prs: fill(current.prs), requested: current.requested && fill(current.requested) }
@@ -132,7 +136,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
         const full = await rpc.githubPullRequests({ directories })
         if (full.status !== "ok") return failed(full)
         setPrsRefreshError(undefined)
-        setPrs(full)
+        setPrs({ ...full, prs: overlay(full.prs), requested: full.requested && overlay(full.requested) })
         setPrsLoadedAt(Date.now())
         scheduleBranchPrs(true)
         return
@@ -142,7 +146,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
       // Review requested keeps its last list, if any, until its own search returns.
       setPrs({
         ...mine,
-        prs: keep(mine.prs),
+        prs: overlay(keep(mine.prs)),
         requested: previous?.status === "ok" ? previous.requested : undefined,
         notice: mine.notice ?? previous?.notice,
       })
@@ -158,7 +162,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
           : [deps().ctx.t("prs.step.requested"), reason].filter(Boolean).join(": "),
       )
       if (requested?.status === "ok" && requested.requested) {
-        const waiting = keep(requested.requested)
+        const waiting = overlay(keep(requested.requested))
         const notice = bothNotices(mine.notice, requested.notice)
         setPrs((current) => (current?.status === "ok" ? { ...current, requested: waiting, notice } : current))
         await Promise.all([mineStatuses, fillStatuses(waiting)])
@@ -167,6 +171,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
       failed({ status: "error", message: String(cause), repos: [], folders: {}, prs: [] })
     } finally {
       loads.setPrsLoad(undefined)
+      if (loads.repeat.has("prs")) void loadPrs("background")
     }
   }
   const failurePr = (directory: string): FailurePr | undefined => {
@@ -245,33 +250,21 @@ export function createPrActions(deps: () => PrActionsDeps) {
   // Applies what the PR panel just loaded to the PRs tab's lists, ahead of their next refresh.
   const setListedPrStatus = (target: LoadedPr, waiting: number) => {
     merges(deps().ctx).observe(target)
-    const { isPr, prs, setPrs, setSprint, sprint } = deps()
-    const { review, checks, mergeState, draft, updated, title } = target
-    const moreThreads = !!target.missing?.threads || undefined
-    const closed = target.state === "CLOSED" || target.state === "MERGED"
-    const stale = (pr: PullRequest) =>
-      isPr(pr, target) &&
-      (closed ||
-        pr.review !== review ||
-        pr.checks !== checks ||
-        pr.mergeState !== mergeState ||
-        pr.draft !== draft ||
-        pr.waiting !== waiting ||
-        pr.moreThreads !== moreThreads ||
-        pr.updated !== updated ||
-        pr.title !== title)
-    const patch = <T extends PullRequest>(list: T[]) =>
-      closed
-        ? list.filter((pr) => !isPr(pr, target))
-        : list.map((pr) =>
-            stale(pr) ? { ...pr, review, checks, mergeState, draft, waiting, moreThreads, updated, title } : pr,
-          )
+    const { loads, prs, setPrs, setSprint, sprint } = deps()
+    if (loads.panelReads.add(target, waiting))
+      untrack(() => {
+        if (loads.prsLoading()) loads.repeat.add("prs")
+        if (loads.sprintLoading()) loads.repeat.add("sprint")
+      })
+    const patch = <T extends PullRequest>(rows: T[]) => patchRows(rows, target, waiting)
     const listed = prs()
-    if (listed?.status === "ok" && [...listed.prs, ...(listed.requested ?? [])].some(stale))
-      setPrs({ ...listed, prs: patch(listed.prs), requested: listed.requested && patch(listed.requested) })
+    if (listed?.status === "ok") {
+      const [mine, requested] = [patch(listed.prs), listed.requested && patch(listed.requested)]
+      if (mine !== listed.prs || requested !== listed.requested) setPrs({ ...listed, prs: mine, requested })
+    }
     const linked = sprint()
-    if (linked?.status === "ok" && linked.tickets.some((ticket) => ticket.prs.some(stale)))
-      setSprint({ ...linked, tickets: linked.tickets.map((ticket) => ({ ...ticket, prs: patch(ticket.prs) })) })
+    if (linked?.status === "ok" && linked.tickets.some(({ prs: rows }) => patch(rows) !== rows))
+      setSprint({ ...linked, tickets: patchTickets(linked.tickets, patch) })
   }
   return { failurePr, loadPrs, openFolderPr, openPrPreview, openPrWithChanges, reviewReadiness, setListedPrStatus }
 }

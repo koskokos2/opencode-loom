@@ -218,6 +218,30 @@ test("an older edit must still be editable when its fresh page arrives", async (
   expect(calls[0][0]).toBe("githubEditComment")
 })
 
+test("your comment can be edited and deleted however far back it is, with the same checks", async () => {
+  const { env, rpc, submit, calls } = fixture()
+  env.latest = { ...pr, conversation: [], conversationMore: { comments: "20" } }
+  let found = comment
+  let stuck = false
+  const lookup = async (method, input) => {
+    if (method !== "githubOlderConversation") return rpc(method, input)
+    const page = Number(input.cursors.comments)
+    if (stuck) return { status: "ok", conversation: [], more: input.cursors }
+    if (page) return { status: "ok", conversation: [], more: { comments: String(page - 1) } }
+    return { status: "ok", conversation: [found] }
+  }
+  await submit(edit(lookup, comment, false))
+  await submit(edit(lookup, comment, true))
+  expect(calls.map(([method]) => method)).toEqual(["githubEditComment", "githubDeleteComment"])
+  for (const change of [{ body: "Changed" }, { canDelete: false }, { author: "someone" }, { id: "other" }]) {
+    found = { ...comment, ...change }
+    await expect(submit(edit(lookup, comment, true))).rejects.toThrow("changed or can no longer")
+  }
+  stuck = true
+  await expect(submit(edit(lookup, comment, true))).rejects.toThrow("same page")
+  expect(calls).toHaveLength(2)
+})
+
 test("a comment can be edited after someone else resolved its thread", async () => {
   const { env, rpc, submit, calls } = fixture()
   env.latest = { ...pr, threads: [{ ...thread, resolved: true }] }

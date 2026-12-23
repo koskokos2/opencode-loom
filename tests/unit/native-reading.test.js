@@ -74,7 +74,13 @@ test("scroll saves only the active PR, keeps other sections and follows the comm
   }
 })
 
-const comment = (id, created, author = "other") => ({ id, created, author, body: id })
+const comment = (id, created, author = "other") => ({
+  id,
+  created,
+  author,
+  body: id,
+  url: `#issuecomment-${id}`,
+})
 const thread = (id) => ({
   id,
   comments: [comment("first", 1, "viewer"), comment("last", 3)],
@@ -149,8 +155,13 @@ test("thread pages arriving out of order keep the first and latest comments, and
   const updated = pages.refresh(next)
   const length = seen.length
   pending[0].resolve(reply)
-  await a
+  await new Promise((done) => setTimeout(done))
   expect(seen).toHaveLength(length)
+  // It's read again from where the thread's newest replies now start.
+  expect(pending[2].input).toEqual({ threadId: "a", cursor: "changed" })
+  pending[2].resolve({ status: "ok", comments: [comment("added", 2), comment("middle", 2)] })
+  await a
+  expect(seen.at(-1).threads[0].comments.map((c) => c.id)).toEqual(["first", "added", "middle", "last"])
   expect(updated.threads[0]).toEqual(next.threads[0])
   expect(updated.threads[1].comments.map((c) => c.id)).toEqual(["first", "middle", "last"])
   expect(updated.threads[1].earlier).toBeUndefined()

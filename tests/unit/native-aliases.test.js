@@ -119,3 +119,30 @@ test("another server's composer model is saved as an alias only if the local ser
   expect(down.list()).toEqual([saved])
   expect(down.errors).toEqual(["Could not check the local server's models. Try again."])
 })
+
+test("a remembered alias is used before the server has answered after a restart", async () => {
+  const { installAliases } = loadGui("aliases.js")
+  const app = host({ stores: { aliases: { list: [saved] }, rememberAlias: { sidebar: "alias:saved", popup: "" } } })
+  const { services } = app.ctx
+  const remembered = services.Store.Value("rememberAlias")
+  const { start } = installAliases(app.ctx)
+  const folder = { path: "/work", name: "work" }
+  const recent = [{ providerId: "home", modelId: "recent" }]
+  for (const [live, list] of [
+    [false, recent],
+    [false, []],
+    [true, []],
+  ]) {
+    app.state.live = live
+    services.Models.List = () => list
+    start(folder, false)
+    expect(app.state.dialog).toBeUndefined()
+  }
+  expect(app.state.tabs).toHaveLength(3)
+  expect(remembered.Get().sidebar).toBe("alias:saved")
+
+  // Once the full list is there, a model that's gone asks again.
+  services.Models.List = () => recent
+  start(folder, false)
+  expect(app.state.dialog).toBe("choose-alias")
+})

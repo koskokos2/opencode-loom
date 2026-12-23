@@ -4,8 +4,10 @@ export type Page<T, C> = { items: T[]; more?: C }
 /** `spare` holds comments read past the ones asked for, which the next "Load older" shows without a request. */
 export type Loaded<T, C> = Page<T, C> & { base: string; spare: T[] }
 
-// GitHub pages a PR's comments and its review summaries separately.
+// GitHub pages a PR's comments and its review summaries separately, and either may be the only one with more.
 const kindOf = (item: Dated) => (item.url.includes("#pullrequestreview-") ? "review" : "comment")
+const hasMore = (cursor: string | object, kind: "review" | "comment") =>
+  typeof cursor === "string" || (kind === "review" ? "reviews" in cursor : "comments" in cursor)
 const starts = (items: readonly Dated[]) => {
   const found = new Map<string, number>()
   for (const item of items) found.set(kindOf(item), Math.min(item.created, found.get(kindOf(item)) ?? Infinity))
@@ -44,13 +46,18 @@ export async function readAgain<T extends Dated, C extends string | object>(
 ): Promise<Page<T, C> & { spare: T[] }> {
   let items: T[] = []
   let more: C | undefined = from
-  const complete = () => {
+  const complete = (cursor: C) => {
     const found = new Set(items.map((item) => item.id))
-    const start = starts(items)
-    // Pages run back in time, so a comment missing before an older one was deleted.
-    return kept.every((item) => found.has(item.id) || (start.get(kindOf(item)) ?? Infinity) < item.created)
+    const start = starts(items).get("comment") ?? Infinity
+    return kept.every((item) => {
+      const kind = kindOf(item)
+      if (found.has(item.id) || !hasMore(cursor, kind)) return true
+      // Comments page back in time, so one missing before an older one was deleted. A review is dated by when it was
+      // submitted but may be listed by when it was started, so it can be on any page still to come.
+      return kind === "comment" && start < item.created
+    })
   }
-  while (more !== undefined && !complete()) {
+  while (more !== undefined && !complete(more)) {
     const page: Page<T, C> = await read(more)
     if (JSON.stringify(page.more) === JSON.stringify(more)) throw new Error("GitHub returned the same page.")
     items = [...page.items, ...items]

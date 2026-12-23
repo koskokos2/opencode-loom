@@ -265,6 +265,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
       void navigator.clipboard
         .writeText(MESSAGE_SEARCH_SETTING)
         .then(() => ctx.toast.show({ variant: "success", title: ctx.t("messages.copied") }))
+        .catch(() => ctx.toast.show({ variant: "error", title: ctx.t("folder.copyFailed") }))
     const titleOf = (item: SessionTextResult) => item.title || ctx.t("untitled")
     const anchorOf = (item: SessionTextResult) =>
       item.matches.find(
@@ -315,7 +316,10 @@ export function createMessageResults(deps: MessageResultsDeps) {
           ? [
               {
                 label: ctx.t("messages.unarchive"),
-                run: () => void setArchived(item.sessionID, false),
+                run: () =>
+                  void setArchived(item.sessionID, false)?.catch(() =>
+                    ctx.toast.show({ variant: "error", title: ctx.t("unarchive.failed") }),
+                  ),
               },
             ]
           : []

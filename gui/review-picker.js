@@ -13,6 +13,18 @@ const { backButton, failureActions, searchView } = require("./review-view")
 /** @typedef {import("./review-checkout").Choice} Choice */
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {RpcResults["githubSearchReviewPrs"]["items"][number]} Item */
+/** Enter this soon after the last one is the same press, held: Desktop doesn't mark repeats, and Shift or Alt can be let
+ * go first. Covers the usual delay before a key starts repeating. */
+const ENTER_REPEAT_MS = 600
+/** @param {()=>number} now */
+function heldEnter(now) {
+  let last = -Infinity
+  return () => {
+    const before = last
+    last = now()
+    return last - before < ENTER_REPEAT_MS
+  }
+}
 /** @param {WindowContext} ctx @param {TreeData} data @param {import("./review-checkout").Git} git */
 function installReview(ctx, data, git) {
   const resultsList = scrollFades(ctx)
@@ -30,6 +42,7 @@ function installReview(ctx, data, git) {
   let searching = false
   // Enter pressed during a search acts on its results once they arrive.
   let queued = ""
+  const enterHeld = heldEnter(() => System.Now())
   let scoped = false
   let revision = 0
   /** The review being opened, which carries on when its dialog closes. @type {{watched:boolean,key:string}|undefined} */
@@ -221,7 +234,10 @@ function installReview(ctx, data, git) {
   })
   editor.KeyPressed.Connect((key) => {
     if (review || !Dialog.IsOpen("review-pr")) return
-    if (searching && key.endsWith("Enter")) queued = key
+    if (key.endsWith("Enter")) {
+      const held = enterHeld()
+      if (searching && !(held && queued && key === "Enter")) queued = key
+    }
     if (progress) return
     if (key.endsWith("Enter")) submit(key)
     else {

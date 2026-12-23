@@ -175,7 +175,7 @@ export function createNewSessionFlow(deps: NewSessionFlowDeps) {
     const id = await newSession(directory)
     if (!id) return
     if (choice.type === "picker") return openModelPicker(id)
-    if (choice.type === "alias") whenRouted(id, () => aliases.apply(choice.alias))
+    if (choice.type === "alias") aliases.apply(choice.alias, id)
     focusPrompt(id)
   }
   const NewList = createNewList({

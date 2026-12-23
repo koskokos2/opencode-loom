@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createOlderLists } from "../../src/pr-panel/older-lists"
 import { followNewest, type Loaded, type Page, readAgain } from "../../src/pr-panel/older-pages"
 
 type Item = { id: string; url: string; created: number }
@@ -59,4 +60,49 @@ test("reading again fills a gap, drops deleted comments and stops once past them
   expect(ids(result.items)).not.toContain("c70")
   expect(github.reads).toEqual(["85", "75"])
   await expect(readAgain(comments(1, 2), "9", async () => ({ items: [], more: "9" }))).rejects.toThrow("same page")
+})
+
+test("a review submitted long after it was started isn't taken for deleted, and a deleted one goes after a full read", async () => {
+  type Cursor = { comments?: string; reviews?: string }
+  const reads: Cursor[] = []
+  // GitHub lists reviews by when they were started. The first of these was submitted last.
+  const all = [{ ...reviews(0, 1)[0], created: 95 }, ...reviews(1, 40)]
+  const read = async ({ reviews: cursor }: Cursor): Promise<Page<Item, Cursor>> => {
+    reads.push({ reviews: cursor })
+    const start = Math.max(0, Number(cursor) - 10)
+    return { items: all.slice(start, Number(cursor)), ...(start > 0 ? { more: { reviews: String(start) } } : {}) }
+  }
+  const from = { comments: "0", reviews: "30" }
+  const late = await readAgain([...reviews(25, 30), all[0]], from, read)
+  expect(ids(late.items)).toContain("r0")
+  expect(reads).toHaveLength(3)
+  const gone = await readAgain([...reviews(25, 30), ...reviews(90, 91)], from, read)
+  expect(ids(gone.items)).not.toContain("r90")
+  expect(gone.more).toBeUndefined()
+  reads.length = 0
+  await readAgain(reviews(25, 30), from, read)
+  expect(reads).toHaveLength(1)
+})
+
+test("the same cursor with its fields in another order doesn't read the older comments again", async () => {
+  type Text = Item & { body: string }
+  type Cursor = { comments?: string; reviews?: string }
+  const texts = (from: number, to: number): Text[] => comments(from, to).map((item) => ({ ...item, body: "" }))
+  const reads: Cursor[] = []
+  const lists = createOlderLists<Text, Cursor>({
+    entries: new Map(),
+    loading: new Set(),
+    newest: () => ({ items: texts(20, 30), cursor: { reviews: "r", comments: "20" } }),
+    read: async (_, cursor) => {
+      reads.push(cursor)
+      return { items: texts(10, 20), more: { comments: "10" } }
+    },
+    editing: () => false,
+    renew: () => {},
+  })
+  await lists.loadMore("")
+  lists.follow("", { items: texts(20, 30), cursor: { comments: "20", reviews: "r" } }, 1)
+  await lists.refresh("")
+  expect(reads).toHaveLength(1)
+  expect(lists.entry("")?.items).toHaveLength(10)
 })

@@ -76,19 +76,37 @@ function reasonOf(json) {
 /** @param {string[]} paths */
 const namePaths = (paths) => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` +${paths.length - 3}` : "")
 
+/** @param {string[]} lines */
+const nameWork = (lines) => lines.slice(0, 8).join("\n") + (lines.length > 8 ? `\n+${lines.length - 8} more` : "")
+
 /** What deleting the folder would delete besides its own files. Git says nothing about what an ignored folder holds,
  * and the project's list can be out of date, so the server looks. Another worktree inside stops the deletion.
  * @param {TreeData} data @param {string} directory */
 async function nestedIn(data, directory) {
   const nested = await data.rpc("gitNested", { directory }).catch(() => undefined)
   if (!nested) throw new Error("Loom couldn’t check the folder for other worktrees, so nothing was deleted.")
-  const listed = data.projects().flatMap((p) => p.directories.filter((d) => d !== directory && inside(directory, d)))
+  // A project's main folder is a repository of its own, which the confirmation names.
+  const listed = data
+    .projects()
+    .flatMap((p) => p.directories.filter((d) => d !== directory && d !== p.canonical && inside(directory, d)))
   const others = nested.worktrees.length ? nested.worktrees : listed
   if (others.length)
     throw new Error(
       `Another worktree is inside this folder: ${namePaths(others)}. Move or delete it first. Nothing was deleted.`,
     )
   return nested
+}
+
+/** What the forced confirmation says about submodules. @param {NonNullable<RpcResults["gitNested"]["submodules"]>} found */
+function submoduleNotes({ unsaved, complete }) {
+  return [
+    "Git only deletes a worktree with submodules by force, without checking for unsaved work.",
+    unsaved.length && `This work in its submodules will be lost:\n${nameWork(unsaved)}`,
+    !complete && "Loom couldn’t check every submodule, so they may hold unsaved work.",
+    complete && !unsaved.length && "Loom found no unsaved work in the submodules.",
+  ]
+    .filter(Boolean)
+    .join("\n")
 }
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {(directory:string)=>boolean} locked
@@ -159,12 +177,18 @@ function worktrees(ctx, data, locked, git) {
       .filter(Boolean)
       .join("\n")
     let finish = () => {}
+    let { submodules } = nested
     /** @param {boolean} force */
     async function attempt(force) {
       if (isDisposed() || Dialog.AnyOpen()) return
+      const notes = [
+        details,
+        submodules && submoduleNotes(submodules),
+        "Uncommitted and untracked files will be permanently deleted.",
+      ]
       const ok = await Dialog.ConfirmAsync({
         title: force ? "Discard local changes and delete this worktree?" : "Delete linked worktree?",
-        body: force ? details + "\nUncommitted and untracked files will be permanently deleted." : details,
+        body: force ? notes.filter(Boolean).join("\n") : details,
         confirmLabel: force ? "Discard and delete" : "Delete worktree",
         destructive: true,
       })
@@ -177,14 +201,17 @@ function worktrees(ctx, data, locked, git) {
         state.changes !== fresh.state.changes ||
         (nested.complete && !fresh.nested.complete) ||
         fresh.nested.repositories.some((path) => !nested.repositories.includes(path)) ||
+        (force && JSON.stringify(submodules) !== JSON.stringify(fresh.nested.submodules)) ||
         JSON.stringify(ids) !== JSON.stringify(fresh.ids)
       )
         throw new Error("The worktree changed. Check it before deleting.")
+      submodules = fresh.nested.submodules
       return Server.RequestAsync("DELETE", "/api/worktree", { directory, projectID, force }, { server: "local" })
     }
     let forced = false
     let result = await attempt(false)
-    if (result && !result.ok && needsForce(result.json)) {
+    // OpenCode doesn't report that git needs force when submodules are the reason.
+    if (result && !result.ok && (needsForce(result.json) || submodules)) {
       forced = true
       finish()
       result = await attempt(true)

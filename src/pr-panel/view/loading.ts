@@ -21,6 +21,7 @@ import {
   SEEN_KNOWN_KEPT,
   type ThreadGroup,
 } from "../types"
+import { startOf, timed } from "../older-lists"
 import type { Drafts } from "./drafts"
 import type { Older } from "./older"
 import type { createThreadGroups } from "./thread-groups"
@@ -240,7 +241,7 @@ export function createLoading(input: LoadingDeps) {
   let generation = 0
   /** Reads a PR, not necessarily the one shown. `fresh` waits for a read that starts after the call. */
   const readPr = (rpc: Rpc, item: PrTarget, options: { fresh: boolean; lane: Lane }) =>
-    deps.readPullRequest ? deps.readPullRequest(item, options) : rpc.githubPullRequest(item)
+    deps.readPullRequest ? deps.readPullRequest(item, options) : timed(() => rpc.githubPullRequest(item))
   // `auto` loads, on opening and polling, may share a read already running; any other load follows an action or a
   // click and waits for a read that starts after it.
   const load = async (options?: { absorbThread?: string; auto?: "open" | "poll" }) => {
@@ -280,7 +281,7 @@ export function createLoading(input: LoadingDeps) {
         const loaded = next.pr
         const saved = prCache.get(seenKey())?.older
         batch(() => {
-          older.follow(loaded)
+          older.follow(loaded, startOf(next))
           const kept = loaded.conversationMore ? (older.save() ?? saved) : undefined
           putLru(prCache, seenKey(), { data: structuredClone(loaded), older: kept }, PR_CACHE_MAX)
           setPrStore("data", reconcile(loaded, { key: "id" }))
