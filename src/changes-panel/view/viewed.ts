@@ -140,11 +140,24 @@ export function createViewed(input: ViewedDeps) {
     const key = untrack(viewedTarget)?.key
     if (key && key === viewedFor) putLru(viewedMemory, key, { files, at: viewedLoadedAt }, DIR_CACHE_MAX)
   }
+  // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
+  const collapseViewed = (key: string, files: Partial<Record<string, ViewedState>>) => {
+    const seedKey = `${untrack(spotKey)}\n${key}`
+    if (viewedSeeded.has(seedKey)) return
+    viewedSeeded.add(seedKey)
+    // A file opened from a review thread stays open.
+    const opened = untrack(() => deps.revealTarget?.()?.path)
+    batch(() => {
+      for (const [path, state] of Object.entries(files))
+        if (state === "VIEWED" && path !== opened) setCollapsedFiles(path, true)
+    })
+  }
   const loadViewed = async (force = false) => {
     const target = viewedTarget()
     const rpc = deps.rpc()
     if (!target || !rpc) return
-    if (!force && target.key === viewedFor && Date.now() - viewedLoadedAt < VIEWED_STALE_MS) return
+    if (!force && target.key === viewedFor && Date.now() - viewedLoadedAt < VIEWED_STALE_MS)
+      return collapseViewed(target.key, untrack(viewed))
     // Off screen, the marks remembered for the PR stay up and GitHub is asked once the panel shows.
     if (!force && !untrack(visible)) return
     const result = await viewedReads
@@ -160,9 +173,6 @@ export function createViewed(input: ViewedDeps) {
       )
       .catch(() => undefined)
     if (!result?.ok || viewedTarget()?.key !== target.key) return
-    const seedKey = `${untrack(spotKey)}\n${target.key}`
-    const first = !viewedSeeded.has(seedKey)
-    viewedSeeded.add(seedKey)
     viewedFor = target.key
     viewedLoadedAt = Date.now()
     // A file with toggles still on their way keeps the state you chose rather than what GitHub had a moment ago.
@@ -176,15 +186,7 @@ export function createViewed(input: ViewedDeps) {
     // A file collapsed because it was viewed opens again when a push changed it, so the change isn't missed.
     for (const [path, state] of Object.entries(merged))
       if (state === "DISMISSED" && current[path] === "VIEWED") setCollapsedFiles(path, false)
-    // As on GitHub, viewed files start collapsed; after that, collapsing follows only your own toggles.
-    if (first) {
-      // A file opened from a review thread stays open.
-      const opened = untrack(() => deps.revealTarget?.()?.path)
-      batch(() => {
-        for (const [path, state] of Object.entries(result.files))
-          if (state === "VIEWED" && path !== opened) setCollapsedFiles(path, true)
-      })
-    }
+    collapseViewed(target.key, result.files)
   }
   createEffect(
     on(
@@ -206,7 +208,8 @@ export function createViewed(input: ViewedDeps) {
       },
     ),
   )
-  createEffect(on(visible, (shown) => shown && void loadViewed()))
+  // Another session on the same PR keeps the target, but has its own collapsed files.
+  createEffect(on([visible, spotKey], ([shown]) => shown && void loadViewed()))
   const viewedState = (path: string) => (viewedTarget() ? viewed()[path] : undefined)
   const viewedDisabledReason = () => viewedTarget()?.reason
   const toggleViewed = async (path: string) => {

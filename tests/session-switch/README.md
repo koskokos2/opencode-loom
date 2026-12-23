@@ -17,7 +17,8 @@ Conditions the real app varies around a switch run against the working copy, all
 - `expanded`, `expanded, wrapped`: the side region is at full width for the session, so the panel widens on every return and narrows when it leaves.
 - `wrapped, no file list` and `split`.
 - `pane resizes on return`: the side region settles at its width just after the session shows.
-- `diffs evicted, slow to reload`: other sessions push this one's diffs out of the shared cache, and diffs take 1.5 s to come back.
+- `other sessions scrolled`: two other sessions, one in another folder, are scrolled all the way through before returning.
+- `diffs evicted, slow to reload`: this session's diffs have left the shared cache and take 1.5 s to come back. The scenario empties the cache itself and fails if no diff loads again.
 - `agent edits while away`, `agent commits while away`: a file early in the list changes, or the branch gets a new commit.
 - `diffs evicted, very slow to reload`: the same with diffs taking 4.5 s, longer than any fixed wait for them.
 - `refresh after return`: a change notification right after returning, then the panel's own poll.
@@ -45,7 +46,7 @@ bun tests/session-switch/run.ts --url "http://localhost:5198/?latency=250"   # s
 bun tests/session-switch/run.ts --workers 1   # one at a time, against SWITCH_FIXTURE or your own server
 ```
 
-By default the runner uses four workers, each with its own fixture, server (ports from 5300) and headless Chrome, which it builds and starts for the run; only the query of `--url` carries over. The slowest scenarios start first, results print in the order scenarios finish, and failures are listed again at the end. The whole suite takes about 8 minutes instead of 18. Scenarios check timing frame by frame, so keep the worker count well below the machine's cores.
+By default the runner uses four workers, each with its own fixture, server (ports from 5300) and headless Chrome, which it builds and starts for the run; only the query of `--url` carries over. The slowest scenarios start first, results print in the order scenarios finish, and failures are listed again at the end. The whole suite takes about 5 minutes. Scenarios check timing frame by frame, so keep the worker count well below the machine's cores.
 
 `--workers 1` runs in one page against the server at `--url`. When none is answering there, the runner starts one for `SWITCH_FIXTURE` (built with `bun tests/session-switch/make-fixture.ts <dir>`) and stops it afterwards. To keep one running between runs, start it yourself with `SWITCH_FIXTURE=<dir> bunx vite --config tests/session-switch/vite.config.ts`. `--eval` always runs in one page this way.
 

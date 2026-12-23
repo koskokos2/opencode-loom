@@ -4,6 +4,7 @@ import { createChangesPanel, prChangesTabId, prRefKey, type PrRef, type ScrollSp
 import "../../src/changes.css"
 import { createScheduler } from "../../src/requests"
 import "../../src/expand.css"
+import { evictDiffs, type Condition } from "./conditions"
 
 // ---------- Stand-in host ----------
 
@@ -285,7 +286,7 @@ const frames = async (count: number) => {
   for (let i = 0; i < count; i++) await frame()
 }
 const scroller = () => document.querySelector<HTMLElement>(".wcp-diff")
-const loading = () => !!document.querySelector(".wcp-loading")
+const loading = () => !!document.querySelector(".wcp > .wcp-empty-state .wcp-loading")
 const modeLabel = () => document.querySelector(".wcp-mode-button .wcp-mode-name")?.textContent.trim() ?? ""
 /** How many files the file list counts in the current mode, or undefined while it isn't showing. */
 const fileCount = () => {
@@ -682,18 +683,7 @@ const notifyChanged = (directory: string) => {
   for (const listener of listeners) listener({ data: { directory } })
 }
 
-// What the real app varies around a switch that the scenarios above hold fixed. `setup` runs before the view is
-// picked, `away` while another session is shown, and `back` right after returning.
-type Condition = {
-  setup?: (home: Session) => unknown
-  away?: (home: Session) => Promise<void>
-  back?: () => Promise<void>
-  watchMs?: number
-  /** The view legitimately changes for a while after returning; only where it ends up is compared. */
-  settles?: boolean
-  views?: ("all" | "all-commits" | "pr deep")[]
-}
-const CONDITIONS: Record<string, Condition> = {
+const CONDITIONS: Record<string, Condition<Session>> = {
   // Expanding hides the conversation, so the panel widens on every return to an expanded session and narrows when it
   // leaves; across 640px the file list shows and hides too.
   expanded: { setup: () => expand() },
@@ -712,21 +702,26 @@ const CONDITIONS: Record<string, Condition> = {
       }
     },
   },
-  // Other sessions load enough diffs to push this one's out of the shared cache, and diffs are slow to come back.
-  "diffs evicted, slow to reload": {
+  // Scrolling all the way through two other sessions, one in another folder, whose list this one's then replaces.
+  "other sessions scrolled": {
+    views: ["pr deep"],
+    aways: ["same-folder"],
     away: async () => {
-      route("Q")
-      await settle()
-      await pickView("all-commits")
-      await scrollThrough()
-      route("B")
-      await settle()
-      await pickView("all")
-      await scrollThrough()
+      for (const [name, view] of [
+        ["Q", "all-commits"],
+        ["B", "all"],
+      ] as const) {
+        route(name)
+        await settle()
+        await pickView(view)
+        await scrollThrough()
+      }
       setDiffLatency(1500)
     },
     watchMs: 5000,
   },
+  // This session's diffs have left the shared cache, and are slow to come back.
+  "diffs evicted, slow to reload": { refetches: true, away: () => (evictDiffs(), setDiffLatency(1500)), watchMs: 5000 },
   // The agent edits a file near the top of the list, and the file watcher reports it.
   "agent edits while away": {
     views: ["all"],
@@ -745,20 +740,10 @@ const CONDITIONS: Record<string, Condition> = {
       await settle()
     },
   },
-  // As above, with diffs slower than any fixed wait for them.
   "diffs evicted, very slow to reload": {
     views: ["all", "all-commits"],
-    away: async () => {
-      route("Q")
-      await settle()
-      await pickView("all-commits")
-      await scrollThrough()
-      route("B")
-      await settle()
-      await pickView("all")
-      await scrollThrough()
-      setDiffLatency(4500)
-    },
+    refetches: true,
+    away: () => (evictDiffs(), setDiffLatency(4500)),
     watchMs: 8000,
   },
   // A refresh right after returning, then the panel's own poll, which runs every few seconds.
@@ -766,7 +751,7 @@ const CONDITIONS: Record<string, Condition> = {
 }
 for (const [condition, options] of Object.entries(CONDITIONS))
   for (const view of options.views ?? (["all", "all-commits", "pr deep"] as const))
-    for (const away of ["same-folder", "unmount"] as const)
+    for (const away of options.aways ?? (["same-folder", "unmount"] as const))
       scenarios[`${condition} · ${view} / ${away}`] = async () => {
         const home = view === "pr deep" ? "P" : "A"
         if (home === "P") await fetch("/rpc/testResetViewed", { method: "POST" })
@@ -782,6 +767,7 @@ for (const [condition, options] of Object.entries(CONDITIONS))
         else route(AWAY_TO[home].unmount)
         await settle()
         await options.away?.(sessions[home])
+        const callsBefore = calls.length
         route(home)
         const writes: string[] = []
         if (params.has("trace"))
@@ -807,6 +793,8 @@ for (const [condition, options] of Object.entries(CONDITIONS))
         const backing = options.back?.()
         const samples = await watch(options.watchMs ?? 2500)
         await backing
+        if (options.refetches && !calls.slice(callsBefore).some((call) => call.method === "gitFileDiff"))
+          return ["could not set up: the diffs were still cached"]
         if (!options.settles) return checkReturn(samples, before)
         await settle()
         const end = displayDiff(before.display, display())
@@ -819,6 +807,18 @@ for (const [condition, options] of Object.entries(CONDITIONS))
           ...writes.map((write) => `write ${write}`),
         ]
       }
+
+scenarios["pr: viewed files start collapsed in a second session"] = async () => {
+  await fetch("/rpc/testResetViewed", { method: "POST" })
+  await reset(["P", "Q", "A"], "P")
+  await pickView("all-commits")
+  await until(() => !!document.querySelector(".wcp-file-head.wcp-file-viewed"), 8000)
+  route("Q")
+  await settle()
+  await pickView("all-commits")
+  const open = display().filter((file) => file.viewed && !file.collapsed)
+  return open.map((file) => `viewed but expanded: ${file.path}`)
+}
 
 scenarios["return twice keeps the latest spot"] = async () => {
   await reset()

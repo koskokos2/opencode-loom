@@ -307,6 +307,8 @@ export function createScroll(input: ScrollDeps) {
     if (!untrack(listReady) || untrack(sectionModel).files.length === 0) return
     pending = false
     anchorFiles = undefined
+    // Swapping one view's files for another's can reset the column, which isn't the person scrolling.
+    expected = root.scrollTop
     place()
   }
   /** Makes `spot` the anchor and scrolls to it, gliding there when `smooth`. */
