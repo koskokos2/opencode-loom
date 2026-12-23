@@ -1,5 +1,5 @@
 import type { Accessor } from "solid-js"
-import { type FolderGroup, groupOf, pruneGroups, withKnownColors } from "../../folder-groups"
+import { addToGroup, type FolderGroup, groupOf, pruneGroups, withKnownColors } from "../../folder-groups"
 import { basename } from "../paths"
 import type { GuiStores } from "../plugin-context"
 import type { createBranchPrs } from "../prs/branch-prs"
@@ -21,20 +21,47 @@ export function createGrouping(deps: GroupingDeps) {
   const folderGroups = () => withKnownColors(stores.folderGroups.value.list)
   const setFolderGroups = (list: readonly FolderGroup[]) => stores.folderGroups.set({ list: [...list] })
   const groupFor = (directory: string) => groupOf(folderGroups(), directory)
+  const listedFolders = () =>
+    new Set([
+      ...projects().flatMap((project) => project.directories),
+      ...(sessions() ?? []).map((session) => session.directory),
+    ])
   // Grouped folders that no project or loaded session has.
   const unlistedMembers = () => {
     if (!stores.folderGroups.ready()) return []
     const members = folderGroups().flatMap((group) => group.members)
     if (members.length === 0) return []
-    const known = new Set([
-      ...projects().flatMap((project) => project.directories),
-      ...(sessions() ?? []).map((session) => session.directory),
-    ])
+    const known = listedFolders()
     return members.filter((directory) => !known.has(directory))
+  }
+  // Groups that lost folders here, as they last were. `emptied` ones went with their last folder.
+  const reduced = new Map<string, { group: FolderGroup; gone: Set<string>; emptied: boolean }>()
+  // Folders that are listed again go back to their group, unless it was ungrouped or they were placed elsewhere.
+  const restoreFolders = () => {
+    if (reduced.size === 0) return
+    const known = listedFolders()
+    const before = folderGroups()
+    let list = before
+    for (const [id, entry] of reduced) {
+      for (const directory of entry.gone) {
+        if (!known.has(directory)) continue
+        entry.gone.delete(directory)
+        if (groupOf(list, directory)) continue
+        if (list.some((group) => group.id === id)) list = addToGroup(list, id, [directory])
+        else if (entry.emptied) {
+          list = [...list, { ...entry.group, members: [directory] }]
+          entry.emptied = false
+        }
+      }
+      if (entry.gone.size === 0) reduced.delete(id)
+    }
+    if (list !== before) setFolderGroups(list)
   }
   // After a load: folders whose worktree or project was removed leave their group, and empty groups go. When older
   // sessions weren't loaded, `hasOlder` says whether a folder still has any.
+  // A folder that is listed again while the window is open goes back to its group.
   const pruneFolderGroups = async (hasOlder?: (directory: string) => Promise<boolean>) => {
+    restoreFolders()
     let gone = unlistedMembers()
     if (hasOlder && gone.length > 0) {
       const kept = await Promise.all(gone.map(hasOlder))
@@ -43,9 +70,16 @@ export function createGrouping(deps: GroupingDeps) {
     }
     if (gone.length === 0) return
     const list = folderGroups()
-    const next = pruneGroups(list, (directory) => !gone.includes(directory))
-    if (next.length !== list.length || next.some((group, index) => group.members !== list[index].members))
-      setFolderGroups(next)
+    for (const group of list) {
+      const lost = group.members.filter((directory) => gone.includes(directory))
+      if (lost.length === 0) continue
+      reduced.set(group.id, {
+        group: { ...group },
+        gone: new Set([...(reduced.get(group.id)?.gone ?? []), ...lost]),
+        emptied: lost.length === group.members.length,
+      })
+    }
+    setFolderGroups(pruneGroups(list, (directory) => !gone.includes(directory)))
   }
 
   // "#123" also matches the folder whose checked-out branch has pull request 123, and a group's name matches all of

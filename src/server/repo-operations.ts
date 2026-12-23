@@ -12,6 +12,7 @@ import { noteWarnings } from "../git/health"
 import { withHookTrace } from "../git/hook-trace"
 import { blockingChanges, localChanges } from "../git/local-changes"
 import { defaultBranchPush } from "../git/push-target"
+import { retryRefClash } from "../git/ref-clash"
 import { capture, GIT_ENV, NETWORK_TIMEOUT_MS } from "../git/run"
 import { operationInProgress } from "../git/working-copy"
 import { remoteFor, repoOf, reviewBranchName } from "../github/repos"
@@ -45,12 +46,25 @@ const samePath = async (a: string, b: string) => {
   return left === right
 }
 
+const retryingFetches =
+  (run: Stream, emit: (runID: string, text: string) => void): Stream =>
+  (directory, runID, command, args, variables) => {
+    const task = () => run(directory, runID, command, args, variables)
+    if (command === "git" && args[0] !== "fetch" && args[0] !== "pull") return task()
+    const notice = "\nAnother fetch was updating the same branches. Trying again.\n"
+    return retryRefClash(
+      task,
+      ({ ok }) => !ok,
+      () => emit(runID, notice),
+    )
+  }
+
 /** Git actions that stream their output to a run's progress dialog, one at a time per folder. */
 export function createRepoOperations({ busy, events, activity }: Server) {
   const emit = (runID: string, text: string) => void events.emit("output", { runID, text })
 
   // Runs a command in `directory`, streaming its output to the run's progress dialog.
-  const stream: Stream = (directory, runID, command, args, variables = {}) =>
+  const runOnce: Stream = (directory, runID, command, args, variables = {}) =>
     new Promise<GitResult>((resolve) => {
       let output = ""
       let done = false
@@ -91,6 +105,8 @@ export function createRepoOperations({ busy, events, activity }: Server) {
       child.on("close", ended)
       afterExit(child, ended)
     })
+
+  const stream = retryingFetches(runOnce, emit)
 
   const currentBranch = async (directory: string) => (await capture(directory, ["branch", "--show-current"]))?.trim()
 

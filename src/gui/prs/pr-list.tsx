@@ -12,6 +12,7 @@ import type { GuiContext } from "../plugin-context"
 import type { PrView } from "../pr-types"
 import { ScrollingText } from "../scrolling-text"
 import type { createRefreshButton } from "./refresh-button"
+import { PrNotice, prNotice } from "./pr-notice"
 
 export type PrListDeps = {
   ClearSearch: (props: { set: (value: string) => void }) => JSX.Element
@@ -381,6 +382,7 @@ export function createPrList(deps: PrListDeps) {
             {retry()}
           </div>
         </Show>
+        <PrNotice text={filter() !== "sprint" && refreshError() === undefined ? prNotice(prs()) : undefined} />
         <Show when={pastedLink()}>
           {(link) => (
             <Show when={link().known !== false} fallback={<RemoteLinkRow link={link()} />}>

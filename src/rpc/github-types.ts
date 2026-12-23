@@ -45,6 +45,8 @@ export type PullRequestStatuses = {
 export type PullRequests = {
   status: "ok" | "missing" | "logged-out" | "error"
   message?: string
+  /** Which repositories GitHub left out of lists that did load. */
+  notice?: string
   repos: string[]
   /** The listed folders whose `origin` is each repo. */
   folders: Record<string, string[]>

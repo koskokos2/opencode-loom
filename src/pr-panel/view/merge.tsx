@@ -7,6 +7,7 @@ import type { Details, MergeMethod } from "../types"
 import { clicked } from "./clicked"
 import type { createFailure } from "./failure"
 import { MERGE_CHANGED, mergeProblem } from "./merge-check"
+import { isRunning, markRunning } from "./running"
 
 export type MergeDeps = {
   ctx: Context
@@ -38,7 +39,6 @@ export function createMerge(input: MergeDeps) {
     if (!currentPr.headSha) return { reason: ctx.t("pr.mergeChecking") }
     return {}
   }
-  const [merging, setMerging] = createSignal(false)
   const mergeLabel = (method: MergeMethod) =>
     ctx.t(method === "squash" ? "pr.squashMerge" : method === "rebase" ? "pr.rebaseMerge" : "pr.mergeCommit")
   // Renders a translated string with one interpolated value, such as a branch name, set in code style.
@@ -61,6 +61,7 @@ export function createMerge(input: MergeDeps) {
     const currentPr = clicked(shown)
     const merge = currentPr.merge
     if (!merge) return
+    const merging = () => isRunning(currentPr, "merge")
     const remembered = deps.mergeMethodOf(currentPr.repo)
     const fallback = merge.methods.find((method) => method === merge.defaultMethod) ?? merge.methods[0]
     const [method, setMethod] = createSignal<MergeMethod>(
@@ -75,7 +76,7 @@ export function createMerge(input: MergeDeps) {
       const submit = async () => {
         const rpc = deps.rpc()
         if (!rpc || merging()) return
-        setMerging(true)
+        markRunning(currentPr, "merge", true)
         const deleting = deleteBranch() && !merge.deleteBranch && !currentPr.fork
         const fail = failure(ctx.t("pr.mergeFailed"), currentPr, {
           action: `merge ${prName(currentPr)} into ${currentPr.base} using ${method() === "squash" ? "squash and merge" : method() === "rebase" ? "rebase and merge" : "a merge commit"}, only if its head is still ${currentPr.headSha}${deleting ? `, then delete the ${currentPr.branch} branch on GitHub` : ""}`,
@@ -96,7 +97,7 @@ export function createMerge(input: MergeDeps) {
           problem = String(cause)
         }
         if (problem) {
-          setMerging(false)
+          markRunning(currentPr, "merge", false)
           ctx.toast.show({ variant: "error", title: ctx.t("pr.mergeFailed"), description: problem })
           if (problem !== MERGE_CHANGED) return
           handle.close()
@@ -130,7 +131,7 @@ export function createMerge(input: MergeDeps) {
           handle.close()
           ctx.toast.show({ title: outcomeLabel(ctx, "pending", currentPr.number) })
         } finally {
-          setMerging(false)
+          markRunning(currentPr, "merge", false)
         }
         await load()
       }
@@ -257,5 +258,5 @@ export function createMerge(input: MergeDeps) {
       )
     })
   }
-  return { mergePr, mergeState, merging }
+  return { mergePr, mergeState }
 }

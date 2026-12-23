@@ -11,6 +11,8 @@ import type { PrLoads } from "./pr-loads"
 import { PRS_REFRESH_MS } from "./refresh"
 
 const PRS_STALE_MS = 60_000
+// The server answers for this many PRs at a time.
+const STATUS_IDS = 100
 
 // How long the PRs tab must stay selected before it loads, so Tab cycling past it doesn't run gh.
 const PRS_TAB_DELAY_MS = 300
@@ -108,22 +110,25 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       if (ids.length === 0) return
       for (const id of ids) statusAsked.add(id)
       loads.setSprintLoad((load) => load && { ...load, statuses: "running", count: ids.length })
-      const statuses = await rpc.githubPullRequestStatuses({ ids }).catch(() => undefined)
-      if (!statuses) return
-      setSprint((current) =>
-        current?.status === "ok"
-          ? {
-              ...current,
-              tickets: current.tickets.map((ticket) => ({
-                ...ticket,
-                prs: ticket.prs.map((pr) => {
-                  const status = pr.id ? statuses.statuses[pr.id] : undefined
-                  return status ? { ...pr, ...status } : pr
-                }),
-              })),
-            }
-          : current,
-      )
+      for (let at = 0; at < ids.length; at += STATUS_IDS) {
+        const batch = ids.slice(at, at + STATUS_IDS)
+        const statuses = await rpc.githubPullRequestStatuses({ ids: batch }).catch(() => undefined)
+        if (!statuses) continue
+        setSprint((current) =>
+          current?.status === "ok"
+            ? {
+                ...current,
+                tickets: current.tickets.map((ticket) => ({
+                  ...ticket,
+                  prs: ticket.prs.map((pr) => {
+                    const status = pr.id ? statuses.statuses[pr.id] : undefined
+                    return status ? { ...pr, ...status } : pr
+                  }),
+                })),
+              }
+            : current,
+        )
+      }
     } catch (cause) {
       failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
     } finally {

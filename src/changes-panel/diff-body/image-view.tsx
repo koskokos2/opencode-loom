@@ -6,7 +6,7 @@ import { batch, createEffect, createSignal, on, onCleanup, Show, untrack } from 
 import { imageMime, isRasterImagePath } from "../../image-types"
 import type { Lane } from "../../requests"
 import type { FileDiff, FileImage } from "../../rpc/git-types"
-import { DIFF_CACHE_MAX, diffCache, imageCache, putImage, sameDiff } from "../caches"
+import { DIFF_CACHE_MAX, diffCache, imageCache, missingLfs, putImage, sameDiff } from "../caches"
 import type { ChangesPanelDeps } from "../deps"
 import type { DiffBodyProps } from "../diff-body-props"
 import { scheduleDiffFetch, scheduleImageFetch } from "../fetch-queue"
@@ -97,7 +97,9 @@ export function createImageView(input: ImageViewDeps) {
     on(
       () => props.refreshes,
       () => {
-        if (!failed() && !imageFailed() && !outdated()) return
+        const shown = image()
+        const missing = !!shown && missingLfs(shown.value)
+        if (!failed() && !imageFailed() && !outdated() && !missing) return
         setFailed(undefined)
         retry()
       },

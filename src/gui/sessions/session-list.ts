@@ -255,7 +255,9 @@ export function createSessionList(deps: SessionListDeps) {
       )
       setSessionsLive(true)
       setError(undefined)
-      if (loadedProjects?.complete) {
+      // Only a complete list of projects can tell that a folder is gone.
+      if (!loadedProjects?.complete) void pruneFolderGroups(async () => true)
+      else {
         const hasOlder = (directory: string) =>
           requests
             .schedule(

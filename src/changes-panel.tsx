@@ -567,6 +567,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       fileAsk,
       lineRangeOf,
       lineSelection,
+      listedPaths,
       setCommentOpen,
       setExplainMenu,
       setFileAsk,

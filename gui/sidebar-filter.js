@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { idleCounts } = require("./model")
+const { family } = require("./session-family")
 
 const anchor = "loom-filter-options"
 const title = "Filter sessions and folders"
@@ -20,7 +21,7 @@ function installSidebarFilter(ctx, data, actions) {
       const counts = idleCounts(data.groups(), data.git, {
         ...data.prefs.options(),
         ...state,
-        current: Sessions.Routed()?.id,
+        current: family(Sessions, Sessions.Routed()?.id).at(-1),
         unread: data.unread(),
         prs: data.prs,
         restored: data.restored,

@@ -66,8 +66,8 @@ const BY_NAME: Record<string, string> = {
 const BY_EXTENSION: Record<string, string> = { pyi: "python" }
 
 // Above these limits highlighting stalls the UI thread (especially on minified bundles), so render plain text instead.
-const MAX_HIGHLIGHT_LINES = 5_000
-const MAX_HIGHLIGHT_CHARS = 250_000
+export const MAX_HIGHLIGHT_LINES = 5_000
+export const MAX_HIGHLIGHT_CHARS = 250_000
 const MAX_LINE_LENGTH = 2_000
 
 /** The highlighter language of a file, from its name or extension; undefined when it has none. */

@@ -30,6 +30,7 @@ export const sameDiff = (a: FileDiff, b: FileDiff) =>
 export const imageCache = new Map<string, FileImage>()
 let imageCacheChars = 0
 const imageChars = (image: FileImage) => (image.old?.data?.length ?? 0) + (image.new?.data?.length ?? 0)
+export const missingLfs = (image: FileImage) => image.old?.reason === "lfsMissing" || image.new?.reason === "lfsMissing"
 export const putImage = (key: string, image: FileImage) => {
   const previous = imageCache.get(key)
   if (previous) {
@@ -42,6 +43,14 @@ export const putImage = (key: string, image: FileImage) => {
     if (imageCacheChars <= IMAGE_CACHE_CHARS || oldest === key) break
     imageCache.delete(oldest)
     imageCacheChars -= imageChars(value)
+  }
+}
+/** Forgets images whose LFS object wasn't downloaded, which may have been since, under the same key. */
+export const dropMissingImages = () => {
+  for (const [key, image] of imageCache) {
+    if (!missingLfs(image)) continue
+    imageCache.delete(key)
+    imageCacheChars -= imageChars(image)
   }
 }
 export const commitDrafts = new Map<string, string>()

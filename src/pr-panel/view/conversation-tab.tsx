@@ -9,6 +9,7 @@ import { relative } from "../format"
 import type { Details } from "../types"
 import type { createAskAgent } from "./ask-agent"
 import type { createCommentEditing } from "./comment-editing"
+import { type Drafts, isSending } from "./drafts"
 import type { createConversationRead } from "./conversation-read"
 import type { createLoading } from "./loading"
 import type { createMarkdown } from "./markdown"
@@ -25,13 +26,12 @@ export type ConversationTabDeps = {
   CommentBody: ReturnType<typeof createMarkdown>["CommentBody"]
   CommentEditor: ReturnType<typeof createCommentEditing>["CommentEditor"]
   CommentTools: ReturnType<typeof createCommentEditing>["CommentTools"]
-  composingConvo: Accessor<boolean>
   conversation: ReturnType<typeof createConversationRead>["conversation"]
-  convoBody: Accessor<string>
   convoItems: Map<string, HTMLElement>
   ctx: Context
   deps: PrPanelDeps
-  editing: Accessor<{ id: string; original: string } | undefined>
+  drafts: Drafts
+  editing: Accessor<{ id: string } | undefined>
   firstLine: ReturnType<typeof createAskAgent>["firstLine"]
   flashId: Accessor<string | undefined>
   isOwn: ReturnType<typeof createConversationRead>["isOwn"]
@@ -42,10 +42,7 @@ export type ConversationTabDeps = {
   olderCursors: ReturnType<typeof createConversationRead>["olderCursors"]
   openRead: Partial<Record<string, boolean>>
   polishingConvo: Accessor<boolean>
-  postingConvo: Accessor<boolean>
   readState: ReturnType<typeof createConversationRead>["readState"]
-  setComposingConvo: Setter<boolean>
-  setConvoBody: Setter<string>
   setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingConvo: Setter<boolean>
   setRead: ReturnType<typeof createConversationRead>["setRead"]
@@ -67,12 +64,11 @@ export function createConversationTab(input: ConversationTabDeps) {
     CommentBody,
     CommentEditor,
     CommentTools,
-    composingConvo,
     conversation,
-    convoBody,
     convoItems,
     ctx,
     deps,
+    drafts,
     editing,
     firstLine,
     flashId,
@@ -84,10 +80,7 @@ export function createConversationTab(input: ConversationTabDeps) {
     olderCursors,
     openRead,
     polishingConvo,
-    postingConvo,
     readState,
-    setComposingConvo,
-    setConvoBody,
     setOpenRead,
     setPolishingConvo,
     setRead,
@@ -97,6 +90,10 @@ export function createConversationTab(input: ConversationTabDeps) {
     ui,
     unreadComments,
   } = input
+
+  const composingConvo = () => !!drafts.current("comment")
+  const convoBody = () => drafts.text("comment")
+  const postingConvo = () => isSending(drafts.keyOf("comment"))
 
   const ConversationTab = (lifted: { currentPr: Accessor<Details> }) => {
     const { currentPr } = lifted
@@ -115,10 +112,7 @@ export function createConversationTab(input: ConversationTabDeps) {
                 variant="ghost"
                 icon="plus"
                 disabled={postingConvo()}
-                onClick={() => {
-                  setComposingConvo((open) => !open)
-                  setConvoBody("")
-                }}
+                onClick={() => (composingConvo() ? drafts.close("comment") : drafts.open("comment"))}
               >
                 {ctx.t("pr.addComment")}
               </ui.Button>
@@ -133,16 +127,18 @@ export function createConversationTab(input: ConversationTabDeps) {
                 disabled={postingConvo()}
               >
                 <textarea
-                  ref={(el) => queueMicrotask(() => el.focus())}
+                  ref={(el) => {
+                    if (drafts.takeFocus("comment")) queueMicrotask(() => el.focus())
+                  }}
                   class="wpr-reply-input"
                   placeholder={ctx.t("pr.commentPlaceholder")}
                   value={convoBody()}
                   disabled={postingConvo()}
-                  onInput={(event) => setConvoBody(event.currentTarget.value)}
+                  onInput={(event) => drafts.write("comment", event.currentTarget.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") {
                       event.preventDefault()
-                      setComposingConvo(false)
+                      drafts.close("comment")
                     } else if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                       event.preventDefault()
                       void submitPrComment(currentPr())
@@ -156,7 +152,7 @@ export function createConversationTab(input: ConversationTabDeps) {
                   type="button"
                   class="wpr-reply-ghost"
                   disabled={postingConvo()}
-                  onClick={() => setComposingConvo(false)}
+                  onClick={() => drafts.close("comment")}
                 >
                   {ctx.t("pr.cancel")}
                 </button>

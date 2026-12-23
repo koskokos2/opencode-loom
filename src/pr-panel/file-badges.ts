@@ -1,3 +1,5 @@
+import { isTestPath } from "../test-path"
+
 const TEST_COLOR = "#e37933"
 type FileBadge = { label: string; color: `#${string}` }
 const EXTENSION_BADGES: Record<string, FileBadge> = {
@@ -43,19 +45,6 @@ const EXTENSION_BADGES: Record<string, FileBadge> = {
   proto: { label: "PB", color: "#519aba" },
   dockerfile: { label: "DK", color: "#519aba" },
   lock: { label: "LK", color: "#6d8086" },
-}
-
-const isTestPath = (path: string) => {
-  const lower = path.toLowerCase()
-  const name = lower.split("/").pop() ?? lower
-  return (
-    /\.(test|spec)\.[cm]?[jt]sx?$/.test(name) ||
-    /_test\.(go|py|rs)$/.test(name) ||
-    /^test_.*\.py$/.test(name) ||
-    name.endsWith("_spec.rb") ||
-    /(?:test|spec)\.(java|kt|swift)$/.test(name) ||
-    /(^|\/)__tests__\//.test(lower)
-  )
 }
 
 export const badgeOf = (path: string): FileBadge => {

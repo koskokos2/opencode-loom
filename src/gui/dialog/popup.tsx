@@ -24,6 +24,7 @@ import type { DialogTab } from "./dialog-types"
 import type { createHints } from "./hints"
 import { POPUP_HINT_USES } from "./hints"
 import type { createNewSessionFlow } from "./new-session"
+import { createRowHighlight } from "./row-highlight"
 
 // Rows PageUp and PageDown move the pop-up's highlight.
 const PAGE_ROWS = 8
@@ -300,34 +301,9 @@ export function createPopup(deps: () => PopupDeps) {
       document.addEventListener("keydown", cycleTabs, true)
       onCleanup(() => document.removeEventListener("keydown", cycleTabs, true))
 
-      // One highlight, moved by the arrow keys, the pointer, or typing a search (which picks the first match).
-      // Enter acts like a click on it; so does Space while the search is empty. Search boxes point
-      // aria-activedescendant at it so screen readers follow along.
-      let highlighted: HTMLElement | undefined
-      let highlightSource: "keys" | "pointer" | "typed" | undefined
-      let rowIds = 0
-      const highlight = (element: HTMLElement | undefined, source?: "keys" | "pointer" | "typed", scroll = true) => {
-        highlighted?.removeAttribute("data-wts-highlight")
-        highlighted?.removeAttribute("aria-selected")
-        highlighted = element
-        highlightSource = element ? source : undefined
-        if (element) {
-          element.setAttribute("data-wts-highlight", "")
-          if (element.getAttribute("role") === "option") element.setAttribute("aria-selected", "true")
-          if (!element.id) element.id = `wts-row-${++rowIds}`
-          if (source !== "pointer") root?.setAttribute("data-wts-keys", "")
-          if (scroll) element.scrollIntoView({ block: "nearest" })
-        }
-        for (const input of root?.querySelectorAll<HTMLInputElement>(".wts-search input") ?? []) {
-          if (element) input.setAttribute("aria-activedescendant", element.id)
-          else input.removeAttribute("aria-activedescendant")
-        }
-      }
-      const ROW_SELECTOR = ".wts-list .wts-row, .wts-list .wts-more .wts-more-button"
-      const rows = () =>
-        [...(root?.querySelectorAll<HTMLElement>(ROW_SELECTOR) ?? [])].filter(
-          (element) => element.offsetParent !== null && !element.matches(":disabled"),
-        )
+      // Enter acts like a click on the highlighted row; so does Space while the search is empty.
+      const row = createRowHighlight(() => root)
+      const { highlight, highlightFirst, rows } = row
       const MOVES: Partial<Record<string, number>> = {
         ArrowDown: 1,
         ArrowUp: -1,
@@ -336,9 +312,11 @@ export function createPopup(deps: () => PopupDeps) {
         Home: -Infinity,
         End: Infinity,
       }
+      let fromKeys = false
       const navigate = (event: KeyboardEvent) => {
         if (menu() || event.isComposing || elsewhere(event)) return
-        if (highlighted && !highlighted.isConnected) highlight(undefined)
+        row.recover()
+        const highlighted = row.current()
         const menuKey =
           (event.shiftKey && event.key === "F10") ||
           event.key === "ContextMenu" ||
@@ -347,6 +325,7 @@ export function createPopup(deps: () => PopupDeps) {
           consume(event)
           const rect = highlighted.getBoundingClientRect()
           setMenuFromKeyboard(true)
+          fromKeys = true
           highlighted.dispatchEvent(
             new MouseEvent("contextmenu", {
               bubbles: true,
@@ -355,6 +334,7 @@ export function createPopup(deps: () => PopupDeps) {
               clientY: rect.bottom,
             }),
           )
+          fromKeys = false
           setMenuFromKeyboard(false)
           return
         }
@@ -366,6 +346,8 @@ export function createPopup(deps: () => PopupDeps) {
           search.select()
           return
         }
+        // History moves to another place to search.
+        if (event.altKey && event.code === "KeyP") row.followFirst()
         if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "Enter")) return
         if (event.target instanceof Element && event.target.closest(".wts-tabs-end")) return
         const field = event.target instanceof HTMLInputElement ? event.target : undefined
@@ -421,7 +403,7 @@ export function createPopup(deps: () => PopupDeps) {
         // A highlight left by the pointer doesn't take Left and Right away from switching tabs.
         if (
           (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-          highlightSource !== "keys" &&
+          row.source() !== "keys" &&
           !aliasFolder() &&
           !reviewStep() &&
           !prStep() &&
@@ -434,7 +416,7 @@ export function createPopup(deps: () => PopupDeps) {
         }
         if (!highlighted) return
         // Space types into the search unless a key or the pointer moved the highlight; Enter always takes it.
-        if (event.key === "Enter" || (event.key === " " && !field?.value && highlightSource !== "typed")) {
+        if (event.key === "Enter" || (event.key === " " && !field?.value && row.source() !== "typed")) {
           consume(event)
           // ⌥ may have gone down before the pop-up was listening for it.
           if (event.key === "Enter") setAskAliasKey(event.altKey)
@@ -445,45 +427,21 @@ export function createPopup(deps: () => PopupDeps) {
           target?.click()
         }
       }
-      const OPENABLE = ".wts-session-row, .wts-new-row, .wts-pr-row, .wla-choice"
-      // Every list keeps its first openable row highlighted, with or without a search, so Enter always acts.
-      let typedFrame = 0
-      const highlightFirst = (input?: HTMLInputElement, scroll = true) => {
-        cancelAnimationFrame(typedFrame)
-        // Waits a frame so the list has re-rendered for the new search text.
-        typedFrame = requestAnimationFrame(() => {
-          const list = rows()
-          const field = input ?? root?.querySelector<HTMLInputElement>(".wts-search input")
-          // With no search, the review step starts on its suggested folder.
-          const initial = field?.value.trim() ? undefined : list.find((row) => row.matches("[data-review-initial]"))
-          const first = initial ?? list.find((row) => row.matches(OPENABLE)) ?? list[0]
-          if (first === highlighted && highlightSource === "typed") return
-          highlight(first, "typed", scroll)
-        })
-      }
       const typed = (event: Event) => {
         if (elsewhere(event)) return
         const input = event.target
         if (!(input instanceof HTMLInputElement) || input.type === "checkbox" || !root?.contains(input)) return
+        row.followFirst()
         highlightFirst(input)
       }
-      // Rows can arrive after the search text, such as a link pasted while the PRs tab is still loading. Until a key or
-      // the pointer picks a row, the highlight follows the first match; a picked row that disappears is replaced too.
-      // Live updates (a session starting, a PR refreshing) don't scroll a list the reader has moved.
-      const listChanged = new MutationObserver(() => {
-        if (highlighted?.isConnected && highlightSource !== "typed") return
-        highlightFirst(undefined, !highlighted?.isConnected)
-      })
+      const listChanged = new MutationObserver(row.listChanged)
       onMount(() => {
         if (root) listChanged.observe(root, { childList: true, subtree: true })
       })
       onCleanup(() => listChanged.disconnect())
-      const pointed = (event: PointerEvent) => {
-        if (menu()) return
-        root?.removeAttribute("data-wts-keys")
-        const target = event.target instanceof Element ? event.target.closest<HTMLElement>(ROW_SELECTOR) : null
-        if (!target || target === highlighted || !root?.contains(target) || target.matches(":disabled")) return
-        highlight(target, "pointer", false)
+      const pointed = (event: PointerEvent) => row.pointed(event, !!menu())
+      const clicked = (event: MouseEvent) => {
+        if (!fromKeys) row.clicked(event)
       }
       // ⇧ or ⌥ held on its own previews opening without checkout; typing (a capital letter, ⇧⇥) drops the preview
       // so the list doesn't flicker, while moving and Enter keep it.
@@ -504,14 +462,18 @@ export function createPopup(deps: () => PopupDeps) {
       }
       document.addEventListener("keydown", navigate, true)
       document.addEventListener("input", typed, true)
+      document.addEventListener("click", clicked, true)
+      document.addEventListener("contextmenu", clicked, true)
       document.addEventListener("keydown", modifiers, true)
       document.addEventListener("keyup", modifiers, true)
       window.addEventListener("blur", released)
       onCleanup(() => {
-        cancelAnimationFrame(typedFrame)
+        row.dispose()
         cancelAnimationFrame(focusFrame)
         document.removeEventListener("keydown", navigate, true)
         document.removeEventListener("input", typed, true)
+        document.removeEventListener("click", clicked, true)
+        document.removeEventListener("contextmenu", clicked, true)
         document.removeEventListener("keydown", modifiers, true)
         document.removeEventListener("keyup", modifiers, true)
         window.removeEventListener("blur", released)

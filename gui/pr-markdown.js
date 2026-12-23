@@ -91,7 +91,7 @@ function blocks(source, repo, suggestions) {
       const start = offset
       offset += raw.length + 1
       const line = raw.replace(/\r$/, "")
-      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+      const marker = /^ {0,3}(`{3,}(?!.*`)|~{3,})/.exec(line)?.[1]
       if (marker || fence) {
         if (!fence) fence = marker || ""
         else if (marker && marker.startsWith(fence) && line.trim() === marker) fence = ""

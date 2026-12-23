@@ -60,7 +60,9 @@ async function readQueues(rpc, directories, previous, stale, publish) {
     ownOk && otherOk
       ? undefined
       : `Could not refresh ${ownOk ? "review requests" : "your pull requests"}. ${reason}`.trim()
-  const result = { ...loaded, prs: own, requested: other, partial: false, message }
+  const notices = [ownOk ? mine.notice : previous?.notice, otherOk ? requested.notice : previous?.notice]
+  const notice = [...new Set(notices.filter(Boolean))].join(" ")
+  const result = { ...loaded, prs: own, requested: other, partial: false, message, notice }
   const count = own.length + other.length
   if (!count) return result
   publish({ ...result, partial: true }, count)

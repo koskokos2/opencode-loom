@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import type { DiffLine } from "../../src/diff/parse"
 import { highlightPasses } from "../../src/changes-panel/diff-body/highlight-passes"
-import { HL_LEAD_LINES } from "../../src/changes-panel/layout"
+import { HL_LEAD_LINES, HL_STEP_LEAD_LINES } from "../../src/changes-panel/layout"
 import { minimapMarksOf, type RenderRow } from "../../src/changes-panel/rows"
-import { highlightDiffSlice, highlightLines } from "../../src/highlight"
+import { highlightDiffSlice, highlightLines, shouldSkipHighlight } from "../../src/highlight"
 
 const code = (count: number, textOf = (i: number) => `const a${i} = 1`): DiffLine[] =>
   Array.from({ length: count }, (_, i) => ({ kind: "context", text: textOf(i), old: i + 1, new: i + 1 }))
@@ -48,9 +48,34 @@ test("reading stays bounded, and near ranges share it", () => {
     [50_000 - HL_LEAD_LINES, 51_100],
     [90_000 - HL_LEAD_LINES, 90_100],
   ])
-  const minified = code(1000, () => "x".repeat(150_000))
+  const minified = code(1000, () => "x".repeat(110_000))
   expect(highlightPasses(minified, [[500, 501]])[0].from).toBe(499)
   expect(highlightPasses(all, [[0, 10]])[0].from).toBe(0)
+})
+
+test("far-apart edits stay within what the highlighter takes, and so keep their colours", () => {
+  const sliced = (all: DiffLine[], { from, to }: { from: number; to: number }) =>
+    all.slice(from, to).map((line) => line.text)
+  const every = (step: number, count: number) =>
+    Array.from({ length: Math.floor(count / step) - 1 }, (_, i): [number, number] => [
+      (i + 1) * step,
+      (i + 1) * step + 90,
+    ])
+  for (const [all, ranges] of [
+    [code(8000), every(700, 8000)],
+    [code(3600, () => `const a = "${"word ".repeat(18)}"`), every(900, 3600)],
+    [code(100_000), every(1000, 100_000)],
+    [code(1500, () => `const a = "${"word ".repeat(60)}"`), [[1000, 1200]]],
+  ] as [DiffLine[], [number, number][]][]) {
+    const passes = highlightPasses(all, ranges)
+    expect(passes.some((pass) => shouldSkipHighlight(sliced(all, pass)))).toBe(false)
+    for (const [from, to] of ranges)
+      for (const index of [from, to - 1])
+        expect(passes.some((pass) => index >= pass.from && index < pass.to && pass.wanted(index))).toBe(true)
+    const extra =
+      passes.reduce((sum, { from, to }) => sum + to - from, 0) - ranges.reduce((sum, [from, to]) => sum + to - from, 0)
+    expect(extra).toBeLessThanOrEqual(HL_STEP_LEAD_LINES)
+  }
 })
 
 test("the minimap marks every lone change of a long file, and never more than its steps", () => {

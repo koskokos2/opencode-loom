@@ -3,7 +3,8 @@
 
 export type MarkdownPart = { kind: "markdown"; text: string } | { kind: "suggestion"; lines: string[] }
 
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)/
+// After its opening backticks, a fence has no more on that line: "```npm i```" is code within a paragraph.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})[ \t]*(\S*)/
 
 /** The comment split around its ```suggestion blocks, in order; other fenced code stays in the Markdown parts. */
 export function splitSuggestions(markdown: string): MarkdownPart[] {
@@ -110,7 +111,7 @@ export type GithubRef = { start: number; end: number; text: string; url: string 
 // `owner/repo#123` or `#123`; `@user` or `@org/team`; a commit hash of 7–12 characters or a full 40. Hashes need a
 // letter and a digit, so plain numbers and words such as "deadbeef" stay text, and 32-character IDs aren't hashes.
 const REF =
-  /(?<![\w/.#-])(?:([A-Za-z0-9][\w.-]*\/[\w.-]+)?#(\d+)\b|@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:\/([\w.-]+))?(?![\w@-])|([0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-]))/g
+  /(?<![\w/.#-])(?:([A-Za-z0-9][\w.-]*\/[\w.-]+)?#(\d+)\b|@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:\/([\w-]+))?(?![\w@-])|([0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-]))/g
 
 /** GitHub's automatic links in a run of plain text, for a comment on `repo`. */
 export function githubRefs(text: string, repo: string): GithubRef[] {

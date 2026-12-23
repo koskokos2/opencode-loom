@@ -1,11 +1,12 @@
 import type { Context } from "@opencode/plugin/gui"
-import type { Accessor, Setter } from "solid-js"
+import type { Setter } from "solid-js"
 import type { PrCheck } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details, UpdateMethod } from "../types"
 import type { createChecks } from "./checks"
 import { clicked } from "./clicked"
 import { type createFailure, lostReply } from "./failure"
+import { isRunning, markRunning } from "./running"
 
 export type BranchActionsDeps = {
   ctx: Context
@@ -14,13 +15,9 @@ export type BranchActionsDeps = {
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
   prName: (currentPr: Details) => string
   rerunnableRuns: ReturnType<typeof createChecks>["rerunnableRuns"]
-  rerunning: Accessor<number | "all" | "failed" | undefined>
   setQuietUpdateOpen: Setter<boolean>
-  setRerunning: Setter<number | "all" | "failed" | undefined>
   setUpdateMenuOpen: Setter<boolean>
-  setUpdatingBranch: Setter<boolean>
   updateMethod: () => UpdateMethod
-  updatingBranch: Accessor<boolean>
   watchRerun: ReturnType<typeof createChecks>["watchRerun"]
 }
 
@@ -32,23 +29,19 @@ export function createBranchActions(input: BranchActionsDeps) {
     load,
     prName,
     rerunnableRuns,
-    rerunning,
     setQuietUpdateOpen,
-    setRerunning,
     setUpdateMenuOpen,
-    setUpdatingBranch,
     updateMethod,
-    updatingBranch,
     watchRerun,
   } = input
 
   const updateBranch = async (shown: Details, method = updateMethod()) => {
     const currentPr = clicked(shown)
     const rpc = deps.rpc()
-    if (!rpc || !currentPr.id || !currentPr.headSha || updatingBranch()) return
+    if (!rpc || !currentPr.id || !currentPr.headSha || isRunning(currentPr, "updateBranch")) return
     setUpdateMenuOpen(false)
     setQuietUpdateOpen(false)
-    setUpdatingBranch(true)
+    markRunning(currentPr, "updateBranch", true)
     const fail = failure(ctx.t("pr.updateFailed"), currentPr, {
       action: `update ${prName(currentPr)}'s branch ${currentPr.branch} on GitHub with the latest ${currentPr.base}, by ${method === "rebase" ? "rebasing" : "merging"}, only if its head is still ${currentPr.headSha}`,
       source: "Loom's pull request panel: Update branch",
@@ -75,7 +68,7 @@ export function createBranchActions(input: BranchActionsDeps) {
     } catch (cause) {
       fail(lostReply(cause), load)
     } finally {
-      setUpdatingBranch(false)
+      markRunning(currentPr, "updateBranch", false)
     }
   }
 
@@ -83,7 +76,7 @@ export function createBranchActions(input: BranchActionsDeps) {
     const currentPr = clicked(shown)
     const what = typeof check === "string" ? check : clicked(check)
     const rpc = deps.rpc()
-    if (!rpc || rerunning() !== undefined) return
+    if (!rpc || isRunning(currentPr, "rerun")) return
     const job = typeof what === "string" ? undefined : what.jobId
     const runs = what === "failed" ? rerunnableRuns(true) : what === "all" ? rerunnableRuns(false) : []
     if (job === undefined && !runs.length) return
@@ -93,9 +86,9 @@ export function createBranchActions(input: BranchActionsDeps) {
         description: ctx.plural("pr.rerunAllDescription", runs.length),
         confirm: ctx.t("pr.rerunAll"),
       })
-      if (!ok) return
+      if (!ok || isRunning(currentPr, "rerun")) return
     }
-    setRerunning(typeof what === "string" ? what : job)
+    markRunning(currentPr, "rerun", typeof what === "string" ? what : (job ?? true))
     const command =
       job !== undefined
         ? `gh run rerun --job ${job} --repo ${currentPr.repo}`
@@ -132,7 +125,7 @@ export function createBranchActions(input: BranchActionsDeps) {
     } catch (cause) {
       fail(lostReply(cause), load)
     } finally {
-      setRerunning(undefined)
+      markRunning(currentPr, "rerun", false)
     }
   }
   return { rerun, updateBranch }

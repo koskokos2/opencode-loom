@@ -171,6 +171,7 @@ export function createPrStep(deps: PrStepDeps) {
                   type="button"
                   role="option"
                   class="wts-row wts-pr-row"
+                  data-wts-key={item.url}
                   disabled={!reviewable(item) || !!props.step.picked}
                   data-closed={reviewable(item) ? undefined : ""}
                   onClick={(event) => {

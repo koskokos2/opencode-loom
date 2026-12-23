@@ -5,6 +5,7 @@ import { UNCONFIRMED_POST } from "../../src/github/unconfirmed"
 import type { PrPanelDeps } from "../../src/pr-panel/deps"
 import { markDiff, readRevision, reviewState } from "../../src/pr-panel/revisions"
 import type { Details } from "../../src/pr-panel/types"
+import { createDrafts } from "../../src/pr-panel/view/drafts"
 import { createFailure } from "../../src/pr-panel/view/failure"
 import { createReview, type ReviewDeps } from "../../src/pr-panel/view/review"
 
@@ -81,19 +82,13 @@ test("reading the PR and its diff counts under any name of its repository", () =
 const review = (rpc: object, change: Partial<ReviewDeps> = {}) => {
   const deps = { rpc: () => rpc, snapshot: () => undefined } as unknown as PrPanelDeps
   return createReview({
-    approving: () => false,
-    convoBody: () => "My comment",
     ctx,
     deps,
+    drafts: createDrafts(() => "one"),
     failure: createFailure({ ctx, deps, props: { sessionID: "one", directory: "/one" } }),
     load: async () => {},
     polishingConvo: () => false,
-    postingConvo: () => false,
     prName: () => "the PR",
-    setApproving: () => {},
-    setComposingConvo: () => {},
-    setConvoBody: () => {},
-    setPostingConvo: () => {},
     ...change,
   })
 }
@@ -130,15 +125,14 @@ test("a comment GitHub may have posted keeps its text, isn't called failed and r
   ]
   for (const reply of replies) {
     let loads = 0
-    const cleared: unknown[] = []
-    const { submitPrComment } = review(
-      { githubCommentPullRequest: reply },
-      { load: async () => void loads++, setConvoBody: (text: unknown) => cleared.push(text) as never },
-    )
+    const drafts = createDrafts(() => "unconfirmed")
+    drafts.open("comment")
+    drafts.write("comment", "My comment")
+    const { submitPrComment } = review({ githubCommentPullRequest: reply }, { drafts, load: async () => void loads++ })
     await submitPrComment(moved())
     expect(toasts.at(-1)?.title).toBe("pr.unconfirmed")
     expect(toasts.at(-1)?.actions).toBeUndefined()
     expect(loads).toBe(1)
-    expect(cleared).toEqual([])
+    expect(drafts.text("comment")).toBe("My comment")
   }
 })

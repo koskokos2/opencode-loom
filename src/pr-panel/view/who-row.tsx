@@ -22,7 +22,7 @@ export type WhoRowDeps = {
   inlineStatus: ReturnType<typeof createStatusLabels>["inlineStatus"]
   mergePr: ReturnType<typeof createMerge>["mergePr"]
   mergeState: ReturnType<typeof createMerge>["mergeState"]
-  merging: ReturnType<typeof createMerge>["merging"]
+  merging: Accessor<boolean>
   narrow: Accessor<boolean>
   now: Accessor<number>
   requestChangesOn: ReturnType<typeof createRequestChanges>

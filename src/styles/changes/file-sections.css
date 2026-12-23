@@ -23,6 +23,7 @@
   );
   box-shadow: 0 3px 8px rgb(0 0 0 / 0.14);
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 

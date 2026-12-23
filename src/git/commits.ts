@@ -13,6 +13,7 @@ import {
 import { keepFetchHead } from "./fetch-head"
 import { lfsTracked } from "./lfs"
 import { defaultBranchPush, pushConfig } from "./push-target"
+import { retryRefClash } from "./ref-clash"
 
 const MAX_COMMITS = 100
 
@@ -45,10 +46,6 @@ const sumCounts = (counts: Map<string, { added: number; deleted: number }>) =>
   )
 const REMOTE_NAME = /^[A-Za-z0-9][\w.-]*$/
 const FETCH_TIMEOUT_MS = 5 * 60_000
-// Another fetch or pull in the same repository holds a ref lock; it's usually done within a second or two.
-const REF_LOCKED = /cannot lock ref|unable to update local ref|Unable to create '[^']*\.lock'/i
-const LOCK_RETRIES = 2
-const LOCK_RETRY_MS = 1_500
 // git then fetches none of the refs it was asked for.
 const REF_MISSING = /couldn't find remote ref/i
 
@@ -56,17 +53,14 @@ const hasCommit = async (directory: string, sha: string | undefined, signal?: Ab
   !!sha && FULL_SHA.test(sha) && (await git(directory, ["cat-file", "-e", `${sha}^{commit}`], signal)).code === 0
 
 const fetchRemote = async (directory: string, remote: string, ...refspecs: string[]) => {
-  const keep = await keepFetchHead(directory)
-  for (let attempt = 0; ; attempt++) {
-    const fetched = await git(
-      directory,
-      ["fetch", "--quiet", "--no-tags", ...keep, remote, ...refspecs],
-      undefined,
-      FETCH_TIMEOUT_MS,
-    )
-    if (fetched.code === 0 || attempt >= LOCK_RETRIES || !REF_LOCKED.test(fetched.stderr)) return fetched
-    await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS))
-  }
+  const args = ["fetch", "--quiet", "--no-tags", ...(await keepFetchHead(directory)), remote, ...refspecs]
+  return retryRefClash(
+    async () => {
+      const fetched = await git(directory, args, undefined, FETCH_TIMEOUT_MS)
+      return { ...fetched, output: fetched.stderr }
+    },
+    ({ code }) => code !== 0,
+  )
 }
 
 type PrFetchResult = { ok: true; head: string } | { ok: false; output: string }

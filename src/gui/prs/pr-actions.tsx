@@ -42,6 +42,10 @@ export type PrActionsDeps = {
   whenRouted: ReturnType<typeof createMoves>["whenRouted"]
 }
 
+/** What either list left out, said once when both say the same. */
+const bothNotices = (...notices: (string | undefined)[]) =>
+  [...new Set(notices.filter((text) => !!text))].join(" ") || undefined
+
 export function createPrActions(deps: () => PrActionsDeps) {
   // Loads you asked for, such as opening the PRs tab, go ahead of the sidebar's own background reads.
   const loadPrs = async (lane: Lane = "interactive") => {
@@ -137,7 +141,12 @@ export function createPrActions(deps: () => PrActionsDeps) {
       setPrsRefreshError(undefined)
       const previous = prs()
       // Review requested keeps its last list, if any, until its own search returns.
-      setPrs({ ...mine, prs: keep(mine.prs), requested: previous?.status === "ok" ? previous.requested : undefined })
+      setPrs({
+        ...mine,
+        prs: keep(mine.prs),
+        requested: previous?.status === "ok" ? previous.requested : undefined,
+        notice: mine.notice ?? previous?.notice,
+      })
       setPrsLoadedAt(Date.now())
       scheduleBranchPrs(true)
       const mineStatuses = fillStatuses(mine.prs, true)
@@ -145,7 +154,8 @@ export function createPrActions(deps: () => PrActionsDeps) {
       const requested = await requestedList
       if (requested?.status === "ok" && requested.requested) {
         const waiting = keep(requested.requested)
-        setPrs((current) => (current?.status === "ok" ? { ...current, requested: waiting } : current))
+        const notice = bothNotices(mine.notice, requested.notice)
+        setPrs((current) => (current?.status === "ok" ? { ...current, requested: waiting, notice } : current))
         await Promise.all([mineStatuses, fillStatuses(waiting)])
       } else await mineStatuses
     } catch (cause) {

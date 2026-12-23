@@ -5,6 +5,7 @@ import { createSignal, onCleanup, Show, untrack } from "solid-js"
 import { prOfChangesTab, type PrRef } from "../changes-panel/pr-ref"
 import type { FailureReport, FailureState } from "../git-recovery"
 import { createPrPanel } from "../pr-panel"
+import { changeReadMarks } from "../pr-panel/read-marks"
 import type { PromptKey, PromptVars } from "../prompts"
 import type { Lane } from "../requests"
 import type { SprintPullRequests } from "../rpc/linear-types"
@@ -22,8 +23,6 @@ import type { SessionRow } from "./session-types"
 const PR_TABS_KEPT = 50
 
 const PR_SEEN_KEPT = 100
-
-const CONVO_READ_KEPT = 300
 
 export type PanelsDeps = {
   branch: ReturnType<typeof createBranchPrs>["branch"]
@@ -276,15 +275,7 @@ export function createPanels(deps: PanelsDeps) {
     // Applied to the stored list rather than replacing it, so two panels on the same PR don't undo each other.
     changeConvoRead: (key, change) =>
       stores.convoRead.update((draft) => {
-        const index = draft.list.findIndex((entry) => entry.key === key)
-        const before = index === -1 ? [] : draft.list.splice(index, 1)[0].read
-        const added = change.read ?? []
-        const dropped = new Set([...(change.unread ?? []), ...added.map((entry) => entry.id)])
-        const read = [...before.filter((entry) => !dropped.has(entry.id)), ...added]
-          .map((entry) => ({ id: entry.id, at: entry.at }))
-          .slice(-CONVO_READ_KEPT)
-        if (read.length > 0) draft.list.push({ key, read })
-        if (draft.list.length > PR_SEEN_KEPT) draft.list.splice(0, draft.list.length - PR_SEEN_KEPT)
+        draft.list = changeReadMarks(draft.list, key, change)
         return undefined
       }),
     filesRail: {

@@ -9,6 +9,11 @@ describe("task lists", () => {
     expect(setTask(body, 1, false)).toBe("## Checklist\r\n- [ ] I'm sure\r\n- [ ] Not used\r\n* [ ] Third\r\n")
   })
 
+  test("inline code in three backticks doesn't hide the items after it", () => {
+    expect(taskMarks("```npm i```\n- [ ] one\n- [ ] two")).toHaveLength(2)
+    expect(taskMarks("```sh\n- [ ] code\n```\n- [ ] two")).toHaveLength(1)
+  })
+
   test("finds numbered, nested and quoted items", () => {
     const body = "1. [ ] one\n   - [X] nested\n> - [ ] quoted\n2) [ ] two"
     expect(taskMarks(body)).toHaveLength(4)

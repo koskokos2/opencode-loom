@@ -78,6 +78,9 @@ test("an expanded entry stays open through a refresh, also with newer entries ab
   entries = [entry(3), ...entries]
   await refresh()
   expect(details()).toEqual(shown)
+  // Desktop scrolls to every new index, which would leave the place someone had scrolled to.
+  const list = flatten(render()).find((node) => node.type === "virtualList").args[0]
+  expect(list.scrollToIndex).toBeUndefined()
   fails = true
   await refresh()
   expect(details()).toEqual(shown)

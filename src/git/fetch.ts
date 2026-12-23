@@ -3,6 +3,7 @@ import { realpath, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
 import { MAX_DIRECTORIES } from "../server/limits"
 import { keepFetchHead } from "./fetch-head"
+import { retryRefClash } from "./ref-clash"
 import { capture, GIT_ENV } from "./run"
 
 // Background fetching follows VS Code's git.autofetch: each repository at most once per period (the caller's setting,
@@ -80,14 +81,16 @@ export const fetchRepo = async (repo: string, folders: string[]) => {
   const fetched = { ok: false, output: "" }
   for (const remote of remotes) {
     if (fetchDisabled.get(repo)?.has(remote)) continue
-    const result = await new Promise<{ ok: boolean; output: string }>((resolve) => {
-      execFile(
-        "git",
-        ["-C", folders[0], "fetch", "--quiet", ...keep, "--", remote],
-        { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV, windowsHide: true },
-        (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
-      )
-    })
+    const task = () =>
+      new Promise<{ ok: boolean; output: string }>((resolve) => {
+        execFile(
+          "git",
+          ["-C", folders[0], "fetch", "--quiet", ...keep, "--", remote],
+          { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV, windowsHide: true },
+          (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
+        )
+      })
+    const result = await retryRefClash(task, ({ ok }) => !ok)
     if (!result.ok && AUTH_FAILURE.test(result.output))
       fetchDisabled.set(repo, new Set(fetchDisabled.get(repo)).add(remote))
     fetched.ok ||= result.ok

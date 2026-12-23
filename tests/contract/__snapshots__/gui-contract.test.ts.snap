@@ -4379,10 +4379,9 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "pr.deleteCommentTitle": "Delete comment?",
     "pr.description": "Description",
     "pr.discardEdit": "Discard",
-    "pr.discardEditDescription": "You're editing another comment. Your changes to it haven't been saved.",
-    "pr.discardEditTitle": "Discard your edit?",
     "pr.draftNotice": "Draft pull request",
     "pr.editComment": "Edit comment",
+    "pr.editOutdated": "This comment changed on GitHub while you were editing it. Copy what you need, then discard your text to edit the new version.",
     "pr.edited": "Edited",
     "pr.editedHint": "Edited {{age}} ago, after you read it",
     "pr.editedJustNow": "Edited just now, after you read it",
@@ -4867,6 +4866,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "settings.linearAuth.needsAuth": "The “{{server}}” MCP server needs you to sign in to Linear.",
     "settings.linearAuth.pending": "Connecting to the “{{server}}” MCP server…",
     "settings.linearAuth.viewer": "Signed in as {{viewer}}.",
+    "settings.linearAuthFailed": "Could not check the Linear connection",
     "settings.linearAuthLoading": "Checking how Loom reaches Linear…",
     "settings.linearMethod.env": "the {{name}} environment variable",
     "settings.linearMethod.external": "an external sign-in",
@@ -4978,7 +4978,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 305075,
-  "sha256": "a54c9ebea2c289623071b387ad51fce6dd39ba0bd0cd662c6c8aeaea64b06a80",
+  "length": 305749,
+  "sha256": "60e376182821069d424dcaf2d087fff1fe0909273cab6062caa20c1d8c6e4591",
 }
 `;

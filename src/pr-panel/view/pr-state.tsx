@@ -1,51 +1,36 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
-import type { Accessor, JSX, Setter } from "solid-js"
+import type { JSX } from "solid-js"
 import { createSignal } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import { clicked } from "./clicked"
 import { type createFailure, lostReply } from "./failure"
+import { isRunning, markRunning } from "./running"
 
 export type PrStateDeps = {
-  changingState: Accessor<boolean>
   ctx: Context
   deps: PrPanelDeps
   failure: ReturnType<typeof createFailure>
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
-  markingReady: Accessor<boolean>
   prName: (currentPr: Details) => string
-  setChangingState: Setter<boolean>
-  setMarkingReady: Setter<boolean>
   SubmitKeys: () => JSX.Element
   ui: Ui
 }
 
 export function createPrState(input: PrStateDeps) {
-  const {
-    changingState,
-    ctx,
-    deps,
-    failure,
-    load,
-    markingReady,
-    prName,
-    setChangingState,
-    setMarkingReady,
-    SubmitKeys,
-    ui,
-  } = input
+  const { ctx, deps, failure, load, prName, SubmitKeys, ui } = input
 
   const markReady = async (shown: Details) => {
     const currentPr = clicked(shown)
     const rpc = deps.rpc()
-    if (!rpc || !currentPr.id || markingReady()) return
+    if (!rpc || !currentPr.id || isRunning(currentPr, "markReady")) return
     const ok = await ctx.dialogs.confirm({
       title: ctx.t("pr.markReadyTitle", { number: currentPr.number }),
       description: ctx.t("pr.markReadyDescription"),
       confirm: ctx.t("pr.markReady"),
     })
-    if (!ok) return
-    setMarkingReady(true)
+    if (!ok || isRunning(currentPr, "markReady")) return
+    markRunning(currentPr, "markReady", true)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `mark draft ${prName(currentPr)} ready for review`,
       source: "Loom's pull request panel: Ready for review",
@@ -61,7 +46,7 @@ export function createPrState(input: PrStateDeps) {
     } catch (cause) {
       fail(lostReply(cause), load)
     } finally {
-      setMarkingReady(false)
+      markRunning(currentPr, "markReady", false)
     }
   }
 
@@ -75,8 +60,8 @@ export function createPrState(input: PrStateDeps) {
 
   const setPrState = async (currentPr: Details, state: "closed" | "open", comment = "") => {
     const rpc = deps.rpc()
-    if (!rpc || changingState()) return false
-    setChangingState(true)
+    if (!rpc || isRunning(currentPr, "state")) return false
+    markRunning(currentPr, "state", true)
     const closing = state === "closed"
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `${closing ? "close" : "reopen"} ${prName(currentPr)}${comment.trim() ? ", posting the comment below first" : ""}`,
@@ -106,7 +91,7 @@ export function createPrState(input: PrStateDeps) {
       fail(lostReply(cause), load)
       return false
     } finally {
-      setChangingState(false)
+      markRunning(currentPr, "state", false)
     }
   }
 
@@ -114,6 +99,7 @@ export function createPrState(input: PrStateDeps) {
 
   const closePr = (shown: Details) => {
     const currentPr = clicked(shown)
+    const changingState = () => isRunning(currentPr, "state")
     const [polishing, setPolishing] = createSignal(false)
     const [text, setText] = createSignal("")
     ctx.dialogs.open((handle) => {

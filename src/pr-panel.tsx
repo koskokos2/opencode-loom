@@ -14,6 +14,7 @@ import { createLoading } from "./pr-panel/view/loading"
 import { createConversationRead } from "./pr-panel/view/conversation-read"
 import { createJump } from "./pr-panel/view/jump"
 import { createAskAgent } from "./pr-panel/view/ask-agent"
+import { createRunning } from "./pr-panel/view/running"
 import { createThreadActions } from "./pr-panel/view/thread-actions"
 import { createSuggestions } from "./pr-panel/view/suggestions"
 import { createCommentEditing } from "./pr-panel/view/comment-editing"
@@ -22,6 +23,7 @@ import { createMerge } from "./pr-panel/view/merge"
 import { createRequestChanges } from "./pr-panel/view/request-changes"
 import { createPrState } from "./pr-panel/view/pr-state"
 import { createBranchActions } from "./pr-panel/view/branch-actions"
+import { busyThreads, createDrafts, setBusyThreads } from "./pr-panel/view/drafts"
 import { createEarlierComments } from "./pr-panel/view/earlier-comments"
 import { createStatusLabels } from "./pr-panel/view/status-labels"
 import { createThreadGroups } from "./pr-panel/view/thread-groups"
@@ -34,9 +36,10 @@ import { createEffect, createMemo, createSignal, For, Show, type JSX } from "sol
 import { createStore } from "solid-js/store"
 import { isMacPlatform, KeyHint, submitKeys } from "./key-hint"
 import type { PrPanelDeps } from "./pr-panel/deps"
+import { prKey } from "./pr-queue"
 import { badgeOf, splitPath } from "./pr-panel/file-badges"
 import { QUIET_MENU_WIDTH, REVIEWERS_MENU_WIDTH } from "./pr-panel/layout"
-import type { Details, LoadError, PrTab, PrTarget, ThreadBusy, ThreadGroup, UpdateMethod } from "./pr-panel/types"
+import type { Details, LoadError, PrTab, PrTarget, ThreadGroup, UpdateMethod } from "./pr-panel/types"
 import type { ConversationCursors, PrConversationComment } from "./rpc/github-types"
 
 export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
@@ -81,24 +84,15 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     // Earlier replies loaded into long threads, by thread. `base` is the thread's cursor when they loaded; once a new
     // reply moves it, they no longer join up with the latest page and are dropped.
     const [earlier, setEarlier] = createStore<EarlierComments>({})
-    const [busyThreads, setBusyThreads] = createStore<Partial<Record<string, ThreadBusy>>>({})
-    const [replyingId, setReplyingId] = createSignal<string>()
-    const [replyBody, setReplyBody] = createSignal("")
+    const drafts = createDrafts(() => {
+      const shown = target()
+      return `${props.sessionID}\n${shown ? prKey(shown) : ""}`
+    })
+    const composingConvo = () => !!drafts.current("comment")
+    const editing = () => drafts.current("edit")
     const [polishingReply, setPolishingReply] = createSignal(false)
-    const [composingConvo, setComposingConvo] = createSignal(false)
-    const [convoBody, setConvoBody] = createSignal("")
     const [polishingConvo, setPolishingConvo] = createSignal(false)
-    const [postingConvo, setPostingConvo] = createSignal(false)
-    // The comment being edited and the body it had when editing started.
-    const [editing, setEditing] = createSignal<{ id: string; original: string }>()
-    const [editBody, setEditBody] = createSignal("")
-    const [savingEdit, setSavingEdit] = createSignal(false)
     const [polishingEdit, setPolishingEdit] = createSignal(false)
-    const [deletingId, setDeletingId] = createSignal<string>()
-    const [markingReady, setMarkingReady] = createSignal(false)
-    const [updatingBranch, setUpdatingBranch] = createSignal(false)
-    // What is being re-run: "failed", "all", or one job's ID.
-    const [rerunning, setRerunning] = createSignal<"failed" | "all" | number>()
     const [updateMenuOpen, setUpdateMenuOpen] = createSignal(false)
     let updateCaret: HTMLButtonElement | undefined
     const updateCaretEl = () => updateCaret
@@ -109,9 +103,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     const quietUpdateButtonEl = () => quietUpdateButton
     const setQuietUpdateButton = (element: HTMLButtonElement) => (quietUpdateButton = element)
     const updateMethod = (): UpdateMethod => deps.updateMethodOf(pr()?.repo ?? "") ?? "merge"
-    const [approving, setApproving] = createSignal(false)
-    const [changingState, setChangingState] = createSignal(false)
-    const [requestingChanges, setRequestingChanges] = createSignal(false)
     const [now, setNow] = createSignal(Date.now())
     const [wide, setWide] = createSignal(false)
     const [stackedActions, setStackedActions] = createSignal(false)
@@ -161,6 +152,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       activeTab,
       convoItems,
       deps,
+      drafts,
       fileSection: (...args: Parameters<typeof fileSection>) => fileSection(...args),
       groupPaths: () => groupPaths(),
       memoryKey,
@@ -173,10 +165,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       setActiveTab,
       setBlockersOpen,
       setCollapsedThreads,
-      setComposingConvo,
-      setConvoBody,
       setEarlier,
-      setEditing,
       setExpandedBots,
       setFadeBottom,
       setFadeTop,
@@ -191,8 +180,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       setOpenRead,
       setPrStore,
       setQuietUpdateOpen,
-      setReplyBody,
-      setReplyingId,
       setScrolling,
       setShownGroups,
       setShowPassedChecks,
@@ -260,21 +247,20 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       fixConflicts,
       mergeBase,
     } = createAskAgent({ copiedPath, ctx, deps, markThreadsSeen, props, setCopiedBranch, setCopiedPath })
+    const { approving, changingState, markingReady, merging, requestingChanges, rerunning, updatingBranch } =
+      createRunning(pr, load)
     const failure = createFailure({ ctx, deps, props })
     const { prName, submitReply, toggleResolve } = createThreadActions({
       busyThreads,
       ctx,
       deps,
+      drafts,
       failure,
       load,
       markThreadsSeen,
       polishingReply,
       pr,
-      replyBody,
-      replyingId,
       setBusyThreads,
-      setReplyBody,
-      setReplyingId,
       setPrStore,
     })
     const { suggestionContext, toggleTask } = createSuggestions({
@@ -288,67 +274,48 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     const { CommentEditor, CommentTools } = createCommentEditing({
       cacheOlder,
       ctx,
-      deletingId,
       deps,
+      drafts,
       earlier,
-      editBody,
-      editing,
       failure,
       isOwn,
       load,
       older,
       polishingEdit,
       prName,
-      savingEdit,
       seenKey,
-      setDeletingId,
       setEarlier,
-      setEditBody,
-      setEditing,
       setOlder,
       setOpenRead,
       setPolishingEdit,
-      setSavingEdit,
       SubmitKeys,
       ui,
     })
     const { approve, approved, canApprove, submitPrComment } = createReview({
-      approving,
-      convoBody,
       ctx,
       deps,
+      drafts,
       failure,
       load,
       polishingConvo,
-      postingConvo,
       prName,
-      setApproving,
-      setComposingConvo,
-      setConvoBody,
-      setPostingConvo,
     })
-    const { mergePr, mergeState, merging } = createMerge({ ctx, deps, failure, load, prName, ui })
+    const { mergePr, mergeState } = createMerge({ ctx, deps, failure, load, prName, ui })
     const requestChangesOn = createRequestChanges({
       ctx,
       deps,
       failure,
       load,
       prName,
-      requestingChanges,
-      setRequestingChanges,
       SubmitKeys,
       ui,
     })
     const { closePr, markReady, reopenPr, stateAction } = createPrState({
-      changingState,
       ctx,
       deps,
       failure,
       load,
-      markingReady,
       prName,
-      setChangingState,
-      setMarkingReady,
       SubmitKeys,
       ui,
     })
@@ -359,13 +326,9 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       load,
       prName,
       rerunnableRuns: (...args: Parameters<typeof rerunnableRuns>) => rerunnableRuns(...args),
-      rerunning,
       setQuietUpdateOpen,
-      setRerunning,
       setUpdateMenuOpen,
-      setUpdatingBranch,
       updateMethod,
-      updatingBranch,
       watchRerun: (...args: Parameters<typeof watchRerun>) => watchRerun(...args),
     })
     const { canLoadEarlier, earlierLeft, earlierOf, freshIn, loadEarlier } = createEarlierComments({
@@ -508,6 +471,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       copyPathValue,
       ctx,
       deps,
+      drafts,
       earlierLeft,
       earlierOf,
       editing,
@@ -524,13 +488,9 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       orderedThreads,
       polishingReply,
       props,
-      replyBody,
-      replyingId,
       setActiveFile,
       setCollapsedThreads,
       setPolishingReply,
-      setReplyBody,
-      setReplyingId,
       snapshotOf,
       SubmitKeys,
       submitReply,
@@ -553,12 +513,11 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       CommentBody,
       CommentEditor,
       CommentTools,
-      composingConvo,
       conversation,
-      convoBody,
       convoItems,
       ctx,
       deps,
+      drafts,
       editing,
       firstLine,
       flashId,
@@ -570,10 +529,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       olderCursors,
       openRead,
       polishingConvo,
-      postingConvo,
       readState,
-      setComposingConvo,
-      setConvoBody,
       setOpenRead,
       setPolishingConvo,
       setRead,

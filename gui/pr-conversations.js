@@ -19,6 +19,18 @@ function replace(store, row, remove = false) {
   if (!remove) next.push(row)
   store.Set({ list: next.slice(-100) })
 }
+// Read marks saved for all PRs together, about 600 KB.
+const READ_MARKS_KEPT = 10000
+/** Saves a PR's read marks. Once there are too many, the PRs changed longest ago lose theirs.
+ * @param {StoreValue<{list:Read[]}>} store @param {Read} row @param {boolean} [remove] */
+function replaceRead(store, row, remove) {
+  replace(store, row, remove)
+  const { list } = store.Get()
+  let total = list.reduce((sum, item) => sum + item.read.length, 0)
+  let first = 0
+  while (total > READ_MARKS_KEPT && first < list.length - 1) total -= list[first++].read.length
+  if (first) store.Set({ list: list.slice(first) })
+}
 /** @param {WindowContext} ctx @param {()=>void} invalidate */
 function conversations(ctx, invalidate) {
   const { Store, System } = ctx.services
@@ -104,7 +116,7 @@ function conversations(ctx, invalidate) {
     const key = prKey(pr)
     const entries = (match(read.Get().list, key)?.read || []).filter((r) => r.id !== comment.id)
     if (seen) entries.push({ id: comment.id, at: Math.max(System.Now(), comment.created, comment.edited || 0) })
-    replace(read, { key, read: entries.slice(-300) }, !entries.length)
+    replaceRead(read, { key, read: entries.slice(-READ_MARKS_KEPT) }, !entries.length)
     observed(pr)
   }
   /** @param {Detail} pr */
@@ -116,9 +128,9 @@ function conversations(ctx, invalidate) {
     const now = System.Now()
     for (const c of pr.conversation)
       if (c.author !== pr.viewer) entries.push({ id: c.id, at: Math.max(now, c.created, c.edited || 0) })
-    const after = entries.slice(-300)
+    const after = entries.slice(-READ_MARKS_KEPT)
     const count = unread(pr).size
-    replace(read, { key, read: after })
+    replaceRead(read, { key, read: after })
     observed(pr)
     ctx.services.Toast.Show({
       title: plural("pr.markedRead", count),

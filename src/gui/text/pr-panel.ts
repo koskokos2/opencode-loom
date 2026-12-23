@@ -261,8 +261,8 @@ export const prPanelText = {
   "pr.deleteComment": "Delete comment",
   "pr.deleteCommentTitle": "Delete comment?",
   "pr.deleteCommentDescription": "This deletes the comment on GitHub for everyone. It can't be undone.",
-  "pr.discardEditTitle": "Discard your edit?",
-  "pr.discardEditDescription": "You're editing another comment. Your changes to it haven't been saved.",
+  "pr.editOutdated":
+    "This comment changed on GitHub while you were editing it. Copy what you need, then discard your text to edit the new version.",
   "pr.discardEdit": "Discard",
   "pr.resolveShort": "Resolve",
   "pr.unresolveShort": "Unresolve",

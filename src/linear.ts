@@ -692,12 +692,12 @@ const refresh = (ctx: Context, tools: Tools, key: string, hidden: ReadonlySet<st
     await Promise.all(
       needsLinks.map(async ({ team, issue }) => {
         const known = state.links[issue.id]
-        const prs = await linksOf(call, issue.id).catch(() => known?.prs)
+        const prs = await linksOf(call, issue.id).catch(() => undefined)
         if (stale()) return
         // A failed lookup keeps what was known, timed so the next refresh tries again.
         links[issue.id] = prs
           ? { updatedAt: issue.updatedAt, at: Date.now(), team: team.id, prs }
-          : { updatedAt: "", at: 0, team: team.id, prs: [] }
+          : { updatedAt: "", at: 0, team: team.id, prs: known?.prs ?? [] }
         pending--
         publish()
       }),

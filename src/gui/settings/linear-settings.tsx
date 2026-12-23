@@ -3,11 +3,12 @@ import type { Accessor, JSX } from "solid-js"
 import { createEffect, For, onCleanup, Show } from "solid-js"
 import type { LinearAuth, LinearTeamInfo } from "../../rpc/linear-types"
 import type { SignInState, TeamsState } from "../linear-types"
+import type { LinearAuthState } from "../linear/linear-account"
 import type { GuiContext, GuiStores } from "../plugin-context"
 
 export type LinearSettingsDeps = {
   ctx: GuiContext
-  linearAuthInfo: Accessor<LinearAuth | undefined>
+  linearAuthInfo: Accessor<LinearAuthState>
   linearAuthVersion: Accessor<number>
   linearSignIn: Accessor<SignInState | undefined>
   LinearSignInControl: (props: { again?: boolean }) => JSX.Element
@@ -55,7 +56,8 @@ export function createLinearSettings(deps: LinearSettingsDeps) {
           ? ctx.t(`settings.linearMethod.${auth.method}`)
           : ctx.t("settings.linearMethod.none")
     const description = () => {
-      const auth = linearAuthInfo()
+      const { auth, failed } = linearAuthInfo()
+      if (failed) return ctx.t("settings.linearAuthFailed")
       if (!auth) return ctx.t("settings.linearAuthLoading")
       const server = auth.server ?? ""
       if (auth.status === "none") return ctx.t("settings.linearUnavailable")
@@ -80,8 +82,18 @@ export function createLinearSettings(deps: LinearSettingsDeps) {
     }
     return (
       <ui.SettingsRow id="linear-account" title={ctx.t("settings.linearAccount")} description={description()}>
-        <Show when={linearAuthInfo()?.canSignIn || linearSignIn()}>
-          <LinearSignInControl again={linearAuthInfo()?.status === "connected"} />
+        <Show when={linearAuthInfo().failed}>
+          <ui.Button
+            size="small"
+            variant="ghost"
+            busy={linearAuthInfo().checking}
+            onClick={() => void loadLinearAuth()}
+          >
+            {ctx.t("retry")}
+          </ui.Button>
+        </Show>
+        <Show when={linearAuthInfo().auth?.canSignIn || linearSignIn()}>
+          <LinearSignInControl again={linearAuthInfo().auth?.status === "connected"} />
         </Show>
       </ui.SettingsRow>
     )

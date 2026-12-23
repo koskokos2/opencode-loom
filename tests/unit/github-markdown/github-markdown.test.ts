@@ -25,6 +25,12 @@ describe("suggestions", () => {
     expect(splitSuggestions(body)[0]).toEqual({ kind: "markdown", text: "````ts\n```suggestion\nnot one\n```\n````\n" })
   })
 
+  test("a line of inline code in three backticks doesn't open a fence", () => {
+    expect(suggestionsOf("```npm i```\n\n```suggestion\nconst LIMIT = 10\n```")).toEqual([["const LIMIT = 10"]])
+    // A tilde fence may have backticks on its first line.
+    expect(suggestionsOf("~~~ `sh`\n```suggestion\nnot one\n```\n~~~")).toEqual([])
+  })
+
   test("reads the commented lines from the diff hunk", () => {
     const hunk = "@@ -10,4 +10,5 @@ fn()\n a\n-b\n+c\n+d\n e"
     expect(hunkRange(hunk, 11, 12)).toEqual(["c", "d"])
@@ -49,6 +55,7 @@ describe("GitHub rendering", () => {
       ["@acme/payments", "https://github.com/orgs/acme/teams/payments"],
     ])
     expect(refs("mail me@example.com, 1234567, deadbeef, url/#5, d41d8cd98f00b204e9800998ecf8427e")).toEqual([])
+    expect(refs("Thanks @acme/payments.")).toEqual([["@acme/payments", "https://github.com/orgs/acme/teams/payments"]])
     expect(refs("install @types/node")).toEqual([["@types", "https://github.com/types"]])
   })
 

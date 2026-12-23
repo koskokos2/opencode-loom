@@ -1,7 +1,7 @@
 const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
-const { pickerKeys, sessionKeys } = require("./picker-keys")
+const { pickerKeys, step, rowAt, sessionKeys } = require("./picker-keys")
 const { paletteQuery } = require("./generated/palette-query")
 const { results } = require("./palette-model")
 const { onLocalConnection } = require("./server-events")
@@ -40,10 +40,12 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     cursor = 0
     rendered = ""
   }
-  function search() {
+  /** @param {string} [picked] */
+  function search(picked = "") {
     if (!active) return
     stop()
     active = true
+    selection = picked
     changed.Fire()
     const token = revision
     const text = editor.Text()
@@ -65,15 +67,16 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
       void data.rpc("sessionTextSearch", { query: query.history, scope: "all" }).then(
         (value) => {
           if (!current()) return
-          history = value.results.filter((row) => row.matches.some((match) => match.kind !== "title")).slice(0, 6)
+          history = value.results.filter((row) => row.matches.some((match) => match.kind !== "title"))
           changed.Fire()
         },
         () => {},
       )
     })
   }
-  editor.Changed.Connect(search)
-  onLocalConnection(ctx, search)
+  editor.Changed.Connect(() => search())
+  // The same text, so the picked row stays picked.
+  onLocalConnection(ctx, () => search(selection))
   function start() {
     checkedSprint = false
     active = true
@@ -177,9 +180,12 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (!visible() || !editor.Text().trim()) return
     if (key === "Escape") return editor.SetText("")
     if (!rows.length) return
-    if (key === "Shift+Enter" || key === "mod+.") return void actions(rows[cursor])
+    if (key === "Shift+Enter" || key === "mod+.") {
+      const row = rowAt(rows, cursor)
+      return void (row && actions(row))
+    }
     if (key !== "ArrowDown" && key !== "ArrowUp") return
-    cursor = (cursor + (key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length
+    cursor = step(cursor, key, rows.length)
     selection = rows[cursor].key
     changed.Fire()
   })
@@ -190,16 +196,14 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     const text = editor.Text()
     const current = Sessions.Routed()?.directory
     const available = prs.records.enabled.Get().shown ? sprint : undefined
-    const items = results(text, data, lists, available, history, current, prs.reader.comments.label)
+    const { hidden } = data.prefs.options()
+    const found = history.filter((row) => !hidden.has(row.directory)).slice(0, 6)
+    const items = results(text, data, lists, available, found, current, prs.reader.comments.label)
     rows = items
     rendered = text
-    cursor = selection
-      ? Math.max(
-          0,
-          items.findIndex((row) => row.key === selection),
-        )
-      : 0
-    const selected = items.at(cursor)
+    // A picked row that's gone leaves nothing highlighted, so Enter can't open the one that took its place.
+    cursor = selection ? items.findIndex((row) => row.key === selection) : 0
+    const selected = rowAt(items, cursor)
     const index = cursor
     const header = [
       ui.field({
@@ -236,7 +240,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
           count: items.length,
           estimatedRowHeight: 48,
           version: JSON.stringify([data.generation(), version, text, index, current, changed.Version()]),
-          scrollToIndex: index,
+          scrollToIndex: index < 0 ? undefined : index,
           rowKey: (i) => "loom-popup-" + items[i].key,
           renderRow: (i) => {
             const row = items[i]

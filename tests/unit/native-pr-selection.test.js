@@ -45,6 +45,7 @@ function picker() {
     opened,
     menus,
     update,
+    reset: selection.reset,
     hide: () => {
       visible = false
     },
@@ -76,4 +77,42 @@ test("PR submit ignores stale results but accepts a pasted link before the next 
   hide()
   events.submit()
   expect(opened).toEqual([8])
+})
+test("a picked PR that leaves the list leaves nothing picked until it returns or the keyboard moves", () => {
+  const { update, events, opened, menus } = picker()
+  update([1, 2, 3])
+  events.key("ArrowDown")
+  expect(update([1], [3]).clusterIndex).toBe(-1)
+  events.submit()
+  events.key("mod+.")
+  events.key("Shift+Enter")
+  update([])
+  update([1, 3])
+  events.submit()
+  expect(opened).toEqual([])
+  expect(menus).toEqual([])
+  update([1, 2, 3])
+  events.submit()
+  update([1, 3])
+  events.key("ArrowUp")
+  events.submit()
+  update([1, 4])
+  events.key("ArrowDown")
+  events.submit()
+  expect(opened).toEqual([2, 3, 1])
+})
+test("a new search or source picks its first PR after the picked one is gone", () => {
+  const { update, events, editor, opened, reset } = picker()
+  update([1, 2])
+  events.key("ArrowDown")
+  update([1])
+  editor.SetText("other")
+  update([3, 4])
+  events.submit()
+  events.key("ArrowDown")
+  update([3])
+  reset()
+  update([5, 6])
+  events.submit()
+  expect(opened).toEqual([3, 5])
 })

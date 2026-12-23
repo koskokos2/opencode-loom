@@ -11,6 +11,7 @@ import type { Details, PrTarget, ThreadBusy } from "../types"
 import type { createAskAgent } from "./ask-agent"
 import type { createBranchState } from "./branch-state"
 import type { createCommentEditing } from "./comment-editing"
+import type { Drafts } from "./drafts"
 import type { createEarlierComments } from "./earlier-comments"
 import type { createJump } from "./jump"
 import type { createLoading } from "./loading"
@@ -37,9 +38,10 @@ export type ThreadsTabDeps = {
   copyPathValue: ReturnType<typeof createAskAgent>["copyPathValue"]
   ctx: Context
   deps: PrPanelDeps
+  drafts: Drafts
   earlierLeft: ReturnType<typeof createEarlierComments>["earlierLeft"]
   earlierOf: ReturnType<typeof createEarlierComments>["earlierOf"]
-  editing: Accessor<{ id: string; original: string } | undefined>
+  editing: Accessor<{ id: string } | undefined>
   firstLine: ReturnType<typeof createAskAgent>["firstLine"]
   flashId: Accessor<string | undefined>
   fresh: ReturnType<typeof createLoading>["fresh"]
@@ -53,13 +55,9 @@ export type ThreadsTabDeps = {
   orderedThreads: ReturnType<typeof createThreadGroups>["orderedThreads"]
   polishingReply: Accessor<boolean>
   props: { sessionID: string; directory: string; pr?: PrTarget; tabKey?: string }
-  replyBody: Accessor<string>
-  replyingId: Accessor<string | undefined>
   setActiveFile: Setter<string | undefined>
   setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingReply: Setter<boolean>
-  setReplyBody: Setter<string>
-  setReplyingId: Setter<string | undefined>
   snapshotOf: ReturnType<typeof createBranchState>["snapshotOf"]
   SubmitKeys: () => JSX.Element
   submitReply: ReturnType<typeof createThreadActions>["submitReply"]
@@ -91,6 +89,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
     copyPathValue,
     ctx,
     deps,
+    drafts,
     earlierLeft,
     earlierOf,
     editing,
@@ -107,13 +106,9 @@ export function createThreadsTab(input: ThreadsTabDeps) {
     orderedThreads,
     polishingReply,
     props,
-    replyBody,
-    replyingId,
     setActiveFile,
     setCollapsedThreads,
     setPolishingReply,
-    setReplyBody,
-    setReplyingId,
     snapshotOf,
     SubmitKeys,
     submitReply,
@@ -234,25 +229,27 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                       )}
                     </For>
 
-                    <Show when={replyingId() === thread.id}>
+                    <Show when={drafts.current("reply")?.id === thread.id}>
                       <div class="wpr-reply-box">
                         <deps.PolishField
                           target={thread.id}
-                          value={replyBody()}
+                          value={drafts.text("reply")}
                           disabled={busy()}
                           onBusyChange={setPolishingReply}
                         >
                           <textarea
-                            ref={(el) => queueMicrotask(() => el.focus())}
+                            ref={(el) => {
+                              if (drafts.takeFocus("reply")) queueMicrotask(() => el.focus())
+                            }}
                             class="wpr-reply-input"
                             placeholder={ctx.t("pr.replyPlaceholder")}
-                            value={replyBody()}
+                            value={drafts.text("reply")}
                             disabled={busy()}
-                            onInput={(event) => setReplyBody(event.currentTarget.value)}
+                            onInput={(event) => drafts.write("reply", event.currentTarget.value)}
                             onKeyDown={(event) => {
                               if (event.key === "Escape") {
                                 event.preventDefault()
-                                setReplyingId(undefined)
+                                drafts.close("reply")
                               } else if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                                 event.preventDefault()
                                 void submitReply(currentPr(), thread, false)
@@ -266,7 +263,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                             type="button"
                             class="wpr-reply-ghost"
                             disabled={busy()}
-                            onClick={() => setReplyingId(undefined)}
+                            onClick={() => drafts.close("reply")}
                           >
                             {ctx.t("pr.cancel")}
                           </button>
@@ -274,7 +271,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                             <button
                               type="button"
                               class="wpr-reply-btn"
-                              disabled={busy() || polishingReply() || !replyBody().trim()}
+                              disabled={busy() || polishingReply() || !drafts.text("reply").trim()}
                               aria-busy={busyThreads[thread.id] === "reply-resolve"}
                               onClick={() => void submitReply(currentPr(), thread, true)}
                             >
@@ -284,7 +281,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                           <button
                             type="button"
                             class="wpr-reply-btn wpr-reply-primary"
-                            disabled={busy() || polishingReply() || !replyBody().trim()}
+                            disabled={busy() || polishingReply() || !drafts.text("reply").trim()}
                             aria-busy={busyThreads[thread.id] === "reply"}
                             onClick={() => void submitReply(currentPr(), thread, false)}
                           >
@@ -304,12 +301,11 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                             icon="bubble-5"
                             disabled={busy()}
                             onClick={() => {
-                              if (replyingId() === thread.id) {
-                                setReplyingId(undefined)
+                              if (drafts.current("reply")?.id === thread.id) {
+                                drafts.close("reply")
                               } else {
                                 markThreadsSeen([thread])
-                                setReplyingId(thread.id)
-                                setReplyBody("")
+                                drafts.open("reply", thread.id)
                               }
                             }}
                           >

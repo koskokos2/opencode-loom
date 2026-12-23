@@ -3,7 +3,7 @@ const { scrollFades } = require("./scroll-fades")
 const { createInbox } = require("./inbox")
 const { createHistory } = require("./history")
 const { createPalette } = require("./palette")
-const { pickerKeys, sessionKeys, registerSessions } = require("./picker-keys")
+const { pickerKeys, step, sessionKeys, registerSessions } = require("./picker-keys")
 const { savedValue } = require("./stores")
 const { pickerTab, pickerFooter, historyButton, emptyResults } = require("./picker-controls")
 const { recentFolders, folderChoices, choiceRow } = require("./picker-folders")
@@ -24,6 +24,7 @@ function createChoices(ctx, data, tree, reader) {
   const changed = ctx.CreateSignal()
   let cursor = 0
   let selectedPath = ""
+  let picked = false
   /** @type {ReturnType<typeof folderChoices>} */
   let choices = []
   /** @type {{model:Groups,folders:ReturnType<typeof recentFolders>}|undefined} */
@@ -31,6 +32,7 @@ function createChoices(ctx, data, tree, reader) {
   editor.Changed.Connect(() => {
     cursor = 0
     selectedPath = ""
+    picked = false
     choices = []
   })
   editor.KeyPressed.Connect((key) => {
@@ -38,8 +40,9 @@ function createChoices(ctx, data, tree, reader) {
     if (key === "mod+." && choices[cursor]) return void tree.folderMenu(choices[cursor].group, true)
     if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (!choices.length) return
-    cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + choices.length) % choices.length
+    cursor = step(cursor, key, choices.length)
     selectedPath = choices[cursor].key
+    picked = true
     changed.Fire()
   })
   function render() {
@@ -52,13 +55,12 @@ function createChoices(ctx, data, tree, reader) {
     const now = ctx.services.System.Now()
     const count = rows.length
     const canAsk = tree.aliases.canAsk("popup")
-    cursor = selectedPath
-      ? Math.max(
-          0,
-          rows.findIndex((row) => row.key === selectedPath),
-        )
-      : 0
-    selectedPath = rows[cursor]?.key || ""
+    cursor = rows.findIndex((row) => row.key === selectedPath)
+    // Enter mustn't start in another folder when the one picked with the arrows is gone.
+    if (cursor < 0 && !picked) {
+      cursor = 0
+      selectedPath = rows[0]?.key || ""
+    }
     /** @param {number} i @param {boolean} [ask] */
     function pick(i, ask) {
       if (!rows[i] || rows[i].key !== choices[i]?.key) return
@@ -96,7 +98,7 @@ function createChoices(ctx, data, tree, reader) {
             w: "full",
             estimatedRowHeight: 36,
             version: JSON.stringify([filter, selected, data.generation(), canAsk]),
-            scrollToIndex: selected,
+            scrollToIndex: selected < 0 ? undefined : selected,
             rowKey: (i) => "choice-" + rows[i].key,
             renderRow: (i) =>
               choiceRow(
@@ -122,6 +124,7 @@ function createChoices(ctx, data, tree, reader) {
     reset: () => {
       cursor = 0
       selectedPath = ""
+      picked = false
       choices = []
       cache = undefined
       editor.SetText("")

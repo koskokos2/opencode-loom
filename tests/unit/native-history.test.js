@@ -115,8 +115,22 @@ test("a session archived elsewhere keeps the highlight and the open preview", as
   results = [recent]
   view.emit("session.deleted")
   await timers.settle()
-  expect(view.selected()).toBe("Recent")
   expect(find(view.render(), "loom-history-preview-Old")).toBeUndefined()
+  expect(view.selected()).toBeUndefined()
+  view.submit()
+  expect(view.state.tabs).toEqual([])
+  view.editor.KeyPressed.Fire("ArrowDown")
+  expect(view.selected()).toBe("Recent")
+})
+
+test("without moving, the highlight goes to the first result when that one is deleted", async () => {
+  let results = [recent, old]
+  const view = history(() => ({ status: "ok", results }))
+  await view.search("deploy")
+  results = [old]
+  view.emit("session.deleted")
+  await timers.settle()
+  expect(view.selected()).toBe("Old")
 })
 
 test("sorting reorders the loaded results without another search", async () => {

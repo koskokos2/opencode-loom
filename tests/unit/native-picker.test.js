@@ -10,7 +10,7 @@ let timers
 beforeEach(() => (timers = tasks()))
 afterEach(() => timers.restore())
 
-function sessions({ items = [], stores = {}, git = {} } = {}) {
+function sessions({ items = [], stores = {}, git = {}, groups = () => [{ ...folder, items }] } = {}) {
   const { installPicker } = loadGui("picker.js")
   const { installAliases } = require("../../gui/aliases.js")
   const app = host({ stores })
@@ -40,7 +40,7 @@ function sessions({ items = [], stores = {}, git = {} } = {}) {
     sessionMenu: (_, item) => menus.push(item.id),
   }
   const data = {
-    groups: () => ({ groups: [{ ...folder, items }], pinned: [] }),
+    groups: () => ({ groups: groups(), pinned: [] }),
     projects: () => [{ name: "work", directories: ["/work"] }],
     index: { list: () => listed.rows ?? [...items, ...[...children.values()].flat()] },
     find: (id) => {
@@ -80,7 +80,7 @@ function sessions({ items = [], stores = {}, git = {} } = {}) {
     await timers.settle()
   }
   const event = (name, payload) => app.ctx.services.Server.OnEvent(name).Fire({ data: payload })
-  return { ...app, tree, pins: data.pins, menus, reads, open, popup, view, update, event, children, listed }
+  return { ...app, tree, data, pins: data.pins, menus, reads, open, popup, view, update, event, children, listed }
 }
 
 test("opening Sessions on any tab asks for current pull requests, and closing it doesn't", () => {
@@ -429,4 +429,126 @@ test("aliases work from a window on another server, whose models say nothing abo
   open("new")
   find(view(), "loom-choice-filter").onSubmit({})
   expect(words(view()).join(" ")).toContain("Unavailable")
+})
+
+/** Three folders with a waiting session each, which can be reordered or removed while Sessions is open. */
+function movable() {
+  const names = { now: ["one", "two", "three"] }
+  const opened = []
+  const window = sessions({
+    groups: () =>
+      names.now.map((name) => ({
+        ...{ path: "/" + name, name, key: "project\n/" + name },
+        items: [{ ...waiting, id: name, title: "Task " + name }],
+      })),
+  })
+  window.data.rpc = async () => ({ status: "ok", results: [] })
+  window.tree.draft = (group) => opened.push(group.name)
+  window.tree.select = (row) => opened.push(row.item.id)
+  const nodes = () => flatten(window.view()).map(({ args: [props] }) => props)
+  return {
+    ...window,
+    opened,
+    names,
+    press: (key) => {
+      window.view()
+      nodes()
+        .find((props) => props?.editor)
+        .editor.KeyPressed.Fire(key)
+    },
+    submit: () =>
+      nodes()
+        .find((props) => props?.editor)
+        .onSubmit({}),
+    selected: () =>
+      nodes().find((props) => props?.selected && /-(one|two|three)$|\/(one|two|three)$/.test(props.key))?.key,
+  }
+}
+
+test.each(["new", "active", "all"])(
+  "the row picked in %s stays picked, and Enter does nothing once it's gone",
+  async (tab) => {
+    const window = movable()
+    const { open, popup, names, press, submit, selected, opened } = window
+    open(tab)
+    if (tab === "all") popup.SetText("task")
+    press("ArrowDown")
+    const picked = selected()
+    const name = picked.match(/\w+$/)[0]
+    const rest = names.now.filter((other) => other !== name)
+    await window.update(() => (names.now = [...rest, name]))
+    expect(selected()).toBe(picked)
+    await window.update(() => (names.now = rest))
+    expect(selected()).toBeUndefined()
+    submit()
+    press("mod+.")
+    expect(opened).toEqual([])
+    await window.update(() => (names.now = [...rest, name]))
+    expect(selected()).toBe(picked)
+    submit()
+    expect(opened).toEqual([name])
+
+    open(tab)
+    if (tab === "all") popup.SetText("task")
+    press("ArrowDown")
+    const gone = selected().match(/\w+$/)[0]
+    await window.update(() => (names.now = names.now.filter((other) => other !== gone)))
+    press("ArrowUp")
+    const last = selected()
+    press("ArrowDown")
+    expect(selected()).not.toBe(last)
+    expect(selected()).toBeDefined()
+  },
+)
+
+test("a row picked in search stays picked when the server reconnects", async () => {
+  const { open, popup, emit, press, selected } = movable()
+  open("all")
+  popup.SetText("task")
+  press("ArrowDown")
+  const picked = selected()
+  // A new event stream, as after the server restarted.
+  emit("server.connected")
+  expect(selected()).toBe(picked)
+})
+
+test("search shows six sessions from history that aren't in hidden folders", async () => {
+  const { open, popup, data, view } = sessions()
+  const hit = (sessionID, directory) => ({
+    ...{ sessionID, directory, title: "Found " + sessionID, updated: 1 },
+    matches: [{ kind: "user", text: "cache" }],
+  })
+  const results = [...Array.from({ length: 6 }, (_, i) => hit("secret" + i, "/hidden")), hit("open", "/work")]
+  data.rpc = async () => ({ status: "ok", results })
+  let hidden = new Set(["/hidden"])
+  data.prefs.options = () => ({ hidden })
+  open("all")
+  popup.SetText("cache")
+  await timers.settle()
+  const found = () => words(view()).filter((text) => text.startsWith("Found"))
+  expect(found()).toEqual(["Found open"])
+  hidden = new Set()
+  expect(found()).toHaveLength(6)
+})
+
+test("the alias step keeps the picked alias when aliases change in another window", () => {
+  const list = ["one", "two", "three"].map((id) => ({ ...alias, id, name: id }))
+  const { ctx, tree, view, state } = sessions({ stores: { aliases: { list } } })
+  const { Store } = ctx.services
+  const saved = Store.Value("aliases")
+  tree.aliases.start(folder, false)
+  const search = () => find(view(), "loom-alias-search").editor.KeyPressed
+  const selected = () => list.find(({ id }) => find(view(), "loom-alias-" + id)?.selected)?.id
+  expect(selected()).toBe("one")
+  search().Fire("ArrowDown")
+  saved.Set({ list: [list[2], list[0], list[1]] })
+  expect(selected()).toBe("two")
+  saved.Set({ list: [list[2], list[0]] })
+  expect(selected()).toBeUndefined()
+  search().Fire("Enter")
+  expect(state.dialog).toBe("choose-alias")
+  search().Fire("ArrowDown")
+  expect(selected()).toBe("three")
+  search().Fire("Enter")
+  expect(state.dialog).toBeUndefined()
 })

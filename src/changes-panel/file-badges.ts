@@ -1,3 +1,6 @@
+import { isTestFile, isTestPath as isTest } from "../test-path"
+import { basename } from "./file-tree"
+
 type FileBadge = { label: string; color: string }
 
 const TEST_COLOR = "#e37933"
@@ -71,13 +74,6 @@ const EXTENSION_BADGES: Record<string, FileBadge> = {
   lockb: { label: "LK", color: "#6d8086" },
 }
 
-const isTestFile = (name: string) =>
-  /\.(test|spec)\.[cm]?[jt]sx?$/.test(name) ||
-  /_test\.(go|py|rs)$/.test(name) ||
-  /^test_.*\.py$/.test(name) ||
-  name.endsWith("_spec.rb") ||
-  /(?:test|spec)\.(java|kt|swift)$/.test(name)
-
 // Path checks run for every listed file on each refresh and filter change, so results are kept per path.
 const PATH_CHECK_CACHE_MAX = 60_000
 const cachedCheck = (check: (path: string) => boolean) => {
@@ -93,11 +89,7 @@ const cachedCheck = (check: (path: string) => boolean) => {
   }
 }
 
-export const isTestPath = cachedCheck((path) => {
-  const lower = path.toLowerCase()
-  const name = lower.split("/").pop() ?? lower
-  return isTestFile(name) || /(^|\/)__tests__\//.test(lower)
-})
+export const isTestPath = cachedCheck(isTest)
 
 export const LOCKFILES = new Set([
   "package-lock.json",
@@ -130,7 +122,7 @@ export const isGeneratedPath = cachedCheck((path) => {
 })
 
 export const badgeOf = (path: string): FileBadge => {
-  const name = (path.split("/").pop() ?? path).toLowerCase()
+  const name = basename(path).toLowerCase()
   if (name === "dockerfile" || name.startsWith("dockerfile.")) return { label: "DK", color: "#519aba" }
   if (name === "makefile" || name === "gnumakefile") return { label: "MK", color: "#e37933" }
   if (name === "package.json") return { label: "{}", color: "#8dc149" }
@@ -145,7 +137,7 @@ export const badgeOf = (path: string): FileBadge => {
 
   const ext = name.includes(".") ? (name.split(".").pop() ?? "") : ""
   const base = EXTENSION_BADGES[ext] ?? { label: "·", color: "currentColor" }
-  if (isTestFile(name)) return { label: base.label, color: TEST_COLOR }
+  if (isTestFile(basename(path))) return { label: base.label, color: TEST_COLOR }
   if (/\.stories\.[cm]?[jt]sx?$/.test(name)) return { label: base.label, color: "#f55385" }
   return base
 }

@@ -26,6 +26,9 @@ export const WINDOW_HL_PAD = 40
 // How far above such a window reading starts, to know the comment or string it opens in.
 export const HL_LEAD_LINES = 2000
 export const HL_LEAD_CHARS = 200_000
+// What all the windows of one step may read above themselves together, so many far-apart edits don't stall a scroll.
+export const HL_STEP_LEAD_LINES = 6_000
+export const HL_STEP_LEAD_CHARS = 300_000
 export const LARGE_DIFF_LINES = 1_000
 export const LARGE_GENERATED_LINES = 300
 export const SCROLL_HL_DEBOUNCE_MS = 40

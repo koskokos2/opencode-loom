@@ -114,6 +114,21 @@ describe("which links are looked up again", () => {
     ).toEqual(["API-1", "WEB-1", "WEB-4"])
   })
 
+  test("a ticket whose links can't be read again keeps them, and the next refresh retries", async () => {
+    const { ctx, linear, lookedUp } = await loaded()
+    clock.advance(31 * MINUTE)
+    linear.attachments["WEB-1"] = new Error("Timed out")
+    await linearSprint(ctx)
+    expect(ticketIds(await settled(ctx))).toContain("WEB-1")
+    linear.attachments["WEB-1"] = [prUrl("acme/web", 70)]
+    const before = lookedUp().length
+    clock.advance(16_000)
+    await linearSprint(ctx)
+    const fresh = await settled(ctx)
+    expect(lookedUp().slice(before)).toEqual(["WEB-1"])
+    expect(fresh.status === "ok" && fresh.tickets.find(({ id }) => id === "WEB-1")?.prs[0].number).toBe(70)
+  })
+
   test("a ticket without PRs is looked up again when it changes, on force, or after ten minutes", async () => {
     const { ctx, linear, lookedUp } = await loaded()
     const lookups = () => lookedUp().filter((id) => id === "WEB-2").length

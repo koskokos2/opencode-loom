@@ -13,6 +13,7 @@ import type { GuiContext, LoomClient } from "../plugin-context"
 import type { PrFact, PrReadiness, PrView, QueueView } from "../pr-types"
 import { createQueueCards } from "./queue-card"
 import type { createRefreshButton } from "./refresh-button"
+import { PrNotice, prNotice } from "./pr-notice"
 
 export type PrQueueDeps = {
   ctx: GuiContext
@@ -462,6 +463,7 @@ export function createPrQueue(deps: PrQueueDeps) {
                   </div>
                 )}
               </Show>
+              <PrNotice text={error() ? undefined : prNotice(prs())} />
               <Show
                 when={link()}
                 fallback={

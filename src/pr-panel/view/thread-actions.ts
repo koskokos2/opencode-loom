@@ -1,28 +1,26 @@
 import type { Context } from "@opencode/plugin/gui"
-import type { Accessor, Setter } from "solid-js"
+import type { Accessor } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import { UNCONFIRMED_POST } from "../../github/unconfirmed"
 import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details, ThreadBusy } from "../types"
 import { clicked } from "./clicked"
+import { type Drafts, dropDraft } from "./drafts"
 import { type createFailure, lostReply } from "./failure"
 
 export type ThreadActionsDeps = {
   busyThreads: Partial<Record<string, ThreadBusy>>
   ctx: Context
   deps: PrPanelDeps
+  drafts: Drafts
   failure: ReturnType<typeof createFailure>
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
   markThreadsSeen: (threads: readonly ReviewThread[]) => void
   polishingReply: Accessor<boolean>
   pr: () => Details | undefined
-  replyBody: Accessor<string>
-  replyingId: Accessor<string | undefined>
   setBusyThreads: SetStoreFunction<Partial<Record<string, ThreadBusy>>>
   setPrStore: SetStoreFunction<{ data?: Details }>
-  setReplyBody: Setter<string>
-  setReplyingId: Setter<string | undefined>
 }
 
 export function createThreadActions(input: ThreadActionsDeps) {
@@ -30,17 +28,14 @@ export function createThreadActions(input: ThreadActionsDeps) {
     busyThreads,
     ctx,
     deps,
+    drafts,
     failure,
     load,
     markThreadsSeen,
     polishingReply,
     pr,
-    replyBody,
-    replyingId,
     setBusyThreads,
     setPrStore,
-    setReplyBody,
-    setReplyingId,
   } = input
   const prName = (currentPr: Details) => `pull request ${currentPr.repo}#${currentPr.number}`
   const threadPlace = (thread: ReviewThread) => `${thread.path}:${thread.line}${thread.outdated ? " (outdated)" : ""}`
@@ -91,8 +86,10 @@ export function createThreadActions(input: ThreadActionsDeps) {
     const currentPr = clicked(shown)
     const thread = clicked(shownThread)
     const rpc = deps.rpc()
-    const body = replyBody().trim()
-    if (!rpc || !body || !thread.replyTo || busyThreads[thread.id] || polishingReply()) return
+    const reply = drafts.current("reply")
+    const body = reply?.id === thread.id ? reply.draft.text.trim() : ""
+    if (!rpc || !reply || !body || !thread.replyTo || busyThreads[thread.id] || polishingReply()) return
+    const { key } = reply
     const thenResolve = resolveAfter && !thread.resolved
     setBusyThreads(thread.id, thenResolve ? "reply-resolve" : "reply")
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
@@ -132,11 +129,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
           })(resolved.output)
         } else showResolved(thread.id, true)
       }
-      // The reply box may have moved to another thread while this one was posting; that draft stays.
-      if (replyingId() === thread.id) {
-        setReplyingId(undefined)
-        setReplyBody("")
-      }
+      dropDraft(key)
       await load({ absorbThread: thread.id })
     } catch (cause) {
       fail(lostReply(cause, UNCONFIRMED_POST), load)

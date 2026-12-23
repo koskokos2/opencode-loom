@@ -92,6 +92,7 @@ export const pullRequestsOutput = {
   properties: {
     status: { type: "string", enum: ["ok", "missing", "logged-out", "error"] },
     message: { type: "string" },
+    notice: { type: "string" },
     repos: { type: "array", items: { type: "string" } },
     folders: { type: "object", additionalProperties: { type: "array", items: { type: "string" } } },
     prs: { type: "array", items: pullRequestSchema },

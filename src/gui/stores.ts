@@ -354,7 +354,8 @@ export const pluginStores = {
     { list: [] },
   ),
   // Per PR (`owner/repo#number`): the conversation comments marked read, each with when it was marked, so a later
-  // edit makes it unread again. The most recent PR_SEEN_KEPT PRs are remembered.
+  // edit makes it unread again. The PRs changed most recently are remembered, up to READ_PRS_KEPT of them and
+  // READ_MARKS_KEPT marks in all.
   convoRead: Store.global(
     Schema.Struct({
       list: Schema.Array(

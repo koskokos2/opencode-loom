@@ -60,7 +60,10 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     if (next) selectSource(next)
   })
   records.enabled.Changed.Connect(() => {
-    if (showingPrs && Dialog.IsOpen("switcher") && popup.source === "sprint") load(popup, false, true)
+    if (!showingPrs || !Dialog.IsOpen("switcher") || popup.source !== "sprint") return
+    // Turning Sprint off or on swaps the list between Mine and Sprint.
+    selection.reset()
+    load(popup, false, true)
   })
   onLocalConnection(ctx, (connected) => {
     if (!connected) return
@@ -265,7 +268,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
               count: clusters.length,
               estimatedRowHeight: 42,
               version: JSON.stringify([version, source, query, data.generation(), highlighted]),
-              scrollToIndex: clusterIndex,
+              scrollToIndex: clusterIndex < 0 ? undefined : clusterIndex,
               rowKey: (i) => prefix + "cluster-" + clusters[i].key,
               renderRow: (i) => {
                 const { ticket, rows: items } = clusters[i]

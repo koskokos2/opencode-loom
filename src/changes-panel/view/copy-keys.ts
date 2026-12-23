@@ -2,9 +2,9 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { onCleanup } from "solid-js"
 import type { DiffLine } from "../../diff/parse"
-import { selectedNewCode } from "../dom"
 import type { LineSelection } from "../line-selection"
 import type { createCommentKeeper } from "./comment-keeper"
+import { createCodeSelection } from "./code-selection"
 import type { createFileList } from "./files"
 
 export type CopyAndKeysDeps = {
@@ -16,6 +16,7 @@ export type CopyAndKeysDeps = {
   fileAsk: Accessor<string | undefined>
   lineRangeOf: (sel: LineSelection) => { from: number; to: number; picked: DiffLine[]; label: string }
   lineSelection: Accessor<LineSelection | undefined>
+  listedPaths: ReturnType<typeof createFileList>["listedPaths"]
   setCommentOpen: Setter<boolean>
   setExplainMenu: Setter<string | undefined>
   setFileAsk: Setter<string | undefined>
@@ -37,6 +38,7 @@ export function createCopyAndKeys(deps: CopyAndKeysDeps) {
     fileAsk,
     lineRangeOf,
     lineSelection,
+    listedPaths,
     setCommentOpen,
     setExplainMenu,
     setFileAsk,
@@ -47,6 +49,7 @@ export function createCopyAndKeys(deps: CopyAndKeysDeps) {
     setMoreOpen,
     visible,
   } = deps
+  const selectedCode = createCodeSelection(listedPaths)
   let lastCopyAt = 0
   const copySelectedLines = (clipboard?: DataTransfer | null, force = false) => {
     if (!visible()) return false
@@ -114,7 +117,7 @@ export function createCopyAndKeys(deps: CopyAndKeysDeps) {
     if (copySelectedLines(event.clipboardData)) return event.preventDefault()
     const active = document.activeElement
     if (!visible() || !event.clipboardData || active?.matches("input, textarea, [contenteditable]")) return
-    const text = selectedNewCode()
+    const text = selectedCode()
     if (text === undefined) return
     event.clipboardData.setData("text/plain", text)
     event.preventDefault()

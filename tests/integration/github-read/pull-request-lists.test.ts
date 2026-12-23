@@ -319,6 +319,67 @@ describe("pullRequests", () => {
   })
 })
 
+// What `gh` 2.86 prints and exits with when GitHub refuses part of a query.
+const refused = (data: unknown, type = "FORBIDDEN") => ({
+  json: { data, errors: [{ type, message: "Resource protected by organization SAML enforcement." }] },
+  stderr: "gh: Resource protected by organization SAML enforcement.",
+  code: 1,
+})
+
+describe("a list GitHub refuses part of", () => {
+  test("shows the pull requests it did send", async () => {
+    const repo = uniqueRepo()
+    const folder = cloneOf(httpsUrl(repo)).dir
+    const node = listNode(repo, 21)
+    fakeGh([
+      { args: [Q.lists], ...refused(listsReply("alice", [node, null], [null]).data) },
+      { args: [Q.light], ...refused(lightReply([null, node]).data) },
+    ])
+    const full = await pullRequests([folder])
+    expect([full.status, full.prs.map((pr) => pr.number), full.requested]).toEqual(["ok", [21], []])
+    const light = await pullRequestList([folder], "requested")
+    expect([light.status, light.requested?.map((pr) => pr.number)]).toEqual(["ok", [21]])
+    const notice = "Some repositories couldn't be read. Their organization probably requires single sign-on."
+    expect([full.notice, light.notice]).toEqual([notice, notice])
+  })
+
+  test.each([
+    [
+      "names what GitHub names",
+      [
+        { message: "Although you appear to have the correct authorization, the `acme` organization has restrictions." },
+        { message: "`acme` forbids access via a personal access token (classic).", path: ["search", "nodes", 1] },
+        { message: "Could not resolve to a Repository with the name 'other/gone'.", type: "NOT_FOUND" },
+      ],
+      "Some repositories couldn't be read: acme, other/gone.",
+    ],
+    [
+      "says nothing when only a detail of a pull request was refused",
+      [{ message: "Resource not accessible", path: ["search", "nodes", 0, "reviewRequests"] }],
+      undefined,
+    ],
+  ])("%s", async (_, errors, notice) => {
+    const repo = uniqueRepo()
+    const data = lightReply([listNode(repo, 22)]).data
+    fakeGh([
+      { args: [Q.light], json: { data, errors: errors.map((error) => ({ type: "FORBIDDEN", ...error })) }, code: 1 },
+    ])
+    const result = await pullRequestList([cloneOf(httpsUrl(repo)).dir], "mine")
+    expect(result.prs).toHaveLength(1)
+    expect(result.notice).toBe(notice)
+  })
+
+  test.each([
+    ["nothing came back", refused({ viewer: { login: "alice" }, search: null })],
+    ["GitHub gave up part way", refused({ viewer: { login: "alice" }, search: { nodes: [] } }, "RATE_LIMITED")],
+  ])("still fails when %s", async (_, reply) => {
+    fakeGh([{ args: [Q.light], ...reply }])
+    const result = await pullRequestList([cloneOf(httpsUrl(uniqueRepo())).dir], "mine")
+    expect(result).toMatchObject({ status: "error", prs: [] })
+    expect(result.message).toContain("SAML")
+  })
+})
+
 describe("pullRequestList", () => {
   test("lists the user's own PRs without review decisions or checks", async () => {
     const repo = uniqueRepo()

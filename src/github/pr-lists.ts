@@ -4,6 +4,7 @@ import { dropOldest } from "../lru"
 import type { SprintPullRequest } from "../rpc/linear-types"
 import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
+import { partlyRefused, refusedNotice } from "./refused"
 import { currentName, noteName } from "./repo-names"
 import { folderRepos, foldersFor } from "./repos"
 import { addOwnWaiting, settleMoreThreads } from "./thread-turns"
@@ -191,10 +192,9 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
     "-F",
     `n=${MAX_PRS}`,
   ])
-  const failure = ghFailed(output, list, folders)
-  if (failure) return failure
-
   const data = parseOutput(ListResult, output.stdout)?.data
+  const failure = data?.mine && data.requested && partlyRefused(output) ? undefined : ghFailed(output, list, folders)
+  if (failure) return failure
   if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const prs = toPullRequests(data.mine?.nodes)
   const asked = toPullRequests(data.requested?.nodes)
@@ -202,12 +202,14 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
   await addOwnWaiting(prs, viewer)
   for (const pr of asked) settleMoreThreads(pr, viewer, pr.updated)
   const named = await foldersFor(directories, { folders, list }, [...prs, ...asked])
+  const notice = refusedNotice(output)
   return {
     status: "ok",
     repos: named.list,
     folders: named.folders,
     prs,
     requested: asked,
+    ...(notice ? { notice } : {}),
   }
 }
 
@@ -257,16 +259,23 @@ export async function pullRequestList(
     "-F",
     `n=${MAX_PRS}`,
   ])
-  const failure = ghFailed(output, list, folders)
-  if (failure) return failure
   const data = parseOutput(LightResult, output.stdout)?.data
+  const failure = data?.search && partlyRefused(output) ? undefined : ghFailed(output, list, folders)
+  if (failure) return failure
   if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const found = toPullRequests(data.search?.nodes).map((pr) => ({ ...pr, review: "", checks: "" }))
   const viewer = data.viewer?.login ?? ""
   if (only === "mine") await addOwnWaiting(found, viewer)
   else for (const pr of found) settleMoreThreads(pr, viewer, pr.updated)
   const named = await foldersFor(directories, { folders, list }, found)
-  const base = { status: "ok", repos: named.list, folders: named.folders, partial: true } as const
+  const notice = refusedNotice(output)
+  const base = {
+    status: "ok",
+    repos: named.list,
+    folders: named.folders,
+    partial: true,
+    ...(notice ? { notice } : {}),
+  } as const
   return only === "mine" ? { ...base, prs: found } : { ...base, prs: [], requested: found }
 }
 
@@ -302,7 +311,7 @@ export async function pullRequestStatuses(ids: readonly string[], merge = false)
   const statuses: PullRequestStatuses["statuses"] = {}
   let failed: Output | undefined
   for (const output of outputs) {
-    if (output.code !== 0) {
+    if (output.code !== 0 && !partlyRefused(output)) {
       failed ??= output
       continue
     }

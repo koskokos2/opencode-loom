@@ -66,6 +66,8 @@ function installTimeline(ctx, data, recovery, inspect) {
   let filter = 0
   /** The `key` of the entry whose details show. */
   let expanded = ""
+  /** Where the entry someone just expanded is. A refresh that moves it doesn't scroll back to it. */
+  let reveal = -1
   /** @type {ReturnType<typeof describe>[]} */
   let rows = []
   function clear() {
@@ -86,6 +88,7 @@ function installTimeline(ctx, data, recovery, inspect) {
       const result = await data.rpc("gitActivity", { directory })
       if (token !== version) return
       const restored = new Set(result.entries.flatMap((item) => (item.restored ? [item.restored] : [])))
+      reveal = -1
       rows = result.entries.map((item) => describe(item, restored, I18n))
       if (result.temporary) message = text["activity.temporary"]
     } catch {
@@ -147,6 +150,7 @@ function installTimeline(ctx, data, recovery, inspect) {
             px: 8,
             onPress: () => {
               expanded = showing ? "" : row.key
+              reveal = showing ? -1 : index
               changed.Fire()
             },
           },
@@ -233,7 +237,6 @@ function installTimeline(ctx, data, recovery, inspect) {
     const all = rows.filter((r) => r.search.includes(query))
     const groups = [all, all.filter((r) => r.item.backup), all.filter((r) => !r.item.ok)]
     const selected = groups[filter]
-    const shown = selected.findIndex((row) => row.key === expanded)
     return ui.col({ w: "full", h: "full", gap: 7, pad: 12 }, [
       ui.text("Git activity · " + (directory.split(/[\\/]/).filter(Boolean).at(-1) || directory), {
         size: 15,
@@ -291,7 +294,7 @@ function installTimeline(ctx, data, recovery, inspect) {
             w: "full",
             version: String(revision),
             estimatedRowHeight: 55,
-            scrollToIndex: shown < 0 ? undefined : shown,
+            scrollToIndex: expanded && reveal >= 0 ? reveal : undefined,
             rowKey: (i) => `log-${filter}-${i}`,
             renderRow: (i) => entry(selected[i], i, !i || selected[i].day !== selected[i - 1].day),
           })

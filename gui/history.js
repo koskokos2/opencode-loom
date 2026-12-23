@@ -1,7 +1,7 @@
 const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
-const { pickerKeys, sessionKeys } = require("./picker-keys")
+const { pickerKeys, step, rowAt, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
 const { choiceChip, emptyResults } = require("./picker-controls")
 const { excerpt, plainText, markTerms } = require("./history-preview")
@@ -135,6 +135,8 @@ function createHistory(ctx, data, tree) {
   let wider = ""
   let cursor = 0
   let chosen = ""
+  // `chosen` is only the first row, kept in place through a refresh, rather than one the reader moved to.
+  let held = false
   const preview = resultPreview(data, () => changed.Fire())
   function places() {
     const here = Sessions.Routed()
@@ -161,11 +163,11 @@ function createHistory(ctx, data, tree) {
   }
   function arrange() {
     rows = ordered(found, newest)
-    cursor = Math.max(
-      0,
-      rows.findIndex((row) => row.sessionID === chosen),
-    )
-    if (rows.at(cursor)?.sessionID !== chosen) chosen = ""
+    cursor = rows.findIndex((row) => row.sessionID === chosen)
+    // Enter mustn't open another session when the one the reader moved to is gone.
+    if (cursor >= 0 || (chosen && !held)) return
+    cursor = 0
+    chosen = ""
   }
   const settled = () => searched?.query === editor.Text() && searched.project?.id === project?.id
   function reset() {
@@ -217,7 +219,7 @@ function createHistory(ctx, data, tree) {
     needsIndex = result.status === "unavailable"
     message = summary(result, query)
     changed.Fire()
-    const first = rows.at(cursor)
+    const first = rowAt(rows, cursor)
     if (queued && first) open(first)
     queued = false
   }
@@ -228,7 +230,10 @@ function createHistory(ctx, data, tree) {
     const token = ++version
     const query = editor.Text()
     if (again) {
-      if (settled()) chosen ||= rows.at(cursor)?.sessionID || ""
+      if (settled() && !chosen) {
+        chosen = rowAt(rows, cursor)?.sessionID || ""
+        held = true
+      }
     } else {
       wider = chosen = ""
       cursor = 0
@@ -267,7 +272,7 @@ function createHistory(ctx, data, tree) {
     Tabs.Open({ sessionId: row.sessionID, server: "local" })
   }
   function submit() {
-    const row = rows.at(cursor)
+    const row = rowAt(rows, cursor)
     if (row && (chosen || settled())) open(row)
     else queued = loading
   }
@@ -330,7 +335,7 @@ function createHistory(ctx, data, tree) {
   editor.Changed.Connect(() => search())
   editor.KeyPressed.Connect((key) => {
     if (!active) return
-    const selected = rows.at(cursor)
+    const selected = rowAt(rows, cursor)
     if (key === "Escape" && preview.expanded()) {
       preview.collapse()
       changed.Fire()
@@ -346,8 +351,9 @@ function createHistory(ctx, data, tree) {
     if (selected && (key === "ArrowRight" || key === "ArrowLeft")) return void show(selected)
     if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (!rows.length) return
-    cursor = (cursor + (key === "ArrowUp" ? -1 : 1) + rows.length) % rows.length
+    cursor = step(cursor, key, rows.length)
     chosen = rows[cursor].sessionID
+    held = false
     queued = false
     changed.Fire()
   })
@@ -566,7 +572,7 @@ function renderHistory(view) {
     ])
   }
   const query = editor.Text()
-  const selected = rows.at(cursor)
+  const selected = rowAt(rows, cursor)
   const selection = editor.SelectionUtf16()
   const atEnd = selection.start === query.length && selection.stop === query.length
   const previewKeys =
@@ -677,7 +683,7 @@ function renderHistory(view) {
             minH: 0,
             estimatedRowHeight: 90,
             version: JSON.stringify([revision, cursor, expanded]),
-            scrollToIndex: cursor,
+            scrollToIndex: cursor < 0 ? undefined : cursor,
             rowKey: (i) => rows[i].sessionID,
             renderRow: (i) => renderRow(rows[i], i),
           }),

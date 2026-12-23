@@ -55,7 +55,7 @@ __export(exports_reader_text, {
 module.exports = __toCommonJS(exports_reader_text);
 
 // src/github-markdown.ts
-var FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)/;
+var FENCE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})[ \t]*(\S*)/;
 function splitSuggestions(markdown) {
   const parts = [];
   let text = [];
@@ -144,7 +144,7 @@ function alertMarker(text) {
   const known = ALERT_KINDS.find((alert) => alert === kind);
   return match && known ? { kind: known, length: match[0].length } : undefined;
 }
-var REF = /(?<![\w/.#-])(?:([A-Za-z0-9][\w.-]*\/[\w.-]+)?#(\d+)\b|@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:\/([\w.-]+))?(?![\w@-])|([0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-]))/g;
+var REF = /(?<![\w/.#-])(?:([A-Za-z0-9][\w.-]*\/[\w.-]+)?#(\d+)\b|@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?:\/([\w-]+))?(?![\w@-])|([0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-]))/g;
 function githubRefs(text, repo) {
   const refs = [];
   for (const match of text.matchAll(REF)) {
@@ -228,7 +228,7 @@ ${comment.body.trim()}`, suggestionText(thread, comment.body)].filter(Boolean).j
 `);
 // src/task-list.ts
 var TASK_LINE = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\][ \t]+\S)/;
-var FENCE = /^(?:[ \t]*>)*[ \t]{0,3}(`{3,}|~{3,})/;
+var FENCE = /^(?:[ \t]*>)*[ \t]{0,3}(`{3,}(?!.*`)|~{3,})/;
 function taskMarks(markdown) {
   const marks = [];
   let fence;
@@ -262,6 +262,11 @@ function taskMarks(markdown) {
   }
   return marks;
 }
+// src/test-path.ts
+var isLowerTestFile = (name) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(name) || /_test\.(go|py|rs)$/.test(name) || /^test_.*\.py$/.test(name) || name.endsWith("_spec.rb") || /(?:^|_)(?:test|spec)s?\.(?:java|kt|swift)$/.test(name);
+var isTestFile = (name) => /(?:Test|Spec)s?\.(?:java|kt|swift)$/.test(name) || isLowerTestFile(name.toLowerCase());
+var isTestPath = (path) => isTestFile(path.split("/").pop() ?? path) || /(^|\/)__tests__\//.test(path.toLowerCase());
+
 // src/pr-panel/file-badges.ts
 var TEST_COLOR = "#e37933";
 var EXTENSION_BADGES = {
@@ -307,11 +312,6 @@ var EXTENSION_BADGES = {
   proto: { label: "PB", color: "#519aba" },
   dockerfile: { label: "DK", color: "#519aba" },
   lock: { label: "LK", color: "#6d8086" }
-};
-var isTestPath = (path) => {
-  const lower = path.toLowerCase();
-  const name = lower.split("/").pop() ?? lower;
-  return /\.(test|spec)\.[cm]?[jt]sx?$/.test(name) || /_test\.(go|py|rs)$/.test(name) || /^test_.*\.py$/.test(name) || name.endsWith("_spec.rb") || /(?:test|spec)\.(java|kt|swift)$/.test(name) || /(^|\/)__tests__\//.test(lower);
 };
 var badgeOf = (path) => {
   const name = (path.split("/").pop() ?? path).toLowerCase();

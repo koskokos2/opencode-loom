@@ -11,6 +11,9 @@ import type { PrView } from "../pr-types"
 // How often a missing Linear MCP server is looked for again, so connecting one later shows the Sprint list.
 const LINEAR_RECHECK_MS = 5 * 60_000
 
+/** What the last check of the connection found, or that it failed. */
+export type LinearAuthState = { auth?: LinearAuth; failed?: boolean; checking?: boolean }
+
 export type LinearAccountDeps = {
   ctx: GuiContext
   gitRpc: () => LoomClient | undefined
@@ -58,14 +61,17 @@ export function createLinearAccount(deps: LinearAccountDeps) {
     setSprintTriedAt(0)
   })
   // How Loom reaches Linear, for Settings; loaded when Settings shows it and after each sign-in.
-  const [linearAuthInfo, setLinearAuthInfo] = createSignal<LinearAuth>()
+  const [linearAuthInfo, setLinearAuthInfo] = createSignal<LinearAuthState>({})
+  let linearAuthChecks = 0
   // Bumped after a sign-in, so open views load Linear's teams and status again.
   const [linearAuthVersion, setLinearAuthVersion] = createSignal(0)
   const loadLinearAuth = async () => {
     const rpc = gitRpc()
     if (!rpc) return
+    const check = ++linearAuthChecks
+    setLinearAuthInfo((last) => ({ ...last, checking: true }))
     const auth = await rpc.linearAuth({}).catch(() => undefined)
-    if (auth) setLinearAuthInfo(auth)
+    if (check === linearAuthChecks) setLinearAuthInfo(auth ? { auth } : { failed: true })
   }
   // The MCP server's own OAuth sign-in, as OpenCode runs it for MCP servers: the browser asks the user to grant
   // access, and OpenCode reconnects the server once it has the new credential.

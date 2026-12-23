@@ -26,7 +26,16 @@ function lists() {
   const app = host({ routed: { id: "here", serverId: "local", directory: "/work" } })
   const { ctx, state } = app
   ctx.FocusChanged = signal()
-  const env = { now: 100_000, rows: [row(1)], held: [], hold: false, fail: "", focused: [], picker: undefined }
+  const env = {
+    now: 100_000,
+    rows: [row(1)],
+    held: [],
+    hold: false,
+    fail: "",
+    notice: undefined,
+    focused: [],
+    picker: undefined,
+  }
   ctx.services.System.Now = () => env.now
   ctx.services.Layout.PanelState = () => "visible"
   const create = ctx.CreateEditor
@@ -42,7 +51,7 @@ function lists() {
     if (method === "linearSprintPrs") return { status: "ok", tickets: [{ ...ticket, prs: env.rows }] }
     if (method === "githubPullRequestStatuses")
       return { status: "ok", statuses: Object.fromEntries(input.ids.map((id) => [id, { checks: "SUCCESS" }])) }
-    return { status: "ok", prs: env.rows, requested: [] }
+    return { status: "ok", prs: env.rows, requested: [], notice: env.notice }
   }
   rpc.lastPrRead = () => env.now
   const data = {
@@ -212,4 +221,29 @@ test("the search has the keyboard as soon as Refresh is pressed, and isn't given
   expect(env.focused).toEqual([picker.editor])
   await view.release()
   expect(env.focused).toHaveLength(1)
+})
+
+test("repositories GitHub left out are named over the rows, without reading again or moving anything", async () => {
+  const view = lists()
+  const { env, records } = view
+  env.notice = "Some repositories couldn't be read: acme."
+  await view.open()
+  const drawn = view.layouts()
+  for (const layout of drawn) {
+    expect(layout).toContain("rows")
+    expect(layout.filter((text) => text === env.notice)).toHaveLength(1)
+  }
+  const { prStatus } = require("../../gui/inbox-status.js")
+  expect(prStatus(records.snapshot())).toEqual({ message: env.notice })
+
+  env.hold = true
+  void records.readLists()
+  expect(records.snapshot().listing).toBe(false)
+  env.now += 300_000
+  records.branchesRead([row(1)])
+  expect(records.snapshot().listing).toBe(true)
+  expect(view.layouts()).toEqual(drawn)
+  env.notice = undefined
+  await view.release()
+  for (const layout of view.layouts()) expect(layout.join()).not.toContain("couldn't be read")
 })

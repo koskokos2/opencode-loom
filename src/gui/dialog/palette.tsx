@@ -28,7 +28,7 @@ type Deps = Workspace &
     checkLinear: () => void
     loadSprint: (force: boolean, poll: boolean, lane: "background") => Promise<void>
   }
-type Result = SearchFields & { open: () => void; menu?: () => MenuEntry[] }
+type Result = SearchFields & { key: string; open: () => void; menu?: () => MenuEntry[] }
 
 export function createPalette(d: Deps) {
   const { ctx } = d
@@ -72,6 +72,7 @@ export function createPalette(d: Deps) {
       .filter((row) => !hidden.has(row.directory))
       .sort((a, b) => b.updated - a.updated)
       .map((row) => ({
+        key: `session:${row.id}`,
         ...metadata(row.directory),
         title: row.title || ctx.t("untitled"),
         detail: basename(row.directory),
@@ -82,6 +83,7 @@ export function createPalette(d: Deps) {
     const folders: Result[] = dirs.map((directory) => {
       const state = d.gitStates()[directory]
       return {
+        key: `folder:${directory}`,
         ...metadata(directory),
         title: basename(directory),
         changes: state?.changes,
@@ -104,6 +106,7 @@ export function createPalette(d: Deps) {
       if (seen.has(key)) return
       seen.add(key)
       requests.push({
+        key: `pr:${key}`,
         title: `#${pr.number} · ${pr.title}`,
         repo: pr.repo,
         branch: pr.branch,
@@ -123,6 +126,7 @@ export function createPalette(d: Deps) {
         if (d.hiddenTeamKeys().has(ticket.team)) continue
         listed.push(...ticket.prs.filter((pr) => pr.state === "open"))
         issues.push({
+          key: `issue:${ticket.id}`,
           title: `${ticket.id} · ${ticket.title}`,
           repo: ticket.prs.map((pr) => pr.repo).join(" "),
           detail: [ticket.status, ticket.assignee].filter(Boolean).join(" · "),
@@ -143,10 +147,10 @@ export function createPalette(d: Deps) {
   }
   function actions(): Result[] {
     const result: Result[] = [
-      { title: ctx.t("inbox.open"), open: () => d.openDialog("active") },
-      { title: ctx.t("inbox.next"), open: d.inbox.next },
-      { title: ctx.t("command.searchMessages"), open: () => d.showMessageSearch() },
-      { title: ctx.t("newSession"), open: () => d.openDialog("new") },
+      { key: "inbox", title: ctx.t("inbox.open"), open: () => d.openDialog("active") },
+      { key: "next", title: ctx.t("inbox.next"), open: d.inbox.next },
+      { key: "messages", title: ctx.t("command.searchMessages"), open: () => d.showMessageSearch() },
+      { key: "new", title: ctx.t("newSession"), open: () => d.openDialog("new") },
     ]
     const metadata = directoryMetadata()
     const current = ctx.sessions.current()?.directory
@@ -155,6 +159,7 @@ export function createPalette(d: Deps) {
       if (!state) continue
       const action = (title: string, run: (path: string) => void) =>
         result.push({
+          key: `${title}:${directory}`,
           title: `${title} · ${basename(directory)}`,
           detail: state.branch,
           ...metadata(directory),
@@ -169,8 +174,8 @@ export function createPalette(d: Deps) {
       action(ctx.t("changes"), (path) => void d.showChanges({ directory: path, working: true }))
     }
     result.push(
-      { title: ctx.t("palette.switchSession"), open: () => d.openDialog("all") },
-      { title: ctx.t("command.reviewPr"), open: () => d.openDialog("prs") },
+      { key: "sessions", title: ctx.t("palette.switchSession"), open: () => d.openDialog("all") },
+      { key: "prs", title: ctx.t("command.reviewPr"), open: () => d.openDialog("prs") },
     )
     return result
   }
@@ -234,6 +239,7 @@ export function createPalette(d: Deps) {
         <button
           type="button"
           class="wts-row wts-palette-row"
+          data-wts-key={props.item.key}
           onContextMenu={(e) => {
             const entries = props.item.menu?.()
             if (entries?.length) d.openMenu(e, entries)
@@ -274,6 +280,7 @@ export function createPalette(d: Deps) {
             {(item) => (
               <Row
                 item={{
+                  key: `history:${item.sessionID}`,
                   title: item.title,
                   detail: item.matches.find((m) => m.kind !== "title")?.text,
                   open: () => d.openSession(item.sessionID),

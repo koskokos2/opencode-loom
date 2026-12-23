@@ -1,5 +1,5 @@
 import type { Context, Ui } from "@opencode/plugin/gui"
-import type { Accessor, JSX, Setter } from "solid-js"
+import type { JSX } from "solid-js"
 import { createSignal } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
@@ -7,6 +7,7 @@ import { clicked } from "./clicked"
 import { type createFailure, lostReply } from "./failure"
 import { STALE_REVIEW } from "../../review-revision"
 import { reviewState } from "../revisions"
+import { isRunning, markRunning } from "./running"
 import { staleReview } from "./stale-review"
 import { prKey } from "../../pr-queue"
 
@@ -19,20 +20,19 @@ export type RequestChangesDeps = {
   failure: ReturnType<typeof createFailure>
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
   prName: (currentPr: Details) => string
-  requestingChanges: Accessor<boolean>
-  setRequestingChanges: Setter<boolean>
   SubmitKeys: () => JSX.Element
   ui: Ui
 }
 
 export function createRequestChanges(input: RequestChangesDeps) {
-  const { ctx, deps, failure, load, prName, requestingChanges, setRequestingChanges, SubmitKeys, ui } = input
+  const { ctx, deps, failure, load, prName, SubmitKeys, ui } = input
 
   // GitHub needs a summary to request changes, so this asks for one before submitting.
   // `unseen` reviews commits whose diff couldn't be loaded, after being told so.
   const requestChangesOn = (shown: Details, unseen = false): void => {
     const currentPr = clicked(shown)
     const key = prKey(currentPr)
+    const requestingChanges = () => isRunning(currentPr, "requestChanges")
     const sha = currentPr.headSha
     if (!unseen && reviewState(currentPr) !== "reviewed")
       return staleReview(ctx, deps, currentPr, load, () => requestChangesOn(currentPr, true))
@@ -44,7 +44,7 @@ export function createRequestChanges(input: RequestChangesDeps) {
       const submit = async () => {
         const rpc = deps.rpc()
         if (!rpc || !text().trim() || requestingChanges() || polishing()) return
-        setRequestingChanges(true)
+        markRunning(currentPr, "requestChanges", true)
         tried = true
         const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
           action: `request changes on ${prName(currentPr)}, with the review summary below`,
@@ -81,7 +81,7 @@ export function createRequestChanges(input: RequestChangesDeps) {
         } catch (cause) {
           fail(lostReply(cause), load)
         } finally {
-          setRequestingChanges(false)
+          markRunning(currentPr, "requestChanges", false)
         }
       }
       return (

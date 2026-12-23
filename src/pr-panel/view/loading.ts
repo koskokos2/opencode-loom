@@ -19,6 +19,7 @@ import {
   SEEN_KNOWN_KEPT,
   type ThreadGroup,
 } from "../types"
+import type { Drafts } from "./drafts"
 import type { EarlierComments } from "./earlier-comments"
 import type { createThreadGroups } from "./thread-groups"
 
@@ -27,6 +28,7 @@ export type LoadingDeps = {
   activeTab: Accessor<"threads" | "conversation" | "checks" | "description">
   convoItems: Map<string, HTMLElement>
   deps: PrPanelDeps
+  drafts: Drafts
   fileSection: ReturnType<typeof createThreadGroups>["fileSection"]
   groupPaths: ReturnType<typeof createThreadGroups>["groupPaths"]
   memoryKey: () => string
@@ -39,10 +41,7 @@ export type LoadingDeps = {
   setActiveTab: Setter<"threads" | "conversation" | "checks" | "description">
   setBlockersOpen: Setter<boolean>
   setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
-  setComposingConvo: Setter<boolean>
-  setConvoBody: Setter<string>
   setEarlier: SetStoreFunction<EarlierComments>
-  setEditing: Setter<{ id: string; original: string } | undefined>
   setExpandedBots: SetStoreFunction<Partial<Record<string, boolean>>>
   setFadeBottom: Setter<boolean>
   setFadeTop: Setter<boolean>
@@ -57,8 +56,6 @@ export type LoadingDeps = {
   setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPrStore: SetStoreFunction<{ data?: Details }>
   setQuietUpdateOpen: Setter<boolean>
-  setReplyBody: Setter<string>
-  setReplyingId: Setter<string | undefined>
   setScrolling: Setter<boolean>
   setShownGroups: Setter<ReadonlySet<ThreadGroup> | undefined>
   setShowPassedChecks: Setter<boolean>
@@ -73,6 +70,7 @@ export function createLoading(input: LoadingDeps) {
     activeTab,
     convoItems,
     deps,
+    drafts,
     fileSection,
     groupPaths,
     memoryKey,
@@ -85,10 +83,7 @@ export function createLoading(input: LoadingDeps) {
     setActiveTab,
     setBlockersOpen,
     setCollapsedThreads,
-    setComposingConvo,
-    setConvoBody,
     setEarlier,
-    setEditing,
     setExpandedBots,
     setFadeBottom,
     setFadeTop,
@@ -103,8 +98,6 @@ export function createLoading(input: LoadingDeps) {
     setOpenRead,
     setPrStore,
     setQuietUpdateOpen,
-    setReplyBody,
-    setReplyingId,
     setScrolling,
     setShownGroups,
     setShowPassedChecks,
@@ -244,7 +237,12 @@ export function createLoading(input: LoadingDeps) {
     return new Set(
       state
         ? watched(data)
-            .filter((comment) => comment.created > state.at && !state.known.includes(comment.url))
+            .filter(
+              (comment) =>
+                comment.created > state.at &&
+                !state.known.includes(comment.url) &&
+                !(data.viewer && comment.author === data.viewer),
+            )
             .map((comment) => comment.url)
         : [],
     )
@@ -353,11 +351,10 @@ export function createLoading(input: LoadingDeps) {
     setEarlier(reconcile({}))
     setExpandedBots(reconcile({}))
     setActiveFile(undefined)
-    setReplyingId(undefined)
-    setReplyBody("")
-    setComposingConvo(false)
-    setConvoBody("")
-    setEditing(undefined)
+    untrack(drafts.tidy)
+    // A read still running is for what was shown before, and `load` starts none when the session has no PR.
+    generation++
+    setLoading(false)
     void load({ auto: "open" })
   })
   // After the reset above, so a new PR's spots are in place first.

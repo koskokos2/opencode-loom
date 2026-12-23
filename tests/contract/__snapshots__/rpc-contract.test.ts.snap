@@ -2654,6 +2654,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           "message": {
             "type": "string",
           },
+          "notice": {
+            "type": "string",
+          },
           "partial": {
             "type": "boolean",
           },
@@ -2964,6 +2967,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
             "type": "object",
           },
           "message": {
+            "type": "string",
+          },
+          "notice": {
             "type": "string",
           },
           "partial": {

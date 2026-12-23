@@ -1,53 +1,36 @@
 import type { Context } from "@opencode/plugin/gui"
-import type { Accessor, Setter } from "solid-js"
+import type { Accessor } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import { clicked } from "./clicked"
+import { type Drafts, dropDraft, isSending, markSending } from "./drafts"
 import { type createFailure, lostReply } from "./failure"
 import { UNCONFIRMED_POST } from "../../github/unconfirmed"
 import { STALE_REVIEW } from "../../review-revision"
 import { reviewState } from "../revisions"
+import { isRunning, markRunning } from "./running"
 import { staleReview } from "./stale-review"
 
 export type ReviewDeps = {
-  approving: Accessor<boolean>
-  convoBody: Accessor<string>
   ctx: Context
   deps: PrPanelDeps
+  drafts: Drafts
   failure: ReturnType<typeof createFailure>
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
   polishingConvo: Accessor<boolean>
-  postingConvo: Accessor<boolean>
   prName: (currentPr: Details) => string
-  setApproving: Setter<boolean>
-  setComposingConvo: Setter<boolean>
-  setConvoBody: Setter<string>
-  setPostingConvo: Setter<boolean>
 }
 
 export function createReview(input: ReviewDeps) {
-  const {
-    approving,
-    convoBody,
-    ctx,
-    deps,
-    failure,
-    load,
-    polishingConvo,
-    postingConvo,
-    prName,
-    setApproving,
-    setComposingConvo,
-    setConvoBody,
-    setPostingConvo,
-  } = input
+  const { ctx, deps, drafts, failure, load, polishingConvo, prName } = input
 
   const submitPrComment = async (shown: Details) => {
     const currentPr = clicked(shown)
     const rpc = deps.rpc()
-    const body = convoBody().trim()
-    if (!rpc || !body || postingConvo() || polishingConvo()) return
-    setPostingConvo(true)
+    const key = drafts.current("comment")?.key
+    const body = drafts.text("comment").trim()
+    if (!rpc || !key || !body || isSending(key) || polishingConvo()) return
+    markSending(key, true)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `post the comment below on the conversation of ${prName(currentPr)}`,
       source: "Loom's pull request panel: Comment",
@@ -64,13 +47,12 @@ export function createReview(input: ReviewDeps) {
         fail(result.output, load)
         return
       }
-      setComposingConvo(false)
-      setConvoBody("")
+      dropDraft(key)
       await load()
     } catch (cause) {
       fail(lostReply(cause, UNCONFIRMED_POST), load)
     } finally {
-      setPostingConvo(false)
+      markSending(key, false)
     }
   }
 
@@ -83,7 +65,7 @@ export function createReview(input: ReviewDeps) {
   const approve = async (shown: Details, unseen = false): Promise<void> => {
     const currentPr = clicked(shown)
     const rpc = deps.rpc()
-    if (!rpc || approving()) return
+    if (!rpc || isRunning(currentPr, "approve")) return
     const sha = currentPr.headSha
     if (!unseen && reviewState(currentPr) !== "reviewed")
       return staleReview(ctx, deps, currentPr, load, () => void approve(currentPr, true))
@@ -92,8 +74,8 @@ export function createReview(input: ReviewDeps) {
       description: ctx.t("pr.approveDescription", { sha: sha.slice(0, 7) }),
       confirm: ctx.t("pr.approve"),
     })
-    if (!ok) return
-    setApproving(true)
+    if (!ok || isRunning(currentPr, "approve")) return
+    markRunning(currentPr, "approve", true)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `approve ${prName(currentPr)}, with no review comment`,
       source: "Loom's pull request panel: Approve",
@@ -117,7 +99,7 @@ export function createReview(input: ReviewDeps) {
     } catch (cause) {
       fail(lostReply(cause), load)
     } finally {
-      setApproving(false)
+      markRunning(currentPr, "approve", false)
     }
   }
   return { approve, approved, canApprove, submitPrComment }

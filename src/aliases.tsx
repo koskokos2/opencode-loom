@@ -162,10 +162,17 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
       return value ? modelOf(value) : undefined
     }
     // Models don't name a default reasoning level, so a model with levels starts at Medium, else its first level.
+    // A saved level stays until a model or level is picked, even while the model doesn't offer it.
+    const [changed, setChanged] = createSignal(!props.alias)
     const effectiveVariant = () => {
+      if (!changed()) return variant()
       const variants = pickedModel()?.variants ?? []
       if (variants.includes(variant())) return variant()
       return variants.includes("medium") ? "medium" : (variants[0] ?? "")
+    }
+    const levels = (model: CatalogModel) => {
+      const current = effectiveVariant()
+      return !current || model.variants.includes(current) ? model.variants : [...model.variants, current]
     }
     const save = () => {
       const model = picked()
@@ -259,9 +266,10 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
                                     <button
                                       type="button"
                                       class="wla-model-pick"
-                                      onClick={() =>
+                                      onClick={() => {
                                         setPicked({ providerID: model.providerID, modelID: model.modelID })
-                                      }
+                                        setChanged(true)
+                                      }}
                                     >
                                       <Show when={selected()}>
                                         <ui.Icon name="check" size="small" class="wla-check" />
@@ -275,12 +283,15 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
                                       <div class="wla-model-reasoning">
                                         <ui.Select
                                           label={ctx.t("aliases.reasoning")}
-                                          options={model.variants.map((value) => ({
+                                          options={levels(model).map((value) => ({
                                             value,
                                             label: variantLabel(value),
                                           }))}
                                           value={effectiveVariant() || undefined}
-                                          onChange={setVariant}
+                                          onChange={(value) => {
+                                            setVariant(value)
+                                            setChanged(true)
+                                          }}
                                         />
                                       </div>
                                     </Show>
@@ -448,6 +459,7 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
                 type="button"
                 role="option"
                 class="wts-row wla-choice"
+                data-wts-key={alias.id}
                 disabled={!available(alias)}
                 title={available(alias) ? undefined : ctx.t("aliases.unavailable", { model: describe(alias) })}
                 onClick={() => pick({ type: "alias", alias })}

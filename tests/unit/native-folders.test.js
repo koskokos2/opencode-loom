@@ -421,10 +421,66 @@ test("a subagent on screen counts as its parent being open in the sidebar", asyn
     )
     expect(titles).toEqual([["a", true]])
 
+    let menu
+    Object.assign(ctx, { AddPopover: (popover) => (menu = popover) })
+    loadGui("sidebar-filter.js").installSidebarFilter(ctx, data, () => {})
+    expect(find(menu.render({ dark: true }), "loom-filter-idle").label).toBe("Hide idle sessions, 1, checked")
+
     // A collapsed group stands in for the open session it hides.
     const group = { id: "g", name: "Tools", color: "purple", created: 1, members: ["/work/app"] }
     data.prefs.groups.Set({ list: [group] })
     data.tree.Set({ collapsed: ["group\ng"] })
     expect(find(tree.render(false, "full"), "loom-group-g").selected).toBe(true)
   }
+})
+
+/** A window with a group of these folders, where `list` sets which sessions the server has. */
+async function regrouping(members, { more = false } = {}) {
+  const group = { id: "g", name: "Tools", icon: "wrench", showName: true, color: "pink", created: 1, members }
+  const folders = { a: "/work/app", one: "/one", two: "/two" }
+  const app = open({ stores: { folderGroups: { list: [group] } }, sessions: [] })
+  if (more) app.server.older = []
+  const list = async (...ids) => {
+    app.server.sessions = ids.map((id) => session(id, folders[id], id === "a" ? "app" : "global"))
+    app.fire("session.archived", { sessionID: "x" })
+    await timers.settle()
+  }
+  return { ...app, group, list, groups: () => app.data.prefs.groups.Get().list }
+}
+
+test("archiving a grouped folder's only session and undoing it brings back the folder in its group", async () => {
+  for (const more of [false, true]) {
+    const alone = await regrouping(["/one"], { more })
+    await alone.list("a", "one")
+    expect(alone.groups()).toEqual([alone.group])
+    await alone.list("a")
+    expect(alone.groups()).toEqual([])
+    await alone.list("a", "one")
+    expect(alone.groups()).toEqual([alone.group])
+
+    // Both sessions go one after the other, and come back in the same order.
+    const pair = await regrouping(["/one", "/two"], { more })
+    for (const ids of [["one", "two"], ["two"], [], ["one"]]) await pair.list(...ids)
+    expect(pair.groups()).toEqual([{ ...pair.group, members: ["/one"] }])
+    await pair.list("one", "two")
+    expect(pair.groups()).toEqual([pair.group])
+  }
+})
+
+test("a folder that comes back stays out of a group that was ungrouped, and where it was put since", async () => {
+  const ungrouped = await regrouping(["/work/app", "/one"])
+  await ungrouped.list("a", "one")
+  await ungrouped.list("a")
+  expect(ungrouped.groups()[0].members).toEqual(["/work/app"])
+  ungrouped.data.prefs.groups.Set({ list: [] })
+  await ungrouped.list("a", "one")
+  expect(ungrouped.groups()).toEqual([])
+
+  const moved = await regrouping(["/work/app", "/one"])
+  await moved.list("a", "one")
+  await moved.list("a")
+  const other = { ...moved.group, id: "h", members: ["/one"] }
+  moved.data.prefs.groups.Set({ list: [...moved.groups(), other] })
+  await moved.list("a", "one")
+  expect(moved.groups().map(({ members }) => members)).toEqual([["/work/app"], ["/one"]])
 })

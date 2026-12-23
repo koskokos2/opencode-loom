@@ -93,6 +93,7 @@ function createData(ctx) {
   function invalidate() {
     if (disposed) return
     model = undefined
+    cleanup.restore()
     generation++
     changed.Fire()
     if (Server.IsLive() && !saveTimer) saveTimer = task.delay(1, save)

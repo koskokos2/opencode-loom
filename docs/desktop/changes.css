@@ -1629,6 +1629,7 @@ button.wcp-files-button:hover,
   );
   box-shadow: 0 3px 8px rgb(0 0 0 / 0.14);
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -2583,6 +2584,7 @@ button.wcp-files-button:hover,
   color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
   text-align: right;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -2595,6 +2597,19 @@ button.wcp-files-button:hover,
   white-space: pre;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* A selection looks like what copying it gives: code alone, and in split view one side of it. */
+.wcp-gap,
+.wcp-skip,
+.wcp-line-anchor,
+.wcp-sel-btn,
+.wcp-sticky-scope,
+.wcp-split-cell[data-kind="empty"] .wcp-code,
+[data-select-side="left"] .wcp-split-cell[data-side="right"] .wcp-code,
+[data-select-side="right"] .wcp-split-cell[data-side="left"] .wcp-code {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .wcp-split-cell .wcp-code {

@@ -143,6 +143,7 @@ export const settingsText = {
   "settings.linearAccountDescription":
     "Which Linear MCP server and sign-in Loom uses, who you're signed in as, and a way to reconnect.",
   "settings.linearAuthLoading": "Checking how Loom reaches Linear…",
+  "settings.linearAuthFailed": "Could not check the Linear connection",
   "settings.linearAuth.viewer": "Signed in as {{viewer}}.",
   "settings.linearAuth.connected": "Connected through the “{{server}}” MCP server with {{method}}.",
   "settings.linearAuth.credential": "OpenCode credential: {{account}}.",

@@ -5,6 +5,7 @@ import type { PrPanelDeps } from "../../src/pr-panel/deps"
 import { markDiff, readRevision } from "../../src/pr-panel/revisions"
 import type { Details } from "../../src/pr-panel/types"
 import { createBranchActions } from "../../src/pr-panel/view/branch-actions"
+import { createDrafts } from "../../src/pr-panel/view/drafts"
 import { createFailure } from "../../src/pr-panel/view/failure"
 import { MERGE_CHANGED } from "../../src/pr-panel/view/merge-check"
 import { createReview } from "../../src/pr-panel/view/review"
@@ -134,10 +135,6 @@ test("Merge and Close act on the PR they were opened for after the panel moves t
   const second = structuredClone(first)
   createPrState({
     ...common,
-    changingState: no,
-    markingReady: no,
-    setChangingState: nothing,
-    setMarkingReady: nothing,
   }).closePr(second)
   becomes(second, details("c"))
   await press(submit)
@@ -150,10 +147,6 @@ test("Mark ready keeps its PR while it asks", async () => {
   whileConfirming = () => becomes(live, details("c"))
   const { markReady } = createPrState({
     ...common,
-    changingState: no,
-    markingReady: no,
-    setChangingState: nothing,
-    setMarkingReady: nothing,
   })
   await markReady(live)
   expect(sent).toEqual([["githubMarkReady", { prId: id }]])
@@ -162,16 +155,10 @@ test("Mark ready keeps its PR while it asks", async () => {
 const reviewing = () =>
   createReview({
     ...common,
-    approving: no,
-    convoBody: () => "",
+    drafts: createDrafts(() => "reviewing"),
     polishingConvo: no,
-    postingConvo: no,
-    setApproving: nothing,
-    setComposingConvo: nothing,
-    setConvoBody: nothing,
-    setPostingConvo: nothing,
   })
-const requesting = () => createRequestChanges({ ...common, requestingChanges: no, setRequestingChanges: nothing })
+const requesting = () => createRequestChanges(common)
 const anyway = () =>
   toasts
     .at(-1)
@@ -234,13 +221,9 @@ const branchActions = (watched: unknown[][]) =>
   createBranchActions({
     ...common,
     rerunnableRuns: () => [11, 12],
-    rerunning: () => undefined,
     setQuietUpdateOpen: nothing,
-    setRerunning: nothing,
     setUpdateMenuOpen: nothing,
-    setUpdatingBranch: nothing,
     updateMethod: () => "merge",
-    updatingBranch: no,
     watchRerun: async (pr, what, runs) => void watched.push([pr.number, what, runs]),
   })
 
@@ -261,16 +244,13 @@ test("a resolved thread shows what was asked for, even when a refresh got there 
   const pr = details()
   const { toggleResolve } = createThreadActions({
     ...common,
+    drafts: createDrafts(() => "resolving"),
     busyThreads: {},
     markThreadsSeen: nothing,
     polishingReply: no,
     pr: () => pr,
-    replyBody: () => "",
-    replyingId: () => undefined,
     setBusyThreads: nothing,
     setPrStore: (...path: unknown[]) => marks.push(path.at(-1)),
-    setReplyBody: nothing,
-    setReplyingId: nothing,
   })
   const done = toggleResolve(thread)
   Object.assign(thread, { resolved: true })
@@ -289,8 +269,12 @@ test("a thread resolved after the panel moved to a PR that hasn't loaded isn't c
     comments: [],
   } as unknown as ReviewThread
   const [store, setStore] = createStore<{ data?: Details }>({})
+  const drafts = createDrafts(() => "moving")
+  drafts.open("reply", "T")
+  drafts.write("reply", "Done")
   const actions = createThreadActions({
     ...common,
+    drafts,
     deps: {
       ...deps,
       rpc: () => ({
@@ -302,12 +286,8 @@ test("a thread resolved after the panel moved to a PR that hasn't loaded isn't c
     markThreadsSeen: nothing,
     polishingReply: no,
     pr: () => store.data,
-    replyBody: () => "Done",
-    replyingId: () => undefined,
     setBusyThreads: nothing,
     setPrStore: setStore,
-    setReplyBody: nothing,
-    setReplyingId: nothing,
   })
   setStore("data", { ...details(), threads: [thread] })
   await actions.toggleResolve(thread)

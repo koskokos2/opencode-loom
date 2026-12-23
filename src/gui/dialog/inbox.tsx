@@ -16,6 +16,7 @@ import type { DialogTab } from "./dialog-types"
 import { inboxPrStatus } from "./inbox-status"
 import { lasting, type Rule, withSnooze } from "./snooze-rules"
 import type { createMessageSearch, MessageSearchDeps } from "./message-search"
+import { PrNotice, prNotice } from "../prs/pr-notice"
 
 export type Workspace = Pick<
   MessageSearchDeps,
@@ -252,6 +253,7 @@ export function createInbox(d: InboxDeps) {
         refreshError: d.prsRefreshError?.(),
       }),
     )
+    const notice = () => (problem() ? undefined : prNotice(d.prs()))
     const problemText = () => {
       const shown = problem()
       if (!shown) return ""
@@ -286,6 +288,7 @@ export function createInbox(d: InboxDeps) {
               onInput={d.setActiveQuery}
             />
           </div>
+          <PrNotice text={notice()} />
           <Show when={problem()}>
             {(shown) => (
               <Show
@@ -308,7 +311,9 @@ export function createInbox(d: InboxDeps) {
             )}
           </Show>
           <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.active")}>
-            <Show when={!filtered().length && (!problem() || d.activeQuery().trim() || mode() === "snoozed")}>
+            <Show
+              when={!filtered().length && ((!problem() && !notice()) || d.activeQuery().trim() || mode() === "snoozed")}
+            >
               <p class="wts-muted">{ctx.t(d.activeQuery().trim() || mode() === "snoozed" ? "empty" : "inbox.clear")}</p>
             </Show>
             <For each={["needs", "ready", "running"] as const}>
@@ -321,7 +326,7 @@ export function createInbox(d: InboxDeps) {
                     </div>
                     <For each={rows()}>
                       {(item) => (
-                        <div class="wts-notice" data-group={group}>
+                        <div class="wts-notice" data-group={group} data-wts-key={item.key}>
                           <button
                             class="wts-row"
                             type="button"

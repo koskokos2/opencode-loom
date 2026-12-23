@@ -1,6 +1,6 @@
 // A GFM task item: a list marker, optionally inside block quotes, then `[ ]`, `[x]` or `[X]` and the item's text.
 const TASK_LINE = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\][ \t]+\S)/
-const FENCE = /^(?:[ \t]*>)*[ \t]{0,3}(`{3,}|~{3,})/
+const FENCE = /^(?:[ \t]*>)*[ \t]{0,3}(`{3,}(?!.*`)|~{3,})/
 
 /**
  * Where each task item's box sits in `markdown`, in document order: the offset of the space or `x` between the

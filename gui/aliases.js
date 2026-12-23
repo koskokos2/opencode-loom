@@ -4,6 +4,7 @@ const { savedValue } = require("./stores")
 const { available, decode, createDraftOpener } = require("./draft-model")
 const { aliasEditor } = require("./alias-editor")
 const { addSetting } = require("./settings-page")
+const { rowAt } = require("./picker-keys")
 const { onLocalServer, readLocalModels } = require("./local-models")
 
 /** @param {ModelAlias} alias */
@@ -65,9 +66,10 @@ function installAliases(ctx) {
   const cancelled = ctx.CreateSignal()
   const editor = aliasEditor(ctx, aliases, () => changed.Fire())
   const filter = ctx.CreateEditor()
-  let cursor = 0
+  /** The row moved to with the arrows, or empty to follow the first one that can be picked. */
+  let chosen = ""
   filter.Changed.Connect(() => {
-    cursor = 0
+    chosen = ""
   })
   /** @type {{folder:Folder,source:"popup"|"sidebar",remember:boolean}|undefined} */
   let pending
@@ -237,17 +239,21 @@ function installAliases(ctx) {
     )
     return rows.filter((row) => (row.title + " " + row.detail).toLowerCase().includes(query))
   }
+  /** Aliases change in other windows, and a chosen one that's gone leaves nothing to pick with Enter.
+   * @param {ReturnType<typeof choices>} rows */
+  const current = (rows) => rows.findIndex((row) => !row.disabled && (!chosen || row.key === chosen))
   filter.KeyPressed.Connect((key) => {
     if (!pending || !Dialog.IsOpen("choose-alias")) return
     const rows = choices()
     if (key === "Enter") {
-      if (rows[cursor] && !rows[cursor].disabled) pick(rows[cursor].value)
+      const row = rowAt(rows, current(rows))
+      if (row) pick(row.value)
       return
     }
     const direction = key === "ArrowUp" ? -1 : 1
-    for (let i = cursor + direction; i >= 0 && i < rows.length; i += direction) {
+    for (let i = current(rows) + direction; i >= 0 && i < rows.length; i += direction) {
       if (rows[i].disabled) continue
-      cursor = i
+      chosen = rows[i].key
       changed.Fire()
       break
     }
@@ -257,8 +263,7 @@ function installAliases(ctx) {
     const request = pending
     if (!request) return null
     const rows = choices()
-    const selected = rows[cursor]?.disabled ? rows.findIndex((r) => !r.disabled) : cursor
-    cursor = Math.max(0, selected)
+    const selected = current(rows)
     return ui.frame({ w: "full", h: "full", pad: 14, gap: 8 }, [
       ui.text("New session in " + request.folder.name, {
         weight: "semibold",
@@ -294,7 +299,7 @@ function installAliases(ctx) {
             estimatedRowHeight: 32,
             version: JSON.stringify([selected, rows]),
             rowKey: (i) => rows[i].key,
-            scrollToIndex: cursor,
+            scrollToIndex: selected < 0 ? undefined : selected,
             renderRow: (i) => {
               const row = rows[i]
               return aliasRow(row, i === selected, () => pick(row.value))
@@ -323,7 +328,7 @@ function installAliases(ctx) {
       const saved = decode(remembered.Get()[source], list(), models())
       if (ask || !saved) {
         filter.SetText("")
-        cursor = 0
+        chosen = ""
         pending = { folder, source, remember: !!saved }
         Dialog.Open("choose-alias")
         task.defer(() => {

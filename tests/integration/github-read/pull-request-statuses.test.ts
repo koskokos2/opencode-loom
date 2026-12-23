@@ -39,6 +39,23 @@ describe("pullRequestStatuses", () => {
     expect(graphqlQuery(call)).not.toContain("mergeStateStatus")
   })
 
+  test("keeps the statuses GitHub sent when it refuses one of the pull requests", async () => {
+    fakeGh([
+      {
+        args: [Q.statuses],
+        json: {
+          data: { nodes: [statusNode("PR_a", "APPROVED", "SUCCESS"), null] },
+          errors: [{ type: "FORBIDDEN", path: ["nodes", 1] }],
+        },
+        code: 1,
+      },
+    ])
+    expect(await pullRequestStatuses(["PR_a", "PR_b"])).toEqual({
+      status: "ok",
+      statuses: { PR_a: { review: "APPROVED", checks: "SUCCESS" } },
+    })
+  })
+
   test("adds the merge state when asked", async () => {
     fakeGh([
       {

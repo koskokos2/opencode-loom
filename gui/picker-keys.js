@@ -24,6 +24,19 @@ function sessionKeys(ctx) {
   return chord ? [chord] : []
 }
 
+/** The row an arrow key moves to. Without a highlighted row (-1), it starts from either end.
+ * @param {number} cursor @param {string} key @param {number} count */
+function step(cursor, key, count) {
+  if (key === "ArrowUp") return cursor < 1 ? count - 1 : cursor - 1
+  return (cursor + 1) % count
+}
+
+/** The highlighted row, if there is one.
+ * @template T @param {T[]} rows @param {number} cursor @returns {T|undefined} */
+function rowAt(rows, cursor) {
+  return cursor < 0 ? undefined : rows[cursor]
+}
+
 /** @param {WindowContext} ctx @param {Editor} sidebar @param {Map<string,Editor>} editors
  * @param {()=>string} selected @param {()=>void} open */
 function registerSessions(ctx, sidebar, editors, selected, open) {
@@ -54,4 +67,4 @@ function treeKeys(ctx, dialog, filter) {
     ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
   ]
 }
-module.exports = { pickerKeys, treeKeys, sessionKeys, registerSessions, sessionChord }
+module.exports = { pickerKeys, step, rowAt, treeKeys, sessionKeys, registerSessions, sessionChord }

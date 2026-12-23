@@ -368,7 +368,8 @@ function createPrData(ctx, data, watching) {
         sprintAsked,
         pendingStatuses,
         sprintError,
-        listError,
+        // Repositories left out aren't a failure to try again soon, but are said in the same place.
+        listError: listError || (lists?.status === "ok" && lists.notice) || "",
         version,
       }
     },

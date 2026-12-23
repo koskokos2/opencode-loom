@@ -15,6 +15,7 @@ import {
   prFetchReads,
   commitsCache,
   DIR_CACHE_MAX,
+  dropMissingImages,
   rangeFilesCache,
   REMOTE_CACHE_MAX,
   remoteCache,
@@ -321,6 +322,7 @@ export function createLoading(input: LoadingDeps) {
   const retryFailed = () =>
     batch(() => {
       setRangeError(undefined)
+      dropMissingImages()
       setRefreshes((n) => n + 1)
     })
   const [turnFiles, setTurnFiles] = createStore<{ loaded: boolean; files: ChangedFile[] }>({

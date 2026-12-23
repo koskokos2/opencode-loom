@@ -28,6 +28,7 @@ import { wholePairs } from "./line-selection"
 import { FILE_HEAD_HEIGHT, FLASH_MS, LINE_HEIGHT, STICKY_SCOPE_HEIGHT, WRAP_CHUNK_SIZE } from "./layout"
 import { findRowStart, type GapState, showInGap } from "./rows"
 import { type LineAnchor, spotLineOf } from "./scroll-spot"
+import { showsCode } from "./view/code-selection"
 
 export type DiffBodyDeps = {
   ctx: Context
@@ -249,6 +250,10 @@ export function createDiffBody(input: DiffBodyDeps) {
       wrapChunked,
       wrapChunks,
     } = createVirtualRows({ lines, props, rows })
+    const bindLines = (element: HTMLDivElement) => {
+      setLinesEl(element)
+      showsCode(element, () => untrack(() => ({ patch: diff()?.patch ?? "", rows: rows().items, lines: lines() })))
+    }
     const { findLine, rowOf } = createLineLookup({ lines, rows })
     createEffect(() => {
       const anchor = props.anchor
@@ -581,7 +586,7 @@ export function createDiffBody(input: DiffBodyDeps) {
                         >
                           <div
                             class="wcp-lines"
-                            ref={setLinesEl}
+                            ref={bindLines}
                             style={gutterStyle()}
                             data-wrap={props.wrap ? "" : undefined}
                             data-split={props.layout === "split" ? "" : undefined}
