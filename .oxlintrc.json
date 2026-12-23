@@ -186,7 +186,7 @@
       }
     },
     {
-      "files": ["src/gui.tsx", "src/changes-panel.tsx", "src/pr-panel.tsx", "tests/session-switch/main.tsx"],
+      "files": ["src/gui.tsx", "src/changes-panel.tsx", "tests/session-switch/main.tsx"],
       "rules": {
         "max-lines": "off"
       }

@@ -409,6 +409,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     let message = problem
     if (working) message = progressText(busyLists ? pendingStatuses : 0, busySprint ? sprint?.progress : undefined)
     const progress = progressText(git ? pendingStatuses : 0, readingSprint ? sprint?.progress : undefined)
+    const notice = git && !message ? reads.listNotice : ""
     if (!message && !rows.length && !link) message = query ? "No matching pull requests" : "No open pull requests"
     const choices = [
       ["mine", "Mine"],
@@ -490,6 +491,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
             ]
           : []),
       ]),
+      ...(notice ? [statusLine(notice, { busy: false, px: 6, slot: 13, gap: 5, h: 24 })] : []),
       ...(message && blank
         ? [
             panelState(message, {

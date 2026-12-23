@@ -4,6 +4,7 @@ import { prSelection } from "../../gui/pr-selection"
 function picker() {
   let text = ""
   let visible = true
+  let time = 1_000
   const events = {}
   const signal = (name) => ({
     Connect: (fn) => {
@@ -31,6 +32,7 @@ function picker() {
     reader,
     () => visible,
     () => {},
+    () => time,
   )
   const update = (...clusters) =>
     selection.update(
@@ -46,6 +48,7 @@ function picker() {
     menus,
     update,
     reset: selection.reset,
+    wait: (ms) => (time += ms),
     hide: () => {
       visible = false
     },
@@ -96,10 +99,51 @@ test("a picked PR that leaves the list leaves nothing picked until it returns or
   update([1, 3])
   events.key("ArrowUp")
   events.submit()
-  update([1, 4])
+  expect(opened).toEqual([2, 1])
+})
+test("the arrow keys go on from where the picked PR was", () => {
+  const { update, events, opened } = picker()
+  const after = (key, ...left) => {
+    update([1, 2, 3, 4])
+    events.key(key)
+    update(left)
+  }
+  events.key("ArrowDown")
+  after("ArrowDown", 1, 3, 4)
   events.key("ArrowDown")
   events.submit()
-  expect(opened).toEqual([2, 3, 1])
+  // From 3 to 4, which then goes along with 3: down wraps to the top and up takes the last one.
+  after("ArrowDown", 1, 2)
+  events.key("ArrowDown")
+  events.submit()
+  after("ArrowUp", 1, 2)
+  events.key("ArrowUp")
+  events.submit()
+  expect(opened).toEqual([3, 1, 2])
+})
+test("a first PR nobody picked gives way to the new first one, which Enter opens once it could be seen", () => {
+  const { update, events, opened, wait, editor } = picker()
+  update([1, 2])
+  expect(update([2, 3])).toEqual({ highlighted: "example/demo#2", clusterIndex: 0 })
+  events.submit()
+  wait(399)
+  update([2, 3])
+  events.submit()
+  expect(opened).toEqual([])
+  wait(1)
+  events.submit()
+  // Also when the list was empty in between.
+  update([])
+  update([4, 5])
+  events.submit()
+  expect(opened).toEqual([2])
+  // Moving to a PR, or searching, is the person's own doing.
+  events.key("ArrowDown")
+  events.submit()
+  editor.SetText("six")
+  update([6])
+  events.submit()
+  expect(opened).toEqual([2, 5, 6])
 })
 test("a new search or source picks its first PR after the picked one is gone", () => {
   const { update, events, editor, opened, reset } = picker()

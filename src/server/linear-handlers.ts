@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path"
 import { pullRequestsByRef } from "../github/pr-lists"
 import { currentName } from "../github/repo-names"
-import { folderRepos, foldersFor } from "../github/repos"
+import { folderRepos, foldersFor, LISTED_FRESH_MS } from "../github/repos"
 import {
   linearAuth,
   linearAvailable,
@@ -52,7 +52,7 @@ export const linearHandlers = ({ ctx }: Server) =>
       const directories = input.directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES)
       const [sprint, known] = await Promise.all([
         linearSprint(ctx, !!force, hiddenTeams ?? [], !!poll),
-        folderRepos(directories),
+        folderRepos(directories, poll ? undefined : LISTED_FRESH_MS),
       ])
       const { folders } = known
       if (sprint.status !== "ok") {

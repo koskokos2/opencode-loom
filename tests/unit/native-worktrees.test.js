@@ -62,7 +62,7 @@ function host(answers, { bare = false, tabs = [], empty = true, request, shown }
   }))
   const data = {
     projects: () => [{ id: "p", canonical, directories: [canonical, directory] }],
-    rpc: async () => ({ states }),
+    rpc: async (method) => (method === "gitNested" ? { worktrees: [], repositories: [], complete: true } : { states }),
     index: { list: () => [] },
     agents: { running: new Map() },
     archiving: new Set(),

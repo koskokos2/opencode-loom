@@ -81,13 +81,14 @@ const forkTracking = async (directory: string, branch: string, signal: AbortSign
   const key = `${directory}\0${branch}`
   const cached = trackedForks.get(key)
   if (cached && Date.now() - cached.checked < TRACKING_TTL_MS) return cached.tracking
-  const [remote, merge] = await Promise.all([
-    capture(directory, ["config", "--get", `branch.${branch}.remote`], signal),
-    capture(directory, ["config", "--get", `branch.${branch}.merge`], signal),
-  ])
+  const read = (name: string) => runGitRead(["-C", directory, "config", "--get", `branch.${branch}.${name}`], signal)
+  const [remote, merge] = await Promise.all([read("remote"), read("merge")])
   if (signal.aborted) return undefined
-  const repo = remote ? githubRepo(remote) : undefined
-  const head = merge?.trim().startsWith("refs/heads/") ? merge.trim().slice("refs/heads/".length) : undefined
+  // git exits with 1 when a setting is missing. Anything else is no answer, so the last one stands.
+  if ([remote, merge].some(({ code }) => code !== 0 && code !== 1)) return cached?.tracking
+  const repo = githubRepo(remote.stdout)
+  const ref = merge.stdout.trim()
+  const head = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : undefined
   const tracking = repo && head ? `${repo}:${head}` : undefined
   trackedForks.set(key, { checked: Date.now(), ...(tracking ? { tracking } : {}) })
   return tracking
@@ -120,10 +121,10 @@ const pushTarget = async ({ directory, branch, upstream }: GitState, signal: Abo
         ? branch
         : ""
   // `pushRemote` can be a URL instead of a remote's name.
-  const url = target
-    ? ((await capture(directory, ["remote", "get-url", "--push", remote], signal)) ?? remote).trim()
-    : ""
+  const named = target ? await runGitRead(["-C", directory, "remote", "get-url", "--push", remote], signal) : undefined
   if (signal.aborted) return undefined
+  if (named && named.code !== 0 && !/no such remote/i.test(named.stderr)) return cached?.pushes
+  const url = named ? (named.code === 0 ? named.stdout : remote).trim() : ""
   const known = githubRepo(url)
   const repo = known ?? aliasedRepo(url)
   const plain = known && remote === "origin" && upstream === `origin/${target}`

@@ -133,6 +133,50 @@ test("without moving, the highlight goes to the first result when that one is de
   expect(view.selected()).toBe("Old")
 })
 
+test("Enter waits a moment after another first result took its place by itself, but not after a search", async () => {
+  let results = [recent, old]
+  const view = history(() => ({ status: "ok", results }))
+  let now = 1000
+  view.ctx.services.System.Now = () => now
+  await view.search("deploy")
+  results = [old, recent]
+  view.emit("session.archived")
+  await timers.settle()
+  expect(view.selected()).toBe("Old")
+  view.submit()
+  expect(view.state.tabs).toEqual([])
+  results = [recent]
+  await view.search("deployed")
+  view.submit()
+  expect(view.state.tabs).toEqual([{ sessionId: "Recent", server: "local" }])
+
+  results = [recent, old]
+  const later = history(() => ({ status: "ok", results }))
+  later.ctx.services.System.Now = () => now
+  await later.search("deploy")
+  results = [old]
+  later.emit("session.deleted")
+  await timers.settle()
+  now += 400
+  later.submit()
+  expect(later.state.tabs).toEqual([{ sessionId: "Old", server: "local" }])
+})
+
+test("the arrows go on from the place of a deleted result, and sorting starts at the top", async () => {
+  const third = hit("Third", 5)
+  let results = [recent, old, third]
+  const view = history(() => ({ status: "ok", results }))
+  await view.search("deploy")
+  view.editor.KeyPressed.Fire("ArrowDown")
+  results = [recent, third]
+  view.emit("session.deleted")
+  await timers.settle()
+  view.editor.KeyPressed.Fire("ArrowDown")
+  expect(view.row("Third").selected).toBe(true)
+  find(view.render(), "loom-history-sort").onPress()
+  expect(view.selected()).toBe("Recent")
+})
+
 test("sorting reorders the loaded results without another search", async () => {
   const view = history(both)
   await view.search("deploy")

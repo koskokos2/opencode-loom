@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from "node:path"
 import { MAX_DIRECTORIES } from "../server/limits"
 import { keepFetchHead } from "./fetch-head"
 import { retryRefClash } from "./ref-clash"
-import { capture, GIT_ENV } from "./run"
+import { capture, GIT_ENV, runGitRead } from "./run"
 
 // Background fetching follows VS Code's git.autofetch: each repository at most once per period (the caller's setting,
 // at least MIN_FETCH_PERIOD_MS), one fetch at a time, failures ignored. Worktrees share remote-tracking branches, so they fetch once through their common git dir.
@@ -25,16 +25,18 @@ const nearestGit = async (directory: string) => {
 }
 
 const commonDirs = new Map<string, { git: string; value: string }>()
-export const commonDir = async (directory: string) => {
+/** `failed` when git couldn't say, rather than that the folder is in no repository. */
+const readCommonDir = async (directory: string): Promise<{ value?: string; failed?: boolean }> => {
   const git = await nearestGit(directory)
   const cached = commonDirs.get(directory)
-  if (git && cached?.git === git) return cached.value
-  const output = await capture(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
-  const value = output?.trim()
+  if (git && cached?.git === git) return { value: cached.value }
+  const output = await runGitRead(["-C", directory, "rev-parse", "--path-format=absolute", "--git-common-dir"])
+  const value = output.code === 0 ? output.stdout.trim() : ""
   if (git && value) commonDirs.set(directory, { git, value })
   else commonDirs.delete(directory)
-  return value
+  return value ? { value } : { failed: !/not a git repository/i.test(output.stderr) }
 }
+export const commonDir = async (directory: string) => (await readCommonDir(directory)).value
 
 // Kept on globalThis because a plugin reload evaluates this module again, and forgetting the times would fetch every
 // repository after each reload.
@@ -100,20 +102,23 @@ export const fetchRepo = async (repo: string, folders: string[]) => {
 }
 
 // Folders grouped by the repository they belong to; worktrees of one repo share its common git dir. Folders outside
-// any repository are remembered for a while, so periodic callers don't start git for them on every call.
+// any repository are remembered for a while, so periodic callers don't start git for them on every call. One git
+// couldn't answer for is only left out until the next round, as each try can take until the timeout.
 const NOT_A_REPO_TTL_MS = 5 * 60_000
-const notRepos = new Map<string, number>()
+const FAILED_TTL_MS = 20_000
+/** When to ask about a folder again. */
+const skippedUntil = new Map<string, number>()
 export const foldersByRepo = async (directories: string[]) => {
   const repos = new Map<string, string[]>()
   const now = Date.now()
   for (const directory of directories.slice(0, MAX_DIRECTORIES)) {
-    if (!isAbsolute(directory) || now - (notRepos.get(directory) ?? -Infinity) < NOT_A_REPO_TTL_MS) continue
-    const repo = await commonDir(directory)
+    if (!isAbsolute(directory) || now < (skippedUntil.get(directory) ?? 0)) continue
+    const { value: repo, failed } = await readCommonDir(directory)
     if (!repo) {
-      notRepos.set(directory, now)
+      skippedUntil.set(directory, Date.now() + (failed ? FAILED_TTL_MS : NOT_A_REPO_TTL_MS))
       continue
     }
-    notRepos.delete(directory)
+    skippedUntil.delete(directory)
     repos.set(repo, [...(repos.get(repo) ?? []), directory])
   }
   return repos

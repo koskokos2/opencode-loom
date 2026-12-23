@@ -1,9 +1,10 @@
 import type { Accessor, Setter } from "solid-js"
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
+import { batch, createEffect, createSignal, onCleanup, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import { reconcile } from "solid-js/store"
 import { putLru } from "../../lru"
-import type { ConversationCursors, PrConversationComment, ReviewThread } from "../../rpc/github-types"
+import type { Lane } from "../../requests"
+import type { ReviewThread } from "../../rpc/github-types"
 import { PR_CACHE_MAX, prCache } from "../cache"
 import type { PrPanelDeps } from "../deps"
 import { POLL_MS, TICK_MS } from "../layout"
@@ -16,11 +17,12 @@ import {
   type PrSpot,
   type PrTab,
   type PrTarget,
+  type Rpc,
   SEEN_KNOWN_KEPT,
   type ThreadGroup,
 } from "../types"
 import type { Drafts } from "./drafts"
-import type { EarlierComments } from "./earlier-comments"
+import type { Older } from "./older"
 import type { createThreadGroups } from "./thread-groups"
 
 export type LoadingDeps = {
@@ -32,16 +34,13 @@ export type LoadingDeps = {
   fileSection: ReturnType<typeof createThreadGroups>["fileSection"]
   groupPaths: ReturnType<typeof createThreadGroups>["groupPaths"]
   memoryKey: () => string
-  older: Accessor<PrConversationComment[]>
-  olderLoaded: Accessor<boolean>
-  olderMore: Accessor<ConversationCursors | undefined>
+  older: Older
   pr: () => Details | undefined
   rootElement: () => HTMLDivElement | undefined
   setActiveFile: Setter<string | undefined>
   setActiveTab: Setter<"threads" | "conversation" | "checks" | "description">
   setBlockersOpen: Setter<boolean>
   setCollapsedThreads: SetStoreFunction<Partial<Record<string, boolean>>>
-  setEarlier: SetStoreFunction<EarlierComments>
   setExpandedBots: SetStoreFunction<Partial<Record<string, boolean>>>
   setFadeBottom: Setter<boolean>
   setFadeTop: Setter<boolean>
@@ -50,9 +49,6 @@ export type LoadingDeps = {
   setLoadError: Setter<LoadError | undefined>
   setLoading: Setter<boolean>
   setNow: Setter<number>
-  setOlder: Setter<PrConversationComment[]>
-  setOlderLoaded: Setter<boolean>
-  setOlderMore: Setter<ConversationCursors | undefined>
   setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPrStore: SetStoreFunction<{ data?: Details }>
   setQuietUpdateOpen: Setter<boolean>
@@ -75,15 +71,12 @@ export function createLoading(input: LoadingDeps) {
     groupPaths,
     memoryKey,
     older,
-    olderLoaded,
-    olderMore,
     pr,
     rootElement,
     setActiveFile,
     setActiveTab,
     setBlockersOpen,
     setCollapsedThreads,
-    setEarlier,
     setExpandedBots,
     setFadeBottom,
     setFadeTop,
@@ -92,9 +85,6 @@ export function createLoading(input: LoadingDeps) {
     setLoadError,
     setLoading,
     setNow,
-    setOlder,
-    setOlderLoaded,
-    setOlderMore,
     setOpenRead,
     setPrStore,
     setQuietUpdateOpen,
@@ -172,7 +162,7 @@ export function createLoading(input: LoadingDeps) {
   }
   createEffect(() => {
     void pr()
-    void older()
+    void older.olderComments().length
     requestAnimationFrame(restoreSpot)
   })
 
@@ -247,14 +237,10 @@ export function createLoading(input: LoadingDeps) {
         : [],
     )
   }
-  const cacheOlder = (key: string) => {
-    const cached = prCache.get(key)
-    if (!cached) return
-    cached.older = older()
-    cached.olderMore = olderMore()
-    cached.olderLoaded = olderLoaded()
-  }
   let generation = 0
+  /** Reads a PR, not necessarily the one shown. `fresh` waits for a read that starts after the call. */
+  const readPr = (rpc: Rpc, item: PrTarget, options: { fresh: boolean; lane: Lane }) =>
+    deps.readPullRequest ? deps.readPullRequest(item, options) : rpc.githubPullRequest(item)
   // `auto` loads, on opening and polling, may share a read already running; any other load follows an action or a
   // click and waits for a read that starts after it.
   const load = async (options?: { absorbThread?: string; auto?: "open" | "poll" }) => {
@@ -262,14 +248,13 @@ export function createLoading(input: LoadingDeps) {
     const currentTarget = target()
     if (!rpc || !currentTarget) return
     const current = ++generation
+    if (!options?.auto) older.expire()
     setLoading(true)
     try {
-      const next = deps.readPullRequest
-        ? await deps.readPullRequest(currentTarget, {
-            fresh: !options?.auto,
-            lane: options?.auto === "poll" ? "background" : "interactive",
-          })
-        : await rpc.githubPullRequest(currentTarget)
+      const next = await readPr(rpc, currentTarget, {
+        fresh: !options?.auto,
+        lane: options?.auto === "poll" ? "background" : "interactive",
+      })
       if (current !== generation) return
       if (next.status === "ok" && next.pr) {
         const comments = watched(next.pr)
@@ -292,23 +277,18 @@ export function createLoading(input: LoadingDeps) {
           deps.setSeen(seenKey(), seen)
         }
         setFresh(freshOf(next.pr))
-        const known = prCache.get(seenKey())
-        putLru(
-          prCache,
-          seenKey(),
-          {
-            data: structuredClone(next.pr),
-            older: known?.older ?? [],
-            olderMore: known?.olderMore,
-            olderLoaded: known?.olderLoaded ?? false,
-          },
-          PR_CACHE_MAX,
-        )
-        setPrStore("data", reconcile(next.pr, { key: "id" }))
-        setLoadError(undefined)
         const loaded = next.pr
+        const saved = prCache.get(seenKey())?.older
+        batch(() => {
+          older.follow(loaded)
+          const kept = loaded.conversationMore ? (older.save() ?? saved) : undefined
+          putLru(prCache, seenKey(), { data: structuredClone(loaded), older: kept }, PR_CACHE_MAX)
+          setPrStore("data", reconcile(loaded, { key: "id" }))
+        })
+        setLoadError(undefined)
         deps.onStatus?.(loaded, loaded.threads.filter((thread) => threadWaitsForViewer(loaded, thread)).length)
         queueMicrotask(() => updateScrollEdges())
+        await older.refresh()
       } else {
         setLoadError({
           status: next.status === "ok" ? "error" : next.status,
@@ -333,9 +313,7 @@ export function createLoading(input: LoadingDeps) {
     setFresh(cached ? freshOf(cached.data) : new Set<string>())
     setOpenRead(reconcile({}))
     setFlashId(undefined)
-    setOlder(cached?.older ?? [])
-    setOlderMore(cached?.olderMore)
-    setOlderLoaded(cached?.olderLoaded ?? false)
+    untrack(() => older.reset(cached?.older))
     // Setting one PR over another would merge them, leaving fields that only the old one had.
     setPrStore("data", undefined)
     if (cached) setPrStore("data", structuredClone(cached.data))
@@ -348,7 +326,6 @@ export function createLoading(input: LoadingDeps) {
     setShownGroups(undefined)
     setFilterEpoch((epoch) => epoch + 1)
     setCollapsedThreads(reconcile({}))
-    setEarlier(reconcile({}))
     setExpandedBots(reconcile({}))
     setActiveFile(undefined)
     untrack(drafts.tidy)
@@ -406,7 +383,6 @@ export function createLoading(input: LoadingDeps) {
   const markThreadsSeen = (threads: readonly ReviewThread[]) =>
     markCommentsSeen(threads.flatMap((thread) => thread.comments.map((comment) => comment.url)))
   return {
-    cacheOlder,
     closedOrMerged,
     fresh,
     load,
@@ -415,6 +391,7 @@ export function createLoading(input: LoadingDeps) {
     markThreadsSeen,
     observeScroll,
     onScroll,
+    readPr,
     scrollElement,
     seenKey,
     switchTab,

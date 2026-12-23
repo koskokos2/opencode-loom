@@ -185,6 +185,16 @@ export function createPrList(deps: PrListDeps) {
         }
       if (filter() === "sprint") return sprintStatus()
       if (result.repos.length === 0) return { message: ctx.t("prs.noRepos") }
+      if (filter() === "requested" && !result.requested)
+        return {
+          message: prsLoading() ? (
+            <>
+              <ui.Loader size="small" /> {ctx.t("prs.loading")}
+            </>
+          ) : (
+            ctx.t("prs.failed", { message: ctx.t("prs.step.requested") })
+          ),
+        }
       if (listed().length === 0) return { message: ctx.t(filter() === "requested" ? "prs.noneRequested" : "prs.none") }
       if (visible().length === 0) return { message: ctx.t("prs.noMatch"), actions: <ClearSearch set={setPrQuery} /> }
       return undefined

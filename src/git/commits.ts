@@ -295,11 +295,13 @@ export async function commitPromptContext(
   signal?: AbortSignal,
   snapshot?: { head: string; tree: string },
 ) {
+  // Git otherwise writes letters outside ASCII in file names as numbers.
+  const names = ["-c", "core.quotePath=false"]
   const staged = snapshot ? [snapshot.head, snapshot.tree] : ["--cached"]
   const [recent, stagedStat, stagedDiff] = await Promise.all([
     git(directory, ["log", "--no-show-signature", "-n", "5", "--format=%s", snapshot?.head ?? "HEAD"], signal),
-    git(directory, ["diff", ...staged, "--stat", "--no-color"], signal),
-    git(directory, ["diff", ...staged, "--no-color", "--no-ext-diff", "-U3"], signal),
+    git(directory, [...names, "diff", ...staged, "--stat", "--no-color"], signal),
+    git(directory, [...names, "diff", ...staged, "--no-color", "--no-ext-diff", "-U3"], signal),
   ])
   if (stagedStat.stdout.trim() || stagedDiff.stdout.trim()) {
     return {
@@ -311,12 +313,12 @@ export async function commitPromptContext(
   }
   if (snapshot) return
   const [workStat, workDiff, untracked] = await Promise.all([
-    git(directory, ["diff", "--stat", "--no-color"], signal),
-    git(directory, ["diff", "--no-color", "--no-ext-diff", "-U3"], signal),
-    git(directory, ["ls-files", "--others", "--exclude-standard"], signal),
+    git(directory, [...names, "diff", "--stat", "--no-color"], signal),
+    git(directory, [...names, "diff", "--no-color", "--no-ext-diff", "-U3"], signal),
+    git(directory, ["ls-files", "--others", "--exclude-standard", "-z"], signal),
   ])
   const extraFiles = untracked.stdout
-    .split("\n")
+    .split("\0")
     .filter(Boolean)
     .slice(0, 40)
     .map((path) => `new file: ${path}`)

@@ -40,6 +40,7 @@ var __export = (target, all) => {
 var exports_threads = {};
 __export(exports_threads, {
   STARTED_SKEW_MS: () => STARTED_SKEW_MS,
+  othersReplied: () => othersReplied,
   threadWaitsForViewer: () => threadWaitsForViewer
 });
 module.exports = __toCommonJS(exports_threads);
@@ -62,3 +63,8 @@ var threadWaitsForViewer = (pr, thread) => !!pr.viewer && waitingForViewer({
     pending: comment.pending
   }))
 }, pr.viewerIsAuthor);
+var othersReplied = (viewer, now, shown) => {
+  const known = new Set(shown.comments.map((comment) => comment.id));
+  const last = Math.max(...now.comments.map((comment, index) => known.has(comment.id) ? index : -1));
+  return now.comments.slice(last + 1).some((comment) => comment.author !== viewer);
+};

@@ -475,12 +475,24 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
             )}
           </For>
           <Show when={matches(ctx.t("aliases.defaultModel"))}>
-            <button type="button" role="option" class="wts-row wla-choice" onClick={() => pick({ type: "default" })}>
+            <button
+              type="button"
+              role="option"
+              class="wts-row wla-choice"
+              data-wts-key="default"
+              onClick={() => pick({ type: "default" })}
+            >
               <span class="wts-label">{ctx.t("aliases.defaultModel")}</span>
             </button>
           </Show>
           <Show when={matches(ctx.t("aliases.otherModel"))}>
-            <button type="button" role="option" class="wts-row wla-choice" onClick={() => pick({ type: "picker" })}>
+            <button
+              type="button"
+              role="option"
+              class="wts-row wla-choice"
+              data-wts-key="picker"
+              onClick={() => pick({ type: "picker" })}
+            >
               <span class="wts-label">{ctx.t("aliases.otherModel")}</span>
             </button>
           </Show>

@@ -6,6 +6,7 @@ import { suggestionTarget } from "../thread-text"
 import type { Details } from "../types"
 import { clicked } from "./clicked"
 import { lostReply, reportUnconfirmed } from "./failure"
+import { startWrite } from "./running"
 
 export type SuggestionsDeps = {
   ask: (currentPr: Details, threads: readonly ReviewThread[], mode?: "assess" | "fix") => void
@@ -14,10 +15,11 @@ export type SuggestionsDeps = {
   deps: PrPanelDeps
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
   markThreadsSeen: (threads: readonly ReviewThread[]) => void
+  pr: () => Details | undefined
 }
 
 export function createSuggestions(input: SuggestionsDeps) {
-  const { ask, closedOrMerged, ctx, deps, load, markThreadsSeen } = input
+  const { ask, closedOrMerged, ctx, deps, load, markThreadsSeen, pr } = input
 
   type ThreadComment = ReviewThread["comments"][number]
   const commitSuggestion = async (
@@ -44,6 +46,7 @@ export function createSuggestions(input: SuggestionsDeps) {
         description: output,
         actions: [{ label: ctx.t("pr.fixWithAgent"), run: () => ask(currentPr, [thread], "fix") }],
       })
+    const written = startWrite(currentPr)
     try {
       const result = await rpc.githubCommitSuggestion({
         repo: currentPr.repo,
@@ -64,6 +67,8 @@ export function createSuggestions(input: SuggestionsDeps) {
       await load()
     } catch (cause) {
       fail(lostReply(cause))
+    } finally {
+      written()
     }
   }
   // Committing on GitHub needs the lines the suggestion replaces to still be where the thread is, push access, and
@@ -84,10 +89,15 @@ export function createSuggestions(input: SuggestionsDeps) {
 
   const toggleTask = async (comment: { id: string; body: string }, index: number, checked: boolean) => {
     const rpc = deps.rpc()
-    if (!rpc) return false
-    const fail = (output: string) =>
-      reportUnconfirmed(ctx, output, load) ||
-      ctx.toast.show({ variant: "error", title: ctx.t("pr.taskFailed"), description: output })
+    const currentPr = pr()
+    if (!rpc || !currentPr) return false
+    /** Returns whether it already reads the PR again. */
+    const fail = (output: string) => {
+      const reported = reportUnconfirmed(ctx, output, load)
+      if (!reported) ctx.toast.show({ variant: "error", title: ctx.t("pr.taskFailed"), description: output })
+      return reported
+    }
+    const written = startWrite(currentPr)
     try {
       const result = await rpc.githubSetCommentTask({
         id: comment.id,
@@ -96,7 +106,7 @@ export function createSuggestions(input: SuggestionsDeps) {
         expected: comment.body,
       })
       if (!result.ok) {
-        fail(result.output)
+        if (!fail(result.output)) void load()
         return false
       }
       await load()
@@ -104,6 +114,8 @@ export function createSuggestions(input: SuggestionsDeps) {
     } catch (cause) {
       fail(lostReply(cause))
       return false
+    } finally {
+      written()
     }
   }
   return { suggestionContext, toggleTask }

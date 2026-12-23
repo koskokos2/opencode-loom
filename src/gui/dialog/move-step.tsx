@@ -120,6 +120,7 @@ export function createMoveStep(deps: MoveStepDeps) {
                 type="button"
                 role="option"
                 class="wts-row wts-new-row wts-move-row"
+                data-wts-key="new"
                 title={ctx.t("move.explain")}
                 onClick={() => void finishMove(props.session)}
               >
@@ -136,6 +137,7 @@ export function createMoveStep(deps: MoveStepDeps) {
                     type="button"
                     role="option"
                     class="wts-row wts-new-row wts-move-row"
+                    data-wts-key={directory}
                     data-color={groupFor(directory)?.color}
                     disabled={current()}
                     title={directory}

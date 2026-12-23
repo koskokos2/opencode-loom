@@ -254,7 +254,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
       <Show when={elsewhere()}>
         {(label) => (
           <div class="wts-more wts-text-wider">
-            <button type="button" class="wts-more-button" onClick={() => setMessageScope("all")}>
+            <button type="button" class="wts-more-button" data-wts-key="wider" onClick={() => setMessageScope("all")}>
               {label()}
             </button>
           </div>
@@ -549,6 +549,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
                           class="wts-row wts-session-row wts-text-row"
                           classList={{ "wts-active": activeID() === item.sessionID }}
                           data-session-id={item.sessionID}
+                          data-wts-key={item.sessionID}
                           aria-expanded={anchorOf(item) ? expanded() === item.sessionID : undefined}
                           title={titleOf(item)}
                           onClick={() => {
@@ -686,7 +687,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
           </Match>
           <Match when={!settled() && results().length === 0}>
             <EmptyState>
-              <ui.Loader size="small" /> {ctx.t("messages.searching")}
+              <ui.Loader size="small" /> <span aria-busy="true">{ctx.t("messages.searching")}</span>
             </EmptyState>
           </Match>
           <Match when={settled() && status() === "error"}>

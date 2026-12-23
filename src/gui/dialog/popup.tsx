@@ -1,6 +1,6 @@
 import type { Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
-import { createEffect, For, Match, onCleanup, onMount, Show, Switch } from "solid-js"
+import { createEffect, createMemo, For, Match, onCleanup, onMount, Show, Switch } from "solid-js"
 import { createAliases } from "../../aliases"
 import type { Lane } from "../../requests"
 import type { PullRequests } from "../../rpc/github-types"
@@ -24,6 +24,7 @@ import type { DialogTab } from "./dialog-types"
 import type { createHints } from "./hints"
 import { POPUP_HINT_USES } from "./hints"
 import type { createNewSessionFlow } from "./new-session"
+import type { createQueries } from "./queries"
 import { createRowHighlight } from "./row-highlight"
 
 // Rows PageUp and PageDown move the pop-up's highlight.
@@ -54,6 +55,7 @@ export type PopupDeps = {
   makeSearch: ReturnType<typeof createSidebarSearch>["makeSearch"]
   menu: ReturnType<typeof createContextMenu>["menu"]
   MessageSearch: (props: { onPick?: () => void }) => JSX.Element
+  messageScope: ReturnType<typeof createQueries>["messageScope"]
   moveOpenedPopup: ReturnType<typeof createMoves>["moveOpenedPopup"]
   moveStep: ReturnType<typeof createMoves>["moveStep"]
   MoveStep: ReturnType<typeof createNewSessionFlow>["MoveStep"]
@@ -128,6 +130,7 @@ export function createPopup(deps: () => PopupDeps) {
       makeSearch,
       menu,
       MessageSearch,
+      messageScope,
       moveOpenedPopup,
       moveStep,
       MoveStep,
@@ -302,8 +305,15 @@ export function createPopup(deps: () => PopupDeps) {
       onCleanup(() => document.removeEventListener("keydown", cycleTabs, true))
 
       // Enter acts like a click on the highlighted row; so does Space while the search is empty.
-      const row = createRowHighlight(() => root)
-      const { highlight, highlightFirst, rows } = row
+      const buttonOf = (element: HTMLElement) =>
+        element instanceof HTMLButtonElement ? element : element.querySelector<HTMLElement>(".wts-worktree-toggle")
+      const row = createRowHighlight(
+        () => root,
+        (element, held) =>
+          buttonOf(element)?.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, ...held }),
+          ),
+      )
       const MOVES: Partial<Record<string, number>> = {
         ArrowDown: 1,
         ArrowUp: -1,
@@ -314,8 +324,11 @@ export function createPopup(deps: () => PopupDeps) {
       }
       let fromKeys = false
       const navigate = (event: KeyboardEvent) => {
+        // A held Enter repeats without the modifiers once those are released.
+        if (event.repeat && event.key === "Enter" && row.waiting()) return consume(event)
+        row.stay()
         if (menu() || event.isComposing || elsewhere(event)) return
-        row.recover()
+        row.settle()
         const highlighted = row.current()
         const menuKey =
           (event.shiftKey && event.key === "F10") ||
@@ -346,8 +359,6 @@ export function createPopup(deps: () => PopupDeps) {
           search.select()
           return
         }
-        // History moves to another place to search.
-        if (event.altKey && event.code === "KeyP") row.followFirst()
         if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "Enter")) return
         if (event.target instanceof Element && event.target.closest(".wts-tabs-end")) return
         const field = event.target instanceof HTMLInputElement ? event.target : undefined
@@ -357,27 +368,13 @@ export function createPopup(deps: () => PopupDeps) {
         if (move !== undefined) {
           // Home and End keep moving the caret in a search that has text.
           if (!Number.isFinite(move) && field?.value) return
-          const list = rows()
+          const list = row.rows()
           if (list.length === 0) return
           consume(event)
           const last = list.length - 1
-          const index = highlighted ? list.indexOf(highlighted) : -1
-          const next = !Number.isFinite(move)
-            ? move < 0
-              ? 0
-              : last
-            : Math.abs(move) === 1
-              ? index === -1
-                ? move === 1
-                  ? 0
-                  : last
-                : (index + move + list.length) % list.length
-              : index === -1
-                ? move > 0
-                  ? 0
-                  : last
-                : Math.max(0, Math.min(last, index + move))
-          highlight(list[next], "keys")
+          const next = row.position(list, move) + move
+          const wrapped = Math.abs(move) === 1 ? (next + list.length) % list.length : next
+          row.highlight(list[Math.max(0, Math.min(last, wrapped))], "keys")
           return
         }
         // On the PRs tab, Left and Right first move through its lists, then on to the next tab.
@@ -396,8 +393,6 @@ export function createPopup(deps: () => PopupDeps) {
         ) {
           consume(event)
           setPrFilter(toward)
-          highlight(undefined)
-          highlightFirst()
           return
         }
         // A highlight left by the pointer doesn't take Left and Right away from switching tabs.
@@ -414,25 +409,27 @@ export function createPopup(deps: () => PopupDeps) {
           moveTab(event.key === "ArrowLeft" ? -1 : 1)
           return
         }
+        // The rows of the last search stay on screen until the next one is answered, so Enter waits for that answer.
+        if (event.key === "Enter" && (highlighted ? row.source() === "first" : field) && row.pending()) {
+          consume(event)
+          row.openFirst(event)
+          return
+        }
         if (!highlighted) return
         // Space types into the search unless a key or the pointer moved the highlight; Enter always takes it.
-        if (event.key === "Enter" || (event.key === " " && !field?.value && row.source() !== "typed")) {
+        if (event.key === "Enter" || (event.key === " " && !field?.value && row.source() !== "first")) {
           consume(event)
+          if (row.unseen()) return
           // ⌥ may have gone down before the pop-up was listening for it.
           if (event.key === "Enter") setAskAliasKey(event.altKey)
-          const target =
-            highlighted instanceof HTMLButtonElement
-              ? highlighted
-              : highlighted.querySelector<HTMLElement>(".wts-worktree-toggle")
-          target?.click()
+          buttonOf(highlighted)?.click()
         }
       }
       const typed = (event: Event) => {
         if (elsewhere(event)) return
         const input = event.target
         if (!(input instanceof HTMLInputElement) || input.type === "checkbox" || !root?.contains(input)) return
-        row.followFirst()
-        highlightFirst(input)
+        row.restart()
       }
       const listChanged = new MutationObserver(row.listChanged)
       onMount(() => {
@@ -464,6 +461,7 @@ export function createPopup(deps: () => PopupDeps) {
       document.addEventListener("input", typed, true)
       document.addEventListener("click", clicked, true)
       document.addEventListener("contextmenu", clicked, true)
+      document.addEventListener("scroll", row.scrolled, true)
       document.addEventListener("keydown", modifiers, true)
       document.addEventListener("keyup", modifiers, true)
       window.addEventListener("blur", released)
@@ -474,6 +472,7 @@ export function createPopup(deps: () => PopupDeps) {
         document.removeEventListener("input", typed, true)
         document.removeEventListener("click", clicked, true)
         document.removeEventListener("contextmenu", clicked, true)
+        document.removeEventListener("scroll", row.scrolled, true)
         document.removeEventListener("keydown", modifiers, true)
         document.removeEventListener("keyup", modifiers, true)
         window.removeEventListener("blur", released)
@@ -493,15 +492,19 @@ export function createPopup(deps: () => PopupDeps) {
       }
       let shownTab = dialogTab()
       let shownStep: unknown
+      // What the person chose to list. The PR and History lists have their own switches within a tab.
+      const listing = createMemo(() =>
+        JSON.stringify([tabQuery(dialogTab())[0](), dialogSearch.messages(), prView(), messageScope()]),
+      )
       createEffect(() => {
         const { tab, direct } = dialogSelection()
         const tabs = visibleTabs()
         if (!tabs.includes(tab) && !direct) return setDialogTab(tabs[0])
         if (direct && tabs.includes(tab)) return setDialogTabSignal({ tab })
         const step = moveStep() ?? aliasFolder() ?? reviewStep() ?? prStep()
-        highlight(undefined)
+        listing()
         if (tab !== shownTab || (shownStep && !step)) focusSearch()
-        highlightFirst()
+        row.restart()
         shownTab = tab
         shownStep = step
       })

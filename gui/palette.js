@@ -1,7 +1,7 @@
 const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
-const { pickerKeys, step, rowAt, sessionKeys } = require("./picker-keys")
+const { pickerKeys, rowAt, rowCursor, sessionKeys } = require("./picker-keys")
 const { paletteQuery } = require("./generated/palette-query")
 const { results } = require("./palette-model")
 const { onLocalConnection } = require("./server-events")
@@ -18,8 +18,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
   let active = false
   let revision = 0
   let openings = 0
-  let cursor = 0
-  let selection = ""
+  const cursor = rowCursor(() => System.Now())
   let rendered = ""
   let checkedSprint = false
   /** @type {Result[]} */
@@ -36,16 +35,14 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     timer?.cancel()
     rows = []
     history = []
-    selection = ""
-    cursor = 0
     rendered = ""
   }
-  /** @param {string} [picked] */
-  function search(picked = "") {
+  /** @param {boolean} [again] The same text, so the picked row stays picked. */
+  function search(again = false) {
     if (!active) return
     stop()
     active = true
-    selection = picked
+    if (!again) cursor.reset()
     changed.Fire()
     const token = revision
     const text = editor.Text()
@@ -75,8 +72,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     })
   }
   editor.Changed.Connect(() => search())
-  // The same text, so the picked row stays picked.
-  onLocalConnection(ctx, () => search(selection))
+  onLocalConnection(ctx, () => search(true))
   function start() {
     checkedSprint = false
     active = true
@@ -181,12 +177,14 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (key === "Escape") return editor.SetText("")
     if (!rows.length) return
     if (key === "Shift+Enter" || key === "mod+.") {
-      const row = rowAt(rows, cursor)
+      const row = rowAt(rows, cursor.at())
       return void (row && actions(row))
     }
     if (key !== "ArrowDown" && key !== "ArrowUp") return
-    cursor = step(cursor, key, rows.length)
-    selection = rows[cursor].key
+    cursor.move(
+      key,
+      rows.map((row) => row.key),
+    )
     changed.Fire()
   })
   /** @param {UiNode} toggle */
@@ -201,10 +199,9 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     const items = results(text, data, lists, available, found, current, prs.reader.comments.label)
     rows = items
     rendered = text
-    // A picked row that's gone leaves nothing highlighted, so Enter can't open the one that took its place.
-    cursor = selection ? items.findIndex((row) => row.key === selection) : 0
-    const selected = rowAt(items, cursor)
-    const index = cursor
+    cursor.place(items.map((row) => row.key))
+    const index = cursor.at()
+    const selected = rowAt(items, index)
     const header = [
       ui.field({
         editor,
@@ -224,7 +221,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
           "Escape",
         ],
         onSubmit: () => {
-          if (selected) open(selected)
+          if (selected && !cursor.unseen()) open(selected)
         },
       }),
     ]

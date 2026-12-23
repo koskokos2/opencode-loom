@@ -288,7 +288,12 @@ export function createPalette(d: Deps) {
               />
             )}
           </For>
-          <button type="button" class="wts-row wts-palette-row" onClick={() => d.showMessageSearch(historyText())}>
+          <button
+            type="button"
+            class="wts-row wts-palette-row"
+            data-wts-key="jump"
+            onClick={() => d.showMessageSearch(historyText())}
+          >
             {ctx.t("palette.jump", { text: historyText() })}
           </button>
         </Show>

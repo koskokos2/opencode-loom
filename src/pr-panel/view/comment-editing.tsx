@@ -1,31 +1,27 @@
-import type { EarlierComments } from "./earlier-comments"
 import type { Context, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX, Setter } from "solid-js"
 import { createEffect, Show, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
-import type { PrConversationComment } from "../../rpc/github-types"
 import { prCache } from "../cache"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
 import { clicked } from "./clicked"
 import { type Drafts, dropDraft, isSending, markSending, sameText } from "./drafts"
+import type { Older } from "./older"
+import { startWrite } from "./running"
 import { type createFailure, lostReply } from "./failure"
 
 export type CommentEditingDeps = {
-  cacheOlder: (key: string) => void
   ctx: Context
   deps: PrPanelDeps
   drafts: Drafts
-  earlier: EarlierComments
   failure: ReturnType<typeof createFailure>
   isOwn: (comment: { author: string }) => boolean
   load: (options?: { absorbThread?: string; auto?: "open" | "poll" }) => Promise<void>
-  older: Accessor<PrConversationComment[]>
+  older: Older
   polishingEdit: Accessor<boolean>
   prName: (currentPr: Details) => string
   seenKey: () => string
-  setEarlier: SetStoreFunction<EarlierComments>
-  setOlder: Setter<PrConversationComment[]>
   setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
   setPolishingEdit: Setter<boolean>
   SubmitKeys: () => JSX.Element
@@ -34,11 +30,9 @@ export type CommentEditingDeps = {
 
 export function createCommentEditing(input: CommentEditingDeps) {
   const {
-    cacheOlder,
     ctx,
     deps,
     drafts,
-    earlier,
     failure,
     isOwn,
     load,
@@ -46,8 +40,6 @@ export function createCommentEditing(input: CommentEditingDeps) {
     polishingEdit,
     prName,
     seenKey,
-    setEarlier,
-    setOlder,
     setOpenRead,
     setPolishingEdit,
     SubmitKeys,
@@ -65,24 +57,15 @@ export function createCommentEditing(input: CommentEditingDeps) {
   // GitHub also lets maintainers edit and delete other people's comments; the panel offers it only on your own.
   const canEditComment = (comment: EditableComment) => !!comment.canEdit && isOwn(comment)
   const canDeleteComment = (comment: EditableComment) => !!comment.canDelete && isOwn(comment)
-  // Polls refresh only the newest conversation page and each thread's latest replies, so a saved edit or deletion
-  // is applied to older pages and earlier replies here.
+  // The PR's own reads don't include older pages and earlier replies, so a saved edit or deletion is applied here too.
   const patchLoaded = (key: string, id: string, body?: string) => {
-    const replace = <T extends { id: string; body: string }>(list: readonly T[]) =>
+    if (seenKey() === key) older.patch(id, body)
+    const cached = prCache.get(key)?.older
+    if (!cached) return
+    const change = <T extends { id: string; body: string }>(list: readonly T[]) =>
       list.flatMap((comment) => (comment.id !== id ? [comment] : body === undefined ? [] : [{ ...comment, body }]))
-    if (seenKey() !== key) {
-      const cached = prCache.get(key)
-      if (cached) cached.older = replace(cached.older)
-      return
-    }
-    if (older().some((comment) => comment.id === id)) {
-      setOlder(replace(older()))
-      cacheOlder(seenKey())
-    }
-    for (const [threadId, loaded] of Object.entries(earlier)) {
-      if (loaded?.comments.some((comment) => comment.id === id))
-        setEarlier(threadId, "comments", replace(loaded.comments))
-    }
+    cached.items = change(cached.items)
+    cached.spare = change(cached.spare)
   }
   const editBody = () => drafts.text("edit")
   const savingEdit = () => isSending(drafts.current("edit")?.key ?? "")
@@ -113,6 +96,7 @@ export function createCommentEditing(input: CommentEditingDeps) {
     const place = seenKey()
     if (sameText(body, comment.body)) return dropDraft(key)
     markSending(key, true)
+    const written = startWrite(currentPr)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `replace the text of my comment ${comment.url} in ${prName(currentPr)} with the new text below`,
       source: "Loom's pull request panel: Edit comment",
@@ -125,7 +109,9 @@ export function createCommentEditing(input: CommentEditingDeps) {
     try {
       const result = await rpc.githubEditComment({ id: comment.id, body, expected: original })
       if (!result.ok) {
-        fail(result.output, load)
+        fail(result.output)
+        // The comment may have changed on GitHub, which the box then says.
+        await load()
         return
       }
       dropDraft(key)
@@ -135,6 +121,7 @@ export function createCommentEditing(input: CommentEditingDeps) {
       fail(lostReply(cause), load)
     } finally {
       markSending(key, false)
+      written()
     }
   }
   const deletionKey = (comment: EditableComment) => `delete\n${comment.id}`
@@ -154,6 +141,7 @@ export function createCommentEditing(input: CommentEditingDeps) {
     })
     if (!ok || isSending(deletion)) return
     markSending(deletion, true)
+    const written = startWrite(currentPr)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `delete my comment ${comment.url} in ${prName(currentPr)}`,
       source: "Loom's pull request panel: Delete comment",
@@ -173,6 +161,7 @@ export function createCommentEditing(input: CommentEditingDeps) {
       fail(lostReply(cause), load)
     } finally {
       markSending(deletion, false)
+      written()
     }
   }
   const CommentTools = (props: { pr: Details; comment: EditableComment }) => (

@@ -160,9 +160,10 @@ export async function branchPullRequests(
   folders: readonly { directory: string; branch: string }[],
 ): Promise<BranchPullRequests> {
   const byRepo = new Map<string, Map<string, string[]>>()
-  for (const item of folders) {
-    if (!item.branch) continue
-    const repo = await originOf(item.directory)
+  const checkedOut = folders.filter((item) => item.branch)
+  const origins = await Promise.all(checkedOut.map((item) => originOf(item.directory)))
+  for (const [i, item] of checkedOut.entries()) {
+    const repo = origins[i]
     if (!repo) continue
     let branches = byRepo.get(repo)
     if (!branches) {

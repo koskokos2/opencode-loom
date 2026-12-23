@@ -23,6 +23,7 @@ type RpcResults = {
   sessionTextRead: import("../src/rpc/session-types").SessionTextPreview
   gitState: { states: GitState[]; checks?: import("../src/rpc/git-types").GitCheck[] }
   gitInfo: import("../src/rpc/git-types").GitInfo
+  gitNested: import("../src/rpc/git-types").NestedCheckouts
   gitFetch: { fetched: string[] }
   gitHealth: { repos: import("../src/rpc/git-types").RepoHealth[] }
   gitDiscardAll: import("../src/rpc/git-types").GitResult

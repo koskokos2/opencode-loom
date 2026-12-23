@@ -49,6 +49,7 @@ export type ThreadsTabDeps = {
   groupedThreads: ReturnType<typeof createThreadGroups>["groupedThreads"]
   Hunk: ReturnType<typeof createMarkdown>["Hunk"]
   loadEarlier: ReturnType<typeof createEarlierComments>["loadEarlier"]
+  loadingEarlier: ReturnType<typeof createEarlierComments>["loadingEarlier"]
   markCommentsSeen: ReturnType<typeof createLoading>["markCommentsSeen"]
   markThreadsSeen: ReturnType<typeof createLoading>["markThreadsSeen"]
   now: Accessor<number>
@@ -100,6 +101,7 @@ export function createThreadsTab(input: ThreadsTabDeps) {
     groupedThreads,
     Hunk,
     loadEarlier,
+    loadingEarlier,
     markCommentsSeen,
     markThreadsSeen,
     now,
@@ -212,14 +214,14 @@ export function createThreadsTab(input: ThreadsTabDeps) {
                               <button
                                 type="button"
                                 class="wpr-convo-older wpr-thread-earlier"
-                                disabled={!!earlierOf(thread)?.loading}
-                                aria-busy={!!earlierOf(thread)?.loading}
+                                disabled={loadingEarlier(thread)}
+                                aria-busy={loadingEarlier(thread)}
                                 onClick={() => void loadEarlier(thread)}
                               >
                                 {ctx.plural("pr.loadEarlierReplies", earlierLeft(thread))}
                               </button>
                             </Show>
-                            <For each={earlierOf(thread)?.comments ?? []}>
+                            <For each={earlierOf(thread)}>
                               {(earlierComment) =>
                                 renderComment(earlierComment, `t:${thread.id}:e:${earlierComment.id}`)
                               }

@@ -5,7 +5,7 @@ const { savedValue } = require("./stores")
 const { notices, partition, midnight, afterChecks } = require("./inbox-model")
 const { checksWait } = require("./generated/pr-queue")
 const { snoozedRequests } = require("./inbox-requests")
-const { pickerKeys, step, rowAt, sessionKeys } = require("./picker-keys")
+const { pickerKeys, rowAt, rowCursor, sessionKeys } = require("./picker-keys")
 const { mark } = require("./activity")
 const { choiceChip } = require("./picker-controls")
 const { prStatus, prStatusRow } = require("./inbox-status")
@@ -116,13 +116,11 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
   const buttons = busyButtons(() => changed.Fire())
   let mode = "all"
   let last = ""
-  let chosen = ""
   /** @type {Notice[]} */
   let rows = []
-  let cursor = 0
+  const cursor = rowCursor(() => ctx.services.System.Now())
   function reset() {
-    chosen = ""
-    cursor = 0
+    cursor.reset()
     changed.Fire()
   }
   function clear() {
@@ -214,12 +212,14 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
     if (key === "Escape") return editor.SetText("")
     if (!rows.length) return
     if (key === "Shift+Enter" || key === "mod+.") {
-      const row = rowAt(rows, cursor)
+      const row = rowAt(rows, cursor.at())
       return void (row && menu(row))
     }
     if (key !== "ArrowUp" && key !== "ArrowDown") return
-    cursor = step(cursor, key, rows.length)
-    chosen = rows[cursor].key
+    cursor.move(
+      key,
+      rows.map((row) => row.key),
+    )
     changed.Fire()
   })
   function render() {
@@ -247,11 +247,9 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
       headings.set(rows.length, `${label} · ${matches.length}`)
       rows.push(...matches)
     }
-    // Until the user moves the cursor, late arrivals can become the first
-    // priority. Preserve an explicit selection across refreshes, and highlight
-    // nothing once it's gone, so Enter can't open the item that took its place.
-    cursor = chosen ? rows.findIndex((r) => r.key === chosen) : 0
-    const selected = rowAt(rows, cursor)
+    cursor.place(rows.map((row) => row.key))
+    const index = cursor.at()
+    const selected = rowAt(rows, index)
     const items = rows
     const action = sleeping ? "Restore" : "Snooze"
     const reads = records.snapshot()
@@ -295,7 +293,7 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
             ...(filter ? ["Escape"] : []),
           ],
           onSubmit: () => {
-            if (selected) visit(selected)
+            if (selected && !cursor.unseen()) visit(selected)
           },
         }),
       ]),
@@ -320,8 +318,8 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
             grow: 1,
             minH: 0,
             estimatedRowHeight: 54,
-            version: JSON.stringify([generation, version, saved, revision, mode, filter, chosen]),
-            scrollToIndex: cursor < 0 ? undefined : cursor,
+            version: JSON.stringify([generation, version, saved, revision, mode, filter, index]),
+            scrollToIndex: index < 0 ? undefined : index,
             rowKey: (i) => "choice-" + noticeKey(items[i]),
             renderRow: (i) => {
               const row = items[i]
@@ -384,6 +382,7 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
     render,
     start,
     clear,
+    first: cursor.reset,
     count: () => read().view.needs.length,
     empty: () => !read().view.visible.length,
     next,

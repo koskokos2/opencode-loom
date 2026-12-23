@@ -4,15 +4,15 @@ Changes are listed by the day they land on `main`, newest first.
 
 ## 2026-12-23
 
-- **Approve** and **Request changes** ask you to look at commits that arrived since you opened the PR, or offer **Review anyway** if their diff can’t load.
+- **Approve** and **Request changes** ask you to look at commits that arrived since you opened the PR.
 - Pushing, **Commit & Push** and the rocket stop before a feature branch would land on the default branch.
 - **Comment on PR** and **Viewed** work in **Git changes** on macOS. **Fix** works in a fork’s clone.
 - **Inbox** counts review requests from launch, stays current and offers **Retry**.
-- Buttons that start work keep their words and show a spinner.
-- Fixed files lost when discarding, stashing, switching, pulling or rebasing with untracked or ignored files such as `.env`. **Pull** brings in exactly the commits it checked.
-- Fixed PR comments and unsent drafts being lost, sent twice or misplaced, unconfirmed GitHub writes reported as failed, and one refused repository hiding every PR.
+- Fixed **Delete worktree** deleting other worktrees inside it, and files lost when discarding, stashing, switching, pulling or rebasing with untracked or ignored files such as `.env`. **Pull** brings in exactly the commits it checked.
+- Fixed PR comments and unsent drafts being lost, sent twice or misplaced, and one refused repository hiding every PR.
 - Fixed Enter acting on a different item when a list refreshed, Desktop 2.5 actions reaching the wrong PR, and copied code picking up extra lines.
-- Fixed **After archiving the open session** being ignored with several tabs open and **Draft** taking the cursor while you type.
+- Fixed PRs missing until a restart after a folder got its GitHub remote, and **Sprint** refreshes stopping partway on Desktop 2.5.
+- Fixed **After archiving the open session** being ignored with several tabs, and **Draft** taking the cursor mid-typing.
 
 ## 2026-12-22
 

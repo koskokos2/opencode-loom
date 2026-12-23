@@ -55,6 +55,7 @@ export const lfsTracked = async (directory: string, files: readonly ChangedFile[
   return tracked
 }
 
+// Kept until restart, except when git couldn't say.
 const lfsObjectDirs = new Map<string, Promise<string | undefined>>()
 export const lfsObjects = (directory: string) => {
   let dir = lfsObjectDirs.get(directory)
@@ -63,7 +64,11 @@ export const lfsObjects = (directory: string) => {
       git(directory, ["rev-parse", "--git-common-dir"]),
       git(directory, ["config", "--get", "lfs.storage"]),
     ]).then(([common, storage]) => {
-      if (common.code !== 0) return undefined
+      // git exits with 1 when lfs.storage isn't set.
+      if (common.code !== 0 || (storage.code !== 0 && storage.code !== 1)) {
+        lfsObjectDirs.delete(directory)
+        return undefined
+      }
       const gitDir = resolve(directory, common.stdout.trim())
       // git-lfs reads a relative lfs.storage against the git directory.
       const custom = storage.code === 0 ? storage.stdout.trim() : ""

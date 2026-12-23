@@ -33,7 +33,7 @@ async function open(page: Page, options: { patch?: string; files?: number; split
 const codeOf = (page: Page, text: string | RegExp, side?: string) =>
   page.locator(`.wcp-diff ${side ? `[data-side="${side}"] ` : ""}.wcp-code`).filter({ hasText: text })
 /** Just inside the start or end of a line's text. */
-async function edge(page: Page, text: string, end: "start" | "end", side?: string, which = 0) {
+async function edge(page: Page, text: string | RegExp, end: "start" | "end", side?: string, which = 0) {
   return codeOf(page, text, side)
     .nth(which)
     .evaluate((code, at) => {
@@ -43,11 +43,11 @@ async function edge(page: Page, text: string, end: "start" | "end", side?: strin
       return { x: at === "start" ? box.left + 1 : box.right - 1, y: box.top + 8 }
     }, end)
 }
-async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, release = true) {
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   await page.mouse.move(to.x, to.y, { steps: 10 })
-  await page.mouse.up()
+  if (release) await page.mouse.up()
 }
 async function copied(page: Page) {
   await page.keyboard.press("ControlOrMeta+c")
@@ -207,3 +207,149 @@ test("selecting everything takes the whole of a long file", async ({ page }) => 
   await page.keyboard.press("ControlOrMeta+a")
   expect(await copied(page)).toBe(numbered(1, 900))
 })
+
+/** Holds back the colours of lines scrolled into view until they're let in. */
+async function holdColours(page: Page) {
+  await page.evaluate(() => {
+    const waiting: (() => void)[] = []
+    const later = window.setTimeout.bind(window)
+    const held = (fn: () => void, ms?: number) => (ms === 40 ? -waiting.push(fn) : later(fn, ms))
+    Object.assign(window, { setTimeout: held, colour: () => waiting.splice(0).forEach((fn) => fn()) })
+  })
+}
+const letColoursIn = (page: Page) => page.evaluate(() => (window as unknown as { colour: () => void }).colour())
+const statement = (line: number) => `const v${line} = fn(${line}, "s")`
+
+for (const during of [true, false])
+  test(`colours arriving ${during ? "during" : "after"} a drag leave its ends where they are`, async ({ page }) => {
+    const count = 3000
+    const lines = Array.from({ length: count }, (_, i) => `+${statement(i + 1)}\n`).join("")
+    await open(page, { patch: `@@ -0,0 +1,${count} @@\n${lines}` })
+    await holdColours(page)
+    await page.mouse.move(500, 400)
+    await page.mouse.wheel(0, 20_000)
+    const first = page.locator('.wcp-diff [data-idx="920"] .wcp-code')
+    await expect(first).toBeAttached()
+    await first.evaluate((row) => row.scrollIntoView({ block: "center" }))
+    await expect(first.locator("[style*=color]")).toHaveCount(0)
+    const spot = (index: number, chars: number) =>
+      page.locator(`.wcp-diff [data-idx="${index}"] .wcp-code`).evaluate((code, at) => {
+        const range = document.createRange()
+        range.setStart(code.firstChild ?? code, at)
+        const box = range.getBoundingClientRect()
+        return { x: box.left, y: box.top + 8 }
+      }, chars)
+    const [from, to] = [await spot(920, 6), await spot(923, 9)]
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 5 })
+    if (!during) await page.mouse.up()
+    await letColoursIn(page)
+    await expect(first.locator("[style*=color]").first()).toBeAttached()
+    if (during) await page.mouse.up()
+    const want = [statement(921).slice(6), statement(922), statement(923), statement(924).slice(0, 9)]
+    expect(await looksSelected(page)).toEqual(want)
+    expect(await copied(page)).toBe(want.join("\n"))
+  })
+
+const added = (lines: string[]) => `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}\n`).join("")}`
+const plain = Array.from({ length: 30 }, (_, i) => `new ${i + 1}`)
+/** The first file is read again with these lines. */
+async function rewrite(page: Page, lines: string[]) {
+  await run(
+    page,
+    (host, patch) => {
+      host.patch = patch
+      host.files = host.files.map((file, i) => (i === 0 ? { ...file, stamp: patch } : file))
+      host.changed(patch)
+    },
+    added(lines),
+  )
+  await expect(page.locator(".wcp-file").first().locator("[data-idx]")).toHaveCount(lines.length)
+}
+
+for (const during of [false, true]) {
+  const when = during ? "during a drag" : "after it"
+  test(`lines added above a selection ${when} leave it on its own lines`, async ({ page }) => {
+    await open(page, { patch: added(plain) })
+    await drag(page, await edge(page, /^new 5$/, "start"), await edge(page, /^new 8$/, "end"), !during)
+    await rewrite(page, ["top", "more", ...plain])
+    expect(await looksSelected(page)).toEqual(plain.slice(4, 8))
+    if (during) {
+      const to = await edge(page, /^new 11$/, "end")
+      await page.mouse.move(to.x, to.y, { steps: 3 })
+      await page.mouse.up()
+    }
+    expect(await copied(page)).toBe(plain.slice(4, during ? 11 : 8).join("\n"))
+  })
+
+  test(`a selection is cleared when its lines change ${when}`, async ({ page }) => {
+    await open(page, { patch: added(plain) })
+    await drag(page, await edge(page, /^new 5$/, "start"), await edge(page, /^new 8$/, "end"), !during)
+    await rewrite(page, ["top", ...plain.slice(0, 5), "other", ...plain.slice(6)])
+    expect(await looksSelected(page)).toEqual([])
+    if (during) {
+      const to = await edge(page, /^new 11$/, "end")
+      await page.mouse.move(to.x, to.y, { steps: 3 })
+      await page.mouse.up()
+      expect(await looksSelected(page)).toEqual([])
+    }
+    await drag(page, await edge(page, /^new 9$/, "start"), await edge(page, /^new 10$/, "end"))
+    expect(await copied(page)).toBe("new 9\nnew 10")
+  })
+}
+
+test("a selection is cleared when its file leaves the list, and kept when another does", async ({ page }) => {
+  await open(page, { patch: added(["a", "b", "c"]), files: 4 })
+  const leave = async (path: string) => {
+    await run(
+      page,
+      (host, gone) => {
+        host.files = host.files.filter((file) => file.path !== gone)
+        host.changed(`without ${gone}`)
+      },
+      path,
+    )
+    await expect(page.locator(`.wcp-file[data-path="${path}"]`)).toHaveCount(0)
+  }
+  await drag(page, await edge(page, "b", "start", undefined, 1), await edge(page, "b", "end", undefined, 2))
+  await leave("src/file-0.ts")
+  expect(await looksSelected(page)).toEqual(["b", "c", "a", "b"])
+  expect(await copied(page)).toBe("b\nc\na\nb")
+  await drag(page, await edge(page, "b", "start", undefined, 0), await edge(page, "b", "end", undefined, 1))
+  await leave("src/file-1.ts")
+  expect(await looksSelected(page)).toEqual([])
+})
+
+const HALVES = "@@ -1,4 +1,6 @@\n one\n+two\n+three\n four\n-gone gone gone\n five\n six\n+seven\n"
+test("a drag from an empty half selects its side from the nearest code", async ({ page }) => {
+  await open(page, { split: true, patch: HALVES })
+  const empty = async (which: number) => {
+    const box = await page.locator('.wcp-split-cell[data-side="left"][data-kind="empty"]').nth(which).boundingBox()
+    return { x: (box?.x ?? 0) + 120, y: (box?.y ?? 0) + 8 }
+  }
+  await drag(page, await empty(0), await edge(page, "five", "end", "left"))
+  expect(await looksSelected(page)).toEqual(["four", "gone gone gone", "five"])
+  expect(await copied(page)).toBe("four\ngone gone gone\nfive")
+  await drag(page, await empty(2), await edge(page, "gone gone", "start", "left"))
+  expect(await looksSelected(page)).toEqual(["gone gone gone", "five", "six"])
+  expect(await copied(page)).toBe("gone gone gone\nfive\nsix")
+  await drag(page, await edge(page, "one", "start", "left"), await empty(1))
+  expect(await copied(page)).toBe("one")
+  await drag(page, await empty(0), await empty(1))
+  expect(await page.evaluate(() => getSelection()?.isCollapsed)).toBe(true)
+})
+
+for (const split of [false, true])
+  test(`a drag from the blank space right of ${split ? "split " : ""}code starts at the line's end`, async ({
+    page,
+  }) => {
+    await open(page, { split })
+    const side = split ? "right" : undefined
+    const { y } = await edge(page, "two", "end", side)
+    await drag(page, { x: 700, y }, await edge(page, "four", "end", side))
+    // The line break after "two" itself is taken in split view only.
+    expect((await copied(page)).trim()).toBe("three\nfour")
+    await drag(page, { x: 700, y }, await edge(page, "one", "start", side))
+    expect((await copied(page)).trim()).toBe("one\ntwo")
+  })

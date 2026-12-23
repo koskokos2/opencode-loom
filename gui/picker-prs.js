@@ -30,6 +30,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     reader,
     () => showingPrs && Dialog.IsOpen("switcher"),
     () => changed.Fire(),
+    () => ctx.services.System.Now(),
   )
   /** @param {typeof popup} view @param {boolean} [force] @param {boolean} [recheck] @param {boolean} [opening] */
   function load(view, force = false, recheck = false, opening = false) {
@@ -165,6 +166,8 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     if (!message && busy)
       message =
         pendingStatuses && !linear ? `Checking reviews and builds for ${pendingStatuses} PRs` : "Loading pull requests"
+    // It shares the line above the rows with what's loading, but an empty list still says that it's empty.
+    const notice = !linear && !message ? reads.listNotice : ""
     if (!message && blank && !busy) message = query ? "No matching pull requests" : "No open pull requests"
     const sources = [
       { id: "mine", title: "Mine" },
@@ -242,6 +245,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
           },
         }),
       ]),
+      ...(notice ? [statusLine(notice, { busy: false, px: 10, slot: 10, gap: 8, h: 24 })] : []),
       ...(message
         ? [
             blank

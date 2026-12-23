@@ -380,6 +380,21 @@ describe("a list GitHub refuses part of", () => {
   })
 })
 
+describe("a pull request whose row can't be shown", () => {
+  const path = ["search", "nodes", 0, "comments"]
+  test.each([
+    ["is missed aloud", { comments: null }, "Some pull requests couldn't be read."],
+    ["isn't counted when GitHub sent nothing of it", undefined, undefined],
+  ])("%s", async (_, overrides, notice) => {
+    const repo = uniqueRepo()
+    const node = overrides ? { ...listNode(repo, 31), ...overrides } : {}
+    const errors = [{ type: "FORBIDDEN", message: "Resource not accessible", path }]
+    fakeGh([{ args: [Q.light], json: { data: lightReply([node, listNode(repo, 32)]).data, errors }, code: 1 }])
+    const result = await pullRequestList([cloneOf(httpsUrl(repo)).dir], "mine")
+    expect([result.status, result.prs.map((pr) => pr.number), result.notice]).toEqual(["ok", [32], notice])
+  })
+})
+
 describe("pullRequestList", () => {
   test("lists the user's own PRs without review decisions or checks", async () => {
     const repo = uniqueRepo()

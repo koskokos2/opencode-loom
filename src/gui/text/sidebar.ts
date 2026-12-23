@@ -256,6 +256,13 @@ export const sidebarText = {
   "worktree.deleteSessions.one": "Its session is archived.",
   "worktree.deleteSessions.other": "Its {{count}} sessions are archived.",
   "worktree.deleteRunning": "A session in it is still running.",
+  "worktree.deleteRepositories":
+    "Other Git repositories inside it are deleted too, with any commits not pushed: {{paths}}.",
+  "worktree.deleteUnchecked": "Loom couldn't look through every subfolder for other worktrees and repositories.",
+  "worktree.nestedWorktrees":
+    "Another worktree is inside this folder: {{paths}}. Move or delete it first. Nothing was deleted.",
+  "worktree.nestedChanged": "What's inside the folder changed. Check it, then delete it again. Nothing was deleted.",
+  "worktree.nestedFailed": "Loom couldn't check the folder for other worktrees, so nothing was deleted.",
   "worktree.deleteConfirm": "Delete",
   "worktree.deleting": "Deleting {{folder}}",
   "worktree.deleted": "Deleted worktree {{folder}}",

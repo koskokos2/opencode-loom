@@ -6,7 +6,7 @@ import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/gith
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
 import { partlyRefused, refusedNotice } from "./refused"
 import { currentName, noteName } from "./repo-names"
-import { folderRepos, foldersFor } from "./repos"
+import { folderRepos, foldersFor, LISTED_FRESH_MS } from "./repos"
 import { addOwnWaiting, settleMoreThreads } from "./thread-turns"
 
 const MAX_PRS = 50
@@ -121,6 +121,10 @@ const toPullRequests = (nodes: readonly unknown[] | undefined): PullRequest[] =>
     .map(toPullRequest)
     .sort((a, b) => b.updated - a.updated)
 
+/** Whether a pull request that did come back can't be shown, as a field its row needs was refused. */
+const dropped = (nodes: readonly unknown[] | undefined) =>
+  !!nodes?.some((node) => !!node && Object.keys(node).length > 0 && !decode(Node, node))
+
 const toPullRequest = (node: Node): PullRequest => {
   const threads = node.reviewThreads.nodes
   const reviewers = [
@@ -176,7 +180,7 @@ const ghFailed = (output: Output, list: string[], folders: Record<string, string
  * waiting on their review.
  */
 export async function pullRequests(directories: readonly string[]): Promise<PullRequests> {
-  const { folders, list } = await folderRepos(directories)
+  const { folders, list } = await folderRepos(directories, LISTED_FRESH_MS)
   if (list.length === 0) return { status: "ok", repos: [], folders, prs: [], requested: [] }
 
   const { mine, requested } = searchScopes(list)
@@ -202,7 +206,7 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
   await addOwnWaiting(prs, viewer)
   for (const pr of asked) settleMoreThreads(pr, viewer, pr.updated)
   const named = await foldersFor(directories, { folders, list }, [...prs, ...asked])
-  const notice = refusedNotice(output)
+  const notice = refusedNotice(output, dropped(data.mine?.nodes) || dropped(data.requested?.nodes))
   return {
     status: "ok",
     repos: named.list,
@@ -245,7 +249,7 @@ export async function pullRequestList(
   directories: readonly string[],
   only: "mine" | "requested",
 ): Promise<PullRequests> {
-  const { folders, list } = await folderRepos(directories)
+  const { folders, list } = await folderRepos(directories, LISTED_FRESH_MS)
   if (list.length === 0) return { status: "ok", repos: [], folders, prs: [], requested: [], partial: false }
 
   const query = searchScopes(list)[only]
@@ -268,7 +272,7 @@ export async function pullRequestList(
   if (only === "mine") await addOwnWaiting(found, viewer)
   else for (const pr of found) settleMoreThreads(pr, viewer, pr.updated)
   const named = await foldersFor(directories, { folders, list }, found)
-  const notice = refusedNotice(output)
+  const notice = refusedNotice(output, dropped(data.search?.nodes))
   const base = {
     status: "ok",
     repos: named.list,

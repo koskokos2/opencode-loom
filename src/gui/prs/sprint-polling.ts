@@ -64,11 +64,11 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       statusAsked = new Set()
     }
     const teamsKey = hiddenTeamsKey()
+    let refreshing = false
     const failed = (result: SprintPullRequests) => {
       if (result.status === "unavailable" && !result.refreshing) setLinearReady(false)
       // GitHub can fail while Linear is still loading; keep asking so the list fills in once both answer.
-      if (result.refreshing && sprintWatchers > 0)
-        sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+      refreshing = !!result.refreshing
       if (sprint()?.status === "ok" && result.status === "error") {
         setSprintRefreshError(result.message?.split("\n")[0] ?? "")
         // The list kept on screen came from a refresh that is no longer being followed.
@@ -102,8 +102,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       setSprintRefreshError(result.refreshError?.split("\n")[0])
       setSprint({ ...result, tickets: result.tickets.map((ticket) => ({ ...ticket, prs: ticket.prs.map(keep) })) })
       setSprintLoadedAt(result.at ?? Date.now())
-      if (result.refreshing && sprintWatchers > 0)
-        sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+      refreshing = !!result.refreshing
       const ids = [
         ...new Set(result.tickets.flatMap((ticket) => ticket.prs.flatMap((pr) => (pr.id ? [pr.id] : [])))),
       ].filter((id) => !statusAsked.has(id))
@@ -133,6 +132,8 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       failed({ status: "error", message: String(cause), cycles: [], tickets: [], folders: {} })
     } finally {
       loads.setSprintLoad(undefined)
+      // Only now, as a poll that comes due during a load is dropped and statuses can take longer than the wait.
+      if (refreshing && sprintWatchers > 0) pollLater()
       // Teams changed while this load ran: it's out of date already.
       if (hiddenTeamsKey() !== teamsKey) setSprintTriedAt(0)
     }
@@ -142,6 +143,10 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
   const SPRINT_POLL_MS = 1_500
   let sprintPoll: ReturnType<typeof setTimeout> | undefined
   const sprintPollTimer = () => sprintPoll
+  const pollLater = () => {
+    clearTimeout(sprintPoll)
+    sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+  }
   let sprintWatchers = 0
   // PRs whose review decision and checks were asked for since the last full load; polls only ask for new ones.
   let statusAsked = new Set<string>()
@@ -168,8 +173,7 @@ export function createSprintPolling(deps: () => SprintPollingDeps) {
       sprintWatchers++
       // Coming back while the server was still filling the list in picks the polling up again.
       if (untrack(() => sprint()?.refreshing) && !untrack(sprintLoading)) {
-        clearTimeout(sprintPoll)
-        sprintPoll = setTimeout(() => void loadSprint(false, true), SPRINT_POLL_MS)
+        pollLater()
       }
       onCleanup(() => {
         sprintWatchers--

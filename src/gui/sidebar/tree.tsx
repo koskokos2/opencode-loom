@@ -289,7 +289,12 @@ export function createTree(deps: TreeDeps) {
                 <Show when={search.projectById().get(projectID)}>
                   {(project) => (
                     <div class="wts-project">
-                      <button type="button" class="wts-row wts-project-row" onClick={() => toggleCollapsed(projectID)}>
+                      <button
+                        type="button"
+                        class="wts-row wts-project-row"
+                        data-wts-key={`project:${projectID}`}
+                        onClick={() => toggleCollapsed(projectID)}
+                      >
                         <ui.Icon name={projectFolded(projectID) ? "chevron-right" : "chevron-down"} size="small" />
                         <span class="wts-label">{project().name}</span>
                       </button>

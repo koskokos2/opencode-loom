@@ -10,6 +10,7 @@ import type { DiffBodyProps } from "../diff-body-props"
 import { highlightPasses } from "./highlight-passes"
 import { SCROLL_HL_DEBOUNCE_MS, WHOLE_FILE_HL_LIMIT, WINDOW_HL_PAD } from "../layout"
 import type { RenderRow } from "../rows"
+import { keepSelection } from "../view/code-selection"
 
 export type HighlightingDeps = {
   blended: Accessor<Map<number, BlendedPair>>
@@ -100,7 +101,7 @@ export function createHighlighting(deps: HighlightingDeps) {
     // Highlight immediately on first paint; debounce slightly once already painted so fast scroll skips blur frames.
     const delay = cache.lines.size === 0 ? 0 : SCROLL_HL_DEBOUNCE_MS
     const timer = setTimeout(() => {
-      batch(() => {
+      const draw = () => {
         for (const { from, to, wanted } of highlightPasses(all, missingRanges)) {
           const slice = highlightDiffSlice(all, from, to, language, currentInline, currentBlended, wanted)
           for (const [index, value] of slice.lines) {
@@ -112,7 +113,8 @@ export function createHighlighting(deps: HighlightingDeps) {
             setHighlightedBlended(index, value)
           }
         }
-      })
+      }
+      keepSelection(() => batch(draw))
     }, delay)
     onCleanup(() => clearTimeout(timer))
   })

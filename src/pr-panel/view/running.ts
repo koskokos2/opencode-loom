@@ -1,7 +1,7 @@
 import { createEffect, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { prKey } from "../../pr-queue"
-import type { Details } from "../types"
+import type { Details, PrTarget } from "../types"
 
 const ACTIONS = ["approve", "requestChanges", "merge", "markReady", "state", "updateBranch", "rerun"] as const
 type Action = (typeof ACTIONS)[number]
@@ -18,27 +18,46 @@ export const isRunning = (pr: Target, action: Action) => running[keyOf(pr, actio
 export const markRunning = (pr: Target, action: Action, on: Rerun | boolean) =>
   setRunning(keyOf(pr, action), on === false ? undefined : on)
 
-/** What is under way on the PR the panel shows. */
-export function createRunning(pr: () => Details | undefined, load: () => Promise<void>) {
+/** Comments, replies, edits and other writes on their way to GitHub, by PR. */
+const [writes, setWrites] = createStore<Partial<Record<string, number>>>({})
+/** Counts a write to the PR as under way until the returned function is called. */
+export const startWrite = (pr: Target) => {
+  const key = prKey(pr)
+  setWrites(key, (count = 0) => count + 1)
+  return () => setWrites(key, (count = 1) => count - 1 || undefined)
+}
+const isBusy = (pr: Target | undefined) =>
+  !!pr && (!!writes[prKey(pr)] || ACTIONS.some((action) => isRunning(pr, action)))
+
+/** What is under way on the PR the panel shows. `target` is known before the PR has loaded. */
+export function createRunning(
+  pr: () => Details | undefined,
+  load: () => Promise<void>,
+  target: () => PrTarget | undefined,
+) {
   const on = (action: Action) => () => {
     const shown = pr()
     return !!shown && isRunning(shown, action)
   }
-  // An action that was already under way when its PR came into view reloads the panel it was pressed in, which may be
+  // A write that was already under way when its PR came into view reloads the panel it was pressed in, which may be
   // gone, so this one reads the result itself.
-  let key = ""
+  let place = ""
+  let name = ""
   let joined = false
   createEffect(() => {
+    const at = target()
     const shown = pr()
-    const busy = !!shown && ACTIONS.some((action) => isRunning(shown, action))
-    const next = shown ? prKey(shown) : ""
-    if (next !== key) {
-      key = next
-      joined = busy
-    } else if (joined && !busy) {
-      joined = false
-      untrack(() => void load())
-    }
+    const busy = isBusy(at) || isBusy(shown)
+    const nextPlace = at ? prKey(at) : ""
+    // A renamed repository's PR has another name than the link it was opened by, known once it has loaded.
+    const nextName = shown ? prKey(shown) : ""
+    if (nextPlace !== place) joined = busy
+    else if (nextName !== name) joined ||= busy
+    place = nextPlace
+    name = nextName
+    if (!joined || busy) return
+    joined = false
+    untrack(() => void load())
   })
   return {
     approving: on("approve"),

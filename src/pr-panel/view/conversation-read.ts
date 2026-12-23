@@ -1,85 +1,31 @@
 import type { Context } from "@opencode/plugin/gui"
-import type { Accessor, Setter } from "solid-js"
 import { createEffect, createMemo, untrack } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
-import type { ConversationCursors, PrConversationComment } from "../../rpc/github-types"
 import { warningKind } from "../bot-comments"
 import type { PrPanelDeps } from "../deps"
-import type { Details, PrTarget } from "../types"
+import type { Details } from "../types"
+import type { Older } from "./older"
 
 export type ConversationReadDeps = {
-  cacheOlder: (key: string) => void
   ctx: Context
   deps: PrPanelDeps
-  loadingOlder: Accessor<boolean>
-  older: Accessor<PrConversationComment[]>
-  olderLoaded: Accessor<boolean>
-  olderMore: Accessor<ConversationCursors | undefined>
+  older: Older
   pr: () => Details | undefined
   seenKey: () => string
-  setLoadingOlder: Setter<boolean>
-  setOlder: Setter<PrConversationComment[]>
-  setOlderLoaded: Setter<boolean>
-  setOlderMore: Setter<ConversationCursors | undefined>
   setOpenRead: SetStoreFunction<Partial<Record<string, boolean>>>
-  target: Accessor<PrTarget | undefined>
 }
 
 export function createConversationRead(input: ConversationReadDeps) {
-  const {
-    cacheOlder,
-    ctx,
-    deps,
-    loadingOlder,
-    older,
-    olderLoaded,
-    olderMore,
-    pr,
-    seenKey,
-    setLoadingOlder,
-    setOlder,
-    setOlderLoaded,
-    setOlderMore,
-    setOpenRead,
-    target,
-  } = input
+  const { ctx, deps, older, pr, seenKey, setOpenRead } = input
 
   type ConvoComment = Details["conversation"][number]
   const conversation = createMemo(() => {
     const latest = pr()?.conversation ?? []
-    if (older().length === 0) return latest
+    const before = older.olderComments()
+    if (before.length === 0) return latest
     const ids = new Set(latest.map((comment) => comment.id))
-    return [...older().filter((comment) => !ids.has(comment.id)), ...latest].sort((a, b) => a.created - b.created)
+    return [...before.filter((comment) => !ids.has(comment.id)), ...latest].sort((a, b) => a.created - b.created)
   })
-  const olderCursors = () => (olderLoaded() ? olderMore() : pr()?.conversationMore)
-  const loadOlder = async () => {
-    const rpc = deps.rpc()
-    const currentTarget = target()
-    const cursors = olderCursors()
-    if (!rpc || !currentTarget || !cursors || loadingOlder()) return
-    const key = seenKey()
-    setLoadingOlder(true)
-    try {
-      const result = await rpc.githubOlderConversation({
-        repo: currentTarget.repo,
-        number: currentTarget.number,
-        cursors,
-      })
-      if (seenKey() !== key) return
-      if (result.status !== "ok") {
-        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: result.message ?? "" })
-        return
-      }
-      setOlder((list) => [...(result.conversation ?? []), ...list])
-      setOlderMore(result.more)
-      setOlderLoaded(true)
-      cacheOlder(key)
-    } catch (cause) {
-      ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: String(cause) })
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
   const isOwn = (comment: { author: string }) => {
     const viewer = pr()?.viewer
     return !!viewer && comment.author === viewer
@@ -146,9 +92,7 @@ export function createConversationRead(input: ConversationReadDeps) {
   return {
     conversation,
     isOwn,
-    loadOlder,
     markAllRead,
-    olderCursors,
     readState,
     setRead,
     unreadComments,

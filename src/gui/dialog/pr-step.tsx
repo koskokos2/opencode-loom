@@ -48,9 +48,6 @@ export function createPrStep(deps: PrStepDeps) {
     const [result, setResult] = createSignal<ReviewPrSearch>()
     const [loading, setLoading] = createSignal(true)
     let generation = 0
-    // Enter pressed before the search for the latest text returned (say, right after pasting a URL) picks its first
-    // reviewable result once it arrives.
-    let submitPending = false
     // A merged or closed PR has nothing left to review, so it's listed but can't be checked out.
     const reviewable = (item: ReviewPrItem) => item.state === "open"
     const [noCheckoutPinned, setNoCheckoutPinned] = createSignal(false)
@@ -63,7 +60,6 @@ export function createPrStep(deps: PrStepDeps) {
     createEffect(() => {
       const text = query()
       const current = ++generation
-      submitPending = false
       setLoading(true)
       const timer = setTimeout(
         () =>
@@ -78,7 +74,6 @@ export function createPrStep(deps: PrStepDeps) {
               if (current !== generation) return
               setResult(next)
               setLoading(false)
-              if (submitPending) pick(next.items.find(reviewable))
               void fillReviews(next, current)
             }),
         text.trim() ? REVIEW_SEARCH_DEBOUNCE_MS : 0,
@@ -104,7 +99,7 @@ export function createPrStep(deps: PrStepDeps) {
         return {
           message: (
             <>
-              <ui.Loader size="small" /> {ctx.t("prs.loading")}
+              <ui.Loader size="small" /> <span aria-busy="true">{ctx.t("prs.loading")}</span>
             </>
           ),
         }
@@ -147,9 +142,6 @@ export function createPrStep(deps: PrStepDeps) {
               placeholder={ctx.t("review.search")}
               value={query()}
               onInput={setQuery}
-              onSubmit={() => {
-                if (loading()) submitPending = true
-              }}
               autofocus
             />
             <span class="wts-search-end">
@@ -164,7 +156,12 @@ export function createPrStep(deps: PrStepDeps) {
           </div>
         </div>
         <Show when={!status()} fallback={<EmptyState actions={status()?.actions}>{status()?.message}</EmptyState>}>
-          <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("review.search")}>
+          <div
+            class="wts-list wts-active-list"
+            role="listbox"
+            aria-label={ctx.t("review.search")}
+            aria-busy={loading()}
+          >
             <For each={result()?.items ?? []}>
               {(item) => (
                 <button
@@ -174,11 +171,7 @@ export function createPrStep(deps: PrStepDeps) {
                   data-wts-key={item.url}
                   disabled={!reviewable(item) || !!props.step.picked}
                   data-closed={reviewable(item) ? undefined : ""}
-                  onClick={(event) => {
-                    // Enter while a newer search is still running waits for its results instead of taking a stale row.
-                    if (loading() && event.detail === 0) submitPending = true
-                    else pick(item, event)
-                  }}
+                  onClick={(event) => pick(item, event)}
                 >
                   <ReviewPrMark pr={item} review={item.id ? reviews()[item.id] : undefined} state={item.state} />
                   <span class="wts-stack">

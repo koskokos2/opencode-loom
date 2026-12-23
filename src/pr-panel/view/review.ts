@@ -8,7 +8,7 @@ import { type createFailure, lostReply } from "./failure"
 import { UNCONFIRMED_POST } from "../../github/unconfirmed"
 import { STALE_REVIEW } from "../../review-revision"
 import { reviewState } from "../revisions"
-import { isRunning, markRunning } from "./running"
+import { isRunning, markRunning, startWrite } from "./running"
 import { staleReview } from "./stale-review"
 
 export type ReviewDeps = {
@@ -31,6 +31,7 @@ export function createReview(input: ReviewDeps) {
     const body = drafts.text("comment").trim()
     if (!rpc || !key || !body || isSending(key) || polishingConvo()) return
     markSending(key, true)
+    const written = startWrite(currentPr)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `post the comment below on the conversation of ${prName(currentPr)}`,
       source: "Loom's pull request panel: Comment",
@@ -53,6 +54,7 @@ export function createReview(input: ReviewDeps) {
       fail(lostReply(cause, UNCONFIRMED_POST), load)
     } finally {
       markSending(key, false)
+      written()
     }
   }
 

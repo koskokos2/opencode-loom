@@ -98,3 +98,14 @@ test("Loom's own fetches leave FETCH_HEAD to a pull", async () => {
   await waitFor(() => host.events.some((event) => event.event === "fetched"))
   expect(existsSync(local.path(".git/FETCH_HEAD"))).toBe(false)
 })
+
+test("a remote added after the folder was found not to match is used at once", async () => {
+  const { upstream } = githubRemotePair("acme/web")
+  const head = upstream.commit("Contribution")
+  publishPr(upstream, 7)
+  const fork = createRepo()
+  fork.git("remote", "add", "origin", githubBare("octo/web"))
+  expect(await fetchPr({ directory: fork.dir })).toEqual({ ok: false, reason: "mismatch", output: "octo/web" })
+  fork.git("remote", "add", "upstream", git(upstream.dir, "remote", "get-url", "origin"))
+  expect(await fetchPr({ directory: fork.dir })).toEqual({ ok: true, head })
+})

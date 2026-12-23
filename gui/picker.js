@@ -3,7 +3,7 @@ const { scrollFades } = require("./scroll-fades")
 const { createInbox } = require("./inbox")
 const { createHistory } = require("./history")
 const { createPalette } = require("./palette")
-const { pickerKeys, step, sessionKeys, registerSessions } = require("./picker-keys")
+const { pickerKeys, rowAt, rowCursor, sessionKeys, registerSessions } = require("./picker-keys")
 const { savedValue } = require("./stores")
 const { pickerTab, pickerFooter, historyButton, emptyResults } = require("./picker-controls")
 const { recentFolders, folderChoices, choiceRow } = require("./picker-folders")
@@ -22,27 +22,25 @@ function createChoices(ctx, data, tree, reader) {
   const folders = scrollFades(ctx, "surface-1")
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
-  let cursor = 0
-  let selectedPath = ""
-  let picked = false
+  const cursor = rowCursor(() => ctx.services.System.Now())
   /** @type {ReturnType<typeof folderChoices>} */
   let choices = []
   /** @type {{model:Groups,folders:ReturnType<typeof recentFolders>}|undefined} */
   let cache
   editor.Changed.Connect(() => {
-    cursor = 0
-    selectedPath = ""
-    picked = false
+    cursor.reset()
     choices = []
   })
   editor.KeyPressed.Connect((key) => {
     if (key === "Escape") return editor.SetText("")
-    if (key === "mod+." && choices[cursor]) return void tree.folderMenu(choices[cursor].group, true)
+    const row = rowAt(choices, cursor.at())
+    if (key === "mod+." && row) return void tree.folderMenu(row.group, true)
     if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (!choices.length) return
-    cursor = step(cursor, key, choices.length)
-    selectedPath = choices[cursor].key
-    picked = true
+    cursor.move(
+      key,
+      choices.map((choice) => choice.key),
+    )
     changed.Fire()
   })
   function render() {
@@ -55,19 +53,14 @@ function createChoices(ctx, data, tree, reader) {
     const now = ctx.services.System.Now()
     const count = rows.length
     const canAsk = tree.aliases.canAsk("popup")
-    cursor = rows.findIndex((row) => row.key === selectedPath)
-    // Enter mustn't start in another folder when the one picked with the arrows is gone.
-    if (cursor < 0 && !picked) {
-      cursor = 0
-      selectedPath = rows[0]?.key || ""
-    }
+    cursor.place(rows.map((row) => row.key))
     /** @param {number} i @param {boolean} [ask] */
     function pick(i, ask) {
       if (!rows[i] || rows[i].key !== choices[i]?.key) return
       const row = rows[i]
       tree.draft(row.group, true, ask)
     }
-    const selected = cursor
+    const selected = cursor.at()
     return ui.col({ grow: 1, minH: 0, w: "full", gap: 6 }, [
       ui.row({ key: "loom-picker-search", w: "full" }, [
         ui.field({
@@ -86,7 +79,9 @@ function createChoices(ctx, data, tree, reader) {
             "Shift+Enter",
             "mod+.",
           ],
-          onSubmit: (e) => pick(selected, e.alt),
+          onSubmit: (e) => {
+            if (!cursor.unseen()) pick(selected, e.alt)
+          },
         }),
       ]),
       rows.length
@@ -119,12 +114,12 @@ function createChoices(ctx, data, tree, reader) {
     editor,
     render,
     ask: () => {
-      if (choices[cursor]) tree.draft(choices[cursor].group, true, true)
+      const row = rowAt(choices, cursor.at())
+      if (row && !cursor.unseen()) tree.draft(row.group, true, true)
     },
+    first: cursor.reset,
     reset: () => {
-      cursor = 0
-      selectedPath = ""
-      picked = false
+      cursor.reset()
       choices = []
       cache = undefined
       editor.SetText("")
@@ -207,6 +202,8 @@ function installPicker(ctx, data, tree, prs) {
   /** @param {string} id */
   function choose(id) {
     close()
+    // Dismissing the alias step or a group's editor comes back to the same tab, and to the row picked there.
+    if (id !== selected) for (const list of [choices, inbox]) list.first()
     selected = id
     if (!visibility.Get().hidden.includes(id)) last.Set({ tab: id })
     if (id === "prs") prs.picker.show(true)

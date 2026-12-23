@@ -501,6 +501,72 @@ test.each(["new", "active", "all"])(
   },
 )
 
+/** The names listed, in order. */
+const listed = ({ view }) =>
+  flatten(view()).flatMap(
+    ({ args: [props] }) => /^loom-(?:choice|popup)-(?:session-)?\/?(one|two|three)$/.exec(props?.key)?.[1] ?? [],
+  )
+
+test.each(["new", "active", "all"])(
+  "in %s the arrows go on from the place of a picked row that's gone, until the person lists something else",
+  async (tab) => {
+    const window = movable()
+    const { open, popup, names, press, selected } = window
+    const show = () => {
+      open(tab)
+      if (tab === "all") popup.SetText("task")
+    }
+    for (const [arrow, place] of [
+      ["ArrowDown", 1],
+      ["ArrowUp", 0],
+    ]) {
+      names.now = ["one", "two", "three"]
+      show()
+      press("ArrowDown")
+      const gone = listed(window)[1]
+      await window.update(() => (names.now = names.now.filter((name) => name !== gone)))
+      expect(selected()).toBeUndefined()
+      press(arrow)
+      expect(selected()).toEndWith(listed(window)[place])
+    }
+    const field = () => flatten(window.view()).find(({ args: [props] }) => props?.editor).args[0].editor
+    const left = listed(window)[1]
+    press("ArrowDown")
+    await window.update(() => (names.now = names.now.filter((name) => name !== left)))
+    field().SetText("o")
+    expect(selected()).toEndWith(listed(window)[0])
+  },
+)
+
+test.each(["new", "active", "all"])(
+  "in %s Enter waits a moment when the first row replaced another by itself",
+  async (tab) => {
+    const window = movable()
+    const { open, popup, names, submit, selected, opened } = window
+    let now = 1000
+    window.ctx.services.System.Now = () => now
+    open(tab)
+    if (tab === "all") popup.SetText("task")
+    const [first, second] = listed(window)
+    await window.update(() => (names.now = names.now.filter((name) => name !== first)))
+    expect(selected()).toEndWith(second)
+    submit()
+    expect(opened).toEqual([])
+    now += 400
+    submit()
+    expect(opened).toEqual([second])
+  },
+)
+
+test("another tab starts on its first row again", () => {
+  const window = movable()
+  window.open("new")
+  window.press("ArrowDown")
+  window.press("Shift+Tab")
+  window.press("Tab")
+  expect(window.selected()).toEndWith(listed(window)[0])
+})
+
 test("a row picked in search stays picked when the server reconnects", async () => {
   const { open, popup, emit, press, selected } = movable()
   open("all")
@@ -548,7 +614,41 @@ test("the alias step keeps the picked alias when aliases change in another windo
   search().Fire("Enter")
   expect(state.dialog).toBe("choose-alias")
   search().Fire("ArrowDown")
-  expect(selected()).toBe("three")
+  expect(find(view(), "loom-default-model").selected).toBe(true)
+  search().Fire("ArrowUp")
+  expect(selected()).toBe("one")
   search().Fire("Enter")
+  expect(state.dialog).toBeUndefined()
+})
+
+test("the alias step's arrows go on from the place of an alias that's gone, past unavailable ones", () => {
+  const list = ["one", "two", "off", "three"].map((id) => ({ ...alias, id, name: id }))
+  list[2].modelID = "missing"
+  const { ctx, tree, view, state } = sessions({ stores: { aliases: { list } } })
+  let now = 1000
+  ctx.services.System.Now = () => now
+  const saved = ctx.services.Store.Value("aliases")
+  const search = () => find(view(), "loom-alias-search").editor
+  const selected = () => list.find(({ id }) => find(view(), "loom-alias-" + id)?.selected)?.id
+  for (const [arrow, next] of [
+    ["ArrowDown", "three"],
+    ["ArrowUp", "one"],
+  ]) {
+    saved.Set({ list })
+    tree.aliases.start(folder, false)
+    search().KeyPressed.Fire("ArrowDown")
+    saved.Set({ list: list.filter(({ id }) => id !== "two") })
+    expect(selected()).toBeUndefined()
+    search().KeyPressed.Fire(arrow)
+    expect(selected()).toBe(next)
+  }
+  search().SetText("o")
+  expect(selected()).toBe("one")
+  saved.Set({ list: list.slice(1) })
+  expect(selected()).toBe("two")
+  search().KeyPressed.Fire("Enter")
+  expect(state.dialog).toBe("choose-alias")
+  now += 400
+  search().KeyPressed.Fire("Enter")
   expect(state.dialog).toBeUndefined()
 })

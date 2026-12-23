@@ -167,3 +167,11 @@ export type FileDiff = {
 export type ImageSide = { size: number; data?: string; lfs?: boolean; reason?: "tooLarge" | "lfsMissing" }
 /** A missing side means the file didn't exist there. */
 export type FileImage = { old?: ImageSide; new?: ImageSide }
+
+/** Checkouts and repositories inside a folder, relative to it, that deleting the folder would delete too. */
+export type NestedCheckouts = {
+  worktrees: string[]
+  repositories: string[]
+  /** False when some subfolders couldn't be looked through. */
+  complete: boolean
+}

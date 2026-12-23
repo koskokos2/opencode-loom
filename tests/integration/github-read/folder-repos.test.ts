@@ -1,4 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { ghCalls, resetGh } from "../../support/fake-gh"
 import { createRepo, tempDir } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
@@ -10,6 +12,17 @@ beforeAll(async () => {
   host = await startPlugin()
 })
 afterEach(() => resetGh())
+
+async function after<T>(ms: number, run: () => Promise<T>) {
+  const realNow = Date.now
+  const later = realNow() + ms
+  Date.now = () => later
+  try {
+    return await run()
+  } finally {
+    Date.now = realNow
+  }
+}
 
 describe("repoOf", () => {
   test.each([
@@ -32,18 +45,37 @@ describe("repoOf", () => {
     expect(await repoOf(tempDir("plain"))).toBeUndefined()
   })
 
-  test("remembers a folder's repo even after its origin changes", async () => {
+  test("keeps a folder's repo for the calls that follow soon after", async () => {
     const clone = cloneOf("https://github.com/acme/web.git")
     expect(await repoOf(clone.dir)).toBe("acme/web")
     clone.git("remote", "set-url", "origin", "https://github.com/acme/other.git")
     expect(await repoOf(clone.dir)).toBe("acme/web")
   })
 
-  test("remembers that a folder has no GitHub repo", async () => {
+  test("sees an origin that is added, changed or removed within a minute", async () => {
     const clone = createRepo()
     expect(await repoOf(clone.dir)).toBeUndefined()
     clone.git("remote", "add", "origin", "https://github.com/acme/web.git")
     expect(await repoOf(clone.dir)).toBeUndefined()
+    expect(await after(61_000, () => repoOf(clone.dir))).toBe("acme/web")
+    clone.git("remote", "set-url", "origin", "https://github.com/acme/other.git")
+    expect(await after(122_000, () => repoOf(clone.dir))).toBe("acme/other")
+    clone.git("remote", "remove", "origin")
+    expect(await after(183_000, () => repoOf(clone.dir))).toBeUndefined()
+  })
+
+  test("doesn't remember a read that failed", async () => {
+    const clone = cloneOf("https://github.com/acme/web.git")
+    const config = join(clone.dir, ".git", "config")
+    const working = readFileSync(config, "utf8")
+    writeFileSync(config, "[broken")
+    expect(await repoOf(clone.dir)).toBeUndefined()
+    writeFileSync(config, working)
+    expect(await repoOf(clone.dir)).toBe("acme/web")
+    writeFileSync(config, "[broken")
+    // A list goes on with what it knew, but nothing is opened in a folder on the strength of it.
+    expect(await after(61_000, () => repoOf(clone.dir))).toBe("acme/web")
+    expect(await repoOf(clone.dir, true)).toBeUndefined()
   })
 
   test("never asks gh", async () => {
@@ -100,6 +132,19 @@ describe("folderRepos", () => {
       folders: { "acme/web": [web1, web2], "acme/api": [api] },
       list: ["acme/api", "acme/web"],
     })
+  })
+
+  test("reads worktrees of a repository once, and again for a list refreshed a little later", async () => {
+    const clone = cloneOf("https://github.com/acme/web.git")
+    clone.git("commit", "--allow-empty", "-m", "Start")
+    const other = join(tempDir("worktrees"), "other")
+    clone.git("worktree", "add", other)
+    const both = [clone.dir, other]
+    expect((await folderRepos([clone.dir], 5_000)).list).toEqual(["acme/web"])
+    clone.git("remote", "set-url", "origin", "https://github.com/acme/other.git")
+    // The second worktree gets what was read for the first.
+    expect((await folderRepos(both, 5_000)).folders).toEqual({ "acme/web": both })
+    expect((await after(6_000, () => folderRepos(both, 5_000))).folders).toEqual({ "acme/other": both })
   })
 
   test("is empty without folders", async () => {

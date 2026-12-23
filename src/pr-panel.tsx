@@ -1,4 +1,3 @@
-import type { EarlierComments } from "./pr-panel/view/earlier-comments"
 import type { Context } from "@opencode/plugin/gui"
 import { createTitleRow } from "./pr-panel/view/title-row"
 import { createMetaRow } from "./pr-panel/view/meta-row"
@@ -12,6 +11,7 @@ import { createChecksTab } from "./pr-panel/view/checks-tab"
 import { createLayout } from "./pr-panel/view/layout"
 import { createLoading } from "./pr-panel/view/loading"
 import { createConversationRead } from "./pr-panel/view/conversation-read"
+import { createOlder } from "./pr-panel/view/older"
 import { createJump } from "./pr-panel/view/jump"
 import { createAskAgent } from "./pr-panel/view/ask-agent"
 import { createRunning } from "./pr-panel/view/running"
@@ -40,7 +40,6 @@ import { prKey } from "./pr-queue"
 import { badgeOf, splitPath } from "./pr-panel/file-badges"
 import { QUIET_MENU_WIDTH, REVIEWERS_MENU_WIDTH } from "./pr-panel/layout"
 import type { Details, LoadError, PrTab, PrTarget, ThreadGroup, UpdateMethod } from "./pr-panel/types"
-import type { ConversationCursors, PrConversationComment } from "./rpc/github-types"
 
 export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
   const ui = ctx.ui
@@ -76,14 +75,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
     const [expandedBots, setExpandedBots] = createStore<Partial<Record<string, boolean>>>({})
     const [openRead, setOpenRead] = createStore<Partial<Record<string, boolean>>>({})
     const [flashId, setFlashId] = createSignal<string>()
-    // Older conversation pages loaded on request; polls refresh only the newest page.
-    const [older, setOlder] = createSignal<PrConversationComment[]>([])
-    const [olderMore, setOlderMore] = createSignal<ConversationCursors>()
-    const [olderLoaded, setOlderLoaded] = createSignal(false)
-    const [loadingOlder, setLoadingOlder] = createSignal(false)
-    // Earlier replies loaded into long threads, by thread. `base` is the thread's cursor when they loaded; once a new
-    // reply moves it, they no longer join up with the latest page and are dropped.
-    const [earlier, setEarlier] = createStore<EarlierComments>({})
+    const older = createOlder({ ctx, deps, pr, seenKey: () => seenKey(), target })
     const drafts = createDrafts(() => {
       const shown = target()
       return `${props.sessionID}\n${shown ? prKey(shown) : ""}`
@@ -134,7 +126,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       if (!narrow()) setReviewersOpen(false)
     })
     const {
-      cacheOlder,
       closedOrMerged,
       fresh,
       load,
@@ -143,6 +134,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       markThreadsSeen,
       observeScroll,
       onScroll,
+      readPr,
       scrollElement,
       seenKey,
       switchTab,
@@ -157,15 +149,12 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       groupPaths: () => groupPaths(),
       memoryKey,
       older,
-      olderLoaded,
-      olderMore,
       pr,
       rootElement,
       setActiveFile,
       setActiveTab,
       setBlockersOpen,
       setCollapsedThreads,
-      setEarlier,
       setExpandedBots,
       setFadeBottom,
       setFadeTop,
@@ -174,9 +163,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       setLoadError,
       setLoading,
       setNow,
-      setOlder,
-      setOlderLoaded,
-      setOlderMore,
       setOpenRead,
       setPrStore,
       setQuietUpdateOpen,
@@ -187,33 +173,15 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       target,
       threadSections,
     })
-    const {
-      conversation,
-      isOwn,
-      loadOlder,
-      markAllRead,
-      olderCursors,
-      readState,
-      setRead,
-      unreadComments,
-      unreadWarning,
-    } = createConversationRead({
-      cacheOlder,
-      ctx,
-      deps,
-      loadingOlder,
-      older,
-      olderLoaded,
-      olderMore,
-      pr,
-      seenKey,
-      setLoadingOlder,
-      setOlder,
-      setOlderLoaded,
-      setOlderMore,
-      setOpenRead,
-      target,
-    })
+    const { conversation, isOwn, markAllRead, readState, setRead, unreadComments, unreadWarning } =
+      createConversationRead({
+        ctx,
+        deps,
+        older,
+        pr,
+        seenKey,
+        setOpenRead,
+      })
     const threadEls = createJump({
       activeTab,
       collapsedThreads,
@@ -248,7 +216,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       mergeBase,
     } = createAskAgent({ copiedPath, ctx, deps, markThreadsSeen, props, setCopiedBranch, setCopiedPath })
     const { approving, changingState, markingReady, merging, requestingChanges, rerunning, updatingBranch } =
-      createRunning(pr, load)
+      createRunning(pr, load, target)
     const failure = createFailure({ ctx, deps, props })
     const { prName, submitReply, toggleResolve } = createThreadActions({
       busyThreads,
@@ -260,6 +228,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       markThreadsSeen,
       polishingReply,
       pr,
+      readPr,
       setBusyThreads,
       setPrStore,
     })
@@ -270,13 +239,12 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       deps,
       load,
       markThreadsSeen,
+      pr,
     })
     const { CommentEditor, CommentTools } = createCommentEditing({
-      cacheOlder,
       ctx,
       deps,
       drafts,
-      earlier,
       failure,
       isOwn,
       load,
@@ -284,8 +252,6 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       polishingEdit,
       prName,
       seenKey,
-      setEarlier,
-      setOlder,
       setOpenRead,
       setPolishingEdit,
       SubmitKeys,
@@ -331,13 +297,9 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       updateMethod,
       watchRerun: (...args: Parameters<typeof watchRerun>) => watchRerun(...args),
     })
-    const { canLoadEarlier, earlierLeft, earlierOf, freshIn, loadEarlier } = createEarlierComments({
-      ctx,
-      deps,
-      earlier,
+    const { canLoadEarlier, earlierLeft, earlierOf, freshIn, loadEarlier, loadingEarlier } = createEarlierComments({
       fresh,
-      seenKey,
-      setEarlier,
+      older,
     })
     const { emptyMessage, errorMessage, inlineStatus, stateKind, stateLabel, yourTurn } = createStatusLabels({
       ctx,
@@ -482,6 +444,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       groupedThreads,
       Hunk,
       loadEarlier,
+      loadingEarlier,
       markCommentsSeen,
       markThreadsSeen,
       now,
@@ -522,11 +485,9 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
       firstLine,
       flashId,
       isOwn,
-      loadingOlder,
-      loadOlder,
       markAllRead,
       now,
-      olderCursors,
+      older,
       openRead,
       polishingConvo,
       readState,

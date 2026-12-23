@@ -73,6 +73,24 @@ function reasonOf(json) {
     ? detail.message
     : ""
 }
+/** @param {string[]} paths */
+const namePaths = (paths) => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` +${paths.length - 3}` : "")
+
+/** What deleting the folder would delete besides its own files. Git says nothing about what an ignored folder holds,
+ * and the project's list can be out of date, so the server looks. Another worktree inside stops the deletion.
+ * @param {TreeData} data @param {string} directory */
+async function nestedIn(data, directory) {
+  const nested = await data.rpc("gitNested", { directory }).catch(() => undefined)
+  if (!nested) throw new Error("Loom couldn’t check the folder for other worktrees, so nothing was deleted.")
+  const listed = data.projects().flatMap((p) => p.directories.filter((d) => d !== directory && inside(directory, d)))
+  const others = nested.worktrees.length ? nested.worktrees : listed
+  if (others.length)
+    throw new Error(
+      `Another worktree is inside this folder: ${namePaths(others)}. Move or delete it first. Nothing was deleted.`,
+    )
+  return nested
+}
+
 /** @param {WindowContext} ctx @param {TreeData} data @param {(directory:string)=>boolean} locked
  * @param {Pick<ReturnType<typeof import("./git-actions").installGit>,"failures"|"fix"|"show">} git */
 function worktrees(ctx, data, locked, git) {
@@ -110,12 +128,9 @@ function worktrees(ctx, data, locked, git) {
     if (!canonical || canonical === directory) return
     const main = canonical
     async function inspect() {
-      if (
-        locked(directory) ||
-        projectFor(directory)?.canonical !== canonical ||
-        data.projects().some((p) => p.directories.some((d) => d !== directory && inside(directory, d)))
-      )
-        throw new Error("Check for another worktree or Git action in this folder before continuing.")
+      if (locked(directory) || projectFor(directory)?.canonical !== canonical)
+        throw new Error("Check for another Git action in this folder before continuing.")
+      const nested = await nestedIn(data, directory)
       const [result, ids] = await Promise.all([
         data.rpc("gitState", { directories: [directory], fresh: true }),
         sessionsIn(Server, projectID, directory),
@@ -125,9 +140,9 @@ function worktrees(ctx, data, locked, git) {
       if (!state) throw new Error("Could not verify this worktree. Refresh Git status and try again.")
       if (busyInside(directory, data.projects(), data.index.list(), new Set(data.agents.running.keys())))
         throw new Error("Wait for active sessions to finish before removing this worktree.")
-      return { state, ids }
+      return { state, ids, nested }
     }
-    const { state, ids } = await inspect()
+    const { state, ids, nested } = await inspect()
     const details = [
       directory,
       state.branch ? `The branch ${state.branch} will be kept.` : "Detached HEAD: commits may become unreachable.",
@@ -137,6 +152,9 @@ function worktrees(ctx, data, locked, git) {
         : state.changes
           ? `${state.changes} files have local changes.`
           : "",
+      nested.repositories.length &&
+        `Other Git repositories inside it are deleted too, with any commits not pushed: ${namePaths(nested.repositories)}.`,
+      !nested.complete && "Loom couldn’t look through every subfolder for other worktrees and repositories.",
     ]
       .filter(Boolean)
       .join("\n")
@@ -157,6 +175,8 @@ function worktrees(ctx, data, locked, git) {
       if (
         !sameCheckout(state, fresh.state) ||
         state.changes !== fresh.state.changes ||
+        (nested.complete && !fresh.nested.complete) ||
+        fresh.nested.repositories.some((path) => !nested.repositories.includes(path)) ||
         JSON.stringify(ids) !== JSON.stringify(fresh.ids)
       )
         throw new Error("The worktree changed. Check it before deleting.")

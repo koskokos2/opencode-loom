@@ -36,6 +36,7 @@ async function remove({
     worktreeSessions: async () => [{ id: "one" }, { id: "two" }],
   } as unknown as RemoveWorktreeDeps
   const client = {
+    rpc: () => ({ gitNested: async () => ({ worktrees: [], repositories: [], complete: true }) }),
     worktree: {
       remove: async () => {
         if (refused) throw new Error("locked")

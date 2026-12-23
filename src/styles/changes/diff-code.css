@@ -33,11 +33,15 @@
 .wcp-line-anchor,
 .wcp-sel-btn,
 .wcp-sticky-scope,
-.wcp-split-cell[data-kind="empty"] .wcp-code,
 [data-select-side="left"] .wcp-split-cell[data-side="right"] .wcp-code,
 [data-select-side="right"] .wcp-split-cell[data-side="left"] .wcp-code {
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* A drag can start on the empty half of a row, which has nothing to copy. */
+.wcp-split-cell[data-kind="empty"] .wcp-code::selection {
+  background: transparent;
 }
 
 .wcp-split-cell .wcp-code {

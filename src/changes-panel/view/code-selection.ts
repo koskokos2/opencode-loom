@@ -1,5 +1,5 @@
 import { onCleanup } from "solid-js"
-import { codeBetween, type CodeSpot, lineOf, rowAt, type ShownCode, type Side } from "../selected-code"
+import { codeBetween, type CodeSpot, lineOf, movedSpot, rowAt, type ShownCode, type Side } from "../selected-code"
 
 const shownCode = new WeakMap<Element, () => ShownCode>()
 /** Lets a selection read the diff drawn in `element`, whose rows are only partly mounted. */
@@ -19,6 +19,49 @@ function charsBefore(code: Element, node: Node, offset: number) {
   for (const word of before.querySelectorAll(".wcp-wd-strike")) word.remove()
   return before.textContent.length
 }
+
+/** Where in a line's text nodes a count of characters ends, or the end of the line. */
+function pointIn(code: Element, chars: number, skipped?: string): [Node, number] {
+  let left = chars
+  const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (skipped && node.parentElement?.closest(skipped)) continue
+    const length = node.textContent?.length ?? 0
+    if (left <= length) return [node, left]
+    left -= length
+  }
+  return [code, code.childNodes.length]
+}
+
+/** Runs `draw`, which may replace the contents of lines but not their text, and leaves the selection where it was. */
+export function keepSelection(draw: () => void) {
+  const selection = document.getSelection()
+  if (!selection?.anchorNode || !selection.focusNode) return draw()
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+  const held = (node: Node, offset: number) => {
+    const code = elementOf(node)?.closest(".wcp-code")
+    if (!code) return undefined
+    const range = document.createRange()
+    range.selectNodeContents(code)
+    range.setEnd(node, offset)
+    return { code, chars: range.toString().length }
+  }
+  const anchor = held(anchorNode, anchorOffset)
+  const focus = held(focusNode, focusOffset)
+  draw()
+  const stayed =
+    selection.anchorNode === anchorNode &&
+    selection.anchorOffset === anchorOffset &&
+    selection.focusNode === focusNode &&
+    selection.focusOffset === focusOffset
+  if (stayed) return
+  const start = anchor ? pointIn(anchor.code, anchor.chars) : ([anchorNode, anchorOffset] as const)
+  const end = focus ? pointIn(focus.code, focus.chars) : ([focusNode, focusOffset] as const)
+  selection.setBaseAndExtent(...start, ...end)
+}
+
+const emptyCellAt = (node: Node | null) => node && elementOf(node)?.closest('.wcp-split-cell[data-kind="empty"]')
+const typing = () => document.activeElement?.matches("input, textarea, [contenteditable]")
 
 function spotAt(node: Node, offset: number): CodeSpot | undefined {
   const code = elementOf(node)?.closest(".wcp-code")
@@ -40,6 +83,7 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
   let lost = false
   // The files the selection has passed, as some may be unmounted by the time it's copied.
   const seen = new Map<string, ShownCode>()
+  let paths: readonly string[] = []
 
   const drop = () => {
     ends = {}
@@ -47,19 +91,58 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
     seen.clear()
     watcher.disconnect()
   }
+  const seenFiles = () =>
+    paths.flatMap((path) => {
+      const shown = seen.get(path)
+      return shown ? [[path, shown] as const] : []
+    })
+  /** The code selected, and the files it's in: a file can be listed among them without having been on screen. */
+  const taken = () => {
+    const { anchor, focus } = ends
+    if (!anchor || !focus) return undefined
+    const text = codeBetween(seenFiles(), anchor, focus, side())
+    const [from, to] = [paths.indexOf(anchor.path), paths.indexOf(focus.path)].sort((a, b) => a - b)
+    return text === undefined ? undefined : { text, files: paths.slice(from, to + 1).join("\n") }
+  }
+  /** Reads the diffs on screen. True when code changed and the selection has followed its lines to their new place. */
   const collect = () => {
+    const before = new Map<string, ShownCode>()
+    const now = new Map<string, ShownCode>()
     for (const element of diff?.querySelectorAll(".wcp-lines") ?? []) {
       const path = pathOf(element)
-      const now = shownCode.get(element)?.()
-      if (!path || !now) continue
-      const before = seen.get(path)
-      // Another version of the file: the lines selected in the one before are gone.
-      if (before && before.patch !== now.patch && (ends.anchor?.path === path || ends.focus?.path === path)) {
-        drop()
-        return
-      }
-      seen.set(path, now)
+      const shown = shownCode.get(element)?.()
+      if (!path || !shown) continue
+      const old = seen.get(path)
+      if (old && old.patch !== shown.patch) before.set(path, old)
+      now.set(path, shown)
     }
+    const listed = listedPaths()
+    const { anchor, focus } = ends
+    const relisted = seen.size > 0 && listed !== paths
+    const was = before.size > 0 || relisted ? taken() : undefined
+    for (const [path, shown] of now) seen.set(path, shown)
+    paths = listed
+    if (before.size === 0 && !relisted) return false
+    const follow = (spot: CodeSpot | undefined) => {
+      const old = spot && before.get(spot.path)
+      const shown = spot && now.get(spot.path)
+      return old && shown ? movedSpot(spot, old.lines, shown.lines) : spot
+    }
+    if (!anchor || !focus) {
+      // The other end is outside the code, and may have been moved with the lines beside it.
+      const path = (anchor ?? focus)?.path
+      if (path && (before.has(path) || !listed.includes(path))) clear()
+      return false
+    }
+    ends = { anchor: follow(anchor), focus: follow(focus) }
+    const is = taken()
+    if (is && was && is.text === was.text && is.files === was.files) return before.size > 0
+    clear()
+    return false
+  }
+  const clear = () => {
+    drop()
+    if (!typing()) document.getSelection()?.removeAllRanges()
   }
   const setSide = (side: Side | undefined) => {
     if (side) diff?.setAttribute("data-select-side", side)
@@ -87,6 +170,22 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
     return !before.toString().trim() && !after.toString().trim()
   }
 
+  /** The nearest code selected to an end in an empty half of a split row, on that side. */
+  const besideEmpty = (selection: Selection, cell: Element, other: Node): CodeSpot | undefined => {
+    const path = pathOf(cell)
+    const lines = cell.closest(".wcp-lines")
+    if (!path || !lines) return undefined
+    const forwards = !!(cell.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const past = forwards ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING
+    const row = mountedRows(lines, side())
+      .filter((each) => {
+        const code = each.querySelector(".wcp-code")
+        return code && cell.compareDocumentPosition(each) & past && selection.containsNode(code, true)
+      })
+      .at(forwards ? 0 : -1)
+    return row && { path, index: Number(row.dataset.idx), chars: forwards ? 0 : Infinity }
+  }
+
   const note = () => {
     const selection = document.getSelection()
     if (selection) chooseSide(selection)
@@ -96,19 +195,26 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
       if (!pressed && ends.anchor && ends.focus && !isMounted(ends.anchor) && !isMounted(ends.focus)) return
       return drop()
     }
-    const active = document.activeElement
-    if (active?.matches("input, textarea, [contenteditable]")) return drop()
+    if (typing()) return drop()
     const around = elementOf(anchorNode)?.closest<HTMLElement>(".wcp-diff") ?? undefined
     const focusAround = elementOf(focusNode)?.closest<HTMLElement>(".wcp-diff") ?? undefined
     diff = around ?? focusAround ?? diff
     if (pressed && ends.anchor && !isMounted(ends.anchor)) lost = true
     const keep = around && ends.anchor && (lost || !isMounted(ends.anchor))
-    const anchor = keep ? ends.anchor : (spotAt(anchorNode, selection.anchorOffset) ?? (around && ends.anchor))
-    const focus = spotAt(focusNode, selection.focusOffset) ?? (focusAround && ends.focus)
+    const emptyAnchor = emptyCellAt(anchorNode)
+    const emptyFocus = emptyCellAt(focusNode)
+    const anchor = keep
+      ? ends.anchor
+      : emptyAnchor
+        ? besideEmpty(selection, emptyAnchor, focusNode)
+        : (spotAt(anchorNode, selection.anchorOffset) ?? (around && ends.anchor))
+    const focus = emptyFocus
+      ? besideEmpty(selection, emptyFocus, anchorNode)
+      : (spotAt(focusNode, selection.focusOffset) ?? (focusAround && ends.focus))
     if (!anchor && !focus) return drop()
     ends = { anchor, focus }
-    collect()
     if (diff) watcher.observe(diff, { childList: true, subtree: true })
+    collect()
   }
   const isMounted = (spot: CodeSpot) => !!rowOf(spot)
   const rowOf = (spot: CodeSpot) => {
@@ -122,17 +228,7 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
   const pointOf = (spot: CodeSpot): [Node, number] | undefined => {
     if (!diff) return undefined
     const code = rowOf(spot)?.querySelector(".wcp-code")
-    if (code) {
-      let left = spot.chars
-      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (node.parentElement?.closest(".wcp-wd-strike")) continue
-        const length = node.textContent?.length ?? 0
-        if (left <= length) return [node, left]
-        left -= length
-      }
-      return [code, code.childNodes.length]
-    }
+    if (code) return pointIn(code, spot.chars, ".wcp-wd-strike")
     const lines = linesOf(spot.path)
     const rows = seen.get(spot.path)?.rows
     if (lines && rows) {
@@ -140,20 +236,18 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
       const above = !!first && rowAt(rows, spot.index) < rowAt(rows, Number(first.dataset.idx))
       return [lines, above ? 0 : lines.childNodes.length]
     }
-    const paths = listedPaths()
     const first = diff.querySelector<HTMLElement>(".wcp-file")?.dataset.path
     const above = first !== undefined && paths.indexOf(spot.path) < paths.indexOf(first)
     return [diff, above ? 0 : diff.childNodes.length]
   }
   /** Selects again what the page lost by unmounting rows, so what looks selected is what gets copied. */
-  const restore = () => {
+  const restore = (moved = false) => {
     const selection = document.getSelection()
     const { anchor, focus } = ends
-    if (pressed || !selection || !anchor || !focus) return
-    if (document.activeElement?.matches("input, textarea, [contenteditable]")) return
+    if ((pressed && !moved) || !selection || !anchor || !focus || typing()) return
     const { anchorNode, focusNode } = selection
     const held = (node: Node | null, offset: number) => node?.isConnected && spotAt(node, offset)
-    if (!lost && held(anchorNode, selection.anchorOffset) && held(focusNode, selection.focusOffset)) return
+    if (!moved && !lost && held(anchorNode, selection.anchorOffset) && held(focusNode, selection.focusOffset)) return
     const start = pointOf(anchor)
     const end = pointOf(focus)
     if (!start || !end) return
@@ -162,8 +256,7 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
     selection.setBaseAndExtent(...start, ...end)
   }
   const watcher = new MutationObserver(() => {
-    collect()
-    restore()
+    restore(collect())
   })
 
   const onPointerDown = (event: PointerEvent) => {
@@ -180,6 +273,10 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
     note()
     pressed = false
     restore()
+    const selection = document.getSelection()
+    // Only empty halves were dragged over, so there's nothing to copy.
+    if (!ends.anchor && !ends.focus && selection && !selection.isCollapsed && emptyCellAt(selection.anchorNode))
+      selection.removeAllRanges()
     lost = false
   }
 
@@ -228,12 +325,7 @@ export function createCodeSelection(listedPaths: () => readonly string[]) {
       collect()
     }
     if (!anchor || !focus) return undefined
-    const paths = listedPaths()
-    const files = paths.flatMap((path) => {
-      const shown = seen.get(path)
-      return shown ? [[path, shown] as const] : []
-    })
-    return codeBetween(files, anchor, focus, side()) || undefined
+    return codeBetween(seenFiles(), anchor, focus, side()) || undefined
   }
 
   document.addEventListener("selectionchange", note)

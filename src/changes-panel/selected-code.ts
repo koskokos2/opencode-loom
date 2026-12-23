@@ -24,6 +24,18 @@ export function rowAt(rows: readonly RenderRow[], index: number) {
   })
 }
 
+/** A spot in a newer version of its file, when every line up to it, or every line from it on, is still the same. */
+export function movedSpot(spot: CodeSpot, old: readonly DiffLine[], now: readonly DiffLine[]): CodeSpot | undefined {
+  const same = (at: number, to: number) => old[at].kind === now.at(to)?.kind && old[at].text === now[to].text
+  const by = now.length - old.length
+  const every = (from: number, to: number, shift: number) => {
+    for (let at = from; at < to; at++) if (at + shift < 0 || !same(at, at + shift)) return false
+    return true
+  }
+  if (every(0, spot.index + 1, 0)) return spot
+  return every(spot.index, old.length, by) ? { ...spot, index: spot.index + by } : undefined
+}
+
 /** The code between two spots, whichever comes first, in the order of `files`. */
 export function codeBetween(
   files: readonly (readonly [path: string, shown: ShownCode])[],

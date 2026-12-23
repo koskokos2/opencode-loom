@@ -2,12 +2,16 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
 import { UNCONFIRMED_POST } from "../../github/unconfirmed"
+import { errorText } from "../../error-text"
 import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
-import type { Details, ThreadBusy } from "../types"
+import { othersReplied } from "../threads"
+import type { Details, Rpc, ThreadBusy } from "../types"
 import { clicked } from "./clicked"
 import { type Drafts, dropDraft } from "./drafts"
 import { type createFailure, lostReply } from "./failure"
+import type { createLoading } from "./loading"
+import { startWrite } from "./running"
 
 export type ThreadActionsDeps = {
   busyThreads: Partial<Record<string, ThreadBusy>>
@@ -19,6 +23,7 @@ export type ThreadActionsDeps = {
   markThreadsSeen: (threads: readonly ReviewThread[]) => void
   polishingReply: Accessor<boolean>
   pr: () => Details | undefined
+  readPr: ReturnType<typeof createLoading>["readPr"]
   setBusyThreads: SetStoreFunction<Partial<Record<string, ThreadBusy>>>
   setPrStore: SetStoreFunction<{ data?: Details }>
 }
@@ -34,6 +39,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
     markThreadsSeen,
     polishingReply,
     pr,
+    readPr,
     setBusyThreads,
     setPrStore,
   } = input
@@ -49,6 +55,19 @@ export function createThreadActions(input: ThreadActionsDeps) {
     if (pr()) setPrStore("data", "threads", (thread) => thread.id === threadId, "resolved", resolved)
   }
 
+  /** Why a thread can't be resolved or unresolved as it was shown, or nothing: someone may have replied since. */
+  const whyNotUpdate = async (rpc: Rpc, currentPr: Details, thread: ReviewThread) => {
+    try {
+      const latest = await readPr(rpc, currentPr, { fresh: true, lane: "interactive" })
+      if (latest.status !== "ok" || !latest.pr) return latest.message || ctx.t("pr.threadUnread")
+      const now = latest.pr.threads.find((item) => item.id === thread.id)
+      if (!now || now.resolved !== thread.resolved) return ctx.t("pr.threadChanged")
+      return othersReplied(latest.pr.viewer, now, thread) ? ctx.t("pr.replyArrived") : undefined
+    } catch (cause) {
+      return errorText(cause) || ctx.t("pr.threadUnread")
+    }
+  }
+
   const toggleResolve = async (shown: ReviewThread) => {
     const rpc = deps.rpc()
     const data = pr()
@@ -57,6 +76,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
     const thread = clicked(shown)
     markThreadsSeen([thread])
     setBusyThreads(thread.id, "resolve")
+    const written = startWrite(currentPr)
     const verb = thread.resolved ? "unresolve" : "resolve"
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `${verb} the review thread at ${threadPlace(thread)} in ${prName(currentPr)}`,
@@ -65,6 +85,12 @@ export function createThreadActions(input: ThreadActionsDeps) {
       details: [{ label: "Thread's first comment", text: threadStart(thread) }],
     })
     try {
+      const refused = await whyNotUpdate(rpc, currentPr, thread)
+      if (refused) {
+        ctx.toast.show({ variant: "error", title: ctx.t("pr.actionFailed"), description: refused })
+        await load()
+        return
+      }
       const result = await rpc.githubResolveThread({
         threadId: thread.id,
         resolved: !thread.resolved,
@@ -79,6 +105,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
       fail(lostReply(cause), load)
     } finally {
       setBusyThreads(thread.id, undefined)
+      written()
     }
   }
 
@@ -92,6 +119,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
     const { key } = reply
     const thenResolve = resolveAfter && !thread.resolved
     setBusyThreads(thread.id, thenResolve ? "reply-resolve" : "reply")
+    const written = startWrite(currentPr)
     const fail = failure(ctx.t("pr.actionFailed"), currentPr, {
       action: `post the reply below on the review thread at ${threadPlace(thread)} in ${prName(currentPr)}${thenResolve ? ", then resolve the thread" : ""}`,
       source: `Loom's pull request panel: ${thenResolve ? "Reply and resolve" : "Reply"}`,
@@ -102,6 +130,12 @@ export function createThreadActions(input: ThreadActionsDeps) {
       ],
     })
     try {
+      const refused = thenResolve && (await whyNotUpdate(rpc, currentPr, thread))
+      if (refused) {
+        ctx.toast.show({ variant: "error", title: ctx.t("pr.replyNotSent"), description: refused })
+        await load()
+        return
+      }
       const result = await rpc.githubReplyThread({
         repo: currentPr.repo,
         number: currentPr.number,
@@ -135,6 +169,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
       fail(lostReply(cause, UNCONFIRMED_POST), load)
     } finally {
       setBusyThreads(thread.id, undefined)
+      written()
     }
   }
   return { prName, submitReply, toggleResolve }

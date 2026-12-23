@@ -83,3 +83,51 @@ test("refused repositories are said quietly in the PR list and the Inbox, and a 
   await reply(undefined)
   expect(said()).toEqual([0, 0])
 })
+
+test("Review requested that couldn't be read says so instead of that nothing is waiting", async () => {
+  const [prs, setPrs] = createSignal()
+  const [error, setError] = createSignal()
+  const ctx = context({ ui, plural: (key) => key, sessions: { current: () => undefined }, add() {} })
+  const nothing = () => undefined
+  const loads = createPrLoads()
+  let requested
+  const rpc = {
+    githubPullRequestList: ({ only }) =>
+      only === "mine" ? Promise.resolve({ status: "ok", repos: ["o/r"], folders: {}, prs: [] }) : requested(),
+    githubPullRequestStatuses: async () => ({ status: "ok", statuses: {} }),
+  }
+  const { loadPrs } = createPrActions(() => ({
+    ...{ ctx, loads, prs, setPrs, gitDirectories: () => [], gitRpc: () => rpc, scheduleBranchPrs: nothing },
+    ...{ requests: { wrap: (target) => target }, setPrsLoadedAt: nothing, setPrsRefreshError: setError },
+  }))
+  const PrList = createPrList({
+    ...{ ctx, ui, stores: {}, prs, prQuery: () => "", setPrQuery: nothing, prView: () => "requested" },
+    ...{ setPrFilter: nothing, loadPrs, prSegments: () => ["mine", "requested"], prsLoadedAt: () => 0 },
+    ...{ prsLoading: loads.prsLoading, prsRefreshError: error, sprintTickets: () => [], sprint: nothing },
+    ...{ watchPrLists() {}, pastedLink: nothing, labelNow: () => 0, RefreshButton: () => null },
+    EmptyState: (props) => <p>{props.children}</p>,
+  })
+  done = show(() => <PrList />)
+  const text = () => document.body.textContent
+  let answer
+  requested = () => new Promise((resolve) => (answer = resolve))
+  const first = loadPrs()
+  await settle()
+  expect(text()).toContain("prs.loading")
+  expect(text()).not.toContain("prs.noneRequested")
+  answer({ status: "error", message: "HTTP 502\nmore" })
+  await first
+  expect(error()).toBe("prs.step.requested: HTTP 502")
+  expect(document.querySelector('[role="alert"]')).not.toBeNull()
+  expect(text()).toContain("prs.failed")
+  expect(text()).not.toContain("prs.noneRequested")
+
+  requested = () => Promise.reject(new Error("lost"))
+  await loadPrs()
+  expect(error()).toBe("prs.step.requested")
+
+  requested = async () => ({ status: "ok", repos: ["o/r"], folders: {}, prs: [], requested: [] })
+  await loadPrs()
+  expect(error()).toBeUndefined()
+  expect(text()).toContain("prs.noneRequested")
+})

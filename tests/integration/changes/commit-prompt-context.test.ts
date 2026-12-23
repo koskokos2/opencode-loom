@@ -42,6 +42,19 @@ describe("context for drafting a commit message", () => {
     expect(listed[0]).toBe("new file: new/00.txt")
   })
 
+  test("file names outside ASCII are given as they are", async () => {
+    const repo = createRepo({ files: { "größe.txt": "a\n" } })
+    repo.write("größe.txt", "b\n").write("naïve.txt", "n\n")
+    const working = await commitPromptContext(repo.dir)
+    expect(working?.stat).toContain("größe.txt")
+    expect(working?.stat).toEndWith("new file: naïve.txt")
+    expect(working?.diff).toContain("+++ b/größe.txt")
+    repo.git("add", "größe.txt")
+    const staged = await commitPromptContext(repo.dir)
+    expect(staged?.stat).toContain("größe.txt")
+    expect(staged?.diff).toContain("+++ b/größe.txt")
+  })
+
   test("the diff is cut to sixteen thousand characters", async () => {
     const repo = createRepo()
     repo.write("big.txt", lines(3000)).git("add", "big.txt")

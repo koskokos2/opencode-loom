@@ -138,7 +138,6 @@ export function createPrActions(deps: () => PrActionsDeps) {
         return
       }
       if (mine.status !== "ok") return failed(mine)
-      setPrsRefreshError(undefined)
       const previous = prs()
       // Review requested keeps its last list, if any, until its own search returns.
       setPrs({
@@ -152,6 +151,12 @@ export function createPrActions(deps: () => PrActionsDeps) {
       const mineStatuses = fillStatuses(mine.prs, true)
 
       const requested = await requestedList
+      const reason = requested?.message?.split("\n")[0]
+      setPrsRefreshError(
+        requested?.status === "ok" && requested.requested
+          ? undefined
+          : [deps().ctx.t("prs.step.requested"), reason].filter(Boolean).join(": "),
+      )
       if (requested?.status === "ok" && requested.requested) {
         const waiting = keep(requested.requested)
         const notice = bothNotices(mine.notice, requested.notice)

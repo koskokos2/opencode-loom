@@ -132,6 +132,34 @@ test.describe("Sessions dialog", () => {
     await expect(row).toBeVisible()
   })
 
+  test("a click right after wheel scrolling opens the row that scrolled under the pointer", async ({ page, loom }) => {
+    await page.setViewportSize({ width: 1000, height: 380 })
+    await loom.open("ses_login_form")
+    await page.keyboard.press("ControlOrMeta+Shift+E")
+    const dialog = page.getByRole("dialog", { name: await loom.t("title") })
+    const list = dialog.locator(".wts-list")
+    const rows = list.locator(".wts-session-row")
+    await expect(rows.first()).toBeVisible()
+    const box = (await rows.first().boundingBox())!
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const under = () =>
+      page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.closest(".wts-session-row")?.getAttribute("title"),
+        at,
+      )
+    await page.mouse.move(at.x, at.y)
+    const before = await under()
+    await page.mouse.wheel(0, box.height)
+    await expect.poll(under).not.toBe(before)
+    // An update elsewhere in the list must not make the click look late.
+    await list.evaluate((element) => element.append(document.createElement("span")))
+    const title = (await under())!
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title)
+  })
+
   test("choosing a session opens it and closes the dialog", async ({ page, loom }) => {
     await loom.open("ses_login_form")
     await page.keyboard.press("ControlOrMeta+Shift+E")

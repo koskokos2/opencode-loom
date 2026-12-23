@@ -7,7 +7,7 @@ const rows = ["parent", "other", "old"].map((id, index) => ({
   ...{ id, title: id, projectID: "p", directory: "/app", updated: 3 - index },
 }))
 /** The sidebar's folder with this session or subagent on screen. */
-function sidebar(shown, { folded = false, limit = 5 } = {}) {
+function sidebar(shown, { folded = false, limit = 5, title } = {}) {
   const parents = { "parent/child": "parent", "old/child": "old" }
   const root = (id) => parents[id] ?? id
   const ctx = context({
@@ -31,7 +31,7 @@ function sidebar(shown, { folded = false, limit = 5 } = {}) {
     ...{
       ui: ctx.ui,
       SearchContext: filter.SearchContext,
-      sessionsById: () => new Map(rows.map((row) => [row.id, row])),
+      sessionsById: () => new Map(rows.map((row) => [row.id, { ...row, title: title ?? row.title }])),
     },
     ...{ collapsed: () => folded, limits: {}, sessionStep: () => limit, folderGroups: () => [], labelNow: () => 0 },
   }
@@ -42,8 +42,9 @@ function sidebar(shown, { folded = false, limit = 5 } = {}) {
   const dispose = show(() => <WorktreeNode id="p" item={() => item} flat />)
   const active = [...document.querySelectorAll(".wts-active")].map((row) => row.getAttribute("title"))
   const listed = [...document.querySelectorAll(".wts-session-row")].map((row) => row.title)
+  const keys = [...document.querySelectorAll(".wts-row")].map((row) => row.dataset.wtsKey)
   dispose()
-  return { active, listed, idle: rows.filter(filter.idleSession).map((row) => row.id) }
+  return { active, listed, keys, idle: rows.filter(filter.idleSession).map((row) => row.id) }
 }
 
 test("a subagent on screen counts as its parent being open in the sidebar", () => {
@@ -54,4 +55,13 @@ test("a subagent on screen counts as its parent being open in the sidebar", () =
   // The open session stays listed below the folder's limit.
   expect(sidebar("old/child", { limit: 1 }).listed).toEqual(["parent", "old"])
   expect(sidebar(undefined)).toMatchObject({ active: [], idle: ["parent", "other", "old"] })
+})
+
+test("rows are told apart by their item, also when sessions share a title", () => {
+  expect(sidebar(undefined, { title: "Untitled" }).keys).toEqual([
+    "folder:p",
+    "session:parent",
+    "session:other",
+    "session:old",
+  ])
 })

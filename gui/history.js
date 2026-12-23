@@ -1,7 +1,7 @@
 const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
-const { pickerKeys, step, rowAt, sessionKeys } = require("./picker-keys")
+const { pickerKeys, rowAt, rowCursor, sessionKeys } = require("./picker-keys")
 const { historyProjects, fullMatches } = require("./history-projects")
 const { choiceChip, emptyResults } = require("./picker-controls")
 const { excerpt, plainText, markTerms } = require("./history-preview")
@@ -133,10 +133,7 @@ function createHistory(ctx, data, tree) {
   /** @type {Set<string>} */
   const deleted = new Set()
   let wider = ""
-  let cursor = 0
-  let chosen = ""
-  // `chosen` is only the first row, kept in place through a refresh, rather than one the reader moved to.
-  let held = false
+  const cursor = rowCursor(() => ctx.services.System.Now())
   const preview = resultPreview(data, () => changed.Fire())
   function places() {
     const here = Sessions.Routed()
@@ -163,11 +160,7 @@ function createHistory(ctx, data, tree) {
   }
   function arrange() {
     rows = ordered(found, newest)
-    cursor = rows.findIndex((row) => row.sessionID === chosen)
-    // Enter mustn't open another session when the one the reader moved to is gone.
-    if (cursor >= 0 || (chosen && !held)) return
-    cursor = 0
-    chosen = ""
+    cursor.place(rows.map((row) => row.sessionID))
   }
   const settled = () => searched?.query === editor.Text() && searched.project?.id === project?.id
   function reset() {
@@ -219,7 +212,7 @@ function createHistory(ctx, data, tree) {
     needsIndex = result.status === "unavailable"
     message = summary(result, query)
     changed.Fire()
-    const first = rowAt(rows, cursor)
+    const first = rowAt(rows, cursor.at())
     if (queued && first) open(first)
     queued = false
   }
@@ -229,14 +222,9 @@ function createHistory(ctx, data, tree) {
     timer?.cancel()
     const token = ++version
     const query = editor.Text()
-    if (again) {
-      if (settled() && !chosen) {
-        chosen = rowAt(rows, cursor)?.sessionID || ""
-        held = true
-      }
-    } else {
-      wider = chosen = ""
-      cursor = 0
+    if (!again) {
+      wider = ""
+      cursor.reset()
       queued = false
       preview.collapse()
     }
@@ -260,6 +248,7 @@ function createHistory(ctx, data, tree) {
     active = true
     openings++
     preview.collapse()
+    cursor.reset()
     const same = searched?.query === editor.Text()
     if (!same) drop()
     search(same)
@@ -272,8 +261,9 @@ function createHistory(ctx, data, tree) {
     Tabs.Open({ sessionId: row.sessionID, server: "local" })
   }
   function submit() {
-    const row = rowAt(rows, cursor)
-    if (row && (chosen || settled())) open(row)
+    const row = rowAt(rows, cursor.at())
+    if (cursor.unseen()) return
+    if (row && (cursor.picked() || settled())) open(row)
     else queued = loading
   }
   /** @param {Match} row */
@@ -335,7 +325,7 @@ function createHistory(ctx, data, tree) {
   editor.Changed.Connect(() => search())
   editor.KeyPressed.Connect((key) => {
     if (!active) return
-    const selected = rowAt(rows, cursor)
+    const selected = rowAt(rows, cursor.at())
     if (key === "Escape" && preview.expanded()) {
       preview.collapse()
       changed.Fire()
@@ -351,9 +341,10 @@ function createHistory(ctx, data, tree) {
     if (selected && (key === "ArrowRight" || key === "ArrowLeft")) return void show(selected)
     if (key !== "ArrowUp" && key !== "ArrowDown") return
     if (!rows.length) return
-    cursor = step(cursor, key, rows.length)
-    chosen = rows[cursor].sessionID
-    held = false
+    cursor.move(
+      key,
+      rows.map((row) => row.sessionID),
+    )
     queued = false
     changed.Fire()
   })
@@ -396,7 +387,7 @@ function createHistory(ctx, data, tree) {
       revision,
       editor,
       rows,
-      cursor,
+      cursor: cursor.at(),
       ...preview.view(),
       toggleFull: preview.toggleFull,
       newest,
@@ -412,6 +403,7 @@ function createHistory(ctx, data, tree) {
       date: (time) => I18n.Date(time, "monthDayTime"),
       sort: () => {
         newest = !newest
+        cursor.reset()
         arrange()
         changed.Fire()
         editor.Focus()

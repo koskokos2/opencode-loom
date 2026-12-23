@@ -4491,6 +4491,8 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "pr.reopenedToast": "Reopened #{{number}}",
     "pr.reply": "Reply on GitHub",
     "pr.replyAndResolve": "Reply & resolve",
+    "pr.replyArrived": "A new reply arrived. Read it before updating the thread.",
+    "pr.replyNotSent": "Reply not sent",
     "pr.replyPlaceholder": "Write a reply on GitHub…",
     "pr.replyShort": "Reply",
     "pr.requestChanges": "Request changes",
@@ -4558,6 +4560,8 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "pr.tab.threads": "Threads",
     "pr.tabTitle": "#{{number}} PR",
     "pr.taskFailed": "Couldn't update the checklist",
+    "pr.threadChanged": "The thread changed on GitHub. Check it before updating it.",
+    "pr.threadUnread": "Loom couldn't check the thread for new replies. Try again.",
     "pr.title": "Pull request",
     "pr.unconfirmed": "No confirmation from GitHub",
     "pr.undo": "Undo",
@@ -4964,21 +4968,26 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "worktree.deleteDetached": "It isn't on a branch, so commits made here that no branch contains will be lost.",
     "worktree.deleteFailed": "Couldn't delete {{folder}}",
     "worktree.deleteKeepsBranch": "The branch {{branch}} stays.",
+    "worktree.deleteRepositories": "Other Git repositories inside it are deleted too, with any commits not pushed: {{paths}}.",
     "worktree.deleteRunning": "A session in it is still running.",
     "worktree.deleteSessions.one": "Its session is archived.",
     "worktree.deleteSessions.other": "Its {{count}} sessions are archived.",
     "worktree.deleteTitle": "Delete the worktree “{{folder}}”?",
+    "worktree.deleteUnchecked": "Loom couldn't look through every subfolder for other worktrees and repositories.",
     "worktree.deleted": "Deleted worktree {{folder}}",
     "worktree.deleting": "Deleting {{folder}}",
     "worktree.dirtyDescription": "It has uncommitted changes or untracked files. Deleting it loses them.",
     "worktree.dirtyTitle": "Delete {{folder}} with its changes?",
+    "worktree.nestedChanged": "What's inside the folder changed. Check it, then delete it again. Nothing was deleted.",
+    "worktree.nestedFailed": "Loom couldn't check the folder for other worktrees, so nothing was deleted.",
+    "worktree.nestedWorktrees": "Another worktree is inside this folder: {{paths}}. Move or delete it first. Nothing was deleted.",
   },
 }
 `;
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 305749,
-  "sha256": "60e376182821069d424dcaf2d087fff1fe0909273cab6062caa20c1d8c6e4591",
+  "length": 305803,
+  "sha256": "137be3250a488a4796766669d524344a0f584c4fcb5a74c117f720c228c7d40f",
 }
 `;

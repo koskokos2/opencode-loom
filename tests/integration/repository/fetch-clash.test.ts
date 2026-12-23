@@ -14,7 +14,7 @@ afterEach(() => {
   host.events.length = 0
 })
 
-const RETRIED = "Another fetch was updating the same branches. Trying again."
+const RETRIED = "Git's branch records are locked or just changed, often by another fetch. Trying again."
 
 /**
  * Makes `local`'s next fetch lose to another one: the remote holds back its answer until a second fetch, started once

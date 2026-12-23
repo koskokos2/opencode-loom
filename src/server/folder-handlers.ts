@@ -21,6 +21,7 @@ import {
   noteWarnings,
   readRepoHealth,
 } from "../git/health"
+import { nestedCheckouts } from "../git/nested"
 import { capture, readGitInfo } from "../git/run"
 import { checkGitStatus, compareBase, compareFork, parseStatus, readWatcher, worktreeHome } from "../git/status"
 import {
@@ -151,6 +152,11 @@ export const folderHandlers = (
         ...(defaultBranch ? { defaultBranch } : {}),
         ...(home ? { home } : {}),
       }
+    },
+
+    gitNested: async ({ directory }) => {
+      if (!isAbsolute(directory)) throw new Error("Not an absolute path.")
+      return nestedCheckouts(directory)
     },
 
     // Starts fetching the repositories behind these folders that are due and answers at once, so a slow remote doesn't

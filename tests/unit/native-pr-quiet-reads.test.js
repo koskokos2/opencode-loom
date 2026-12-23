@@ -234,7 +234,7 @@ test("repositories GitHub left out are named over the rows, without reading agai
     expect(layout.filter((text) => text === env.notice)).toHaveLength(1)
   }
   const { prStatus } = require("../../gui/inbox-status.js")
-  expect(prStatus(records.snapshot())).toEqual({ message: env.notice })
+  expect(prStatus(records.snapshot())).toEqual({ message: env.notice, notice: true })
 
   env.hold = true
   void records.readLists()
@@ -246,4 +246,29 @@ test("repositories GitHub left out are named over the rows, without reading agai
   env.notice = undefined
   await view.release()
   for (const layout of view.layouts()) expect(layout.join()).not.toContain("couldn't be read")
+})
+
+test("repositories GitHub left out aren't an error: an empty list still says so, and there is nothing to retry", async () => {
+  const view = lists()
+  const { env, records } = view
+  env.notice = "Some repositories couldn't be read: acme."
+  env.rows = []
+  await view.open()
+  for (const text of view.texts()) {
+    expect(text).toContain(env.notice)
+    expect(text).toContain("No open pull requests")
+  }
+  expect(records.snapshot().listError).toBe("")
+  const { prStatus, prStatusRow } = require("../../gui/inbox-status.js")
+  const buttons = { button: (props) => ({ type: "button", ...props }) }
+  const status = () => JSON.stringify(prStatusRow(prStatus(records.snapshot()), false, () => {}, buttons))
+  expect(status()).toContain("acme")
+  expect(status()).not.toContain("Retry")
+
+  env.fail = "HTTP 502"
+  env.now += 300_000
+  await records.readLists()
+  expect(status()).toContain("HTTP 502")
+  expect(status()).toContain("Retry")
+  for (const text of view.texts()) expect(text).not.toContain(env.notice)
 })

@@ -37,6 +37,53 @@ function rowAt(rows, cursor) {
   return cursor < 0 ? undefined : rows[cursor]
 }
 
+/** How long Enter may still have been meant for the first row that another one just replaced. */
+const LATE_MS = 400
+
+/** The highlighted row of one list in Sessions: the first, until the arrows pick one. A picked row that's gone leaves
+ * nothing highlighted, and the next arrow goes on from its place.
+ * @param {()=>number} now */
+function rowCursor(now) {
+  let key = ""
+  let index = 0
+  let picked = false
+  let gone = false
+  let replacedAt = -Infinity
+  return {
+    /** The person changed what is listed, so the first row is highlighted again. */
+    reset() {
+      key = ""
+      index = 0
+      picked = gone = false
+      replacedAt = -Infinity
+    },
+    /** Finds the row again in the keys now listed. @param {string[]} keys */
+    place(keys) {
+      if (picked) {
+        const at = keys.indexOf(key)
+        gone = at < 0
+        index = gone ? Math.min(index, keys.length) : at
+      } else if (keys.length) {
+        if (key && key !== keys[0]) replacedAt = now()
+        key = keys[0]
+      }
+    },
+    /** @param {string} arrow @param {string[]} keys */
+    move(arrow, keys) {
+      const from = gone && arrow === "ArrowDown" ? index - 1 : index
+      index = (from + (arrow === "ArrowDown" ? 1 : -1) + keys.length) % keys.length
+      key = keys[index]
+      picked = true
+      gone = false
+    },
+    /** The highlighted row's index, or -1 without one. */
+    at: () => (gone ? -1 : index),
+    picked: () => picked,
+    /** Whether the first row has only just replaced another, too recently to have been seen. */
+    unseen: () => !picked && now() - replacedAt < LATE_MS,
+  }
+}
+
 /** @param {WindowContext} ctx @param {Editor} sidebar @param {Map<string,Editor>} editors
  * @param {()=>string} selected @param {()=>void} open */
 function registerSessions(ctx, sidebar, editors, selected, open) {
@@ -67,4 +114,4 @@ function treeKeys(ctx, dialog, filter) {
     ...(filter ? ["ArrowUp", "ArrowDown", "Escape"] : dialog ? [] : ["ArrowUp"]),
   ]
 }
-module.exports = { pickerKeys, step, rowAt, treeKeys, sessionKeys, registerSessions, sessionChord }
+module.exports = { pickerKeys, step, rowAt, rowCursor, treeKeys, sessionKeys, registerSessions, sessionChord }

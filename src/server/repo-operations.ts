@@ -51,7 +51,7 @@ const retryingFetches =
   (directory, runID, command, args, variables) => {
     const task = () => run(directory, runID, command, args, variables)
     if (command === "git" && args[0] !== "fetch" && args[0] !== "pull") return task()
-    const notice = "\nAnother fetch was updating the same branches. Trying again.\n"
+    const notice = "\nGit's branch records are locked or just changed, often by another fetch. Trying again.\n"
     return retryRefClash(
       task,
       ({ ok }) => !ok,

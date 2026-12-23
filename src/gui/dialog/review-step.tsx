@@ -110,6 +110,7 @@ export function createReviewStep(deps: ReviewStepDeps) {
                 type="button"
                 role="option"
                 class="wts-row wla-choice wts-review-choice"
+                data-wts-key={item.directory}
                 disabled={!!item.reason && !noCheckout()}
                 data-review-initial={props.step.initial === item.directory ? "" : undefined}
                 title={item.directory}
@@ -156,6 +157,7 @@ export function createReviewStep(deps: ReviewStepDeps) {
               type="button"
               role="option"
               class="wts-row wla-choice wts-review-choice"
+              data-wts-key="new"
               disabled={!!holder() || noCheckout()}
               data-review-initial={props.step.initial === "new" ? "" : undefined}
               onClick={() => endReviewStep({ kind: "create" })}

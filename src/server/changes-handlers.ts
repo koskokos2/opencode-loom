@@ -32,7 +32,10 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
       const { directory, repo, ...pr } = input
       if (!isAbsolute(directory)) return { ok: false, reason: "error", output: "Not an absolute path." }
       // A fork's clone usually has the PR's repo as `upstream` rather than `origin`.
-      const remote = (await remotesOf(directory)).find((item) => item.repo.toLowerCase() === repo.toLowerCase())
+      const find = async (fresh: boolean) =>
+        (await remotesOf(directory, fresh)).find((item) => item.repo.toLowerCase() === repo.toLowerCase())
+      // The remote may have been added since they were last read.
+      const remote = (await find(false)) ?? (await find(true))
       if (!remote) return { ok: false, reason: "mismatch", output: (await repoOf(directory)) ?? "" }
       const fetched = await fetchPullRequest(directory, { ...pr, remote: remote.name })
       return fetched.ok ? fetched : { ...fetched, reason: "error" }

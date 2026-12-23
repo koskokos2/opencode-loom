@@ -12,6 +12,7 @@ import type { createCommentEditing } from "./comment-editing"
 import { type Drafts, isSending } from "./drafts"
 import type { createConversationRead } from "./conversation-read"
 import type { createLoading } from "./loading"
+import type { Older } from "./older"
 import type { createMarkdown } from "./markdown"
 import type { createReview } from "./review"
 import type { createSuggestions } from "./suggestions"
@@ -35,11 +36,9 @@ export type ConversationTabDeps = {
   firstLine: ReturnType<typeof createAskAgent>["firstLine"]
   flashId: Accessor<string | undefined>
   isOwn: ReturnType<typeof createConversationRead>["isOwn"]
-  loadingOlder: Accessor<boolean>
-  loadOlder: ReturnType<typeof createConversationRead>["loadOlder"]
   markAllRead: ReturnType<typeof createConversationRead>["markAllRead"]
   now: Accessor<number>
-  olderCursors: ReturnType<typeof createConversationRead>["olderCursors"]
+  older: Older
   openRead: Partial<Record<string, boolean>>
   polishingConvo: Accessor<boolean>
   readState: ReturnType<typeof createConversationRead>["readState"]
@@ -73,11 +72,9 @@ export function createConversationTab(input: ConversationTabDeps) {
     firstLine,
     flashId,
     isOwn,
-    loadingOlder,
-    loadOlder,
     markAllRead,
     now,
-    olderCursors,
+    older,
     openRead,
     polishingConvo,
     readState,
@@ -169,13 +166,13 @@ export function createConversationTab(input: ConversationTabDeps) {
               </div>
             </div>
           </Show>
-          <Show when={olderCursors()}>
+          <Show when={older.canLoadOlder()}>
             <button
               type="button"
               class="wpr-convo-older"
-              disabled={loadingOlder()}
-              aria-busy={loadingOlder()}
-              onClick={() => void loadOlder()}
+              disabled={older.loadingOlder()}
+              aria-busy={older.loadingOlder()}
+              onClick={() => void older.loadOlder()}
             >
               {ctx.t("pr.loadOlder")}
             </button>

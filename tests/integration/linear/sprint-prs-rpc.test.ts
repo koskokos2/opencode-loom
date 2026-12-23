@@ -204,6 +204,26 @@ describe("linearSprintPrs", () => {
     expect(last.some((arg) => arg.startsWith("n2="))).toBe(false)
   })
 
+  test("a refresh someone asked for sees a changed origin, polls keep the folders read a moment ago", async () => {
+    const [before, after] = [newRepo(), newRepo()]
+    const checkout = createRepo()
+    checkout.git("remote", "add", "origin", `https://github.com/${before}.git`)
+    fakeGh([byRefRule([])])
+    const host = await pluginFor(sprintLinear())
+    const directories = [checkout.dir]
+    const start = Date.now()
+    try {
+      setSystemTime(start)
+      expect((await ask(host, { directories })).folders).toEqual({ [before]: directories })
+      checkout.git("remote", "set-url", "origin", `https://github.com/${after}.git`)
+      setSystemTime(start + 6_000)
+      expect((await ask(host, { directories, poll: true })).folders).toEqual({ [before]: directories })
+      expect((await ask(host, { directories, force: true })).folders).toEqual({ [after]: directories })
+    } finally {
+      setSystemTime()
+    }
+  })
+
   test("a ticket's links to a renamed repository find its PRs and folders, without asking for its name", async () => {
     const old = newRepo()
     const now = newRepo()

@@ -85,6 +85,27 @@ export const folderMethods = methods({
     },
   },
 
+  /** Worktrees and repositories inside a folder, relative to it, that deleting the folder would delete too. */
+  gitNested: {
+    input: {
+      type: "object",
+      properties: { directory },
+      required: ["directory"],
+      additionalProperties: false,
+    },
+    output: {
+      type: "object",
+      properties: {
+        worktrees: { type: "array", items: { type: "string" } },
+        repositories: { type: "array", items: { type: "string" } },
+        /** False when some subfolders couldn't be looked through. */
+        complete: { type: "boolean" },
+      },
+      required: ["worktrees", "repositories", "complete"],
+      additionalProperties: false,
+    },
+  },
+
   gitFetch: {
     input: {
       type: "object",

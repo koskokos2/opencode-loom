@@ -1294,6 +1294,46 @@ exports[`RPC contract keeps every method's input and output schema and every eve
         "type": "object",
       },
     },
+    "gitNested": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "directory",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "type": "boolean",
+          },
+          "repositories": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "worktrees": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "worktrees",
+          "repositories",
+          "complete",
+        ],
+        "type": "object",
+      },
+    },
     "gitPull": {
       "input": {
         "additionalProperties": false,

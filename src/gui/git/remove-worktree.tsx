@@ -3,10 +3,14 @@ import { failures } from "./failures"
 import type { Accessor } from "solid-js"
 import type { FailureReport, FailureState } from "../../git-recovery"
 import type { GitState } from "../../rpc/git-types"
+import { loomRpc } from "../../rpc-client"
 import { serverError } from "../format"
 import { basename } from "../paths"
 import type { GuiContext } from "../plugin-context"
 import type { SessionRow } from "../session-types"
+
+const namePaths = (paths: readonly string[]) =>
+  paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` +${paths.length - 3}` : "")
 
 export type RemoveWorktreeDeps = {
   archivingHere: Set<string>
@@ -45,6 +49,20 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
   // archived so the folder leaves the list with it.
   const removeWorktree = async (client: OpenCodeClient, projectID: string, canonical: string, directory: string) => {
     const folder = basename(directory)
+    // Git deletes whatever an ignored folder holds without a word, other worktrees and repositories included.
+    const refuse = (description: string) =>
+      void ctx.toast.show({ variant: "error", title: ctx.t("worktree.deleteFailed", { folder }), description })
+    const inspect = async () => {
+      const nested = await loomRpc(client)
+        .gitNested({ directory })
+        .catch(() => undefined)
+      if (!nested) refuse(ctx.t("worktree.nestedFailed"))
+      else if (nested.worktrees.length > 0)
+        refuse(ctx.t("worktree.nestedWorktrees", { paths: namePaths(nested.worktrees) }))
+      else return nested
+    }
+    const nested = await inspect()
+    if (!nested) return
     const inFolder = await worktreeSessions(client, projectID, directory)
     const git = gitStates()[directory]
     const changes = git?.changes ?? 0
@@ -58,6 +76,10 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
             ? ctx.t("worktree.deleteDetached")
             : "",
         changes > 0 ? ctx.plural("worktree.deleteChanges", changes) : "",
+        nested.repositories.length > 0
+          ? ctx.t("worktree.deleteRepositories", { paths: namePaths(nested.repositories) })
+          : "",
+        nested.complete ? "" : ctx.t("worktree.deleteUnchecked"),
         inFolder.length > 0 ? ctx.plural("worktree.deleteSessions", inFolder.length) : "",
         inFolder.some((session) => running(session.id)) ? ctx.t("worktree.deleteRunning") : "",
       ]
@@ -69,6 +91,15 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
     if (!ok) return
     const at = Date.now()
     let forcedRun = false
+    // The dialog can stay open for long, so what's inside is checked again right before each try.
+    const unchanged = async () => {
+      const now = await inspect()
+      if (!now) return false
+      const known = now.repositories.every((path) => nested.repositories.includes(path))
+      if (known && (now.complete || !nested.complete)) return true
+      refuse(ctx.t("worktree.nestedChanged"))
+      return false
+    }
     const attempt = async (force: boolean) => {
       forcedRun = force
       const pending = ctx.toast.show({
@@ -85,6 +116,7 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
         pending.dismiss()
       }
     }
+    if (!(await unchanged())) return
     // git refuses a worktree with changes until forced. The count above may be stale, so the server decides; the
     // first confirmation already covered changes it knew of.
     let failure = await attempt(false)
@@ -97,7 +129,7 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
           confirm: ctx.t("worktree.deleteAnyway"),
           danger: true,
         }))
-      if (!forced) return
+      if (!forced || !(await unchanged())) return
       failure = await attempt(true)
     }
     if (failure) {

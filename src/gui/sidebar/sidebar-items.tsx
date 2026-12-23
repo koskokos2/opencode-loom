@@ -151,6 +151,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
               "wts-active": openRootID(ctx) === row().id,
               "wts-unread": unread(row()),
             }}
+            data-wts-key={`session:${row().id}`}
             title={row().title}
             onClick={() => {
               props.onPick?.()
@@ -428,6 +429,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                 classList={{
                   "wts-active": folded() && sessions().some((session) => session.id === openRootID(ctx)),
                 }}
+                data-wts-key={`folder:${key}`}
                 title={directory()}
                 onContextMenu={(event) => openMenu(event, folderMenu(directory()))}
                 {...(props.flat ? folderDragHandlers(directory) : {})}
@@ -544,6 +546,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                       <button
                         type="button"
                         class="wts-more-button"
+                        data-wts-key={`more:${key}`}
                         onClick={() => setLimits(key, limit() + sessionStep())}
                       >
                         {ctx.t("showMore")}
@@ -562,7 +565,12 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                       </Switch>
                     </Show>
                     <Show when={limit() > sessionStep()}>
-                      <button type="button" class="wts-more-button" onClick={() => setLimits(key, sessionStep())}>
+                      <button
+                        type="button"
+                        class="wts-more-button"
+                        data-wts-key={`less:${key}`}
+                        onClick={() => setLimits(key, sessionStep())}
+                      >
                         {ctx.t("showLess")}
                       </button>
                     </Show>
@@ -613,6 +621,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                 <div
                   class="wts-row wts-worktree-row wts-group-row"
                   classList={{ "wts-active": memberSessions().some((session) => session.id === openRootID(ctx)) }}
+                  data-wts-key={key}
                   title={current().name}
                   onContextMenu={(event) => openMenu(event, groupMenu(current()))}
                   {...groupDragHandlers(props.id)}

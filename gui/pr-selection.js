@@ -1,16 +1,16 @@
 const { pasted } = require("./pr-dashboard-model")
-const { step, rowAt } = require("./picker-keys")
+const { rowAt, rowCursor } = require("./picker-keys")
 
 /** @param {Editor} editor @param {ReturnType<typeof import("./pr-reader").installReader>} reader
- * @param {()=>boolean} visible @param {()=>void} redraw */
-function prSelection(editor, reader, visible, redraw) {
-  /** Kept when its PR leaves the list, so nothing else is picked instead. Empty picks the first row. */
-  let selectedKey = ""
+ * @param {()=>boolean} visible @param {()=>void} redraw @param {()=>number} now */
+function prSelection(editor, reader, visible, redraw, now) {
+  const cursor = rowCursor(now)
   let renderedQuery = ""
   /** @type {QueueItem[]} */
   let displayed = []
+  const keys = () => displayed.map((row) => row.key)
   function reset() {
-    selectedKey = ""
+    cursor.reset()
     displayed = []
   }
   function currentList() {
@@ -27,18 +27,18 @@ function prSelection(editor, reader, visible, redraw) {
     if (!currentList()) return
     if (key === "Escape") return editor.SetText("")
     if (!displayed.length) return
-    const index = displayed.findIndex((row) => row.key === selectedKey)
     if (key === "mod+." || key === "Shift+Enter") {
-      const row = rowAt(displayed, index)
+      const row = rowAt(displayed, cursor.at())
       return void (row && actions(row))
     }
     if (key !== "ArrowDown" && key !== "ArrowUp") return
-    selectedKey = displayed[step(index, key, displayed.length)].key
+    cursor.move(key, keys())
     redraw()
   })
   editor.Submitted.Connect(() => {
     if (!visible()) return
-    const ref = pasted(editor.Text()) || (currentList() && displayed.find((row) => row.key === selectedKey)?.pr)
+    const listed = currentList() && !cursor.unseen() ? rowAt(displayed, cursor.at())?.pr : undefined
+    const ref = pasted(editor.Text()) || listed
     if (ref) reader.open(ref)
   })
   /** @param {string} query @param {{rows:QueueItem[]}[]} clusters */
@@ -46,9 +46,10 @@ function prSelection(editor, reader, visible, redraw) {
     // A ticket can collect nonadjacent queue rows. Follow the visible order.
     displayed = clusters.flatMap((cluster) => cluster.rows)
     renderedQuery = query
-    if (!selectedKey) selectedKey = displayed[0]?.key || ""
-    const clusterIndex = clusters.findIndex((cluster) => cluster.rows.some((row) => row.key === selectedKey))
-    return { highlighted: selectedKey, clusterIndex }
+    cursor.place(keys())
+    const highlighted = rowAt(displayed, cursor.at())?.key || ""
+    const clusterIndex = clusters.findIndex((cluster) => cluster.rows.some((row) => row.key === highlighted))
+    return { highlighted, clusterIndex }
   }
   return { update, reset, actions }
 }

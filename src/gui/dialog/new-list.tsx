@@ -85,6 +85,7 @@ export function createNewList(deps: NewListDeps) {
                   type="button"
                   role="option"
                   class="wts-row wts-new-row"
+                  data-wts-key={directory}
                   data-color={groupFor(directory)?.color}
                   title={directory}
                   onClick={(event) => {

@@ -27,14 +27,15 @@ const NAMED = /`([\w.-]+)`(?= organization| forbids)|Repository with the name '(
 const SIGN_ON = /\bSAML\b|single sign-on|\bSSO\b/i
 const NAMES_SHOWN = 3
 
-/** Tells which repositories a partly refused search left out, as far as GitHub says. */
-export function refusedNotice(output: Output): string | undefined {
+/** Tells which repositories a partly refused search left out, as far as GitHub says. `dropped` when a pull request came
+ * back without a field its row needs. */
+export function refusedNotice(output: Output, dropped = false): string | undefined {
   if (!partlyRefused(output)) return undefined
   // A longer path (search, nodes, index, field) is a detail of a pull request that did come back.
   const messages = errorsIn(output.stdout)
     .filter(({ path }) => (path?.length ?? 0) <= 3)
     .map(({ message }) => message ?? "")
-  if (!messages.length) return undefined
+  if (!messages.length) return dropped ? "Some pull requests couldn't be read." : undefined
   const names = [...new Set(messages.flatMap((text) => [...text.matchAll(NAMED)].map((match) => match[1] || match[2])))]
   const more = names.length - NAMES_SHOWN
   const listed = names.slice(0, NAMES_SHOWN).join(", ") + (more > 0 ? ` and ${more} more` : "")
