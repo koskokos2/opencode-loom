@@ -161,7 +161,10 @@ def check_dashboard(out, env, repo, launch, tap, key):
     older = "loom-older-conversation"
     retried = launch("older", [tap(older, 2.6), tap(older, 3.8), tap("loom-comment-reply1", 5)], 6)
     assert retried["loom-fold-comment-reply1"]["label"] == "Expand comment" and older not in retried
+    (out / "older-reads").unlink()
     reopened = launch("older-again", [tap(older, 2.6), tap("loom-detail-refresh", 4)], 5.5)
+    # Refresh reads the loaded older comments again too, as they may have been edited or deleted.
+    assert len((out / "older-reads").read_text().splitlines()) == 2
     assert reopened["loom-fold-comment-reply1"]["label"] == "Expand comment"
     threads = launch("threads", [tap("loom-detail-threads", 2.5), tap("loom-older-thread2", 3.4)], 5)
     assert "loom-older-thread2" not in threads and "loom-fold-thread5" not in threads

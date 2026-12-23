@@ -416,7 +416,10 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     const prefix = surface === "queue" ? "loom-preview-" : "loom-detail-"
     const key = [Sessions.Routed()?.id, surface, prKey(ref)].join(":")
     const view = viewOf(Sessions.Routed()?.id || "", surface, prKey(ref))
-    const reload = () => void load(ref, true)
+    const reload = () => {
+      page?.history.expire()
+      void load(ref, true)
+    }
     const startReview = () => {
       const current = Sessions.Routed()
       if (current?.serverId !== "local") return

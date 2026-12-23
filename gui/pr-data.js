@@ -202,7 +202,7 @@ function createPrData(ctx, data, watching) {
         sprint = { ...sprint, refreshing: !!response.refreshing }
         sprintError ||= "Could not refresh Sprint"
       } else sprint = response.status === "ok" ? overlaySprint(keepStatuses(response, sprint, lists), since) : response
-      if (response.status !== "ok" || response.refreshing || sprintError) sprintAt = 0
+      if (response.status !== "ok" || response.refreshing) sprintAt = 0
       else if (!poll || !sprintAt) sprintAt = System.Now()
       if (response.refreshing) schedule()
       else if (response.status === "ok" && watching()) {

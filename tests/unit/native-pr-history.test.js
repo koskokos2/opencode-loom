@@ -303,3 +303,13 @@ test("an older page read after the PR was updates a comment that a deletion brou
     expect(list).toHaveLength(99)
   }
 })
+
+test("no earlier reply is offered when only the thread's first comment, already on screen, is left", async () => {
+  const { env, github, history, refresh } = pages()
+  github.thread = replies(101)
+  await refresh()
+  expect(env.shown.threads[0].earlier.count).toBe(50)
+  await history.older("thread")
+  expect(env.shown.threads[0].comments).toHaveLength(101)
+  expect(env.shown.threads[0].earlier).toBeUndefined()
+})

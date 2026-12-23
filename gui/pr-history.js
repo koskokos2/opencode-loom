@@ -80,10 +80,12 @@ function historyPages(rpc, current, publish, redraw, editing = () => "") {
     const first = t.comments.slice(0, 1)
     const recent = t.comments.slice(1).filter((c) => newest.has(c.id))
     const items = without(list.items, idsOf([...first, ...recent]))
-    const left = list.more !== undefined || list.spare.length > 0
+    // The thread's first comment always shows, so a further page can hold nothing but that one.
+    const count = Math.max(list.spare.length, earlier.count - items.length)
+    const left = count > 0 && (list.more !== undefined || list.spare.length > 0)
     return {
       ...t,
-      earlier: left ? { cursor: earlier.cursor, count: Math.max(1, earlier.count - items.length) } : undefined,
+      earlier: left ? { cursor: earlier.cursor, count } : undefined,
       comments: [...first, ...items, ...recent],
     }
   }

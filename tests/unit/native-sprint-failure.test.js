@@ -26,10 +26,14 @@ async function sprintTab(reply) {
   const { createPrPicker } = require("../../gui/picker-prs.js")
   const { ctx, state } = host({ routed: { id: "here", serverId: "local", directory: "/work" } })
   const env = { reply, now: 100_000 }
+  const reads = []
   ctx.FocusChanged = signal()
   ctx.services.System.Now = () => env.now
-  const rpc = async (method) => {
-    if (method === "linearSprintPrs") return env.reply
+  const rpc = async (method, input) => {
+    if (method === "linearSprintPrs") {
+      reads.push(input)
+      return env.reply
+    }
     if (method === "githubPullRequestStatuses") return { status: "ok", statuses: {} }
     return { status: "ok", prs: [], requested: [], folders: {}, repos: [] }
   }
@@ -59,6 +63,7 @@ async function sprintTab(reply) {
   await timers.settle()
   return {
     records,
+    reads,
     text: () => words(picker.render()).join("\n"),
     async answer(next) {
       env.reply = next
@@ -102,4 +107,14 @@ test("a first Sprint load says that gh is signed out", async () => {
   expect(view.text()).toContain(SIGN_IN)
   expect(view.text()).toContain("Copy “gh auth login”")
   expect(view.text()).not.toContain("No open pull requests")
+})
+
+test("a Sprint that loaded only in part is reused like any other, until someone asks for a refresh", async () => {
+  const { records, reads } = await sprintTab({ ...ok, refreshError: "HTTP 502" })
+  const before = reads.length
+  await records.readSprint()
+  expect(reads).toHaveLength(before)
+  expect(records.snapshot().sprintError).toBe("HTTP 502")
+  await records.readSprint(true)
+  expect(reads.slice(before)).toMatchObject([{ force: true }])
 })

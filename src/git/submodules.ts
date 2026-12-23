@@ -1,4 +1,4 @@
-import { readdir, realpath, stat } from "node:fs/promises"
+import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
 import { runGitRead } from "./run"
 
@@ -35,7 +35,7 @@ async function gitDirsIn(folder: string): Promise<string[]> {
 async function unsavedIn({ gitDir, checkout }: Submodule) {
   // The folder core.worktree names can be gone, and git then refuses to read anything.
   const git = ["--git-dir", gitDir, "--work-tree", gitDir]
-  const [status, head, stash] = await Promise.all([
+  const [status, head, stash, shallow] = await Promise.all([
     checkout
       ? read([
           ...["-C", checkout, "--no-optional-locks", "status", "--porcelain", "-z", "--no-renames"],
@@ -45,9 +45,15 @@ async function unsavedIn({ gitDir, checkout }: Submodule) {
       : "",
     read([...git, "rev-parse", "--verify", "--quiet", "HEAD"], 1),
     read([...git, "rev-parse", "--verify", "--quiet", "refs/stash"], 1),
+    // Where a shallow fetch cut the history off. The remote sent these, though no remote branch here may hold them.
+    readFile(join(gitDir, "shallow"), "utf8").catch((error: unknown) => {
+      if (missing(error)) return ""
+      throw error
+    }),
   ])
+  const fetched = ["--remotes", ...shallow.split("\n").filter(Boolean)]
   const [commits, stashes] = await Promise.all([
-    read([...git, "rev-list", "--count", ...(head ? ["HEAD"] : []), "--branches", "--not", "--remotes"]),
+    read([...git, "rev-list", "--count", ...(head ? ["HEAD"] : []), "--branches", "--not", ...fetched]),
     stash ? read([...git, "rev-list", "--walk-reflogs", "refs/stash"]) : "",
   ])
   return [

@@ -262,6 +262,8 @@ if sys.argv[1] == "gh":
         if (Path.home() / "fail-page").exists():
             (Path.home() / "fail-page").unlink()
             sys.exit("API rate limit exceeded")
+        with (Path.home() / "older-reads").open("a") as log:
+            print("older", file=log)
         print(json.dumps({"data": {"repository": {"pullRequest": {"comments": {"nodes": [comment(1)]}}}}}))
         sys.exit()
     if "before=earlier" in sys.argv:

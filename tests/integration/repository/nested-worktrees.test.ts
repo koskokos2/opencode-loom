@@ -370,3 +370,35 @@ test("a submodule with its Git folder inside it is found, one never checked out 
   repo.git("worktree", "add", "-q", "--detach", other, "topic")
   expect(await nestedCheckouts(other)).toEqual({ worktrees: [], repositories: [], complete: true })
 })
+
+test("gitNested doesn't call a shallow submodule's fetched commit unsaved, only what was committed on it", async () => {
+  const allow = ["-c", "protocol.file.allow=always", "submodule"]
+  const lib = createRepo()
+  lib.git("config", "uploadpack.allowAnySHA1InWant", "true")
+  const { path } = linked()
+  git(path, ...allow, "add", "-q", `file://${lib.dir}`, "lib")
+  git(path, "commit", "-qm", "Add lib")
+  git(path, "submodule", "deinit", "-q", "--all")
+  rmSync(join(git(path, "rev-parse", "--absolute-git-dir"), "modules"), { recursive: true })
+  lib.commit("Newer")
+  lib.commit("Newest")
+  git(path, ...allow, "update", "-q", "--init", "--depth", "1")
+  const nested = () => host.rpc.gitNested({ directory: path }, host.signal())
+  expect(await nested()).toMatchObject({ submodules: { unsaved: [], complete: true } })
+
+  git(join(path, "lib"), "commit", "-q", "--allow-empty", "-m", "Mine")
+  git(path, "commit", "-qam", "Point at mine")
+  expect(await nested()).toMatchObject({
+    submodules: { unsaved: ["lib: 1 commit not on a remote branch"], complete: true },
+  })
+})
+
+test("gitNested names a commit in a full submodule that the parent already records", async () => {
+  const { path, lib } = withSubmodule()
+  git(lib, "checkout", "-q", "--detach")
+  git(lib, "commit", "-q", "--allow-empty", "-m", "Mine")
+  git(path, "commit", "-qam", "Point at mine")
+  expect(await host.rpc.gitNested({ directory: path }, host.signal())).toMatchObject({
+    submodules: { unsaved: ["lib: 1 commit not on a remote branch"], complete: true },
+  })
+})
