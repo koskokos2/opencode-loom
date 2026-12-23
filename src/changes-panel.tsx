@@ -275,9 +275,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
     const sections = new Map<string, HTMLElement>()
     const sectionHeights = new Map<string, number>()
     const {
+      forViewed,
       lineAnchors,
       listReady,
-      moveOnFrom,
       place,
       placeSoon,
       scroller,
@@ -399,7 +399,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       diffError: previewError,
       diffLoaded: rangeLoaded,
       listedPaths,
-      moveOnFrom,
+      ...forViewed,
       preview,
       pullRequest,
       read,

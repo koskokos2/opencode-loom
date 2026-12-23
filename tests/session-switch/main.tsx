@@ -4,7 +4,7 @@ import { createChangesPanel, prChangesTabId, prRefKey, type PrRef, type ScrollSp
 import "../../src/changes.css"
 import { createScheduler } from "../../src/requests"
 import "../../src/expand.css"
-import { evictDiffs, type Condition } from "./conditions"
+import { evictDiffs, forgetViewed, type Condition } from "./conditions"
 
 // ---------- Stand-in host ----------
 
@@ -809,15 +809,15 @@ for (const [condition, options] of Object.entries(CONDITIONS))
       }
 
 scenarios["pr: viewed files start collapsed in a second session"] = async () => {
-  await fetch("/rpc/testResetViewed", { method: "POST" })
-  await reset(["P", "Q", "A"], "P")
-  await pickView("all-commits")
-  await until(() => !!document.querySelector(".wcp-file-head.wcp-file-viewed"), 8000)
+  await reset(["P", "Q"], "R")
+  forgetViewed()
+  await prSetup()
+  // Its marks can be read on an earlier visit, before its own diff is picked.
+  await awayAndBack("same-folder", undefined, "P")
   route("Q")
   await settle()
   await pickView("all-commits")
-  const open = display().filter((file) => file.viewed && !file.collapsed)
-  return open.map((file) => `viewed but expanded: ${file.path}`)
+  return display().flatMap((file) => (file.viewed && !file.collapsed ? [`viewed but expanded: ${file.path}`] : []))
 }
 
 scenarios["return twice keeps the latest spot"] = async () => {

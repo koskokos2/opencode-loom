@@ -373,13 +373,14 @@ export function createScroll(input: ScrollDeps) {
   const keepCollapsed = () => {
     if (collapsedKey) putLru(collapsedMemory, collapsedKey, { ...unwrap(collapsedFiles) }, DIR_CACHE_MAX)
   }
-  createEffect(
-    on(spotKey, (key) => {
-      keepCollapsed()
-      collapsedKey = key
-      setCollapsedFiles(reconcile({ ...collapsedMemory.get(key) }))
-    }),
-  )
+  /** Safe to call from any effect that changes them, as effects following the session run in no fixed order. */
+  const loadCollapsed = (key = untrack(spotKey)) => {
+    if (key === collapsedKey) return
+    keepCollapsed()
+    collapsedKey = key
+    setCollapsedFiles(reconcile({ ...collapsedMemory.get(key) }))
+  }
+  createEffect(on(spotKey, loadCollapsed))
   onCleanup(keepCollapsed)
   createEffect(
     on([spotKey, spotView], () => {
@@ -432,9 +433,10 @@ export function createScroll(input: ScrollDeps) {
     })
   })
   return {
+    /** What marking files viewed needs from here. */
+    forViewed: { loadCollapsed, moveOnFrom },
     lineAnchors,
     listReady,
-    moveOnFrom,
     place,
     placeSoon,
     scroller,

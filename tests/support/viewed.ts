@@ -33,6 +33,7 @@ async function panel() {
       ctx: { t: (key: string) => key, toast: { show() {} } },
       deps: { rpc: () => rpc, prefs: { ignoreWhitespace: () => false } },
       listedPaths: () => ["a.ts"],
+      loadCollapsed() {},
       moveOnFrom() {},
       preview: () => undefined,
       pullRequest: () => prOf(number()),

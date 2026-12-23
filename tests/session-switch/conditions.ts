@@ -1,4 +1,10 @@
-import { diffCache, getHighlightCache } from "../../src/changes-panel/caches"
+import {
+  collapsedMemory,
+  diffCache,
+  getHighlightCache,
+  viewedMemory,
+  viewedSeeded,
+} from "../../src/changes-panel/caches"
 
 /**
  * What the real app varies around a switch that the other scenarios hold fixed. `setup` runs before the view is
@@ -21,4 +27,9 @@ export type Condition<Session> = {
 export const evictDiffs = () => {
   diffCache.clear()
   for (let i = 0; i < 40; i++) getHighlightCache(`evicted ${i}`)
+}
+
+/** Forgets viewed marks and collapsed files, as in a window that hasn't shown the pull request yet. */
+export const forgetViewed = () => {
+  for (const cache of [collapsedMemory, viewedMemory, viewedSeeded]) cache.clear()
 }

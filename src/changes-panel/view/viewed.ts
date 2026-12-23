@@ -27,6 +27,8 @@ export type ViewedDeps = {
   /** Whether the shown comparison's files are listed. Left out, its commits stand in for them. */
   diffLoaded?: Accessor<boolean>
   listedPaths: ReturnType<typeof createFileList>["listedPaths"]
+  /** Loads the shown session's collapsed files, unless they already are. */
+  loadCollapsed: () => void
   moveOnFrom: (path: string) => void
   preview: Accessor<BranchPullRequest | undefined>
   pullRequest: () => BranchPullRequest | undefined
@@ -72,6 +74,7 @@ export function createViewed(input: ViewedDeps) {
     ctx,
     deps,
     listedPaths,
+    loadCollapsed,
     moveOnFrom,
     preview,
     pullRequest,
@@ -145,6 +148,7 @@ export function createViewed(input: ViewedDeps) {
     const seedKey = `${untrack(spotKey)}\n${key}`
     if (viewedSeeded.has(seedKey)) return
     viewedSeeded.add(seedKey)
+    loadCollapsed()
     // A file opened from a review thread stays open.
     const opened = untrack(() => deps.revealTarget?.()?.path)
     batch(() => {
