@@ -22,7 +22,7 @@ import type { GitResult } from "../rpc/git-types"
 import type { Server } from "./context"
 import { mergeBase } from "./merge-base"
 import { preparePull } from "./pull"
-import { stashAll } from "./stash"
+import { newestStash, stashAll } from "./stash"
 
 const withoutHooks = () => {
   const count = Number(process.env.GIT_CONFIG_COUNT) || 0
@@ -124,20 +124,23 @@ export function createRepoOperations({ busy, events, activity }: Server) {
   }
 
   // With rebase.autoStash or merge.autoStash, git also reports success when the edits it had set aside conflict with
-  // what came in. It leaves conflict markers in the files and keeps the edits in the newest stash.
+  // what came in. It leaves conflict markers in the files and keeps the edits in a new stash, which shows it whatever
+  // words that git version uses.
   const pull = async (directory: string, runID: string): Promise<GitResult> => {
     const ready = await preparePull(stream, directory, runID)
     if ("stopped" in ready) return ready.stopped
+    const before = await newestStash(directory)
     const pulled = await ready.finish()
     const result = { ...pulled, output: ready.fetched + pulled.output }
-    if (!result.ok || !/^Applying autostash resulted in conflicts/m.test(result.output)) return result
-    const [newest] = ((await capture(directory, ["stash", "list", "--format=%H%x09%gs"])) ?? "").split("\n")
-    const saved = /^(\S+)\t(?:.*: )?autostash$/.exec(newest)?.[1]
+    if (!result.ok) return result
+    const { hash: saved, name } = await newestStash(directory)
+    const own = /autostash/i.test(name) || result.output.includes(`autostash: ${saved.slice(0, 7)}`)
+    if (!saved || saved === before.hash || !own) return result
     return {
       ok: false,
-      output: `${result.output}\nerror: Pulled, but couldn't reapply local changes. ${saved ? `Stash ${saved}` : "The newest stash"} is preserved.`,
+      output: `${result.output}\nerror: Pulled, but couldn't reapply local changes. Stash ${saved} is preserved.`,
       mergeStep: "reapply",
-      ...(saved && { stashBackup: saved }),
+      stashBackup: saved,
     }
   }
 

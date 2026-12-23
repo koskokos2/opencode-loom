@@ -70,3 +70,7 @@ export const readGitInfo = async (signal: AbortSignal): Promise<GitInfo> => {
   if (NO_FSMONITOR.test(help.stderr)) return { ...info, watcherSupported: false }
   return info
 }
+
+/** Whether git failed because there's no repository, or a worktree's is gone, which git 2.56 words differently. */
+export const noRepository = (stderr: string) =>
+  /not a git repository|gitfile does not point to a valid repository/i.test(stderr)

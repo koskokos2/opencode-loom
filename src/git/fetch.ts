@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from "node:path"
 import { MAX_DIRECTORIES } from "../server/limits"
 import { keepFetchHead } from "./fetch-head"
 import { retryRefClash } from "./ref-clash"
-import { capture, GIT_ENV, runGitRead } from "./run"
+import { noRepository, capture, GIT_ENV, runGitRead } from "./run"
 
 // Background fetching follows VS Code's git.autofetch: each repository at most once per period (the caller's setting,
 // at least MIN_FETCH_PERIOD_MS), one fetch at a time, failures ignored. Worktrees share remote-tracking branches, so they fetch once through their common git dir.
@@ -34,7 +34,7 @@ const readCommonDir = async (directory: string): Promise<{ value?: string; faile
   const value = output.code === 0 ? output.stdout.trim() : ""
   if (git && value) commonDirs.set(directory, { git, value })
   else commonDirs.delete(directory)
-  return value ? { value } : { failed: !/not a git repository/i.test(output.stderr) }
+  return value ? { value } : { failed: !noRepository(output.stderr) }
 }
 export const commonDir = async (directory: string) => (await readCommonDir(directory)).value
 

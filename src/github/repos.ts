@@ -1,5 +1,5 @@
 import { commonDir } from "../git/fetch"
-import { runGitRead } from "../git/run"
+import { noRepository, runGitRead } from "../git/run"
 import { currentName, lookUpNames, sameName } from "./repo-names"
 
 // "git@github.com:owner/repo.git", "https://github.com/owner/repo(.git)" and "ssh://git@github.com/owner/repo".
@@ -26,7 +26,7 @@ const reading = new Map<string, Promise<Reading | undefined>>()
 const readRemotes = async (directory: string): Promise<Reading | undefined> => {
   const at = Date.now()
   const output = await runGitRead(["-C", directory, "remote", "-v"])
-  if (output.code !== 0) return /not a git repository/i.test(output.stderr) ? { at, remotes: [] } : undefined
+  if (output.code !== 0) return noRepository(output.stderr) ? { at, remotes: [] } : undefined
   const remotes: Remote[] = []
   for (const line of output.stdout.split("\n")) {
     const [name, url, kind] = line.split(/\s+/)

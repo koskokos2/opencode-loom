@@ -1,7 +1,7 @@
 import { readFile, readdir, realpath } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 import type { NestedCheckouts } from "../rpc/git-types"
-import { runGitRead } from "./run"
+import { noRepository, runGitRead } from "./run"
 import { type Submodule, submoduleWork } from "./submodules"
 
 const SCAN_LIMIT_MS = 10_000
@@ -23,7 +23,7 @@ async function listedWorktrees(folder: string) {
   }
   if (output.code !== 0) {
     // With its repository gone, only the folder itself can tell.
-    if (/not a git repository/i.test(output.stderr)) return []
+    if (noRepository(output.stderr)) return []
     throw new Error(output.stderr.trim() || "Couldn't list the repository's worktrees.")
   }
   const paths = output.stdout

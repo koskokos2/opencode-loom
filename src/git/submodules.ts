@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
-import { runGitRead } from "./run"
+import { noRepository, runGitRead } from "./run"
 
 const REPOSITORIES_AT_ONCE = 8
 
@@ -71,7 +71,7 @@ async function unsavedIn({ gitDir, checkout }: Submodule) {
  */
 export async function submoduleWork(root: string, found: Submodule[], direct: boolean) {
   const own = await runGitRead(["-C", root, "rev-parse", "--absolute-git-dir"])
-  if (own.code !== 0) return /not a git repository/i.test(own.stderr) ? undefined : { unsaved: [], complete: false }
+  if (own.code !== 0) return noRepository(own.stderr) ? undefined : { unsaved: [], complete: false }
   const modules = join(own.stdout.replace(/\n$/, ""), "modules")
   let complete = true
   const failed = () => {

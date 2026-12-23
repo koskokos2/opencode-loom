@@ -85,3 +85,9 @@ export async function stashAll(
     stashBackup: saved,
   }
 }
+
+export const newestStash = async (directory: string) => {
+  const newest = await capture(directory, ["stash", "list", "-1", "--format=%H%x09%gs"])
+  const [hash, name = ""] = (newest ?? "").trim().split("\t")
+  return { hash, name }
+}
