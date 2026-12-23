@@ -1,6 +1,5 @@
 import { putLru } from "../../lru"
 import { unconfirmed } from "../../github/unconfirmed"
-import { markDiff } from "../../pr-panel/revisions"
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js"
@@ -22,10 +21,6 @@ export type ViewedDeps = {
   commitView: Accessor<string | undefined>
   ctx: Context
   deps: ChangesPanelDeps
-  /** Why the shown comparison couldn't be loaded. */
-  diffError?: Accessor<string | undefined>
-  /** Whether the shown comparison's files are listed. Left out, its commits stand in for them. */
-  diffLoaded?: Accessor<boolean>
   listedPaths: ReturnType<typeof createFileList>["listedPaths"]
   /** Loads the shown session's collapsed files, unless they already are. */
   loadCollapsed: () => void
@@ -38,33 +33,6 @@ export type ViewedDeps = {
   setCollapsedFiles: ReturnType<typeof createFileList>["setCollapsedFiles"]
   spotKey: () => string
   visible: () => boolean
-}
-
-/** Notes which of the PR's commits were looked at here. Ignoring whitespace only rules out comments. */
-export function markShownDiff(
-  input: Pick<
-    ViewedDeps,
-    | "commits"
-    | "commitView"
-    | "diffError"
-    | "diffLoaded"
-    | "preview"
-    | "pullRequest"
-    | "remote"
-    | "remoteFiles"
-    | "visible"
-  >,
-) {
-  const pr = input.pullRequest()
-  const remote = input.remote()
-  if (!pr?.headSha || !input.visible() || (!remote && input.commitView() !== "all")) return
-  const { number, headSha, baseSha } = pr
-  const list = input.commits()
-  const exact = !!baseSha && list?.head === headSha && list.baseSha === baseSha && (input.diffLoaded?.() ?? true)
-  const shown = remote ? input.remoteFiles.headSha : exact ? headSha : undefined
-  if (shown) markDiff({ number, headSha: shown }, "shown")
-  // Only a PR's own tab is asked for these commits. The folder's branch can be on others.
-  if (input.preview()) markDiff({ number, headSha }, input.diffError?.() ? "failed" : "loading")
 }
 
 export function createViewed(input: ViewedDeps) {
@@ -118,7 +86,6 @@ export function createViewed(input: ViewedDeps) {
     const state = prCommentState()
     return state && !state.reason ? state : undefined
   }
-  createEffect(() => markShownDiff(input))
 
   // Files marked viewed on the PR, in the same view Comment on PR uses. GitHub un-marks a file itself when a later
   // push changes it (DISMISSED), so this only reads and writes the state. It's re-read when the PR's head commit

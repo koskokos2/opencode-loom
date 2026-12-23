@@ -1,13 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { fakeGh, ghCalls, graphqlQuery, resetGh } from "../../support/fake-gh"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
-import {
-  pullRequestDetails,
-  pullRequestList,
-  pullRequests,
-  pullRequestsByRef,
-  type PullRequests,
-} from "../../support/seams"
+import { pullRequestDetails, pullRequestList, pullRequestsByRef, type PullRequests } from "../../support/seams"
 import {
   argValue,
   cloneOf,
@@ -32,26 +26,23 @@ beforeAll(async () => {
 })
 afterEach(() => resetGh())
 
-const listsReply = (viewer: string, mine: unknown[], requested: unknown[]) => ({
-  data: { viewer: { login: viewer }, mine: { nodes: mine }, requested: { nodes: requested } },
-})
 const lightReply = (nodes: unknown[]) => ({ data: { viewer: { login: "alice" }, search: { nodes } } })
 
-describe("pullRequests", () => {
-  test("searches the folders' repos for the user's PRs and those waiting on their review", async () => {
+describe("the pull requests a list shows", () => {
+  test("searches the folders' repos for the user's PRs", async () => {
     const web = uniqueRepo("web")
     const api = uniqueRepo("api")
     const folders = [cloneOf(httpsUrl(web)).dir, cloneOf(httpsUrl(api)).dir, cloneOf(httpsUrl(web)).dir]
-    fakeGh([{ args: [Q.lists], json: listsReply("alice", [], []) }])
+    fakeGh([{ args: [Q.light], json: lightReply([]) }])
 
-    const result = await pullRequests(folders)
+    const result = await pullRequestList(folders, "mine")
 
     expect(result).toEqual({
       status: "ok",
       repos: [api, web].sort(),
       folders: { [web]: [folders[0], folders[2]], [api]: [folders[1]] },
       prs: [],
-      requested: [],
+      partial: true,
     })
     const [call] = ghCalls()
     expect(call.args.slice(0, 2)).toEqual(["api", "graphql"])
@@ -60,7 +51,6 @@ describe("pullRequests", () => {
       .map((repo) => `repo:${repo}`)
       .join(" ")
     expect(argValue(call.args, "q")).toBe(`is:pr is:open author:@me ${scope}`)
-    expect(argValue(call.args, "r")).toBe(`is:pr is:open draft:false review-requested:@me ${scope}`)
     expect(call.args).toContain("n=50")
     expect(call.args[call.args.indexOf("n=50") - 1]).toBe("-F")
   })
@@ -92,14 +82,9 @@ describe("pullRequests", () => {
       reviewDecision: "APPROVED",
       commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
     })
-    const requested = listNode(repo, 3, {
-      author: { login: "bob" },
-      reviewThreads: { nodes: [listThread(false, 2)] },
-      commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
-    })
-    fakeGh([{ args: [Q.lists], json: listsReply("alice", [older, {}, newer], [requested]) }])
+    fakeGh([{ args: [Q.light], json: lightReply([older, {}, newer]) }])
 
-    const result = await pullRequests([folder])
+    const result = await pullRequestList([folder], "mine")
 
     expect(result.prs).toEqual([
       {
@@ -114,7 +99,7 @@ describe("pullRequests", () => {
         base: "main",
         fork: false,
         updated: time("2026-03-02T10:00:00Z"),
-        review: "APPROVED",
+        review: "",
         checks: "",
         comments: 0,
         unresolved: 0,
@@ -140,10 +125,6 @@ describe("pullRequests", () => {
         id: "PR_1",
       },
     ])
-    expect(result.requested).toEqual([
-      expect.objectContaining({ number: 3, author: "bob", checks: "FAILURE", comments: 2, unresolved: 1 }),
-    ])
-    expect(result.requested![0].waiting).toBeUndefined()
     expect(ghCalls()).toHaveLength(1)
   })
 
@@ -153,7 +134,7 @@ describe("pullRequests", () => {
     const ready = listNode(repo, 7, { reviewThreads: { nodes: [listThread(false, 2), listThread(false, 2)] } })
     const draft = listNode(repo, 8, { isDraft: true, reviewThreads: { nodes: [listThread(false, 1)] } })
     fakeGh([
-      { args: [Q.lists], json: listsReply("alice", [ready, draft], []) },
+      { args: [Q.light], json: lightReply([ready, draft]) },
       {
         args: [Q.turns],
         json: turnsReply([
@@ -169,7 +150,7 @@ describe("pullRequests", () => {
       },
     ])
 
-    const result = await pullRequests([folder])
+    const result = await pullRequestList([folder], "mine")
 
     expect(result.prs.find((pr) => pr.number === 7)?.waiting).toBe(1)
     expect(result.prs.find((pr) => pr.number === 8)?.waiting).toBeUndefined()
@@ -192,16 +173,14 @@ describe("pullRequests", () => {
       const pr = listNode(repo, 9, { updatedAt, state: "OPEN", reviewThreads, ...changes })
       const viewer = { login: "alice" }
       fakeGh([
-        { args: [Q.lists], json: listsReply("alice", [pr], [pr]) },
-        { args: [Q.byRef], json: { data: { viewer, p0: { pullRequest: pr } } } },
         { args: [Q.light], json: lightReply([pr]) },
+        { args: [Q.byRef], json: { data: { viewer, p0: { pullRequest: pr } } } },
       ])
-      const lists = await pullRequests([folder])
-      const light = await pullRequestList([folder], "requested")
+      const own = await pullRequestList([folder], "mine")
+      const asked = await pullRequestList([folder], "requested")
       const sprint = await pullRequestsByRef([{ repo, number: 9 }])
-      expect(light.requested![0]).toEqual({ ...lists.requested![0], review: "", checks: "" })
       expect(ghCalls()).toHaveLength(3)
-      return [lists.prs[0], lists.requested![0], sprint.prs[0]].map((row) => [!!row.moreThreads, row.waiting])
+      return [own.prs[0], asked.requested![0], sprint.prs[0]].map((row) => [!!row.moreThreads, row.waiting])
     }
     const openPanel = async (threads: number, missing = 0) => {
       const nodes = Array.from({ length: threads }, (_, i) => {
@@ -247,25 +226,25 @@ describe("pullRequests", () => {
     const pr = listNode(repo, 4, { reviewThreads: { nodes: [listThread(false, 1)] } })
     const turns = turnsReply([turnThread(false, [{ id: "c1", viewerDidAuthor: false }])])
     fakeGh([
-      { args: [Q.lists], json: listsReply("alice", [pr], []) },
+      { args: [Q.light], json: lightReply([pr]) },
       { args: [Q.turns], json: turns },
     ])
-    expect((await pullRequests([folder])).prs[0].waiting).toBe(1)
+    expect((await pullRequestList([folder], "mine")).prs[0].waiting).toBe(1)
     expect(ghCalls()).toHaveLength(2)
 
     fakeGh([
-      { args: [Q.lists], json: listsReply("alice", [pr], []) },
+      { args: [Q.light], json: lightReply([pr]) },
       { args: [Q.turns], json: turns },
     ])
-    expect((await pullRequests([folder])).prs[0].waiting).toBe(1)
+    expect((await pullRequestList([folder], "mine")).prs[0].waiting).toBe(1)
     expect(ghCalls()).toHaveLength(1)
 
     const changed = { ...pr, updatedAt: "2026-03-05T10:00:00Z" }
     fakeGh([
-      { args: [Q.lists], json: listsReply("alice", [changed], []) },
+      { args: [Q.light], json: lightReply([changed]) },
       { args: [Q.turns], json: turnsReply([turnThread(false, [{ id: "c1", viewerDidAuthor: true }])]) },
     ])
-    expect((await pullRequests([folder])).prs[0].waiting).toBe(0)
+    expect((await pullRequestList([folder], "mine")).prs[0].waiting).toBe(0)
     expect(ghCalls()).toHaveLength(2)
   })
 
@@ -274,26 +253,26 @@ describe("pullRequests", () => {
     const folder = cloneOf(httpsUrl(repo)).dir
     const pr = listNode(repo, 5, { reviewThreads: { nodes: [listThread(false, 1)] } })
     fakeGh([
-      { args: [Q.lists], json: listsReply("alice", [pr], []) },
+      { args: [Q.light], json: lightReply([pr]) },
       { args: [Q.turns], stderr: "HTTP 502", code: 1 },
     ])
-    const result = await pullRequests([folder])
+    const result = await pullRequestList([folder], "mine")
     expect(result.status).toBe("ok")
     expect(result.prs[0].unresolved).toBe(1)
     expect(result.prs[0].waiting).toBeUndefined()
   })
 
   test("answers without gh when no folder is on GitHub", async () => {
-    const result = await pullRequests([cloneOf("https://gitlab.com/acme/web.git").dir])
-    expect(result).toEqual({ status: "ok", repos: [], folders: {}, prs: [], requested: [] })
+    const result = await pullRequestList([cloneOf("https://gitlab.com/acme/web.git").dir], "mine")
+    expect(result).toEqual({ status: "ok", repos: [], folders: {}, prs: [], requested: [], partial: false })
     expect(ghCalls()).toEqual([])
   })
 
   test("reports a logged-out gh", async () => {
     const repo = uniqueRepo()
     const folder = cloneOf(httpsUrl(repo)).dir
-    fakeGh([{ args: [Q.lists], stderr: LOGGED_OUT, code: 4 }])
-    expect(await pullRequests([folder])).toEqual({
+    fakeGh([{ args: [Q.light], stderr: LOGGED_OUT, code: 4 }])
+    expect(await pullRequestList([folder], "mine")).toEqual({
       status: "logged-out",
       message: LOGGED_OUT,
       repos: [repo],
@@ -305,15 +284,15 @@ describe("pullRequests", () => {
   test.each(["HTTP 401: Bad credentials", "error: not logged in to github.com", "authentication required"])(
     "treats %j as logged out",
     async (stderr) => {
-      fakeGh([{ args: [Q.lists], stderr, code: 1 }])
-      const result = await pullRequests([cloneOf(httpsUrl(uniqueRepo())).dir])
+      fakeGh([{ args: [Q.light], stderr, code: 1 }])
+      const result = await pullRequestList([cloneOf(httpsUrl(uniqueRepo())).dir], "mine")
       expect(result.status).toBe("logged-out")
     },
   )
 
   test("reports other failures with gh's output", async () => {
-    fakeGh([{ args: [Q.lists], stderr: "HTTP 502: Bad gateway", stdout: "{}", code: 1 }])
-    const result = await pullRequests([cloneOf(httpsUrl(uniqueRepo())).dir])
+    fakeGh([{ args: [Q.light], stderr: "HTTP 502: Bad gateway", stdout: "{}", code: 1 }])
+    const result = await pullRequestList([cloneOf(httpsUrl(uniqueRepo())).dir], "mine")
     expect(result).toMatchObject({ status: "error", message: "HTTP 502: Bad gateway\n{}", prs: [] })
     expect(result.requested).toBeUndefined()
   })
@@ -331,16 +310,12 @@ describe("a list GitHub refuses part of", () => {
     const repo = uniqueRepo()
     const folder = cloneOf(httpsUrl(repo)).dir
     const node = listNode(repo, 21)
-    fakeGh([
-      { args: [Q.lists], ...refused(listsReply("alice", [node, null], [null]).data) },
-      { args: [Q.light], ...refused(lightReply([null, node]).data) },
-    ])
-    const full = await pullRequests([folder])
-    expect([full.status, full.prs.map((pr) => pr.number), full.requested]).toEqual(["ok", [21], []])
-    const light = await pullRequestList([folder], "requested")
-    expect([light.status, light.requested?.map((pr) => pr.number)]).toEqual(["ok", [21]])
-    const notice = "Some repositories couldn't be read. Their organization probably requires single sign-on."
-    expect([full.notice, light.notice]).toEqual([notice, notice])
+    fakeGh([{ args: [Q.light], ...refused(lightReply([null, node]).data) }])
+    const result = await pullRequestList([folder], "requested")
+    expect([result.status, result.requested?.map((pr) => pr.number)]).toEqual(["ok", [21]])
+    expect(result.notice).toBe(
+      "Some repositories couldn't be read. Their organization probably requires single sign-on.",
+    )
   })
 
   test.each([
@@ -457,24 +432,13 @@ describe("pullRequestList", () => {
 })
 
 describe("the list handlers", () => {
-  test("githubPullRequests ignores relative folders", async () => {
-    const repo = uniqueRepo()
-    const folder = cloneOf(httpsUrl(repo)).dir
-    fakeGh([{ args: [Q.lists], json: listsReply("alice", [], []) }])
-    const result = (await host.rpc.githubPullRequests(
-      { directories: ["relative", folder] },
-      host.signal(),
-    )) as PullRequests
-    expect(result).toMatchObject({ status: "ok", repos: [repo], folders: { [repo]: [folder] } })
-  })
-
-  test("githubPullRequests looks at no more than 100 folders", async () => {
+  test("githubPullRequestList looks at no more than 100 folders", async () => {
     const repo = uniqueRepo()
     const late = cloneOf(httpsUrl(uniqueRepo("late"))).dir
     const folder = cloneOf(httpsUrl(repo)).dir
-    fakeGh([{ args: [Q.lists], json: listsReply("alice", [], []) }])
+    fakeGh([{ args: [Q.light], json: lightReply([]) }])
     const directories = [...Array.from({ length: 100 }, () => folder), late]
-    const result = (await host.rpc.githubPullRequests({ directories }, host.signal())) as PullRequests
+    const result = (await host.rpc.githubPullRequestList({ directories, only: "mine" }, host.signal())) as PullRequests
     expect(result.repos).toEqual([repo])
   })
 

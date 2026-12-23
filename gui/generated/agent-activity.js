@@ -148,7 +148,6 @@ var relativeTime = (time, now) => {
     return `${days}d`;
   return `${Math.round(days / 30)}mo`;
 };
-var DAY_MS = 24 * 60 * 60 * 1000;
 
 // src/agent-activity.ts
 var record = (x) => !!x && typeof x === "object" && !Array.isArray(x);

@@ -1,11 +1,9 @@
-import type { StripKind } from "../session-types"
-
 export type SearchFields = {
   title: string
   detail?: string
   repo?: string
   branch?: string
-  session?: StripKind
+  session?: "waiting" | "running" | "unread"
   changes?: number
   unpushed?: number
   number?: number

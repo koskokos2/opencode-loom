@@ -1,6 +1,6 @@
 # Tests
 
-The suite checks the plugin through interfaces that don't change when source files are split or reorganised: the functions modules export, the RPC handlers the server registers, the contracts the app and users depend on, and what the desktop GUI shows. A refactor should pass the same tests, unchanged.
+The suite checks the plugin through interfaces that don't change when source files are split or reorganised: the functions modules export, the RPC handlers the server registers, the contracts the app and users depend on, and what the GUI shows. A refactor should pass the same tests, unchanged.
 
 ## Native macOS review areas
 
@@ -59,8 +59,8 @@ Set `LOOM_TEST_DESKTOP_VERSION=2.6.6` to run the same checks against the matchin
 - Use `--linear` without a CLI for the native sign-in dialog. A disposable plugin copy simulates RPC replies and suppresses the browser launch. Check cancellation, invalid codes, switching accounts and disabling Sprint. Use `--cold panel` and `--cold both` to verify automatic source selection against a live server.
 - `unit/<module>/`: pure functions, such as diff parsing, highlighting, reviewer and CODEOWNERS rules.
 - `integration/`: the server side against real git repositories, through exported functions and the RPC handlers the plugin registers. GitHub calls go to a fake `gh`.
-- `contract/`: snapshots of what must not change by accident: the RPC definition, the plugin id and agent tools, and the GUI's stores (saved user data), English strings, icons and CSS.
-- `e2e/`: Playwright smoke tests of the main GUI journeys, against a stand-in OpenCode host backed by the real server plugin. See `e2e/README.md`. These tests and the GUI contract load the GUI through its entry, `src/gui.tsx`, which is also the build entry.
+- `contract/`: snapshots of what must not change by accident: the RPC definition, and the plugin id and agent tools. It also checks that generated code uses only what Desktop's engine has.
+- `e2e/`: Playwright tests of the packaged Changes page. See `e2e/README.md`.
 - `session-switch/`: the Changes panel's frame-by-frame scroll and switching suite, with its own runner. See its README.
 - `support/`: shared helpers. `fixtures/`: recorded GitHub replies.
 
@@ -71,24 +71,24 @@ bun test                      # unit, integration and contract tests, one file a
 bun run test:parallel         # the same, one process per folder: several times faster
 bun test tests/unit/diff      # one folder (run from the repository root, where bunfig.toml is)
 bun test --coverage           # with line coverage per source file
-bun run test:e2e              # Playwright smoke tests
-bun run bench                 # session search and browser interaction budgets
+bun run test:e2e              # Playwright tests of the Changes page
+bun run bench                 # session search budget
 bun test -u                   # rewrite snapshots after an intended contract change
 ```
 
 Bun type-checks nothing on its own: `bun run typecheck` also checks the tests.
 
-`bun run bench` checks p95 grouping and search on 5,000 synthetic sessions across 100 folders (<30 ms). In Chromium it times ten warm interactions from dispatch to visible layout: opening Sessions (<50 ms median) and switching between two cached sessions (<100 ms median). The separate `session-switch` suite checks every frame for incorrect diffs. Set `LOOM_CHROMIUM` to use an existing browser executable for the Playwright tests.
+`bun run bench` checks p95 grouping and search on 5,000 synthetic sessions across 100 folders (<30 ms). The separate `session-switch` suite checks every frame for incorrect diffs. Set `LOOM_CHROMIUM` to use an existing browser executable for the Playwright tests.
 
 ## Temporary files
 
-Bun and the Playwright server share a helper that gives each process its own disposable directory for Git repositories and fake `gh` state. The Desktop runner removes its profiles, browser engines, caches and checkouts on success and failure. Failed Desktop checks and runs with `--keep-captures` print a separate directory containing only screenshots, event scripts, trees, metrics and logs.
+A helper gives each test process its own disposable directory for Git repositories and fake `gh` state. The Desktop runner removes its profiles, browser engines, caches and checkouts on success and failure. Failed Desktop checks and runs with `--keep-captures` print a separate directory containing only screenshots, event scripts, trees, metrics and logs.
 
 The next run using the same temporary directory removes marked captures and abandoned workspaces once they are 24 hours old. Active processes, unmarked directories and symlinks are skipped. Copy any diagnostics you need longer elsewhere.
 
 ## Writing tests
 
-- Import plugin source only through `support/seams.ts`. The GUI's `.tsx` modules need Vite, so they're covered by the contract and end-to-end suites instead.
+- Import plugin source through `support/seams.ts`. Tests of the Changes page's own modules import them directly. Its `.tsx` components need Vite, so the end-to-end and session-switch suites cover them.
 - Build git fixtures with `support/git-fixture.ts`. They're removed when the test process exits. `support/preload.ts` runs before every test file and keeps the machine's git configuration out of them.
 - Start the server plugin with `startPlugin()` from `support/plugin-host.ts`. It returns the registered RPC handlers, the events they emit, and the tools and tool hooks the plugin added. Its options replace parts of the host, such as storage, sessions, the model or MCP servers.
 - Describe GitHub's replies with `fakeGh()` from `support/fake-gh.ts`, and check what was asked with `ghCalls()`. Any `gh` call without a matching rule fails.

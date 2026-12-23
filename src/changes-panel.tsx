@@ -396,8 +396,6 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       commitView,
       ctx,
       deps,
-      diffError: previewError,
-      diffLoaded: rangeLoaded,
       listedPaths,
       ...forViewed,
       preview,

@@ -9,9 +9,9 @@ import {
   type CodeOwnersError,
 } from "../../support/seams"
 import {
-  englishText,
   namedBySlug,
   parseReviewers,
+  prPanelText,
   renameTeams,
   reviewerMark,
   reviewerNotes,
@@ -519,7 +519,7 @@ describe("hover card wording", () => {
       "uncountedApproval",
       "uncountedChanges",
     ]
-    for (const key of used) expect(englishText).toHaveProperty([`pr.reviewer.${key}`])
+    for (const key of used) expect(prPanelText).toHaveProperty([`pr.reviewer.${key}`])
   })
 })
 

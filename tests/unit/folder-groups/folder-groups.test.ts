@@ -9,7 +9,6 @@ import {
   pruneGroups,
   removeGroup,
   updateGroup,
-  withKnownColors,
   withoutMembers,
   wordsMatch,
   type FolderGroup,
@@ -105,15 +104,5 @@ describe("folder groups", () => {
     expect(wordsMatch("team group people", "team")).toBe(true)
     expect(wordsMatch("kettle steam", "team")).toBe(false)
     expect(wordsMatch("tech debt explosive", "tech de")).toBe(true)
-  })
-
-  test("a group saved with a colour no longer offered takes a free one", () => {
-    const groups = [
-      { id: "a", name: "a", color: "purple", members: [], created: 1 },
-      { id: "b", name: "b", color: "retired", members: [], created: 2 },
-    ]
-    expect(withKnownColors(groups).map((entry) => entry.color)).toEqual(["purple", "pink"])
-    const valid = groups.slice(0, 1)
-    expect<unknown>(withKnownColors(valid)).toBe(valid)
   })
 })

@@ -31,9 +31,9 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run build
-      - name: Check committed versions, desktop modules, reference bundle and demo assets
+      - name: Check committed versions, desktop modules and demo assets
         run: |
-          git diff --exit-code --stat -- package.json gui/plugin.toml gui/generated gui/icons dist docs
+          git diff --exit-code --stat -- package.json gui/plugin.toml gui/generated gui/icons docs
           test -z "$(git ls-files --others --exclude-standard -- gui/generated gui/icons)"
       - run: bun tests/performance/search.ts
       # In CI, Bun fails on a missing snapshot instead of writing it, so contract snapshots can't be created silently.
@@ -113,11 +113,10 @@ jobs:
           fi
           tag="stable-$(date -u +%Y%m%d)-${GITHUB_SHA:0:12}"
           sdk="$(node -p "require('./package.json').dependencies['@opencode/plugin']")"
-          digest="$(sha256sum dist/gui-experimental.cjs | cut -d' ' -f1)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$tag" "$GITHUB_SHA" -m "Loom stable $GITHUB_SHA" \
-            -m "OpenCode plugin SDK: $sdk" -m "Desktop SHA-256: $digest" \
+            -m "OpenCode plugin SDK: $sdk" \
             -m "Verified: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           git push --atomic origin "$GITHUB_SHA:refs/heads/stable" "refs/tags/$tag"
-          echo "Promoted $tag (SDK $sdk, desktop SHA-256 $digest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Promoted $tag (SDK $sdk)" >> "$GITHUB_STEP_SUMMARY"

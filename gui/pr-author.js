@@ -3,8 +3,7 @@ const { relative } = require("./generated/reader-text")
 const { pill, rule, t } = require("./pr-parts")
 const { githubLink } = require("./pr-markdown")
 
-// Match src/pr-panel/avatar.tsx's initials and hsl(hue 40% 46%) when an
-// avatar is missing, untrusted or unavailable.
+// Initials on hsl(hue 40% 46%) stand in for an avatar that is missing, untrusted or unavailable.
 /** @param {string} login @param {string} [url] @param {number} [size] */
 function avatar(login, url, size = 20) {
   let hash = 0

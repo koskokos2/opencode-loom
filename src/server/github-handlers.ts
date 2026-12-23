@@ -24,7 +24,7 @@ import {
 import { pullRequestDetails } from "../github/pr-details"
 import { pullRequestSummary } from "../github/pr-summary"
 import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from "../github/pr-files"
-import { pullRequestList, pullRequests, pullRequestStatuses } from "../github/pr-lists"
+import { pullRequestList, pullRequestStatuses } from "../github/pr-lists"
 import { checkoutRepos } from "../github/repos"
 import { searchReviewPullRequests } from "../github/review-search"
 import type { ReviewCheckout, ReviewPrSearch } from "../rpc/github-types"
@@ -120,11 +120,6 @@ export const githubHandlers = ({ busy, activity }: Server, { reviewCheckout }: R
     githubCommentPullRequest: (input) => {
       const { repo, number, body } = input
       return commentPullRequest(repo, number, body)
-    },
-
-    githubPullRequests: (input) => {
-      const { directories } = input
-      return pullRequests(directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES))
     },
 
     githubPullRequestList: (input) => {

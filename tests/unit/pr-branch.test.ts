@@ -1,14 +1,17 @@
-import { beforeEach, describe, expect, setSystemTime, test } from "bun:test"
-import type { Context } from "@opencode/plugin/gui"
-import { createRemoteFolders } from "../../src/gui/prs/remote-folders"
-import type { PrPanelDeps } from "../../src/pr-panel/deps"
-import { onPrBranch } from "../../src/pr-panel/pr-branch"
-import type { Details } from "../../src/pr-panel/types"
-import { createAskAgent } from "../../src/pr-panel/view/ask-agent"
+import { expect, test } from "bun:test"
 import type { GitState } from "../../src/rpc/git-types"
-import type { PullRequest, ReviewThread } from "../../src/rpc/github-types"
+import type { PullRequestDetails } from "../../src/rpc/github-types"
 
-const native = require("../../gui/pr-repo.js") as { onPrBranch: typeof onPrBranch }
+type Details = NonNullable<PullRequestDetails["pr"]>
+
+const { onPrBranch } = require("../../gui/pr-repo.js") as {
+  onPrBranch: (
+    pr: Omit<Details, "localBranch"> & { localBranch?: string },
+    git: Partial<GitState>,
+    origin?: string,
+  ) => boolean
+}
+const { reviewPrompt } = require("../../gui/pr-handoff.js") as { reviewPrompt: (...args: unknown[]) => string }
 const { wrongBranch, unpulled } = require("../../gui/pr-blockers.js") as {
   wrongBranch: (pr: Details, git: Partial<GitState>, origin?: string | null) => string
   unpulled: (pr: Details, git: Partial<GitState>, distance?: object, origin?: string | null) => unknown
@@ -157,9 +160,8 @@ const cases: [string, Details, Git, string | undefined, boolean][] = [
   ["a stranger's main in your fork", main, { branch: "main", upstream: "origin/main" }, "me/demo", false],
 ]
 
-test.each(cases)("both versions agree about %s", (_name, pr, git, origin, expected) => {
+test.each(cases)("whether a folder is on the PR's branch: %s", (_name, pr, git, origin, expected) => {
   expect(onPrBranch(pr, git, origin)).toBe(expected)
-  expect(native.onPrBranch(pr, git, origin)).toBe(expected)
   expect(wrongBranch(pr, { ...git, head: "b" }, origin)).toBe(expected ? "" : (git.branch ?? ""))
 })
 
@@ -169,7 +171,7 @@ test("a list, which only knows the author, still finds a PR from an organization
     [{ branch: "topic", tracking: "org/demo:topic" }, repo],
     [{ branch: "topic", upstream: "origin/topic" }, "org/demo"],
   ] as [Git, string][])
-    expect([onPrBranch(listed, git, origin), native.onPrBranch(listed, git, origin)]).toEqual([true, true])
+    expect(onPrBranch(listed, git, origin)).toBe(true)
   const shared = { ...listed, branch: "main" }
   expect(onPrBranch(shared, { branch: "main", upstream: "origin/main" }, repo)).toBe(false)
 })
@@ -177,7 +179,7 @@ test("a list, which only knows the author, still finds a PR from an organization
 test("a list doesn't take your own fork's main for a stranger's", () => {
   const listed = { ...main, localBranch: undefined }
   const git = { branch: "main", upstream: "origin/main", pushes: "me/demo:main" }
-  expect([onPrBranch(listed, git, repo), native.onPrBranch(listed, git, repo)]).toEqual([false, false])
+  expect(onPrBranch(listed, git, repo)).toBe(false)
 })
 
 test("a branch that follows main offers no Pull, which would bring in main", () => {
@@ -198,187 +200,14 @@ test("the base repository's main offers Checkout instead of Pull for a fork's ma
   expect(wrongBranch(main, git, null)).toBe("")
 })
 
-describe("Fix in 2.5", () => {
-  let sent: string[] = []
-  let toasts: string[] = []
-  let session = "one"
-  beforeEach(() => {
-    sent = []
-    toasts = []
-    session = "one"
-  })
-  const agent = (git: Git, reply: () => Promise<unknown>) => {
-    const box = {
-      delivery: () => true,
-      quotable: () => true,
-      attach: (quote: { comment: string }) => sent.push(quote.comment),
-      send: () => {},
-    }
-    const deps = {
-      rpc: () => ({ githubFolderRepos: reply }),
-      prompt: (key: string, vars?: object) => key + JSON.stringify(vars),
-      branchOf: () => git.branch,
-      gitStateOf: () => git,
-    }
-    return createAskAgent({
-      ctx: {
-        id: "loom",
-        screen: { current: () => ({ composer: box }) },
-        t: (key: string) => key,
-        toast: { show: ({ title }: { title: string }) => toasts.push(title) },
-      } as unknown as Context,
-      deps: deps as unknown as PrPanelDeps,
-      markThreadsSeen: () => {},
-      props: {
-        get sessionID() {
-          return session
-        },
-        directory: "/work",
-      },
-      copiedPath: () => undefined,
-      setCopiedBranch: () => {},
-      setCopiedPath: () => {},
-    } as unknown as Parameters<typeof createAskAgent>[0])
-  }
-  const remotes =
-    (origin: string, all = [origin]) =>
-    async () => ({
-      repos: { "/work": origin },
-      remotes: { "/work": all },
-    })
-  const thread = { id: "T", path: "a.ts", line: 1, comments: [] } as unknown as ReviewThread
-  const comment = { id: "C", author: "a", url: "", body: "Hi" } as never
-  const fixes = (ask: ReturnType<typeof agent>, pr: Details) => [
-    () => ask.ask(pr, [thread], "fix"),
-    () => ask.askConversation(pr, comment, "fix"),
-    () => ask.fixCi(pr, [{ name: "unit", status: "fail" }] as never),
-    () => ask.fixConflicts(pr),
-    () => ask.mergeBase({ ...pr, mergeState: "BEHIND" }),
-  ]
-
-  test("every request that ends in a push refuses the base repository's branch", async () => {
-    const ask = agent({ branch: "main", upstream: "origin/main" }, remotes(repo))
-    for (const fix of fixes(ask, main)) fix()
-    await Bun.sleep(0)
-    expect(sent).toEqual([])
-    expect(toasts).toEqual(Array.from({ length: 5 }, () => "pr.fixNeedsCheckout"))
-    ask.ask(main, [thread])
-    expect(sent).toHaveLength(1)
-  })
-
-  test("they go ahead on the PR's own branch, naming it", async () => {
-    for (const [pr, git, origin, all] of [
-      [own, { branch: "topic", upstream: "origin/topic" }, repo],
-      [topic, { branch: "contributor/topic", tracking: `${fork}:topic` }, repo],
-      [main, { branch: "main", upstream: "origin/main" }, fork, [fork, repo]],
-    ] as [Details, Git, string, string[]?][]) {
-      sent = []
-      for (const fix of fixes(agent(git, remotes(origin, all)), pr)) fix()
-      await Bun.sleep(0)
-      expect(sent).toHaveLength(5)
-      expect(sent.every((prompt) => prompt.includes(`"branch":"${git.branch}"`))).toBe(true)
-    }
-    expect(toasts).toEqual([])
-  })
-
-  test("a branch that a plain push leaves nowhere says where to push", async () => {
-    const git = { branch: "topic", upstream: "origin/main", pushes: "" }
-    for (const fix of fixes(agent(git, remotes(repo)), mine)) fix()
-    await Bun.sleep(0)
-    expect(sent).toHaveLength(5)
-    expect(sent.every((prompt) => prompt.includes("pr.forkPushByName"))).toBe(true)
-    const { reviewPrompt } = require("../../gui/pr-handoff.js")
-    const note = "Push to `topic` on contributor's fork"
-    expect(reviewPrompt(mine, "ci", true, git, [])).toContain(note)
-    expect(reviewPrompt(mine, "ci", true, { ...git, pushes: `${fork}:topic` }, [])).not.toContain(note)
-  })
-
-  test("they refuse another repository's branch of that name, and still work when remotes can't be read", async () => {
-    agent({ branch: "topic" }, remotes("example/other")).fixConflicts(own)
-    await Bun.sleep(0)
-    expect([sent.length, toasts.length]).toEqual([0, 1])
-    agent({ branch: "topic" }, async () => {
-      throw new Error("offline")
-    }).fixConflicts(own)
-    await Bun.sleep(0)
-    expect([sent.length, toasts.length]).toEqual([1, 1])
-  })
-
-  test("nothing is sent once the panel shows another session", async () => {
-    agent({ branch: "topic" }, remotes(repo)).fixConflicts(own)
-    session = "two"
-    await Bun.sleep(0)
-    expect([sent, toasts]).toEqual([[], []])
-  })
+test("a branch that a plain push leaves nowhere says where to push", () => {
+  const git = { branch: "topic", upstream: "origin/main", pushes: "" }
+  const note = "Push to `topic` on contributor's fork"
+  expect(reviewPrompt(mine, "ci", true, git, [])).toContain(note)
+  expect(reviewPrompt(mine, "ci", true, { ...git, pushes: `${fork}:topic` }, [])).not.toContain(note)
 })
 
-describe("opening a PR in 2.5", () => {
-  const open = async (pr: Details, git: Git, origin: string) => {
-    require("../support/plain-jsx")
-    const { createPrLinks } = await import("../../src/gui/prs/pr-links")
-    const opened: string[] = []
-    const links = createPrLinks({
-      prs: () => ({ status: "ok", folders: { [origin]: ["/work"] } }),
-      sprint: () => undefined,
-      gitStates: () => ({ "/work": git }),
-      projects: () => [{ canonical: "/work", directories: ["/work"] }],
-      ctx: { sessions: { current: () => ({ id: "one", directory: "/elsewhere" }) } },
-      currentDialog: () => undefined,
-      gitDirectories: () => ["/work"],
-      gitRpc: () => undefined,
-      openReview: async () => opened.push("as it is"),
-      reviewPr: async () => opened.push("Review PR"),
-      prQuery: () => "",
-    } as unknown as Parameters<typeof createPrLinks>[0])
-    await links.openRequestedPr(pr as unknown as PullRequest)
-    return opened
-  }
-  const listed = (pr: Details) => ({ ...pr, localBranch: undefined }) as unknown as Details
-
-  test("a fork's main goes through Review PR when the folder is on the base repository's", async () => {
-    expect(await open(listed(main), { branch: "main", upstream: "origin/main" }, repo)).toEqual(["Review PR"])
-    expect(await open(listed(main), { branch: "contributor/main" }, repo)).toEqual(["as it is"])
-    expect(await open(listed(topic), { branch: "topic", tracking: `${fork}:topic` }, repo)).toEqual(["as it is"])
-    expect(await open(listed(own), { branch: "topic", upstream: "origin/topic" }, repo)).toEqual(["as it is"])
-  })
-
-  test("a clone whose URL is spelled in other letter case is still the PR's", async () => {
-    expect(await open(listed(own), { branch: "main" }, "Example/DEMO")).toEqual(["Review PR"])
-  })
-})
-
-test("2.5 reads the folders' remotes again after a failure, and once they're a minute old", async () => {
-  let calls = 0
-  let answer = async (): Promise<unknown> => {
-    throw new Error("offline")
-  }
-  const { loadRemoteFolders, originOf, remoteFolders } = createRemoteFolders({
-    gitDirectories: () => ["/work"],
-    gitRpc: () => ({ githubFolderRepos: () => (calls++, answer()) }) as never,
-  })
-  try {
-    setSystemTime(1_000_000)
-    await loadRemoteFolders()
-    expect(remoteFolders()).toEqual({})
-    await loadRemoteFolders()
-    expect(calls).toBe(1)
-    answer = async () => ({ repos: { "/work": fork }, remotes: { "/work": [fork] } })
-    setSystemTime(1_006_000)
-    await loadRemoteFolders()
-    expect(remoteFolders()).toEqual({ [fork]: ["/work"] })
-    expect(originOf("/work")).toBe(fork)
-    answer = async () => ({ repos: { "/work": fork }, remotes: { "/work": [fork, repo] } })
-    await loadRemoteFolders()
-    expect(calls).toBe(2)
-    setSystemTime(1_067_000)
-    await loadRemoteFolders()
-    expect(remoteFolders()?.[repo]).toEqual(["/work"])
-  } finally {
-    setSystemTime()
-  }
-})
-
-test("2.6 notices a remote added while the window is open, and retries a failed read", async () => {
+test("notices a remote added while the window is open, and retries a failed read", async () => {
   let now = 0
   let changes = 0
   let answer = async (): Promise<unknown> => {
@@ -406,45 +235,4 @@ test("2.6 notices a remote added while the window is open, and retries a failed 
   now = 183_000
   await look()
   expect(changes).toBe(3)
-})
-
-describe("the 2.5 Review PR picker", () => {
-  const holderOf = async (git: Git, reply: () => Promise<unknown>) => {
-    require("../support/plain-jsx")
-    const { createReviewFlow } = await import("../../src/gui/review/review-flow")
-    const directories = ["/work", "/side"]
-    const flow = createReviewFlow({
-      ctx: { t: (key: string) => key, plural: (key: string) => key },
-      currentDialog: () => undefined,
-      endReviewStep: () => {},
-      gitRpc: () => ({ githubFolderRepos: reply }),
-      gitStates: () => ({ "/work": { branch: "main", changes: 0 }, "/side": { changes: 0, ...git } }),
-      openDialog: () => {},
-      projects: () => [{ id: "p", canonical: "/work", directories }],
-      server: () => undefined,
-      sessions: () => [],
-      setAliasFolder: () => {},
-      setMoveStep: () => {},
-      stores: { reviewFolders: { value: { list: [] } } },
-      ui: {},
-    } as unknown as Parameters<typeof createReviewFlow>[0])
-    const { localBranch: _, ...item } = topic
-    void flow.reviewPr("/work", item as never)
-    await Bun.sleep(5)
-    return flow.reviewStep()?.candidates.find((candidate) => candidate.onBranch)?.directory
-  }
-  const origins = (origin: string) => async () => ({ repos: { "/work": origin, "/side": origin }, remotes: {} })
-
-  test("finds the worktree with a fork's branch by the folder's origin", async () => {
-    expect(await holderOf({ branch: "topic", upstream: "fork/topic" }, origins(repo))).toBe("/side")
-    expect(await holderOf({ branch: "topic", upstream: "origin/topic" }, origins(fork))).toBe("/side")
-    expect(await holderOf({ branch: "topic", upstream: "origin/topic" }, origins(repo))).toBeUndefined()
-  })
-
-  test("still asks where to review when the origins can't be read", async () => {
-    const offline = async () => {
-      throw new Error("offline")
-    }
-    expect(await holderOf({ branch: "contributor/topic" }, offline)).toBe("/side")
-  })
 })

@@ -49,7 +49,6 @@ __export(exports_folder_groups, {
   pruneGroups: () => pruneGroups,
   removeGroup: () => removeGroup,
   updateGroup: () => updateGroup,
-  withKnownColors: () => withKnownColors,
   withoutMembers: () => withoutMembers,
   wordsMatch: () => wordsMatch
 });
@@ -60,20 +59,6 @@ var nextGroupColor = (groups) => {
   for (const group of groups)
     uses.set(group.color, (uses.get(group.color) ?? 0) + 1);
   return GROUP_COLORS.reduce((best, color) => (uses.get(color) ?? 0) < (uses.get(best) ?? 0) ? color : best, GROUP_COLORS[0]);
-};
-var knownColor = (color) => GROUP_COLORS.includes(color);
-var hasKnownColor = (group) => knownColor(group.color);
-var withKnownColors = (groups) => {
-  if (groups.every(hasKnownColor))
-    return groups;
-  const used = groups.filter(hasKnownColor);
-  return groups.map((group) => {
-    if (hasKnownColor(group))
-      return group;
-    const fixed = { ...group, color: nextGroupColor(used) };
-    used.push(fixed);
-    return fixed;
-  });
 };
 var defaultGroupName = (branches, firstFolder) => {
   const shared = branches[0];

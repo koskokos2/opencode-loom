@@ -11,7 +11,7 @@ function hasRepo(pr, { repos, remotes }, directory) {
 }
 /** Whether the folder is on the PR's own branch, so a pull or push there reaches the PR. A fork's branch can share its
  * name with one of the base repository's, such as `main`: then where the local branch pushes or what it follows tells them
- * apart. Keep the same as `onPrBranch` in src/pr-panel/pr-branch.ts.
+ * apart.
  * @param {{repo:string,url:string,branch:string,base?:string,fork?:boolean,author?:string,localBranch?:string,viewerIsAuthor?:boolean}} pr
  * @param {Pick<GitState,"branch"|"upstream"|"tracking"|"pushes"|"base">|undefined} git
  * @param {string|undefined} origin The repository of the folder's `origin`. */

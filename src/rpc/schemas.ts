@@ -80,13 +80,6 @@ const pullRequestSchema = {
   additionalProperties: false,
 } as const
 
-export const pullRequestsInput = {
-  type: "object",
-  properties: { directories: { type: "array", items: { type: "string" } } },
-  required: ["directories"],
-  additionalProperties: false,
-} as const
-
 export const pullRequestsOutput = {
   type: "object",
   properties: {

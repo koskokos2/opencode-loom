@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { join } from "node:path"
 
-test("a comment comes back on its lines when the 2.5 panel returns to its session", async () => {
+test("a comment comes back on its lines when the panel returns to its session", async () => {
   const script = join(import.meta.dir, "../support/comment-places.ts")
   const child = Bun.spawn(["bun", "--conditions=browser", script], { stdout: "pipe", stderr: "inherit" })
   const steps: unknown = JSON.parse(await new Response(child.stdout).text())

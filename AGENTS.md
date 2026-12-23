@@ -26,9 +26,9 @@ Keep `CHANGELOG.md` a short daily summary of what's worth knowing. Update it in 
 
 - Keep the internal plugin ID `opencode-worktree-sidebar` unchanged so persisted OpenCode stores, panel tabs, and RPC routes do not reset.
 - Omit trailing `…` on menu items and button labels (including in `README.md` and `docs/index.html`). Text beside a spinner has none either; keep `…` for in-progress status text without one.
-- A button that starts work keeps its words, dims at once and shows a spinner after 120ms, in place of its icon if it has one. Use `busyButtons` (`gui/busy-buttons.js`) for native buttons and `aria-busy` for the diff page and Desktop 2.5. Only the pressed button spins. Work whose button has gone reports through `progressToast`.
-- Loom has two GUIs. Desktop 2.6 loads `gui/plugin.toml`; Desktop 2.5 loads `dist/gui-experimental.cjs`, built from `src/gui.tsx`. Check whether a bug or feature affects both, and change both where it does.
-- Commit the output of `bun run build` (`dist/gui-experimental.cjs`, `gui/generated/` and `docs/`) with the source change that alters it. After each push to `main`, CI rebuilds only `dist/gui-experimental.cjs` and commits it when its build differs.
+- A button that starts work keeps its words, dims at once and shows a spinner after 120ms, in place of its icon if it has one. Use `busyButtons` (`gui/busy-buttons.js`) for native buttons and `aria-busy` for the diff page. Only the pressed button spins. Work whose button has gone reports through `progressToast`.
+- `main` supports Desktop 2.6 only and loads `gui/plugin.toml`. Desktop 2.5 is frozen on the `opencode-2.5` branch, which has its own source and bundle. Don't add 2.5 code to `main`.
+- Commit the output of `bun run build` (`gui/generated/`, `gui/icons/` and `docs/`) with the source change that alters it. CI fails when they differ.
 
 ## Source layout
 
@@ -36,15 +36,15 @@ Put new code in the module for its job, or in a new module beside it, not in whi
 
 - `src/index.ts` registers the server side and only wires the pieces below together.
 - `src/rpc.ts` combines the RPC contract from `src/rpc/`: shared types in `*-types.ts`, method schemas in `*-methods.ts`.
-- `src/rpc-client.ts` types the GUI's client: inputs from the method schemas, results from the server handlers (`src/server/handlers.ts`). Call the RPC through `loomRpc` rather than casting its results.
+- `src/rpc-client.ts` types the Changes page's client: inputs from the method schemas, results from the server handlers (`src/server/handlers.ts`).
 - `src/server/` answers RPC methods, one handler file per area, matching the `*-methods.ts` files. Handlers check input and call the modules below. `context.ts` holds what handlers share; `repo-operations.ts` runs git actions that stream their output.
 - `src/git/` runs git for the server, one file per job: folder status, fetch, repository health, working copy, commits, file diffs and LFS.
 - `src/github/` runs `gh`, one file per job; `gh.ts` runs `gh` and reads its output.
 - `src/diff/` is pure diff logic shared by the GUI and tests.
 - `gui/` is the Desktop 2.6 GUI in plain JavaScript, checked with JSDoc types. `gui/init.js` wires it together for each window, and `gui/plugin.toml` declares its stores and capabilities. Don't edit `gui/generated/`: `bun run build:rune` builds it from shared modules and the Changes page in `src/`.
-- `src/gui.tsx` is the Desktop 2.5 GUI plugin. Its `setup` only wires together factories (`createX(deps)`) from `src/gui/`, which holds them by area (`sidebar/`, `dialog/`, `prs/`, `settings/`, …) along with the stores, icons and English text (`gui/text/`, by area). Shared GUI types live in `gui/plugin-context.ts`.
-- `changes-panel.tsx` and `pr-panel.tsx` are the two Desktop 2.5 side panels and are wired the same way. Their helpers sit in `src/changes-panel/` and `src/pr-panel/`, and the pieces of each panel's `View` (state, loading, actions and the components its JSX renders) in their `view/` folders.
-- `tree.css` and `changes.css` only `@import` their parts from `src/styles/tree/` and `src/styles/changes/`, in cascade order. Put a new rule in the part for its area. Moving a rule to another part can change which rule wins.
+- `src/changes-panel.tsx` is the Changes page, which Desktop 2.6 shows in a web view. Its helpers sit in `src/changes-panel/`, the pieces of its `View` (state, loading, actions and the components its JSX renders) in `view/`, and `page*.ts(x)` connect it to the native host. `gui/changes*.js` is the other side of that connection.
+- `src/gui/` and `src/pr-panel/` hold logic shared with the native GUI through `gui/generated/`. `src/gui/text/` holds the English text and agent prompts the build scripts read, by area.
+- `changes.css` only `@import`s its parts from `src/styles/changes/`, in cascade order. Put a new rule in the part for its area. Moving a rule to another part can change which rule wins. `docs/desktop/tree.css` styles the site's sidebar, pop-up and PR demos, and is edited there.
 
 A new RPC method touches `src/rpc/<area>-methods.ts` (and `*-types.ts` for new shapes), `src/server/<area>-handlers.ts` and the module that does the work.
 
@@ -64,7 +64,7 @@ Fix lint warnings in the code you changed. Disable a rule in `.oxlintrc.json` on
 
 Files listed in `scripts/file-size-baseline.json` (and, for TypeScript, the `max-lines` override in `.oxlintrc.json`) are pending a split. Don't add new code to them; put it in a new module. `bun run lint` fails when a listed file grows or a new file passes 800 lines. After a split shrinks a listed file, run `bun scripts/check-file-sizes.ts --update`; once a file is under 800 lines, remove it from both lists. Do the same for the `max-lines-per-function` override once a file has no function over 300 lines.
 
-When a change touches the Desktop 2.5 GUI or the shared Changes page (`src/**/*.tsx`, `src/gui/`, `src/changes-panel/`, `src/**/*.css`), also run `bun run test:e2e`. It doesn't cover the hand-written files in `gui/`: test those with the `native-*` unit tests and the Desktop suites below. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
+When a change touches the Changes page (`src/changes-panel.tsx`, `src/changes-panel/`, `src/polish.tsx`, `src/**/*.css`), also run `bun run test:e2e`. It doesn't cover the hand-written files in `gui/`: test those with the `native-*` unit tests and the Desktop suites below. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
 
 ### Desktop suites
 
@@ -100,8 +100,6 @@ The suites in `tests/desktop/` start the real app many times. Most take one to t
 - For manual checks, create a private directory and clean it up after inspection. Never clear the shared temporary directory or delete by prefix alone.
 
 ### Headless Desktop testing (OpenCode 2.6 / Rune)
-
-Desktop 2.6 loads `gui/` and ignores the 2.5 bundle in `dist/`, so a change to `src/gui.tsx` never shows up there.
 
 Use the suites above for regression checks. To look at one screen by hand, use Desktop's built-in offscreen harness. Set `app` to the native Desktop executable (on macOS, `Contents/MacOS/OpenCode` inside the app bundle), `opencode` to the OpenCode checkout and `gui` to this repository's `gui/` directory:
 

@@ -16,32 +16,6 @@ const LIST_THREAD_FIELDS = "reviewThreads(first: 100) { totalCount nodes { isRes
 const PALETTE_FIELDS = `headRefOid latestReviews(first: 20) { nodes { author { login } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { combinedSlug } } } }`
 
-const PR_LIST_FIELDS = `nodes {
-      ... on PullRequest {
-        number
-        title
-        url
-        isDraft
-        updatedAt
-        headRefName
-        baseRefName
-        isCrossRepository
-        reviewDecision
-        author { login }
-        repository { nameWithOwner }
-        comments { totalCount }
-        ${LIST_THREAD_FIELDS}
-        ${PALETTE_FIELDS}
-        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-      }
-    }`
-
-const QUERY = `query($q: String!, $r: String!, $n: Int!) {
-  viewer { login }
-  mine: search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
-  requested: search(query: $r, type: ISSUE, first: $n) { ${PR_LIST_FIELDS} }
-}`
-
 const Count = Schema.Struct({ totalCount: Schema.Number })
 const Handle = Schema.NullOr(
   Schema.Struct({ login: Schema.optional(Schema.String), combinedSlug: Schema.optional(Schema.String) }),
@@ -86,9 +60,6 @@ type Node = typeof Node.Type
 // Search results that aren't pull requests come back as empty objects, so nodes are read one by one.
 const Search = Schema.optional(Schema.NullOr(Schema.Struct({ nodes: Schema.Array(Schema.Unknown) })))
 const Viewer = Schema.optional(Schema.NullOr(Schema.Struct({ login: Schema.optional(Schema.String) })))
-const ListResult = Schema.Struct({
-  data: Schema.optional(Schema.NullOr(Schema.Struct({ viewer: Viewer, mine: Search, requested: Search }))),
-})
 const LightResult = Schema.Struct({
   data: Schema.optional(Schema.NullOr(Schema.Struct({ viewer: Viewer, search: Search }))),
 })
@@ -174,48 +145,6 @@ const ghFailed = (output: Output, list: string[], folders: Record<string, string
   return { status: isLoggedOut(output) ? "logged-out" : "error", message, repos: list, folders, prs: [] }
 }
 
-/**
- * In the GitHub repos behind these folders: the `gh` user's open and draft pull requests, and other open pull requests
- * waiting on their review.
- */
-export async function pullRequests(directories: readonly string[]): Promise<PullRequests> {
-  const { folders, list } = await folderRepos(directories, LISTED_FRESH_MS)
-  if (list.length === 0) return { status: "ok", repos: [], folders, prs: [], requested: [] }
-
-  const { mine, requested } = searchScopes(list)
-  const output = await run("gh", [
-    "api",
-    "graphql",
-    "-f",
-    `query=${QUERY}`,
-    "-f",
-    `q=${mine}`,
-    "-f",
-    `r=${requested}`,
-    "-F",
-    `n=${MAX_PRS}`,
-  ])
-  const data = parseOutput(ListResult, output.stdout)?.data
-  const failure = data?.mine && data.requested && partlyRefused(output) ? undefined : ghFailed(output, list, folders)
-  if (failure) return failure
-  if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
-  const prs = toPullRequests(data.mine?.nodes)
-  const asked = toPullRequests(data.requested?.nodes)
-  const viewer = data.viewer?.login ?? ""
-  await addOwnWaiting(prs, viewer)
-  for (const pr of asked) settleMoreThreads(pr, viewer, pr.updated)
-  const named = await foldersFor(directories, { folders, list }, [...prs, ...asked])
-  const notice = refusedNotice(output, dropped(data.mine?.nodes) || dropped(data.requested?.nodes))
-  return {
-    status: "ok",
-    repos: named.list,
-    folders: named.folders,
-    prs,
-    requested: asked,
-    ...(notice ? { notice } : {}),
-  }
-}
-
 // GitHub works out a review decision per PR at query time, which makes it the slowest field by far; the list leaves it
 // and the check rollup to pullRequestStatuses so rows can show first.
 const PR_LIST_LIGHT_FIELDS = `nodes {
@@ -240,7 +169,8 @@ const PR_LIST_LIGHT_FIELDS = `nodes {
 const LIGHT_QUERY = `query($q: String!, $n: Int!) { viewer { login } search(query: $q, type: ISSUE, first: $n) { ${PR_LIST_LIGHT_FIELDS} } }`
 
 /**
- * One half of pullRequests, `only` the user's own PRs (in `prs`) or those waiting on their review (in `requested`),
+ * In the GitHub repos behind these folders, `only` the `gh` user's own open and draft PRs (in `prs`) or other open ones
+ * waiting on their review (in `requested`),
  * without review decisions and checks (left empty, with `partial` set) so it returns sooner. Each PR carries its `id`
  * for pullRequestStatuses.
  */

@@ -4,8 +4,6 @@ import { dirname, join } from "node:path"
 // @ts-expect-error The Desktop plugin is plain JavaScript, checked by its own project.
 import { worktrees } from "../../../gui/worktrees"
 import { nestedCheckouts } from "../../../src/git/nested"
-import type { RemoveWorktreeDeps } from "../../../src/gui/git/remove-worktree"
-import { createRemoveWorktree } from "../../../src/gui/git/remove-worktree"
 import { createRepo, git, type Repo } from "../../support/git-fixture"
 // @ts-expect-error A plain JavaScript stand-in.
 import { signal } from "../../support/native-host"
@@ -77,54 +75,7 @@ function hostRemove(repo: Repo, path: string, force: boolean) {
   }
 }
 
-const removeIn25: Remove = async (repo, path, confirmed) => {
-  const out: Outcome = { confirms: [], messages: [], archived: [], opened: [], attempts: 0 }
-  const text = (key: string, values?: object) => key + (values ? JSON.stringify(values) : "")
-  const deps = {
-    archivingHere: new Set(),
-    ctx: {
-      sessions: { current: () => ({ id: "one", server: { data: { session: { root: (id: string) => id } } } }) },
-      t: text,
-      plural: text,
-      dialogs: {
-        confirm: async ({ description }: { description: string }) => {
-          out.confirms.push(description)
-          confirmed?.()
-          return true
-        },
-      },
-      toast: {
-        show: ({ title, description = "" }: { title: string; description?: string }) => {
-          out.messages.push(`${title} ${description}`)
-          return { dismiss() {} }
-        },
-      },
-    },
-    gitStates: () => ({}),
-    newSession: async (folder: string) => void out.opened.push(folder),
-    openSession: (id: string) => out.opened.push(id),
-    running: () => false,
-    scheduleLoad() {},
-    sessions: () => [],
-    setArchived: async (id: string) => void out.archived.push(id),
-    visited: [],
-    worktreeSessions: async () => [{ id: "one" }],
-  } as unknown as RemoveWorktreeDeps
-  const client = {
-    rpc: () => rpc,
-    worktree: {
-      remove: async ({ force }: { force: boolean }) => {
-        out.attempts++
-        const failure = hostRemove(repo, path, force)
-        if (failure) throw Object.assign(new Error(failure.message), { data: failure })
-      },
-    },
-  } as unknown as Parameters<ReturnType<typeof createRemoveWorktree>>[0]
-  await createRemoveWorktree(deps)(client, "p", repo.dir, path)
-  return out
-}
-
-const removeIn26: Remove = async (repo, path, confirmed) => {
+const remove: Remove = async (repo, path, confirmed) => {
   const out: Outcome = { confirms: [], messages: [], archived: [], opened: [], attempts: 0 }
   const row = { id: "one", projectID: "p", title: "One", location: { directory: path }, time: { created: 1 } }
   const services = {
@@ -183,132 +134,127 @@ const removeIn26: Remove = async (repo, path, confirmed) => {
   return out
 }
 
-for (const [version, remove] of [
-  ["2.5", removeIn25],
-  ["2.6", removeIn26],
-] as const) {
-  test(`${version}: a worktree inside an ignored folder stops the deletion before anything is asked or archived`, async () => {
-    const { repo, path } = linked()
-    const other = createRepo()
-    for (const owner of [repo, other]) {
-      const inner = join(path, "nested/inner")
-      addWorktree(owner, inner)
-      const { confirms, messages, archived, opened, attempts } = await remove(repo, path)
-      expect({ confirms, archived, opened, attempts }).toEqual({ confirms: [], archived: [], opened: [], attempts: 0 })
-      expect(messages.join()).toContain("nested/inner")
-      expect(existsSync(join(inner, "work.txt"))).toBe(true)
-      owner.git("worktree", "remove", "--force", inner)
-    }
-  })
-
-  test(`${version}: a worktree added while the confirmation is open stops the deletion too, also a forced one`, async () => {
-    for (const dirty of [false, true]) {
-      const { repo, path } = linked()
-      if (dirty) writeFileSync(join(path, "untracked.txt"), "")
-      let shown = 0
-      const inner = join(path, "nested/inner")
-      const result = await remove(repo, path, () => {
-        if (++shown === (dirty ? 2 : 1)) addWorktree(repo, inner)
-      })
-      expect(result).toMatchObject({ archived: [], opened: [], attempts: dirty ? 1 : 0 })
-      expect(result.messages.join()).toContain("nested/inner")
-      expect(existsSync(join(inner, "work.txt"))).toBe(true)
-    }
-  })
-
-  test(`${version}: the confirmation names another repository in an ignored folder`, async () => {
-    const { repo, path } = linked()
-    addClone(join(path, "nested/clone"))
-    const { confirms, archived } = await remove(repo, path)
-    expect(confirms).toHaveLength(1)
-    expect(confirms[0]).toContain("nested/clone")
-    expect(existsSync(path)).toBe(false)
-    expect(archived).toEqual(["one"])
-  })
-
-  test(`${version}: a repository that is a project of its own is named too, and its worktree still stops the deletion`, async () => {
-    const { repo, path } = linked()
-    const clone = join(path, "nested/clone")
-    addClone(clone)
-    otherProjects = [{ id: "q", canonical: clone, directories: [clone] }]
-    const { confirms, archived } = await remove(repo, path)
-    expect(confirms.join()).toContain("nested/clone")
-    expect({ archived, there: existsSync(path) }).toEqual({ archived: ["one"], there: false })
-
-    const other = createRepo()
-    const second = linked()
-    const inner = join(second.path, "nested/inner")
-    addWorktree(other, inner)
-    otherProjects = [{ id: "q", canonical: other.dir, directories: [other.dir, inner] }]
-    expect(await remove(second.repo, second.path)).toMatchObject({ confirms: [], attempts: 0 })
+test("a worktree inside an ignored folder stops the deletion before anything is asked or archived", async () => {
+  const { repo, path } = linked()
+  const other = createRepo()
+  for (const owner of [repo, other]) {
+    const inner = join(path, "nested/inner")
+    addWorktree(owner, inner)
+    const { confirms, messages, archived, opened, attempts } = await remove(repo, path)
+    expect({ confirms, archived, opened, attempts }).toEqual({ confirms: [], archived: [], opened: [], attempts: 0 })
+    expect(messages.join()).toContain("nested/inner")
     expect(existsSync(join(inner, "work.txt"))).toBe(true)
-  })
+    owner.git("worktree", "remove", "--force", inner)
+  }
+})
 
-  test(`${version}: a clean worktree with submodules is deleted after a second confirmation`, async () => {
-    const { repo, path } = withSubmodule()
-    const { confirms, attempts, archived } = await remove(repo, path)
-    expect(confirms).toHaveLength(2)
-    expect(confirms[1]).toContain(version === "2.5" ? "worktree.submodulesClean" : "found no unsaved work")
-    expect({ attempts, archived, there: existsSync(path) }).toEqual({ attempts: 2, archived: ["one"], there: false })
-  })
-
-  test(`${version}: the second confirmation names unsaved work in submodules, and local changes`, async () => {
-    const { repo, path, lib } = withSubmodule()
-    writeFileSync(join(lib, "stashed.txt"), "")
-    git(lib, "stash", "-qu")
-    git(join(lib, "deep"), "commit", "-q", "--allow-empty", "-m", "Mine")
-    writeFileSync(join(lib, "one.txt"), "")
-    writeFileSync(join(path, "local.txt"), "")
-    const { confirms } = await remove(repo, path)
-    // The commit in `deep` is also a change in `lib`.
-    expect(confirms[1]).toContain("lib: 2 uncommitted files, 1 stash")
-    expect(confirms[1]).toContain("lib/deep: 1 commit not on a remote branch")
-    expect(confirms[1]).toContain(version === "2.5" ? "worktree.deleteChanges2" : "2 files have local changes.")
-  })
-
-  test(`${version}: work added to a submodule while the second confirmation is open stops the deletion`, async () => {
-    const { repo, path, lib } = withSubmodule()
+test("a worktree added while the confirmation is open stops the deletion too, also a forced one", async () => {
+  for (const dirty of [false, true]) {
+    const { repo, path } = linked()
+    if (dirty) writeFileSync(join(path, "untracked.txt"), "")
     let shown = 0
-    const { attempts, archived } = await remove(repo, path, () => {
-      if (++shown === 2) git(lib, "commit", "-q", "--allow-empty", "-m", "Mine")
+    const inner = join(path, "nested/inner")
+    const result = await remove(repo, path, () => {
+      if (++shown === (dirty ? 2 : 1)) addWorktree(repo, inner)
     })
-    expect({ shown, attempts, archived, there: existsSync(lib) }).toEqual({
-      ...{ shown: 2, attempts: 1 },
-      ...{ archived: [], there: true },
-    })
-  })
+    expect(result).toMatchObject({ archived: [], opened: [], attempts: dirty ? 1 : 0 })
+    expect(result.messages.join()).toContain("nested/inner")
+    expect(existsSync(join(inner, "work.txt"))).toBe(true)
+  }
+})
 
-  test(`${version}: a submodule that can't be checked isn't called clean`, async () => {
-    const { repo, path, lib } = withSubmodule()
-    const gitDir = git(lib, "rev-parse", "--absolute-git-dir")
-    writeFileSync(join(gitDir, "refs/stash"), `${"1".repeat(40)}\n`)
-    const { confirms } = await remove(repo, path)
-    expect(confirms[1]).toContain(version === "2.5" ? "worktree.submodulesUnchecked" : "couldn’t check every submodule")
-    expect(confirms[1]).not.toMatch(/submodulesClean|found no unsaved/)
-  })
+test("the confirmation names another repository in an ignored folder", async () => {
+  const { repo, path } = linked()
+  addClone(join(path, "nested/clone"))
+  const { confirms, archived } = await remove(repo, path)
+  expect(confirms).toHaveLength(1)
+  expect(confirms[0]).toContain("nested/clone")
+  expect(existsSync(path)).toBe(false)
+  expect(archived).toEqual(["one"])
+})
 
-  test(`${version}: a repository that appears after the confirmation stops the deletion`, async () => {
-    const { repo, path } = linked()
-    const clone = join(path, "nested/clone")
-    const { archived, attempts, messages } = await remove(repo, path, () => addClone(clone))
-    expect({ archived, attempts }).toEqual({ archived: [], attempts: 0 })
-    expect(messages.join()).toContain(version === "2.5" ? "worktree.nestedChanged" : "The worktree changed.")
-    expect(existsSync(join(clone, "work.txt"))).toBe(true)
-  })
+test("a repository that is a project of its own is named too, and its worktree still stops the deletion", async () => {
+  const { repo, path } = linked()
+  const clone = join(path, "nested/clone")
+  addClone(clone)
+  otherProjects = [{ id: "q", canonical: clone, directories: [clone] }]
+  const { confirms, archived } = await remove(repo, path)
+  expect(confirms.join()).toContain("nested/clone")
+  expect({ archived, there: existsSync(path) }).toEqual({ archived: ["one"], there: false })
 
-  test(`${version}: worktrees beside the folder, deleted ones and links don't stop it`, async () => {
-    const { repo, path } = linked()
-    addWorktree(repo, `${path}-two`)
-    const gone = join(path, "nested/gone")
-    repo.git("worktree", "add", "-q", "--detach", gone)
-    git(path, "clean", "-ffdxq")
-    mkdirSync(join(path, "nested"))
-    symlinkSync(`${path}-two`, join(path, "nested/link"))
-    expect((await remove(repo, path)).archived).toEqual(["one"])
-    expect(existsSync(path)).toBe(false)
-    expect(existsSync(join(`${path}-two`, "work.txt"))).toBe(true)
+  const other = createRepo()
+  const second = linked()
+  const inner = join(second.path, "nested/inner")
+  addWorktree(other, inner)
+  otherProjects = [{ id: "q", canonical: other.dir, directories: [other.dir, inner] }]
+  expect(await remove(second.repo, second.path)).toMatchObject({ confirms: [], attempts: 0 })
+  expect(existsSync(join(inner, "work.txt"))).toBe(true)
+})
+
+test("a clean worktree with submodules is deleted after a second confirmation", async () => {
+  const { repo, path } = withSubmodule()
+  const { confirms, attempts, archived } = await remove(repo, path)
+  expect(confirms).toHaveLength(2)
+  expect(confirms[1]).toContain("found no unsaved work")
+  expect({ attempts, archived, there: existsSync(path) }).toEqual({ attempts: 2, archived: ["one"], there: false })
+})
+
+test("the second confirmation names unsaved work in submodules, and local changes", async () => {
+  const { repo, path, lib } = withSubmodule()
+  writeFileSync(join(lib, "stashed.txt"), "")
+  git(lib, "stash", "-qu")
+  git(join(lib, "deep"), "commit", "-q", "--allow-empty", "-m", "Mine")
+  writeFileSync(join(lib, "one.txt"), "")
+  writeFileSync(join(path, "local.txt"), "")
+  const { confirms } = await remove(repo, path)
+  // The commit in `deep` is also a change in `lib`.
+  expect(confirms[1]).toContain("lib: 2 uncommitted files, 1 stash")
+  expect(confirms[1]).toContain("lib/deep: 1 commit not on a remote branch")
+  expect(confirms[1]).toContain("2 files have local changes.")
+})
+
+test("work added to a submodule while the second confirmation is open stops the deletion", async () => {
+  const { repo, path, lib } = withSubmodule()
+  let shown = 0
+  const { attempts, archived } = await remove(repo, path, () => {
+    if (++shown === 2) git(lib, "commit", "-q", "--allow-empty", "-m", "Mine")
   })
-}
+  expect({ shown, attempts, archived, there: existsSync(lib) }).toEqual({
+    ...{ shown: 2, attempts: 1 },
+    ...{ archived: [], there: true },
+  })
+})
+
+test("a submodule that can't be checked isn't called clean", async () => {
+  const { repo, path, lib } = withSubmodule()
+  const gitDir = git(lib, "rev-parse", "--absolute-git-dir")
+  writeFileSync(join(gitDir, "refs/stash"), `${"1".repeat(40)}\n`)
+  const { confirms } = await remove(repo, path)
+  expect(confirms[1]).toContain("couldn’t check every submodule")
+  expect(confirms[1]).not.toMatch(/submodulesClean|found no unsaved/)
+})
+
+test("a repository that appears after the confirmation stops the deletion", async () => {
+  const { repo, path } = linked()
+  const clone = join(path, "nested/clone")
+  const { archived, attempts, messages } = await remove(repo, path, () => addClone(clone))
+  expect({ archived, attempts }).toEqual({ archived: [], attempts: 0 })
+  expect(messages.join()).toContain("The worktree changed.")
+  expect(existsSync(join(clone, "work.txt"))).toBe(true)
+})
+
+test("worktrees beside the folder, deleted ones and links don't stop it", async () => {
+  const { repo, path } = linked()
+  addWorktree(repo, `${path}-two`)
+  const gone = join(path, "nested/gone")
+  repo.git("worktree", "add", "-q", "--detach", gone)
+  git(path, "clean", "-ffdxq")
+  mkdirSync(join(path, "nested"))
+  symlinkSync(`${path}-two`, join(path, "nested/link"))
+  expect((await remove(repo, path)).archived).toEqual(["one"])
+  expect(existsSync(path)).toBe(false)
+  expect(existsSync(join(`${path}-two`, "work.txt"))).toBe(true)
+})
 
 test("a folder reached through a link still shows the worktree inside it", async () => {
   const { repo, path } = linked()

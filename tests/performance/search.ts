@@ -1,35 +1,21 @@
-import { createGrouping, type GroupingDeps } from "../support/seams"
+// @ts-expect-error The Desktop plugin is plain JavaScript, checked by its own project.
+import { groupSessions, visibleRows } from "../../gui/model"
 
-const rows = Array.from({ length: 5000 }, (_, index) => ({
+type Row = { item?: { id: string } }
+
+const sessions = Array.from({ length: 5000 }, (_, index) => ({
   id: `s${index}`,
   title: `${index % 10 ? "Review" : "Investigate"} change ${index}`,
-  projectID: `p${index % 20}`,
-  directory: `project-${index % 20}/folder-${index % 100}`,
+  serverId: "local",
+  directory: `/project-${index % 20}/folder-${index % 100}`,
   updated: index,
-  idle: undefined,
-  viewed: undefined,
-  busy: undefined,
-  empty: false,
-  model: undefined,
 }))
-const { groupsFor } = createGrouping({
-  projects: () => [],
-  sessions: () => rows,
-  branch: () => "main",
-  branchPr: () => undefined,
-  heldRank: () => undefined,
-  stripKindOf: () => undefined,
-  stores: {
-    folders: { value: { hidden: [] } },
-    folderGroups: { value: { list: [] } },
-    branchLine: { value: { shown: true } },
-    sessionOrder: { value: { by: "recent" } },
-  } as unknown as GroupingDeps["stores"],
-})
+const options = { limit: 5, limits: new Map(), groups: [], hidden: new Set(), unread: new Set() }
 const samples = Array.from({ length: 55 }, () => {
   const start = performance.now()
-  const matches = groupsFor("investigate")?.flatMap((p) => p.worktrees.flatMap((w) => w.sessions))
-  if (matches?.length !== 500) throw new Error("Expected 500 matching sessions")
+  const model = groupSessions(sessions, [], [], { local: [], global: [] })
+  const { rows } = visibleRows(model, new Map(), new Set(), "investigate", options) as { rows: Row[] }
+  if (rows.filter((row) => row.item).length !== 500) throw new Error("Expected 500 matching sessions")
   return performance.now() - start
 })
   .slice(5)

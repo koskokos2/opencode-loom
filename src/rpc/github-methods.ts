@@ -1,4 +1,4 @@
-import { AGENT_PR, directory, methods, pullRequestsInput, pullRequestsOutput, result, runID } from "./schemas"
+import { AGENT_PR, directory, methods, pullRequestsOutput, result, runID } from "./schemas"
 
 /** The Loom RPC's GitHub methods: pull request lists, details, reviews and actions, and the PRs agents offer. */
 export const githubMethods = methods({
@@ -384,11 +384,6 @@ export const githubMethods = methods({
       additionalProperties: false,
     },
     output: result,
-  },
-
-  githubPullRequests: {
-    input: pullRequestsInput,
-    output: pullRequestsOutput,
   },
 
   githubPullRequestList: {

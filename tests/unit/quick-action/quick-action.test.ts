@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "../../support/git-fixture"
 import { startPlugin } from "../../support/plugin-host"
-import { installQuickAction, quickActionStatus, readClipboard } from "../../support/seams"
+import { installQuickAction, quickActionStatus } from "../../support/seams"
 
-// Nothing here installs the Quick Action or reads the user's clipboard: the macOS paths that depend on the Services
+// Nothing here installs the Quick Action: the macOS paths that depend on the Services
 // folder run in a child process whose home directory is a temporary path, and the other platforms' answers are
 // checked by pretending to be Linux.
 
@@ -37,11 +37,6 @@ describe("on other platforms than macOS", () => {
     expect(await installQuickAction()).toEqual({ ok: false, output: "Quick Actions are only available on macOS." })
   })
 
-  test("the clipboard reads as empty", async () => {
-    pretendLinux()
-    expect(await readClipboard()).toBe("")
-  })
-
   test("the RPC methods answer the same", async () => {
     const { rpc, signal } = await startPlugin()
     pretendLinux()
@@ -50,7 +45,6 @@ describe("on other platforms than macOS", () => {
       ok: false,
       output: "Quick Actions are only available on macOS.",
     })
-    expect(await rpc.readClipboard({}, signal())).toBe("")
   })
 })
 

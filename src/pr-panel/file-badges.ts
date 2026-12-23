@@ -57,8 +57,3 @@ export const badgeOf = (path: string): FileBadge => {
   const base = EXTENSION_BADGES[ext] ?? { label: ext.slice(0, 2).toUpperCase() || "·", color: "#8b949e" }
   return test ? { label: base.label, color: TEST_COLOR } : base
 }
-
-export const splitPath = (path: string) => {
-  const index = path.lastIndexOf("/")
-  return index === -1 ? { dir: "", name: path } : { dir: path.slice(0, index + 1), name: path.slice(index + 1) }
-}

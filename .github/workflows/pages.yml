@@ -6,10 +6,10 @@ on:
     paths:
       - "docs/**"
       - "CHANGELOG.md"
-      - "src/tree.css"
       - "src/changes.css"
+      - "src/styles/changes/**"
       - "src/icons/*.svg"
-      - "src/gui.tsx"
+      - "src/gui/text/**"
       - "scripts/build-demo-assets.mjs"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

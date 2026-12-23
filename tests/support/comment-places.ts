@@ -8,7 +8,7 @@ import { createCommentKeeper } from "../../src/changes-panel/view/comment-keeper
 
 const diff = (value: string) => parsePatch(`@@ -1,4 +1,4 @@\n one\n-old\n+${value}\n two\n three\n`)
 
-/** The panel of Desktop 2.5, which stays mounted while the window moves to another session. */
+/** A panel that stays mounted while the window moves to another session. */
 function panel() {
   const [place, setPlace] = createSignal("one\n/one")
   const [commentOpen, setCommentOpen] = createSignal(false)

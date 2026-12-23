@@ -21,16 +21,6 @@ export async function quickActionStatus(): Promise<QuickActionStatus> {
   return { supported: true, installed }
 }
 
-/** The clipboard's text on macOS, where the Quick Action leaves the link; empty elsewhere or on failure. */
-export function readClipboard(): Promise<string> {
-  if (process.platform !== "darwin") return Promise.resolve("")
-  return new Promise((resolve) =>
-    execFile("/usr/bin/pbpaste", { timeout: 5_000, maxBuffer: 1024 * 1024 }, (error, stdout) =>
-      resolve(error ? "" : stdout),
-    ),
-  )
-}
-
 export async function installQuickAction(): Promise<{ ok: boolean; output: string }> {
   if (process.platform !== "darwin") return { ok: false, output: "Quick Actions are only available on macOS." }
   const contents = join(bundle(), "Contents")

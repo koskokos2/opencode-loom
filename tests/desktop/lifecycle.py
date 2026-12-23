@@ -8,15 +8,11 @@ from sidebar import elements, seeded, titles
 
 
 def check_lifecycle(out, run, tap, key, gui):
-    for name, source in [
-        ("no-manifest", gui / "init.js"),
-        ("legacy", gui.parent / "dist/gui-experimental.cjs"),
-    ]:
-        folder = out / ("plugin-" + name)
-        folder.mkdir()
-        shutil.copy(source, folder / source.name)
-        rows = run(name, [tap("nav-search", 0.7)], "sessions", plugin=folder)
-        assert "switcher-input" in rows and "loom-filter" not in rows
+    folder = out / "plugin-no-manifest"
+    folder.mkdir()
+    shutil.copy(gui / "init.js", folder / "init.js")
+    rows = run("no-manifest", [tap("nav-search", 0.7)], "sessions", plugin=folder)
+    assert "switcher-input" in rows and "loom-filter" not in rows
 
     plugin = seeded(out, gui, "lifecycle", {"sidebar-layout": "sessions"})
     switch = "plugin-switch-opencode-worktree-sidebar"

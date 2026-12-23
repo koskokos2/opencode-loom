@@ -1,4 +1,4 @@
-// Drafts a message in two panels of Desktop 2.5 and prints what each one's commit box and the notices show.
+// Drafts a message in two panels and prints what each one's commit box and the notices show.
 // Usage: bun --conditions=browser tests/support/drafts.ts, as Solid runs no effects in its server build.
 import { plugin } from "bun"
 import { createRoot } from "solid-js"

@@ -1,7 +1,19 @@
 import { createSignal } from "solid-js"
-import type { GitAction } from "../pr-types"
 
-type Action = GitAction | "stage" | "unstage" | "discard" | "draft" | "commit" | "restore" | "remove"
+type Action =
+  | "pull"
+  | "push"
+  | "switch"
+  | "review"
+  | "merge"
+  | "rebase"
+  | "stage"
+  | "unstage"
+  | "discard"
+  | "draft"
+  | "commit"
+  | "restore"
+  | "remove"
 type Recovery = { title: string; detail: string; reveal: () => void }
 type Failure = Recovery & { directory: string; action: Action; runID: string }
 

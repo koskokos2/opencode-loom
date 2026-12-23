@@ -36,7 +36,7 @@
     "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
-    "build": "bun run build:rune && vite build && bun run build:demo-assets",
+    "build": "bun run build:rune && bun run build:demo-assets",
     "build:rune": "bun build src/pr-queue.ts src/pr-panel/bot-comments.ts src/pr-panel/threads.ts src/pr-panel/older-lists.ts src/pr-panel/reviewer-card.ts src/pr-panel/rerun-requests.ts src/pr-panel/reader-text.ts src/folder-groups.ts src/agent-activity.ts src/gui/dialog/palette-query.ts src/git-recovery.ts src/prompts.ts src/changes-panel/channel.ts --entry-naming='[name].[ext]' --format=cjs --target=browser --outdir=gui/generated && bun scripts/build-group-icons.ts && bun scripts/build-git-text.ts && bun scripts/build-changes.mjs",
     "build:demo-assets": "bun scripts/stamp-version.ts && node scripts/build-demo-assets.mjs",
     "dev": "bun scripts/watch-rune.mjs",
@@ -45,12 +45,11 @@
     "test": "bun test",
     "test:coverage": "bun test --coverage",
     "test:parallel": "bun scripts/test-parallel.ts",
-    "bench": "bun tests/performance/search.ts && playwright test --config tests/e2e/playwright.config.ts -g 'interaction budgets'",
+    "bench": "bun tests/performance/search.ts",
     "test:package": "bun --conditions=browser scripts/smoke-package.mjs",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "21.0.4",
     "@opencode/client": "2.5.1",
     "@opencode/solid-reference": "npm:@opencode/plugin@2.5.1",
     "@pierre/highlights": "0.6.0",

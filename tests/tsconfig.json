@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": ["bun", "vite/client"]
   },
-  "include": ["**/*.ts", "e2e/**/*.tsx"],
+  "include": ["**/*.ts"],
   "exclude": ["session-switch", ".cache"]
 }

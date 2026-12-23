@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-  alertMarker,
-  githubRefs,
-  hunkRange,
-  relativeTime,
-  splitSuggestions,
-  suggestionsOf,
-  withTimeTags,
-} from "../../support/seams"
+import { alertMarker, githubRefs, hunkRange, splitSuggestions, suggestionsOf } from "../../support/seams"
 
 describe("suggestions", () => {
   test("splits a comment around its suggestion blocks", () => {
@@ -57,15 +49,5 @@ describe("GitHub rendering", () => {
     expect(refs("mail me@example.com, 1234567, deadbeef, url/#5, d41d8cd98f00b204e9800998ecf8427e")).toEqual([])
     expect(refs("Thanks @acme/payments.")).toEqual([["@acme/payments", "https://github.com/orgs/acme/teams/payments"]])
     expect(refs("install @types/node")).toEqual([["@types", "https://github.com/types"]])
-  })
-
-  test("keeps relative-time dates and words them like GitHub", () => {
-    expect(withTimeTags('<relative-time datetime="2026-12-11T09:43:44Z">Dec 11</relative-time>')).toBe(
-      '<time datetime="2026-12-11T09:43:44Z">Dec 11</time>',
-    )
-    const now = Date.parse("2026-12-11T12:00:00Z")
-    expect(relativeTime(now - 3 * 3_600_000, now)).toBe("3 hours ago")
-    expect(relativeTime(now - 86_400_000, now)).toBe("yesterday")
-    expect(relativeTime(now - 10_000, now)).toBe("just now")
   })
 })

@@ -120,9 +120,6 @@ name = "prFilesRail"
 name = "prTabs"
 
 [[stores]]
-name = "prChangesSources"
-
-[[stores]]
 name = "snoozed"
 
 [[stores]]

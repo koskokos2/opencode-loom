@@ -5,7 +5,7 @@
     "typeAware": true,
     "reportUnusedDisableDirectives": "error"
   },
-  "ignorePatterns": ["dist/**", "docs/**", "gui/generated/*.js"],
+  "ignorePatterns": ["docs/**", "gui/generated/*.js"],
   "categories": {
     "correctness": "error"
   },
@@ -156,37 +156,20 @@
     },
     {
       "files": [
-        "src/gui.tsx",
         "src/changes-panel.tsx",
-        "src/pr-panel.tsx",
-        "src/aliases.tsx",
-        "src/gui/dialog/message-results.tsx",
-        "src/gui/prs/pr-queue.tsx",
-        "src/gui/prs/pr-list.tsx",
-        "src/gui/settings/settings-page.tsx",
-        "src/gui/git/git-state.ts",
-        "src/gui/sidebar/tree.tsx",
-        "src/gui/panels.tsx",
-        "src/gui/review/review-flow.tsx",
-        "src/gui/sidebar/sidebar-items.tsx",
-        "src/gui/dialog/popup.tsx",
-        "src/gui/prs/pr-links.tsx",
         "src/changes-panel/image-compare.tsx",
         "src/changes-panel/diff-body.tsx",
         "src/changes-panel/diff-body/row-render.tsx",
         "src/changes-panel/view/loading.ts",
         "src/changes-panel/view/scroll.ts",
-        "src/changes-panel/view/diff-list.tsx",
-        "src/pr-panel/view/loading.ts",
-        "src/pr-panel/view/threads-tab.tsx",
-        "src/pr-panel/view/conversation-tab.tsx"
+        "src/changes-panel/view/diff-list.tsx"
       ],
       "rules": {
         "max-lines-per-function": "off"
       }
     },
     {
-      "files": ["src/gui.tsx", "src/changes-panel.tsx", "tests/session-switch/main.tsx"],
+      "files": ["src/changes-panel.tsx", "tests/session-switch/main.tsx"],
       "rules": {
         "max-lines": "off"
       }

@@ -19,7 +19,6 @@ export const LOGGED_OUT = "To get started with GitHub CLI, please run:  gh auth 
 
 /** Patterns that tell the plugin's GraphQL queries apart, for fake `gh` rules. */
 export const Q = {
-  lists: "/mine: search\\(/",
   light: "/viewer \\{ login \\} search\\(query: \\$q/",
   turns: "/viewerDidAuthor state \\} \\} comments\\(last/",
   statuses: "/nodes\\(ids: \\$ids\\)/",

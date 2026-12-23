@@ -6,7 +6,6 @@ import {
   olderConversation,
   pullRequestDetails,
   pullRequestList,
-  pullRequests,
   searchReviewPullRequests,
 } from "../../support/seams"
 import { cloneOf, httpsUrl, uniqueRepo } from "./helpers"
@@ -22,7 +21,6 @@ const answers = (stderr: string, errors: unknown[] = [{ message: TIMEOUT }]) =>
   ])
 
 const reads = {
-  "both lists": (dir: string) => pullRequests([dir]),
   "one list": (dir: string) => pullRequestList([dir], "mine"),
   "the sidebar's branches": (dir: string) => branchPullRequests([{ directory: dir, branch: "topic" }]),
   "Review PR's search": (dir: string) => searchReviewPullRequests(dir, "flow"),

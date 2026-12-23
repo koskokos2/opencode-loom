@@ -173,14 +173,6 @@ function githubRefs(text, repo) {
   }
   return refs;
 }
-var UNITS = [
-  ["year", 365 * 86400000],
-  ["month", 30 * 86400000],
-  ["week", 7 * 86400000],
-  ["day", 86400000],
-  ["hour", 3600000],
-  ["minute", 60000]
-];
 // src/pr-panel/thread-text.ts
 var HUNK_TAIL_LINES = 3;
 var parseHunkTail = (hunk) => hunk ? hunkLines(hunk).slice(-HUNK_TAIL_LINES) : [];

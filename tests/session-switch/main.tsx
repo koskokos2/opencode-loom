@@ -3,7 +3,7 @@ import { render } from "solid-js/web"
 import { createChangesPanel, prChangesTabId, prRefKey, type PrRef, type ScrollSpot } from "../../src/changes-panel"
 import "../../src/changes.css"
 import { createScheduler } from "../../src/requests"
-import "../../src/expand.css"
+import "./expand.css"
 import { evictDiffs, forgetViewed, type Condition } from "./conditions"
 
 // ---------- Stand-in host ----------

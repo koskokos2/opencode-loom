@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { ALERT_KINDS, hunkLines, hunkRange, relativeTime, splitSuggestions, suggestionsOf } from "../../support/seams"
+import { ALERT_KINDS, hunkLines, hunkRange, splitSuggestions, suggestionsOf } from "../../support/seams"
 
 describe("splitSuggestions", () => {
   test("an unclosed suggestion runs to the end of the comment", () => {
@@ -48,19 +48,6 @@ describe("hunkLines", () => {
 
   test("hunkRange strips carriage returns from the lines it returns", () => {
     expect(hunkRange("@@ -1,2 +1,2 @@\n a\r\n+b\r", 1, 2)).toEqual(["a", "b"])
-  })
-})
-
-describe("relativeTime", () => {
-  const now = Date.parse("2026-06-15T12:00:00Z")
-  test("uses the largest whole unit, in the past and the future", () => {
-    expect(relativeTime(now - 2 * 365 * 86_400_000, now)).toBe("2 years ago")
-    expect(relativeTime(now - 65 * 86_400_000, now)).toBe("2 months ago")
-    expect(relativeTime(now - 14 * 86_400_000, now)).toBe("2 weeks ago")
-    expect(relativeTime(now + 2 * 86_400_000, now)).toBe("in 2 days")
-    expect(relativeTime(now + 86_400_000, now)).toBe("tomorrow")
-    expect(relativeTime(now - 130_000, now)).toBe("2 minutes ago")
-    expect(relativeTime(now - 59_000, now)).toBe("just now")
   })
 })
 

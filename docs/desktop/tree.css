@@ -1,4 +1,4 @@
-/* The sidebar, pop-up, pull request list and PR panel, in cascade order. */
+/* The site demos' sidebar, pop-up, pull request list and PR panel, in cascade order. */
 .wts {
   display: flex;
   flex-direction: column;
@@ -7,7 +7,7 @@
   font-size: 13px;
 }
 
-/* The built-in list and buttons are hidden only while the tree beside them has rendered; see left-sidebar.tsx. */
+/* The built-in list and buttons are hidden only while the tree beside them has rendered. */
 .wts-left[data-ready][data-mode="replace"] + * {
   display: none !important;
 }

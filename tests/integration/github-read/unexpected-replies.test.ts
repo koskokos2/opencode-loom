@@ -4,7 +4,6 @@ import {
   branchPullRequests,
   pullRequestList,
   pullRequestStatuses,
-  pullRequests,
   pullRequestViewedFiles,
   reviewPullRequest,
   searchReviewPullRequests,
@@ -22,10 +21,7 @@ describe("a reply that isn't GitHub's JSON", () => {
   test("pull request lists report an error", async () => {
     const repo = uniqueRepo()
     const folder = cloneOf(httpsUrl(repo)).dir
-    fakeGh([
-      { args: [Q.lists], stdout: HTML },
-      { args: [Q.light], stdout: HTML },
-    ])
+    fakeGh([{ args: [Q.light], stdout: HTML }])
     const expected = {
       status: "error" as const,
       message: UNEXPECTED,
@@ -33,7 +29,6 @@ describe("a reply that isn't GitHub's JSON", () => {
       folders: { [repo]: [folder] },
       prs: [],
     }
-    expect(await pullRequests([folder])).toEqual(expected)
     expect(await pullRequestList([folder], "mine")).toEqual(expected)
     expect(await pullRequestList([folder], "requested")).toEqual(expected)
   })

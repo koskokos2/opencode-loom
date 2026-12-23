@@ -1,8 +1,7 @@
 import { methods, result } from "./schemas"
 
 /**
- * The Loom RPC's methods that aren't about git, GitHub or Linear: the quick action, clipboard, text polish and session
- * search.
+ * The Loom RPC's methods that aren't about git, GitHub or Linear: the quick action, text polish and session search.
  */
 export const appMethods = methods({
   quickActionStatus: {
@@ -18,11 +17,6 @@ export const appMethods = methods({
   installQuickAction: {
     input: { type: "object", properties: {}, additionalProperties: false },
     output: result,
-  },
-
-  readClipboard: {
-    input: { type: "object", properties: {}, additionalProperties: false },
-    output: { type: "string" },
   },
 
   polishText: {

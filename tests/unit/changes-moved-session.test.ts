@@ -6,7 +6,7 @@ import { createExplainAndPatch } from "../../src/changes-panel/view/explain"
 import { createLoading } from "../../src/changes-panel/view/loading"
 import type { ChangedFile } from "../../src/rpc/git-types"
 
-// The panel of Desktop 2.5 follows the window to another session, and its folder, without being drawn anew.
+// A panel that stays mounted follows the window to another session, and its folder, without being drawn anew.
 type TurnFile = Awaited<ReturnType<NonNullable<ChangesPanelDeps["lastTurn"]>["load"]>>[number]
 const file = { path: "a.ts", unstaged: "M" } as ChangedFile
 const ok = { ok: true, output: "" }
