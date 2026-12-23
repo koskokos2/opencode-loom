@@ -8,10 +8,11 @@ const { createFolders } = require("./folders")
 const { tint } = require("./group-editor")
 const { installAliases } = require("./aliases")
 const { treeKeys } = require("./picker-keys")
-const { historyButton } = require("./picker-controls")
+const { sidebarHistoryButton } = require("./picker-controls")
 const { createFolderRow } = require("./folder-row")
 const { hoverMark } = require("./hover-mark")
 const { spacing } = require("./row-layout")
+const { hasDetails } = require("./folder-details")
 const { installActivityTime } = require("./activity-time")
 const { titleScroll } = require("./title-scroll")
 const { installComparison } = require("./compare-edits")
@@ -367,7 +368,7 @@ function createTree(ctx, data, reader, git) {
                   : item
                     ? sessionRow(rows[i], item, dialog, selected === i, unread)
                     : folderRow(rows, i, dialog, unread, !!filter && selected === i, active, scroll)
-              return ui.col({ w: "full" }, [grouped(content, rows, i)])
+              return ui.col({ w: "full" }, [grouped(data, content, rows, i)])
             },
             ...(target !== undefined ? { scrollToIndex: target } : {}),
           }),
@@ -422,14 +423,14 @@ function searchRow(ctx, dialog, edit, filtered, submit, options, historySearch) 
       onSubmit: (e) => submit(e.shift),
     }),
   ]
-  if (historySearch) header.push(historyButton(false, historySearch, "loom-search-history"))
+  if (historySearch) header.push(sidebarHistoryButton(historySearch))
   if (options) header.push(options)
   return ui.row(
     {
       key: dialog ? "loom-picker-search" : "loom-sidebar-search",
-      gap: 4,
+      gap: dialog ? 4 : 6,
       pl: dialog ? 0 : 8,
-      pr: dialog ? 0 : 2,
+      pr: dialog ? 0 : 3,
       mb: 8,
       w: "full",
       h: dialog ? 28 : 34,
@@ -514,9 +515,9 @@ function moreButton(row, prefix, change) {
 }
 // Virtual rows have separate clipping regions. Draw the rail in each one,
 // with gaps around the folder and pin icons.
-/** @param {UiNode} content @param {TreeRow[]} rows @param {number} i */
-function grouped(content, rows, i) {
-  const { rail, item, open } = rows[i]
+/** @param {TreeData} data @param {UiNode} content @param {TreeRow[]} rows @param {number} i */
+function grouped(data, content, rows, i) {
+  const { rail, item, open, group } = rows[i]
   if (rows[i].global && !rows.at(i + 1)?.global)
     return ui.col({ w: "full", gap: 9, pb: 10 }, [content, ui.box({ mx: 8, h: 1, fill: "border-weak" }, [])])
   if (!rail) return content
@@ -524,11 +525,13 @@ function grouped(content, rows, i) {
   const last = !rows.at(i + 1)?.rail
   const gap = open !== undefined ? spacing(rows, i) : 0
   const top = open !== undefined ? gap + 25 : item?.pinned ? 21 : 0
+  // The last folder's rail ends beside its branch line. Without one there's no room below the icon.
+  const beside = open !== undefined && hasDetails(data, group.path)
   const before = open !== undefined ? gap + 5 : item?.pinned ? 5 : 0
   return ui.box({ w: "full" }, [
     content,
     ...(before && i && rows[i - 1].rail ? [ui.box({ ...style, pin: { left: 14.25, top: 0 }, h: before }, [])] : []),
-    ...(!last || !top ? [ui.box({ ...style, pin: { left: 14.25, top, bottom: last ? 9 : 0 } }, [])] : []),
+    ...(!last || !top || beside ? [ui.box({ ...style, pin: { left: 14.25, top, bottom: last ? 9 : 0 } }, [])] : []),
   ])
 }
 module.exports = { createTree }

@@ -5,7 +5,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
-from sidebar import seeded
+from sidebar import elements, seeded
 
 
 def center(row):
@@ -312,6 +312,12 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     create = [tap("loom-suggest", 3.1), tap("loom-group-save", 3.8)]
     (group,) = matching(check("suggested", create), "loom-group-")
     assert group["label"] == "refunds"
+    # With its sessions folded away, the last folder's rail still runs beside its branch line.
+    last = "loom-dir-" + str(first)
+    ended = check("rail-end", create + [tap(last, 4.3)])
+    x, y, _, h = ended[last]["rect"]
+    rails = [e["rect"] for e in elements(out, "rail-end") if e["rect"][2] == 1.5]
+    assert h == 45 and [x + 14.25, y + 25, 1.5, h - 34] in rails, (ended[last]["rect"], rails)
     filtered = check("branch-pr", [tap("loom-filter", 3.1), {"type": "type", "text": "#17", "t": 3.4}])
     assert "loom-session-" + sessions[0]["id"] in filtered
     assert "loom-session-" + sessions[1]["id"] not in filtered

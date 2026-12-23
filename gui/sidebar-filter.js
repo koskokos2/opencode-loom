@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { hoverMark } = require("./hover-mark")
 const { idleCounts } = require("./model")
 const { family } = require("./session-family")
 
@@ -158,12 +159,12 @@ function installSidebarFilter(ctx, data, actions) {
         key: anchor,
         role: "button",
         focusable: true,
-        w: 24,
-        h: 24,
+        direction: "row",
+        w: 22,
+        h: 22,
         align: "center",
         justify: "center",
-        radius: 5,
-        hover: "surface-hover",
+        ...hoverMark.props,
         label: title,
         help: title + "\nRight-click or press ⌥↵ for sidebar actions",
         keys: ["alt+Enter"],
@@ -181,9 +182,14 @@ function installSidebarFilter(ctx, data, actions) {
           }),
       },
       [
-        ui.icon("opencode-worktree-sidebar:loom-filter", { size: 16, color: "icon-base" }),
+        ...hoverMark.mark(),
+        ui.icon("opencode-worktree-sidebar:loom-filter", {
+          size: 16,
+          color: "icon-base",
+          hoverGroupColor: "icon-strong",
+        }),
         ...(filters.filtered()
-          ? [ui.box({ pin: { top: 5, right: 5 }, w: 5, h: 5, radius: 3, fill: "#4c6ef5" }, [])]
+          ? [ui.box({ pin: { top: 4, right: 4 }, w: 5, h: 5, radius: 3, fill: "#4c6ef5" }, [])]
           : []),
       ],
     )

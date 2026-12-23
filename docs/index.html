@@ -1170,40 +1170,45 @@
         margin-left: auto;
         text-decoration: underline;
       }
+      .sfwrap > .ibtn:hover {
+        border-radius: 4px;
+        background: color-mix(in srgb, currentColor 14%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
+      }
       .astrip {
         display: flex;
         align-items: center;
-        gap: 6px;
         min-height: 22px;
         margin: -2px 11px 6px 5px;
         white-space: nowrap;
         overflow: hidden;
       }
-      /* Centres the first mark over the 14px folder and pin icons. */
-      .astrip:has(> :first-child .prmark) {
-        padding-left: 1px;
-      }
-      .astrip:has(> :first-child .spin) {
-        padding-left: 2px;
-      }
-      .astrip:has(> :first-child .udot) {
-        padding-left: 3.5px;
+      .astrip:has(.scount) {
+        gap: 4px;
       }
       .sgroup {
         display: inline-flex;
         align-items: center;
-        gap: 3px;
+        gap: 4px;
+        box-sizing: border-box;
         height: 20px;
-        padding: 0 3px;
-        border-radius: 5px;
+        padding: 0 2px;
+        border: 1px solid transparent;
+        border-radius: 4px;
         flex: none;
       }
       .sgroup:hover {
-        background: var(--hov);
+        border-color: color-mix(in srgb, currentColor 35%, transparent);
+        background: color-mix(in srgb, currentColor 14%, transparent);
       }
-      .sgroup .spin,
+      .sgroup .spin {
+        margin: 0 2px;
+      }
       .sgroup .udot {
-        margin: 0;
+        margin: 0 3.5px;
+      }
+      .astrip .prmark {
+        margin: 0 1px;
       }
       .scount {
         font-size: 11px;
@@ -1211,6 +1216,9 @@
         font-variant-numeric: tabular-nums;
       }
       .astrip .prico {
+        box-sizing: border-box;
+        align-items: center;
+        height: 20px;
         margin: 0;
       }
       .prmark {
@@ -5904,12 +5912,15 @@
           const slots = Object.fromEntries(states.map((st) => [st, all.filter((x) => x.s.status === st)]))
           const prs = m.folders.filter((f) => !f.hidden && (f.pr === "open" || f.pr === "draft"))
           const counts = { ...Object.fromEntries(states.map((st) => [st, slots[st].length])), pr: prs.length }
-          const markWidth = { waiting: 15, failed: 15, running: 13, unread: 10, pr: 16 }
+          const markWidth = 20
           const folded = new Set(states.filter((st) => counts[st] > 3))
           const needed = () =>
             Object.entries(counts).reduce(
               (sum, [st, n]) =>
-                sum + (!n ? 0 : 12 + (folded.has(st) ? markWidth[st] + 4 + String(n).length * 7 : n * markWidth[st])),
+                sum +
+                (!n
+                  ? 0
+                  : (folded.size ? 4 : 0) + (folded.has(st) ? markWidth + 4 + String(n).length * 7 : n * markWidth)),
               0,
             )
           for (const st of ["running", "unread", "pr", "failed", "waiting"]) {
@@ -5929,12 +5940,12 @@
               const list = slots[st]
               if (!list.length) return ""
               if (!folded.has(st))
-                return list
+                return `<span class="wts-strip-singles">${list
                   .map(
                     (x) =>
                       `<button type="button" class="sgroup wts-strip-group" data-strip="${st}" ${x.target} aria-label="${esc(x.s.title)} · ${label[st]}" data-tip="${esc(x.s.title)} · ${esc(x.folder)} · ${label[st]}">${mark[st]}</button>`,
                   )
-                  .join("")
+                  .join("")}</span>`
               const marks = `${mark[st]}<span class="scount">${list.length}</span>`
               const target = list.length === 1 ? ` ${list[0].target}` : ""
               return `<button type="button" class="sgroup wts-strip-group" data-strip="${st}"${target} aria-label="${list.length} ${label[st]}" aria-pressed="${only === st}" data-tip="${list.length} ${label[st]}: ${esc(list.map((x) => x.s.title).join(", "))}">${marks}</button>`
@@ -5943,8 +5954,8 @@
           if (!groups && !prs.length) return ""
           const worst = PR_DOT_ORDER.find((tone) => prs.some((f) => prReadiness(f) === tone))
           const prMarks = folded.has("pr")
-            ? `<span class="sgroup" data-tip="${esc(prs.map((f) => `${f.repo ? `${f.repo} ` : ""}#${f.prn} ${f.prt}`).join(", "))}"><span class="prmark">${ic("pr")}${worst ? `<span class="prdot ${worst}"></span>` : ""}</span>${prs.length}</span>`
-            : prs.map((f) => prIcon(f, true)).join("")
+            ? `<span class="sgroup" data-tip="${esc(prs.map((f) => `${f.repo ? `${f.repo} ` : ""}#${f.prn} ${f.prt}`).join(", "))}"><span class="prmark">${ic("pr")}${worst ? `<span class="prdot ${worst}"></span>` : ""}</span><span class="scount">${prs.length}</span></span>`
+            : `<span class="wts-strip-singles">${prs.map((f) => prIcon(f, true)).join("")}</span>`
           return groups + prMarks
         }
         function renderTree(m, opt = {}) {

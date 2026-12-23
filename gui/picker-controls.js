@@ -1,5 +1,6 @@
 const { stateLine } = require("./panel-state")
 const ui = require("@opencode/ui")
+const { hoverMark } = require("./hover-mark")
 
 /** @param {string} id @param {string} label @param {number} count @param {boolean} active @param {()=>void} onPress */
 function pickerTab(id, label, count, active, onPress) {
@@ -41,11 +42,13 @@ function pickerTab(id, label, count, active, onPress) {
   )
 }
 
-/** @param {boolean} messages @param {()=>void} onPress @param {string} [key] */
-function historyButton(messages, onPress, key = "loom-history-toggle") {
-  const label = messages ? "Search session titles" : "Search history instead of titles"
+const HISTORY = "Search history instead of titles"
+
+/** @param {boolean} messages @param {()=>void} onPress */
+function historyButton(messages, onPress) {
+  const label = messages ? "Search session titles" : HISTORY
   return ui.iconButton({
-    key,
+    key: "loom-history-toggle",
     label,
     help: label + " · ⌥↵",
     icon: messages ? "magnifying-glass" : "opencode-worktree-sidebar:loom-text-search",
@@ -53,6 +56,34 @@ function historyButton(messages, onPress, key = "loom-history-toggle") {
     variant: "ghost-muted",
     onPress,
   })
+}
+
+/** The sidebar's own, outlined on hover like the other buttons there. @param {()=>void} onPress */
+function sidebarHistoryButton(onPress) {
+  return ui.frame(
+    {
+      key: "loom-search-history",
+      role: "button",
+      focusable: true,
+      label: HISTORY,
+      help: HISTORY + " · ⌥↵",
+      direction: "row",
+      w: 22,
+      h: 22,
+      align: "center",
+      justify: "center",
+      ...hoverMark.props,
+      onPress,
+    },
+    [
+      ...hoverMark.mark(),
+      ui.icon("opencode-worktree-sidebar:loom-text-search", {
+        size: 16,
+        color: "icon-base",
+        hoverGroupColor: "icon-strong",
+      }),
+    ],
+  )
 }
 
 /** @param {string} tab @param {()=>void} hide @param {boolean} canAsk */
@@ -158,4 +189,4 @@ function copyLogin(ctx, prefix) {
     onPress: () => ctx.services.System.CopyText("gh auth login"),
   })
 }
-module.exports = { pickerTab, historyButton, pickerFooter, choiceChip, emptyResults, copyLogin }
+module.exports = { pickerTab, historyButton, sidebarHistoryButton, pickerFooter, choiceChip, emptyResults, copyLogin }

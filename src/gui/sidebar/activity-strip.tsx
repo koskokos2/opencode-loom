@@ -24,7 +24,7 @@ export type ActivityStripDeps = {
     readonly running: "strip.running"
     readonly unread: "strip.unread"
   }
-  STRIP_MARK: { readonly waiting: 15; readonly running: 13; readonly unread: 10; readonly pr: 16 }
+  STRIP_MARK: { readonly waiting: 20; readonly running: 20; readonly unread: 20; readonly pr: 20 }
   STRIP_SEPARATE_MAX: 3
   stripFilter: () => StripKind | undefined
   stripGroupWidth: (kind: "waiting" | "running" | "unread" | "pr", count: number, folded: boolean) => number
@@ -76,7 +76,7 @@ export function createActivityStrip(deps: ActivityStripDeps) {
       )
       const total = () =>
         (["waiting", "running", "unread", "pr"] as const).reduce(
-          (sum, kind) => sum + stripGroupWidth(kind, n[kind], set.has(kind)),
+          (sum, kind) => sum + stripGroupWidth(kind, n[kind], set.has(kind)) + (n[kind] && set.size ? 4 : 0),
           0,
         )
       for (const kind of ["running", "unread", "pr"] as const) {

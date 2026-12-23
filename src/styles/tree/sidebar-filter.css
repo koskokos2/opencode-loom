@@ -18,6 +18,13 @@
   box-shadow: 0 0 0 1.5px var(--v2-background-bg-base, #151517);
 }
 
+/* The same hover as the other sidebar icons. */
+.wts-filter .wcp-filter-trigger button:hover {
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
+}
+
 .wts-filter-shield {
   position: fixed;
   top: 0;

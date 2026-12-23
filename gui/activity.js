@@ -4,7 +4,8 @@ const { status } = require("./model")
 const { savedValue } = require("./stores")
 const { branchPr } = require("./branch-pr")
 const { dot } = require("./pr-dashboard-model")
-const { foldedGroups, leadInset } = require("./activity-layout")
+const { foldedGroups, groupGap } = require("./activity-layout")
+const { hoverMark } = require("./hover-mark")
 const { addSetting } = require("./settings-page")
 
 /** @param {string} kind @param {number} count */
@@ -114,8 +115,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     )
     const active = data.prefs.sidebar().only
     const controls = []
-    const kinds = /** @type {const} */ (["waiting", "error", "running", "unread"])
-    for (const kind of kinds) {
+    for (const kind of /** @type {const} */ (["waiting", "error", "running", "unread"])) {
       const matches = by[kind]
       if (!matches.length) continue
       const counts = folded.has(kind)
@@ -140,12 +140,11 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
               help,
               helpSide: "top",
               fill: active === kind ? "#4f94f43d" : undefined,
+              direction: "row",
               h: 20,
               px: 3,
               align: "center",
-              justify: "center",
-              hover: "surface-hover",
-              radius: 5,
+              ...hoverMark.props,
               onPress: () => {
                 if (counts && matches.length > 1) data.prefs.narrow(kind)
                 else open({ group, item })
@@ -163,8 +162,9 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
               },
             },
             [
-              ui.row({ align: "center", gap: 3 }, [
-                mark(kind, 12),
+              ...hoverMark.mark(),
+              ui.row({ align: "center", gap: 4 }, [
+                ui.box({ w: 14, h: 14, center: true }, [mark(kind, 12)]),
                 ...(counts ? [ui.text(String(matches.length), { size: 11, color: "text-muted" })] : []),
               ]),
             ],
@@ -182,7 +182,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
             path,
             size: 14,
             repo: true,
-            props: { w: 20, h: 20, justify: "center", radius: 5 },
+            props: { w: 20, h: 20, justify: "center" },
           }),
         )
       controls.push(ui.row({ align: "center" }, buttons))
@@ -206,8 +206,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
             px: 3,
             gap: 4,
             align: "center",
-            radius: 5,
-            hover: "surface-hover",
+            ...hoverMark.props,
             onPress: () =>
               void Menu.OpenAsync({
                 anchorKey: "loom-strip-prs",
@@ -218,6 +217,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
               }),
           },
           [
+            ...hoverMark.mark(),
             ui.box({ w: 14, h: 14 }, [
               ui.icon("opencode-worktree-sidebar:loom-pr", { size: 14, color: "status-success" }),
               ...(color ? [ui.box({ pin: { right: -2, bottom: -2 }, w: 5, h: 5, radius: 3, fill: color }, [])] : []),
@@ -232,12 +232,13 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
         {
           key: "loom-activity",
           h: 22,
-          pl: leadInset(kinds.find((kind) => by[kind].length) ?? "pr"),
+          // With the buttons' own 3px, the marks' 14px boxes start in the rows' icon column.
+          pl: 5,
           pr: 3,
           mb: 4,
           w: "full",
           align: "center",
-          gap: width < 148 ? 2 : 6,
+          gap: groupGap(folded),
           clip: true,
           // Desktop scrolls it only while its content is wider than the space.
           scrollX: true,

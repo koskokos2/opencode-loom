@@ -5856,12 +5856,11 @@
 }
 
 /* Activity strip under the left sidebar's search: session marks grouped by state, then the open PRs.
-   The marks are the same ones the session rows use. The left margin and the 3px button padding below start the
-   first mark in the rows' 14px icon column; the lead padding centres it there, as marks are narrower than those icons. */
+   The marks are the same ones the session rows use. Every mark sits in the middle of a 20px button, like the
+   PR icons, and the left margin puts the first one in the rows' 14px icon column. */
 .wts-strip {
   display: flex;
   align-items: center;
-  gap: 6px;
   min-height: 22px;
   margin: -2px 3px 4px 5px;
   overflow: auto hidden;
@@ -5869,27 +5868,21 @@
   white-space: nowrap;
 }
 
-.wts-strip:has(> :first-child :is(.wts-strip-wait, .wts-pr-mark)) {
-  padding-left: 1px;
-}
-
-.wts-strip:has(> :first-child .wts-spinner) {
-  padding-left: 2px;
-}
-
-.wts-strip:has(> :first-child .wts-dot-unread) {
-  padding-left: 3.5px;
+/* Marks are spaced by their buttons; counts need a little more. */
+.wts-strip:has(.wts-strip-count) {
+  gap: 4px;
 }
 
 .wts-strip-group {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  box-sizing: border-box;
   height: 20px;
-  padding: 0 3px;
-  border: 0;
-  border-radius: 5px;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -5897,22 +5890,32 @@
 }
 
 .wts-strip-group:hover {
-  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 .wts-strip-group[aria-pressed="true"] {
   background: color-mix(in srgb, var(--wcp-check-blue, #3b6fd1) 24%, transparent);
 }
 
-.wts-strip .wts-spinner,
+/* Side margins make each mark 14px wide. */
+.wts-strip .wts-pr-mark {
+  margin: 0 1px;
+}
+
+.wts-strip .wts-spinner {
+  margin: 0 2px;
+}
+
 .wts-strip .wts-dot {
-  margin: 0;
+  margin: 0 3.5px;
 }
 
 .wts-strip-wait {
   flex-shrink: 0;
   width: 12px;
   height: 12px;
+  margin: 0 1px;
   color: var(--v2-state-fg-warning, #f5a524);
 }
 
@@ -5926,11 +5929,12 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
 }
 
 /* The PR icons sit in the strip without the branch line's negative margins. */
 .wts-strip-prs .wts-branch-pr {
+  box-sizing: border-box;
+  height: 20px;
   margin: 0;
 }
 
@@ -6007,6 +6011,13 @@
   top: 5px;
   right: 5px;
   box-shadow: 0 0 0 1.5px var(--v2-background-bg-base, #151517);
+}
+
+/* The same hover as the other sidebar icons. */
+.wts-filter .wcp-filter-trigger button:hover {
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
 }
 
 .wts-filter-shield {

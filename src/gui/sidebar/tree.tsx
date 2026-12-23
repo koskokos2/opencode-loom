@@ -160,10 +160,10 @@ export function createTree(deps: TreeDeps) {
       </Match>
     </Switch>
   )
-  // Estimated widths (px) for fitting the line: a mark plus its gap, and a group's padding.
-  const STRIP_MARK = { waiting: 15, running: 13, unread: 10, pr: 16 } as const
+  // Widths (px) for fitting the line: a mark's button, or one with a count.
+  const STRIP_MARK = { waiting: 20, running: 20, unread: 20, pr: 20 } as const
   const stripGroupWidth = (kind: keyof typeof STRIP_MARK, count: number, folded: boolean) =>
-    count === 0 ? 0 : (folded ? STRIP_MARK[kind] + 4 + String(count).length * 7 : count * STRIP_MARK[kind]) + 12
+    count === 0 ? 0 : folded ? STRIP_MARK[kind] + 4 + String(count).length * 7 : count * STRIP_MARK[kind]
   const ActivityStrip = createActivityStrip({
     BranchPrIcon,
     ctx,

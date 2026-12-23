@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
-import { find, host, loadGui } from "../support/native-host"
+import { find, flatten, host, loadGui } from "../support/native-host"
 
 /** The strip in a sidebar this wide, with this many sessions of each kind. */
-function strip(width, counts) {
-  const { ctx } = host({ stores: { stripStyle: { by: "counts" } } })
+function strip(width, counts, by = "counts", unread = []) {
+  const { ctx } = host({ stores: { stripStyle: { by } } })
   const items = Object.entries(counts).flatMap(([status, count]) =>
     Array.from({ length: count }, (_, i) => ({ id: status + i, title: "Task", status })),
   )
@@ -17,15 +17,26 @@ function strip(width, counts) {
     {},
     () => {},
   )
-  return find(render(new Set(), width), "loom-activity")
+  return render(new Set(unread), width)
 }
 
 test("the strip can scroll at every width, and still starts its first mark over the folder icons", () => {
-  const { leadInset } = loadGui("activity-layout.js")
   for (const width of [120, 148, 170, 226])
-    expect(strip(width, { "waiting-question": 12, error: 12, busy: 12 })).toMatchObject({
+    expect(find(strip(width, { "waiting-question": 12, error: 12, busy: 12 }), "loom-activity")).toMatchObject({
       scrollX: true,
       clip: true,
-      pl: leadInset("waiting"),
+      pl: 5,
     })
+})
+
+test("every mark has a button of the same size with the same hover", () => {
+  const nodes = flatten(strip(226, { "waiting-question": 1, error: 1, busy: 1 }, "marks", ["error0"]))
+  const buttons = nodes.filter(({ args: [props] }) => props?.key?.startsWith("loom-jump-"))
+  expect(buttons).toHaveLength(3)
+  for (const { args } of buttons) {
+    const [props, children] = args
+    expect(props).toMatchObject({ direction: "row", align: "center", h: 20, px: 3, radius: 4, hoverGroup: true })
+    expect(children.filter((child) => child.args[0].revealOnHover)).toHaveLength(2)
+    expect(children.at(-1).args[1][0].args[0]).toMatchObject({ w: 14, h: 14 })
+  }
 })
