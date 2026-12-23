@@ -66,7 +66,7 @@ function mountJourneys({ renderTree, reviewPickerRow, commitBoxHTML }) {
   const tree = (folder) => frame(renderTree({ pinned: [], folders: [folder] }))
   const reviewHead = part(review, ".wpr-head")
   const tabs = (active) =>
-    `<div class="wts-tabs">${["All", "Active", "New", "PRs"].map((k) => `<span class="wts-tab" aria-selected="${k === active}">${k}</span>`).join("")}</div>`
+    `<div class="wts-tabs">${["All", "Inbox", "New", "PRs"].map((k) => `<span class="wts-tab" aria-selected="${k === active}">${k}</span>`).join("")}</div>`
   const query = (label, value) => `<div class="wts-search">${desktopPreview.searchField(label, value)}</div>`
   const scenes = {
     link: () =>

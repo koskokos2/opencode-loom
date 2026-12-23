@@ -1363,3 +1363,7 @@ body > .wrap:has(> .nav) {
     transition: none;
   }
 }
+
+.wpr-subthread > .wpr-suggestion {
+  margin: 0 16px 8px 44px;
+}

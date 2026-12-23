@@ -6,6 +6,8 @@ Whenever a change adds, removes, or alters user-facing behavior, settings, menus
 
 - Update `README.md` so documented behavior stays accurate.
 - Update `docs/index.html` — both the landing page copy/live demos and the Presentation mode slides (`SLIDES`) — so the site reflects the current plugin.
+- Keep slide titles and README headings as they are. They're short headlines, not descriptions of the latest change. Change or add one only when asked.
+- Put new details in the body text of the section they belong to, in a sentence or two. Replace what they make outdated instead of adding to it, and skip minor behaviour. Don't add blocks of notes above the first section or label features by Desktop version.
 - Keep all code, demos, sample data, and copy generic for any OpenCode user. Never include personal or company names, local paths, or private identifiers.
 
 ## Changelog
@@ -73,6 +75,15 @@ The suites in `tests/desktop/` start the real app many times. Most take one to t
 - Repeat a suite only after it fails or its code changes. If it then passes without a change, report it as flaky.
 - Repeat full runs only when you change the test runner itself.
 - Before a run of more than about 10 minutes, say what it's for and how long it should take.
+
+### Session-switch suite
+
+`tests/session-switch/` checks the Changes panel frame by frame.
+
+- While you work, run only the scenarios your change affects, by name: `bun tests/session-switch/run.ts "pr tabs"`. Run the whole suite once at the end of a change to the Changes page, or leave it to the nightly run.
+- Use the default four workers. More can cause false timing failures, and `--workers 2` is for matching GitHub's machines.
+- Run a new or changed scenario on its own as well, since scenarios sharing a page can hide each other's failures. Check that it fails without the fix.
+- Prefer setting a state up directly over scrolling or waiting for it, and have the scenario fail when the setup didn't take. Look into any scenario over 15 seconds.
 
 ### Large batches with several agents
 

@@ -4285,65 +4285,14 @@ Changes are listed by the day they land on \`main\`, newest first.
 
 ## 2026-12-23
 
-- **Approve** and **Request changes** ask you to look at commits that arrived since you opened the PR.
-- Pushing, **Commit & Push** and the rocket stop before a feature branch would land on the default branch.
-- **Comment on PR** and **Viewed** work in **Git changes** on macOS. **Fix** works in a fork’s clone.
-- **Inbox** counts review requests from launch, stays current and offers **Retry**.
-- Fixed **Delete worktree** deleting other worktrees inside it or failing with submodules, and files lost when discarding, stashing, switching, pulling or rebasing with untracked or ignored files such as \`.env\`. **Pull** brings in exactly the commits it checked.
-- Fixed PR comments and unsent drafts being lost, sent twice or misplaced, and older comments unloading mid-read.
-- Fixed Enter acting on a different item when a list refreshed, Desktop 2.5 actions reaching the wrong PR, and copied code picking up extra lines.
-- Fixed PR lists and **Sprint** hiding PRs when GitHub fails, refuses a repository or a folder gets its remote later.
-- Fixed **After archiving the open session** being ignored with several tabs, and **Draft** taking the cursor mid-typing.
-
-## 2026-12-22
-
-- On macOS, PR changes use a matching local clone and follow new commits, waiting behind **New commits** while you select or write. PRs open faster.
-- Folder **Pull**, **Push** and other Git actions run in the background, with a retry or fix when they fail. The rocket runs your commit hooks and signing.
-- Unread failed sessions are red. Sessions waiting for you are marked even while the window uses another server.
-- **Fork** from any message, search folders in **Move**, and **Update and review** a checkout that’s behind its PR.
-- Hover a draft in the sidebar or **Sessions → All** for **Close draft**. Sidebar PR icons show reviews, checks and commits behind base.
-- Fixed **Discard** and **Stage** reaching an outer repository, outdated diffs staging the wrong lines and damaged non-UTF-8 files.
-- Fixed PR comments landing on the wrong line, queued merges using another PR’s title, lost replies, stuck sidebar filters, missing sessions and stale Git counts.
-
-## 2026-12-21
-
-- Removed **Agent activity** previews and **Since I last looked**, with their setting and saved checkpoints. Marks and folder icons adapt to available space.
-- On macOS, PR tabs and **Git changes** match Desktop 2.5: a fixed PR header, blockers with fixes, the thread bar, 2.5’s buttons and syntax colours, and toasts with **Undo** or **Fix in new session**.
-- Loom’s settings have their own **Loom** page in Settings again.
-- Write, edit and polish PR comments inline; reply drafts survive incoming replies. Long discussions show avatars. **Attach** adds a removable chip.
-- **Commit**, **Push**, **Commit & Push** and routine reviews run directly. The rocket checks overlapping edits. Discards and push retries still ask.
-- Right-click sessions in **Inbox** or **History** for actions, or Linear tickets in **All** for linked PRs.
-- Fixed **Sessions** sizing, lost searches when switching tabs and stale sidebar counts after external changes. Local Git checks start at launch and repeat while focused.
-- Fixed PR previews losing your place, wrong source counts and **Git changes** keeping comparisons across checkouts. Verified GitHub reviews survive a failed clone.
-
-## 2026-12-20
-
-- **Fit Sidebar** is the default. **Filter** restores idle counts and inline ages. Right-click for **Recent searches** and activity filters.
-- Stage files, hunks and lines directly. **Stage all** shows progress. **Draft** fills the message immediately. **Inbox** can retry drafting alone.
-- Review from the PR header, use **Reply & resolve**, quote threads with **Attach** and open check logs. **Mark all read** offers **Undo**.
-- Sidebar menus restore the 2.5 text labels and order. Hold Option for alternate folder actions. Find **New worktree** in **Loom commands**.
-- **Sessions** restores hover actions, recent folders, searchable aliases and arrow navigation in **PRs**. Click timers for **Agent activity** or browse group icons by category.
-- **Archive** and **Unarchive** offer **Undo**. Move sessions to existing folders, pull, switch branches and merge clean checkouts directly. Open files from **Git changes** and PR threads.
-- Fixed title scrolling, untracked counts, **Git changes** sizing, comparison bases and startup, keyboard navigation and **Review PR in Loom** process selection.
-
-## 2026-12-19
-
-- Restore one or all **Hidden folders** and check the current **Sessions shortcut** in Loom’s plugin settings.
-- Fixed the default **Sessions** shortcut moving focus or closing search while you were choosing an input method candidate.
-- Fixed tabs closing above the 45-session target when you cleared the composer, then attached a note without typing again.
-- Fixed lost Git replies appearing as failures. **Result unknown** in **Inbox** lets you check what happened before retrying and choose **Dismiss notice** afterward.
-- Fixed **Inbox** still showing **Awaiting your reply** on a checked-out PR after you resolved the thread.
-- Fixed the macOS **Review PR in Loom** Quick Action sending a shortcut after copying failed or while another app was in front. Replace the installed action to update it.
-
-## 2026-12-18
-
-- In Desktop 2.6.4, click ✱ to inspect the **Last agent turn**, stage lines and confirm commits. Jump from threads to PR diffs, mark files **Viewed** and comment on code.
-- **Fit Sidebar** restores the tree and keyboard navigation after resizing. **Search sidebar** opens Desktop’s search when hidden.
-- Create, group or remove worktrees. Confirm Git actions, inspect failures in **Inbox** and restore backups from **Git activity**. Review cleanup drafts in **Repository maintenance**.
-- Click a timer for **Agent activity**. In **Inbox**, compare overlapping edits, snooze alerts and review commits with **Since I last looked**.
-- Combine filters in **All**, run **Loom commands** or reference a **History** match in a draft. Customize **Model aliases** and **Agent prompts**. Check session counts in **Diagnostics**.
-- Review **Pull requests** with or without checkout. Jump between files in **Threads**, reply, resolve, commit suggestions, prepare a **Fix** draft, rerun checks and submit reviews. Track pending merges in **Inbox**.
-- Fixed **Sprint** missing linked PRs while Linear connects, showing stale tickets after switching accounts or signing out, and accepting a cancelled sign-in.
+- Loom now runs on OpenCode Desktop 2.6. To stay on Desktop 2.5, use the \`opencode-2.5\` branch.
+- **Fit Sidebar** shows Loom’s folders in place of OpenCode’s session list. It’s the default, and you can switch back.
+- Folder Git actions run behind a small notice instead of a dialog. Pushing stops before a feature branch would land on the default branch.
+- Sessions whose last run failed are red until you open them. **Close draft** closes a draft from its row, and **Update and review** catches up a checkout that’s behind its PR.
+- Sidebar search moved to <kbd>⌘⌥S</kbd> (<kbd>Ctrl+Alt+S</kbd>). **Agent activity** previews and **Since I last looked** are gone.
+- Fixed files lost when discarding, stashing, switching, pulling or rebasing over ignored files such as \`.env\`, and **Delete worktree** deleting other worktrees inside it.
+- Fixed PR lists and **Sprint** missing PRs when GitHub fails or Linear is still connecting.
+- Fixed Changes jumping to the top after switching sessions, and viewed files staying expanded in a second session on the same PR.
 
 ## 2026-12-15
 
