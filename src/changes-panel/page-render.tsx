@@ -4,7 +4,8 @@ import type { Context } from "@opencode/plugin/gui"
 import { createChangesPanel } from "../changes-panel"
 import { createIndexActivity } from "./index-activity"
 import { createPolishField } from "../polish"
-import { changesCache, commitsCache, remoteCache, viewedMemory, viewedWrites } from "./caches"
+import { changesCache, commitDrafts, commitsCache, remoteCache, viewedMemory, viewedWrites } from "./caches"
+import { pageComments } from "./page-comments"
 import { prOfChangesTab, prRefKey } from "./pr-ref"
 import type { ChangesPanelDeps } from "./deps"
 import { controls, pageIcons, theme, translate } from "./page-controls"
@@ -12,8 +13,9 @@ import { pageTooltip } from "./page-tooltip"
 import { pageToasts } from "./page-toasts"
 import { createPagePr } from "./page-pr"
 import type { PageSession } from "./page-channel"
+import { pageQuote } from "./page-quote"
 import type { pageReads } from "./page-reads"
-import { isTurn, type PagePrefs, type PageSpot, type PageState } from "./page-state"
+import { type LateResult, isTurn, type PagePrefs, type PageSpot, type PageState } from "./page-state"
 import "../changes.css"
 import "../styles/tree/spinner.css"
 import "../styles/tree/busy.css"
@@ -51,10 +53,10 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     setRevealed({ sessionID: id, pr: prRefKey(pr), path, seq: ++reveals, at: { line, lineOffset } })
   }
   if (initial.reveal) reveal(initial.reveal)
+  const [branchPr, setBranchPr] = createSignal(initial.branchPr)
   const [prefs, setPrefs] = createSignal(initial.prefs)
   const [editor, setEditor] = createSignal(initial.editor)
-  const toasts = pageToasts(send)
-  const { show, feedback } = toasts
+  const { show, feedback, run: toastAction, dispose: endToasts } = pageToasts(send)
   const pending = new Map<string, number>()
   function save(field: string, value: unknown, delayKey?: string) {
     if (!delayKey) return send({ kind: "settings", field, value })
@@ -74,12 +76,6 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   const composer = {
     delivery: visible,
     quotable: visible,
-    attach({ text, comment }: { text: string; comment: string }) {
-      if (!send({ kind: "quote", text, comment })) show({ title: "Could not attach this change." })
-    },
-    // The native host inserts the quote and focuses the unsent draft.
-    send() {},
-    focus() {},
   }
   const host = {
     id: "opencode-worktree-sidebar",
@@ -111,7 +107,9 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     gitUnstage: (input: unknown) => reads.request("gitUnstage", input),
     gitRevert: (input: unknown) => reads.request("gitRevert", input),
     gitApplyPatch: (input: unknown) => reads.request("gitApplyPatch", input),
-    gitDraftCommit: (input: unknown) => reads.request("gitDraftCommit", input),
+    // The host answers a later page with what was typed when this one asked, if the tab changed in between.
+    gitDraftCommit: (input: object) =>
+      reads.request("gitDraftCommit", { ...input, typed: commitDrafts.get(directory) ?? "" }),
     gitCommit: (input: unknown) => reads.request("gitCommit", input),
     async gitChanges(input: unknown) {
       const seq = retryDraft ? working() : 0
@@ -149,7 +147,10 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
     },
   }
   const spots = new Map(initial.spots.map((spot) => [spot.view, spot]))
-  let view = initial.view
+  const comments = pageComments(session)
+  // The host doesn't save which of a PR's commits was shown, and an unsent comment belongs to its view.
+  let view = initial.view ?? (pr && comments.get().at(0)?.view)
+  const [late, setLate] = createSignal<LateResult>()
   // Native confirmation, repository identity and failure recovery stay outside the page.
   const indexActivity = createIndexActivity(translate)
   const deps: ChangesPanelDeps = {
@@ -175,10 +176,16 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
         },
     workingTarget: () =>
       working() ? { sessionID: id, mode: "unstaged", seq: working(), draft: takeDraft } : undefined,
+    pullRequest: (folder) => (!pr && folder === directory ? branchPr() : undefined),
+    commitBase: (folder) => (!pr && folder === directory ? branchPr()?.base : undefined),
     prDetails: live && { get: live.details, refresh: () => void send({ kind: "refreshPr" }) },
     prStatus: live?.status,
     revealTarget: revealed,
     hold: live?.setHold,
+    comments,
+    late,
+    quote: pageQuote(reads, show),
+    offerDraft: show,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the embedded bridge provides the scoped subset used by Changes
     rpc: () => rpc as unknown as ReturnType<ChangesPanelDeps["rpc"]>,
     PolishField: createPolishField({
@@ -297,15 +304,17 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
   )
   return {
     setEditor,
+    setBranchPr,
     pr: live,
     reveal,
-    toastAction: toasts.run,
+    toastAction,
     working: (draft: boolean) => {
       retryDraft = !pr && draft
       setWorking((seq) => seq + 1)
     },
     turn: () => turnChanged?.(),
     refresh: () => onChange?.({ data: { directory } }),
+    setLate,
     visibility(active: boolean) {
       setVisible(active)
       if (!active) tooltip.hide()
@@ -316,7 +325,7 @@ export function mount(session: PageSession, reads: ReturnType<typeof pageReads>,
       tooltip.dispose()
       dispose()
       indexActivity.finish()
-      toasts.dispose()
+      endToasts()
       for (const job of pending.values()) window.clearTimeout(job)
     },
   }

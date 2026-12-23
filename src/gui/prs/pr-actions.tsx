@@ -232,6 +232,7 @@ export function createPrActions(deps: () => PrActionsDeps) {
     merges(deps().ctx).observe(target)
     const { isPr, prs, setPrs, setSprint, sprint } = deps()
     const { review, checks, mergeState, draft, updated, title } = target
+    const moreThreads = !!target.missing?.threads || undefined
     const closed = target.state === "CLOSED" || target.state === "MERGED"
     const stale = (pr: PullRequest) =>
       isPr(pr, target) &&
@@ -241,12 +242,15 @@ export function createPrActions(deps: () => PrActionsDeps) {
         pr.mergeState !== mergeState ||
         pr.draft !== draft ||
         pr.waiting !== waiting ||
+        pr.moreThreads !== moreThreads ||
         pr.updated !== updated ||
         pr.title !== title)
     const patch = <T extends PullRequest>(list: T[]) =>
       closed
         ? list.filter((pr) => !isPr(pr, target))
-        : list.map((pr) => (stale(pr) ? { ...pr, review, checks, mergeState, draft, waiting, updated, title } : pr))
+        : list.map((pr) =>
+            stale(pr) ? { ...pr, review, checks, mergeState, draft, waiting, moreThreads, updated, title } : pr,
+          )
     const listed = prs()
     if (listed?.status === "ok" && [...listed.prs, ...(listed.requested ?? [])].some(stale))
       setPrs({ ...listed, prs: patch(listed.prs), requested: listed.requested && patch(listed.requested) })

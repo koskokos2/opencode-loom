@@ -132,22 +132,25 @@ export function createPolishField(options: {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (busy() ? cancel() : undo() ? restore() : void polish())}
           >
-            {busy() ? (
-              <span class="loom-polish-spinner" />
-            ) : undo() ? (
+            {undo() && !busy() ? (
               options.t("polish.undo")
             ) : (
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                aria-hidden="true"
-              >
-                <path d="m3 15 9-9 2 2-9 9z M10 8l2 2 M5 2v4 M3 4h4 M16 11v4 M14 13h4" />
-              </svg>
+              <>
+                <Show when={busy()}>
+                  <span class="loom-polish-spinner" />
+                </Show>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="m3 15 9-9 2 2-9 9z M10 8l2 2 M5 2v4 M3 4h4 M16 11v4 M14 13h4" />
+                </svg>
+              </>
             )}
           </button>
         </Show>

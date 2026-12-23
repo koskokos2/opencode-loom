@@ -1,10 +1,13 @@
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { panelViews } = require("./pr-views")
 const { prKey } = require("./generated/pr-queue")
 const { relativeTime } = require("./generated/agent-activity")
 const { prMark } = require("./pr-mark")
+const { onLocalConnection } = require("./server-events")
 const { copyLogin } = require("./picker-controls")
+const { panelState, statusLine } = require("./panel-state")
 const { valid, queue, matchingQueue, pasted, organize, lane, sorts, facts } = require("./pr-dashboard-model")
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {import("./pr-views").QueueView} QueueView */
@@ -13,7 +16,7 @@ const { valid, queue, matchingQueue, pasted, organize, lane, sorts, facts } = re
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels
  * @param {Records} records @param {Reader} reader */
 function dashboardState(ctx, data, panels, records, reader) {
-  const { Sessions, Layout, Menu, Server } = ctx.services
+  const { Sessions, Layout, Menu } = ctx.services
   const changed = ctx.CreateSignal()
   const views = panelViews(ctx)
   const editor = ctx.CreateEditor()
@@ -21,6 +24,7 @@ function dashboardState(ctx, data, panels, records, reader) {
   let current = { key: "", query: "", sources: [], sort: "priority", top: 0, collapsed: [] }
   let choosing = 0
   let disposed = false
+  let focused = true
   /** @type {TaskHandle|undefined} */
   let poll
   const here = () =>
@@ -43,21 +47,24 @@ function dashboardState(ctx, data, panels, records, reader) {
     views.save(current, patch)
     changed.Fire()
   }
-  function load(force = false, recheck = false) {
-    if (!here()) return
+  function loadLists(force = false, recheck = false) {
     const active = sources()
     if (active.includes("sprint")) void records.readSprint(force, false, recheck)
     if (active.includes("mine") || active.includes("requested")) void records.readLists(force)
     if (force && active.includes("activity")) data.refreshBranches()
+  }
+  function load(force = false, recheck = false) {
+    if (!here()) return
+    loadLists(force, recheck)
     if (current.selected) void reader.load(current.selected, force)
   }
   function schedule() {
-    if (disposed || poll || !here()) return
+    if (disposed || poll || !focused || !here()) return
     poll = task.delay(30, () => {
       poll = undefined
       if (!here()) return
-      load()
-      if (current.selected) void reader.load(current.selected, true)
+      loadLists()
+      if (current.selected) reader.poll(current.selected)
       schedule()
     })
   }
@@ -118,7 +125,18 @@ function dashboardState(ctx, data, panels, records, reader) {
     load(false, true)
   }
   records.enabled.Changed.Connect(() => load())
-  Server.Connected.Connect((connected) => {
+  ctx.FocusChanged.Connect((value) => {
+    focused = value
+    if (!value) {
+      poll?.cancel()
+      poll = undefined
+    } else if (here()) {
+      loadLists(false, true)
+      if (current.selected) reader.revisit(current.selected)
+      schedule()
+    }
+  })
+  onLocalConnection(ctx, (connected) => {
     choosing++
     if (connected && Layout.PanelState("prs") === "visible") void focus()
   })
@@ -174,10 +192,27 @@ function dashboardState(ctx, data, panels, records, reader) {
     load(false, id === "sprint")
     schedule()
   }
-  /** @param {string} key @param {UiEvent} e @param {string} [anchor] */
-  function scroll(key, e, anchor) {
-    if (!here() || key !== listKey()) return
-    if (anchor) {
+  // A list that is still loading has its own key and starts at the top. Desktop keeps its first visible row in place
+  // while rows arrive above, which moves its position, so only another first row means the person scrolled.
+  let early = { key: "", first: "", y: 0, moved: false, anchor: "" }
+  /** Whether the person scrolled the loading list.
+   * @param {string} key @param {UiEvent} e @param {{key:string}[]} entries @param {string} [anchor] */
+  function scrolledEarly(key, e, entries, anchor) {
+    if (early.key !== key) early = { key, first: "", y: 0, moved: false, anchor: "" }
+    const first = (e.first !== undefined && entries.at(e.first)?.key) || early.first
+    if (first !== early.first && entries.some((entry) => entry.key === early.first)) early.moved = true
+    early = { ...early, first, y: e.y ?? early.y, anchor: anchor ?? early.anchor }
+    return early.moved
+  }
+  /** @param {string} key @param {UiEvent} e @param {{key:string}[]} entries @param {string} [anchor] */
+  function scroll(key, e, entries, anchor) {
+    if (!here()) return
+    if (key === listKey() + ":loading") {
+      if (!scrolledEarly(key, e, entries, anchor)) return
+      current.top = Math.max(0, early.y)
+      current.anchor = early.anchor || current.anchor
+    } else if (key !== listKey()) return
+    else if (anchor) {
       if (anchor === current.anchor) return
       current.anchor = anchor
       if (!current.top) return
@@ -330,6 +365,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
       ),
     ])
   }
+  const buttons = busyButtons(() => changed.Fire())
   function list() {
     const current = get()
     const enabled = records.enabled.Get().shown
@@ -352,14 +388,17 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     const loggedOut = (git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")
     if (!message && loggedOut) message = "Sign in to the GitHub CLI to list pull requests."
     if (!message && git && lists?.status === "error") message = lists.message || "Could not list pull requests"
-    if (!message && git && pendingStatuses) message = `Checking reviews and builds for ${pendingStatuses} PRs…`
+    // An error is shown without a spinner, even while other sources load.
+    const working = !message && (busy || (git && !!pendingStatuses))
+    if (!message && git && pendingStatuses) message = `Checking reviews and builds for ${pendingStatuses} PRs`
     if (!message && busy)
       message =
         linear && progress?.step === "links"
           ? `Checking links: ${progress.done} of ${progress.total}`
-          : "Loading pull requests…"
+          : "Loading pull requests"
     if (!message && !rows.length && !link) message = query ? "No matching pull requests" : "No open pull requests"
-    const buttons = [
+    const blank = !entries.length && !link
+    const choices = [
       ["mine", "Mine"],
       ["requested", "Review requested"],
       ...(enabled ? [["sprint", "Sprint"]] : []),
@@ -388,13 +427,15 @@ function installDashboard(ctx, data, panels, records, account, reader) {
           icon: "magnifying-glass",
           clearable: !!query,
         }),
-        ui.iconButton({
+        buttons.icon({
           key: "loom-pr-refresh",
           help: busy && message ? message : "Refresh",
           icon: "refresh",
           label: "Refresh",
           variant: "ghost-muted",
           size: "small",
+          // A panel with nothing else in it says that it's loading.
+          busy: busy && !blank,
           disabled: busy,
           onPress: () => load(true),
         }),
@@ -408,7 +449,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
         }),
       ]),
       ui.row({ w: "full", px: 2, gap: 4, wrap: true, align: "center" }, [
-        ...buttons.map(([id, text]) =>
+        ...choices.map(([id, text]) =>
           ui.button({
             key: "loom-source-" + id,
             text:
@@ -437,8 +478,18 @@ function installDashboard(ctx, data, panels, records, account, reader) {
             ]
           : []),
       ]),
-      ...(message ? [statusRow(message, busy)] : []),
-      ...(loggedOut ? [copyLogin(ctx, "loom-panel-")] : []),
+      ...(message && blank
+        ? [
+            panelState(message, {
+              key: "loom-pr-state",
+              busy: working,
+              actions: loggedOut ? [copyLogin(ctx, "loom-panel-")] : [],
+            }),
+          ]
+        : []),
+      // Its columns are those of the group headings below it.
+      ...(message && !blank ? [statusLine(message, { busy: working, px: 6, slot: 13, gap: 5, h: 24 })] : []),
+      ...(loggedOut && !blank ? [copyLogin(ctx, "loom-panel-")] : []),
       ...(link && !rows.length
         ? [ui.button({ key: "loom-pr-link", text: `${link.repo} #${link.number}`, onPress: () => preview(link) })]
         : []),
@@ -456,9 +507,9 @@ function installDashboard(ctx, data, panels, records, account, reader) {
               version: JSON.stringify([version, current.selected, data.generation()]),
               rowKey: (i) => (entries[i].kind === "heading" ? "loom-pr-group-" + entries[i].key : entries[i].key),
               renderRow: (i) => card(entries[i]),
-              onScroll: (e) => scroll(key, e),
+              onScroll: (e) => scroll(key, e, entries),
               onVisibleRows: (e) => {
-                if (e.last !== undefined && e.last > 0) scroll(key, e, entries.at(e.last - 1)?.key)
+                if (e.last !== undefined && e.last > 0) scroll(key, e, entries, entries.at(e.last - 1)?.key)
               },
             }),
           ]
@@ -516,11 +567,4 @@ function ticketButton(ctx, exit, sessionId, ticket, key) {
     },
   })
 }
-/** @param {string} message @param {boolean} busy */
-function statusRow(message, busy) {
-  return ui.row({ w: "full", align: "center", gap: 8, px: 8, py: 4 }, [
-    ...(busy ? [ui.loader({ size: 13 })] : []),
-    ui.text(message, { size: 13, wrap: true, maxLines: 3, grow: 1, minW: 0, color: "text-muted", help: message }),
-  ])
-}
-module.exports = { installDashboard }
+module.exports = { installDashboard, dashboardState }

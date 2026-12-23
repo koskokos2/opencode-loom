@@ -3,13 +3,25 @@ import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { imageMime } from "../image-types"
 import type { DiffMode, FileDiff, FileImage, ImageSide } from "../rpc/git-types"
-import { checkPaths, ENV, git, MAX_PATCH_BYTES, REVISION, TIMEOUT_MS, topLevel } from "./git-command"
+import { checkPaths, ENV, git, gitStdin, MAX_PATCH_BYTES, REVISION, TIMEOUT_MS, topLevel } from "./git-command"
 import { isLfsPatch, isLfsPath, LFS_POINTER_MAX, lfsObjects, parsePointer } from "./lfs"
 
 const MAX_FULL_CONTEXT_BYTES = 2 * 1024 * 1024
 // Enough context to include every line of nearly any file, so the panel can expand unchanged stretches locally.
 const FULL_CONTEXT = "-U100000"
 const COMPACT_CONTEXT = "-U20"
+const UNMERGED = /^(?:diff --cc |\* Unmerged path )/m
+const SEVERAL_FILES = /^diff --git [^]*^diff --git /m
+// Only the renamed file and its old path are compared, so any similarity makes them a pair. A file edited after it was
+// moved can fall below git's own limit, which would show its old version as another deleted file.
+const RENAMED = "-M1%"
+
+/** Whether the branch has no commits yet. */
+const unborn = async (directory: string, signal?: AbortSignal) =>
+  (await git(directory, ["rev-parse", "--verify", "--quiet", "HEAD"], signal)).code === 1
+
+const emptyTree = async (directory: string) =>
+  (await gitStdin(directory, ["hash-object", "-t", "tree", "--stdin"], "")).stdout.trim()
 
 export async function fileDiff(
   request: {
@@ -28,27 +40,44 @@ export async function fileDiff(
   if (!checkPaths([input.path, ...(input.oldPath ? [input.oldPath] : [])])) throw new Error("Invalid path")
   if (input.mode === "range" && !(input.from && input.to && REVISION.test(input.from) && REVISION.test(input.to)))
     throw new Error("Invalid revision")
-  const paths = input.oldPath && input.mode !== "unstaged" ? [input.oldPath, input.path] : [input.path]
-  const buildArgs = (contextFlag: string) => {
-    const base = ["diff", "--no-color", "--no-ext-diff", contextFlag]
+  let paths = input.oldPath && input.mode !== "unstaged" ? [input.oldPath, input.path] : [input.path]
+  let head = "HEAD"
+  const buildArgs = (contextFlag: string, mode: DiffMode) => {
+    // Without it, `[id].ts` also matches `i.ts`.
+    const base = ["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", contextFlag]
     if (input.ignoreWhitespace && !input.untracked) base.push("-w")
     // An untracked file has no index or HEAD version, so it is compared with nothing; exit code 1 means "differs".
     return input.untracked
       ? [...base, "--no-index", "--", "/dev/null", input.path]
-      : input.mode === "range"
-        ? [...base, "-M", input.from ?? "", input.to ?? "", "--", ...paths]
-        : input.mode === "staged"
-          ? [...base, "--cached", "-M", "--", ...paths]
-          : input.mode === "all"
-            ? [...base, "HEAD", "-M", "--", ...paths]
+      : mode === "range"
+        ? [...base, RENAMED, input.from ?? "", input.to ?? "", "--", ...paths]
+        : mode === "staged"
+          ? [...base, "--cached", RENAMED, "--", ...paths]
+          : mode === "all"
+            ? [...base, head, RENAMED, "--", ...paths]
             : [...base, "--", ...paths]
   }
-  let output = await git(input.directory, buildArgs(FULL_CONTEXT), signal)
-  const fullTooBig =
-    output.stderr.includes("maxBuffer") || (output.code === 0 && output.stdout.length > MAX_FULL_CONTEXT_BYTES)
-  // Huge files with small edits fall back to compact context so the diff stays fast over RPC instead of failing.
-  if (fullTooBig && !input.untracked) {
-    output = await git(input.directory, buildArgs(COMPACT_CONTEXT), signal)
+  const diffIn = async (mode: DiffMode) => {
+    const full = await git(input.directory, buildArgs(FULL_CONTEXT, mode), signal)
+    const tooBig = full.stderr.includes("maxBuffer") || (full.code === 0 && full.stdout.length > MAX_FULL_CONTEXT_BYTES)
+    // Huge files with small edits fall back to compact context so the diff stays fast over RPC instead of failing.
+    return tooBig && !input.untracked ? git(input.directory, buildArgs(COMPACT_CONTEXT, mode), signal) : full
+  }
+  let output = await diffIn(input.mode)
+  if (output.code !== 0 && input.mode === "all" && (await unborn(input.directory, signal))) {
+    head = await emptyTree(input.directory)
+    output = await diffIn("all")
+  }
+  // The old path of a copy can have changes of its own, and a rename can keep nothing of the old file.
+  if (paths.length > 1 && SEVERAL_FILES.test(output.stdout)) {
+    paths = [input.path]
+    output = await diffIn(input.mode)
+  }
+  // Git compares a conflicted file with both sides at once, or not at all when staged. Against HEAD it shows the file
+  // with its conflict markers. That is empty while the working file is still our side's, so git's own answer stays.
+  if (UNMERGED.test(output.stdout)) {
+    const marked = await diffIn("all")
+    if (marked.code === 0 && marked.stdout) output = marked
   }
   if (output.code !== 0 && !(input.untracked && output.code === 1)) {
     if (output.stderr.includes("maxBuffer")) return { patch: "", binary: false, tooLarge: true }
@@ -88,7 +117,7 @@ export async function fileDiff(
   }
 }
 
-type DiffSides = {
+export type DiffSides = {
   directory: string
   path: string
   oldPath?: string
@@ -101,7 +130,7 @@ type DiffSides = {
 type Source = { blob: string; conflict?: string } | { file: string }
 
 // Callers pass the top level as the directory, where `<rev>:./<path>` and `:./<path>` name the repository-root path.
-const sourcesOf = (input: DiffSides): { old?: Source; new: Source } => {
+export const sourcesOf = (input: DiffSides): { old?: Source; new: Source } => {
   const { path } = input
   const oldPath = input.oldPath ?? path
   const index = { blob: `:./${path}`, conflict: `:2:./${path}` }
@@ -122,7 +151,7 @@ const sourcesOf = (input: DiffSides): { old?: Source; new: Source } => {
 /** A side that exists: its size and a reader for its bytes. */
 type Resolved = { size: number; read: () => Promise<Buffer | undefined> }
 
-const resolveSource = async (
+export const resolveSource = async (
   directory: string,
   source: Source,
   signal?: AbortSignal,

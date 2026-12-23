@@ -1,6 +1,17 @@
 import type { BranchCommits, ChangedFile, CommitResult } from "../rpc/git-types"
-import { BRANCH_NAME, fail, FULL_SHA, git, MAX_FILES, parseNumstat, REVISION, topLevel } from "./git-command"
+import {
+  BRANCH_NAME,
+  COMMIT_TIMEOUT_MS,
+  fail,
+  FULL_SHA,
+  git,
+  MAX_FILES,
+  parseNumstat,
+  REVISION,
+  topLevel,
+} from "./git-command"
 import { lfsTracked } from "./lfs"
+import { defaultBranchPush, pushConfig } from "./push-target"
 
 const MAX_COMMITS = 100
 
@@ -37,15 +48,17 @@ const FETCH_TIMEOUT_MS = 5 * 60_000
 const REF_LOCKED = /cannot lock ref|unable to update local ref|Unable to create '[^']*\.lock'/i
 const LOCK_RETRIES = 2
 const LOCK_RETRY_MS = 1_500
+// git then fetches none of the refs it was asked for.
+const REF_MISSING = /couldn't find remote ref/i
 
 const hasCommit = async (directory: string, sha: string | undefined, signal?: AbortSignal) =>
   !!sha && FULL_SHA.test(sha) && (await git(directory, ["cat-file", "-e", `${sha}^{commit}`], signal)).code === 0
 
-const fetchRemote = async (directory: string, remote: string, refspec: string) => {
+const fetchRemote = async (directory: string, remote: string, ...refspecs: string[]) => {
   for (let attempt = 0; ; attempt++) {
     const fetched = await git(
       directory,
-      ["fetch", "--quiet", "--no-tags", remote, refspec],
+      ["fetch", "--quiet", "--no-tags", remote, ...refspecs],
       undefined,
       FETCH_TIMEOUT_MS,
     )
@@ -58,10 +71,12 @@ type PrFetchResult = { ok: true; head: string } | { ok: false; output: string }
 const prFetches = new Map<string, Promise<PrFetchResult>>()
 
 /**
- * Makes a pull request's current head commit, and its base branch tip on GitHub, available locally without checking
- * anything out, and returns that head. GitHub keeps every PR's head at `refs/pull/<number>/head` on the base repo, forks
- * included. The head is fetched without a local ref, so nothing is added to the user's branches; if git later prunes
- * it, the next call fetches again. When GitHub can't be reached, `headSha` is returned if it's already here.
+ * Makes a pull request's head commit, and its base branch tip on GitHub, available locally without checking anything
+ * out, and returns that head. `headSha` is the head GitHub last reported: it's returned as soon as it's here, without
+ * contacting the remote when it already is. Without it, or once a force push has replaced it, the remote is asked for
+ * the current head. GitHub keeps every PR's head at `refs/pull/<number>/head` on the base repo, forks included. The
+ * head is fetched without a local ref, so nothing is added to the user's branches; if git later prunes it, the next
+ * call fetches again.
  */
 export function fetchPullRequest(
   directory: string,
@@ -85,24 +100,40 @@ async function fetchPullRequestOnce(
   if (!Number.isInteger(number) || number <= 0) return { ok: false, output: "Invalid pull request" }
   if (!REMOTE_NAME.test(remote)) return { ok: false, output: "Invalid remote" }
   const ref = `refs/pull/${number}/head`
+  const missingBase = async () =>
+    baseSha && base && BRANCH_NAME.test(base) && !(await hasCommit(directory, baseSha))
+      ? [`+refs/heads/${base}:refs/remotes/${remote}/${base}`]
+      : []
+  // A missing or protected base only costs measuring from GitHub's exact base commit, so its failure is ignored.
+  const fetchBase = async () => {
+    const refspecs = await missingBase()
+    if (refspecs.length > 0) await fetchRemote(directory, remote, ...refspecs)
+  }
+  if (headSha && FULL_SHA.test(headSha)) {
+    if (await hasCommit(directory, headSha)) {
+      await fetchBase()
+      return { ok: true, head: headSha }
+    }
+    // Every connection to the remote can take seconds, so one brings both commits.
+    const fetched = await fetchRemote(directory, remote, ref, ...(await missingBase()))
+    if (await hasCommit(directory, headSha)) return { ok: true, head: headSha }
+    if (fetched.code !== 0 && !REF_MISSING.test(fetched.stderr))
+      return { ok: false, output: fetched.stderr.trim() || "git fetch failed" }
+  }
   const listed = await git(directory, ["ls-remote", remote, ref])
   const listedHead = listed.code === 0 ? listed.stdout.split(/\s/, 1)[0] : ""
-  if (!FULL_SHA.test(listedHead)) {
-    if (headSha && (await hasCommit(directory, headSha))) return { ok: true, head: headSha }
+  if (!FULL_SHA.test(listedHead))
     return {
       ok: false,
       output: listed.code === 0 ? `${remote} has no ${ref}` : listed.stderr.trim() || "git ls-remote failed",
     }
-  }
   const head = listedHead
   if (!(await hasCommit(directory, head))) {
     const fetched = await fetchRemote(directory, remote, ref)
     if (fetched.code !== 0) return { ok: false, output: fetched.stderr.trim() || "git fetch failed" }
     if (!(await hasCommit(directory, head))) return { ok: false, output: `Couldn't fetch ${head} from ${ref}` }
   }
-  // A missing or protected base only costs measuring from GitHub's exact base commit, so its failure is ignored.
-  if (baseSha && base && BRANCH_NAME.test(base) && !(await hasCommit(directory, baseSha)))
-    await fetchRemote(directory, remote, `+refs/heads/${base}:refs/remotes/${remote}/${base}`)
+  await fetchBase()
   return { ok: true, head }
 }
 
@@ -131,6 +162,7 @@ export async function branchCommits(
       directory,
       [
         "log",
+        "--no-show-signature",
         "--no-merges",
         "--no-color",
         "-z",
@@ -223,35 +255,37 @@ export async function rangeFiles(
  */
 export async function pushArgs(directory: string): Promise<string[]> {
   const plain = ["push"]
-  const branch = (await git(directory, ["symbolic-ref", "--quiet", "--short", "HEAD"])).stdout.trim()
-  if (!branch) return plain
-  const read = async (key: string) => (await git(directory, ["config", "--get", key])).stdout.trim() || undefined
-  const [remote, merge, pushRemote, pushDefaultRemote, pushDefault] = await Promise.all([
-    read(`branch.${branch}.remote`),
-    read(`branch.${branch}.merge`),
-    read(`branch.${branch}.pushRemote`),
-    read("remote.pushDefault"),
-    read("push.default"),
-  ])
-  if (!remote || remote === "." || !merge?.startsWith("refs/heads/")) return plain
-  if (merge === `refs/heads/${branch}`) return plain
-  if ((pushRemote ?? pushDefaultRemote ?? remote) !== remote) return plain
-  if (pushDefault && pushDefault !== "simple") return plain
+  const config = await pushConfig(directory)
+  if (!config || config.target === config.branch || config.pushRemote !== config.remote) return plain
+  if (config.mode && config.mode !== "simple") return plain
   return ["-c", "push.default=upstream", "push"]
 }
 
-export async function commitChanges(directory: string, message: string, push = false): Promise<CommitResult> {
+export async function commitChanges(
+  directory: string,
+  message: string,
+  push = false,
+  timeout = COMMIT_TIMEOUT_MS,
+): Promise<CommitResult> {
   const trimmed = message.trim()
   if (!trimmed) return { ok: false, committed: false, pushed: false, output: "Commit message is required" }
-  const committed = await git(directory, ["commit", "-m", trimmed])
-  if (committed.code !== 0) {
-    const info = fail(committed, "git commit failed")
+  const refused = push && (await defaultBranchPush(directory, "Nothing was committed or pushed"))
+  if (refused) return { ok: false, committed: false, pushed: false, output: refused }
+  const revision = async (name: string) =>
+    (await git(directory, ["rev-parse", "--verify", "--quiet", name])).stdout.trim()
+  const head = await revision("HEAD")
+  const committed = await git(directory, ["commit", "-m", trimmed], undefined, timeout)
+  // A post-commit hook can run out of time after git has already made the commit.
+  const made =
+    committed.timedOut !== undefined && (await revision("HEAD")) !== head && (await revision("HEAD^")) === head
+  if (committed.code !== 0 && !made) {
+    const info = fail(committed, "git commit failed", "The commit")
     return { ok: false, committed: false, pushed: false, output: info.output }
   }
   if (!push) return { ok: true, committed: true, pushed: false, output: "" }
-  const pushed = await git(directory, await pushArgs(directory))
+  const pushed = await git(directory, await pushArgs(directory), undefined, timeout)
   if (pushed.code !== 0) {
-    const info = fail(pushed, "git push failed")
+    const info = fail(pushed, "git push failed", "The push")
     return { ok: false, committed: true, pushed: false, output: info.output }
   }
   return { ok: true, committed: true, pushed: true, output: "" }
@@ -267,7 +301,7 @@ export async function commitPromptContext(
 ) {
   const staged = snapshot ? [snapshot.head, snapshot.tree] : ["--cached"]
   const [recent, stagedStat, stagedDiff] = await Promise.all([
-    git(directory, ["log", "-n", "5", "--format=%s", snapshot?.head ?? "HEAD"], signal),
+    git(directory, ["log", "--no-show-signature", "-n", "5", "--format=%s", snapshot?.head ?? "HEAD"], signal),
     git(directory, ["diff", ...staged, "--stat", "--no-color"], signal),
     git(directory, ["diff", ...staged, "--no-color", "--no-ext-diff", "-U3"], signal),
   ])

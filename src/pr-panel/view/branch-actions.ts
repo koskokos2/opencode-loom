@@ -4,7 +4,8 @@ import type { PrCheck } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details, UpdateMethod } from "../types"
 import type { createChecks } from "./checks"
-import type { createFailure } from "./failure"
+import { clicked } from "./clicked"
+import { type createFailure, lostReply } from "./failure"
 
 export type BranchActionsDeps = {
   ctx: Context
@@ -41,7 +42,8 @@ export function createBranchActions(input: BranchActionsDeps) {
     watchRerun,
   } = input
 
-  const updateBranch = async (currentPr: Details, method = updateMethod()) => {
+  const updateBranch = async (shown: Details, method = updateMethod()) => {
+    const currentPr = clicked(shown)
     const rpc = deps.rpc()
     if (!rpc || !currentPr.id || !currentPr.headSha || updatingBranch()) return
     setUpdateMenuOpen(false)
@@ -65,19 +67,21 @@ export function createBranchActions(input: BranchActionsDeps) {
         method,
       })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       ctx.toast.show({ variant: "success", title: ctx.t("pr.updatedToast", { base: currentPr.base }) })
       await load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setUpdatingBranch(false)
     }
   }
 
-  const rerun = async (currentPr: Details, what: "failed" | "all" | PrCheck) => {
+  const rerun = async (shown: Details, check: "failed" | "all" | PrCheck) => {
+    const currentPr = clicked(shown)
+    const what = typeof check === "string" ? check : clicked(check)
     const rpc = deps.rpc()
     if (!rpc || rerunning() !== undefined) return
     const job = typeof what === "string" ? undefined : what.jobId
@@ -106,19 +110,27 @@ export function createBranchActions(input: BranchActionsDeps) {
       source: `Loom's pull request panel: ${job !== undefined ? "Re-run job" : what === "failed" ? "Re-run failed" : "Re-run all"}`,
       command,
     })
-    const reload = watchRerun(what, runs)
     try {
       const result = await rpc.githubRerunChecks(
         job !== undefined ? { repo: currentPr.repo, job } : { repo: currentPr.repo, runs, failed: what === "failed" },
       )
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
-      ctx.toast.show({ variant: "success", title: ctx.t("pr.rerunStarted") })
-      await reload()
+      const refused = result.refused ?? []
+      ctx.toast.show({
+        variant: refused.length ? "default" : "success",
+        title: ctx.t("pr.rerunStarted"),
+        ...(result.output ? { description: result.output } : {}),
+      })
+      await watchRerun(
+        currentPr,
+        what,
+        runs.filter((id) => !refused.includes(id)),
+      )
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setRerunning(undefined)
     }

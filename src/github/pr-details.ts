@@ -8,12 +8,13 @@ import {
   conversationCursors,
   conversationFields,
   parseConversation,
-  THREAD_COMMENTS,
-  ThreadCommentNode,
   toReviewComment,
 } from "./conversation"
 import { LOGGED_OUT, run } from "./gh"
+import { CHECKS_PAGE, ChecksPage, remainingPages, THREADS_PAGE, ThreadsPage } from "./pr-pages"
 import { reviewBranchName } from "./repos"
+import { rememberWaiting } from "./thread-turns"
+import { waitingForViewer } from "../review-threads"
 
 const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
@@ -62,45 +63,13 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
           commit {
             statusCheckRollup {
               state
-              contexts(first: 100) {
-                nodes {
-                  __typename
-                  ... on CheckRun {
-                    databaseId
-                    checkSuite { workflowRun { databaseId } }
-                    name
-                    status
-                    conclusion
-                    detailsUrl
-                    startedAt
-                    completedAt
-                  }
-                  ... on StatusContext {
-                    context
-                    state
-                    targetUrl
-                  }
-                }
-              }
+              contexts(first: 100) ${CHECKS_PAGE}
             }
           }
         }
       }
       ${CONVERSATION_FIELDS}
-      reviewThreads(first: 100) {
-        nodes {
-          id
-          isResolved
-          isOutdated
-          path
-          line
-          originalLine
-          startLine
-          originalStartLine
-          diffSide
-          ${THREAD_COMMENTS}
-        }
-      }
+      reviewThreads(first: 100) ${THREADS_PAGE}
     }
   }
 }`
@@ -108,23 +77,6 @@ const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 const NullableString = Schema.optional(Schema.NullOr(Schema.String))
 const NullableNumber = Schema.NullOr(Schema.Number)
 const Flag = Schema.optional(Schema.Boolean)
-const ThreadNode = Schema.Struct({
-  id: Schema.String,
-  isResolved: Schema.Boolean,
-  isOutdated: Schema.Boolean,
-  path: Schema.String,
-  line: NullableNumber,
-  originalLine: NullableNumber,
-  startLine: NullableNumber,
-  originalStartLine: NullableNumber,
-  diffSide: NullableString,
-  head: Schema.Struct({ nodes: Schema.Array(ThreadCommentNode) }),
-  comments: Schema.Struct({
-    totalCount: Schema.Number,
-    pageInfo: Schema.Struct({ startCursor: Schema.NullOr(Schema.String) }),
-    nodes: Schema.Array(ThreadCommentNode),
-  }),
-})
 
 const CheckContextNode = Schema.Union([
   Schema.Struct({
@@ -210,8 +162,7 @@ const PrNode = Schema.Struct({
             statusCheckRollup: Schema.NullOr(
               Schema.Struct({
                 state: Schema.String,
-                // Read one by one, so a kind of check this doesn't know is left out rather than failing the PR.
-                contexts: Schema.optional(Schema.Struct({ nodes: Schema.optional(Schema.Array(Schema.Unknown)) })),
+                contexts: Schema.optional(ChecksPage),
               }),
             ),
           }),
@@ -220,7 +171,7 @@ const PrNode = Schema.Struct({
     }),
   ),
   ...conversationFields,
-  reviewThreads: Schema.Struct({ nodes: Schema.Array(ThreadNode) }),
+  reviewThreads: ThreadsPage,
 })
 
 // The pull request stays undecoded here: its reviewer fields are read by parseReviewers.
@@ -501,9 +452,10 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   }
 
   const rollup = pr.commits?.nodes.at(0)?.commit.statusCheckRollup
+  const pages = await remainingPages(pr.id, pr.headRefOid ?? "", rollup?.contexts, pr.reviewThreads)
   // Every check GitHub counts toward the commit's status, so the list and its counts agree with GitHub's. That includes
   // runs a newer run superseded, which can share names with the newer run's checks.
-  const checkItems: PrCheck[] = (rollup?.contexts?.nodes ?? [])
+  const checkItems: PrCheck[] = pages.checks
     .flatMap((node) => decode(CheckContextNode, node) ?? [])
     .map(parseCheck)
     .sort((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status] || a.name.localeCompare(b.name))
@@ -514,7 +466,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
   const conversationMore = conversationCursors(pr)
   const behindBy = await behindPromise
 
-  const threads = pr.reviewThreads.nodes.map((thread) => {
+  const threads = pages.threads.map((thread) => {
     const head = thread.head.nodes.at(0)
     const latest = thread.comments.nodes
     const nodes = head && latest.at(0)?.id !== head.id ? [head, ...latest] : latest
@@ -539,6 +491,15 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
     }
   })
 
+  const waiting = threads.filter(({ resolved, comments }) =>
+    waitingForViewer(
+      { resolved, comments: comments.map((c) => ({ byViewer: c.author === viewer, pending: c.pending })) },
+      !!pr.viewerDidAuthor,
+    ),
+  ).length
+  const updated = Date.parse(pr.updatedAt)
+  rememberWaiting({ repo, number: pr.number }, { viewer, updated, waiting, partial: !!pages.missing?.threads })
+
   return {
     status: "ok",
     pr: {
@@ -552,7 +513,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
       draft: pr.isDraft,
       state: pr.state,
       created: Date.parse(pr.createdAt),
-      updated: Date.parse(pr.updatedAt),
+      updated,
       branch: pr.headRefName,
       localBranch: reviewBranchName(
         pr.headRefName,
@@ -602,6 +563,7 @@ export async function pullRequestDetails(repo: string, number: number): Promise<
       conversation,
       ...(conversationMore ? { conversationMore } : {}),
       threads,
+      ...(pages.missing ? { missing: pages.missing } : {}),
     },
   }
 }

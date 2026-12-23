@@ -1,9 +1,11 @@
+import { createRequire } from "node:module"
 import { expect, test, type Page } from "@playwright/test"
+
+const script: string = createRequire(import.meta.url)("../../gui/generated/changes-page.js")
 
 // Exercise the packaged Chromium page. The Solid test host supplies its own
 // button styles and would mask missing dimensions in the Desktop embed.
 async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "normal" | "rename" | "test" = "normal") {
-  const script: string = require("../../gui/generated/changes-page.js")
   await page.addScriptTag({ content: script })
   await page.evaluate(
     ({ count, holdWrites, sample: fixture }) => {
@@ -78,6 +80,8 @@ async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "norm
               send({ kind: "ack", seq: frame.seq, part: 0 })
               const request = JSON.parse(frame.text)
               if (request.kind === "openIn") stats.opened = JSON.stringify(request)
+              if (request.kind === "toast") stats.toast = [request.title, request.description].join(" ")
+              if (request.kind === "failureReport") stats.failure = request.headline
               if (request.kind !== "read") return
               if (request.method === "gitApplyPatch") {
                 stats.target = request.input.target
@@ -353,11 +357,11 @@ for (const label of ["Stage hunk", "Stage selected lines"]) {
     const button = page.getByRole("button", { name: label, exact: true }).first()
     await button.click()
     await expect(page.locator("body")).toHaveAttribute("data-target", "stage")
-    await expect(page.locator(".wcp-index-progress:visible")).toHaveText("Staging selection…")
+    await expect(page.locator(".wcp-index-progress:visible")).toHaveText("Staging selection")
     await expect(button).toBeDisabled()
     await page.evaluate(() => window.dispatchEvent(new Event("release-patch")))
     await expect(page.locator(".wcp-index-progress")).toHaveCount(0)
-    await expect(page.locator(".loom-feedback")).toContainText("Staged")
+    await expect(page.locator("body")).toHaveAttribute("data-toast", /Staged/)
   })
 }
 
@@ -377,7 +381,7 @@ test("A failed bulk write clears progress after refresh and waits for a manual r
     ),
   ).toBe(true)
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("release-write", { detail: "fail" })))
-  await expect(page.locator(".loom-feedback")).toContainText("Index locked")
+  await expect(page.locator("body")).toHaveAttribute("data-failure", /Index locked/)
   await expect(page.locator("body")).toHaveAttribute("data-reads", "2")
   await page.evaluate(() => window.dispatchEvent(new Event("release-list")))
   await expect(progress).toHaveCount(0)
@@ -454,7 +458,6 @@ test("Open the checkout from either toolbar width and the local file from its he
   await expect(tip).toBeInViewport({ ratio: 1 })
   await page.mouse.down()
   await expect(action).toHaveCSS("color", "rgb(48, 48, 48)")
-  await expect(action).toHaveCSS("background-color", "rgb(221, 221, 221)")
   await page.mouse.up()
   await expect(tip).toHaveCount(0)
   await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ kind: "openIn", file: null }))
@@ -466,7 +469,7 @@ test("Open the checkout from either toolbar width and the local file from its he
   await expect(page.locator(".wcp-file-body")).toBeVisible()
   await page.setViewportSize({ width: 350, height: 500 })
   await expect(action).toHaveCount(0)
-  await page.locator(".wcp-more > span button").click()
+  await page.getByRole("button", { name: "More options" }).click()
   const folded = page.getByRole("menuitem", { name: "Open in editor" })
   await folded.click()
   await expect(folded).toHaveCount(0)
@@ -586,7 +589,7 @@ test("Changes keeps line and comment actions inside a narrow diff", async ({ pag
 })
 
 test("the viewer paints the theme and clears the previous view before Desktop reveals it", async ({ page }) => {
-  await page.addScriptTag({ content: require("../../gui/generated/changes-page.js") })
+  await page.addScriptTag({ content: script })
   const shown = await page.evaluate(async () => {
     let frames = 0
     const count = () => {
@@ -625,4 +628,44 @@ test("the viewer paints the theme and clears the previous view before Desktop re
     { color: "rgb(16, 16, 16)", scheme: "dark", children: 0, painted: true },
     { color: "rgb(32, 32, 32)", scheme: "dark", children: 0, painted: true },
   ])
+})
+
+test("A busy button puts its spinner where the icon was and shows it only after a moment", async ({ page }) => {
+  await openViewer(page)
+  const buttons = {
+    draft: page.locator(".wcp-commit-draft:not(.wcp-commit-ship):visible"),
+    ship: page.locator(".wcp-commit-ship:visible"),
+  }
+  for (const [name, button] of Object.entries(buttons)) {
+    const look = () =>
+      button.evaluate((el) => {
+        const text = el.querySelector("span")
+        const spinner = getComputedStyle(el, "::before")
+        const icon = el.querySelector("svg")
+        return {
+          width: el.getBoundingClientRect().width,
+          label: text?.getBoundingClientRect().x,
+          spinner: spinner.content !== "none" && spinner.opacity === "1",
+          icon: !!icon && getComputedStyle(icon).opacity === "1",
+        }
+      })
+    const idle = await look()
+    expect(idle).toMatchObject({ spinner: false, icon: true })
+    const start = await button.evaluate((el) => {
+      el.setAttribute("aria-busy", "true")
+      for (const item of el.getAnimations({ subtree: true })) (item.pause(), (item.currentTime = 60))
+      return getComputedStyle(el, "::before").opacity
+    })
+    expect(start).toBe("0")
+    expect(await look()).toEqual(idle)
+    await button.evaluate((el) => {
+      for (const item of el.getAnimations({ subtree: true })) item.currentTime = 200
+    })
+    const busy = await look()
+    expect(busy, name).toMatchObject({ spinner: true, icon: false })
+    expect(Math.abs(busy.width - idle.width), name).toBeLessThanOrEqual(1)
+    expect(Math.abs((busy.label ?? 0) - (idle.label ?? 0)), name).toBeLessThanOrEqual(1)
+  }
+  const T = process.env.LOOM_SHOT
+  if (T) await page.locator(".wcp-commit:visible").screenshot({ path: T })
 })

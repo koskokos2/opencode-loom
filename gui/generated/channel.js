@@ -43,9 +43,10 @@ __export(exports_channel, {
 });
 module.exports = __toCommonJS(exports_channel);
 var fragmentLimit = 192 * 1024;
-var queueLimit = 16 * 1024 * 1024;
+var messageLimit = 24 * 1024 * 1024;
+var queueLimit = 64 * 1024 * 1024;
 var queueCount = 32;
-var maxParts = Math.ceil(queueLimit / (fragmentLimit - 1));
+var maxParts = Math.ceil(messageLimit / (fragmentLimit - 1));
 function frame(value) {
   if (!value || typeof value !== "object")
     return false;
@@ -108,7 +109,7 @@ function createChannel(scope, hooks) {
     } catch {
       return false;
     }
-    if (!value || queued + value.length > queueLimit)
+    if (!value || value.length > messageLimit || queued + value.length > queueLimit)
       return false;
     queued += value.length;
     queue.push(value);
@@ -144,7 +145,7 @@ function createChannel(scope, hooks) {
       return;
     }
     length += packet.text.length;
-    if (length > queueLimit)
+    if (length > messageLimit)
       return fail("Changes received an oversized response.");
     chunks.push(packet.text);
     abandon?.();

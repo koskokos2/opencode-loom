@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { commitChanges, pushArgs } from "../../support/seams"
+import { existsSync } from "node:fs"
+import { COMMIT_TIMEOUT_MS, commitChanges, pushArgs, shippingSnapshot, shipSnapshot } from "../../support/seams"
 import { createRemotePair, createRepo, git } from "../../support/git-fixture"
-import { installHook } from "./helpers"
+import { installHook, statusLines } from "./helpers"
 
 describe("committing", () => {
   test("commits what is staged with the trimmed message", async () => {
@@ -138,5 +139,65 @@ describe("push arguments", () => {
     repo.git("config", "branch.main.remote", "origin")
     repo.git("config", "branch.main.merge", "refs/tags/v1")
     expect(await pushArgs(repo.dir)).toEqual(["push"])
+  })
+})
+
+describe("running out of time", () => {
+  test("a commit and a push each get five minutes", () => {
+    expect(COMMIT_TIMEOUT_MS).toBe(5 * 60_000)
+  })
+
+  test("a slow commit hook says the commit timed out and leaves nothing committed or locked", async () => {
+    const repo = createRepo()
+    installHook(repo, "pre-commit", 'echo "checking" >&2\nsleep 5')
+    const head = repo.head()
+    repo.write("README.md", "staged\n").git("add", "README.md")
+    const result = await commitChanges(repo.dir, "Slow", true, 1000)
+    expect(result).toEqual({
+      ok: false,
+      committed: false,
+      pushed: false,
+      output: "error: The commit timed out after 1 second.\nchecking",
+    })
+    expect(repo.head()).toBe(head)
+    expect(existsSync(repo.path(".git/index.lock"))).toBe(false)
+    expect(statusLines(repo.dir)).toEqual(["M  README.md"])
+  })
+
+  test("a commit whose later hook runs out of time still counts as made", async () => {
+    const repo = createRepo()
+    installHook(repo, "post-commit", "sleep 5")
+    repo.write("README.md", "staged\n").git("add", "README.md")
+    expect(await commitChanges(repo.dir, "Made", false, 1000)).toMatchObject({ ok: true, committed: true })
+    expect(repo.git("log", "-1", "--format=%s")).toBe("Made")
+  })
+
+  test("a slow push says the push timed out after the commit succeeded", async () => {
+    const { local, remote } = createRemotePair()
+    installHook(local, "pre-push", "sleep 5")
+    const before = git(remote, "rev-parse", "main")
+    local.write("README.md", "pushed\n").git("add", "README.md")
+    expect(await commitChanges(local.dir, "Push me", true, 1500)).toEqual({
+      ok: false,
+      committed: true,
+      pushed: false,
+      output: "error: The push timed out after 2 seconds.",
+    })
+    expect(git(remote, "rev-parse", "main")).toBe(before)
+  })
+
+  test("the rocket reports a slow hook the same way and leaves the branch alone", async () => {
+    const { local } = createRemotePair()
+    installHook(local, "pre-commit", "sleep 5")
+    const head = local.head()
+    local.write("README.md", "shipped\n").git("add", "README.md")
+    const point = await shippingSnapshot(local.dir)
+    expect(await shipSnapshot(local.dir, "Ship", point!.token, 1000)).toEqual({
+      ok: false,
+      committed: false,
+      pushed: false,
+      output: "error: The commit timed out after 1 second.",
+    })
+    expect(local.head()).toBe(head)
   })
 })

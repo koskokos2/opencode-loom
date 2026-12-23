@@ -10,6 +10,7 @@ import { commitDrafts } from "../caches"
 import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
 import type { CommitPlace } from "../modes"
 import type { PrRef } from "../pr-ref"
+import { createDrafts, noteCommit } from "./drafts"
 import { createFailureNotice } from "./failure-notice"
 import type { createLoading } from "./loading"
 
@@ -74,20 +75,29 @@ export function createCommit(input: CommitDeps) {
   }
 
   // When an action started and the folder's state just before, for the report if it fails.
-  const failureStart = () => ({
-    directory: props.directory,
+  const failureStart = (directory = props.directory) => ({
+    directory,
     at: Date.now(),
-    state: deps.snapshot(props.directory),
+    state: deps.snapshot(directory),
   })
   const showFailure = createFailureNotice({ ctx, deps })
   const { report } = failures(ctx)
 
+  const { committedSince, offerDraft } = createDrafts({
+    ctx,
+    deps,
+    directory: () => props.directory,
+    use: updateCommitMsg,
+  })
+  /** The commit being made, and whether it went through. */
+  let commitRunning: Promise<boolean> | undefined
   const draftCommitMessage = async (shipping = false) => {
     const rpc = deps.rpc()
     if (!rpc || drafting() || committing() || polishingCommit()) return false
     setDrafting(true)
     const directory = props.directory
     const previous = commitMsg()
+    const isCommitted = committedSince(directory)
     const failed = () =>
       report(directory, "draft", {
         title: ctx.t("changes.commit.draftFailed"),
@@ -103,9 +113,22 @@ export function createCommit(input: CommitDeps) {
       })
       if (res.ok && (!shipping || res.snapshot)) report(directory, "draft")
       else failed()
+      // One still being made decides whether there's anything left to describe.
+      await commitRunning
+      const committed = res.ok ? await isCommitted() : undefined
+      const outdated = "outdated" in res && res.outdated === true
+      if (committed || outdated) {
+        if (shipping || committed !== "here")
+          ctx.toast.show({
+            title: shipping ? "Commit & Push stopped" : "Draft left out",
+            description: `A commit was made in this folder while the message was drafted.${shipping ? "" : " Draft again for what's staged now."}`,
+          })
+        return false
+      }
       // The panel moved to another folder meanwhile; the message waits in the folder it describes.
       if (res.ok && props.directory !== directory) {
-        commitDrafts.set(directory, res.message)
+        if ((commitDrafts.get(directory) ?? "") === previous) commitDrafts.set(directory, res.message)
+        else offerDraft(directory, res.message)
         return false
       }
       if (!res.ok || (shipping && !res.snapshot)) {
@@ -116,7 +139,10 @@ export function createCommit(input: CommitDeps) {
         })
         return false
       }
-      if (commitMsg() !== previous) return false
+      if (commitMsg() !== previous) {
+        offerDraft(directory, res.message)
+        return false
+      }
       updateCommitMsg(res.message)
       queueMicrotask(() => {
         const textarea = [...inputs].find((field) => field.isConnected && field.offsetWidth > 0)
@@ -141,10 +167,31 @@ export function createCommit(input: CommitDeps) {
     const req = deps.workingTarget?.()
     if (!props.pr && req?.sessionID === props.sessionID && req.draft?.()) untrack(() => void draftCommitMessage())
   })
-  const submitCommit = async (push: boolean, snapshot?: string, restart?: () => void) => {
+  createEffect(() => {
+    const late = deps.late?.()
+    if (late?.kind !== "lateMessage") return
+    const take = () => {
+      if (untrack(commitMsg).trim() === late.typed.trim()) updateCommitMsg(late.message)
+      // A message that was committed clears the box, and comes without a draft.
+      else if (late.message)
+        offerDraft(
+          untrack(() => props.directory),
+          late.message,
+        )
+    }
+    if (late.message && untrack(committing)) void commitRunning?.then((made) => made || take())
+    else take()
+  })
+  const submitCommit = (push: boolean, snapshot?: string, restart?: () => void) => {
+    const running = commit(push, snapshot, restart)
+    commitRunning = running
+    return running
+  }
+  const commit = async (push: boolean, snapshot?: string, restart?: () => void) => {
     const rpc = deps.rpc()
     const message = commitMsg().trim()
-    if (!rpc || !canCommit()) return
+    let made = false
+    if (!rpc || !canCommit()) return made
     const directory = props.directory
     const branch = changes.branch
     const started = failureStart()
@@ -155,7 +202,7 @@ export function createCommit(input: CommitDeps) {
         ctx.t("changes.commit.failed"),
         {
           ...started,
-          action: `commit the ${stagedCount()} staged files${branch ? ` on ${branch}` : ""} with the commit message below${push ? ", then push" : ""}`,
+          action: `commit the ${staged.length} staged files${branch ? ` on ${branch}` : ""} with the commit message below${push ? ", then push" : ""}`,
           source: `${PANEL_SOURCE}: ${push ? "Commit & Push" : "Commit"}`,
           command: `git commit -m <the message below>${push ? `, then ${PUSH_COMMAND}` : ""}`,
           details: [
@@ -176,7 +223,7 @@ export function createCommit(input: CommitDeps) {
         ctx.toast.show({ title: "Commit · Result unknown", description: res.output })
         await load()
         void loadCommits({ fresh: true })
-        return
+        return made
       }
       if ("changed" in res && res.changed) {
         const review = () => deps.reviewChanges(directory)
@@ -203,9 +250,11 @@ export function createCommit(input: CommitDeps) {
               : []),
           ],
         })
-        return
+        return made
       }
       if (res.committed) {
+        made = true
+        noteCommit(directory)
         report(directory, "commit")
         if (res.pushed) report(directory, "push")
         if (props.directory === directory) updateCommitMsg("")
@@ -256,6 +305,7 @@ export function createCommit(input: CommitDeps) {
     } finally {
       setCommitting(false)
     }
+    return made
   }
   return {
     busy,

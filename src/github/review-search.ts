@@ -2,7 +2,8 @@ import { Schema } from "effect"
 import { decode } from "../decode"
 import type { ReviewPrItem, ReviewPrSearch } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
-import { repoOf } from "./repos"
+import { currentName, lookUpNames, sameName, sameRepo } from "./repo-names"
+import { remoteFor, repoOf } from "./repos"
 
 const REVIEW_PR_FIELDS = `id number title url isDraft state updatedAt headRefName baseRefName isCrossRepository
   author { login } repository { nameWithOwner } headRepositoryOwner { login }`
@@ -82,13 +83,16 @@ const ghFailure = (output: Output): ReviewPrSearch => {
  * the same PRs.
  */
 export async function searchReviewPullRequests(directory: string, query: string): Promise<ReviewPrSearch> {
-  const repo = await repoOf(directory)
-  if (!repo) return { status: "no-repo", items: [] }
   const text = query.trim()
   const url = PR_URL.exec(text)
-  if (url && `${url[1]}/${url[2]}`.toLowerCase() !== repo.toLowerCase()) {
-    return { status: "mismatch", repo, message: `${url[1]}/${url[2]}`, items: [] }
-  }
+  const linked = url ? `${url[1]}/${url[2]}` : undefined
+  const origin = await repoOf(directory)
+  const elsewhere = !!linked && !(origin && (await sameRepo(linked, origin)))
+  // A fork's clone can review the pull requests of its `upstream` too.
+  const remote = elsewhere ? await remoteFor(directory, linked) : undefined
+  const repo = remote ? currentName(remote.repo) : origin
+  if (!repo) return { status: "no-repo", items: [] }
+  if (elsewhere && !remote) return { status: "mismatch", repo, message: linked, items: [] }
   const number = url ? Number(url[3]) : /^#?(\d+)$/.test(text) ? Number(text.replace("#", "")) : undefined
   if (number !== undefined) {
     const [owner, name] = repo.split("/")
@@ -129,15 +133,11 @@ export async function searchReviewPullRequests(directory: string, query: string)
   if (output.code !== 0) return { ...ghFailure(output), repo }
   const nodes = parseOutput(SearchResult, output.stdout)?.data?.search?.nodes
   if (!nodes) return { status: "error", message: UNEXPECTED_OUTPUT, repo, items: [] }
-  return {
-    status: "ok",
-    repo,
-    // Search qualifiers in the text (`repo:`, `org:`) could widen the search past this repo.
-    items: nodes
-      .flatMap((node) => decode(ReviewPrNode, node) ?? [])
-      .map(toReviewItem)
-      .filter((item) => item.repo.toLowerCase() === repo.toLowerCase()),
-  }
+  const items = nodes.flatMap((node) => decode(ReviewPrNode, node) ?? []).map(toReviewItem)
+  // Search qualifiers in the text (`repo:`, `org:`) could widen the search past this repo, unless it was renamed.
+  if (items.some((item) => !sameName(item.repo, repo))) await lookUpNames([repo])
+  const name = currentName(repo)
+  return { status: "ok", repo: name, items: items.filter((item) => sameName(item.repo, name)) }
 }
 
 /** The head and base branches of one PR, for checking it out to review. */

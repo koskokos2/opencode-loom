@@ -1,15 +1,25 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { fakeGh, ghCalls, graphqlQuery, resetGh } from "../../support/fake-gh"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
-import { pullRequestList, pullRequests, type PullRequests } from "../../support/seams"
+import {
+  pullRequestDetails,
+  pullRequestList,
+  pullRequests,
+  pullRequestsByRef,
+  type PullRequests,
+} from "../../support/seams"
 import {
   argValue,
   cloneOf,
+  detailsPr,
+  detailsReply,
+  detailsThread,
   httpsUrl,
   listNode,
   listThread,
   LOGGED_OUT,
   Q,
+  threadComment,
   time,
   turnsReply,
   turnThread,
@@ -169,6 +179,66 @@ describe("pullRequests", () => {
     expect(graphqlQuery(turns[0])).toContain(
       `p0: repository(owner: "${owner}", name: "${name}") { pullRequest(number: 7)`,
     )
+  })
+
+  test("marks a PR with more threads than a list reads until the PR panel has counted them all", async () => {
+    const repo = uniqueRepo()
+    const folder = cloneOf(httpsUrl(repo)).dir
+    const updatedAt = "2026-03-01T10:00:00Z"
+    const later = { updatedAt: "2026-03-02T10:00:00Z" }
+    /** The PR's mark and count as the user's own PR, as a review request and as one linked from Sprint. */
+    const listed = async (changes: Record<string, unknown> = {}) => {
+      const reviewThreads = { totalCount: 101, nodes: [listThread(true, 1)] }
+      const pr = listNode(repo, 9, { updatedAt, state: "OPEN", reviewThreads, ...changes })
+      const viewer = { login: "alice" }
+      fakeGh([
+        { args: [Q.lists], json: listsReply("alice", [pr], [pr]) },
+        { args: [Q.byRef], json: { data: { viewer, p0: { pullRequest: pr } } } },
+        { args: [Q.light], json: lightReply([pr]) },
+      ])
+      const lists = await pullRequests([folder])
+      const light = await pullRequestList([folder], "requested")
+      const sprint = await pullRequestsByRef([{ repo, number: 9 }])
+      expect(light.requested![0]).toEqual({ ...lists.requested![0], review: "", checks: "" })
+      expect(ghCalls()).toHaveLength(3)
+      return [lists.prs[0], lists.requested![0], sprint.prs[0]].map((row) => [!!row.moreThreads, row.waiting])
+    }
+    const openPanel = async (threads: number, missing = 0) => {
+      const nodes = Array.from({ length: threads }, (_, i) => {
+        const comment = threadComment(`C${i}`, i, updatedAt)
+        return detailsThread(`T${i}`, comment, [comment])
+      })
+      const pageInfo = { hasNextPage: missing > 0, endCursor: missing ? "t1" : null }
+      const reviewThreads = { totalCount: threads + missing, pageInfo, nodes }
+      const pr = detailsPr(9, { updatedAt, viewerDidAuthor: true, reviewThreads })
+      fakeGh([
+        { args: [Q.behind], code: 1 },
+        { args: [Q.codeOwners], code: 1 },
+        { args: ["/\\$checksAfter/"], code: 1 },
+        { args: [Q.details], json: detailsReply(pr, { viewer: "alice" }) },
+      ])
+      expect((await pullRequestDetails(repo, 9)).status).toBe("ok")
+    }
+    const all = (more: boolean, waiting: number) => Array(3).fill([more, waiting])
+    const uncounted = [
+      [true, 0],
+      [true, undefined],
+      [true, undefined],
+    ]
+    expect(await listed()).toEqual(uncounted)
+    await openPanel(2)
+    expect(await listed()).toEqual(all(false, 2))
+    expect(await listed(later)).toEqual(all(true, 2))
+    await openPanel(0)
+    expect(await listed(later)).toEqual(uncounted)
+    expect(await listed()).toEqual(all(false, 0))
+    await openPanel(0, 5)
+    // A Sprint poll takes the PR it just read, with what the panel has counted since.
+    const [polled] = (await pullRequestsByRef([{ repo, number: 9 }], true)).prs
+    expect(polled.moreThreads).toBe(true)
+    expect(await listed()).toEqual(uncounted)
+    const reviewThreads = { totalCount: 1, nodes: [listThread(true, 1)] }
+    expect(await listed({ reviewThreads })).toEqual(uncounted.map(([, waiting]) => [false, waiting]))
   })
 
   test("reuses a thread count until the PR changes", async () => {

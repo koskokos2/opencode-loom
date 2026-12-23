@@ -22,9 +22,10 @@ import {
   updatePullRequestBranch,
 } from "../github/pr-actions"
 import { pullRequestDetails } from "../github/pr-details"
+import { pullRequestSummary } from "../github/pr-summary"
 import { pullRequestFilePatches, pullRequestViewedFiles, setFileViewed } from "../github/pr-files"
 import { pullRequestList, pullRequests, pullRequestStatuses } from "../github/pr-lists"
-import { remotesOf, repoOf } from "../github/repos"
+import { checkoutRepos } from "../github/repos"
 import { searchReviewPullRequests } from "../github/review-search"
 import type { ReviewCheckout, ReviewPrSearch } from "../rpc/github-types"
 import type { TypedHandlers, Server } from "./context"
@@ -48,6 +49,11 @@ export const githubHandlers = ({ busy, activity }: Server, { reviewCheckout }: R
     githubPullRequest: (input) => {
       const { repo, number } = input
       return pullRequestDetails(repo, number)
+    },
+
+    githubPullRequestSummary: (input) => {
+      const { repo, number } = input
+      return pullRequestSummary(repo, number)
     },
 
     githubResolveThread: (input) => {
@@ -139,23 +145,7 @@ export const githubHandlers = ({ busy, activity }: Server, { reviewCheckout }: R
       return branchPullRequests(folders.filter((item) => isAbsolute(item.directory)).slice(0, MAX_DIRECTORIES))
     },
 
-    githubFolderRepos: async (input) => {
-      const { directories } = input
-      const repos: Record<string, string> = {}
-      const remotes: Record<string, string[]> = {}
-      await Promise.all(
-        directories
-          .filter((item) => isAbsolute(item))
-          .map(async (item) => {
-            // A single checkout lookup can authorize opening a PR thread's
-            // local file. Keep the remote cache for bulk clone discovery.
-            const [repo, all] = await Promise.all([repoOf(item, true), remotesOf(item, directories.length === 1)])
-            if (repo) repos[item] = repo
-            if (all.length > 0) remotes[item] = all.map((remote) => remote.repo)
-          }),
-      )
-      return { repos, remotes }
-    },
+    githubFolderRepos: (input) => checkoutRepos(input.directories.filter((directory) => isAbsolute(directory))),
 
     githubSearchReviewPrs: async (input): Promise<ReviewPrSearch> => {
       const { directory, query } = input

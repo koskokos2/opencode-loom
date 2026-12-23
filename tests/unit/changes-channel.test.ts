@@ -54,6 +54,24 @@ test("a large Unicode diff round-trips in order, with one fragment outstanding a
   expect(a.timers.size + b.timers.size).toBe(0)
 })
 
+test("two image comparisons at the size limit cross together, with a cap on what waits", () => {
+  const a = peer()
+  const b = peer()
+  const side = "a".repeat(Math.ceil((8 * 1024 * 1024) / 3) * 4)
+  const images = [1, 2].map((id) => ({ id, value: { old: { data: side }, new: { data: side } } }))
+  for (const image of images) expect(a.send(image)).toBe(true)
+  expect(a.send(images[0])).toBe(false)
+  while (a.packets.length) {
+    b.receive(a.packets.shift())
+    a.receive(b.packets.shift())
+  }
+  expect(b.messages.map((message) => (message as { id: number }).id)).toEqual([1, 2])
+  expect((b.messages[1] as (typeof images)[0]).value.new.data).toHaveLength(side.length)
+  expect(a.errors.concat(b.errors)).toEqual([])
+  expect(a.send(images[0])).toBe(true)
+  a.close()
+})
+
 test("dropped data, repeated receipts and a lost final receipt never repeat delivery", () => {
   const a = peer()
   const b = peer()
@@ -103,7 +121,7 @@ test("stale scopes, malformed and out-of-order traffic cannot complete an action
 test("partial messages expire, full queues reject work, and a missing peer has a bounded retry budget", () => {
   const a = peer()
   const b = peer()
-  expect(a.send("a".repeat(16 * 1024 * 1024))).toBe(false)
+  expect(a.send("a".repeat(24 * 1024 * 1024))).toBe(false)
   expect(a.send("a".repeat(200000))).toBe(true)
   for (let i = 0; i < 31; i++) expect(a.send(i)).toBe(true)
   expect(a.send(32)).toBe(false)

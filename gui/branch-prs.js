@@ -28,7 +28,8 @@ function branchPrs(rpc, git, saved, invalidate, now) {
     // Selective Git updates reinsert the current folder at the end of the map.
     folders.sort((a, b) => a.directory.localeCompare(b.directory))
     const next = JSON.stringify(folders)
-    if (!force && (unavailable || (next === signature && (busy || timer || now() - loaded < 60000)))) return
+    // Signing in to gh or installing it sends no event, so an unavailable gh is tried again each minute too.
+    if (!force && (unavailable || next === signature) && (busy || timer || now() - loaded < 60000)) return
     signature = next
     unavailable = false
     revision++
@@ -82,13 +83,14 @@ function branchPrs(rpc, git, saved, invalidate, now) {
     const state = pr.state === "MERGED" ? "merged" : pr.draft ? "draft" : "open"
     const approvals = pr.reviewers.filter((r) => r.state === "approved").length
     const { review, checks, mergeState, title } = pr
+    const moreThreads = !!pr.missing?.threads || undefined
     let applied = false
     for (const [path, old] of byPath) {
       if (old.number !== pr.number || old.repo.toLowerCase() !== pr.repo.toLowerCase()) continue
       if (pr.state === "CLOSED") byPath.delete(path)
       else {
         const known = { ...old, waiting: old.waiting || 0, approvals: old.approvals || 0 }
-        const next = { ...known, state, waiting, review, checks, mergeState, approvals, title }
+        const next = { ...known, state, waiting, moreThreads, review, checks, mergeState, approvals, title }
         if (JSON.stringify(next) === JSON.stringify(known)) continue
         byPath.set(path, next)
       }

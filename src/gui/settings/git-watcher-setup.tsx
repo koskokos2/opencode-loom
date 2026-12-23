@@ -170,12 +170,11 @@ export function createGitWatcherSetup(deps: GitWatcherSetupDeps) {
                   <ui.Button
                     size="small"
                     variant="neutral"
-                    disabled={refreshing() || !server()}
+                    busy={refreshing()}
+                    disabled={!server()}
                     onClick={() => void refresh()}
                   >
-                    <span aria-live="polite">
-                      {ctx.t(refreshing() ? "settings.gitWatcherRefreshing" : "settings.gitWatcherRefresh")}
-                    </span>
+                    {ctx.t("settings.gitWatcherRefresh")}
                   </ui.Button>
                 </div>
               </div>

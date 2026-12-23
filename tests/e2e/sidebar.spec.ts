@@ -133,4 +133,34 @@ test.describe("sidebar", () => {
     await loom.sidebar.getByRole("button", { name: "Update the readme", exact: true }).click()
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Update the readme")
   })
+
+  test("the activity strip's first mark is centred over the folder icons", async ({ loom }) => {
+    await loom.open("ses_timeout")
+    const strip = loom.sidebar.locator(".wts-strip")
+    const middle = (selector: string) =>
+      loom.sidebar
+        .locator(selector)
+        .first()
+        .evaluate((node) => {
+          const { left, width } = node.getBoundingClientRect()
+          return left + width / 2
+        })
+    await expect(strip.locator(".wts-pr-mark").first()).toBeVisible()
+    const column = await middle(".wts-worktree-row .wts-folder-icon")
+    expect(await middle(".wts-strip .wts-pr-mark")).toBeCloseTo(column, 1)
+    // The fixture's sessions are idle, so stand in for the session marks.
+    for (const mark of ["wts-strip-wait", "wts-spinner", "wts-dot wts-dot-unread"]) {
+      await strip.evaluate((node, name) => {
+        node.querySelector("[data-stand-in]")?.remove()
+        const button = document.createElement("button")
+        button.className = "wts-strip-group"
+        button.dataset.standIn = ""
+        const child = document.createElement("span")
+        child.className = name
+        button.append(child)
+        node.prepend(button)
+      }, mark)
+      expect(await middle("[data-stand-in] > span"), mark).toBeCloseTo(column, 1)
+    }
+  })
 })

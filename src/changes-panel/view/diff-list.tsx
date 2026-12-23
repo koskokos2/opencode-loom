@@ -17,6 +17,7 @@ import { CHUNK_MEMORY_MAX } from "../layout"
 import type { DiffMode } from "../modes"
 import type { PrRef } from "../pr-ref"
 import type { createFileActions } from "./actions"
+import type { createCommentKeeper } from "./comment-keeper"
 import type { createCommit } from "./commit"
 import type { createCopyAndKeys } from "./copy-keys"
 import type { createExplainAndPatch } from "./explain"
@@ -59,6 +60,7 @@ export type DiffListDeps = {
   chunkMemory: ReturnType<typeof createLineSelect>["chunkMemory"]
   clearLineSelection: ReturnType<typeof createLineSelect>["clearLineSelection"]
   collapsedFiles: ReturnType<typeof createFileList>["collapsedFiles"]
+  commentKeeper: ReturnType<typeof createCommentKeeper>
   commentOpen: Accessor<boolean>
   contextLines: ReturnType<typeof createFileList>["contextLines"]
   copiedPath: ReturnType<typeof createExplainAndPatch>["copiedPath"]
@@ -75,6 +77,7 @@ export type DiffListDeps = {
   explainMenu: ReturnType<typeof createToolbar>["explainMenu"]
   extendLineSelect: ReturnType<typeof createLineSelect>["extendLineSelect"]
   fileAsk: ReturnType<typeof createToolbar>["fileAsk"]
+  fitLineSelection: ReturnType<typeof createLineSelect>["fitLineSelection"]
   fileAskText: ReturnType<typeof createToolbar>["fileAskText"]
   forcedFiles: ReturnType<typeof createSections>["forcedFiles"]
   gapStates: ReturnType<typeof createLineSelect>["gapStates"]
@@ -100,6 +103,7 @@ export type DiffListDeps = {
   query: ReturnType<typeof createCommit>["query"]
   range: Accessor<{ from: string; to: string } | undefined>
   readOnly: () => boolean
+  refreshes: Accessor<number>
   remote: () => boolean
   remotePatches: ReturnType<typeof createLoading>["remotePatches"]
   resetFilters: ReturnType<typeof createFileList>["resetFilters"]
@@ -147,6 +151,7 @@ export function createDiffList(input: DiffListDeps) {
     chunkMemory,
     clearLineSelection,
     collapsedFiles,
+    commentKeeper,
     commentOpen,
     contextLines,
     copiedPath,
@@ -164,6 +169,7 @@ export function createDiffList(input: DiffListDeps) {
     extendLineSelect,
     fileAsk,
     fileAskText,
+    fitLineSelection,
     forcedFiles,
     gapStates,
     hasFilter,
@@ -182,6 +188,7 @@ export function createDiffList(input: DiffListDeps) {
     query,
     range,
     readOnly,
+    refreshes,
     remote,
     remotePatches,
     resetFilters,
@@ -219,15 +226,27 @@ export function createDiffList(input: DiffListDeps) {
     workMode,
   } = input
 
+  let pressedOutside = false
   const DiffList = () => (
     <section
       class="wcp-diff"
+      // Takes the focus of a click, so the keys that scroll reach it rather than the panel around it.
+      tabIndex={-1}
       ref={setScroller}
       onPointerDown={(event) => {
-        const target = event.target
-        if (event.button !== 0 || !(target instanceof Element)) return
-        if (!event.currentTarget.contains(target) || target.closest(".wcp-lines")) return
-        clearLineSelection()
+        const { button, currentTarget, target } = event
+        // Selecting a line can already have drawn the row pressed again, so it's in neither.
+        pressedOutside =
+          button === 0 && target instanceof Element && currentTarget.contains(target) && !target.closest(".wcp-lines")
+      }}
+      // Clearing on the press would close the box and move the button pressed out from under the pointer. File headers
+      // keep their clicks to themselves, so it's heard on the way down.
+      on:click={{
+        capture: true,
+        handleEvent() {
+          if (pressedOutside && !commentKeeper.writing()) clearLineSelection()
+          pressedOutside = false
+        },
       }}
     >
       <Show
@@ -387,7 +406,7 @@ export function createDiffList(input: DiffListDeps) {
                         variant="ghost"
                         class="wcp-explain-main"
                         disabled={!canExplain()}
-                        onClick={() => explainFile(file)}
+                        onClick={() => void explainFile(file)}
                       >
                         {ctx.t("changes.explain")}
                       </ui.Button>
@@ -418,7 +437,7 @@ export function createDiffList(input: DiffListDeps) {
                             title={ctx.t("changes.askFileHint")}
                             onClick={() => {
                               setExplainMenu(undefined)
-                              setFileAsk(file.path)
+                              commentKeeper.askAbout(file.path)
                             }}
                           >
                             <span class="wcp-more-label">{ctx.t("changes.comment")}</span>
@@ -430,7 +449,7 @@ export function createDiffList(input: DiffListDeps) {
                             title={ctx.t("changes.attachHint")}
                             onClick={() => {
                               setExplainMenu(undefined)
-                              sendSelection(file, "", false, true)
+                              void sendSelection(file, "", false, true)
                             }}
                           >
                             <span class="wcp-more-label">{ctx.t("changes.attach")}</span>
@@ -461,16 +480,17 @@ export function createDiffList(input: DiffListDeps) {
                         </span>
                       </div>
                       <textarea
-                        ref={(el) => queueMicrotask(() => el.focus())}
+                        ref={commentKeeper.questionFocus.ref}
                         class="wcp-inline-input"
                         rows={2}
                         value={fileAskText()}
                         placeholder={ctx.t("changes.askFilePlaceholder")}
                         onInput={(event) => setFileAskText(event.currentTarget.value)}
                         onKeyDown={(event) => {
+                          if (event.isComposing) return
                           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                             event.preventDefault()
-                            askAboutFile(file)
+                            void askAboutFile(file)
                           }
                         }}
                       />
@@ -483,7 +503,7 @@ export function createDiffList(input: DiffListDeps) {
                           type="button"
                           class="wcp-sel-btn wcp-sel-primary"
                           disabled={!fileAskText().trim() || !canExplain()}
-                          onClick={() => askAboutFile(file)}
+                          onClick={() => void askAboutFile(file)}
                         >
                           {ctx.t("changes.send")}
                           <KeyHint keys={enterKeys} mac={isMac} />
@@ -499,6 +519,7 @@ export function createDiffList(input: DiffListDeps) {
                     file={file}
                     mode={mode()}
                     range={range()}
+                    refreshes={refreshes()}
                     patch={
                       remote()
                         ? (remotePatches()[file.path] ?? "")
@@ -524,20 +545,27 @@ export function createDiffList(input: DiffListDeps) {
                     dragging={() => draggingPath() === file.path}
                     commentOpen={() => commentOpen() && !!fileSelection()}
                     setCommentOpen={setCommentOpen}
+                    commentFocus={commentKeeper.lineFocus}
                     canChat={canExplain}
                     onStartSelect={(index, all, shift, fromIndex) =>
                       startLineSelect(file.path, index, all, shift, fromIndex)
                     }
                     onExtendSelect={(index, all) => extendLineSelect(file.path, index, all)}
-                    onResetSelect={() => clearLineSelection(file.path)}
-                    onComment={(text) => sendSelection(file, text, true)}
+                    onFitSelect={(ends) => fitLineSelection(file.path, ends)}
+                    onResetSelect={() => {
+                      commentKeeper.hold(file.path)
+                      clearLineSelection(file.path)
+                    }}
+                    onLines={(lines) => commentKeeper.lines(file.path, lines)}
+                    onComment={(text) => void sendSelection(file, text, true)}
                     prComment={prCommentState}
                     onPrComment={(text, position) => postPrComment(file, text, position)}
-                    onExplain={() => explain(file)}
-                    onAttach={() => sendSelection(file, "", false)}
+                    posting={() => commentKeeper.posting(file.path)}
+                    onExplain={() => void explain(file)}
+                    onAttach={() => void sendSelection(file, "", false)}
                     onCopy={() => void copySelectedLines(undefined, true)}
-                    onApplyPatch={(patch, target, toastTitle, undoTarget) =>
-                      void applyPartialPatch(file, patch, target, toastTitle, undoTarget)
+                    onApplyPatch={(patch, target, shown, toastTitle, undoTarget) =>
+                      void applyPartialPatch(file, patch, target, shown, toastTitle, undoTarget)
                     }
                     busy={mutating}
                     onMarks={(marks) => updateMinimapMarks(file.path, marks)}
@@ -547,7 +575,7 @@ export function createDiffList(input: DiffListDeps) {
                     draft={draft}
                     setDraft={setDraft}
                     savedGaps={{
-                      get: () => gapStates.get(file.path),
+                      get: () => gapStates.get(file.path) ?? commentKeeper.gaps(file.path),
                       set: (state) => gapStates.set(file.path, state),
                     }}
                     savedChunks={() => {

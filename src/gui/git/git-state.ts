@@ -13,6 +13,7 @@ import { loadedSession } from "../session-info"
 import type { ProjectRow, SessionRow } from "../session-types"
 import type { createActivity } from "../sidebar/activity"
 import type { createBaseState } from "./base-state"
+import { folderBatches } from "./folder-batches"
 
 const GIT_RECENT_ACTIVITY_MS = 24 * 60 * 60_000
 
@@ -323,12 +324,14 @@ export function createGitState(deps: GitStateDeps) {
     if (!ref || minutes <= 0 || directories.length === 0 || document.hidden || !document.hasFocus()) return
     try {
       const rpc = loomRpc(ref.client)
-      const { fetched } = (await requests.schedule(
-        "maintenance",
-        () => rpc.gitFetch({ directories, periodMs: minutes * 60_000 }),
-        { label: "gitFetch" },
-      )) as { fetched: string[] }
-      if (fetched.length > 0) void refreshGitFor(withSiblingWorktrees(fetched))
+      for (const batch of folderBatches(directories)) {
+        const { fetched } = (await requests.schedule(
+          "maintenance",
+          () => rpc.gitFetch({ directories: batch, periodMs: minutes * 60_000 }),
+          { label: "gitFetch" },
+        )) as { fetched: string[] }
+        if (fetched.length > 0) void refreshGitFor(withSiblingWorktrees(fetched))
+      }
     } catch {
       // The server part may still be loading; the next tick retries.
     }

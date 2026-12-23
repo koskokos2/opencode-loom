@@ -2,6 +2,7 @@ import type { ServerRef, Ui } from "@opencode/plugin/gui"
 import type { Accessor, JSX } from "solid-js"
 import { createSignal, onCleanup, Show } from "solid-js"
 import type { FailureReport, FailureState } from "../../git-recovery"
+import { onPrBranch } from "../../pr-panel/pr-branch"
 import type { PrPreview } from "../../pr-panel/types"
 import type { BranchPullRequest, PullRequest, ReviewCheckout, ReviewPrItem } from "../../rpc/github-types"
 import type { DialogTab } from "../dialog/dialog-types"
@@ -182,12 +183,9 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
   const reviewCandidates = (source: string, pr: ReviewPrItem): ReviewCandidate[] => {
     const project = projects().find((item) => item.directories.includes(source))
     const directories = project ? project.directories : [source]
-    const prBranch = pr.fork && pr.author ? `${pr.author}/${pr.branch}` : pr.branch
     const states = gitStates()
-    const holder = directories.find((directory) => {
-      const current = states[directory]?.branch
-      return current === prBranch || current === pr.branch
-    })
+    // Without the folder's origin, a clone of the fork counts as elsewhere: the PR then gets a branch of its own there.
+    const holder = directories.find((directory) => onPrBranch(pr, states[directory], undefined))
     return directories.map((directory) => {
       const state = states[directory]
       const onBranch = directory === holder
@@ -500,7 +498,9 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
       if (target.kind === "discard") {
         rememberReviewFolder(source, directory)
         return void prepareGit(directory, async () => {
-          if (await discardAll(directory, `Loom's Review PR, discarding changes before checking out #${pr.number}`))
+          if (
+            await discardAll(directory, `Loom's Review PR, discarding changes before checking out #${pr.number}`, true)
+          )
             runReviewCheckout(directory, pr)
         })
       }

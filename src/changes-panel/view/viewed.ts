@@ -1,5 +1,6 @@
 import { putLru } from "../../lru"
-import { rememberRevision } from "../../review-revision"
+import { unconfirmed } from "../../github/unconfirmed"
+import { markDiff } from "../../pr-panel/revisions"
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js"
@@ -21,6 +22,10 @@ export type ViewedDeps = {
   commitView: Accessor<string | undefined>
   ctx: Context
   deps: ChangesPanelDeps
+  /** Why the shown comparison couldn't be loaded. */
+  diffError?: Accessor<string | undefined>
+  /** Whether the shown comparison's files are listed. Left out, its commits stand in for them. */
+  diffLoaded?: Accessor<boolean>
   listedPaths: ReturnType<typeof createFileList>["listedPaths"]
   moveOnFrom: (path: string) => void
   preview: Accessor<BranchPullRequest | undefined>
@@ -31,6 +36,33 @@ export type ViewedDeps = {
   setCollapsedFiles: ReturnType<typeof createFileList>["setCollapsedFiles"]
   spotKey: () => string
   visible: () => boolean
+}
+
+/** Notes which of the PR's commits were looked at here. Ignoring whitespace only rules out comments. */
+export function markShownDiff(
+  input: Pick<
+    ViewedDeps,
+    | "commits"
+    | "commitView"
+    | "diffError"
+    | "diffLoaded"
+    | "preview"
+    | "pullRequest"
+    | "remote"
+    | "remoteFiles"
+    | "visible"
+  >,
+) {
+  const pr = input.pullRequest()
+  const remote = input.remote()
+  if (!pr?.headSha || !input.visible() || (!remote && input.commitView() !== "all")) return
+  const { number, headSha, baseSha } = pr
+  const list = input.commits()
+  const exact = !!baseSha && list?.head === headSha && list.baseSha === baseSha && (input.diffLoaded?.() ?? true)
+  const shown = remote ? input.remoteFiles.headSha : exact ? headSha : undefined
+  if (shown) markDiff({ number, headSha: shown }, "shown")
+  // Only a PR's own tab is asked for these commits. The folder's branch can be on others.
+  if (input.preview()) markDiff({ number, headSha }, input.diffError?.() ? "failed" : "loading")
 }
 
 export function createViewed(input: ViewedDeps) {
@@ -83,10 +115,7 @@ export function createViewed(input: ViewedDeps) {
     const state = prCommentState()
     return state && !state.reason ? state : undefined
   }
-  createEffect(() => {
-    const target = prCommentTarget()
-    if (visible() && target) rememberRevision({ ...target, headSha: target.commitId }, true)
-  })
+  createEffect(() => markShownDiff(input))
 
   // Files marked viewed on the PR, in the same view Comment on PR uses. GitHub un-marks a file itself when a later
   // push changes it (DISMISSED), so this only reads and writes the state. It's re-read when the PR's head commit
@@ -187,6 +216,7 @@ export function createViewed(input: ViewedDeps) {
     // While nothing is in flight for this file, what it showed is what GitHub has.
     confirmed.set(path, before)
     let sending = next
+    let unknown = false
     try {
       while ((confirmed.get(path) === "VIEWED") !== (sending = wanted.get(path) ?? sending)) {
         const result = await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })
@@ -201,14 +231,21 @@ export function createViewed(input: ViewedDeps) {
       const state = confirmed.get(path)
       showViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
       setCollapsedFiles(path, state === "VIEWED")
-      ctx.toast.show({
-        variant: "error",
-        title: ctx.t(sending ? "changes.viewedFailed" : "changes.unviewedFailed"),
-        description: cause instanceof Error ? cause.message : String(cause),
-      })
+      const output = cause instanceof Error ? cause.message : String(cause)
+      unknown = unconfirmed(output)
+      ctx.toast.show(
+        unknown
+          ? { title: output }
+          : {
+              variant: "error",
+              title: ctx.t(sending ? "changes.viewedFailed" : "changes.unviewedFailed"),
+              description: output,
+            },
+      )
     } finally {
       wanted.delete(path)
     }
+    if (unknown) void loadViewed(true)
   }
   // Counts the listed files of this view that GitHub lists for the PR.
   const viewedCount = createMemo(() => {

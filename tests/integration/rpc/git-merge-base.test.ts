@@ -39,8 +39,8 @@ function fixture(format = "sha1") {
   git("commit", "-qm", "Track settings")
   git("update-ref", "refs/remotes/origin/main", "HEAD")
   git("switch", "-q", "feature")
-  const merge = (stash = false) =>
-    rpc.gitMergeBase({ directory, branch: "feature", base: "main", runID: "test", stash }) as Promise<GitResult>
+  const merge = (stash = false, rebase = false) =>
+    rpc.gitMergeBase({ directory, branch: "feature", base: "main", runID: "test", stash, rebase }) as Promise<GitResult>
   return { directory, git, write, read, merge }
 }
 
@@ -86,6 +86,33 @@ test("a merge refuses to overwrite an ignored file", async () => {
   expect(result.output).toContain("settings.local")
   expect(read("settings.local")).toBe("local only")
   expect(git("rev-parse", "HEAD")).toBe(before)
+})
+
+test("a merge refused before it starts leaves local edits in the folder", async () => {
+  const { git, write, read, merge } = fixture()
+  write("settings.local", "local only")
+  write(".gitignore", "settings.local\n*.log\n")
+  write("new", "local work")
+  const result = await merge(true)
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain("Merge would overwrite ignored local files")
+  expect(result.stashBackup).toBeUndefined()
+  expect(read("new")).toBe("local work")
+  expect(read(".gitignore")).toBe("settings.local\n*.log\n")
+  expect(git("stash", "list")).toBe("")
+})
+
+test("a rebase a hook refuses puts the stashed edits back", async () => {
+  const { directory, git, write, read, merge } = fixture()
+  git("commit", "-q", "--allow-empty", "-m", "Feature work")
+  mkdirSync(join(directory, ".git", "no-hooks"))
+  writeFileSync(join(directory, ".git", "no-hooks", "pre-rebase"), "#!/bin/sh\nexit 1\n", { mode: 0o755 })
+  write("new", "local work")
+  const result = await merge(true, true)
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain("Local changes are back in place.")
+  expect(result.stashBackup).toBeUndefined()
+  expect(read("new")).toBe("local work")
 })
 
 test("a merge refuses to replace a directory containing ignored files", async () => {

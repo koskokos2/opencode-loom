@@ -290,6 +290,7 @@ function createFolders(ctx, data, titles) {
     suggestion,
     membership,
     removeMember,
+    returned: editor.returned,
   }
 }
 module.exports = { createFolders }

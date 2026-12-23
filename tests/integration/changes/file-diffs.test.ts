@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { fileDiff, type DiffMode } from "../../support/seams"
+import { fileDiff, parsePatch, type DiffMode } from "../../support/seams"
 import { createRepo, tempDir, type Repo } from "../../support/git-fixture"
-import { binaryBytes, fakeLfs, lfsPointer, lines } from "./helpers"
+import { binaryBytes, fakeLfs, lfsPointer, lines, startConflict } from "./helpers"
 
 const diff = (repo: Repo, path: string, mode: DiffMode, extra: Partial<Parameters<typeof fileDiff>[0]> = {}) =>
   fileDiff({ directory: repo.dir, path, mode, untracked: false, ...extra })
@@ -34,6 +34,61 @@ describe("text diffs", () => {
     const all = await diff(repo, "a.txt", "all")
     expect(removed(all.patch)).toEqual(["-base"])
     expect(added(all.patch)).toEqual(["+working"])
+  })
+
+  test("a file moved and then mostly rewritten is compared with its old version", async () => {
+    const repo = createRepo({ files: { "old.txt": lines(20) } })
+    repo.git("mv", "old.txt", "new.txt")
+    repo.write("new.txt", "line 1\n" + Array.from({ length: 30 }, (_, i) => `other ${i}\n`).join(""))
+    const { patch } = await diff(repo, "new.txt", "all", { oldPath: "old.txt" })
+    expect(patch.match(/^diff --git/gm)).toHaveLength(1)
+    expect(patch).toContain("rename from old.txt")
+    expect(parsePatch(patch)[0]).toMatchObject({ kind: "context", text: "line 1" })
+  })
+
+  test("a copy never brings in the changes of the file it came from", async () => {
+    const repo = createRepo({ files: { "source.txt": lines(20) } })
+    repo.write("copy.txt", lines(20)).write("source.txt", lines(20).replace("line 3\n", "changed\n"))
+    repo.git("add", "-A")
+    const { patch } = await diff(repo, "copy.txt", "staged", { oldPath: "source.txt" })
+    expect(patch.match(/^diff --git/gm)).toHaveLength(1)
+    expect(removed(patch)).toEqual([])
+    expect(added(patch)).toHaveLength(20)
+  })
+
+  test("before the first commit, all changes are compared with nothing", async () => {
+    const repo = createRepo({ files: { "a.txt": "one\n" } })
+    repo.git("update-ref", "-d", "HEAD")
+    repo.write("a.txt", "one\ntwo\n")
+    expect(added((await diff(repo, "a.txt", "all")).patch)).toEqual(["+one", "+two"])
+  })
+
+  test.each(["unstaged", "staged", "all"] as const)("a conflicted file shows its markers in %s", async (mode) => {
+    const repo = createRepo({ files: { "a.txt": "one\nbase\n" } })
+    startConflict(repo, "a.txt")
+    const { patch } = await diff(repo, "a.txt", mode)
+    expect(parsePatch(patch).map((line) => `${line.kind} ${line.text}`)).toEqual([
+      "add <<<<<<< HEAD",
+      "context main",
+      "add =======",
+      "add topic",
+      "add >>>>>>> topic",
+    ])
+  })
+
+  test("a file only one side of a conflict deleted shows what's left of it, if that differs from HEAD", async () => {
+    const repo = createRepo({ files: { "ours.txt": "base\n", "theirs.txt": "base\n" } })
+    repo.git("switch", "-q", "-c", "topic")
+    repo.remove("ours.txt").commit("Topic", { "theirs.txt": "topic\n" })
+    repo.git("switch", "-q", "main")
+    repo.remove("theirs.txt").commit("Main", { "ours.txt": "main\n" })
+    expect(() => repo.git("merge", "-q", "topic")).toThrow()
+    for (const mode of ["unstaged", "staged", "all"] as const) {
+      expect(added((await diff(repo, "theirs.txt", mode)).patch)).toEqual(["+topic"])
+      const kept = await diff(repo, "ours.txt", mode)
+      expect(kept).toMatchObject({ binary: false, tooLarge: false })
+      expect(parsePatch(kept.patch)).toEqual([])
+    }
   })
 
   test("a file with no changes in the mode has an empty patch", async () => {

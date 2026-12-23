@@ -13,8 +13,12 @@ export type GhRule = {
   stderr?: string
   code?: number
   delayMs?: number
+  /** A shell command to run in the call's folder instead; its output and exit code are the reply. */
+  run?: string
+  /** Answers a query for pull requests by repo and number with those listed here, by `owner/repo#number`. */
+  byRef?: Record<string, unknown>
 }
-/** One `gh` call: `stdin` is what `--input -` read, `input` what the file of `--input <file>` held. */
+/** One `gh` call: `stdin` is what `--input -` read, `input` what the file of `--input <file>` or `-F name=@<file>` held. */
 export type GhCall = { args: string[]; cwd: string; stdin: string; input?: string }
 
 const dir = () => {

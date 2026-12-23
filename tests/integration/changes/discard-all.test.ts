@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync } from "node:fs"
+import { chmodSync, existsSync } from "node:fs"
 import { discardAll } from "../../support/seams"
 import { createRepo, git, tempDir } from "../../support/git-fixture"
 import { startConflict, statusLines as status } from "./helpers"
@@ -15,6 +15,7 @@ describe("discarding everything", () => {
     expect(result.output).toContain("discard test one")
     expect(result.remaining).toBeUndefined()
     expect(status(repo.dir)).toEqual([])
+    expect(repo.git("reflog", "--format=%gs")).toBe("commit (initial): Initial")
     expect(repo.read("debug.log")).toBe("ignored\n")
     expect(result.stashBackup).toBe(repo.git("rev-parse", "stash@{0}"))
     expect(repo.git("log", "-1", "--format=%gs", "-g", "refs/stash")).toBe("On main: discard test one")
@@ -65,19 +66,27 @@ describe("discarding everything", () => {
     git(nested, "commit", "-qm", "Nested")
     const result = await discardAll(repo.dir, "deep nested discard")
     expect(result.ok).toBe(true)
-    expect(result.remaining).toEqual(["vendor/"])
+    expect(result.remaining).toEqual(["vendor/tool/"])
     expect(repo.read("vendor/tool/file.txt")).toBe("inside\n")
   })
 
-  // Only nested repositories at the top of an untracked folder are excluded from the stash; a deeper one with no
-  // commit makes git's stash fail after it has saved the changes.
-  test("a stash that fails after saving names the stash holding the changes", async () => {
+  test("a nested repository without commits doesn't stop the other changes from being discarded", async () => {
     const repo = createRepo()
     git(repo.dir, "init", "-q", repo.path("vendor/tool"))
     repo.write("vendor/tool/file.txt", "inside\n").write("README.md", "edited\n")
-    const result = await discardAll(repo.dir, "failed discard")
+    const result = await discardAll(repo.dir, "unborn nested discard")
+    expect(result).toMatchObject({ ok: true, remaining: ["vendor/tool/"] })
+    expect(repo.read("README.md")).toBe("# Fixture\n")
+    expect(repo.read("vendor/tool/file.txt")).toBe("inside\n")
+  })
+
+  // git saves the stash first, then can't put back a file in a folder it may not write to.
+  test("a stash that fails after saving names the stash holding the changes", async () => {
+    const repo = createRepo({ files: { "locked/file.txt": "inside\n" } })
+    repo.write("locked/file.txt", "edited\n")
+    chmodSync(repo.path("locked"), 0o555)
+    const result = await discardAll(repo.dir, "failed discard").finally(() => chmodSync(repo.path("locked"), 0o755))
     expect(result.ok).toBe(false)
-    expect(result.output).toContain("does not have a commit checked out")
     const saved = repo.git("stash", "list", "--format=%H")
     expect(result.output).toEndWith(`Stash ${saved} holds the changes; check the folder for any left behind.`)
   })

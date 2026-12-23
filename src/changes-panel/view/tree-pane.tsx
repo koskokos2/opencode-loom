@@ -2,11 +2,12 @@ import type { Context, Ui } from "@opencode/plugin/gui"
 import { For, Show } from "solid-js"
 import { Checkbox } from "../checkbox"
 import type { ChangesPanelDeps } from "../deps"
-import { stageStateOf } from "../file-state"
+import { bulkStageState } from "../bulk-stage"
 import type { createFileActions } from "./actions"
 import type { createCommit } from "./commit"
 import type { createCommitBox } from "./commit-box"
 import type { createFileList } from "./files"
+import { listedLabels } from "./listed-labels"
 import type { createTreeRows } from "./tree-rows"
 
 export type TreePaneDeps = {
@@ -34,6 +35,7 @@ export type TreePaneDeps = {
   treeShown: ReturnType<typeof createFileList>["treeShown"]
   treeWindow: ReturnType<typeof createTreeRows>["treeWindow"]
   ui: Ui
+  unlisted: ReturnType<typeof createFileList>["unlisted"]
   visibleFiles: ReturnType<typeof createFileList>["visibleFiles"]
   visibleTreeRows: ReturnType<typeof createTreeRows>["visibleTreeRows"]
 }
@@ -64,9 +66,11 @@ export function createTreePane(input: TreePaneDeps) {
     treeShown,
     treeWindow,
     ui,
+    unlisted,
     visibleFiles,
     visibleTreeRows,
   } = input
+  const labels = listedLabels(ctx, unlisted)
 
   const TreePane = () => (
     <aside
@@ -137,9 +141,9 @@ export function createTreePane(input: TreePaneDeps) {
       <div class="wcp-row wcp-all">
         <Show when={!readOnly()}>
           <Checkbox
-            state={stageStateOf(visibleFiles())}
-            label={ctx.t("changes.stageAll")}
-            onToggle={() => toggle(visibleFiles())}
+            state={bulkStageState(visibleFiles())}
+            label={labels.stageAll()}
+            onToggle={() => toggle(visibleFiles(), { bulk: true })}
           />
         </Show>
         <span class="wcp-name">
@@ -150,12 +154,12 @@ export function createTreePane(input: TreePaneDeps) {
         <span class="wcp-spacer" />
         <Show when={canRevert(visibleFiles())}>
           <span class="wcp-row-revert">
-            <ui.Tooltip value={ctx.t("changes.revertAll")}>
+            <ui.Tooltip value={labels.revertAll()}>
               <ui.IconButton
                 icon="arrow-undo-down"
                 size="small"
                 variant="ghost-muted"
-                label={ctx.t("changes.revertAll")}
+                label={labels.revertAll()}
                 onClick={() => void revert(visibleFiles())}
               />
             </ui.Tooltip>

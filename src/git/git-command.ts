@@ -1,8 +1,12 @@
 import { execFile, spawn } from "node:child_process"
 import { isAbsolute } from "node:path"
 import type { GitResult } from "../rpc/git-types"
+import { afterExit } from "./after-exit"
+import { GIT_ENV } from "./run"
 
 export const TIMEOUT_MS = 30_000
+/** Commits run hooks and signing, and pushes run hooks and an upload, so each gets as long as a folder's own Push. */
+export const COMMIT_TIMEOUT_MS = 5 * 60_000
 export const MAX_FILES = 25_000
 export const MAX_PATCH_BYTES = 4 * 1024 * 1024
 
@@ -10,48 +14,62 @@ export const MAX_PATCH_BYTES = 4 * 1024 * 1024
 // file inside a new directory. NUL separators keep paths unquoted.
 export const WORKING_STATUS = ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"]
 
-export const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" }
+export const ENV = { ...GIT_ENV, GIT_OPTIONAL_LOCKS: "0" }
 
-type Output = { code: number; stdout: string; stderr: string }
+/** `timedOut` is the limit in milliseconds, set when git was stopped for reaching it. */
+type Output = { code: number; stdout: string; stderr: string; timedOut?: number }
 
-export const git = (
-  directory: string,
-  args: string[],
-  signal?: AbortSignal,
-  timeout = TIMEOUT_MS,
-  env: NodeJS.ProcessEnv = ENV,
-) =>
+export const git = (directory: string, args: string[], signal?: AbortSignal, timeout = TIMEOUT_MS) =>
   new Promise<Output>((resolve) => {
-    execFile(
+    const child = execFile(
       "git",
       ["-C", directory, ...args],
-      { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env, windowsHide: true },
+      { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env: ENV, windowsHide: true },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : -1) : 0
+        // An abort or an oversized output also kills git, but with an error code of its own.
+        if (error?.killed && typeof error.code !== "string") return resolve({ code, stdout, stderr, timedOut: timeout })
         resolve({ code, stdout, stderr: stderr || (error && code === -1 ? error.message : "") })
       },
     )
+    // execFile only answers once the output closes.
+    let stdout = ""
+    let stderr = ""
+    child.stdout?.on("data", (chunk: string) => (stdout += chunk))
+    child.stderr?.on("data", (chunk: string) => (stderr += chunk))
+    afterExit(child, (code) => {
+      if (code !== null) resolve({ code, stdout, stderr })
+    })
   })
 
-export const fail = (output: Output, fallback: string): GitResult => ({
-  ok: false,
-  output: output.stderr.trim() || output.stdout.trim() || fallback,
-})
+const duration = (ms: number) => {
+  const [count, unit] = ms >= 60_000 ? [Math.round(ms / 60_000), "minute"] : [Math.round(ms / 1000), "second"]
+  return `${count} ${unit}${count === 1 ? "" : "s"}`
+}
 
-const topLevels = new Map<string, string>()
+/** `action` names what git was doing, for the message when it ran out of time. */
+export const fail = (output: Output, fallback: string, action = "Git"): GitResult => {
+  const text = output.stderr.trim() || output.stdout.trim()
+  if (output.timedOut === undefined) return { ok: false, output: text || fallback }
+  const late = `error: ${action} timed out after ${duration(output.timedOut)}.`
+  return { ok: false, output: text ? `${late}\n${text}` : late }
+}
+
 /**
  * The checkout's top level. git reports changed paths relative to it, so a folder inside a larger checkout reads
  * and acts on files from there. Falls back to `directory` when git can't tell, such as outside a repository.
+ * Asked every time: after a `git init` in the folder, an earlier answer would discard files in the outer checkout.
  */
 export const topLevel = async (directory: string, signal?: AbortSignal) => {
-  const known = topLevels.get(directory)
-  if (known) return known
   const output = await git(directory, ["rev-parse", "--show-toplevel"], signal)
-  if (output.code !== 0) return directory
-  const top = output.stdout.trim()
-  topLevels.set(directory, top)
-  return top
+  // Without an answer from git, paths meant for the top level could name other files inside the folder.
+  if (output.code === -1 && !signal?.aborted) throw new Error(fail(output, "Couldn't find the checkout.").output)
+  return output.code === 0 ? output.stdout.trim() : directory
 }
+
+/** The first few of `paths`, and how many more there are. */
+export const nameSome = (paths: readonly string[]) =>
+  paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "")
 
 export const checkPaths = (paths: string[]) =>
   paths.every((path) => path.length > 0 && !path.includes("\0") && !isAbsolute(path) && !path.split("/").includes(".."))
@@ -82,24 +100,31 @@ export const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/
 
 export const FULL_SHA = /^[0-9a-f]{40}$/
 
-export const gitStdin = (directory: string, args: string[], input: string, timeout = TIMEOUT_MS) =>
+export const gitStdin = (
+  directory: string,
+  args: string[],
+  input: string,
+  timeout = TIMEOUT_MS,
+  variables: Record<string, string> = {},
+) =>
   new Promise<Output>((resolve) => {
-    const child = spawn("git", ["-C", directory, ...args], { env: ENV, windowsHide: true })
+    const child = spawn("git", ["-C", directory, ...args], { env: { ...ENV, ...variables }, windowsHide: true })
     let stdout = ""
     let stderr = ""
     let done = false
-    const finish = (code: number) => {
+    const finish = (code: number, timedOut?: number) => {
       if (done) return
       done = true
       clearTimeout(timer)
-      resolve({ code, stdout, stderr })
+      resolve({ code, stdout, stderr, ...(timedOut !== undefined && { timedOut }) })
     }
     const timer = setTimeout(() => {
       child.kill("SIGTERM")
-      finish(-1)
+      finish(-1, timeout)
     }, timeout)
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")))
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")))
+    // Decoded as a stream, as a chunk can end inside a character.
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk))
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk))
     child.on("error", (error) => {
       stderr += error.message
       finish(-1)

@@ -1,3 +1,4 @@
+const { progressToast } = require("./busy-buttons")
 const { decodeSession } = require("./sessions")
 const { busyInside, sameCheckout } = require("./git-model")
 
@@ -19,7 +20,7 @@ async function createWorktree(server, projectID, from) {
     typeof json.directory !== "string" ||
     !json.directory
   )
-    throw new Error("Could not create a worktree")
+    throw new Error(reasonOf(json) || "Could not create a worktree")
   return json.directory
 }
 /** @param {string} parent @param {string} path */
@@ -63,9 +64,18 @@ function needsForce(json) {
   const detail = "data" in json ? json.data : json
   return !!detail && typeof detail === "object" && "forceRequired" in detail && detail.forceRequired === true
 }
-/** @param {WindowContext} ctx @param {TreeData} data @param {(directory:string)=>boolean} locked */
-function worktrees(ctx, data, locked) {
-  const { Server, Dialog, Toast, Tabs, Sessions } = ctx.services
+/** @param {unknown} json */
+function reasonOf(json) {
+  if (!json || typeof json !== "object") return ""
+  const detail = "data" in json ? json.data : json
+  return detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string"
+    ? detail.message
+    : ""
+}
+/** @param {WindowContext} ctx @param {TreeData} data @param {(directory:string)=>boolean} locked
+ * @param {Pick<ReturnType<typeof import("./git-actions").installGit>,"failures"|"fix"|"show">} git */
+function worktrees(ctx, data, locked, git) {
+  const { Composer, Server, Dialog, Toast, Tabs, Sessions, System } = ctx.services
   const pending = new Set()
   let disposed = false
   const isDisposed = () => disposed
@@ -79,10 +89,22 @@ function worktrees(ctx, data, locked) {
     const project = projectFor(directory)
     return !!project?.canonical && directory !== project.canonical && Server.IsLive()
   }
-  /** @param {Project} project @param {string} directory */
-  async function remove(project, directory) {
+  /** Moves the window from a deleted folder to the project's main one. A draft with anything in it stays open.
+   * @param {string} directory @param {string} main */
+  function leave(directory, main) {
+    const draft = Tabs.List().find((tab) => tab.active && tab.kind === "draft")
+    const shown = draft ? { serverId: draft.server, directory: draft.directory } : Sessions.Routed()
+    if (shown?.serverId !== "local" || !inside(directory, shown.directory)) return
+    const empty = draft && Composer.IsEmpty()
+    Tabs.Open({ server: "local", directory: main })
+    if (empty) Tabs.Close(draft.id)
+  }
+  /** @param {Project} project @param {string} directory
+   * @param {(title:string)=>()=>void} progress Reports what is running until its result is called. */
+  async function remove(project, directory, progress) {
     const { canonical, id: projectID } = project
     if (!canonical || canonical === directory) return
+    const main = canonical
     async function inspect() {
       if (
         locked(directory) ||
@@ -91,12 +113,12 @@ function worktrees(ctx, data, locked) {
       )
         throw new Error("Check for another worktree or Git action in this folder before continuing.")
       const [result, ids] = await Promise.all([
-        data.rpc("gitState", { directories: [directory, canonical], fresh: true }),
+        data.rpc("gitState", { directories: [directory], fresh: true }),
         sessionsIn(Server, projectID, directory),
       ])
       const state = result.states.find((s) => s.directory === directory)
-      if (!state || !result.states.some((s) => s.directory === canonical))
-        throw new Error("Could not verify both checkouts. Refresh Git status and try again.")
+      // The project's main folder can be a bare repository, which has no status to read.
+      if (!state) throw new Error("Could not verify this worktree. Refresh Git status and try again.")
       if (busyInside(directory, data.projects(), data.index.list(), new Set(data.agents.running.keys())))
         throw new Error("Wait for active sessions to finish before removing this worktree.")
       return { state, ids }
@@ -114,6 +136,7 @@ function worktrees(ctx, data, locked) {
     ]
       .filter(Boolean)
       .join("\n")
+    let finish = () => {}
     /** @param {boolean} force */
     async function attempt(force) {
       if (isDisposed() || Dialog.AnyOpen()) return
@@ -124,6 +147,7 @@ function worktrees(ctx, data, locked) {
         destructive: true,
       })
       if (!ok) return
+      finish = progress("Deleting worktree")
       const fresh = await inspect()
       if (disposed) return
       if (
@@ -134,10 +158,57 @@ function worktrees(ctx, data, locked) {
         throw new Error("The worktree changed. Check it before deleting.")
       return Server.RequestAsync("DELETE", "/api/worktree", { directory, projectID, force }, { server: "local" })
     }
+    let forced = false
     let result = await attempt(false)
-    if (result && !result.ok && needsForce(result.json)) result = await attempt(true)
+    if (result && !result.ok && needsForce(result.json)) {
+      forced = true
+      finish()
+      result = await attempt(true)
+    }
     if (!result) return
-    if (!result.ok) throw new Error("OpenCode could not remove the worktree.")
+    git.failures.delete(JSON.stringify([directory, "remove"]))
+    if (!result.ok) return failed(reasonOf(result.json) || "OpenCode could not remove the worktree.")
+    /** @param {string} output */
+    function failed(output) {
+      const at = System.Now()
+      /** @type {import("./git-actions").Run} */
+      const failure = {
+        plan: { directory, action: "remove" },
+        title: "Delete worktree",
+        runID: System.RandomId(),
+        at,
+        state,
+        output,
+        done: { ok: false, output },
+        fixIn: main,
+        report: {
+          action: `remove the linked worktree at ${directory}${forced ? ", discarding its uncommitted changes as I confirmed" : ""}`,
+          source: "Loom's Delete worktree",
+          directory,
+          at,
+          output,
+          details: [
+            { label: "Main folder of the project", text: main },
+            {
+              label: "How Loom runs it",
+              text: `asks OpenCode to remove the worktree${forced ? " with force" : ""}, which runs git worktree remove and unregisters it from OpenCode. The branch is kept. Afterwards Loom archives the worktree's ${ids.length} sessions.`,
+            },
+          ],
+        },
+      }
+      git.failures.set(JSON.stringify([directory, "remove"]), failure)
+      if (git.failures.size > 20) git.failures.delete(git.failures.keys().next().value || "")
+      Toast.Show({
+        variant: "error",
+        title: `Couldn't delete ${directory.split(/[\\/]/).pop()}`,
+        description: output.slice(0, 220),
+        persistent: true,
+        actions: [
+          { label: "Fix in new session", run: () => git.fix(failure) },
+          { label: "Show output", variant: "secondary", run: () => git.show(failure) },
+        ],
+      })
+    }
     let skipped = 0
     for (const id of ids) {
       try {
@@ -163,13 +234,12 @@ function worktrees(ctx, data, locked) {
           skipped++
         }
       } catch {
+        data.archiving.delete(id)
         skipped++
       }
     }
     if (disposed) return
-    const current = Sessions.Routed()
-    if (current?.serverId === "local" && inside(directory, current.directory))
-      Tabs.Open({ server: "local", directory: canonical })
+    leave(directory, canonical)
     if (skipped) Toast.Error(`Worktree removed. Could not archive ${skipped} sessions.`)
     else Toast.Show({ title: "Worktree deleted", description: directory })
   }
@@ -179,15 +249,19 @@ function worktrees(ctx, data, locked) {
     if (!project || isDisposed() || !Server.IsLive() || pending.has(directory) || locked(directory)) return
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     pending.add(directory)
+    let finish = () => {}
+    const progress = (/** @type {string} */ title) => (finish = progressToast(Toast, title, directory))
     try {
-      if (id === "worktree-remove") await remove(project, directory)
+      if (id === "worktree-remove") await remove(project, directory, progress)
       else if (id === "worktree-create") {
+        progress("Creating worktree")
         const path = await createWorktree(Server, project.id, directory)
         if (!disposed) Tabs.Open({ server: "local", directory: path })
       }
     } catch (e) {
       if (!disposed) Toast.Error(e instanceof Error ? e.message : "Worktree action failed.")
     } finally {
+      finish()
       pending.delete(directory)
       if (!disposed) void data.refresh()
     }

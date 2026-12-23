@@ -118,10 +118,16 @@ describe("re-running checks", () => {
       { args: ["run", "rerun"], stdout: "" },
     ])
     expect(await rerunChecks({ repo: "acme/web", runs: [11, 12, 13] })).toEqual({
+      ok: true,
+      output:
+        "Re-run started for 1 of 3 workflow runs. GitHub refused the rest:\nrun 11 cannot be rerun; it is still in progress\nCouldn't re-run workflow",
+      refused: [11, 12],
+    })
+    expect(ghCalls()).toHaveLength(3)
+    expect(await rerunChecks({ repo: "acme/web", runs: [11, 12] })).toEqual({
       ok: false,
       output: "run 11 cannot be rerun; it is still in progress\nCouldn't re-run workflow",
     })
-    expect(ghCalls()).toHaveLength(3)
   })
 
   test("reports a refused job, or a generic message when gh prints nothing", async () => {

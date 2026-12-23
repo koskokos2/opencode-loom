@@ -953,6 +953,9 @@
         display: flex;
         color: var(--amber);
       }
+      .attn.failed {
+        color: #f0647a;
+      }
       .mini {
         width: 14px;
         height: 14px;
@@ -1195,6 +1198,16 @@
         margin: -2px 11px 6px 5px;
         white-space: nowrap;
         overflow: hidden;
+      }
+      /* Centres the first mark over the 14px folder and pin icons. */
+      .astrip:has(> :first-child .prmark) {
+        padding-left: 1px;
+      }
+      .astrip:has(> :first-child .spin) {
+        padding-left: 2px;
+      }
+      .astrip:has(> :first-child .udot) {
+        padding-left: 3.5px;
       }
       .sgroup {
         display: inline-flex;
@@ -4254,7 +4267,7 @@
     <main id="top">
       <div class="wrap">
         <p class="lede">
-          The demos use the Desktop 2.5 layout. In the local 2.6.4 preview, choose <strong>Sidebar</strong> in Desktop.
+          The demos use the Desktop 2.5 layout. In the local 2.6.7 preview, choose <strong>Sidebar</strong> in Desktop.
           Loom defaults to <strong>Fit Sidebar</strong> and keeps any layout you’ve already saved. Click the filter to
           see idle counts, pick an age and adjust folder rules together. Right-click it for
           <strong>Recent searches</strong>, <strong>Filter by activity</strong>, <strong>Loom: Sessions</strong> and
@@ -4289,44 +4302,47 @@
           waits for the current step and leaves edits in the original folder. <strong>Archive</strong> works immediately
           with <strong>Undo</strong>. Click ✱ to stage or unstage files and lines directly. <strong>Draft</strong> asks
           the model for an editable message immediately. <strong>Commit</strong> and
-          <strong>Commit &amp; Push</strong> run directly. The rocket stages everything, drafts, commits and pushes. It
-          asks first about overlapping edits and stops if they change. If drafting fails,
-          <strong>Inbox → Retry drafting</strong> regenerates just the message. Select lines for an editable agent
-          question or a GitHub review comment. Choose <strong>Last agent turn</strong> for the session’s latest edits or
-          <strong>Commits</strong> to compare branch revisions against the PR target or saved review base. Each session
-          remembers its comparison per checkout. Use <strong>Open in editor</strong> on the toolbar or in
-          <strong>More options</strong> for the checkout. Use the button beside <strong>Copy path</strong> for the local
-          file in Git changes or a PR thread. In <strong>Pull requests</strong>, combine sources, collapse priority
-          groups or paste a GitHub PR link. The first visit opens on <strong>Threads</strong>. Only sources containing
-          the linked PR count it. Each preview remembers its own section and reading position. Counts show unresolved
-          threads, read progress and passing checks. Narrow panels keep the icons and counts. Click the branch to copy
-          it or a comment’s age to open it on GitHub. Read comments start folded. <strong>Mark all read</strong> offers
-          <strong>Undo</strong>. Hover <strong>Reviewers</strong> for avatars and statuses. Avatars also appear
-          throughout long conversations and multi-file reviews, with initials when unavailable. Expand the reviewer list
-          to see dismissed approvals and outstanding code owner reviews. Write, reply and edit in the panel. Your draft
-          stays open when a new reply arrives. Use <strong>Attach</strong> to add a removable chip to the composer.
-          Choose <strong>Reply &amp; resolve</strong> to post and close a thread, <strong>Commit suggestion</strong> to
-          apply matching lines, or <strong>Fix</strong> to prepare an editable agent draft. Submit a review or merge
-          from the header. Check durations and open logs in <strong>Checks</strong>. Track pending merges in
+          <strong>Commit &amp; Push</strong> run directly. The rocket stages everything except nested repositories,
+          drafts, commits and pushes. It asks first about overlapping edits and stops if they change. Your commit hooks
+          and signing apply. If drafting fails, <strong>Inbox → Retry drafting</strong> regenerates just the message.
+          Select lines for an editable agent question or a GitHub review comment. Choose
+          <strong>Last agent turn</strong> for the session’s latest edits or <strong>Commits</strong> to compare branch
+          revisions against the PR target or saved review base. Each session remembers its comparison per checkout. Use
+          <strong>Open in editor</strong> on the toolbar or in <strong>More options</strong> for the checkout. Use the
+          button beside <strong>Copy path</strong> for the local file in Git changes or a PR thread. In
+          <strong>Pull requests</strong>, combine sources, collapse priority groups or paste a GitHub PR link. The first
+          visit opens on <strong>Threads</strong>. Only sources containing the linked PR count it. Each preview
+          remembers its own section and reading position. Counts show unresolved threads, read progress and passing
+          checks. Narrow panels keep the icons and counts. Click the branch to copy it or a comment’s age to open it on
+          GitHub. Read comments start folded. <strong>Mark all read</strong> offers <strong>Undo</strong>. Hover
+          <strong>Reviewers</strong> for avatars and statuses. Avatars also appear throughout long conversations and
+          multi-file reviews, with initials when unavailable. Expand the reviewer list to see dismissed approvals and
+          outstanding code owner reviews. Write, reply and edit in the panel. Your draft stays open when a new reply
+          arrives. Use <strong>Attach</strong> to add a removable chip to the composer. Choose
+          <strong>Reply &amp; resolve</strong> to post and close a thread, <strong>Commit suggestion</strong> to apply
+          matching lines, or <strong>Fix</strong> to prepare an editable agent draft. Submit a review or merge from the
+          header. Check durations and open logs in <strong>Checks</strong>. Track pending merges in
           <strong>Inbox</strong>. Use <strong>Mark seen</strong> to clear new reply indicators.
           <strong>View image</strong> loads a GitHub attachment on demand. Loom remembers your place in each discussion.
           <strong>Open in tab</strong> keeps the PR beside your local session without switching branches. Click the file
           count to read the diff, or a thread’s file path to jump to the line. A matching local clone is used
           automatically, so you can inspect individual commits. An open diff follows new commits in place, or waits
-          behind <strong>New commits</strong> while you select lines or write. If the clone is unavailable, you can
-          still review the GitHub diff when Loom verifies the PR and account. <strong>Add to composer</strong> inserts a
-          Sprint ticket’s ID and title. Choose <strong>Review PR</strong> for a new worktree or
-          <strong>No checkout</strong>. The shortcut <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard
-          for a PR link. The optional macOS <strong>Review PR in Loom</strong> service copies a selected link and checks
-          that OpenCode is in front before sending the shortcut. If macOS blocks the keystroke, press it yourself in
-          OpenCode. Choose <strong>Install or replace</strong> to update it. Agent-created PRs can open automatically or
-          appear above the composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>.
-          Click ↓ to pull or ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree
-          or delete a linked checkout. Routine pushes, pulls, branch switches and clean merges run directly. Rebasing
-          pushed commits requires confirmation. Git runs in the background with a small notice. Choose
-          <strong>Show output</strong> for Git’s log, or reopen failures in <strong>Inbox</strong>. In
-          <strong>Git activity</strong>, inspect staged, unstaged and untracked changes before restoring a backup.
-          <strong>Fix in new session</strong> prepares a draft for you to review.
+          behind <strong>New commits</strong> while you select lines or write. Going back to a recent diff shows it as
+          you left it while Loom checks for anything newer. If the clone is unavailable, you can still review the GitHub
+          diff when Loom verifies the PR and account. <strong>Add to composer</strong> inserts a Sprint ticket’s ID and
+          title. Choose <strong>Review PR</strong> for a new worktree, <strong>Update and review</strong> for a clean
+          checkout that’s behind, or <strong>No checkout</strong>. The shortcut
+          <kbd data-keys="mod alt shift E">⌘⌥⇧E</kbd> checks the clipboard for a PR link. The optional macOS
+          <strong>Review PR in Loom</strong> service copies a selected link and checks that OpenCode is in front before
+          sending the shortcut. If macOS blocks the keystroke, press it yourself in OpenCode. Choose
+          <strong>Install or replace</strong> to update it. Agent-created PRs can open automatically or appear above the
+          composer. Press <kbd data-keys="mod alt F">⌘⌥F</kbd> to toggle <strong>Full width</strong>. Click ↓ to pull or
+          ↑ to push. The folder menu also lets you switch branches, merge, rebase, create a worktree or delete a linked
+          checkout. Routine pushes, pulls, branch switches and clean merges run directly. Rebasing pushed commits
+          requires confirmation. Git runs in the background with a small notice. Choose <strong>Show output</strong> for
+          Git’s log, or reopen failures in <strong>Inbox</strong>. In <strong>Git activity</strong>, inspect staged,
+          unstaged and untracked changes before restoring a backup. <strong>Fix in new session</strong> prepares a draft
+          for you to review.
         </p>
       </div>
       <div id="tour-parts" hidden>
@@ -4393,6 +4409,13 @@
             ><span><b>Waiting</b>A permission request or a question from the session or one of its subagents.</span>
           </div>
           <div>
+            <span class="sym app" style="color: #f0647a; background: #161616"
+              ><svg class="ic"><use href="#i-attn" /></svg></span
+            ><span
+              ><b>Failed</b>The last run failed and nobody has opened the session yet. Opening it clears the mark.</span
+            >
+          </div>
+          <div>
             <span class="sym app" style="background: #161616"><span class="spin"></span></span
             ><span><b>Running</b>Shown with the run time, counted through subagent handoffs and queued prompts.</span>
           </div>
@@ -4408,8 +4431,8 @@
             <span class="sym app" style="background: #161616"
               ><svg class="ic"><use href="#i-folder" /></svg></span
             ><span
-              ><b>Collapsed folder</b>Shows its most urgent marker, waiting first, then running, then unread. Waiting or
-              unread sessions past Show more mark the button the same way.</span
+              ><b>Collapsed folder</b>Shows its most urgent marker, waiting first, then failed, running and unread.
+              Waiting, failed or unread sessions past Show more mark the button the same way.</span
             >
           </div>
           <div>
@@ -4478,7 +4501,7 @@
                 <div class="set-card">
                   <div class="set-row">
                     <div class="lab">
-                      <b>Worktree sidebar · 2.6.4 preview</b>
+                      <b>Worktree sidebar · 2.6.7 preview</b>
                       <span data-fit-hint>Hover for +, Close draft or Archive.</span>
                     </div>
                     <select aria-label="Worktree sidebar" data-fit-preview>
@@ -4564,12 +4587,12 @@
                     <div class="lab">
                       <b id="l-strip-style">Activity strip</b
                       ><span
-                        >A line under the left sidebar's search with sessions waiting for you, running and unread, and
-                        the folders' open PRs. Marks gives up to three sessions in a state a mark each that opens it.
-                        Larger groups show one icon and a number, and list just those sessions when clicked. When the
-                        line runs out of room, running, unread and PR groups also shrink to one icon and a number.
-                        Counts always shows one icon and a number per state. Click a session count of one to open it.
-                        Off hides the strip.</span
+                        >A line under the left sidebar's search with sessions waiting for you, failed, running and
+                        unread, and the folders' open PRs. Marks gives up to three sessions in a state a mark each that
+                        opens it. Larger groups show one icon and a number, and list just those sessions when clicked.
+                        When the line runs out of room, running, unread, PR and failed groups also shrink to one icon
+                        and a number. Counts always shows one icon and a number per state. Click a session count of one
+                        to open it. Off hides the strip.</span
                       >
                     </div>
                     <select class="asel" data-set="stripStyle" aria-labelledby="l-strip-style">
@@ -4607,8 +4630,8 @@
                       <b id="l-session-order">Session order</b
                       ><span
                         >How sessions are sorted within each folder in the left sidebar and the pop-up's All tab. By
-                        status lists the ones waiting for you first, then unread, then running, then the rest, each
-                        group newest first. Pinned sessions stay on top either way.</span
+                        status lists the ones waiting for you first, then unread or failed, then running, then the rest,
+                        each group newest first. Pinned sessions stay on top either way.</span
                       >
                     </div>
                     <select class="asel" data-set="sessionOrder" aria-labelledby="l-session-order">
@@ -4798,11 +4821,11 @@
             <b>Find a session by what was said in it</b><kbd>History</kbd>
           </button>
           <p>
-            On Desktop 2.6.4, <kbd data-keys="mod alt S">⌘⌥S</kbd> selects the sidebar query and
+            On Desktop 2.6.7, <kbd data-keys="mod alt S">⌘⌥S</kbd> selects the sidebar query and
             <kbd data-keys="mod shift F">⌘⇧F</kbd> opens OpenCode’s search. On 2.5 the latter focuses Loom when it’s
             visible. <kbd>↑</kbd> and <kbd>↓</kbd> move through the matches, and <kbd>↵</kbd> opens the highlighted one.
             <kbd>⇧↵</kbd> or <kbd>⇧</kbd>-click opens it and keeps the search. <kbd>↑</kbd> in the empty box brings back
-            your last search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100. In the 2.6.4 preview,
+            your last search, and <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> step through the last 100. In the 2.6.7 preview,
             finish or cancel text composition before using the default <strong>Sessions</strong> shortcut. Your
             candidate stays in the field where you started typing.
           </p>
@@ -4973,7 +4996,7 @@
                 ↵ opens the PR panel in the folder that has the branch, right in the current session if you’re already
                 there. What’s holding it up sits under the header, each with its fix. The Threads tab opens on the
                 threads <strong>Waiting for you</strong>; the chips beside it add <strong>Waiting on others</strong> and
-                <strong>Resolved</strong>, which start collapsed. In a wide 2.6.4 review, choose a file to jump to its
+                <strong>Resolved</strong>, which start collapsed. In a wide 2.6.7 review, choose a file to jump to its
                 first matching thread. The files button at the end of the thread bar hides the list for more room, or
                 opens it in a popup when the panel is narrow. Resolving a thread refreshes <strong>Inbox</strong> even
                 when the branch is checked out.
@@ -5107,8 +5130,9 @@
               <h3><span class="rflow-n">8</span>Commit and push</h3>
               <p>
                 <strong>Draft</strong> writes a message in the repo’s style; edit it, then
-                <strong>Commit &amp; Push</strong> runs immediately. The rocket stages everything, drafts, commits and
-                pushes automatically. It stops if the branch, revision, staged files or push destination changes. Open
+                <strong>Commit &amp; Push</strong> runs immediately. The rocket stages everything except nested
+                repositories, drafts, commits and pushes automatically. It stops if the branch, revision, staged files
+                or push destination changes, and doesn’t push a commit whose files a hook changed. Open
                 <strong>Inbox → Needs you</strong> to review a failure, retry drafting or push without committing again.
                 If the commit or the push fails,
                 <strong>Fix in new session</strong>
@@ -5159,7 +5183,7 @@
         </div>
         <div class="changes-gallery" id="diff-workspace" data-present="changes">
           <div class="demo-picker" id="changes-picker" role="group" aria-label="Choose a live Git changes demo">
-            <button type="button" aria-controls="diff-preview" aria-pressed="true">2.6.4 preview</button>
+            <button type="button" aria-controls="diff-preview" aria-pressed="true">2.6.7 preview</button>
             <button type="button" aria-controls="diff-words" aria-pressed="false">Spot the real change</button>
             <button type="button" aria-controls="diff-move" aria-pressed="false">Follow moved code</button>
             <button type="button" aria-controls="diff-ask" aria-pressed="false">Ask about lines</button>
@@ -5180,10 +5204,10 @@
             </p>
             <details class="try">
               <summary>What appears while Git changes opens?</summary>
-              The first launch may download Desktop’s browser engine. Once the viewer opens, it reads the checkout.
-              <div class="wcp-empty wcp-empty-state">Starting Git changes…</div>
+              One spinner stays until the diff is ready. The first launch may take longer while Desktop downloads its
+              browser engine.
               <div class="wcp-empty wcp-empty-state">
-                <span class="wcp-loading"><span class="wts-spinner" aria-hidden="true"></span>Loading…</span>
+                <span class="wcp-loading"><span class="wts-spinner" aria-hidden="true"></span>Loading</span>
               </div>
             </details>
           </div>
@@ -5339,26 +5363,29 @@
               <h2>Install Loom in one command.</h2>
               <p class="lede">
                 The <a href="https://opencode.ai/docs/#cli">OpenCode V2 CLI</a> installs Loom from GitHub and adds it to
-                your global config. Stable follows verified builds. Development follows the latest changes on main. For
-                the local Desktop 2.6.4 preview, add the checkout path to <code>plugins</code> instead. Remove duplicate
-                entries and restart Desktop and any separate server when switching builds.
+                your global config. Development follows the latest changes on main. A Stable channel for verified builds
+                is on its way. For the local Desktop 2.6.7 preview, add the checkout path to
+                <code>plugins</code> instead. Remove duplicate entries and restart Desktop and any separate server when
+                switching builds.
               </p>
             </div>
           </div>
 
           <div class="install-command">
             <div class="install-channel" role="radiogroup" aria-label="Update channel">
-              <label><input type="radio" name="install-channel" value="stable" checked />Stable</label>
-              <label><input type="radio" name="install-channel" value="main" />Development</label>
+              <label
+                ><input type="radio" name="install-channel" value="stable" disabled />Stable (not available yet)</label
+              >
+              <label><input type="radio" name="install-channel" value="main" checked />Development</label>
               <span id="channel-description" aria-live="polite"
-                >Nightly after all checks pass, including frame-by-frame diff tests.</span
+                >Each new commit on main, before stable verification.</span
               >
             </div>
             <div class="code">
-              <button class="copy" data-copy="opencode plugin add github:koskokos2/opencode-loom#stable">
+              <button class="copy" data-copy="opencode plugin add github:koskokos2/opencode-loom#main">
                 <svg class="ic"><use href="#i-copy" /></svg>Copy
               </button>
-              <pre><span class="p">$ </span><span id="install-line">opencode plugin add github:koskokos2/opencode-loom#stable</span></pre>
+              <pre><span class="p">$ </span><span id="install-line">opencode plugin add github:koskokos2/opencode-loom#main</span></pre>
             </div>
           </div>
           <div class="after">
@@ -5923,6 +5950,7 @@
             : `<button type="button" class="mini" data-act="archive" data-tip="Archive" aria-label="Archive">${ic("archive")}</button>`
         function statusHTML(s, key) {
           if (s.status === "waiting") return `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
+          if (s.status === "failed") return `<span class="attn failed" data-tip="Failed">${ic("attn")}</span>`
           if (s.status === "running")
             return `<span class="tm" data-run="${key}">${fmtElapsed(s.elapsed)}</span><span class="spin"></span>`
           if (s.status === "unread") return `<span class="udot wts-dot wts-dot-unread" data-tip="Unread"></span>`
@@ -5932,6 +5960,8 @@
           const ss = f.sessions
           if (ss.some((s) => s.status === "waiting"))
             return `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
+          if (ss.some((s) => s.status === "failed"))
+            return `<span class="attn failed" data-tip="Failed">${ic("attn")}</span>`
           if (ss.some((s) => s.status === "running")) return `<span class="spin" data-tip="Running"></span>`
           const n = ss.filter((s) => s.status === "unread").length
           if (n)
@@ -6015,7 +6045,7 @@
         function folderAgo(f) {
           return f.sessions.length ? Math.min(...f.sessions.map(ago)) : Infinity
         }
-        const STATUS_RANK = { waiting: 0, unread: 1, running: 2 }
+        const STATUS_RANK = { waiting: 0, unread: 1, failed: 1, running: 2 }
         function sortedSessions(f, byStatus) {
           const rank = (s) =>
             !byStatus ? 0 : s.active && s.heldRank != null ? s.heldRank : (STATUS_RANK[s.status] ?? 3)
@@ -6024,7 +6054,13 @@
             .sort((a, b) => (b[0].pinned ? 1 : 0) - (a[0].pinned ? 1 : 0) || rank(a[0]) - rank(b[0]))
         }
         // Mirrors the plugin's sidebar filter: session states (reset each run) and folder options, behind a funnel.
-        const SF_LABEL = { waiting: "Waiting for you", running: "Running", unread: "Unread", other: "Other" }
+        const SF_LABEL = {
+          waiting: "Waiting for you",
+          failed: "Failed",
+          running: "Running",
+          unread: "Unread",
+          other: "Other",
+        }
         // Idle folder: no sessions, changes, commits to push or open/draft PR (merged PRs and pulls don't count). The
         // filter can be told to ignore changes and commits to push. Grouped folders never hide.
         // While idle sessions are hidden, only the sessions still shown keep a folder active.
@@ -6037,7 +6073,7 @@
         const idleSession = (s, days) =>
           !s.active &&
           !s.pinned &&
-          !["waiting", "running", "unread"].includes(s.status) &&
+          !["waiting", "failed", "running", "unread"].includes(s.status) &&
           (!days || ageDays(s) >= days)
         const IDLE_AFTER = [
           [0, "Now", "Idle as soon as it's read"],
@@ -6067,7 +6103,7 @@
           return `<div class="cp-flt-menu sfmenu" role="menu" aria-label="Filter sessions and folders">
     <div class="cp-flt-head"><span>Filter</span>${active ? '<button type="button" data-sf-reset>Reset</button>' : ""}</div>
     ${row("data-sf-idle", !!flt.hideIdle, "Hide idle sessions", sessions)}
-    <div class="sfsub">Not open, pinned, waiting, running or unread</div>
+    <div class="sfsub">Not open, pinned, waiting, failed, running or unread</div>
     <div class="sfage" role="radiogroup" aria-label="Idle after">${IDLE_AFTER.map(([d, l, tip]) => `<button type="button" role="radio" aria-checked="${flt.idleAfter === d}" data-sf-age="${d}" data-tip="${tip}">${l}</button>`).join("")}</div>
     <div class="sfsep"></div>
     ${row("data-sf-idle-folders", !!flt.hideIdleFolders, "Hide idle folders", folders)}
@@ -6084,11 +6120,11 @@
             if (!m.folders.find((f) => f.name === s.folder)?.hidden)
               all.push({ s, folder: s.folder, target: `data-pg="${i}"` })
           })
-          const states = ["waiting", "running", "unread"]
+          const states = ["waiting", "failed", "running", "unread"]
           const slots = Object.fromEntries(states.map((st) => [st, all.filter((x) => x.s.status === st)]))
           const prs = m.folders.filter((f) => !f.hidden && (f.pr === "open" || f.pr === "draft"))
           const counts = { ...Object.fromEntries(states.map((st) => [st, slots[st].length])), pr: prs.length }
-          const markWidth = { waiting: 15, running: 13, unread: 10, pr: 16 }
+          const markWidth = { waiting: 15, failed: 15, running: 13, unread: 10, pr: 16 }
           const folded = new Set(states.filter((st) => counts[st] > 3))
           const needed = () =>
             Object.entries(counts).reduce(
@@ -6096,17 +6132,18 @@
                 sum + (!n ? 0 : 12 + (folded.has(st) ? markWidth[st] + 4 + String(n).length * 7 : n * markWidth[st])),
               0,
             )
-          for (const st of ["running", "unread", "pr", "waiting"]) {
+          for (const st of ["running", "unread", "pr", "failed", "waiting"]) {
             if (!width || needed() <= width) break
             if (counts[st] > 1) folded.add(st)
           }
           if (countsOnly) for (const st of [...states, "pr"]) folded.add(st)
           const mark = {
             waiting: `<span class="attn">${ic("attn")}</span>`,
+            failed: `<span class="attn failed">${ic("attn")}</span>`,
             running: '<span class="spin"></span>',
             unread: '<span class="udot wts-dot wts-dot-unread"></span>',
           }
-          const label = { waiting: "waiting for you", running: "running", unread: "unread" }
+          const label = { waiting: "waiting for you", failed: "failed", running: "running", unread: "unread" }
           const groups = states
             .map((st) => {
               const list = slots[st]
@@ -6170,7 +6207,7 @@
                 : s.status || c.time
                   ? statusHTML(s, global ? "" : `${fi}:${si}`)
                   : ""
-            return `<div class="row wts-row wts-session-row sess ${s.active ? "active wts-active" : ""} ${s.status === "unread" ? "unread wts-unread" : ""}" ${attrs}${nav}>${pin}<span class="ttl wts-label" data-mq="end">${esc(s.title)}</span>${sessionButton(s.draft)}${folder}${status}</div>`
+            return `<div class="row wts-row wts-session-row sess ${s.active ? "active wts-active" : ""} ${["unread", "failed"].includes(s.status) ? "unread wts-unread" : ""}" ${attrs}${nav}>${pin}<span class="ttl wts-label" data-mq="end">${esc(s.title)}</span>${sessionButton(s.draft)}${folder}${status}</div>`
           }
           let rows = ""
           m.pinned.forEach((s, pg) => {
@@ -6265,7 +6302,7 @@
                 : ""
             const meta = `${c.branch || c.counts ? prIcon(f) : ""}${dot}${c.branch && f.branch ? `<span class="wts-branch-line"><span class="br wts-branch" data-mq="mid">${esc(f.branch)}</span></span>` : ""}${git ? `<span class="counts wts-git">${git}</span>` : ""}`
             rows += `<div class="fgroup wts-worktree wts-flat ${collapsed || !list.length ? "wts-collapsed" : ""}">`
-            rows += `<div class="row wts-row wts-worktree-row fold ${collapsed && hasActive ? "active" : ""} ${empty ? "empty" : ""}" data-f="${fi}" draggable="true"${nav} data-tip="~/dev/${esc(f.name)}">
+            rows += `<div class="row wts-row wts-worktree-row fold ${collapsed && hasActive ? "active" : ""} ${empty ? "empty" : ""}" data-f="${fi}" draggable="true"${nav}${nameScrolls() ? "" : ` data-tip="~/dev/${esc(f.name)}"`}>
       <span class="ficon wts-folder-icon">${ic(collapsed ? "folder" : "folder-open")}</span>
       <div class="fstack wts-stack"><span class="fname" data-mq="mid">${esc(f.name)}</span><div class="meta wts-meta">${meta}</div></div>
       <span class="wts-actions"><button type="button" class="wts-add" data-act="new" aria-label="New session in this worktree" data-tip="New session in this worktree">${ic("plus")}</button></span>
@@ -6291,6 +6328,8 @@
                   const hiddenUnread = hiddenSessions.filter((s) => s.status === "unread").length
                   if (hiddenSessions.some((s) => s.status === "waiting"))
                     rows += `<span class="attn" data-tip="Waiting for you">${ic("attn")}</span>`
+                  else if (hiddenSessions.some((s) => s.status === "failed"))
+                    rows += `<span class="attn failed" data-tip="Failed">${ic("attn")}</span>`
                   else if (hiddenUnread)
                     rows += `<span class="wts-unread-count" data-tip="${hiddenUnread} unread"><span class="udot wts-dot wts-dot-unread"></span></span>`
                 }
@@ -6324,7 +6363,7 @@
           s.active = true
           // Like the plugin, the opened session keeps its status rank until another one is opened.
           s.heldRank = STATUS_RANK[s.status] ?? 3
-          if (s.status === "unread") s.status = null
+          if (s.status === "unread" || s.status === "failed") s.status = null
           return s
         }
 
@@ -6607,7 +6646,7 @@
             }
             const run = () => {
               const title = kind === "pull" ? "Pull" : "Push"
-              const progress = toast(kind === "pull" ? "Pulling…" : "Pushing…")
+              const progress = toast(kind === "pull" ? "Pulling" : "Pushing")
               setTimeout(() => {
                 progress.remove()
                 if (kind === "push" && f.pushFailure)
@@ -6912,7 +6951,7 @@
           })
           function sessionItems(row, fi, si, pg) {
             const s = pg != null ? m.pinned[pg] : m.folders[fi].sessions[si]
-            const unread = s.status === "unread"
+            const unread = s.status === "unread" || s.status === "failed"
             return [
               [
                 unread ? "Mark as read" : "Mark as unread",
@@ -7362,7 +7401,7 @@
                 "Filter by activity",
                 () =>
                   show(
-                    ["waiting", "running", "unread"].map((kind) => [
+                    ["waiting", "failed", "running", "unread"].map((kind) => [
                       `Only ${kind}`,
                       () => {
                         filter.only = filter.only === kind ? null : kind
@@ -9512,7 +9551,7 @@
             title: "Git status",
             size: "large",
             description:
-              "Local checks start when the window opens and pause when it loses focus. Background fetch runs separately.",
+              "Local checks start when the window opens and pause when it is hidden. Background fetch runs separately.",
             body: `<div class="wts-git-watcher">
               <div class="wts-git-diagnostics">
                 <div class="wts-git-runtime">
@@ -9882,7 +9921,7 @@
                 if (s.status) out.push({ s, f, fi, si })
               })
           })
-          const rank = { waiting: 0, unread: 1, running: 2 }
+          const rank = { waiting: 0, failed: 0, unread: 1, running: 2 }
           return out.sort((a, b) => rank[a.s.status] - rank[b.s.status])
         }
         const newList = () => {
@@ -10026,7 +10065,7 @@
               modes +
               ["waiting", "unread", "running"]
                 .map((kind, i) => {
-                  const group = l.filter((x) => x.s.status === kind)
+                  const group = l.filter((x) => x.s.status === kind || (!i && x.s.status === "failed"))
                   const pr =
                     i === 0 && failed
                       ? `<div class="row" data-nav data-prn="${REQ[0].n}"><span class="ttl">#${REQ[0].n} · Integration checks failed</span>${later("checks")}</div>`
@@ -10042,7 +10081,7 @@
                     group
                       .map(
                         (x) =>
-                          `<div class="row sess flat ${x.s.status === "unread" ? "unread" : ""}" data-nav data-f="${x.fi}" data-s="${x.si}"><span class="ttl" data-mq="end">${esc(x.s.title)}</span><span class="fr ctx" data-tip="${esc(x.f.branch)}">${esc(x.f.name)}</span>${statusHTML(x.s, x.fi + ":" + x.si)}${later(`${x.fi}:${x.si}`)}</div>`,
+                          `<div class="row sess flat ${["unread", "failed"].includes(x.s.status) ? "unread" : ""}" data-nav data-f="${x.fi}" data-s="${x.si}"><span class="ttl" data-mq="end">${esc(x.s.title)}</span><span class="fr ctx" data-tip="${esc(x.f.branch)}">${esc(x.f.name)}</span>${statusHTML(x.s, x.fi + ":" + x.si)}${later(`${x.fi}:${x.si}`)}</div>`,
                       )
                       .join("")
                   )
@@ -10105,8 +10144,8 @@
         }
         function paintPop(keepFocus) {
           const n =
-            activeList().filter((x) => x.s.status === "waiting" && !P.snoozed.has(`${x.fi}:${x.si}`)).length +
-            ["checks", "collision"].filter((id) => !P.snoozed.has(id)).length
+            activeList().filter((x) => ["waiting", "failed"].includes(x.s.status) && !P.snoozed.has(`${x.fi}:${x.si}`))
+              .length + ["checks", "collision"].filter((id) => !P.snoozed.has(id)).length
           const ph = P.step
             ? "Search aliases"
             : P.tab === 0 && P.msg
@@ -10828,7 +10867,7 @@
             chapter: "End of tour",
             siteChapter: "Loom",
             title: "Make Loom your first stop.|Review theirs. Merge yours.",
-            lede: "Read the diff, ask the agent about a line and leave your review in the same window. For the Desktop 2.6.4 preview, register the local checkout once and restart Desktop.",
+            lede: "Read the diff, ask the agent about a line and leave your review in the same window. For the Desktop 2.6.7 preview, register the local checkout once and restart Desktop.",
           },
         ]
         const {
@@ -10895,6 +10934,7 @@
         glanceM.folders[0].pushFailure = "Git rejected the push: the remote branch has commits you don’t have locally."
         glanceM.folders[1].sessions[2].status = "waiting"
         glanceM.folders[1].sessions[3].status = "unread"
+        glanceM.folders[1].sessions[4].status = "failed"
         const glanceEl = $('[data-present="status-sidebar"]')
         mountSidebar(glanceEl, glanceM, { time: false })
         const prCase = (name, branch, prn, prt, pr) => ({

@@ -4,14 +4,17 @@ const { copyControl, copied } = require("./pr-copy")
 const { byline, inlineStatus } = require("./pr-author")
 const { reviewerItems } = require("./pr-reviewers")
 const { plural, t } = require("./pr-parts")
+const { busyButtons } = require("./busy-buttons")
 
 /** @typedef {import("./pr-history").Detail} Detail */
+/** @typedef {ReturnType<typeof busyButtons>} Buttons */
 
 /**
  * @param {WindowContext} ctx @param {Detail} pr @param {string} prefix @param {{narrow:boolean,inline:boolean}} layout
- * @param {{loading:boolean,refresh:()=>void,tools:UiNode[]}} options
+ * @param {{loading:boolean,refresh?:()=>void,tools:UiNode[],buttons?:Buttons}} options Without `refresh` its button is disabled.
  */
 function titleRow(ctx, pr, prefix, layout, options) {
+  const { buttons = busyButtons() } = options
   const kind = pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : pr.draft ? "draft" : "open"
   const name = { merged: "Merged", closed: "Closed", draft: "Draft", open: "Open" }[kind]
   const words = pr.title.split(/\s+/).filter(Boolean)
@@ -79,17 +82,17 @@ function titleRow(ctx, pr, prefix, layout, options) {
             ]),
           ]),
       ...options.tools,
-      options.loading
-        ? ui.box({ key: prefix + "refresh", w: 24, h: 24, center: true, label: "Refresh" }, [ui.loader({ size: 14 })])
-        : ui.iconButton({
-            key: prefix + "refresh",
-            icon: "refresh",
-            label: "Refresh",
-            help: "Refresh",
-            size: "small",
-            variant: "ghost-muted",
-            onPress: options.refresh,
-          }),
+      buttons.icon({
+        key: prefix + "refresh",
+        icon: "refresh",
+        label: "Refresh",
+        help: "Refresh",
+        size: "small",
+        variant: "ghost-muted",
+        busy: options.loading,
+        disabled: !options.refresh,
+        onPress: options.refresh,
+      }),
     ]),
   ])
 }
@@ -114,7 +117,7 @@ function joins(pr, width, actions) {
 
 /**
  * @param {WindowContext} ctx @param {Detail} pr @param {string} prefix
- * @param {{width:number,full:boolean,openDiff:()=>void,update:()=>void,updating:boolean,actions:UiNode[]}} options
+ * @param {{width:number,full:boolean,openDiff:()=>void,update:()=>void,updating:boolean,buttons?:Buttons,actions:UiNode[]}} options
  */
 function metaRows(ctx, pr, prefix, options) {
   const behind = pr.behindBy ?? 0
@@ -206,12 +209,12 @@ function metaRows(ctx, pr, prefix, options) {
               help: plural(notRequired ? "pr.behindNotRequired" : "pr.behindCount", behind, { base: pr.base }),
               hover: options.updating ? undefined : "surface-hover",
               hoverGroup: true,
-              opacity: options.updating ? 0.6 : undefined,
+              opacity: options.updating ? 0.5 : undefined,
               onPress: options.updating ? undefined : options.update,
             },
             [
-              options.updating
-                ? ui.loader({ size: 10 })
+              options.buttons?.spins(prefix + "behind", options.updating)
+                ? ui.loader({ size: 12 })
                 : ui.icon("refresh", { size: 12, color: "text-muted", hoverGroupColor: "text-base" }),
               ui.text(t("pr.behindUpdate"), { size: 11, color: "text-muted", hoverGroupColor: "text-base" }),
             ],

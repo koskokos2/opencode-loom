@@ -1,3 +1,4 @@
+const { busyButtons } = require("./busy-buttons")
 const { savedValue } = require("./stores")
 const { rerunJobs } = require("./generated/rerun-requests")
 const { mergeLabel } = require("./pr-merges")
@@ -25,10 +26,9 @@ function decision(rpc, pr, request) {
     action,
     note: request ? t("pr.requestChangesDescription", vars) : t("pr.approveDescription", vars),
     placeholder: request ? t("pr.requestChangesPlaceholder") : undefined,
-    busy: request ? t("pr.requestingChanges") : t("pr.approving"),
     success: request ? t("pr.requestedChangesToast", vars) : t("pr.approvedToast", vars),
     context: `${pr.title}\nAny pending review comments on this revision will be submitted.`,
-    draft: request ? { key: "request:" + pr.headSha, initial: "" } : undefined,
+    draft: request ? { key: "request", initial: "" } : undefined,
     write(body, next) {
       if (!canReview(next) || next.viewerReview !== pr.viewerReview || (!request && next.viewerReview === "APPROVED"))
         throw new Error("Review status changed. Refresh the pull request.")
@@ -36,7 +36,7 @@ function decision(rpc, pr, request) {
     },
   }
 }
-/** Merges the commit on screen; GitHub refuses if the PR has moved on or can't merge. Returns nothing when the answer
+/** Merges the commit on screen; GitHub refuses if it isn't the head any more or can't merge. Returns nothing when the answer
  * was lost, which leaves the merge unconfirmed.
  * @param {Rpc} rpc @param {Detail} pr @param {Tracker} tracker @param {Method} method @param {boolean} remove @param {string} title */
 async function merge(rpc, pr, tracker, method, remove, title) {
@@ -75,6 +75,7 @@ function rerun(rpc, pr, failed, job, started) {
   const action = job ? "Re-run job" : failed ? "Re-run failed" : "Re-run all"
   return {
     direct: failed || !!job,
+    target: `rerun:${job ?? (failed ? "failed" : "all")}`,
     action,
     title: job || failed ? action : t("pr.rerunAllTitle"),
     note: job || failed ? undefined : plural("pr.rerunAllDescription", ids.length),
@@ -95,7 +96,9 @@ function rerun(rpc, pr, failed, job, started) {
       const result = await rpc("githubRerunChecks", job ? { repo: pr.repo, job } : { repo: pr.repo, runs: ids, failed })
       const check = pr.checkItems.find((c) => c.jobId === job)
       const what = job && check ? check : failed ? "failed" : "all"
-      if (result.ok) started?.(pr, rerunJobs(pr.checkItems, what, ids))
+      const refused = result.refused ?? []
+      const restarted = ids.filter((id) => !refused.includes(id))
+      if (result.ok) started?.(pr, rerunJobs(pr.checkItems, what, restarted))
       return result
     },
   }
@@ -133,7 +136,7 @@ function mergeIntent(ctx, rpc, tracker, pr, commitTitle, saved, remember) {
   const { choices } = saved
   let method = saved.method
   let remove = false
-  commitTitle.SetText(`${pr.title} (#${pr.number})`)
+  let confirmed = { method, remove, title: "" }
   /** @param {()=>void} refresh */
   async function pick(refresh) {
     const picked = await ctx.services.Menu.OpenAsync({
@@ -156,7 +159,6 @@ function mergeIntent(ctx, rpc, tracker, pr, commitTitle, saved, remember) {
   const intent = {
     title: t("pr.mergeTitle", { number: pr.number }),
     action: methodLabel(method),
-    busy: t("pr.merging"),
     tone: "merge",
     note: withCode("pr.mergeDescription", "base", pr.base),
     context: `Merge ${pr.branch} into ${pr.base}.`,
@@ -212,12 +214,19 @@ function mergeIntent(ctx, rpc, tracker, pr, commitTitle, saved, remember) {
             ),
           ]
         : [],
-    asShown: true,
+    // GitHub refuses a merge once the head has moved, but not when the PR has a new base or you switched accounts.
+    quickCheck: true,
     quiet: true,
+    // Every merge dialog shares the title field, so another one can change it while this merge waits.
+    opened: () => commitTitle.SetText(`${pr.title} (#${pr.number})`),
+    confirmed: () => {
+      confirmed = { method, remove, title: commitTitle.Text() }
+    },
     async write() {
-      const result = await merge(rpc, pr, tracker, method, remove, commitTitle.Text())
+      const chosen = confirmed
+      const result = await merge(rpc, pr, tracker, chosen.method, chosen.remove, chosen.title)
       if (result && !result.ok) return result
-      if (result) remember(method)
+      if (result) remember(chosen.method)
       ctx.services.Toast.Show({
         title: mergeLabel(result ? result.pending || "merged" : "pending", pr.number),
         description: result?.output || undefined,
@@ -227,41 +236,50 @@ function mergeIntent(ctx, rpc, tracker, pr, commitTitle, saved, remember) {
   }
   return intent
 }
+const UPDATE = "update"
+const REOPEN = "reopen"
 /**
- * Updates the branch with its base on GitHub. `inFlight` holds the PR while it runs.
- * @param {Rpc} rpc @param {Detail} pr @param {Method} method @param {Set<string>} inFlight
- * @param {ReturnType<WindowContext["CreateSignal"]>} changed @param {()=>void} remember @returns {Intent}
+ * Updates the branch with its base on GitHub.
+ * @param {Rpc} rpc @param {Detail} pr @param {Method} method @param {()=>void} remember @returns {Intent}
  */
-function updateIntent(rpc, pr, method, inFlight, changed, remember) {
+function updateIntent(rpc, pr, method, remember) {
   return {
     direct: true,
+    target: UPDATE,
     title: "Update branch",
     action: "Update branch",
     success: t("pr.updatedToast", { base: pr.base }),
     context: `Bring ${pr.branch} up to date with ${pr.base} on GitHub.`,
     async write(_, latest) {
       if (!latest.canUpdateBranch) throw new Error("Branch or permissions changed. Refresh first.")
-      inFlight.add(pr.id)
-      changed.Fire()
-      try {
-        const result = await rpc("githubUpdateBranch", {
-          prId: latest.id,
-          sha: latest.headSha,
-          method: method === "rebase" ? "rebase" : "merge",
-        })
-        if (result.ok) remember()
-        return result
-      } finally {
-        inFlight.delete(pr.id)
-        changed.Fire()
-      }
+      const result = await rpc("githubUpdateBranch", {
+        prId: latest.id,
+        sha: latest.headSha,
+        method: method === "rebase" ? "rebase" : "merge",
+      })
+      if (result.ok) remember()
+      return result
     },
   }
 }
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {(pr:Detail,intent:Intent)=>void} write @param {Tracker} tracker
  * @param {(pr:Detail)=>void} askBase Drafts a prompt asking the agent to merge the base locally.
- * @param {Parameters<typeof rerun>[4]} started */
-function decisions(ctx, rpc, write, tracker, askBase, started) {
+ * @param {Parameters<typeof rerun>[4]} started
+ * @param {(pr:Detail,proceed:()=>void)=>boolean} outdated Whether the PR has commits to look at before reviewing it, which it
+ * then offers. It runs `proceed` if you choose to review them unseen.
+ * @param {(pr:Detail,target:string)=>string|undefined} [sending] The action still being sent on a target.
+ * @param {ReturnType<typeof busyButtons>} [buttons] */
+function decisions(
+  ctx,
+  rpc,
+  write,
+  tracker,
+  askBase,
+  started,
+  outdated,
+  sending = () => undefined,
+  buttons = busyButtons(),
+) {
   const ui = require("@opencode/ui")
   const { Store, Sessions, Menu } = ctx.services
   /** @param {string} key */
@@ -269,29 +287,29 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
   const mergeMethods = methods("mergeMethods"),
     updateMethods = methods("updateMethods")
   const commitTitle = ctx.CreateEditor()
-  // Fires when a remembered method changes or a branch update starts or ends.
+  // Fires when a remembered method changes.
   const changed = ctx.CreateSignal()
   updateMethods.Changed.Connect(() => changed.Fire())
-  /** @type {Set<string>} */
-  const inFlight = new Set()
-  /** @param {Detail} pr @param {boolean} updating */
-  function remembered(pr, updating) {
+  /** @param {Detail} pr */
+  const updating = (pr) => !!sending(pr, UPDATE)
+  /** @param {Detail} pr @param {boolean} update */
+  function remembered(pr, update) {
     const repo = pr.repo.toLowerCase()
-    const saved = (updating ? updateMethods : mergeMethods).Get().list.find((v) => v.repo.toLowerCase() === repo)
+    const saved = (update ? updateMethods : mergeMethods).Get().list.find((v) => v.repo.toLowerCase() === repo)
     /** @type {Method[]} */
-    const choices = updating ? ["merge", "rebase"] : pr.merge?.methods || []
+    const choices = update ? ["merge", "rebase"] : pr.merge?.methods || []
     return {
       choices,
       method:
         choices.find((m) => m === saved?.method) ||
         // Updating merges the base unless you've picked a rebase, which rewrites the branch.
-        (!updating && choices.find((m) => m === pr.merge?.defaultMethod)) ||
+        (!update && choices.find((m) => m === pr.merge?.defaultMethod)) ||
         choices[0],
     }
   }
-  /** @param {Detail} pr @param {boolean} updating @param {Method} method */
-  function remember(pr, updating, method) {
-    const store = updating ? updateMethods : mergeMethods
+  /** @param {Detail} pr @param {boolean} update @param {Method} method */
+  function remember(pr, update, method) {
+    const store = update ? updateMethods : mergeMethods
     const repo = pr.repo.toLowerCase()
     store.Set({
       list: [...store.Get().list.filter((v) => v.repo.toLowerCase() !== repo), { repo, method }].slice(-100),
@@ -332,7 +350,7 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
         },
       ],
     })
-    if (!selected || session !== Sessions.Routed()?.id || inFlight.has(pr.id)) return
+    if (!selected || session !== Sessions.Routed()?.id || updating(pr)) return
     if (selected === "ask") return askBase(pr)
     if (selected === "update-merge" || selected === "update-rebase")
       update(pr, selected === "update-merge" ? "merge" : "rebase")
@@ -358,7 +376,7 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
   const update = (pr, method) =>
     write(
       pr,
-      updateIntent(rpc, pr, method, inFlight, changed, () => remember(pr, true, method)),
+      updateIntent(rpc, pr, method, () => remember(pr, true, method)),
     )
   /** @param {Detail} pr */
   const mergeDialog = (pr) =>
@@ -368,7 +386,10 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
     )
   /** @param {Detail} pr @param {string} id @param {string} anchorKey */
   function perform(pr, id, anchorKey) {
-    if (id === "approve" || id === "request") return write(pr, decision(rpc, pr, id === "request"))
+    if (id === "approve" || id === "request") {
+      const review = () => write(pr, decision(rpc, pr, id === "request"))
+      return outdated(pr, review) || review()
+    }
     if (id === "merge") return mergeDialog(pr)
     if (id === "update") return updateMenu(pr, anchorKey)
     if (id === "ready")
@@ -391,7 +412,7 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
       action: close ? "Close pull request" : "Reopen pull request",
       note: close ? t("pr.closeDescription") : undefined,
       placeholder: close ? t("pr.closeCommentPlaceholder") : undefined,
-      busy: close ? t("pr.closing") : undefined,
+      target: close ? undefined : REOPEN,
       success: t(close ? "pr.closedToast" : "pr.reopenedToast", { number: pr.number }),
       context: "Optionally include a comment. The branch stays in place.",
       direct: !close,
@@ -480,8 +501,9 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
     return [
       ...(open || reopen
         ? [
-            ui.iconButton({
+            buttons.icon({
               key: prefix + (open ? "close" : "reopen"),
+              busy: reopen && !!sending(pr, REOPEN),
               icon: open ? "opencode-worktree-sidebar:loom-pr-closed" : "opencode-worktree-sidebar:loom-pr",
               label: t(open ? "pr.close" : "pr.reopen"),
               help: t(open ? "pr.close" : "pr.reopen"),
@@ -498,9 +520,11 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
     if (pr.state !== "OPEN" || !pr.merge?.canMerge) return []
     const button = (/** @type {boolean} */ failed) => {
       const intent = rerun(rpc, pr, failed, job, started)
+      const busy = !!intent.target && !!sending(pr, intent.target)
       if (job)
-        return ui.iconButton({
+        return buttons.icon({
           key: "loom-rerun-" + job,
+          busy,
           icon: "refresh",
           label: intent.action,
           help: intent.action,
@@ -508,7 +532,8 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
           variant: "ghost-muted",
           onPress: () => write(pr, intent),
         })
-      return ui.button({
+      return buttons.button({
+        busy,
         key: "loom-rerun-" + (failed ? "failed" : "all"),
         text: intent.action,
         help: t(failed ? "pr.rerunFailedHint" : "pr.rerunAllHint"),
@@ -529,9 +554,8 @@ function decisions(ctx, rpc, write, tracker, askBase, started) {
     updateMenu,
     chooseUpdate,
     remembered,
-    update: (/** @type {Detail} */ pr, /** @type {Method} */ method) =>
-      void (inFlight.has(pr.id) || update(pr, method)),
-    updating: (/** @type {Detail} */ pr) => inFlight.has(pr.id),
+    update: (/** @type {Detail} */ pr, /** @type {Method} */ method) => void (updating(pr) || update(pr, method)),
+    updating,
     changed,
   }
 }

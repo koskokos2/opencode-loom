@@ -27,33 +27,91 @@ function createArchive(ctx, data) {
   remember()
   Sessions.RoutedChanged.Connect(remember)
 
+  /** The folders the server lists for each project whose worktrees changed. @type {Map<string,Promise<string[]|undefined>>} */
+  const listed = new Map()
+  /** @param {string} project */
+  async function readFolders(project) {
+    const path = "/api/worktree?projectID=" + Server.EncodeUri(project)
+    const reply = await Server.RequestAsync("GET", path, undefined, { server: "local" }).catch(() => undefined)
+    /** @type {unknown} */
+    const rows = reply?.ok ? reply.json : undefined
+    if (Array.isArray(rows)) return rows.map((/** @type {{directory:string}} */ row) => row.directory)
+  }
+  Server.OnEvent("worktree.updated", { server: "local" }).Connect((event) => {
+    /** @type {unknown} */
+    const payload = event.data
+    if (!payload || typeof payload !== "object" || !("projectID" in payload)) return
+    if (typeof payload.projectID === "string") listed.set(payload.projectID, readFolders(payload.projectID))
+  })
+  /** The main folder of the project, if this folder of it was deleted. @param {Project} project @param {string} path */
+  async function replacement({ id, canonical }, path) {
+    const folders = await listed.get(id)
+    if (!folders || path === canonical || folders.includes(path)) return
+    // A folder inside a checkout isn't listed either.
+    const reply = await data.rpc("gitState", { directories: [path], fresh: true }).catch(() => undefined)
+    return reply && !reply.states.length ? canonical : undefined
+  }
+
+  /** Desktop may already have closed the session's tab and shown another. @param {string} id */
+  const leftJustNow = (id) => left?.from === id && System.Now() - left.at < CLOSED_TAB_MS
+
   // Work out where to go while the session is still listed.
   /** @param {string} id @param {string[]} [recent] */
   function next(id, recent = visited) {
     const mode = data.prefs.afterArchive.Get().go
     const found = data.find(id)
     if (mode === "stay" || !found) return
-    const listed = new Set(data.index.list().map((s) => s.id))
-    const previous = mode === "previous" && recent.find((other) => other !== id && listed.has(other))
-    const items = found.group.items.filter((item) => !item.draft)
-    const rows = data.prefs.options().byStatus ? byStatus(items, data.unread(), data.held()) : items
-    const i = rows.findIndex((item) => item.id === id)
-    const target = previous || (i < 0 ? rows.at(0)?.id : rows[i + 1]?.id || rows[i - 1]?.id)
-    return () => {
-      if (target) Tabs.Open({ server: "local", sessionId: target })
-      else Tabs.Open({ server: "local", directory: found.group.path })
+    const { path, key } = found.group
+    const rows = data.index.list()
+    /** @param {string} [skip] a folder to stay out of */
+    function previous(skip) {
+      if (mode !== "previous") return
+      const candidates = new Set(rows.filter((s) => !skip || s.directory !== skip).map((s) => s.id))
+      return recent.find((other) => other !== id && candidates.has(other))
     }
+    const items = found.group.items.filter((item) => !item.draft)
+    const ordered = data.prefs.options().byStatus ? byStatus(items, data.unread(), data.held()) : items
+    const i = ordered.findIndex((item) => item.id === id)
+    const target = previous() || (i < 0 ? ordered.at(0)?.id : ordered[i + 1]?.id || ordered[i - 1]?.id)
+    const elsewhere = previous(path)
+    /** @param {string|undefined} sessionId @param {string} directory */
+    function open(sessionId, directory) {
+      if (sessionId) Tabs.Open({ server: "local", sessionId })
+      else Tabs.Open({ server: "local", directory })
+    }
+    return () => {
+      const project = listed.size ? data.projects().find((entry) => key === entry.id + "\n" + path) : undefined
+      if (!project || !listed.has(project.id)) return open(target, path)
+      void replacement(project, path).then((main) => {
+        if (current() !== id && !leftJustNow(id)) return
+        if (main) open(elsewhere, main)
+        else open(target, path)
+      })
+    }
+  }
+  /** Where to go once each session archived here is gone. @type {Map<string,()=>void>} */
+  const leaving = new Map()
+  /** Moves on from a session archived here, at its event or the reply, whichever comes first. By then Desktop may have
+   * closed the tab and shown another. It reports that new route only after the event, so a route reported before
+   * either one is the person's own choice, which stays. @param {string} id */
+  function moveOn(id) {
+    const leave = leaving.get(id)
+    leaving.delete(id)
+    if (!leave || shown !== id) return
+    remember()
+    leave()
   }
   Server.OnEvent("session.archived", { server: "local" }).Connect((event) => {
     /** @type {unknown} */
     const payload = event.data
     if (!payload || typeof payload !== "object" || !("sessionID" in payload)) return
     const id = payload.sessionID
-    if (typeof id !== "string" || data.archiving.delete(id)) return
-    if (id === current()) return next(id)?.()
+    if (typeof id !== "string") return
+    if (data.archiving.delete(id)) return moveOn(id)
+    const shows = id === current()
     // Desktop can leave the session before it reports the new route.
-    remember()
-    if (left?.from === id && System.Now() - left.at < CLOSED_TAB_MS) next(id, left.visited)?.()
+    if (!shows) remember()
+    if (shows || leftJustNow(id)) next(id, shows ? visited : left?.visited)?.()
   })
 
   /** @param {string} path @param {string} id @param {boolean} reopen */
@@ -72,12 +130,16 @@ function createArchive(ctx, data) {
     const leave = current() === id ? next(id) : undefined
     const reopen = Tabs.List().some((tab) => tab.server === "local" && tab.sessionId === id)
     data.archiving.add(id)
-    const response = await Server.RequestAsync("PATCH", path, { archived: true }, { server: "local" })
-    if (!response.ok) {
+    if (leave) leaving.set(id, leave)
+    try {
+      const response = await Server.RequestAsync("PATCH", path, { archived: true }, { server: "local" })
+      if (!response.ok) throw new Error("Could not update the session")
+    } catch (error) {
       data.archiving.delete(id)
-      throw new Error("Could not update the session")
+      leaving.delete(id)
+      throw error
     }
-    if (!current() || current() === id) leave?.()
+    moveOn(id)
     Toast.Show({
       title: "Archived " + title,
       actions: [{ label: "Undo", run: () => void undo(path, id, reopen) }],

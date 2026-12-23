@@ -90,9 +90,9 @@ function installLayout(ctx, tree, data, openPanel, open) {
         {
           id: "activity",
           title: "Filter by activity",
-          children: ["waiting", "running", "unread"].map((kind) => ({
+          children: ["waiting", "error", "running", "unread"].map((kind) => ({
             id: kind,
-            title: "Only " + kind,
+            title: "Only " + (kind === "error" ? "failed" : kind),
             checked: only === kind,
           })),
         },
@@ -115,7 +115,8 @@ function installLayout(ctx, tree, data, openPanel, open) {
     if (choice === "switcher") open()
     if (choice === "history") open("messages")
     if (choice === "searches") tree.recentSearches()
-    if (choice === "waiting" || choice === "running" || choice === "unread") data.prefs.narrow(choice)
+    if (choice === "waiting" || choice === "error" || choice === "running" || choice === "unread")
+      data.prefs.narrow(choice)
     if (choice === "prs") openPanel()
     if (choice === "changes" && Sessions.Routed()?.serverId === "local") Layout.OpenPanel("changes")
     if (choice === "aliases") tree.aliases.show()

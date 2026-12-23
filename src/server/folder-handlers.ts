@@ -1,10 +1,8 @@
 import { basename, dirname, isAbsolute } from "node:path"
 import { pushArgs } from "../git/commits"
 import {
-  AUTH_FAILURE,
   commonDir,
   FETCH_PERIOD_MS,
-  fetchDisabled,
   fetching,
   fetchRepo,
   foldersByRepo,
@@ -112,15 +110,15 @@ export const folderHandlers = (
         capture(directory, ["branch", "--show-current"], context.signal),
         capture(
           directory,
-          ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)%00%(worktreepath)", "refs/heads"],
+          ["for-each-ref", "--sort=-committerdate", "--format=%(refname:lstrip=2)%00%(worktreepath)", "refs/heads"],
           context.signal,
         ),
         capture(
           directory,
-          ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/remotes"],
+          ["for-each-ref", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/remotes"],
           context.signal,
         ),
-        capture(directory, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], context.signal),
+        capture(directory, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], context.signal),
         capture(
           directory,
           ["rev-parse", "--absolute-git-dir", "--path-format=absolute", "--git-common-dir", "--show-toplevel"],
@@ -140,7 +138,7 @@ export const folderHandlers = (
         .slice(0, MAX_REMOTE_BRANCHES)
       for (const name of remoteNames) branches.push({ name, remote: true })
       const head = current?.trim()
-      const defaultBranch = remoteHead?.trim().replace(/^origin\//, "")
+      const defaultBranch = remoteHead?.trim().replace("refs/remotes/origin/", "")
       const [gitDir, commonGitDir, top] = (dirs ?? "").trim().split("\n")
       const main = commonGitDir && basename(commonGitDir) === ".git" ? basename(dirname(commonGitDir)) : undefined
       const home =
@@ -166,17 +164,15 @@ export const folderHandlers = (
       const due = [...repos].filter(
         ([repo, folders]) =>
           !fetching.has(repo) &&
-          !fetchDisabled.has(repo) &&
           now - (lastFetch.get(repo) ?? 0) >= period &&
           !folders.some((folder) => busy.has(folder)),
       )
       for (const [repo, folders] of due) {
         fetching.add(repo)
         lastFetch.set(repo, now)
-        void fetchRepo(folders[0])
+        void fetchRepo(repo, folders)
           .then(async (result) => {
             void noteWarnings(folders[0], result.output)
-            if (!result.ok && AUTH_FAILURE.test(result.output)) fetchDisabled.add(repo)
             if (result.ok) await events.emit("fetched", { directories: folders })
           })
           .catch(() => undefined)
@@ -223,7 +219,7 @@ export const folderHandlers = (
       if (!stash) {
         const result = await run(directory, runID, ["pull", "--progress"])
         void events.emit("changed", { directory })
-        if (result.ok) await resumeFetching(directory, true)
+        if (result.ok || result.mergeStep === "reapply") await resumeFetching(directory, true)
         return result
       }
       const result: GitResult = await mutate(directory, async () => {

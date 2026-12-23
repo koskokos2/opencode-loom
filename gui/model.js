@@ -12,7 +12,8 @@ function groupSessions(sessions, tabs, projects, pins) {
     const existing = folders.get(path)
     if (existing) return existing
     const name = path.split(/[\\/]/).filter(Boolean).pop() || path || "No project"
-    const group = { path, name, items: [], key: project + "\n" + path }
+    /** @type {Folder} */
+    const group = { path, name, items: [], key: project + "\n" + path, latest: 0 }
     folders.set(path, group)
     return group
   }
@@ -23,12 +24,14 @@ function groupSessions(sessions, tabs, projects, pins) {
   for (const s of sessions) {
     if (s.parentId || s.serverId !== "local") continue
     const group = folder(s.directory || "", s.projectId)
+    group.latest = Math.max(group.latest, s.updated || 0)
     const item = {
       id: s.id,
       title: s.title || "Untitled",
       updated: s.updated || 0,
       status: s.status,
       busy: s.busy,
+      background: s.background,
       idle: s.idle,
       pinned: global.has(s.id) || local.has(s.id),
     }
@@ -54,7 +57,7 @@ function groupSessions(sessions, tabs, projects, pins) {
   }
 }
 
-/** @typedef {Pick<TreeOptions, "current" | "unread" | "cutoff" | "ignore" | "prs" | "groups" | "hidden" | "hideIdle">} IdleOptions */
+/** @typedef {Pick<TreeOptions, "current" | "unread" | "cutoff" | "ignore" | "prs" | "groups" | "hidden" | "hideIdle" | "restored">} IdleOptions */
 /** @param {Item} item @param {IdleOptions} options */
 function idleSession(item, options) {
   return (
@@ -71,6 +74,7 @@ function idleCheckout(path, git, options) {
   const state = git.get(path)
   const pr = options.prs?.get(path)
   return (
+    !options.restored?.has(path) &&
     (!state?.changes || options.ignore.changes) &&
     (!state?.ahead || options.ignore.ahead) &&
     (!pr || pr.state === "merged")
@@ -149,21 +153,13 @@ function visibleRows(model, git, closed, filter, options) {
     for (const { group, item } of flat) add(group, item)
     return { rows, sessions, targets }
   }
-  /** @type {Map<string,number>} */
-  const updated = new Map()
-  if (options.recentFolders)
-    for (const folder of folders)
-      updated.set(
-        folder.path,
-        folder.items.reduce((t, s) => Math.max(t, s.updated), 0),
-      )
   if (options.groups.length || options.recentFolders)
     folders.sort((a, b) => {
       const left = membership.get(a.path)
       const right = membership.get(b.path)
       if (left !== right)
         return (right?.created ?? -1) - (left?.created ?? -1) || (left?.id || "").localeCompare(right?.id || "")
-      return (updated.get(b.path) || 0) - (updated.get(a.path) || 0)
+      return options.recentFolders ? b.latest - a.latest : 0
     })
   let last = ""
   for (const group of folders) {
@@ -192,6 +188,7 @@ function visibleRows(model, git, closed, filter, options) {
     let count = 0
     let more = 0
     let hiddenWaiting = false
+    let hiddenFailed = false
     let hiddenUnread = 0
     for (const item of sorted) {
       if (
@@ -205,6 +202,7 @@ function visibleRows(model, git, closed, filter, options) {
       ) {
         more++
         if (item.status === "waiting-question" || item.status === "waiting-permission") hiddenWaiting = true
+        if (status(item, options.unread) === "error") hiddenFailed = true
         if (options.unread.has(item.id)) hiddenUnread++
       } else add(group, item)
     }
@@ -214,6 +212,7 @@ function visibleRows(model, git, closed, filter, options) {
         group,
         more,
         hiddenWaiting,
+        hiddenFailed,
         hiddenUnread,
         canReduce: limit > options.limit,
       })
@@ -250,6 +249,7 @@ function rowSelector(data, limits) {
     const list = visibleRows(groups, data.git, new Set(data.tree.Get().collapsed), filter, {
       ...data.prefs.options(),
       prs: data.prs,
+      restored: data.restored,
       ...(sidebar || { ignore: { changes: false, ahead: false } }),
       current,
       held: data.held(),

@@ -1,3 +1,4 @@
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { addSetting } = require("./settings-page")
@@ -7,6 +8,7 @@ function installLinear(ctx, rpc, records) {
   const teamList = scrollFades(ctx)
   const { Dialog, System } = ctx.services
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   const code = ctx.CreateEditor()
   /** @type {LinearAccount | undefined} */
   let account
@@ -17,7 +19,9 @@ function installLinear(ctx, rpc, records) {
   /** @type {TaskHandle | undefined} */
   let timer
   let message = ""
-  let loading = false
+  /** What is under way: reading the account, reading it again on request, or starting a sign-in.
+   * @type {""|"load"|"refresh"|"sign-in"} */
+  let loading = ""
   let sending = false
   let version = 0
   /** @param {number} token */
@@ -27,7 +31,7 @@ function installLinear(ctx, rpc, records) {
     timer?.cancel()
     timer = undefined
     code.SetText("")
-    loading = false
+    loading = ""
     sending = false
     const active = attempt
     attempt = undefined
@@ -37,15 +41,19 @@ function installLinear(ctx, rpc, records) {
     timer?.cancel()
     timer = undefined
     const token = ++version
-    loading = true
-    teams = []
-    account = undefined
+    loading = fresh ? "refresh" : "load"
+    // A refresh keeps what is on screen, with its buttons, until the answer.
+    if (!fresh) {
+      teams = []
+      account = undefined
+    }
     message = ""
     changed.Fire()
     try {
       const auth = await rpc("linearAuth", {})
       if (!current(token)) return
       account = auth
+      if (auth.status !== "connected") teams = []
       if (fresh || auth.status !== "connected") records.reset()
       let pending = auth.status === "pending"
       message = auth.message || ""
@@ -56,21 +64,31 @@ function installLinear(ctx, rpc, records) {
         if (response.status !== "ok") {
           pending = response.status === "unavailable"
           message =
-            response.message || (pending && retries < 10 ? "Waiting for Linear tools…" : "Could not load Linear teams.")
+            response.message || (pending && retries < 10 ? "Waiting for Linear tools" : "Could not load Linear teams.")
         } else if (!teams.length) message = "No teams found."
       }
-      if (pending && retries < 10) timer = task.delay(1, () => void load(false, retries + 1))
+      if (pending && retries < 10)
+        timer = task.delay(1, () => {
+          // Desktop drops the pending replies of a task that is cancelled, even by itself.
+          timer = undefined
+          void load(false, retries + 1)
+        })
     } catch {
-      if (current(token)) message = "Could not read the Linear account."
+      if (current(token)) {
+        account = undefined
+        teams = []
+        message = "Could not read the Linear account."
+      }
     } finally {
       if (current(token)) {
-        loading = false
+        loading = ""
         changed.Fire()
       }
     }
   }
   /** @param {number} token @param {number} deadline */
   async function poll(token, deadline) {
+    timer = undefined
     if (!current(token) || !attempt) return
     if (System.Now() >= deadline) {
       cancel()
@@ -104,7 +122,7 @@ function installLinear(ctx, rpc, records) {
     if (attempt || loading) return
     timer?.cancel()
     const token = ++version
-    loading = true
+    loading = "sign-in"
     message = ""
     changed.Fire()
     try {
@@ -126,7 +144,7 @@ function installLinear(ctx, rpc, records) {
       }
     } finally {
       if (current(token)) {
-        loading = false
+        loading = ""
         changed.Fire()
       }
     }
@@ -160,8 +178,16 @@ function installLinear(ctx, rpc, records) {
     const user = account?.viewer?.name || account?.account
     const children = [
       ui.row({ w: "full", align: "center", gap: 8 }, [
-        ui.text([user, status].filter(Boolean).join(" · "), { grow: 1, minW: 0, truncate: true, weight: "medium" }),
-        ...(loading ? [ui.loader({ size: 14 })] : []),
+        ...(loading === "load"
+          ? [ui.loader({ size: 10 }), ui.text("Checking your account", { size: 13, color: "text-muted", grow: 1 })]
+          : [
+              ui.text([user, status].filter(Boolean).join(" · "), {
+                grow: 1,
+                minW: 0,
+                truncate: true,
+                weight: "medium",
+              }),
+            ]),
         ...(attempt
           ? [
               ui.button({
@@ -175,14 +201,22 @@ function installLinear(ctx, rpc, records) {
               }),
             ]
           : [
-              ui.button({ text: "Refresh", size: "small", disabled: loading, onPress: () => void load(true) }),
+              buttons.button({
+                key: "loom-login-refresh",
+                text: "Refresh",
+                size: "small",
+                busy: loading === "refresh",
+                disabled: !!loading,
+                onPress: () => void load(true),
+              }),
               ...(account?.canSignIn
                 ? [
-                    ui.button({
+                    buttons.button({
                       key: "loom-login",
                       text: user ? "Reconnect" : "Sign in",
                       size: "small",
-                      disabled: loading,
+                      busy: loading === "sign-in",
+                      disabled: !!loading,
                       onPress: () => void signIn(),
                     }),
                   ]
@@ -203,11 +237,11 @@ function installLinear(ctx, rpc, records) {
               minW: 0,
               onSubmit: () => void submit(),
             }),
-            ui.button({
+            buttons.button({
               key: "loom-login-submit",
               text: "Submit",
               size: "small",
-              disabled: sending,
+              busy: sending,
               onPress: () => void submit(),
             }),
           ]),

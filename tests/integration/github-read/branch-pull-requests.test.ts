@@ -66,6 +66,30 @@ describe("branchPullRequests", () => {
     )
   })
 
+  test("leaves out a stranger's PR whose fork branch only shares the name", async () => {
+    const clone = cloneOf(httpsUrl(uniqueRepo()))
+    clone.commit("Own work")
+    clone.git("branch", "topic")
+    const own = clone.git("rev-parse", "topic").trim()
+    const stranger = { isCrossRepository: true, viewerDidAuthor: false }
+    const find = async (...nodes: unknown[]) => {
+      fakeGh([{ args: [Q.branches], json: reply([repoBlock({ b0: { nodes } })]) }])
+      const result = await branchPullRequests([{ directory: clone.dir, branch: "topic" }])
+      expect(ghCalls()).toHaveLength(1)
+      return result.prs[clone.dir]?.number
+    }
+    expect(await find(branchNode(1, stranger))).toBeUndefined()
+    expect(await find(branchNode(1, { ...stranger, updatedAt: "2026-04-01T00:00:00Z" }), branchNode(2))).toBe(2)
+    // Your own fork's branch, though nothing here tracks it.
+    expect(await find(branchNode(3, { isCrossRepository: true }))).toBe(3)
+    // Fetched by hand, then committed on.
+    expect(await find(branchNode(4, { ...stranger, headRefOid: own }))).toBe(4)
+    clone.git("switch", "topic")
+    clone.commit("More")
+    expect(await find(branchNode(4, { ...stranger, headRefOid: own }))).toBe(4)
+    expect(await find(branchNode(4, { ...stranger, headRefOid: own, state: "MERGED" }))).toBeUndefined()
+  })
+
   test("prefers an open PR over a newer merged one, and marks drafts", async () => {
     const repo = uniqueRepo()
     const folder = cloneOf(httpsUrl(repo)).dir
@@ -167,6 +191,20 @@ describe("branchPullRequests", () => {
     expect(result.prs[folder]).toMatchObject({ number: 6, waiting: 1, byOthers: true })
   })
 
+  test("marks a PR with more threads than it reads", async () => {
+    const repo = uniqueRepo()
+    const folder = cloneOf(httpsUrl(repo)).dir
+    const marked = async (totalCount: number) => {
+      const pr = branchNode(8, { reviewThreads: { totalCount, nodes: [{ isResolved: true }] } })
+      fakeGh([{ args: [Q.branches], json: reply([repoBlock({ b0: { nodes: [pr] } })]) }])
+      const result = await branchPullRequests([{ directory: folder, branch: "topic" }])
+      expect(ghCalls()).toHaveLength(1)
+      return result.prs[folder].moreThreads
+    }
+    expect(await marked(1)).toBeUndefined()
+    expect(await marked(101)).toBe(true)
+  })
+
   test("doesn't count threads on merged PRs", async () => {
     const repo = uniqueRepo()
     const folder = cloneOf(httpsUrl(repo)).dir
@@ -262,7 +300,7 @@ describe("branchPullRequests for a branch checked out from someone else's PR", (
     expect(result).toMatchObject({ status: "ok", prs: { [clone.dir]: { number: 3 } } })
   })
 
-  test("fails when other fields are missing too", async () => {
+  test("fails when GitHub answers nothing", async () => {
     const clone = cloneOf(httpsUrl(uniqueRepo()))
     fakeGh([
       {
@@ -278,6 +316,41 @@ describe("branchPullRequests for a branch checked out from someone else's PR", (
       status: "error",
       prs: {},
     })
+  })
+
+  test("one repository that is gone or private leaves the others' pull requests", async () => {
+    const clone = cloneOf(httpsUrl(uniqueRepo()))
+    const gone = cloneOf(httpsUrl(uniqueRepo()))
+    const failing = (type: string, path: string[]) =>
+      fakeGh([
+        {
+          args: [Q.branches],
+          stdout: JSON.stringify({
+            ...reply([repoBlock({ b0: { nodes: [branchNode(3)] } }), null as never]),
+            errors: [{ type, path, message: "Could not resolve to a Repository" }],
+          }),
+          stderr: "gh: Could not resolve to a Repository",
+          code: 1,
+        },
+      ])
+    const folders = [clone, gone].map(({ dir }) => ({ directory: dir, branch: "topic" }))
+
+    // GitHub answers FORBIDDEN for an organization your sign-in isn't authorized for.
+    for (const type of ["NOT_FOUND", "FORBIDDEN"]) {
+      failing(type, ["r1"])
+      const result = await branchPullRequests(folders)
+      expect(result.status).toBe("ok")
+      expect(Object.keys(result.prs)).toEqual([clone.dir])
+    }
+
+    for (const [type, path] of [
+      ["RATE_LIMITED", ["r1"]],
+      ["NOT_FOUND", ["r1", "b0"]],
+      ["NOT_FOUND", ["viewer"]],
+    ] as const) {
+      failing(type, [...path])
+      expect((await branchPullRequests(folders)).status).toBe("error")
+    }
   })
 
   test("looks the PR up by the fork branch the branch tracks", async () => {

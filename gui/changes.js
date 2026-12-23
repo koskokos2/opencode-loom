@@ -4,12 +4,17 @@ const { changesReads } = require("./changes-reads")
 const { pagePr, sources, workingBase } = require("./changes-source")
 const { lastTurn } = require("./changes-turn")
 const { insertQuote } = require("./changes-agent")
+const { branchPrOf, branchReview } = require("./changes-branch")
 const { diffReview } = require("./changes-review")
+const { shownDiffs } = require("./changes-shown")
 const { panelRoute } = require("./panel-history")
 const { workingWrites } = require("./changes-write")
 const { savedValue } = require("./stores")
 const { changesState } = require("./changes-state")
 const { recovery } = require("./recovery")
+const { pageFailures } = require("./changes-failures")
+const { lateMessages } = require("./changes-late")
+const { pageToasts } = require("./changes-toasts")
 
 /** @param {ThemeService} theme @returns {import("../src/changes-panel/page-state").PageTheme} */
 function appearance(theme) {
@@ -109,23 +114,18 @@ function failureReport(value) {
 }
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git
- * @param {ReturnType<typeof import("./panels").installPanels>} panels @param {{afterWrite:(pr:import("./pr-history").Detail)=>void,seen:(pr:import("./pr-history").Detail)=>void}} prPanel */
+ * @param {ReturnType<typeof import("./panels").installPanels>} panels @param {{afterWrite:(pr:import("./pr-dashboard-model").Ref)=>void,seen:(pr:import("./pr-history").Detail)=>void,known:import("./changes-source").Known}} prPanel */
 function installChanges(ctx, data, git, panels, prPanel) {
-  const { Sessions, Layout, System, Theme, App, Dialog, Toast } = ctx.services
+  const { Sessions, Layout, System, Theme, App, Dialog } = ctx.services
   const state = changesState(ctx)
   const fixes = recovery(ctx)
-  // A write the person cancelled or was already told about. It covers the page's one report of that write.
-  let settledAt = -Infinity
-  function takeSettled() {
-    const recent = System.Now() - settledAt < 5000
-    settledAt = -Infinity
-    return recent
-  }
-  // A failed write already showed its native toast with Show output.
-  /** @param {string} directory */
-  const reported = (directory) =>
-    takeSettled() ||
-    [...git.failures.values()].some((run) => run.plan.directory === directory && System.Now() - run.at < 5000)
+  const failed = pageFailures(ctx, git, fixes)
+  const late = lateMessages(ctx, (binding, message) => {
+    if (!owner || !reads) return false
+    const { sessionId, directory, tab } = owner
+    const shown = sessionId === binding.sessionId && directory === binding.directory && tab === binding.tab
+    return shown && embed.send(owner, message)
+  })
   const bases = savedValue(ctx.services.Store, "reviewBases", {
     list: /** @type {{directory:string,branch:string,base:string}[]} */ ([]),
   })
@@ -136,15 +136,23 @@ function installChanges(ctx, data, git, panels, prPanel) {
   let reads
   /** @param {PanelProps} props */
   const identify = ({ sessionId, directory, instance }) => ({ sessionId, directory, tab: instance || "changes" })
+  const diffs = shownDiffs(ctx, data, prPanel.known)
   const prSource = sources(
     ctx,
     data,
-    (binding, message) => owner === binding && embed.send(binding, message),
-    prPanel.seen,
+    (binding, message) => {
+      if ("kind" in message && message.kind === "prFailed") diffs.failed()
+      return owner === binding && embed.send(binding, message)
+    },
+    (pr) => {
+      diffs.heard(pr)
+      prPanel.seen(pr)
+    },
+    prPanel.known,
   )
   /** @type {import("./changes-review").Listed} */
   let listed = { paths: new Set() }
-  /** @param {import("./changes-embed").Binding} binding @param {import("./pr-history").Detail|undefined} pr */
+  /** @param {import("./changes-embed").Binding} binding @param {import("./changes-source").Revision|undefined} pr */
   const reviewOf = (binding, pr) =>
     pr
       ? diffReview(data.rpc, binding, pr, ctx, () => prPanel.afterWrite(pr), {
@@ -152,11 +160,28 @@ function installChanges(ctx, data, git, panels, prPanel) {
           moved: () => prSource.moved(binding),
         })
       : undefined
+  /** The PR of the folder's branch, as the page last heard of it. */
+  let toldPr = ""
+  /** @param {import("./changes-embed").Binding} binding */
+  function branchPr(binding) {
+    const pr = binding.tab === "changes" ? branchPrOf(data, binding.directory) : undefined
+    if (!pr) return
+    const { repo, branch, base, number, title, url, id, headSha, baseSha } = pr
+    return { repo, branch, base, number, title, url, state: pr.state, id, headSha, baseSha }
+  }
+  function tellPr() {
+    if (!owner || !reads || owner.tab !== "changes") return
+    const pr = branchPr(owner)
+    const next = JSON.stringify(pr ?? null)
+    if (next !== toldPr && embed.send(owner, { kind: "branchPr", pr: pr ?? null })) toldPr = next
+  }
   const embed = createChangesEmbed(ctx, () => require("./generated/changes-page"), {
     theme: () => appearance(Theme),
+    failed: diffs.failed,
     unbound() {
       prSource.reset()
       listed = { paths: new Set() }
+      diffs.reset()
       owner = undefined
       reads?.close()
       reads = undefined
@@ -168,7 +193,17 @@ function installChanges(ctx, data, git, panels, prPanel) {
           source: shown.source,
           base: (branch) => workingBase(data, binding.directory, branch, bases.Get().list),
           turn: () => lastTurn(ctx, binding.sessionId),
-          review: reviewOf(binding, shown.pr),
+          late: (method, input, value) => late.arrived(binding, method, input, value),
+          review:
+            binding.tab === "changes"
+              ? branchReview(ctx, data, binding, {
+                  known: prPanel.known,
+                  afterWrite: prPanel.afterWrite,
+                  moved: data.refreshBranches,
+                })
+              : reviewOf(binding, shown.pr),
+          drew: diffs.drew,
+          quote: (input) => insertQuote(ctx, binding, input, panels.exit),
           write:
             binding.tab === "changes"
               ? workingWrites(
@@ -178,15 +213,19 @@ function installChanges(ctx, data, git, panels, prPanel) {
                   binding,
                   panels.exit,
                   prompts.Get().list.find((p) => p.key === "changes.commitDraftPrompt")?.text,
-                  () => (settledAt = System.Now()),
+                  failed.settle,
+                  () => late.committed(binding.directory),
                 )
               : undefined,
         })
         const saved = state.initial(binding)
         const jump = data.changes.takeJump(binding)
         const working = data.changes.take(binding)
+        const pr = branchPr(binding)
+        toldPr = JSON.stringify(pr ?? null)
         const initial = {
           ...saved,
+          branchPr: pr,
           editor: binding.tab === "changes" ? data.openIn.describe() : undefined,
           ...pagePr(shown),
           spots: jump ? [jump] : saved.spots,
@@ -199,6 +238,7 @@ function installChanges(ctx, data, git, panels, prPanel) {
           retryDraft: working === "draft",
         }
         if (!embed.send(binding, { kind: "render", initial })) embed.fail("Could not send the saved Changes view.")
+        late.deliver(binding)
       })
     },
     receive(binding, message) {
@@ -211,23 +251,15 @@ function installChanges(ctx, data, git, panels, prPanel) {
         if (shown) reads?.update({ source: shown.source, review: reviewOf(binding, shown.pr) })
         return
       }
-      if (message.kind === "quote") return insertQuote(ctx, binding, message, panels.exit)
       if (message.kind === "settings") return state.update(binding, message)
       if (message.kind === "toast") return pageToast(binding, message)
       if (message.kind === "failureReport" || message.kind === "fix") {
         const report = "report" in message ? failureReport(message.report) : undefined
         if (!report) return
         if (message.kind === "fix") return fixes.fix(report)
-        if (reported(report.directory)) return
         const title = "title" in message && typeof message.title === "string" ? message.title : "Git action failed"
         const headline = "headline" in message && typeof message.headline === "string" ? message.headline : undefined
-        Toast.Show({
-          variant: "error",
-          title,
-          description: headline,
-          actions: [{ label: "Fix in new session", run: () => fixes.fix(report) }],
-        })
-        return
+        return failed.show(report.directory, { title, description: headline }, report)
       }
       if (message.kind === "openFiles") {
         const route = panelRoute(binding.tab)
@@ -272,35 +304,11 @@ function installChanges(ctx, data, git, panels, prPanel) {
       }
     },
   })
-  /** @param {import("./changes-embed").Binding} binding @param {object} message */
-  function pageToast(binding, message) {
-    const title = "title" in message && typeof message.title === "string" ? message.title : ""
-    const id = "id" in message && typeof message.id === "string" ? message.id : ""
-    if (!title || !id) return
-    const error = "error" in message && message.error === true
-    if (error && reported(binding.directory)) return
-    const description =
-      "description" in message && typeof message.description === "string" ? message.description : undefined
-    const labels =
-      "actions" in message && Array.isArray(message.actions)
-        ? message.actions
-            .flatMap((/** @type {unknown} */ label) => (typeof label === "string" ? [label] : []))
-            .slice(0, 3)
-        : []
-    Toast.Show({
-      title,
-      description,
-      variant: error ? "error" : undefined,
-      actions: labels.map((label, index) => ({
-        label,
-        variant: index ? "secondary" : undefined,
-        run: () => {
-          if (!embed.send(binding, { kind: "toastAction", id, index }))
-            Toast.Error(`Could not run ${label}. Its Git changes tab was closed or reloaded.`)
-        },
-      })),
-    })
-  }
+  const pageToast = pageToasts(ctx, {
+    failed: failed.show,
+    send: embed.send,
+    useDraft: (directory, message) => late.use(directory, message, owner),
+  })
   data.changes.onOpen(() => {
     // Until the diff is drawn the thread to show waits, and goes with the first view.
     if (owner && data.changes.pendingJump(owner)) {
@@ -356,8 +364,10 @@ function installChanges(ctx, data, git, panels, prPanel) {
       title: "Git changes",
       focus(props) {
         if (!local()) return
+        diffs.opened(identify(props))
         embed.bind(identify(props))
         if (owner) prSource.focus(owner)
+        diffs.count()
       },
       close(props) {
         if (Sessions.Routed()?.id === props.sessionId && owner?.tab === (props.instance || "changes")) embed.unbind()
@@ -365,6 +375,12 @@ function installChanges(ctx, data, git, panels, prPanel) {
       render(props) {
         if (!local()) return ui.text("Git changes is available for local sessions.", { pad: 16, wrap: true })
         if (!props.active) return ui.col({}, [])
+        // Drawn again whenever the sidebar's data changes, which includes the branches' PRs.
+        data.projects()
+        task.defer(() => {
+          tellPr()
+          diffs.count()
+        })
         const binding = identify(props)
         return embed.render(binding)
       },

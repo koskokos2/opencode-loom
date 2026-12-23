@@ -5,6 +5,7 @@ import type { SetStoreFunction } from "solid-js/store"
 import type { ChangedFile } from "../../rpc/git-types"
 import { Checkbox } from "../checkbox"
 import { badgeOf } from "../file-badges"
+import { bulkStageState } from "../bulk-stage"
 import { countsIn, stageStateOf, statusOf } from "../file-state"
 import { basename, filesUnder, type TreeNode } from "../file-tree"
 import { TREE_OVERSCAN_PX, TREE_ROW_HEIGHT } from "../layout"
@@ -12,6 +13,7 @@ import type { DiffMode } from "../modes"
 import { createScrollViewport, listWindow, sameWindow } from "../rows"
 import type { createFileActions } from "./actions"
 import type { createFileList } from "./files"
+import { listedLabels } from "./listed-labels"
 import type { createViewed } from "./viewed"
 
 export type TreeRowsDeps = {
@@ -28,6 +30,7 @@ export type TreeRowsDeps = {
   toggleViewed: ReturnType<typeof createViewed>["toggleViewed"]
   tree: ReturnType<typeof createFileList>["tree"]
   ui: Ui
+  unlisted: ReturnType<typeof createFileList>["unlisted"]
   viewedDisabledReason: ReturnType<typeof createViewed>["viewedDisabledReason"]
   viewedState: ReturnType<typeof createViewed>["viewedState"]
   workMode: Accessor<"unstaged" | "staged" | "all">
@@ -48,10 +51,12 @@ export function createTreeRows(deps: TreeRowsDeps) {
     toggleViewed,
     tree,
     ui,
+    unlisted,
     viewedDisabledReason,
     viewedState,
     workMode,
   } = deps
+  const labels = listedLabels(ctx, unlisted)
 
   const Guides = (guideProps: { depth: number }) => (
     <For each={Array.from({ length: guideProps.depth }, (_, level) => level)}>
@@ -130,18 +135,18 @@ export function createTreeRows(deps: TreeRowsDeps) {
         <Guides depth={rowProps.depth} />
         <ui.Icon name={folded[dir.path] ? "chevron-right" : "chevron-down"} size="small" class="wcp-chevron" />
         <Show when={!readOnly()}>
-          <Checkbox state={stageStateOf(group())} label={dir.path} onToggle={() => toggle(group())} />
+          <Checkbox state={bulkStageState(group())} label={dir.path} onToggle={() => toggle(group(), { bulk: true })} />
         </Show>
         <span class="wcp-name">{dir.name}</span>
         <span class="wcp-spacer" />
         <Show when={canRevert(group())}>
           <span class="wcp-row-revert" onClick={(event) => event.stopPropagation()}>
-            <ui.Tooltip value={ctx.t("changes.revertFolder")}>
+            <ui.Tooltip value={labels.revertFolder()}>
               <ui.IconButton
                 icon="arrow-undo-down"
                 size="small"
                 variant="ghost-muted"
-                label={ctx.t("changes.revertFolder")}
+                label={labels.revertFolder()}
                 onClick={() => void revert(group())}
               />
             </ui.Tooltip>

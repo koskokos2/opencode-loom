@@ -9,6 +9,8 @@
 
 /* Approve sits after the review status in the author row, as a small pill rather than a toolbar button. */
 .wpr-approve {
+  --loom-busy-gap: 2px;
+
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;

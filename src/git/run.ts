@@ -6,8 +6,9 @@ import type { GitInfo } from "../rpc/git-types"
 export const STATUS_TIMEOUT_MS = 10_000
 export const NETWORK_TIMEOUT_MS = 5 * 60_000
 
-// Never let git wait for a password prompt nobody can answer.
-export const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+// Never let git wait for a password prompt nobody can answer. Loom recognizes some of git's messages, so they stay in
+// English. LC_ALL=C would do that too, but hooks inherit it and would lose the user's UTF-8 locale.
+export const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_MESSAGES: "C", LANGUAGE: "en" }
 
 const findGitExecutable = () => {
   const windows = process.platform === "win32"

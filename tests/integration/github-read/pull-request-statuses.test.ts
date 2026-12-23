@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, test } from "bun:test"
+import { afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test"
 import { fakeGh, ghCalls, graphqlQuery, resetGh } from "../../support/fake-gh"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import { pullRequestsByRef, pullRequestStatuses, type PullRequestStatuses } from "../../support/seams"
@@ -166,7 +166,7 @@ describe("pullRequestsByRef", () => {
     ])
   })
 
-  test("looks merged and closed PRs up only once", async () => {
+  test("looks merged PRs up only once", async () => {
     const repo = uniqueRepo()
     fakeGh([
       {
@@ -195,6 +195,28 @@ describe("pullRequestsByRef", () => {
     ])
     expect(ghCalls()).toHaveLength(1)
     expect(argValue(ghCalls()[0].args, "n0")).toBe("2")
+  })
+
+  test("repeat requests look a closed PR up again after five minutes, others at once, so a reopened one comes back", async () => {
+    const repo = uniqueRepo()
+    const read = async (state: "OPEN" | "CLOSED", reuse = true) => {
+      fakeGh([{ args: [Q.byRef], json: { data: { p0: { pullRequest: refNode(repo, 6, state) } } } }])
+      const { prs } = await pullRequestsByRef([{ repo, number: 6 }], reuse)
+      return [prs[0].state, ghCalls().length]
+    }
+    const start = Date.now()
+    try {
+      setSystemTime(start)
+      expect(await read("CLOSED")).toEqual(["closed", 1])
+      setSystemTime(start + 4 * 60_000)
+      expect(await read("OPEN")).toEqual(["closed", 0])
+      expect(await read("OPEN", false)).toEqual(["open", 1])
+      expect(await read("CLOSED", false)).toEqual(["closed", 1])
+      setSystemTime(start + 9 * 60_000)
+      expect(await read("OPEN")).toEqual(["open", 1])
+    } finally {
+      setSystemTime()
+    }
   })
 
   test("reuses open PRs from the last minute only when asked", async () => {

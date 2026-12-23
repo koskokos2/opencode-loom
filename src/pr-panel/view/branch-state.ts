@@ -1,9 +1,10 @@
 import type { Context } from "@opencode/plugin/gui"
-import { rememberRevision } from "../../review-revision"
+import { readRevision } from "../revisions"
 import type { Accessor } from "solid-js"
 import { createEffect, createMemo, createSignal, untrack } from "solid-js"
 import type { PrCheck, PrConversationComment, ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
+import { inRepo, onPrBranch } from "../pr-branch"
 import type { Details, LoadError, PrPreview, PrTarget, ThreadGroup } from "../types"
 
 // Merge states where GitHub has already checked everything else, so a behind branch would have shown as BEHIND had the
@@ -47,15 +48,26 @@ export function createBranchState(input: BranchStateDeps) {
     visibleThreads,
   } = input
 
-  // The folder's GitHub repo from its `origin`: null when it has none, absent until read.
-  const [folderRepo, setFolderRepo] = createSignal<{ directory: string; repo: string | null }>()
+  // The GitHub repos of the folder's remotes, such as a fork's `upstream`: none without one, absent until read.
+  const [folderRepo, setFolderRepo] = createSignal<{ directory: string; origin?: string; repos: readonly string[] }>()
   createEffect(() => {
     const rpc = deps.rpc()
     const directory = props.directory
     if (!rpc || untrack(folderRepo)?.directory === directory) return
-    void (rpc.githubFolderRepos({ directories: [directory] }) as Promise<{ repos: Record<string, string> }>)
+    void rpc
+      .githubFolderRepos({ directories: [directory] })
       .then((result) => {
-        if (props.directory === directory) setFolderRepo({ directory, repo: result.repos[directory] ?? null })
+        const { repos, remotes } = result as {
+          repos: Partial<Record<string, string>>
+          remotes?: Partial<Record<string, string[]>>
+        }
+        const origin = repos[directory]
+        if (props.directory === directory)
+          setFolderRepo({
+            directory,
+            ...(origin ? { origin } : {}),
+            repos: [...(origin ? [origin] : []), ...(remotes?.[directory] ?? [])],
+          })
       })
       .catch(() => undefined)
   })
@@ -63,16 +75,21 @@ export function createBranchState(input: BranchStateDeps) {
   // is known, so a checkout isn't offered only to fail.
   const otherRepo = () => {
     const known = folderRepo()
-    const repo = pr()?.repo
+    const value = pr()
     if (known?.directory !== props.directory) return true
-    return !!known.repo && !!repo && known.repo.toLowerCase() !== repo.toLowerCase()
+    if (known.repos.length === 0 || !value) return false
+    return !known.repos.some((repo) => inRepo(value, repo))
   }
 
   const wrongBranch = () => {
     const current = deps.branchOf(props.directory)
     const value = pr()
     if (!current || !value?.branch) return undefined
-    return current === value.branch || current === value.localBranch ? undefined : current
+    const known = folderRepo()
+    // Which branch of that name it is shows once the folder's repo is known.
+    if (known?.directory !== props.directory && current === value.branch) return undefined
+    const git = { ...deps.gitStateOf(props.directory), branch: current }
+    return onPrBranch(value, git, known?.origin) ? undefined : current
   }
 
   const snapshotOf = (value: Details): PrPreview => ({
@@ -89,7 +106,7 @@ export function createBranchState(input: BranchStateDeps) {
   createEffect(() => {
     const value = pr()
     if (value) {
-      rememberRevision(value)
+      readRevision(value)
       untrack(() => deps.refreshDetails?.(snapshotOf(value)))
     }
   })

@@ -745,7 +745,7 @@ export function createPrPanel(ctx: Context, deps: PrPanelDeps) {
                 {emptyMessage()}
               </span>
               <Show when={loadError()}>
-                <ui.Button size="small" variant="ghost" icon="refresh" disabled={loading()} onClick={() => void load()}>
+                <ui.Button size="small" variant="ghost" icon="refresh" busy={loading()} onClick={() => void load()}>
                   {ctx.t("pr.retry")}
                 </ui.Button>
               </Show>

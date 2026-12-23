@@ -7,6 +7,7 @@ import { basename } from "../paths"
 import type { GuiContext, LoomClient } from "../plugin-context"
 import type { GitAction } from "../pr-types"
 import { failures } from "./failures"
+import { hookWarning } from "./hook-warning"
 
 export type RunGitDeps = {
   branch: (directory: string) => string | undefined
@@ -209,7 +210,13 @@ export function createRunGit(deps: RunGitDeps) {
         if (done.ok) {
           scheduleBranchPrs(true)
           handle?.close()
-          ctx.toast.show({ variant: "success", title: summary, description })
+          const warning = hookWarning(done.output)
+          ctx.toast.show({
+            variant: "success",
+            title: summary,
+            description: warning ?? description,
+            ...(warning && { persistent: true }),
+          })
           input.onDone?.(done)
           return
         }

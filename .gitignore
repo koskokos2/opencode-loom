@@ -4,3 +4,4 @@ tests/.cache/
 coverage/
 test-results/
 playwright-report/
+__pycache__/

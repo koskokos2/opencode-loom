@@ -1,3 +1,4 @@
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { priorities, statusInput } = require("./git-model")
@@ -78,6 +79,7 @@ function installWatcher(ctx, data) {
   const { Dialog, System, Sessions } = ctx.services
   let expanded = false
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   const editor = ctx.CreateEditor()
   /** @type {RpcResults["gitInfo"]|undefined} */
   let info
@@ -191,11 +193,11 @@ function installWatcher(ctx, data) {
           clearable: true,
           placeholder: "Filter folders",
         }),
-        ui.button({
-          text: loading ? "Refreshing…" : "Refresh now",
+        buttons.button({
+          text: "Refresh now",
           key: "loom-watcher-refresh",
           size: "small",
-          disabled: loading,
+          busy: loading,
           onPress: () => void refresh(),
         }),
       ]),

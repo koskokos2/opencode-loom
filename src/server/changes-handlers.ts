@@ -5,6 +5,7 @@ import { resumeFetching } from "../git/fetch"
 import { fileDiff, fileImage } from "../git/file-diff"
 import { noteWarnings } from "../git/health"
 import { capture } from "../git/run"
+import { defaultBranchPush } from "../git/push-target"
 import { shippingSnapshot, shipSnapshot } from "../git/shipping"
 import { applyPatch, discardAll, listChanges, revert, stage, unstage } from "../git/working-copy"
 import { remotesOf, repoOf } from "../github/repos"
@@ -49,7 +50,7 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
       const output = await capture(directory, ["rev-list", "--left-right", "--count", `HEAD...${sha}`], context.signal)
       const match = /^(\d+)\s+(\d+)$/.exec(output?.trim() ?? "")
       if (!match) return {}
-      const branch = (await capture(directory, ["symbolic-ref", "--short", "-q", "HEAD"], context.signal))?.trim()
+      const branch = (await capture(directory, ["branch", "--show-current"], context.signal))?.trim()
       return { ahead: Number(match[1]), behind: Number(match[2]), ...(branch ? { branch } : {}) }
     },
 
@@ -132,6 +133,8 @@ export const changesHandlers = ({ ctx, busy, queued, mutate, events, activity }:
     gitDraftCommit: async (input, context) => {
       const { directory, instructions } = input
       if (!isAbsolute(directory)) return { ok: false, message: "", output: "Not an absolute path." }
+      const refused = input.shipping && (await defaultBranchPush(directory, "Nothing was committed or pushed"))
+      if (refused) return { ok: false, message: "", output: refused }
       const snapshot = input.shipping ? await queued(directory, () => shippingSnapshot(directory)) : undefined
       if (input.shipping && !snapshot)
         return {

@@ -2,7 +2,8 @@ import { Schema } from "effect"
 import { decode, decodeJson } from "../decode"
 import type { GitResult } from "../rpc/git-types"
 import { setTask } from "../task-list"
-import { COMMIT_SHA, ghResult, REPO_NAME, run } from "./gh"
+import { COMMIT_SHA, ghResult, REPO_NAME, run, writeResult } from "./gh"
+import { UNCONFIRMED_POST } from "./unconfirmed"
 
 const CommentBody = Schema.Struct({
   data: Schema.optional(
@@ -33,7 +34,7 @@ export async function resolveReviewThread(threadId: string, resolved: boolean): 
     "-f",
     `id=${threadId}`,
   ])
-  return ghResult(output, "Couldn't update review thread")
+  return writeResult(output, "Couldn't update review thread")
 }
 
 export async function replyReviewThread(
@@ -52,7 +53,7 @@ export async function replyReviewThread(
     "-f",
     `body=${trimmed}`,
   ])
-  return ghResult(output, "Couldn't post reply")
+  return writeResult(output, "Couldn't post reply", UNCONFIRMED_POST)
 }
 
 const COMMENT_BODY_QUERY = `query($id: ID!) {
@@ -122,7 +123,7 @@ export async function setCommentTask(input: {
   if (body === undefined) return { ok: false, output: "Couldn't find that checklist item" }
   if (body === node.body) return { ok: true, output: "" }
   const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`, "-f", `body=${body}`])
-  return ghResult(output, "Couldn't update the checklist")
+  return writeResult(output, "Couldn't update the checklist")
 }
 
 /**
@@ -142,7 +143,7 @@ export async function editComment(input: { id: string; body: string; expected: s
     return { ok: false, output: "The comment changed on GitHub. Refresh and try again." }
   if (sameBody(node.body, body)) return { ok: true, output: "" }
   const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`, "-f", `body=${body}`])
-  return ghResult(output, "Couldn't save the comment")
+  return writeResult(output, "Couldn't save the comment")
 }
 
 /** Deletes a conversation comment or review thread comment. Review summaries can't be deleted once submitted. */
@@ -153,7 +154,7 @@ export async function deleteComment(id: string): Promise<GitResult> {
   const mutation = DELETE_COMMENT_MUTATIONS[node.type]
   if (!mutation) return { ok: false, output: "This comment can't be deleted" }
   const output = await run("gh", ["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${id}`])
-  return ghResult(output, "Couldn't delete the comment")
+  return writeResult(output, "Couldn't delete the comment")
 }
 
 export async function commentPullRequest(repo: string, number: number, body: string): Promise<GitResult> {
@@ -162,7 +163,7 @@ export async function commentPullRequest(repo: string, number: number, body: str
   const trimmed = body.trim()
   if (!trimmed) return { ok: false, output: "Comment cannot be empty" }
   const output = await run("gh", ["api", `repos/${repo}/issues/${number}/comments`, "-f", `body=${trimmed}`])
-  return ghResult(output, "Couldn't post comment")
+  return writeResult(output, "Couldn't post comment", UNCONFIRMED_POST)
 }
 
 /**
@@ -205,7 +206,7 @@ export async function commentPullRequestLines(input: {
     args.push("-F", `start_line=${startLine}`, "-f", `start_side=${startSide ?? side}`)
   }
   const output = await run("gh", args)
-  if (output.code !== 0) return ghResult(output, "Couldn't post comment")
+  if (output.code !== 0) return writeResult(output, "Couldn't post comment", UNCONFIRMED_POST)
   try {
     const url = decode(Posted, JSON.parse(output.stdout))?.html_url
     return { ok: true, output: "", ...(url ? { url } : {}) }

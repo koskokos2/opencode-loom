@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { PrFilePatch, PrFilePatches } from "../rpc/github-types"
 import type { GitResult } from "../rpc/git-types"
-import { COMMIT_SHA, ghResult, type Output, parseOutput, REPO_NAME, run, UNEXPECTED_OUTPUT } from "./gh"
+import { COMMIT_SHA, ghResult, type Output, parseOutput, REPO_NAME, run, UNEXPECTED_OUTPUT, writeResult } from "./gh"
 
 const VIEWED_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -187,5 +187,5 @@ export async function setFileViewed(prId: string, path: string, viewed: boolean)
     "-f",
     `path=${path}`,
   ])
-  return ghResult(output, viewed ? "Couldn't mark the file as viewed" : "Couldn't unmark the file")
+  return writeResult(output, viewed ? "Couldn't mark the file as viewed" : "Couldn't unmark the file")
 }

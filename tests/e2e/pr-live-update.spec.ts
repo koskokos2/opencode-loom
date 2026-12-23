@@ -216,7 +216,7 @@ test("an unsent question keeps its text while new commits wait", async ({ page }
   await input.fill("Why before?")
   await host(page, (h) => h.push(1))
   await expect(update(page)).toBeVisible()
-  await expect(page.locator("[data-tip*='discard it']")).toHaveCount(1)
+  await expect(page.locator("[data-tip*='keep it']")).toHaveCount(1)
   await expect(input).toHaveValue("Why before?")
   await expect(input).toBeFocused()
 })

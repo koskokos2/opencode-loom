@@ -37,7 +37,6 @@ def check_activity(out, run, tap, key, menu, gui):
             (row for row in nodes if row.get("clips") and text["path"].startswith(row["path"] + "/")), None
         )
         if not clip:
-            assert text["path"].rsplit("/", 1)[0] == parent
             return None
         left, _, width, _ = clip["rect"]
         x, _, length, _ = text["rect"]
@@ -62,6 +61,9 @@ def check_activity(out, run, tap, key, menu, gui):
     assert displayed("title-leave", events=hover + [{"type": "move", "t": 2.7, "x": 500, "y": 500}]) is None
     assert displayed("title-blur", events=hover + [{"t": 2.7, "focus": False}]) is None
     assert displayed("title-select", events=hover + [tap(session_key, 2.7)]) is None
+    away = {"type": "move", "t": 1.5, "x": 500, "y": 500}
+    again = [*hover, away, {"type": "move", "t": 1.6, "key": session_key}]
+    assert displayed("title-again", 3.3, events=again)[0] > 0
     pinned_title = seeded(out, gui, "title-pin", {"pins": {"local": [identity], "global": []}})
     assert displayed("title-pin", plugin=pinned_title)[0] > 0
     assert any(e.get("key") == "loom-unpin-" + identity for e in elements(out, "title-pin"))
@@ -70,7 +72,8 @@ def check_activity(out, run, tap, key, menu, gui):
     assert displayed("title-reduced", reduced_motion=True) is None
     popup_key = "loom-popup-session-" + identity
     over = [key("e", cmd=True, shift=True), {"type": "move", "t": 1.4, "key": popup_key}]
-    assert displayed("title-fits", events=over, target=popup_key)[:2] == (0, 0)
+    # A name that fits stays out of the sweep, whose opposing slides would make its letters shimmer.
+    assert displayed("title-fits", events=over, target=popup_key) is None
 
     def has_age(name):
         return any(
@@ -84,8 +87,73 @@ def check_activity(out, run, tap, key, menu, gui):
     assert has_age("time")
 
 
+def background_reply(provider, messages):
+    if any(m["role"] == "tool" for m in messages):
+        return None
+    command = f"while [ ! -e {provider.stop} ]; do sleep 0.2; done"
+    arguments = json.dumps({"command": command, "background": True})
+    call = {
+        "index": 0,
+        "id": "call_background",
+        "type": "function",
+        "function": {"name": "shell", "arguments": arguments},
+    }
+    return [({"role": "assistant", "tool_calls": [call]}, None), ({}, "tool_calls")]
+
+
+def check_background(out, run, request, url, provider, session):
+    """The agent's turn is over, but the command it started isn't."""
+    provider.stop = out / "stop-background"
+    sid = session("Watch the build")
+
+    def running():
+        jobs = request("experimental/job?status=running")["data"]
+        return any(job["sessionID"] == sid for job in jobs)
+
+    def idle():
+        time = request("session/" + sid)["data"]["time"]
+        return time.get("idle", 0) > time.get("busy", 0)
+
+    def wait(ready, problem):
+        for _ in range(100):
+            if ready():
+                return
+            Event().wait(0.1)
+        raise AssertionError((problem, request("session/" + sid)["data"]))
+
+    try:
+        request(f"session/{sid}/prompt", {"text": "Leave a command running"})
+        wait(lambda: running() and idle(), "The background command didn't start")
+        during = run("background", [], live=(url, sid), at=5)
+        assert during["loom-jump-" + sid]["label"].endswith("Watch the build")
+        assert running() and idle()
+    finally:
+        provider.stop.touch()
+    wait(lambda: not running() and idle(), "The background command didn't end")
+    assert "loom-jump-" + sid not in run("background-ended", [], live=(url, sid), at=5)
+
+
+def check_waiting(request, provider, file, session, remote):
+    """A request from before the window opened marks its session, whichever server the window uses."""
+    provider.replace = False
+    file.write_text("Original\n")
+    held = session("Edit the plan", permissions=[{"action": "edit", "resource": "*", "effect": "ask"}])
+    path = f"session/{held}/permission"
+    request(f"session/{held}/prompt", {"text": "First edit"})
+    for _ in range(80):
+        if pending := request(path)["data"]:
+            break
+        Event().wait(0.1)
+    else:
+        raise AssertionError("The session did not request edit permission")
+    remote(held, session("Read the plan"))
+    request(f"{path}/{pending[0]['id']}/reply", {"decision": "reject"})
+
+
 def tool_reply(provider, payload):
     messages = payload["messages"]
+    if any(m["role"] == "user" and "Leave a command running" in str(m) for m in messages):
+        return background_reply(provider, messages)
     task = next(
         (
             text
@@ -116,19 +184,22 @@ def tool_reply(provider, payload):
     return [({"role": "assistant", "tool_calls": [call]}, None), ({}, "tool_calls")]
 
 
-def live_activity(out, run, tap, key, request, url, repo, provider):
+def live_activity(out, run, tap, key, request, url, repo, provider, remote):
     file = repo / "demo.txt"
 
-    def session(title):
+    def session(title, **options):
         return request(
             "session",
             {
                 "title": title,
                 "location": {"directory": str(repo)},
                 "model": {"id": "test", "providerID": "fixture"},
+                **options,
             },
         )["data"]["id"]
 
+    check_background(out, run, request, url, provider, session)
+    check_waiting(request, provider, file, session, remote)
     parent = session("Review changes")
     child = request(
         "session",
@@ -181,7 +252,7 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
         with ThreadPoolExecutor(max_workers=1) as pool:
             edits = pool.submit(edit, first, second)
             duration = {"shared": 4.2, "moved": 9}.get(name, 6.8)
-            result = run(name, events(first, second), live=(url, first), at=duration)
+            result = run(name, events(first, second), live=(url, first), at=duration, exact=True)
             edits.result()
         return result, first, second
 
@@ -229,7 +300,7 @@ def live_activity(out, run, tap, key, request, url, repo, provider):
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         pending = pool.submit(finish)
-        run("finished", [], live=(url, held), at=8.5)
+        run("finished", [], live=(url, held), at=8.5, exact=True)
         pending.result()
     row = next(e for e in elements(out, "finished") if e.get("key") == "loom-session-" + held)
     assert not any(

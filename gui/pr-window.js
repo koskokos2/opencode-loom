@@ -1,3 +1,4 @@
+const { onLocalConnection } = require("./server-events")
 // Desktop's deferred renderRow callbacks run outside the plugin's image
 // context. Keep just the visible discussion and a buffer of nearby comments
 // in the panel render. The surrounding column still owns the native scroll.
@@ -138,7 +139,7 @@ function discussionWindows(ctx) {
   let instance = 0
   /** @type {Map<string,ReturnType<typeof discussionWindow>>} */
   const recent = new Map()
-  ctx.services.Server.Connected.Connect(() => recent.clear())
+  onLocalConnection(ctx, () => recent.clear())
   /** @param {string} key @param {Row[]} rows @param {import("./pr-scroll").Position} position */
   return (key, rows, position) => {
     const render = recent.get(key) ?? discussionWindow(ctx, ++instance)

@@ -1,3 +1,4 @@
+const { progressToast } = require("./busy-buttons")
 const { decodeSession } = require("./sessions")
 const { createWorktree } = require("./worktrees")
 const { createArchive } = require("./archive")
@@ -79,7 +80,8 @@ function sessionActions(ctx, data, expand) {
     await checkMove(path, item.id, folder.path)
     let directory = target?.path
     if (create) {
-      directory = await createWorktree(Server, create.id, folder.path)
+      const finish = progressToast(Toast, "Creating worktree", folder.path)
+      directory = await createWorktree(Server, create.id, folder.path).finally(finish)
       void data.refresh()
       try {
         await checkMove(path, item.id, folder.path)

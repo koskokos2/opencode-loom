@@ -197,7 +197,7 @@ def check_retention(out, launch, request, repo, session):
     """
     )
     init.write_text(init.read_text().replace("const data =", "{\n" + script + "\n}\nconst data ="))
-    rows = launch("retention", at=15, plugin=plugin)
+    rows = launch("retention", at=15, plugin=plugin, exact=True)
     state = json.loads(rows["js:opencode-worktree-sidebar:dialog:probe"]["text"])
     assert state["draft"] and state["attached"]
     remaining = state["remaining"]

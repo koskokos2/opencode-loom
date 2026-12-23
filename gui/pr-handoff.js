@@ -1,7 +1,9 @@
+const { busyButtons } = require("./busy-buttons")
 const { threadText, handles } = require("./generated/reader-text")
 const { fillPrompt } = require("./generated/prompts")
 const { savedValue } = require("./stores")
-const { toolButton } = require("./pr-parts")
+const { hasRepo, onPrBranch } = require("./pr-repo")
+const { notLoaded, toolButton } = require("./pr-parts")
 /** @type {Record<string,string>} */
 const text = require("./generated/reviewer-text")
 /** @typedef {import("./pr-history").Detail} Detail */
@@ -28,7 +30,10 @@ function reviewPrompt(pr, source, fix, git, prompts) {
   const header = `${pr.repo}#${pr.number}: ${pr.title} (${pr.branch} → ${pr.base}, ${pr.url})\nReviewed revision: ${pr.headSha}`
   const info =
     source === "ci"
-      ? failed.map((c) => `- ${c.name} ${c.url || ""}`).join("\n")
+      ? [
+          ...failed.map((c) => `- ${c.name} ${c.url || ""}`),
+          ...(pr.missing?.checks ? [notLoaded(pr, "checks")] : []),
+        ].join("\n")
       : source === "conflicts"
         ? "Mergeable state: CONFLICTING"
         : source === "base"
@@ -73,10 +78,11 @@ function reviewDraft(ctx, data, exit) {
       const { states } = await data.rpc("gitState", { directories: [directory], fresh: true })
       const git = states.find((row) => row.directory === directory)
       if (fix) {
-        const { repos } = await data.rpc("githubFolderRepos", { directories: [directory] })
+        const found = await data.rpc("githubFolderRepos", { directories: [directory] })
         if (
-          repos[directory]?.toLowerCase() !== pr.repo.toLowerCase() ||
-          git?.branch !== pr.localBranch ||
+          !hasRepo(pr, found, directory) ||
+          !git ||
+          !onPrBranch(pr, git, found.repos[directory]) ||
           !pr.headSha ||
           git.head !== pr.headSha
         )
@@ -95,8 +101,9 @@ function reviewDraft(ctx, data, exit) {
   return draft
 }
 /** @param {WindowContext} ctx @param {TreeData} data @param {()=>void} exit
- * @param {(pr:Detail,threads:Detail["threads"])=>void} used Hears which threads were handed over. */
-function handoff(ctx, data, exit, used) {
+ * @param {(pr:Detail,threads:Detail["threads"])=>void} used Hears which threads were handed over.
+ * @param {()=>void} [change] @param {ReturnType<typeof busyButtons>} [busy] */
+function handoff(ctx, data, exit, used, change = () => {}, busy = busyButtons(change)) {
   const ui = require("@opencode/ui")
   const draft = reviewDraft(ctx, data, exit)
   const { Composer, Sessions, Toast } = ctx.services
@@ -129,10 +136,27 @@ function handoff(ctx, data, exit, used) {
     if (Array.isArray(source)) used(pr, source)
     Composer.Focus()
   }
-  /** @param {Detail} pr @param {Source} source @param {boolean} fix */
-  function hand(pr, source, fix) {
+  // Only the latest draft opens, so only its button is busy.
+  /** @type {{key:string}|undefined} */
+  let preparing
+  /** @param {string} key The button that asked. @param {Detail} pr @param {Source} source @param {boolean} fix */
+  async function prepare(key, pr, source, fix) {
+    const mine = { key }
+    preparing = mine
+    change()
+    try {
+      await draft(pr, source, fix)
+    } finally {
+      if (preparing === mine) {
+        preparing = undefined
+        change()
+      }
+    }
+  }
+  /** @param {string} key @param {Detail} pr @param {Source} source @param {boolean} fix */
+  function hand(key, pr, source, fix) {
     if (Array.isArray(source)) used(pr, source)
-    void draft(pr, source, fix)
+    void prepare(key, pr, source, fix)
   }
   // Toolbars use full-strength ghost buttons; a thread or comment footer uses muted ones.
   /** @param {Detail} pr @param {Source} source @param {string} id @param {ButtonVariant} [variant] @param {boolean} [compact] */
@@ -164,28 +188,30 @@ function handoff(ctx, data, exit, used) {
     return [
       ...(fixable
         ? [
-            toolButton(compact, {
+            toolButton(compact, busy, {
               key: "loom-fix-" + id,
+              busy: preparing?.key === "loom-fix-" + id,
               icon: "opencode-worktree-sidebar:loom-fix",
               text: fix,
               help: source === "conflicts" ? undefined : hint("fix"),
               size: "small",
               variant,
-              onPress: () => hand(pr, source, true),
+              onPress: () => hand("loom-fix-" + id, pr, source, true),
             }),
           ]
         : []),
       ...(typeof source === "string"
         ? []
         : [
-            toolButton(compact, {
+            toolButton(compact, busy, {
               key: "loom-ask-" + id,
+              busy: preparing?.key === "loom-ask-" + id,
               icon: "opencode-worktree-sidebar:loom-ask",
               text: all ? (everything ? "Ask all" : `Ask ${source.length}`) : "Ask",
               help: hint("ask"),
               size: "small",
               variant,
-              onPress: () => hand(pr, source, false),
+              onPress: () => hand("loom-ask-" + id, pr, source, false),
             }),
             ...(all
               ? []
@@ -203,6 +229,6 @@ function handoff(ctx, data, exit, used) {
           ]),
     ]
   }
-  return Object.assign(buttons, { draft })
+  return Object.assign(buttons, { prepare, preparing: () => preparing?.key })
 }
 module.exports = { reviewPrompt, handoff, reviewDraft }

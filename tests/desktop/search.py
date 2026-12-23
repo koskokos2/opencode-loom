@@ -246,7 +246,7 @@ def check_scopes(search, tap, key, row, outside, out, gui):
         return reply.json.output""",
         )
     )
-    late = search("late-project", "stock", [tap(payments, 2.1)], history=True, plugin=delayed, at=4.8)
+    late = search("late-project", "stock", [tap(payments, 2.1)], history=True, plugin=delayed, at=4.8, exact=True)
     assert alternate in late and row not in late
     changed = search(
         "late-command",
@@ -254,6 +254,7 @@ def check_scopes(search, tap, key, row, outside, out, gui):
         [key("a", 2.25, cmd=True), {"type": "type", "text": "> inbox", "t": 2.4}, key("Enter", 3.8)],
         plugin=delayed,
         at=4.8,
+        exact=True,
     )
     assert "loom-choice-filter" in changed and "loom-popup-filter" not in changed
     typed = search(
@@ -266,6 +267,7 @@ def check_scopes(search, tap, key, row, outside, out, gui):
         history=True,
         plugin=delayed,
         at=4.7,
+        exact=True,
     )
     assert alternate in typed and row not in typed
 

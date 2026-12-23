@@ -1,12 +1,10 @@
 import { afterEach, expect, test } from "bun:test"
 import { observeActivity } from "../../src/agent-activity"
 import { trackAgents } from "../../gui/track-agents"
+import { tasks } from "../support/tasks"
 
-const original = globalThis.task
-afterEach(() => {
-  if (original) globalThis.task = original
-  else delete globalThis.task
-})
+let timers
+afterEach(() => timers?.restore())
 
 function send(log, sessionID, name, id, input, options = {}) {
   const data = { sessionID, id, assistantMessageID: "step" }
@@ -66,13 +64,8 @@ test("a terminal event preceding its tool and a delivered prompt preceding enque
 
 test("one clock spans subagent handoff and a queued prompt, and stops on disposal", () => {
   const handlers = new Map()
-  const jobs = new Set()
-  globalThis.task = {
-    delay: (_, job) => {
-      jobs.add(job)
-      return { cancel: () => jobs.delete(job) }
-    },
-  }
+  timers = tasks()
+  const jobs = timers.waiting
   let now = 10000
   let dispose
   const tracker = trackAgents(
@@ -81,8 +74,13 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
       Disposing: { Connect: (cb) => (dispose = cb) },
       services: {
         Sessions: { Get: () => undefined },
+        Servers: { Current: () => "local" },
         System: { Now: () => now },
-        Server: { OnEvent: (type) => ({ Connect: (cb) => handlers.set(type, cb) }), Connected: { Connect: () => {} } },
+        Server: {
+          OnEvent: (type) => ({ Connect: (cb) => handlers.set(type, cb) }),
+          Connected: { Connect: () => {} },
+          IsLive: () => false,
+        },
       },
     },
     () => {},
@@ -93,9 +91,7 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
   tracker.clockVersion()
   tracker.clockVersion()
   expect(jobs.size).toBe(1)
-  const [tick] = jobs
-  jobs.clear()
-  tick()
+  timers.step()
   expect(jobs.size).toBe(0)
   now += 1000
   tracker.aggregate([s])
@@ -126,13 +122,7 @@ test("one clock spans subagent handoff and a queued prompt, and stops on disposa
 })
 
 test("a permission request shows as waiting once it outlasts automatic approval, and a question shows at once", () => {
-  const jobs = []
-  globalThis.task = {
-    delay: (seconds, job) => {
-      jobs.push({ seconds, job })
-      return { cancel: () => {} }
-    },
-  }
+  timers = tasks()
   const handlers = new Map()
   let now = 1000
   let redraws = 0
@@ -142,8 +132,13 @@ test("a permission request shows as waiting once it outlasts automatic approval,
       Disposing: { Connect: () => {} },
       services: {
         Sessions: { Get: () => undefined },
+        Servers: { Current: () => "local" },
         System: { Now: () => now },
-        Server: { OnEvent: (type) => ({ Connect: (cb) => handlers.set(type, cb) }), Connected: { Connect: () => {} } },
+        Server: {
+          OnEvent: (type) => ({ Connect: (cb) => handlers.set(type, cb) }),
+          Connected: { Connect: () => {} },
+          IsLive: () => false,
+        },
       },
     },
     () => redraws++,
@@ -152,14 +147,14 @@ test("a permission request shows as waiting once it outlasts automatic approval,
   const replied = () => handlers.get("permission.replied")({ data: { sessionID: "s" } })
   expect(status("waiting-question")).toBe("waiting-question")
   expect(status("waiting-permission")).toBe("busy")
-  expect(jobs.at(-1).seconds).toBeCloseTo(1.2)
+  expect([...timers.waiting].at(-1).seconds).toBeCloseTo(1.2)
   now += 1000
   replied()
   expect(status("waiting-permission")).toBe("busy")
   now += 1100
   expect(status("waiting-permission")).toBe("busy")
   now += 100
-  jobs.at(-1).job()
+  timers.step()
   expect(redraws).toBe(1)
   expect(status("waiting-permission")).toBe("waiting-permission")
   replied()

@@ -92,3 +92,28 @@ test("only existing local files within the current checkout can launch", async (
   expect(launches).toEqual([])
   expect(errors).toHaveLength(3)
 })
+
+test("Windows and network checkouts open files with their own separator", async () => {
+  for (const [root, path] of [
+    ["C:\\work\\app\\", "C:\\work\\app\\src\\one.ts"],
+    ["c:/work/app", "c:/work/app\\src\\one.ts"],
+    ["D:\\", "D:\\src\\one.ts"],
+    ["\\\\server\\share\\app", "\\\\server\\share\\app\\src\\one.ts"],
+  ]) {
+    const { editor, launches, errors, workspace } = fixture("vscode")
+    workspace.Relative = (file, directory) => file.slice(directory.replace(/\\$/, "").length + 1)
+    await editor.open(root)
+    await editor.open(root, "src/one.ts")
+    expect(errors).toEqual([])
+    expect(launches).toEqual([
+      ["vscode", root],
+      ["vscode", path],
+    ])
+  }
+  for (const root of ["work/app", "C:work", "C:", "\\work", "\\\\server", ""]) {
+    const { editor, launches } = fixture("vscode")
+    await editor.open(root)
+    await editor.open(root, "src/one.ts")
+    expect(launches).toEqual([])
+  }
+})

@@ -1,3 +1,5 @@
+const { busyButtons } = require("./busy-buttons")
+const { panelState } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 /** @type {Record<string,string>} */
@@ -55,6 +57,7 @@ function installTimeline(ctx, data, recovery, inspect) {
   const { Dialog, System, Sessions, I18n } = ctx.services
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   let directory = ""
   let version = 0
   let loading = false
@@ -246,10 +249,12 @@ function installTimeline(ctx, data, recovery, inspect) {
           clearable: true,
           keys: query ? ["Escape"] : [],
         }),
-        ui.iconButton({
+        buttons.icon({
           key: "loom-log-refresh",
-          label: loading ? "Refreshing…" : message ? "Retry" : "Refresh",
+          label: message ? "Retry" : "Refresh",
           icon: "refresh",
+          // An empty list says that it's loading.
+          busy: loading && !!rows.length,
           disabled: loading,
           onPress: () => void refresh(),
           variant: "ghost",
@@ -276,24 +281,25 @@ function installTimeline(ctx, data, recovery, inspect) {
       ...(message ? [ui.text(message, { color: "status-warning", size: 13, wrap: true, w: "full" })] : []),
       selected.length
         ? logList.list({
-            key: "loom-log-rows",
+            // Desktop scrolls whenever the index changes. A list with another key starts at the top.
+            key: `loom-log-rows-${filter}-${query}`,
             count: selected.length,
             grow: 1,
             minH: 0,
             w: "full",
             version: String(revision),
             estimatedRowHeight: 55,
-            scrollToIndex: expanded < 0 ? 0 : expanded,
+            scrollToIndex: expanded < 0 ? undefined : expanded,
             rowKey: (i) => `log-${filter}-${i}`,
             renderRow: (i) => entry(selected[i], i, !i || selected[i].day !== selected[i - 1].day),
           })
-        : ui.text(
+        : panelState(
             loading
-              ? "Loading…"
+              ? "Loading"
               : query
                 ? text["activity.empty"]
                 : [text["activity.none"], text["activity.noBackups"], text["activity.noFailures"]][filter],
-            { w: "full", wrap: true, size: 13, pad: 8 },
+            { key: "loom-log-state", busy: loading },
           ),
     ])
   }

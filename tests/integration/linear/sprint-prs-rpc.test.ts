@@ -48,9 +48,16 @@ const expectedPr = (repo: string, number: number): SprintPullRequest => ({
   state: "open",
 })
 
-const byRefRule = (nodes: ReturnType<typeof prNode>[]): GhRule => ({
+/** `renamed` lists the repos that GitHub also answers to by an old name, as old to current. */
+const byRefRule = (nodes: ReturnType<typeof prNode>[], renamed: Record<string, string> = {}): GhRule => ({
   args: ["api", "graphql", "/pullRequest\\(number/"],
-  json: { data: Object.fromEntries(nodes.map((node, i) => [`p${i}`, { pullRequest: node }])) },
+  byRef: Object.fromEntries(
+    nodes.flatMap((node) => {
+      const { nameWithOwner } = node.repository
+      const old = Object.keys(renamed).filter((name) => renamed[name] === nameWithOwner)
+      return [nameWithOwner, ...old].map((repo) => [`${repo}#${node.number}`, node])
+    }),
+  ),
 })
 
 const prLookups = () => ghCalls().filter((call) => call.args.some((arg) => /pullRequest\(number/.test(arg)))
@@ -195,6 +202,60 @@ describe("linearSprintPrs", () => {
       expect.arrayContaining(["-f", `o0=${owner}`, `r0=${name}`, "-F", "n0=11", `o1=${owner}`, "n1=12"]),
     )
     expect(last.some((arg) => arg.startsWith("n2="))).toBe(false)
+  })
+
+  test("a ticket's links to a renamed repository find its PRs and folders, without asking for its name", async () => {
+    const old = newRepo()
+    const now = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(old, 51), prUrl(now, 51), prUrl(old, 52)]
+    linear.attachments["WEB-4"] = [prUrl(old, 53)]
+    linear.attachments["API-1"] = [prUrl(old, 54)]
+    const nodes = [prNode(now, 51), prNode(now, 52), prNode(now, 53, "MERGED"), prNode(now, 54)]
+    fakeGh([byRefRule(nodes, { [old]: now })])
+    const checkout = createRepo({ name: "renamed" })
+    checkout.git("remote", "add", "origin", `https://github.com/${old}.git`)
+    const host = await pluginFor(linear)
+    const result = await settledPrs(host, { directories: [checkout.dir] })
+    expect(result.tickets.map((ticket) => [ticket.id, ticket.prs.map((pr) => pr.number)])).toEqual([
+      ["WEB-1", [51, 52]],
+      ["API-1", [54]],
+    ])
+    expect(result.tickets[0].prs[0]).toEqual(expectedPr(now, 51))
+    expect(result.folders).toEqual({ [now]: [checkout.dir], [old]: [checkout.dir] })
+    expect(ghCalls()).toHaveLength(prLookups().length)
+
+    // Polls reuse them, and a merged one is never looked up again, by the old name too.
+    const before = prLookups().length
+    expect((await ask(host, { poll: true })).tickets).toHaveLength(2)
+    expect(prLookups()).toHaveLength(before)
+    await ask(host)
+    expect(prLookups().at(-1)!.args).not.toContain("n0=53")
+    expect(
+      prLookups()
+        .at(-1)!
+        .args.some((arg) => arg.startsWith("n3=")),
+    ).toBe(false)
+  })
+
+  test("a clone that still has a renamed repository's old name matches links with the new one", async () => {
+    const old = newRepo()
+    const now = newRepo()
+    const linear = sprintLinear()
+    linear.attachments["WEB-1"] = [prUrl(now, 61)]
+    linear.attachments["WEB-4"] = [prUrl(now, 62)]
+    linear.attachments["API-1"] = []
+    const names = { args: ["/^query=query \\{ r0: repository/"], json: { data: { r0: { nameWithOwner: now } } } }
+    fakeGh([names, byRefRule([prNode(now, 61), prNode(now, 62)])])
+    const checkout = createRepo({ name: "old-clone" })
+    checkout.git("remote", "add", "origin", `https://github.com/${old}.git`)
+    const host = await pluginFor(linear)
+    const directories = [checkout.dir]
+    const result = await settledPrs(host, { directories })
+    expect(result.folders[now]).toEqual(directories)
+    await ask(host, { directories })
+    // One question covers every folder, however many tickets and polls there are.
+    expect(ghCalls().length - prLookups().length).toBe(1)
   })
 
   test("polls reuse the open PRs just looked up, and merged ones are never looked up again", async () => {

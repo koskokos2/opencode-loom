@@ -139,10 +139,7 @@ export function createPrList(deps: PrListDeps) {
       )
     })
     const retry = () => (
-      <ui.Button size="small" variant="ghost" disabled={refreshing()} onClick={() => void refresh()}>
-        <Show when={refreshing()}>
-          <span class="wts-spinner" aria-hidden="true" />
-        </Show>
+      <ui.Button size="small" variant="ghost" busy={refreshing()} onClick={() => void refresh()}>
         {ctx.t("prs.retry")}
       </ui.Button>
     )
@@ -402,11 +399,11 @@ export function createPrList(deps: PrListDeps) {
                 >
                   <span class="wts-stack">
                     <span class="wts-label">
-                      {ctx.t(linkBusy() ? "prs.linkOpening" : "prs.linkReview", { number: link().number })}
+                      {ctx.t("prs.linkReview", { number: link().number })}
                       <Show when={linkItem(link().url)}>
                         {(item) => <span class="wts-pr-link-title">{item().title}</span>}
                       </Show>
-                      <Show when={linkLoading(link())}>
+                      <Show when={linkBusy() || linkLoading(link())}>
                         <span class="wts-spinner wts-pr-link-spinner" aria-label={ctx.t("prs.linkChecking")} />
                       </Show>
                     </span>

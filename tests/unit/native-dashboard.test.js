@@ -161,6 +161,8 @@ test("missing and signed-out gh override a warm list and never start a status lo
 test("status lines leave out what other facts already explain, and what a draft or merged PR makes moot", () => {
   const show = (changes, unread) => facts({ ...own, ...changes }, false, unread)
   expect(show({})).toEqual(["Approved", "Checks passed", "Ready to merge"])
+  expect(facts(own, true)).toContain("Ready to merge")
+  expect(show({ waiting: 0, moreThreads: true })).toEqual(["Approved", "Checks passed"])
   expect(show({ mergeState: "BLOCKED" })).toEqual(["Approved", "Checks passed", "Blocked"])
   expect(show({ mergeState: "BLOCKED", checks: "FAILURE" })).toEqual(["Approved", "Checks failed"])
   expect(show({ mergeState: "BLOCKED", waiting: 2 })).not.toContain("Blocked")

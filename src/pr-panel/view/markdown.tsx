@@ -98,13 +98,13 @@ export function createMarkdown(deps: MarkdownDeps) {
                 size="small"
                 variant="ghost"
                 icon="check"
-                disabled={committing()}
+                busy={committing()}
                 onClick={() => {
                   setCommitting(true)
                   void commit()(diffProps.lines).finally(() => setCommitting(false))
                 }}
               >
-                {committing() ? ctx.t("pr.committingSuggestion") : ctx.t("pr.commitSuggestion")}
+                {ctx.t("pr.commitSuggestion")}
               </ui.Button>
             )}
           </Show>

@@ -76,10 +76,25 @@ function conversations(ctx, invalidate) {
   function unread(pr) {
     return new Set(readState(pr).keys())
   }
+  // Comments that were read when the reader ticked a box in them, by the text that left. GitHub then reports that
+  // text as edited, which isn't news to them; anyone else's change to the comment still is.
+  /** @type {Map<string,string>} */
+  const ticks = new Map()
+  /** @param {Detail} pr @param {string} id @param {string} body */
+  function ticked(pr, id, body) {
+    const comment = pr.conversation.find((c) => c.id === id)
+    if (comment && comment.author !== pr.viewer && !readState(pr).has(id)) ticks.set(id, body)
+  }
   /** @param {Detail} pr */
   function observed(pr) {
     const key = prKey(pr)
     if (!match(threads.Get().list, key)) markSeen(pr)
+    const states = readState(pr)
+    const own = pr.conversation.find((c) => ticks.get(c.id) === c.body && states.get(c.id) === "edited")
+    if (own) {
+      ticks.delete(own.id)
+      return mark(pr, own, true)
+    }
     const count = unread(pr).size
     replace(counts, { key, count }, !count)
     replace(latest, { key, at: Math.max(0, ...pr.conversation.map((c) => c.created)) })
@@ -213,6 +228,7 @@ function conversations(ctx, invalidate) {
     label,
     fresh,
     seen: markSeen,
+    ticked,
     read: readThread,
     version: () => threads.Version() + read.Version(),
     header,

@@ -6,6 +6,7 @@ import type { Scheduler } from "../../requests"
 import type { GuiContext, GuiStores } from "../plugin-context"
 import type { createSessionStart } from "../session-start"
 import type { createSessionList } from "../sessions/session-list"
+import { folderBatches } from "./folder-batches"
 import type { createGitState } from "./git-state"
 import type { createMaintenance } from "./maintenance"
 import type { createWorktreeRemoval } from "./worktree-removal"
@@ -72,29 +73,31 @@ export function createRepoHealth(deps: RepoHealthDeps) {
     healthChecking = true
     try {
       const rpc = loomRpc(ref.client)
-      const { repos } = await requests.schedule(
-        fresh ? "interactive" : "maintenance",
-        () =>
-          rpc.gitHealth(
-            {
-              directories,
-              branches: settings.branches,
-              stashes: settings.stashes,
-              ...(fresh ? { fresh: true } : {}),
-            },
-            { signal: ctx.signal },
-          ),
-        { label: "gitHealth", signal: ctx.signal },
-      )
-      if (isDisposed() || !stores.maintenance.value.enabled) return
-      for (const health of repos) {
-        if (health.issues.length === 0) {
-          setRepoHealth(health.repo, undefined)
-          closeMaintenanceToast(health.repo)
-          continue
+      for (const batch of folderBatches(directories)) {
+        const { repos } = await requests.schedule(
+          fresh ? "interactive" : "maintenance",
+          () =>
+            rpc.gitHealth(
+              {
+                directories: batch,
+                branches: settings.branches,
+                stashes: settings.stashes,
+                ...(fresh ? { fresh: true } : {}),
+              },
+              { signal: ctx.signal },
+            ),
+          { label: "gitHealth", signal: ctx.signal },
+        )
+        if (isDisposed() || !stores.maintenance.value.enabled) return
+        for (const health of repos) {
+          if (health.issues.length === 0) {
+            setRepoHealth(health.repo, undefined)
+            closeMaintenanceToast(health.repo)
+            continue
+          }
+          setRepoHealth(health.repo, health)
+          remindMaintenance(health)
         }
-        setRepoHealth(health.repo, health)
-        remindMaintenance(health)
       }
     } catch {
       // The server part may still be loading; the next tick retries.

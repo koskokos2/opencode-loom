@@ -4,12 +4,13 @@ import { dropOldest } from "../lru"
 import type { SprintPullRequest } from "../rpc/linear-types"
 import type { PullRequest, PullRequests, PullRequestStatuses } from "../rpc/github-types"
 import { LOGGED_OUT, type Output, parseOutput, run, UNEXPECTED_OUTPUT } from "./gh"
-import { folderRepos } from "./repos"
-import { addOwnWaiting } from "./thread-turns"
+import { currentName, noteName } from "./repo-names"
+import { folderRepos, foldersFor } from "./repos"
+import { addOwnWaiting, settleMoreThreads } from "./thread-turns"
 
 const MAX_PRS = 50
 // Asking for comments here, beyond their count, would multiply the list's cost; addWaiting looks them up instead.
-const LIST_THREAD_FIELDS = "reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }"
+const LIST_THREAD_FIELDS = "reviewThreads(first: 100) { totalCount nodes { isResolved comments { totalCount } } }"
 // Only handles for palette matching, not the full reviewer cards.
 const PALETTE_FIELDS = `headRefOid latestReviews(first: 20) { nodes { author { login } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { combinedSlug } } } }`
@@ -74,7 +75,10 @@ const Node = Schema.Struct({
   ),
   repository: Schema.Struct({ nameWithOwner: Schema.String }),
   comments: Count,
-  reviewThreads: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ isResolved: Schema.Boolean, comments: Count })) }),
+  reviewThreads: Schema.Struct({
+    totalCount: Schema.optional(Schema.Number),
+    nodes: Schema.Array(Schema.Struct({ isResolved: Schema.Boolean, comments: Count })),
+  }),
   commits: Schema.optional(Commits),
 })
 type Node = typeof Node.Type
@@ -100,7 +104,12 @@ const StatusNode = Schema.Struct({
 const RefResult = Schema.Struct({
   data: Schema.optional(
     Schema.NullOr(
-      Schema.Record(Schema.String, Schema.NullOr(Schema.Struct({ pullRequest: Schema.optional(Schema.Unknown) }))),
+      Schema.Record(
+        Schema.String,
+        Schema.NullOr(
+          Schema.Struct({ login: Schema.optional(Schema.String), pullRequest: Schema.optional(Schema.Unknown) }),
+        ),
+      ),
     ),
   ),
 })
@@ -139,6 +148,7 @@ const toPullRequest = (node: Node): PullRequest => {
     checks: node.commits?.nodes.at(0)?.commit.statusCheckRollup?.state ?? "",
     comments: node.comments.totalCount + threads.reduce((sum, thread) => sum + thread.comments.totalCount, 0),
     unresolved: threads.filter((thread) => !thread.isResolved).length,
+    ...((node.reviewThreads.totalCount ?? 0) > threads.length ? { moreThreads: true } : {}),
     ...(node.author?.login ? { author: node.author.login } : {}),
     ...(node.id ? { id: node.id } : {}),
   }
@@ -187,13 +197,17 @@ export async function pullRequests(directories: readonly string[]): Promise<Pull
   const data = parseOutput(ListResult, output.stdout)?.data
   if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const prs = toPullRequests(data.mine?.nodes)
-  await addOwnWaiting(prs, data.viewer?.login ?? "")
+  const asked = toPullRequests(data.requested?.nodes)
+  const viewer = data.viewer?.login ?? ""
+  await addOwnWaiting(prs, viewer)
+  for (const pr of asked) settleMoreThreads(pr, viewer, pr.updated)
+  const named = await foldersFor(directories, { folders, list }, [...prs, ...asked])
   return {
     status: "ok",
-    repos: list,
-    folders,
+    repos: named.list,
+    folders: named.folders,
     prs,
-    requested: toPullRequests(data.requested?.nodes),
+    requested: asked,
   }
 }
 
@@ -248,10 +262,12 @@ export async function pullRequestList(
   const data = parseOutput(LightResult, output.stdout)?.data
   if (!data) return { status: "error", message: UNEXPECTED_OUTPUT, repos: list, folders, prs: [] }
   const found = toPullRequests(data.search?.nodes).map((pr) => ({ ...pr, review: "", checks: "" }))
-  if (only === "mine") await addOwnWaiting(found, data.viewer?.login ?? "")
-  return only === "mine"
-    ? { status: "ok", repos: list, folders, prs: found, partial: true }
-    : { status: "ok", repos: list, folders, prs: [], requested: found, partial: true }
+  const viewer = data.viewer?.login ?? ""
+  if (only === "mine") await addOwnWaiting(found, viewer)
+  else for (const pr of found) settleMoreThreads(pr, viewer, pr.updated)
+  const named = await foldersFor(directories, { folders, list }, found)
+  const base = { status: "ok", repos: named.list, folders: named.folders, partial: true } as const
+  return only === "mine" ? { ...base, prs: found } : { ...base, prs: [], requested: found }
 }
 
 // GitHub works out the merge state when asked, which makes a batch roughly 0.7s slower, so it's only asked for when
@@ -314,11 +330,13 @@ const REF_BATCH = 25
 const REF_FIELDS = `id number title url isDraft updatedAt headRefName baseRefName isCrossRepository
   author { login } repository { nameWithOwner } comments { totalCount }
   ${LIST_THREAD_FIELDS} ${PALETTE_FIELDS}`
-// Merged and closed PRs no longer change, so they're looked up once per process.
-const settledPrs = new Map<string, SprintPullRequest>()
-const SETTLED_KEPT = 500
-// Open PRs from the last lookups, which `reuse` takes while they're this recent.
-const openPrs = new Map<string, { at: number; pr: SprintPullRequest }>()
+// Merged PRs no longer change, so they're looked up once per process.
+const mergedPrs = new Map<string, SprintPullRequest>()
+const PRS_KEPT = 500
+// Open and closed PRs from the last lookups, which `reuse` takes while they're this recent. A closed one can be reopened,
+// but seldom is.
+const recentPrs = new Map<string, { at: number; viewer: string; pr: SprintPullRequest }>()
+const CLOSED_REUSE_MS = 5 * 60_000
 const OPEN_REUSE_MS = 60_000
 
 const refQuery = (count: number) => {
@@ -327,28 +345,38 @@ const refQuery = (count: number) => {
     { length: count },
     (_, i) => `p${i}: repository(owner: $o${i}, name: $r${i}) { pullRequest(number: $n${i}) { state ${REF_FIELDS} } }`,
   ).join("\n")
-  return `query(${vars}) {\n${fields}\n}`
+  return `query(${vars}) {\nviewer { login }\n${fields}\n}`
 }
 
 /**
  * Open, merged and closed pull requests by repo and number, without review decisions and checks (left empty for
- * pullRequestStatuses). PRs GitHub can't find are left out; `status` reports a failure only when nothing could load.
- * `reuse` takes open PRs looked up in the last minute as they were, for repeat requests while a list fills in.
+ * pullRequestStatuses). PRs GitHub can't find are left out; `status` reports a failure only when nothing could load. A
+ * renamed repository's PRs come back under its current name, which `currentName` then gives for the one asked for.
+ * `reuse` takes PRs looked up a moment ago as they were, for repeat requests while a list fills in.
  */
 export async function pullRequestsByRef(
   refs: readonly { repo: string; number: number }[],
   reuse = false,
 ): Promise<{ status: "ok" | "missing" | "logged-out" | "error"; message?: string; prs: SprintPullRequest[] }> {
-  const keyOf = (repo: string, number: number) => `${repo.toLowerCase()}#${number}`
+  const keyOf = (repo: string, number: number) => `${currentName(repo).toLowerCase()}#${number}`
   const unique = [...new Map(refs.map((ref) => [keyOf(ref.repo, ref.number), ref])).values()]
   const found: SprintPullRequest[] = []
+  // The panel can count a PR's threads while it's kept here, so each use works on a copy.
+  const add = (pr: SprintPullRequest, viewer: string) => {
+    const row = { ...pr }
+    settleMoreThreads(row, viewer, row.updated)
+    found.push(row)
+  }
   const now = Date.now()
   const wanted = unique.filter((ref) => {
     const key = keyOf(ref.repo, ref.number)
-    const known = settledPrs.get(key) ?? (reuse ? openPrs.get(key) : undefined)
-    const pr = known && "pr" in known ? (now - known.at < OPEN_REUSE_MS ? known.pr : undefined) : known
-    if (pr) found.push(pr)
-    return !pr
+    const recent = recentPrs.get(key)
+    const keep = !reuse ? 0 : recent?.pr.state === "closed" ? CLOSED_REUSE_MS : OPEN_REUSE_MS
+    const merged = mergedPrs.get(key)
+    if (merged) found.push(merged)
+    else if (recent && keep && now - recent.at < keep) add(recent.pr, recent.viewer)
+    else return true
+    return false
   })
   const batches: (typeof wanted)[] = []
   for (let i = 0; i < wanted.length; i += REF_BATCH) batches.push(wanted.slice(i, i + REF_BATCH))
@@ -367,25 +395,27 @@ export async function pullRequestsByRef(
     ),
   )
   let failed: Output | undefined
-  for (const output of outputs) {
+  for (const [batch, output] of outputs.entries()) {
     const parsed = parseOutput(RefResult, output.stdout)
     if (!parsed?.data) {
       failed ??= output
       continue
     }
-    for (const entry of Object.values(parsed.data)) {
-      const node = decode(Node, entry?.pullRequest)
+    const viewer = parsed.data.viewer?.login ?? ""
+    for (const [i, ref] of batches[batch].entries()) {
+      const node = decode(Node, parsed.data[`p${i}`]?.pullRequest)
       if (!node) continue
+      noteName(ref.repo, node.repository)
       const state = node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open"
       const item: SprintPullRequest = { ...toPullRequest(node), review: "", checks: "", state }
-      if (state !== "open") {
-        if (settledPrs.size >= SETTLED_KEPT) dropOldest(settledPrs)
-        settledPrs.set(keyOf(item.repo, item.number), item)
+      if (state === "merged") {
+        if (mergedPrs.size >= PRS_KEPT) dropOldest(mergedPrs)
+        mergedPrs.set(keyOf(item.repo, item.number), item)
       } else {
-        if (openPrs.size >= SETTLED_KEPT) dropOldest(openPrs)
-        openPrs.set(keyOf(item.repo, item.number), { at: now, pr: item })
+        if (recentPrs.size >= PRS_KEPT) dropOldest(recentPrs)
+        recentPrs.set(keyOf(item.repo, item.number), { at: now, viewer, pr: item })
       }
-      found.push(item)
+      add(item, viewer)
     }
   }
   if (failed && found.length === 0 && wanted.length > 0) {

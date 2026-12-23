@@ -1,5 +1,6 @@
 const { prKey } = require("./generated/pr-queue")
 const { t } = require("./pr-parts")
+const { onLocalConnection } = require("./server-events")
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {import("../src/rpc/github-types").PendingMerge|"merged"|"failed"} State */
 /** @typedef {{key:string,pr:BranchPr,state:State,at:number,viewer:string}} Entry */
@@ -7,17 +8,20 @@ const { t } = require("./pr-parts")
 const mergeLabel = (state, number) => t(state === "merged" ? "pr.mergedToast" : `pr.merge.${state}`, { number })
 /** @param {Entry} item @param {Detail} pr @param {number} now @returns {State} */
 function outcome(item, pr, now) {
-  if (!pr.headSha || item.state === "merged") return item.state
-  if (pr.headSha !== item.pr.headSha || pr.state === "CLOSED") return "failed"
+  if (item.state === "merged") return item.state
   if (pr.state === "MERGED") return "merged"
+  if (pr.state === "CLOSED") return "failed"
+  // Auto-merge and a queue can carry on after a push.
   if (pr.merge?.pending) return pr.merge.pending
+  if (!pr.headSha) return item.state
+  if (pr.headSha !== item.pr.headSha) return "failed"
   // GitHub stopped reporting the merge.
   if ((item.state === "queued" || item.state === "auto") && now - item.at > 120000) return "pending"
   return item.state
 }
 /** @param {WindowContext} ctx @param {Rpc} rpc @param {()=>void} notify */
 function mergeTracker(ctx, rpc, notify) {
-  const { System, Toast, Server } = ctx.services
+  const { System, Toast } = ctx.services
   /** @type {Entry[]} */
   let list = []
   let closed = false
@@ -70,7 +74,7 @@ function mergeTracker(ctx, rpc, notify) {
     closed = true
     list = []
   })
-  Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     if (!connected) list = []
   })
   return { record, observe, refresh, find, list: () => list }

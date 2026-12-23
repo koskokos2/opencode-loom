@@ -48,10 +48,16 @@ test("only items needing attention count, including a child request and a dedupl
   expect(visible.filter((r) => r.priority === "running").map((r) => r.key)).toEqual(["session:active"])
 })
 
+test("a failed session leaves the inbox once it has been read", () => {
+  const data = fixture()
+  data.unread = () => new Set(["new"])
+  expect(notices(data).map((r) => r.key)).not.toContain("session:failed")
+})
+
 test("next update and completed checks wake once; a later identical version stays awake", () => {
   const data = fixture()
   const rows = notices(data)
-  const rules = rows.map((r) => ({ key: r.key, version: r.version, until: r.checking ? -1 : 0 }))
+  const rules = rows.map((r) => ({ key: r.key, version: r.version, until: r.checks === "running" ? -1 : 0 }))
   expect(partition(rows, rules, 1).visible).toHaveLength(0)
   data.git.set("/app", { head: "next", ahead: 2 })
   data.prs.set("/app", { ...pr, checks: "FAILURE" })
@@ -93,4 +99,14 @@ test("unread comments on your own PR put it in Needs you, and on someone else's 
   expect(find(mine)).toMatchObject({ priority: "needs", detail: expect.stringContaining("2 unread") })
   expect(find({ ...mine, waiting: 1 }).detail).toContain("Awaiting your reply")
   expect(find({ ...mine, byOthers: true })).toBeUndefined()
+})
+
+test("a merge that failed shows although its PR was snoozed until its checks finished", () => {
+  const data = fixture()
+  const row = notices(data).find((r) => r.kind === "pr")
+  const rule = { key: row.key, version: row.version, until: -1 }
+  const merge = { key: "sample/app#7", pr: { ...pr, headSha: "a" }, state: "failed", at: 1 }
+  const { needs, keep } = partition(notices(data, undefined, [], [merge]), [rule], 1)
+  expect(needs.map((r) => r.key)).toContain(row.key)
+  expect(keep).toEqual([])
 })

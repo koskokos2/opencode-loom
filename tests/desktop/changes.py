@@ -6,8 +6,11 @@ import subprocess
 from contextlib import closing
 
 
-def check_live_pr(out, launch, tap, repo, env, revision):
+def check_pr_live(out, env, repo, git, launch, tap, key, session):
     """Push to the PR while its diff is open, leaving the folder's own branch behind."""
+    revision, _, _ = prepare(out, env, repo, git, launch, tap, key, session)
+    open_preview(out, launch, tap)
+    open_diff(out, env, repo, launch, tap, revision)
     identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
 
     def rev(name):
@@ -38,13 +41,13 @@ def check_live_pr(out, launch, tap, repo, env, revision):
 
     tab = "side-tab-opencode-worktree-sidebar-"
     push(first)
-    launch("pr-live", [tap(tab + "prs", 24), tap(tab + "changes_example_demo_17", 26)], 29)
+    launch("pr-live", [tap(tab + "prs", 24), tap(tab + "changes_example_demo_17", 26)], 29, exact=True)
     assert (out / "diff-head").read_text() == first
     live = (out / "pr-live/tree.json").read_text()
     assert "loom-retry-embed" not in live and "#17 has new commits" in live
     # The tab also checks every 30 seconds while it's on screen. A selection holds the update.
     push(second)
-    launch("pr-held", [{"type": "tap", "x": 736, "y": 144, "t": 8}], 45)
+    launch("pr-held", [{"type": "tap", "x": 736, "y": 144, "t": 8}], 45, exact=True)
     assert (out / "diff-head").read_text() == second
     assert "has new commits" not in (out / "pr-held/tree.json").read_text()
     for name in ["diff-next", "diff-next-at", "diff-branch"]:
@@ -52,7 +55,8 @@ def check_live_pr(out, launch, tap, repo, env, revision):
     assert rev("HEAD") == revision
 
 
-def check_changes(out, env, repo, git, launch, tap, key, session, directories):
+def prepare(out, env, repo, git, launch, tap, key, session):
+    """Trust the package and leave local edits on the PR's branch."""
     assert repo.resolve().is_relative_to(out)
     git("switch", "-c", "feat/tile-cache")
     file = repo / "cache.ts"
@@ -67,10 +71,6 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     git("add", "index.ts")
     (repo / "notes.md").write_text("New file for comparison\n" * 90)
 
-    def status():
-        return subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=env)
-
-    before = status()
     assert "plugin-trust-cap-embeds" in launch("discover")
     launch(
         "trust",
@@ -95,27 +95,67 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     def mode():
         return next(row for row in stored("changesModes")["list"] if row["session"] == session["id"])
 
-    def click(x, y, t):
-        return {"type": "tap", "x": x, "y": y, "t": t}
-
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
-    side = launch(
-        "changes",
-        [tap("loom-session-" + session["id"], 2, secondary=True), tap("popup-item-changes", 2.6)],
-        18,
+    return revision, stored, mode
+
+
+def click(x, y, t):
+    return {"type": "tap", "x": x, "y": y, "t": t}
+
+
+def status(repo, env):
+    return subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=env)
+
+
+def open_working(launch, tap, session):
+    # The first launch also starts Chromium, before anything is saved.
+    menu = [tap("loom-session-" + session["id"], 2, secondary=True), tap("popup-item-changes", 2.6)]
+    return launch("changes", menu, 18)
+
+
+def choose(out, launch, name, events, target):
+    """Stop at the destination chooser, without launching an app or copying a path."""
+    rows = launch(name, events, 7)
+    assert rows["plugin-prompt-card"]["label"] == "Open in editor"
+    elements = json.loads((out / name / "tree.json").read_text())["elements"]
+    assert any(e.get("text") == str(target) for e in elements)
+    if target.is_file():
+        options = {row["label"] for k, row in rows.items() if k and k.startswith("plugin-prompt-opt-")}
+        assert not options.intersection({"Terminal", "iTerm2", "Ghostty", "Warp"})
+
+
+def open_preview(out, launch, tap):
+    (out / "dashboard").touch()
+    return launch(
+        "pr-preview",
+        [
+            tap("loom-filter-options", 2, secondary=True),
+            tap("popup-item-prs", 2.5),
+            tap("loom-pr-example/demo#17", 4.6),
+        ],
+        7,
     )
+
+
+def open_diff(out, env, repo, launch, tap, revision):
+    base = subprocess.check_output(["git", "rev-parse", revision + "~1"], cwd=repo, env=env, text=True).strip()
+    (out / "diff-base").write_text(base)
+    diff = launch("pr-diff", [tap("loom-preview-threads", 3), tap("loom-thread-diff-thread2", 4)], 10)
+    assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in diff
+    assert "loom-retry-embed" not in diff
+    return diff
+
+
+def check_changes(out, env, repo, git, launch, tap, key, session, directories):
+    _, stored, mode = prepare(out, env, repo, git, launch, tap, key, session)
+    file = repo / "cache.ts"
+    before = status(repo, env)
+    side = open_working(launch, tap, session)
     assert "loom-full-width-side" in side and mode()["mode"] == "all"
 
-    # The disposable profile asks for a destination. Stop at the chooser,
-    # including in Full width, without launching an app or copying a path.
+    # The disposable profile asks for a destination, including in Full width.
     def chooser(name, events, target):
-        rows = launch(name, events, 7)
-        assert rows["plugin-prompt-card"]["label"] == "Open in editor"
-        elements = json.loads((out / name / "tree.json").read_text())["elements"]
-        assert any(e.get("text") == str(target) for e in elements)
-        if target.is_file():
-            options = {row["label"] for k, row in rows.items() if k and k.startswith("plugin-prompt-opt-")}
-            assert not options.intersection({"Terminal", "iTerm2", "Ghostty", "Warp"})
+        choose(out, launch, name, events, target)
 
     chooser("open-file", [click(868, 112, 5)], file)
     expand = [tap("loom-full-width-side", 4.5)]
@@ -141,17 +181,20 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     other = launch("other-folder", [tap("loom-changes-" + str(directories[2]), 4)], 9)
     assert "side-tab-opencode-worktree-sidebar-changes" in other and "loom-retry-embed" not in other
     assert "loom-session-" + session["id"] in other
-    assert before == status()
-    (out / "dashboard").touch()
-    preview = launch(
-        "pr-preview",
-        [
-            tap("loom-filter-options", 2, secondary=True),
-            tap("popup-item-prs", 2.5),
-            tap("loom-pr-example/demo#17", 4.6),
-        ],
-        7,
-    )
+    assert before == status(repo, env)
+
+
+def check_pr_diff(out, env, repo, git, launch, tap, key, session):
+    revision, _, mode = prepare(out, env, repo, git, launch, tap, key, session)
+    file = repo / "cache.ts"
+    before = status(repo, env)
+    open_working(launch, tap, session)
+    assert mode()["mode"] == "all"
+
+    def chooser(name, events, target):
+        choose(out, launch, name, events, target)
+
+    preview = open_preview(out, launch, tap)
     assert "loom-preview-files" in preview
     thread = [tap("loom-preview-threads", 3), tap("loom-thread-open-thread2", 4)]
     chooser("thread-file", thread, file)
@@ -161,13 +204,16 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert "Open a checkout of this repository" in (out / "unrelated-thread/tree.json").read_text()
     git("remote", "set-url", "origin", "https://github.com/example/demo.git")
     chooser("restored-thread", thread, file)
-    base = subprocess.check_output(["git", "rev-parse", revision + "~1"], cwd=repo, env=env, text=True).strip()
-    (out / "diff-base").write_text(base)
-    diff = launch("pr-diff", [tap("loom-preview-threads", 3), tap("loom-thread-diff-thread2", 4)], 10)
-    assert "side-tab-opencode-worktree-sidebar-changes_example_demo_17" in diff
+    diff = open_diff(out, env, repo, launch, tap, revision)
     # The session's folder has the PR's repository, so nothing is read from GitHub's diff.
-    assert "loom-retry-embed" not in diff and not (out / "pr-diffs").exists()
+    assert not (out / "pr-diffs").exists()
     assert "loom-diff-source" not in diff
+    # After a restart the diff opens without waiting for the PR's reviews and checks.
+    (out / "slow-details").touch()
+    launch("pr-diff-early", [], 12)
+    (out / "slow-details").unlink()
+    early = (out / "pr-diff-early/tree.json").read_text()
+    assert "loom-changes-start" not in early and "loom-retry-embed" not in early
     # A thread also reaches a diff that is already open, expanding the file collapsed here.
     # The page tests assert the position; the capture shows the open file.
     prefix = "side-tab-opencode-worktree-sidebar-"
@@ -182,7 +228,6 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
         12,
     )
     assert "loom-retry-embed" not in again and "loom-preview-threads" not in again
-    check_live_pr(out, launch, tap, repo, env, revision)
     # The folder can't fetch this revision, so the tab falls back to GitHub's diff.
     (out / "diff-head").write_text("f" * 40)
     fallback = launch("fallback", [], 10)
@@ -190,4 +235,4 @@ def check_changes(out, env, repo, git, launch, tap, key, session, directories):
     assert (out / "pr-diffs").read_text().splitlines() == ["example/demo#17"]
     local = launch("local-again", [tap("side-tab-opencode-worktree-sidebar-changes", 3)], 8)
     assert "loom-retry-embed" not in local and mode()["mode"] == "all"
-    assert before == status()
+    assert before == status(repo, env)

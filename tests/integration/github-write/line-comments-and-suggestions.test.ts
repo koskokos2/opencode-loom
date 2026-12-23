@@ -126,13 +126,16 @@ const suggestion = {
   message: "Apply suggestion from review",
 }
 
-/** Commits `input` and returns the result, the `PUT` call, and the request body it sent with `--input`. */
+/** Commits `input` and returns the result, the `PUT` call, and the fields it sent. */
 async function commitAndCapture(input: Parameters<typeof commitSuggestion>[0], file = FILE) {
   fakeGh([{ args: ["PUT"], json: { commit: { sha: "c1" } } }, contents(file)])
   const result = await call(host, "githubCommitSuggestion", input)
   const put = ghCalls().find((c) => c.args.includes("PUT"))!
-  const path = put.args[put.args.indexOf("--input") + 1]
-  const request = JSON.parse(put.input!) as { message: string; content: string; sha: string; branch: string }
+  // `gh` can't follow a renamed repository's redirect with a body from `--input`.
+  expect(put.args).not.toContain("--input")
+  const { message, content, sha, branch } = fields(put)
+  const path = content.slice(1)
+  const request = { message, content: put.input!, sha, branch }
   return { result, request, path, put }
 }
 
@@ -159,10 +162,37 @@ describe("committing a review suggestion", () => {
     expect(Buffer.from(request.content, "base64").toString("utf8")).toBe("two\r\n")
   })
 
+  test("writes nothing to a file that isn't UTF-8", async () => {
+    const latin1 = Buffer.from("caf\xe9\ntwo\nthree\n", "latin1").toString("base64")
+    fakeGh([contents("", { content: latin1 })])
+    const result = await commitSuggestion(suggestion)
+    expect(result.ok).toBe(false)
+    expect(result.output).toContain("isn't UTF-8")
+    expect(ghCalls()).toHaveLength(1)
+  })
+
+  test("keeps a byte order mark, and text that really contains a replacement character", async () => {
+    for (const mark of ["", "\uFEFF"]) {
+      const { result, request } = await commitAndCapture(
+        { ...suggestion, startLine: 1, endLine: 1, original: [`${mark}one`], replacement: ["1"] },
+        "\uFEFFone\n\uFFFD caf\u00e9\n",
+      )
+      expect(result).toEqual({ ok: true, output: "" })
+      expect(Buffer.from(request.content, "base64")).toEqual(Buffer.from("\uFEFF1\n\uFFFD caf\u00e9\n"))
+    }
+  })
+
   test("encodes each part of the path in the URL", async () => {
     fakeGh([contents("a b\n")])
     await commitSuggestion({ ...suggestion, path: "docs/read me#1.md", startLine: 1, endLine: 1, original: ["x"] })
     expect(ghCalls()[0].args[1]).toBe("repos/acme/web/contents/docs/read%20me%231.md?ref=feature%2Flogin")
+  })
+
+  test("commits to a branch whose name needs escaping", async () => {
+    const { result, request } = await commitAndCapture({ ...suggestion, branch: "deps/@scope/fix#12" })
+    expect(result).toEqual({ ok: true, output: "" })
+    expect(ghCalls()[0].args[1]).toBe("repos/acme/web/contents/src/app.ts?ref=deps%2F%40scope%2Ffix%2312")
+    expect(request.branch).toBe("deps/@scope/fix#12")
   })
 
   test("writes nothing when the lines changed since the suggestion was made", async () => {

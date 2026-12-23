@@ -2,8 +2,11 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
-import type { createFailure } from "./failure"
-import { reviewRevision, STALE_REVIEW } from "../../review-revision"
+import { clicked } from "./clicked"
+import { type createFailure, lostReply } from "./failure"
+import { UNCONFIRMED_POST } from "../../github/unconfirmed"
+import { STALE_REVIEW } from "../../review-revision"
+import { reviewState } from "../revisions"
 import { staleReview } from "./stale-review"
 
 export type ReviewDeps = {
@@ -39,7 +42,8 @@ export function createReview(input: ReviewDeps) {
     setPostingConvo,
   } = input
 
-  const submitPrComment = async (currentPr: Details) => {
+  const submitPrComment = async (shown: Details) => {
+    const currentPr = clicked(shown)
     const rpc = deps.rpc()
     const body = convoBody().trim()
     if (!rpc || !body || postingConvo() || polishingConvo()) return
@@ -57,14 +61,14 @@ export function createReview(input: ReviewDeps) {
         body,
       })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       setComposingConvo(false)
       setConvoBody("")
       await load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause, UNCONFIRMED_POST), load)
     } finally {
       setPostingConvo(false)
     }
@@ -75,11 +79,14 @@ export function createReview(input: ReviewDeps) {
   const canApprove = (currentPr: Details) =>
     currentPr.viewerIsAuthor === false && !currentPr.draft && currentPr.state === "OPEN"
   const approved = (currentPr: Details) => currentPr.viewerReview === "APPROVED"
-  const approve = async (currentPr: Details) => {
+  /** `unseen` approves commits whose diff couldn't be loaded, after being told so. */
+  const approve = async (shown: Details, unseen = false): Promise<void> => {
+    const currentPr = clicked(shown)
     const rpc = deps.rpc()
     if (!rpc || approving()) return
-    const sha = reviewRevision(currentPr)
-    if (!sha || sha !== currentPr.headSha) return staleReview(ctx, deps, currentPr, load)
+    const sha = currentPr.headSha
+    if (!unseen && reviewState(currentPr) !== "reviewed")
+      return staleReview(ctx, deps, currentPr, load, () => void approve(currentPr, true))
     const ok = await ctx.dialogs.confirm({
       title: ctx.t("pr.approveTitle", { number: currentPr.number }),
       description: ctx.t("pr.approveDescription", { sha: sha.slice(0, 7) }),
@@ -101,14 +108,14 @@ export function createReview(input: ReviewDeps) {
       })
       if (!result.ok) {
         if (result.output === STALE_REVIEW) return staleReview(ctx, deps, currentPr, load)
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       ctx.toast.show({ variant: "success", title: ctx.t("pr.approvedToast", { number: currentPr.number }) })
       await load()
       deps.onReviewed?.()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setApproving(false)
     }

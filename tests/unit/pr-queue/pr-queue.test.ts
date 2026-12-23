@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { clusterByTicket, matchesQueue, prQueue } from "../../support/seams"
+import { clusterByTicket, continueSnooze, matchesQueue, noticeVersion, prQueue, readiness } from "../../support/seams"
 import type { PullRequests, SprintPullRequest, SprintTicket } from "../../support/seams"
 
 const pr: SprintPullRequest = {
@@ -91,4 +91,37 @@ test("PRs sharing a ticket are listed together where the first of them appears",
     ["WEB-1", [3, 4]],
     ["WEB-2", [5]],
   ])
+})
+
+test("a mergeable PR is ready unless some of its review threads weren't counted", () => {
+  const clean = { ...pr, review: "APPROVED", mergeState: "CLEAN" }
+  const marks = (changes: Partial<SprintPullRequest>) => {
+    const requested = { ...clean, ...changes, number: 1 }
+    const linked = { ...clean, ...changes, number: 2 }
+    return prQueue(lists({ requested: [requested] }), [], [ticket("WEB-1", [linked])]).map((row) => readiness(row.pr))
+  }
+  expect(marks({})).toEqual(["ready", "ready"])
+  expect(marks({ moreThreads: true })).toEqual([undefined, undefined])
+  expect(marks({ moreThreads: true, waiting: 1 })).toEqual(["unresolved", "unresolved"])
+  expect(marks({ moreThreads: true, checks: "FAILURE" })).toEqual(["attention", "attention"])
+})
+
+test("a snooze outlasts parts that haven't loaded and ends with a real change", () => {
+  const listed = { ...pr, base: "main", state: "open" as const }
+  const local = { ...listed, headSha: "a", checks: "FAILURE", review: "REVIEW_REQUIRED" }
+  const full = noticeVersion(local, 100, true)
+  expect(continueSnooze(full, noticeVersion(listed, 0, undefined))).toBe(full)
+  expect(continueSnooze(noticeVersion(local, 0, undefined), full)).toBe(full)
+  expect(continueSnooze(full, noticeVersion({ ...local, mergeState: "UNKNOWN" }, 100, true))).toBe(full)
+  for (const change of [{ headSha: "b" }, { checks: "SUCCESS" }, { checks: "" }, { review: "APPROVED" }])
+    expect(continueSnooze(full, noticeVersion({ ...local, ...change }, 100, true))).toBeUndefined()
+  expect(continueSnooze(full, noticeVersion(local, 101, true))).toBeUndefined()
+  expect(continueSnooze(full, noticeVersion(local, 100, false))).toBeUndefined()
+  // No checks yet is known once the PR's latest commit is.
+  const none = noticeVersion({ ...local, checks: "" }, 100, true)
+  expect(continueSnooze(none, full)).toBeUndefined()
+  // Saved before unknown parts were null.
+  const old = JSON.stringify(["a", "FAILURE", "REVIEW_REQUIRED", undefined, undefined, undefined, 100, true])
+  expect(continueSnooze(old, full)).toBe(full)
+  for (const other of ["a:failed:1", "", "{}"]) expect(continueSnooze(other, full)).toBeUndefined()
 })

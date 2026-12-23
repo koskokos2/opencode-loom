@@ -74,6 +74,7 @@ def disconnect(out, run, menu, tap, url, session, proc):
             menu("side") + [tap("loom-filter", 4.1), {"type": "type", "t": 4.4, "text": session["title"]}],
             live=(url, session["id"]),
             at=5.5,
+            exact=True,
         )
         shutdown.result()
     assert titles(rows) == [session["title"]]

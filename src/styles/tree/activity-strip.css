@@ -1,6 +1,6 @@
 /* Activity strip under the left sidebar's search: session marks grouped by state, then the open PRs.
-   The marks are the same ones the session rows use. The left margin puts the first mark in the rows' icon column,
-   assuming the 3px button padding below. */
+   The marks are the same ones the session rows use. The left margin and the 3px button padding below start the
+   first mark in the rows' 14px icon column; the lead padding centres it there, as marks are narrower than those icons. */
 .wts-strip {
   display: flex;
   align-items: center;
@@ -9,6 +9,18 @@
   margin: -2px 3px 4px 5px;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.wts-strip:has(> :first-child :is(.wts-strip-wait, .wts-pr-mark)) {
+  padding-left: 1px;
+}
+
+.wts-strip:has(> :first-child .wts-spinner) {
+  padding-left: 2px;
+}
+
+.wts-strip:has(> :first-child .wts-dot-unread) {
+  padding-left: 3.5px;
 }
 
 .wts-strip-group {

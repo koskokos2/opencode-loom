@@ -23,7 +23,8 @@ function fixture(saved, rows = [offer]) {
     services: {
       System: { Now: () => now },
       Tabs: { List: () => tabs, Changed: signal },
-      Server: { IsLive: () => true, Connected: signal, OnEvent: () => event },
+      Server: { IsLive: () => true, Connected: signal, OnEvent: (name) => (name.endsWith(".openPr") ? event : signal) },
+      Servers: { Current: () => "local" },
       Layout: { OpenPanel: (_, args) => opens.push(args) },
       Store: {
         Value(name, fallback) {

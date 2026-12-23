@@ -152,7 +152,7 @@ def check_moves(out, run, tap, key, directories, git, request, url, provider):
 
         with ThreadPoolExecutor(max_workers=1) as pool:
             changed = pool.submit(external)
-            rows = run(name, move(removed), live=active, at=6.2)
+            rows = run(name, move(removed), live=active, at=6.2, exact=True)
             changed.result()
         assert shows(name, "Session action failed")
         return rows

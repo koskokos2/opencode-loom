@@ -1,6 +1,7 @@
 import type { Accessor } from "solid-js"
 import { createEffect, createSignal, Show, untrack } from "solid-js"
 import { type PrRef, prRefKey } from "../../changes-panel/pr-ref"
+import { onPrBranch } from "../../pr-panel/pr-branch"
 import { asBranchPr } from "../../pr-queue"
 import type {
   BranchPullRequest,
@@ -21,8 +22,9 @@ import type { createMoves } from "../sessions/moves"
 import type { createSessionList } from "../sessions/session-list"
 import type { createBranchPrs } from "./branch-prs"
 import type { createPrDetails } from "./pr-details"
+import { createRemoteFolders, foldersIn } from "./remote-folders"
 
-// A pull request link pasted into the PRs search: the folders whose origin is that repo can review it.
+// A pull request link pasted into the PRs search: the folders with a remote for that repo can review it.
 export const PR_LINK = /github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/i
 
 export type PrLinksDeps = {
@@ -83,13 +85,16 @@ export function createPrLinks(deps: PrLinksDeps) {
     return { directory, pr: asBranchPr(pr) }
   }
 
+  const listedFolders = (repo: string) => foldersIn(prs()?.folders, repo) ?? foldersIn(sprint()?.folders, repo)
+  const foldersOf = (repo: string) => listedFolders(repo) ?? foldersIn(repoFolders(), repo) ?? []
   // The folder checked out on the PR's branch; Review PR names a fork's branch after its owner.
-  const foldersOf = (repo: string) => prs()?.folders[repo] ?? sprint()?.folders[repo] ?? []
-  const prCheckedOut = (pr: PullRequest) =>
-    foldersOf(pr.repo).find((item) => {
-      const current = gitStates()[item]?.branch
-      return current === pr.branch || (pr.fork && pr.author && current === `${pr.author}/${pr.branch}`)
-    })
+  const prCheckedOut = (pr: PullRequest) => {
+    // The lists find folders by their origin.
+    const listed = listedFolders(pr.repo)
+    return foldersOf(pr.repo).find((item) =>
+      onPrBranch(pr, gitStates()[item], listed?.includes(item) ? pr.repo : originOf(item)),
+    )
+  }
   const prFolder = (pr: PullRequest) => {
     const folders = foldersOf(pr.repo)
     const root = projects().find((project) => folders.includes(project.canonical))?.canonical
@@ -134,28 +139,13 @@ export function createPrLinks(deps: PrLinksDeps) {
     currentDialog()?.close()
     void openReview(checkedOut, item, { ok: true, output: "", branch: gitStates()[checkedOut]?.branch })
   }
-  // Folders by repo: from the PR list once it has loaded, else from the folders' origins, read when a link is pasted
-  // so the link doesn't wait for the list.
-  const [folderRepos, setFolderRepos] = createSignal<Record<string, string>>()
-  let folderReposKey = ""
-  const loadFolderRepos = () => {
-    const rpc = gitRpc()
-    const directories = gitDirectories()
-    const key = directories.join("\n")
-    if (!rpc || key === folderReposKey) return
-    folderReposKey = key
-    void (rpc.githubFolderRepos({ directories }) as Promise<{ repos: Record<string, string> }>)
-      .then((result) => setFolderRepos(result.repos))
-      .catch(() => undefined)
-  }
+  // Folders by repo: from the PR list, which goes by their origins, and from all their remotes, read when a link is
+  // pasted to a repo the list doesn't have, or before it has loaded.
+  const { loadRemoteFolders, originOf, remoteFolders } = createRemoteFolders({ gitDirectories, gitRpc })
   const repoFolders = (): Record<string, string[]> | undefined => {
     const listed = prs()
-    if (listed?.status === "ok") return listed.folders
-    const repos = folderRepos()
-    if (!repos) return undefined
-    const folders: Record<string, string[]> = {}
-    for (const [directory, repo] of Object.entries(repos)) (folders[repo] ??= []).push(directory)
-    return folders
+    const remotes = remoteFolders()
+    return listed?.status === "ok" ? { ...remotes, ...listed.folders } : remotes
   }
   // `known` is undefined while it isn't known yet which folders have the link's repo.
   const prLink = (text: string) => {
@@ -166,7 +156,7 @@ export function createPrLinks(deps: PrLinksDeps) {
     const repo = folders ? Object.keys(folders).find((key) => key.toLowerCase() === typed) : undefined
     return {
       repo: repo ?? `${match[1]}/${match[2]}`,
-      known: folders ? !!repo : undefined,
+      known: repo ? true : remoteFolders() ? false : undefined,
       number: Number(match[3]),
       url: match[0],
     }
@@ -175,7 +165,7 @@ export function createPrLinks(deps: PrLinksDeps) {
   const pastedLink = () => (!prs() || prs()?.status === "ok" ? prLink(prQuery()) : undefined)
   const [linkBusy, setLinkBusy] = createSignal(false)
   const linkRoot = (repo: string) => {
-    const folders = repoFolders()?.[repo] ?? []
+    const folders = foldersIn(repoFolders(), repo) ?? []
     return projects().find((project) => folders.includes(project.canonical))?.canonical ?? folders[0]
   }
   const lookupLink = async (link: { repo: string; number: number; url: string }) => {
@@ -189,8 +179,7 @@ export function createPrLinks(deps: PrLinksDeps) {
   createEffect(() => {
     const link = pastedLink()
     if (!link) return
-    if (link.known === undefined) return loadFolderRepos()
-    if (!link.known) return
+    if (!link.known) return void loadRemoteFolders()
     const url = link.url
     if (linkInfo()?.url === url) return
     setLinkInfo({ url, loading: true })

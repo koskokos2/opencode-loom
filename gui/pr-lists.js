@@ -33,21 +33,34 @@ function fill(pr, found) {
   return pr.id && Object.hasOwn(found, pr.id) ? { ...pr, ...found[pr.id] } : pr
 }
 
-/** @param {Rpc} rpc @param {string[]} directories @param {PullRequests|undefined} previous
+/** `message` says which of the two lists failed; its rows are then the previous ones.
+ * @param {Rpc} rpc @param {string[]} directories @param {PullRequests|undefined} previous
  * @param {()=>boolean} stale @param {(lists:PullRequests,count:number)=>void} publish */
 async function readQueues(rpc, directories, previous, stale, publish) {
-  const [mine, requested] = await Promise.all([
+  const replies = await Promise.allSettled([
     rpc("githubPullRequestList", { directories, only: "mine" }),
     rpc("githubPullRequestList", { directories, only: "requested" }),
   ])
   if (stale()) return
-  const failure =
-    [mine, requested].find((r) => r.status === "missing" || r.status === "logged-out") ||
-    [mine, requested].find((r) => r.status !== "ok")
-  if (failure) return failure
-  const own = retain(mine.prs, previous?.prs || [])
-  const other = retain(requested.requested || [], previous?.requested || [])
-  const result = { ...mine, prs: own, requested: other, partial: false }
+  const [mine, requested] = replies.map((reply) => (reply.status === "fulfilled" ? reply.value : undefined))
+  const signedOut = [mine, requested].find((r) => r?.status === "missing" || r?.status === "logged-out")
+  if (signedOut) return signedOut
+  const loaded = [mine, requested].find((r) => r?.status === "ok")
+  if (!loaded) {
+    const failure = mine || requested
+    if (failure) return failure
+    throw new Error("Could not list pull requests")
+  }
+  const ownOk = mine?.status === "ok"
+  const otherOk = requested?.status === "ok"
+  const own = ownOk ? retain(mine.prs, previous?.prs || []) : previous?.prs || []
+  const other = otherOk ? retain(requested.requested || [], previous?.requested || []) : previous?.requested || []
+  const reason = (ownOk ? requested : mine)?.message?.split("\n")[0] || ""
+  const message =
+    ownOk && otherOk
+      ? undefined
+      : `Could not refresh ${ownOk ? "review requests" : "your pull requests"}. ${reason}`.trim()
+  const result = { ...loaded, prs: own, requested: other, partial: false, message }
   const count = own.length + other.length
   if (!count) return result
   publish({ ...result, partial: true }, count)
@@ -56,6 +69,24 @@ async function readQueues(rpc, directories, previous, stale, publish) {
   return { ...result, prs: own.map((pr) => fill(pr, reviews)), requested: other.map((pr) => fill(pr, checks)) }
 }
 
+/** Shows the reviews and checks already known for the same commit until fresh ones arrive.
+ * @param {Sprint} sprint @param {Sprint|undefined} previous @param {PullRequests|undefined} lists @returns {Sprint} */
+function keepStatuses(sprint, previous, lists) {
+  const shown = [...(previous?.tickets || []).flatMap((t) => t.prs), ...(lists?.prs || []), ...(lists?.requested || [])]
+  const known = new Map(shown.flatMap((pr) => (pr.review || pr.checks ? [[prKey(pr), pr]] : [])))
+  return {
+    ...sprint,
+    tickets: sprint.tickets.map((ticket) => ({
+      ...ticket,
+      prs: ticket.prs.map((pr) => {
+        const old = known.get(prKey(pr))
+        return old && pr.state === "open" && old.headSha === pr.headSha
+          ? { ...pr, review: old.review, checks: old.checks }
+          : pr
+      }),
+    })),
+  }
+}
 /** @param {Rpc} rpc @param {Sprint} sprint @param {PullRequests|undefined} lists @param {()=>boolean} stale */
 async function sprintStatuses(rpc, sprint, lists, stale) {
   const known = new Map([...(lists?.prs || []), ...(lists?.requested || [])].map((pr) => [prKey(pr), pr]))
@@ -78,9 +109,10 @@ function patchRows(rows, pr, waiting) {
   const key = prKey(pr)
   if (!rows.some((row) => prKey(row) === key)) return rows
   const { review, checks, mergeState, draft, updated, title } = pr
+  const moreThreads = !!pr.missing?.threads || undefined
   if (pr.state !== "OPEN") return rows.filter((row) => prKey(row) !== key)
   return rows.map((row) =>
-    prKey(row) === key ? { ...row, review, checks, mergeState, draft, waiting, updated, title } : row,
+    prKey(row) === key ? { ...row, review, checks, mergeState, draft, waiting, moreThreads, updated, title } : row,
   )
 }
-module.exports = { readQueues, sprintStatuses, patchRows }
+module.exports = { readQueues, keepStatuses, sprintStatuses, patchRows }

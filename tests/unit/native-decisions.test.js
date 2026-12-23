@@ -1,8 +1,14 @@
-import { expect, test } from "bun:test"
+import { expect, mock, test } from "bun:test"
 import { decision, decisions, merge, rerun, canReview, mergeIntent, mergeState } from "../../gui/pr-decisions"
 import { duration, logLink, pendingRuns, retryable } from "../../gui/pr-checks"
 import { mergeTracker, outcome } from "../../gui/pr-merges"
 import { reviewWrites } from "../../gui/pr-write"
+
+mock.module("@opencode/ui", () => {
+  const nodes =
+    "row col box text rich button iconButton icon field loader frame virtualList image tooltip checkbox markdown"
+  return Object.fromEntries(nodes.split(" ").map((type) => [type, (...args) => ({ type, args })]))
+})
 
 const pr = {
   repo: "example/demo",
@@ -22,7 +28,8 @@ function fixture(rpc = async () => ({ status: "ok", pr })) {
     services: {
       Toast: { Show: (item) => messages.push(item) },
       System: { Now: () => 1 },
-      Server: { Connected: signal },
+      Server: { Connected: signal, OnEvent: () => signal },
+      Servers: { Current: () => "local" },
     },
     Disposing: signal,
   }
@@ -83,7 +90,9 @@ test("closing remotely, changing accounts or losing write access invalidates pen
     true,
   )
   expect(() => intent.write("", { ...denied, checkItems: [job] })).toThrow("checks changed")
-  expect(decision(null, pr, true).draft.key).not.toBe(decision(null, { ...pr, headSha: "new" }, true).draft.key)
+})
+test("a drafted change request is still there after a push", () => {
+  expect(decision(null, { ...pr, headSha: "new" }, true).draft.key).toBe(decision(null, pr, true).draft.key)
 })
 test("checks show safe log links, format durations and wait for the whole workflow to finish", () => {
   expect([0, 59, 60, 73].map(duration)).toEqual(["0s", "59s", "1m", "1m 13s"])
@@ -156,7 +165,51 @@ test("a lost merge stays unconfirmed until GitHub reports it, and a failed one c
   tracker.observe({ ...pr, headSha: "new" })
   expect(tracker.find(pr)).toBeUndefined()
 })
-test("confirming sends the commit on screen without reading the PR again, and GitHub decides", async () => {
+test("a queued or auto merge that carries on after a push ends as merged, not failed", () => {
+  const { tracker, messages } = fixture()
+  const pushed = { ...pr, headSha: "b".repeat(40) }
+  tracker.record(pr, "auto")
+  tracker.observe({ ...pushed, merge: { pending: "auto" } })
+  expect(tracker.find(pr).state).toBe("auto")
+  tracker.observe({ ...pushed, state: "MERGED" })
+  expect(tracker.find(pr).state).toBe("merged")
+  tracker.record(pr, "queued")
+  tracker.observe({ ...pushed, state: "MERGED" })
+  expect(messages.map((m) => m.title)).toEqual(["Merged #17", "Merged #17"])
+  tracker.record(pr, "queued")
+  tracker.observe(pushed)
+  expect(tracker.find(pr).state).toBe("failed")
+})
+test("a merge is refused once the PR has another base, is closed, or gh uses another account", async () => {
+  const { tracker } = fixture()
+  const ctx = { services: { Toast: { Show() {} } } }
+  const saved = { choices: ["squash"], method: "squash" }
+  const title = { SetText() {}, Text: () => "Title" }
+  const calls = []
+  let latest
+  const rpc = async (method) => {
+    if (method === "githubPullRequestSummary") return latest
+    calls.push(method)
+    return { ok: true, output: "" }
+  }
+  const confirm = () =>
+    reviewWrites(rpc).submit(
+      pr,
+      mergeIntent(ctx, rpc, tracker, pr, title, saved, () => {}),
+      "",
+    )
+  for (const change of [{ base: "release" }, { state: "CLOSED" }, { viewer: "other" }, { headSha: "new" }]) {
+    latest = { pr: { ...pr, ...change } }
+    await expect(confirm()).rejects.toThrow("changed")
+  }
+  latest = {}
+  await expect(confirm()).rejects.toThrow("Could not verify")
+  expect(calls).toEqual([])
+  latest = { pr: { ...pr, baseSha: "new" } }
+  await confirm()
+  expect(calls).toEqual(["githubMergePullRequest"])
+})
+test("confirming sends the commit on screen, and GitHub decides", async () => {
   const { tracker, messages } = fixture()
   const calls = []
   const results = [
@@ -164,6 +217,7 @@ test("confirming sends the commit on screen without reading the PR again, and Gi
     { ok: true, output: "" },
   ]
   const rpc = async (method, input) => {
+    if (method === "githubPullRequestSummary") return { pr }
     calls.push([method, input.sha])
     return results.shift()
   }
@@ -172,12 +226,12 @@ test("confirming sends the commit on screen without reading the PR again, and Gi
   const title = { SetText() {}, Text: () => "Title" }
   const saved = { choices: ["squash"], method: "squash" }
   const intent = mergeIntent(ctx, rpc, tracker, pr, title, saved, (m) => remembered.push(m))
-  const { submit } = reviewWrites(rpc, () => "session")
-  const confirm = () => submit(pr, "session", intent, "", () => true)
+  const { submit } = reviewWrites(rpc)
+  const confirm = () => submit(pr, intent, "")
   await expect(confirm()).rejects.toThrow("modified")
   expect(tracker.find(pr).state).toBe("failed")
   expect(remembered).toEqual([])
-  expect(await confirm()).toBe(true)
+  await confirm()
   expect(calls).toEqual(Array(2).fill(["githubMergePullRequest", pr.headSha]))
   expect(remembered).toEqual(["squash"])
   expect(messages.map((m) => m.title)).toEqual(["Merged #17"])
@@ -194,4 +248,57 @@ test("updating a branch merges the base unless you picked a rebase, whatever the
   const rebasing = { ...pr, merge: { ...pr.merge, methods: ["merge", "rebase"], defaultMethod: "rebase" } }
   expect(remembered(rebasing, false).method).toBe("rebase")
   expect(remembered(rebasing, true).method).toBe("merge")
+})
+
+test("a queued merge keeps the title, method and branch choice it was confirmed with", async () => {
+  const { tracker } = fixture()
+  const calls = []
+  const ahead = Promise.withResolvers()
+  const rpc = async (method, input) => {
+    if (method === "githubPullRequestSummary") return { pr }
+    calls.push(input)
+    return { ok: true, output: "" }
+  }
+  let text = ""
+  const title = { SetText: (value) => (text = value), Text: () => text }
+  const ctx = { services: { Toast: { Show() {} } } }
+  const saved = { choices: ["merge", "squash"], method: "merge" }
+  const { submit } = reviewWrites(rpc)
+  const before = submit(pr, { quickCheck: true, write: () => ahead.promise }, "")
+  const first = mergeIntent(ctx, rpc, tracker, pr, title, saved, () => {})
+  first.opened()
+  title.SetText("Typed title")
+  const merging = submit(pr, first, "")
+  const box = first.options(() => {}).find((node) => node.args[0].key === "loom-delete-branch")
+  box.args[0].onChange()
+  // Building another merge, as pressing Merge again does, leaves the field alone. Opening one fills it.
+  mergeIntent(ctx, rpc, tracker, pr, title, saved, () => {})
+  expect(title.Text()).toBe("Typed title")
+  const other = { ...pr, number: 18, title: "Other" }
+  mergeIntent(ctx, rpc, tracker, other, title, saved, () => {}).opened()
+  expect(title.Text()).toBe("Other (#18)")
+  ahead.resolve({ ok: true, output: "" })
+  await Promise.all([before, merging])
+  expect(calls).toEqual([{ repo: pr.repo, number: 17, sha: pr.headSha, method: "merge", title: "Typed title" }])
+})
+
+test("a partly started re-run marks only the runs GitHub accepted as pending", async () => {
+  const marked = []
+  const current = {
+    ...pr,
+    checkItems: [
+      { name: "unit", jobId: 1, runId: 3, status: "fail" },
+      { name: "lint", jobId: 2, runId: 5, status: "fail" },
+    ],
+  }
+  const partly = { ok: true, output: "Re-run started for 1 of 2 workflow runs.", refused: [3] }
+  const intent = rerun(
+    async () => partly,
+    current,
+    true,
+    undefined,
+    (_, jobs) => marked.push(...jobs),
+  )
+  expect(await intent.write("", current)).toBe(partly)
+  expect(marked).toEqual([{ name: "lint", runId: 5, jobId: 2 }])
 })

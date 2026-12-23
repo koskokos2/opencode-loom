@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path"
 import { pullRequestsByRef } from "../github/pr-lists"
-import { folderRepos } from "../github/repos"
+import { currentName } from "../github/repo-names"
+import { folderRepos, foldersFor } from "../github/repos"
 import {
   linearAuth,
   linearAvailable,
@@ -47,11 +48,13 @@ export const linearHandlers = ({ ctx }: Server) =>
     // Linear's tickets come from the shared cache in linear.ts; their PRs are looked up fresh, since their review
     // state and checks are what the list is for.
     linearSprintPrs: async (input): Promise<SprintPullRequests> => {
-      const { directories, force, hiddenTeams, poll } = input
-      const [sprint, { folders }] = await Promise.all([
+      const { force, hiddenTeams, poll } = input
+      const directories = input.directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES)
+      const [sprint, known] = await Promise.all([
         linearSprint(ctx, !!force, hiddenTeams ?? [], !!poll),
-        folderRepos(directories.filter((directory) => isAbsolute(directory)).slice(0, MAX_DIRECTORIES)),
+        folderRepos(directories),
       ])
+      const { folders } = known
       if (sprint.status !== "ok") {
         const retry = sprint.status === "unavailable" && (await retryLinearDiscovery(ctx, !!poll))
         return {
@@ -79,11 +82,13 @@ export const linearHandlers = ({ ctx }: Server) =>
           ...(sprint.refreshing ? { refreshing: true } : {}),
           ...(sprint.progress ? { progress: sprint.progress } : {}),
         }
-      const byKey = new Map(found.prs.map((pr) => [`${pr.repo.toLowerCase()}#${pr.number}`, pr]))
+      // A ticket can link to a repository by a name from before it was renamed, or by both.
+      const keyOf = (ref: { repo: string; number: number }) => `${currentName(ref.repo).toLowerCase()}#${ref.number}`
+      const byKey = new Map(found.prs.map((pr) => [keyOf(pr), pr]))
       const tickets: SprintTicket[] = sprint.tickets.flatMap((ticket) => {
         // Only open PRs are listed; a ticket whose PRs are all merged or closed drops out.
-        const prs = ticket.prs.flatMap((ref) => {
-          const pr = byKey.get(`${ref.repo.toLowerCase()}#${ref.number}`)
+        const prs = [...new Set(ticket.prs.map(keyOf))].flatMap((key) => {
+          const pr = byKey.get(key)
           return pr?.state === "open" ? [pr] : []
         })
         return prs.length > 0 ? [{ ...ticket, prs }] : []
@@ -92,7 +97,13 @@ export const linearHandlers = ({ ctx }: Server) =>
         status: "ok",
         cycles: sprint.cycles,
         tickets,
-        folders,
+        folders: (
+          await foldersFor(
+            directories,
+            known,
+            tickets.flatMap((ticket) => ticket.prs),
+          )
+        ).folders,
         at: sprint.at,
         ...(sprint.refreshing ? { refreshing: true } : {}),
         ...(sprint.progress ? { progress: sprint.progress } : {}),

@@ -3291,6 +3291,8 @@
 
 /* Approve sits after the review status in the author row, as a small pill rather than a toolbar button. */
 .wpr-approve {
+  --loom-busy-gap: 2px;
+
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -4061,11 +4063,11 @@
 
 .wpr-behind-button:disabled {
   cursor: progress;
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
-.wpr button.wpr-behind-button[aria-busy="true"]:not([data-component])::before {
-  margin-right: 0;
+.wpr-behind-button {
+  --loom-busy-gap: 0px;
 }
 
 .wpr-behind-menu {
@@ -5854,8 +5856,8 @@
 }
 
 /* Activity strip under the left sidebar's search: session marks grouped by state, then the open PRs.
-   The marks are the same ones the session rows use. The left margin puts the first mark in the rows' icon column,
-   assuming the 3px button padding below. */
+   The marks are the same ones the session rows use. The left margin and the 3px button padding below start the
+   first mark in the rows' 14px icon column; the lead padding centres it there, as marks are narrower than those icons. */
 .wts-strip {
   display: flex;
   align-items: center;
@@ -5864,6 +5866,18 @@
   margin: -2px 3px 4px 5px;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.wts-strip:has(> :first-child :is(.wts-strip-wait, .wts-pr-mark)) {
+  padding-left: 1px;
+}
+
+.wts-strip:has(> :first-child .wts-spinner) {
+  padding-left: 2px;
+}
+
+.wts-strip:has(> :first-child .wts-dot-unread) {
+  padding-left: 3.5px;
 }
 
 .wts-strip-group {
@@ -6064,24 +6078,50 @@
 }
 
 /* Work in flight shows a spinner, not a static glyph: busy buttons, running checks, loading states.
-   App-rendered buttons (data-component) draw their own loader when busy. */
+   App-rendered buttons (data-component) draw their own loader when busy.
+   A busy button dims at once. Its spinner takes the icon's place only if the work isn't over right away. */
+.wpr button[aria-busy="true"]:not([data-component]),
+.wcp button[aria-busy="true"]:not([data-component]) {
+  opacity: 0.5;
+}
+
 .wpr button[aria-busy="true"]:not([data-component])::before,
 .wcp button[aria-busy="true"]:not([data-component])::before {
   content: "";
+  display: inline-block;
   flex-shrink: 0;
   box-sizing: border-box;
-  width: 10px;
-  height: 10px;
-  margin-right: 5px;
+  width: 12px;
+  height: 12px;
+  /* A button that already spaces its contents sets this to what is left of the 6px. */
+  margin-right: var(--loom-busy-gap, 6px);
   border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent);
   border-top-color: currentColor;
   border-radius: 50%;
-  animation: wts-spin 0.8s linear infinite;
+  vertical-align: -2px;
+  animation:
+    wts-spin 0.8s linear infinite,
+    loom-busy-in 0s 120ms both;
 }
 
-.wpr button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"]),
+.wpr button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"], .wpr-approve-mark),
 .wcp button[aria-busy="true"]:not([data-component]) > :is(svg, [data-component="icon"]) {
-  display: none;
+  animation: loom-busy-out 0s 120ms forwards;
+}
+
+/* Taken out of the row, so the spinner gets the icon's place and not one beside it. */
+@keyframes loom-busy-in {
+  from {
+    position: absolute;
+    opacity: 0;
+  }
+}
+
+@keyframes loom-busy-out {
+  to {
+    position: absolute;
+    opacity: 0;
+  }
 }
 
 .wpr-empty-message,
@@ -6146,7 +6186,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wpr button[aria-busy="true"]:not([data-component])::before,
-  .wcp button[aria-busy="true"]:not([data-component])::before,
+  .wcp button[aria-busy="true"]:not([data-component])::before {
+    animation: loom-busy-in 0s 120ms both;
+  }
+
   .wts-pr-dot[data-readiness="running"] {
     animation: none;
   }

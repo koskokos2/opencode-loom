@@ -95,7 +95,10 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert "loom-pr-group-needs" not in ordered and main in ordered
     assert ordered["split-first"]["rect"][2] == wider["split-first"]["rect"][2]
     scrolled = launch(
-        "scrolled", [{"type": "scroll", "x": 210, "y": 410, "dy": -940, "t": 2.5, "dur": 0.5}], 4.5
+        "scrolled",
+        [{"type": "scroll", "x": 210, "y": 410, "dy": -940, "t": 2.5, "dur": 0.5}],
+        4.5,
+        exact=True,
     )
     assert main not in scrolled or scrolled[main]["rect"][1] < 0
     restored = launch("restored")
@@ -112,10 +115,16 @@ def check_dashboard(out, env, repo, launch, tap, key):
     assert detail["loom-detail-title"]["rect"][0] == detail["loom-detail-branch"]["rect"][0]
     assert len((out / "detail-reads").read_text().splitlines()) == count + 1
     before_lists = (out / "list-reads").read_text()
-    hidden = launch("hidden", [tap("loom-detail-conversation", 2.3)], 34)
+    # The PR is read on opening, again by itself 30 seconds later, and once more by Refresh, which only works when the
+    # automatic read has finished.
+    hidden = launch(
+        "hidden", [tap("loom-detail-conversation", 2.3), tap("loom-detail-refresh", 35)], 37, exact=True
+    )
     assert hidden["loom-fold-comment-sample"]["label"] == "Expand comment"
-    assert (out / "list-reads").read_text() == before_lists
-    assert len((out / "detail-reads").read_text().splitlines()) == count + 3
+    # Inbox reads both lists once after launch. The hidden dashboard adds none.
+    added = (out / "list-reads").read_text().removeprefix(before_lists).split()
+    assert sorted(added) == ["mine", "requested"]
+    assert len((out / "detail-reads").read_text().splitlines()) == count + 4
     back = launch(
         "back", [tap("side-tab-opencode-worktree-sidebar-prs", 2.1), tap("loom-preview-back", 2.75)], 5
     )

@@ -344,6 +344,8 @@ function setGhRules(head: string, base: string) {
       json: { data: { viewer: { login: "alice" }, r0: repoBlock } },
     },
     { args: ["/viewerLatestReview/"], json: { data: details } },
+    // The short read of the same PR, which Merge repeats just before it starts.
+    { args: ["/^query=query\\(\\$owner[^]*isCrossRepository/"], json: { data: details } },
     {
       args: ["/^head=refs\\/pull\\/\\d+\\/head$/"],
       json: { data: { repository: { pullRequest: { baseRef: { compare: { behindBy: 0 } } } } } },

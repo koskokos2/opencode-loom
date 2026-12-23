@@ -1,6 +1,8 @@
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
+const { folderBatches } = require("./git-model")
 /** @type {Record<string,string>} */
 const text = require("./generated/git-text")
 const { addSetting } = require("./settings-page")
@@ -20,6 +22,7 @@ function installMaintenance(ctx, data, draft) {
   /** @type {Map<string,ToastHandle>} */
   const handles = new Map()
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   let disposed = false
   const isDisposed = () => disposed
   let loading = false
@@ -84,20 +87,18 @@ function installMaintenance(ctx, data, draft) {
     error = ""
     changed.Fire()
     try {
-      const { repos } = await data.rpc("gitHealth", {
-        directories,
-        branches: settings.branches,
-        stashes: settings.stashes,
-        fresh,
-      })
-      if (token !== options.Version() || disposed) return
-      for (const health of repos) {
-        if (!health.issues.length) {
-          dismiss(health.repo)
-          findings.delete(health.repo)
-        } else {
-          findings.set(health.repo, health)
-          if (!Dialog.IsOpen("maintenance")) remind(health)
+      const { branches, stashes } = settings
+      for (const batch of folderBatches(directories)) {
+        const { repos } = await data.rpc("gitHealth", { directories: batch, branches, stashes, fresh })
+        if (token !== options.Version() || isDisposed()) return
+        for (const health of repos) {
+          if (!health.issues.length) {
+            dismiss(health.repo)
+            findings.delete(health.repo)
+          } else {
+            findings.set(health.repo, health)
+            if (!Dialog.IsOpen("maintenance")) remind(health)
+          }
         }
       }
     } catch {
@@ -170,11 +171,11 @@ function installMaintenance(ctx, data, draft) {
           limit("branches", [100, 300, 1000]),
           ui.text("Stash limit", { size: 13 }),
           limit("stashes", [20, 50, 200]),
-          ui.button({
+          buttons.button({
             key: "loom-health-refresh",
-            text: loading ? "Checking…" : "Check now",
+            text: "Check now",
             size: "small",
-            disabled: loading,
+            busy: loading,
             onPress: () => void check(true),
           }),
         ]),

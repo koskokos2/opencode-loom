@@ -13,11 +13,15 @@ def check_linear(out, run, tap, key, menu, gui):
     assert "OpenExternal" not in dialog.read_text()
     init = plugin / "init.js"
     mock = """
+    let starting = 0
     let account = "First"
     let complete = false
     let cancelled = false
     data.rpc = async (name,input) => {
       if (name === "linearAvailable") return {available:true}
+      // A real reply always takes a moment, and Desktop drops it when its task was cancelled.
+      await task.wait(0.05)
+      if (name === "linearAuth" && starting-- > 0) return {status:"pending"}
       if (name === "linearAuth") return {status:"connected",canSignIn:true,account,message:cancelled?"Cancelled":""}
       if (name === "linearTeams") return {status:"ok",teams:[{id:account,name:account+" team"}]}
       if (name === "linearSignIn") return {status:"ok",attemptID:"demo",mode:"code",url:"https://example.invalid/"}
@@ -43,13 +47,21 @@ def check_linear(out, run, tap, key, menu, gui):
     """
     init.write_text(init.read_text().replace("const prs =", mock + "\n  const prs ="))
 
-    def launch(case, events):
+    slow = out / "accounts-starting"
+    shutil.copytree(plugin, slow)
+    code = (slow / "init.js").read_text()
+    assert code.count("let starting = 0") == 1
+    (slow / "init.js").write_text(code.replace("let starting = 0", "let starting = 2"))
+
+    def launch(case, events, plugin=plugin):
         rows = run(case, events, plugin=plugin)
         elements = json.loads((out / case / "tree.json").read_text())["elements"]
         return rows, [e.get("text") for e in elements]
 
     panel = menu("prs")
     opened = panel + [tap("loom-teams", 1.5)]
+    ready, shown = launch("starting", opened + [key("Tab", 5)], slow)
+    assert "loom-team-First" in ready and "First · connected" in shown
     start = opened + [tap("loom-login", 2)]
     assert "loom-login-code" in launch("sign-in", start)[0]
     cancelled, messages = launch("cancel", start + [tap("loom-login-cancel", 2.4), key("Tab", 4)])

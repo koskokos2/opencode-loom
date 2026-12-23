@@ -23,6 +23,7 @@ function installSidebarFilter(ctx, data, actions) {
         current: Sessions.Routed()?.id,
         unread: data.unread(),
         prs: data.prs,
+        restored: data.restored,
       })
       /** @param {string} id @param {string} label @param {boolean} checked @param {()=>void} onPress @param {number} [count] */
       function row(id, label, checked, onPress, count) {
@@ -105,7 +106,7 @@ function installSidebarFilter(ctx, data, actions) {
               : []),
           ]),
           row("idle", "Hide idle sessions", state.hideIdle, filters.toggleIdle, counts.sessions),
-          hint("Not open, pinned, waiting, running or unread"),
+          hint("Not open, pinned, waiting, failed, running or unread"),
           ui.row(
             { w: "full", gap: 3, px: 6, pt: 2, pb: 8, label: "Idle after" },
             Object.entries(filters.ages).map(([value, description]) => {

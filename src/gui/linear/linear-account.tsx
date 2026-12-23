@@ -196,7 +196,7 @@ export function createLinearAccount(deps: LinearAccountDeps) {
                   value={code()}
                   onInput={setCode}
                 />
-                <ui.Button size="small" type="submit" disabled={!code().trim() || current().busy}>
+                <ui.Button size="small" type="submit" busy={current().busy} disabled={!code().trim()}>
                   {ctx.t("linear.signInSubmit")}
                 </ui.Button>
               </form>

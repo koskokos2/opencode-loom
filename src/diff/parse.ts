@@ -21,6 +21,9 @@ export function parsePatch(patch: string): DiffLine[] {
   let old = 1
   let next = 1
   let inHunk = false
+  // Lines the section still expects on each side, by its header.
+  let oldLeft = 0
+  let newLeft = 0
   let pendingScope: string | undefined
   let pendingSkip = 0
   for (const text of patch.split("\n")) {
@@ -34,9 +37,13 @@ export function parsePatch(patch: string): DiffLine[] {
       old = oldStart
       next = newStart
       inHunk = true
+      oldLeft = Number(hunk[2] || 1)
+      newLeft = Number(hunk[4] || 1)
       pendingScope = hunk[5]?.trim() || undefined
       continue
     }
+    // A file that changed type, such as to a symlink, has one patch that removes it and another that adds it.
+    if (text.startsWith("diff --")) inHunk = false
     if (!inHunk) continue
     if (text.startsWith("\\")) {
       const last = lines.at(-1)
@@ -47,10 +54,13 @@ export function parsePatch(patch: string): DiffLine[] {
       ? "add"
       : text.startsWith("-")
         ? "del"
-        : text.startsWith(" ")
+        : // With `diff.suppressBlankEmpty`, git leaves the space out of an unchanged empty line.
+          text.startsWith(" ") || (text === "" && oldLeft > 0 && newLeft > 0)
           ? "context"
           : undefined
     if (!kind) continue
+    if (kind !== "add") oldLeft--
+    if (kind !== "del") newLeft--
     const extra = {
       ...(pendingScope ? { headerScope: pendingScope } : {}),
       ...(pendingSkip ? { skipped: pendingSkip } : {}),

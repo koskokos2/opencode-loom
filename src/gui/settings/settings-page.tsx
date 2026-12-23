@@ -94,27 +94,40 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
   }
 
   // Starts from the user's version or the default; saving the default text (or nothing) goes back to the default.
+  const unsavedPrompts = new Map<PromptKey, string>()
+  // Escape and a click outside keep the text for the next time; only Cancel and Save are done with it.
   const editPrompt = (key: PromptKey) => {
     const spec = EDITABLE_PROMPTS.find((item) => item.key === key)
-    const [text, setText] = createSignal(customPrompt(key) ?? defaultPrompt(key))
+    const start = customPrompt(key) ?? defaultPrompt(key)
+    const left = unsavedPrompts.get(key)
+    const [text, setText] = createSignal(left ?? start)
+    const edit = (value: string) => {
+      setText(value)
+      if (value === start) unsavedPrompts.delete(key)
+      else unsavedPrompts.set(key, value)
+    }
+    const finish = (handle: { close: () => void }) => {
+      unsavedPrompts.delete(key)
+      handle.close()
+    }
     ctx.dialogs.open((handle) => (
       <ui.Dialog
         title={ctx.t("prompts.editTitle", { name: ctx.t(PROMPT_NAMES[key]) })}
         size="large"
         footer={
           <>
-            <ui.Button variant="ghost" onClick={() => setText(defaultPrompt(key))}>
+            <ui.Button variant="ghost" onClick={() => edit(defaultPrompt(key))}>
               {ctx.t("prompts.reset")}
             </ui.Button>
             <span class="wts-spacer-flex" />
-            <ui.Button variant="ghost" onClick={handle.close}>
+            <ui.Button variant="ghost" onClick={() => finish(handle)}>
               {ctx.t("prompts.cancel")}
             </ui.Button>
             <ui.Button
               variant="submit"
               onClick={() => {
                 setPrompt(key, text())
-                handle.close()
+                finish(handle)
               }}
             >
               {ctx.t("prompts.save")}
@@ -124,6 +137,9 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
       >
         <div class="wts-prompt-editor">
           <p class="wts-prompt-note">{ctx.t(PROMPT_WHERE[key])}</p>
+          <Show when={left !== undefined && text() !== start}>
+            <p class="wts-prompt-note">{ctx.t("prompts.restored")}</p>
+          </Show>
           <Show when={defaultChanged(key)}>
             <p class="wts-prompt-note wts-prompt-outdated">{ctx.t("prompts.defaultChangedNote")}</p>
           </Show>
@@ -133,7 +149,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
             value={text()}
             rows={10}
             autofocus
-            onInput={(event) => setText(event.currentTarget.value)}
+            onInput={(event) => edit(event.currentTarget.value)}
           />
           <p class="wts-prompt-note">
             {spec?.vars.length
@@ -196,10 +212,7 @@ export function addSettingsPage(deps: addSettingsPageDeps) {
           title={ctx.t("settings.quickAction")}
           description={ctx.t("settings.quickActionDescription")}
         >
-          <ui.Button size="small" variant="ghost" disabled={busy()} onClick={() => void install()}>
-            <Show when={busy()}>
-              <span class="wts-spinner" aria-hidden="true" />
-            </Show>
+          <ui.Button size="small" variant="ghost" busy={busy()} onClick={() => void install()}>
             {ctx.t(status()?.installed ? "settings.quickActionReinstall" : "settings.quickActionInstall")}
           </ui.Button>
         </ui.SettingsRow>

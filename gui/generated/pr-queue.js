@@ -39,9 +39,14 @@ var __export = (target, all) => {
 // src/pr-queue.ts
 var exports_pr_queue = {};
 __export(exports_pr_queue, {
+  CHECKS_START_MS: () => CHECKS_START_MS,
   asBranchPr: () => asBranchPr,
+  checksState: () => checksState,
+  checksWait: () => checksWait,
   clusterByTicket: () => clusterByTicket,
+  continueSnooze: () => continueSnooze,
   matchesQueue: () => matchesQueue,
+  noticeVersion: () => noticeVersion,
   prKey: () => prKey,
   prQueue: () => prQueue,
   readiness: () => readiness
@@ -62,9 +67,92 @@ function readiness(pr, unread = false) {
   const reviewed = pr.review !== "REVIEW_REQUIRED";
   if (pr.mergeState === "BEHIND" || pr.mergeState === "BLOCKED" && reviewed)
     return "waiting";
+  if (pr.moreThreads)
+    return;
   if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && reviewed)
     return "ready";
   return;
+}
+var HEAD = 0;
+var MERGE = 4;
+var COMMENTED = 5;
+var UPDATED = 6;
+var REQUESTED = 7;
+var detailsLoaded = (pr) => !!(pr.headSha || pr.review || pr.checks) || pr.mergeState !== undefined;
+function noticeVersion(pr, updated, requested, loaded = detailsLoaded(pr)) {
+  const none = loaded ? "NONE" : null;
+  return JSON.stringify([
+    pr.headSha || null,
+    pr.checks || none,
+    pr.review || none,
+    pr.waiting ?? null,
+    pr.mergeState === "UNKNOWN" ? null : pr.mergeState || null,
+    pr.othersCommentedAt || (pr.headSha ? 0 : null),
+    updated || null,
+    requested ?? null
+  ]);
+}
+function versionParts(version) {
+  try {
+    const parts = JSON.parse(version);
+    return Array.isArray(parts) ? parts : undefined;
+  } catch {
+    return;
+  }
+}
+var known = (value) => value !== null && value !== undefined && value !== "";
+var isOlder = (before, after) => typeof before === "number" && typeof after === "number" && after < before;
+function readBefore(before, after) {
+  return isOlder(before[UPDATED], after[UPDATED]) && !known(after[HEAD]);
+}
+function continueSnooze(saved, now) {
+  if (saved === now)
+    return saved;
+  const before = versionParts(saved);
+  const after = versionParts(now);
+  if (!before || before.length !== after?.length)
+    return;
+  if (readBefore(before, after))
+    return saved;
+  if (known(before[HEAD]) && !known(before[COMMENTED]))
+    before[COMMENTED] = 0;
+  const oldList = isOlder(before[UPDATED], after[UPDATED]);
+  const next = [];
+  for (const [i, part] of before.entries()) {
+    const current = after[i];
+    if (!known(part))
+      next.push(current);
+    else if (!known(current) || part === current || (i === COMMENTED || i === UPDATED) && isOlder(part, current) || i === MERGE && current === "BEHIND" && part !== "DIRTY" || i === REQUESTED && oldList)
+      next.push(part);
+    else
+      return;
+  }
+  return JSON.stringify(next);
+}
+function checksState(pr, loaded = detailsLoaded(pr)) {
+  if (!pr.checks)
+    return loaded ? "none" : undefined;
+  return pr.checks === "PENDING" || pr.checks === "EXPECTED" ? "running" : "finished";
+}
+var CHECKS_START_MS = 2 * 60000;
+function checksWait() {
+  const quiet = new Map;
+  return {
+    over(key, saved, now, checks, time) {
+      const before = versionParts(saved);
+      const after = versionParts(now);
+      if (!checks || before && after && readBefore(before, after))
+        return false;
+      if (checks !== "none") {
+        quiet.delete(key);
+        return checks === "finished";
+      }
+      const since = quiet.get(key) ?? time;
+      quiet.set(key, since);
+      return time - since >= CHECKS_START_MS;
+    },
+    next: (time) => Math.min(Infinity, ...[...quiet.values()].map((since) => since + CHECKS_START_MS).filter((at) => at > time))
+  };
 }
 var asBranchPr = (pr) => ({
   repo: pr.repo,
@@ -77,7 +165,8 @@ var asBranchPr = (pr) => ({
   review: pr.review,
   checks: pr.checks,
   mergeState: pr.mergeState,
-  waiting: pr.waiting
+  waiting: pr.waiting,
+  moreThreads: pr.moreThreads
 });
 function prQueue(lists, activity, tickets) {
   const rows = new Map;

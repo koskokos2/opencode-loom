@@ -201,16 +201,27 @@
       <article class="log">
         <!-- changelog:start -->
         <h1>Changelog</h1>
-        <p>Changes are listed by the day they land on <code>main</code>, newest first. The <code>stable</code> branch follows verified builds.</p>
+        <p>Changes are listed by the day they land on <code>main</code>, newest first.</p>
+        <h2 id="2026-12-23"><time datetime="2026-12-23">December 23, 2026</time></h2>
+        <ul>
+          <li><strong>Approve</strong> and <strong>Request changes</strong> ask you to look at commits that arrived since you opened the PR, or offer <strong>Review anyway</strong> if their diff can’t load.</li>
+          <li>Pushing, <strong>Commit &amp; Push</strong> and the rocket stop before a feature branch would land on the default branch.</li>
+          <li><strong>Comment on PR</strong> and <strong>Viewed</strong> work in <strong>Git changes</strong> on macOS. <strong>Fix</strong> and <strong>Review PR</strong> work in a fork’s clone.</li>
+          <li><strong>Inbox</strong> counts review requests from launch, stays current and offers <strong>Retry</strong>.</li>
+          <li>Buttons that start work keep their words and show a spinner. Slow worktree, backup and fork actions show progress.</li>
+          <li>Fixed files lost when discarding, stashing, switching, pulling or rebasing with untracked, ignored or hidden files such as <code>.env</code>.</li>
+          <li>Fixed PR comments sent twice, lost or misplaced, unconfirmed GitHub writes reported as failed, and Desktop 2.5 actions reaching the wrong PR or commits.</li>
+          <li>Fixed <strong>After archiving the open session</strong> being ignored with several tabs open, PR tabs that stopped refreshing, and mistimed snoozes.</li>
+        </ul>
         <h2 id="2026-12-22"><time datetime="2026-12-22">December 22, 2026</time></h2>
         <ul>
-          <li>On macOS, PR changes use a matching local clone and follow commits automatically. <strong>New commits</strong> waits while you select or write. <strong>↓3</strong> means three commits behind.</li>
-          <li>Folder Git actions like <strong>Pull</strong> and <strong>Push</strong> run in the background. Failure notices stay visible with a retry or fix.</li>
-          <li><strong>Fork</strong> from any message, search folders in <strong>Move</strong>, drag folder rows into groups and hold <strong>+</strong> to pick a model alias.</li>
-          <li>Hover a draft in the sidebar or <strong>Sessions → All</strong> for <strong>Close draft</strong>.</li>
-          <li>Sidebar PR icons show reviews, checks and commits behind base. Search arrows reach folders. Long folder and branch names scroll.</li>
-          <li>Fixed stuck sidebar filters, jumping sessions, stale Git counts, lost scroll positions and PR actions blocked by base branch updates.</li>
-          <li>Fixed reviewer dates, re-run checks, <strong>Pull</strong> on forks, missing <strong>View diff</strong> files, discarding <code>--</code> comment lines and dark theme flashes.</li>
+          <li>On macOS, PR changes use a matching local clone and follow new commits, waiting behind <strong>New commits</strong> while you select or write. PRs open faster.</li>
+          <li>Folder <strong>Pull</strong>, <strong>Push</strong> and other Git actions run in the background, with a retry or fix when they fail. The rocket runs your commit hooks and signing.</li>
+          <li>Unread failed sessions are red. Sessions waiting for you are marked even while the window uses another server.</li>
+          <li><strong>Fork</strong> from any message, search folders in <strong>Move</strong>, and <strong>Update and review</strong> a checkout that’s behind its PR.</li>
+          <li>Hover a draft in the sidebar or <strong>Sessions → All</strong> for <strong>Close draft</strong>. Sidebar PR icons show reviews, checks and commits behind base.</li>
+          <li>Fixed <strong>Discard</strong> and <strong>Stage</strong> reaching an outer repository, outdated diffs staging the wrong lines and damaged non-UTF-8 files.</li>
+          <li>Fixed PR comments landing on the wrong line, queued merges using another PR’s title, lost replies, stuck sidebar filters, missing sessions and stale Git counts.</li>
         </ul>
         <h2 id="2026-12-21"><time datetime="2026-12-21">December 21, 2026</time></h2>
         <ul>

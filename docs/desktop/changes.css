@@ -10,7 +10,8 @@
   container-type: inline-size;
 }
 
-.wcp:focus {
+.wcp:focus,
+.wcp-diff:focus {
   outline: none;
 }
 
@@ -502,6 +503,7 @@
   opacity: 1;
   color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 58%, transparent));
   text-align: center;
+  line-height: 16px;
 }
 
 .wcp-empty-inline {
@@ -1116,6 +1118,8 @@ button.wcp-files-button:hover,
 
 .wcp-commit-link,
 .wcp-commit-draft {
+  --loom-busy-gap: 0px;
+
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1163,11 +1167,6 @@ button.wcp-files-button:hover,
   padding: 0;
 }
 
-/* The shared busy spinner leaves room for a label; this button has none. */
-.wcp button.wcp-commit-ship[aria-busy="true"]::before {
-  margin-right: 0;
-}
-
 .loom-polish-field {
   position: relative;
   min-width: 0;
@@ -1208,12 +1207,18 @@ button.wcp-files-button:hover,
   opacity: 1;
 }
 .loom-polish-spinner {
-  width: 12px;
-  height: 12px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
-  animation: loom-polish-spin 0.8s linear infinite;
+  animation:
+    loom-polish-spin 0.8s linear infinite,
+    loom-busy-in 0s 120ms both;
+}
+.loom-polish-spinner + svg {
+  animation: loom-busy-out 0s 120ms forwards;
 }
 @keyframes loom-polish-spin {
   to {
@@ -1222,7 +1227,7 @@ button.wcp-files-button:hover,
 }
 @media (prefers-reduced-motion: reduce) {
   .loom-polish-spinner {
-    animation: none;
+    animation: loom-busy-in 0s 120ms both;
   }
 }
 
@@ -1802,6 +1807,11 @@ button.wcp-files-button:hover,
   min-height: 120px;
 }
 
+/* A placeholder can be as tall as the diff it stands in for, with its middle far off screen. */
+.wcp-placeholder.wcp-empty-state {
+  justify-content: flex-start;
+}
+
 /* Full opacity with muted text, so the LFS badge isn't dimmed along with the label. */
 .wcp-binary {
   display: flex;
@@ -2364,6 +2374,8 @@ button.wcp-files-button:hover,
 }
 
 .wcp-sel-btn {
+  --loom-busy-gap: 2px;
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2404,6 +2416,11 @@ button.wcp-files-button:hover,
   opacity: 1;
   background: var(--v2-background-bg-layer-02, color-mix(in srgb, currentColor 18%, transparent));
   color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
+}
+
+.wcp-sel-primary[aria-busy="true"]:disabled {
+  background: var(--wcp-check-blue, #3b6fd1);
+  color: #fff;
 }
 
 .wcp-sel-icon {

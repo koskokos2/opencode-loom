@@ -1,15 +1,39 @@
 const { status } = require("./model")
-const { prQueue, readiness, prKey } = require("./generated/pr-queue")
+const {
+  prQueue,
+  readiness,
+  prKey,
+  noticeVersion,
+  continueSnooze,
+  checksState,
+  checksWait,
+} = require("./generated/pr-queue")
 const { githubLink } = require("./palette-model")
 const { failureHeadline } = require("./generated/git-recovery")
 
 /** @typedef {{key:string,version:string,until:number}} Rule */
-/** @typedef {{key:string,version:string,title:string,detail:string,priority:"needs"|"ready"|"running",checking?:boolean} & (
+/** @typedef {{key:string,version:string,title:string,detail:string,priority:"needs"|"ready"|"running",checks?:import("./generated/pr-queue").ChecksState} & (
  * {kind:"session",folder:Folder,item:Item,request?:string} |
  * {kind:"collision",conflict:Collision} |
  * {kind:"failure",run:import("./git-actions").Run} |
  * {kind:"pr",pr:BranchPr} |
  * {kind:"git",folder:Folder})} Notice */
+
+const REQUESTS = "requests\n"
+/** Who is waiting in a session, its subagents included, and on what. Statuses carry no request IDs.
+ * @param {TreeData} data @param {Item} item */
+function waitingRequests(data, item) {
+  if (!item.status?.startsWith("waiting")) return []
+  const waiting = (data.agents.children.get(item.id) ?? []).filter((s) => s.status?.startsWith("waiting"))
+  const own = waiting.some((s) => s.status === item.status) ? [] : [item]
+  return [...own, ...waiting].map((s) => `${s.id} ${s.status}`)
+}
+/** @param {string[]} requests */
+const requestVersion = (requests) => REQUESTS + requests.join("\n")
+/** @param {string} version @returns {string[]|undefined} */
+function requestsIn(version) {
+  if (version.startsWith(REQUESTS)) return version.slice(REQUESTS.length).split("\n")
+}
 
 /** @param {TreeData} data @param {PullRequests|undefined} lists @param {Iterable<import("./git-actions").Run>} [failures] @param {import("./pr-merges").Entry[]} [merges]
  * @param {(pr:BranchPr)=>string} [unreadOf] A PR's unread conversation comments. */
@@ -52,7 +76,7 @@ function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
   /** @param {Folder} folder @param {Item} item */
   function session(folder, item) {
     if (item.draft || hidden.has(folder.path)) return
-    const state = item.status === "error" ? "error" : status(item, unread)
+    const state = status(item, unread)
     if (!state) return
     const waiting = state === "waiting"
     const child = waiting ? data.agents.children.get(item.id)?.find((s) => s.status === item.status) : undefined
@@ -63,7 +87,9 @@ function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
       : state === "error"
         ? "Failed"
         : state === "running"
-          ? "Running"
+          ? item.busy || item.status === "busy"
+            ? "Running"
+            : "Running in the background"
           : "Unread"
     sessions.push({
       kind: "session",
@@ -71,7 +97,9 @@ function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
       item,
       request: child?.id,
       key: "session:" + item.id,
-      version: JSON.stringify([state, item.updated, child?.id, child?.updated, item.status]),
+      version: waiting
+        ? requestVersion(waitingRequests(data, item))
+        : JSON.stringify([state, item.updated, item.status]),
       priority: waiting || state === "error" ? "needs" : state === "running" ? "running" : "ready",
       title: item.title,
       detail: folder.name + " · " + reason,
@@ -96,17 +124,22 @@ function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
       title: `${pr.repo} #${pr.number} · ${pr.title}`,
       detail: require("./pr-merges").mergeLabel(state, pr.number),
       priority: state === "failed" ? "needs" : "running",
+      checks: "finished",
       version: `${pr.headSha}:${state}:${at}`,
     })
   }
+  // The message says that one of the two lists failed.
+  const requestsLoaded = lists?.status === "ok" && !lists.message
+  // GitHub leaves every status empty on a PR without reviews or checks, so only the lists know that they loaded.
+  const statusesLoaded = (lists?.status === "ok" && lists.partial === false) || undefined
   for (const { pr, key, updated, sources } of prQueue(lists, branches, [])) {
     if (tracked.has(key)) continue
     if (pr.state !== "open" || !githubLink(pr)) continue
     const review = sources.has("requested")
     const comments = pr.byOthers ? "" : unreadOf(pr)
     const state = readiness(pr, !!comments)
+    const loaded = (updated > 0 && statusesLoaded) || undefined
     if (!review && (!state || state === "waiting" || (pr.byOthers && !pr.waiting))) continue
-    const checking = pr.checks === "PENDING" || pr.checks === "EXPECTED"
     const reason = review
       ? "Review requested"
       : state === "ready"
@@ -126,17 +159,8 @@ function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
       kind: "pr",
       key: "pr:" + key,
       pr,
-      checking: pr.checks ? checking : undefined,
-      version: JSON.stringify([
-        pr.headSha,
-        pr.checks,
-        pr.review,
-        pr.waiting,
-        pr.mergeState,
-        pr.othersCommentedAt,
-        updated || undefined,
-        review,
-      ]),
+      checks: checksState(pr, loaded),
+      version: noticeVersion(pr, updated, review || (requestsLoaded ? false : undefined), loaded),
       priority: review ? "needs" : state === "ready" ? "ready" : state === "running" ? "running" : "needs",
       title: `${pr.repo} #${pr.number} · ${pr.title}`,
       detail: [pr.branch, reason].filter(Boolean).join(" · "),
@@ -158,16 +182,28 @@ function notices(data, lists, failures = [], merges = [], unreadOf = () => "") {
   return entries
 }
 
-/** @param {Notice[]} entries @param {Rule[]} rules @param {number} now */
-function partition(entries, rules, now) {
+/** @param {Notice[]} entries @param {Rule[]} rules @param {number} now @param {ReturnType<typeof checksWait>} [wait] */
+function partition(entries, rules, now, wait = checksWait()) {
   const live = new Map(entries.map((row) => [row.key, row]))
-  const keep = rules.filter((rule) => {
-    if (rule.until > 0) return rule.until > now
+  /** @param {Rule} rule */
+  function covers(rule) {
+    const requests = requestsIn(live.get(rule.key)?.version ?? "")
+    const snoozed = new Set(requestsIn(rule.version))
+    return !!requests?.every((request) => snoozed.has(request))
+  }
+  const keep = rules.flatMap((rule) => {
+    if (rule.until > 0) return rule.until > now ? [rule] : []
     const row = live.get(rule.key)
-    if (!row) return true
-    return rule.until === -1 ? row.checking !== false : rule.version === row.version
+    // These end when their request does, which a busy or missing status alone doesn't show.
+    if (!row || (rule.until === 0 && requestsIn(rule.version))) return [rule]
+    if (rule.until === -1) return wait.over(rule.key, rule.version, row.version, row.checks, now) ? [] : [rule]
+    const version = row.kind === "pr" ? continueSnooze(rule.version, row.version) : row.version
+    if (version === rule.version) return [rule]
+    return row.kind === "pr" && version ? [{ ...rule, version }] : []
   })
-  const sleeping = new Set(keep.map((rule) => rule.key))
+  const sleeping = new Set(
+    keep.filter((rule) => rule.until !== 0 || !requestsIn(rule.version) || covers(rule)).map((rule) => rule.key),
+  )
   const visible = entries.filter((row) => !sleeping.has(row.key))
   const snoozed = entries.filter((row) => sleeping.has(row.key))
   return { keep, visible, snoozed, needs: visible.filter((row) => row.priority === "needs") }
@@ -198,4 +234,4 @@ function afterChecks(rules, prs) {
   )
   return rules.filter((rule) => rule.until !== -1 || !finished.has(rule.key))
 }
-module.exports = { notices, partition, midnight, afterChecks }
+module.exports = { notices, partition, midnight, afterChecks, waitingRequests, requestVersion, requestsIn }

@@ -1,3 +1,5 @@
+const { progressToast } = require("./busy-buttons")
+
 const WHOLE = "whole-conversation"
 const PAGES = 10
 
@@ -34,7 +36,7 @@ async function prompts(server, path) {
 
 /** @param {WindowContext} ctx */
 function createFork(ctx) {
-  const { Composer, Dialog, I18n, Server, Sessions, Tabs } = ctx.services
+  const { Composer, Dialog, I18n, Server, Sessions, Tabs, Toast } = ctx.services
   /** @type {TaskHandle|undefined} */
   let timer
   ctx.Disposing.Connect(() => timer?.cancel())
@@ -69,10 +71,11 @@ function createFork(ctx) {
     })
     if (!choice) return
     close()
+    const finish = progressToast(Toast, "Forking session")
     const prompt = list.find((entry) => entry.id === choice)
     const response = await Server.RequestAsync("POST", path + "/fork", prompt ? { before: prompt.id } : {}, {
       server: "local",
-    })
+    }).finally(finish)
     /** @type {unknown} */
     const json = response.json
     const data = response.ok && json && typeof json === "object" && "data" in json ? json.data : undefined

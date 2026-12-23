@@ -1,11 +1,75 @@
 const { savedValue } = require("./stores")
-const { readQueues, sprintStatuses, patchRows } = require("./pr-lists")
+const { prKey } = require("./generated/pr-queue")
+const { readQueues, keepStatuses, sprintStatuses, patchRows } = require("./pr-lists")
 const { mergeTracker } = require("./pr-merges")
+const { onLocalConnection } = require("./server-events")
+
+const RECONNECT_READ_MS = 60_000
+const OPENED_READ_MS = 3 * 60_000
+const BACKGROUND_READ_MS = 5 * 60_000
+
 // Both PR surfaces subscribe to the same load. A view can close while Linear
 // registers its tools; only a visible Sprint view should ask for another page.
+/** Reads the lists without being asked: once the sidebar has shown that gh works, after a reconnect, when Sessions opens
+ * and every few minutes in the window in use. A failed read waits as long as any other.
+ * @param {WindowContext} ctx @param {TreeData} data @param {{needed:()=>boolean,busy:()=>boolean,age:()=>number,read:()=>void,changed:()=>void}} lists */
+function backgroundRead(ctx, data, lists) {
+  const { System, Server } = ctx.services
+  let wanted = true
+  let focused = true
+  let signedIn = false
+  let lastRead = 0
+  let reconnectedAt = -Infinity
+  /** @type {TaskHandle|undefined} */
+  let timer
+  function stop() {
+    timer?.cancel()
+    timer = undefined
+  }
+  ctx.Disposing.Connect(stop)
+  ctx.FocusChanged.Connect((value) => {
+    focused = value
+  })
+  return {
+    waiting: () => !!timer,
+    /** @param {Pick<BranchPr,"repo">[]} rows */
+    branchesRead(rows) {
+      // No PRs at all looks the same as a signed-out gh, except that only a real answer counts as a read.
+      const last = data.rpc.lastPrRead()
+      signedIn = rows.length > 0 || last !== lastRead
+      lastRead = last
+      if (!signedIn) wanted = true
+      if (!signedIn || timer || lists.busy()) return
+      const first = wanted && lists.needed()
+      wanted = false
+      if (first || (focused && lists.age() >= BACKGROUND_READ_MS)) lists.read()
+    },
+    opened() {
+      if (signedIn && !timer && !lists.busy() && Server.IsLive() && lists.age() >= OPENED_READ_MS) lists.read()
+    },
+    /** @param {boolean} connected */
+    connection(connected) {
+      stop()
+      wanted = true
+      if (!connected || !signedIn) return
+      // A connection that keeps dropping mustn't use up GitHub's search limit.
+      const wait = Math.max(0, RECONNECT_READ_MS - (System.Now() - reconnectedAt))
+      timer = task.delay(wait / 1000, () => {
+        timer = undefined
+        reconnectedAt = System.Now()
+        if (lists.needed()) lists.read()
+        lists.changed()
+      })
+    },
+    /** @param {PullRequests["status"]} status */
+    answered(status) {
+      if (status !== "error") signedIn = status === "ok"
+    },
+  }
+}
 /** @param {WindowContext} ctx @param {TreeData} data @param {()=>boolean} watching */
 function createPrData(ctx, data, watching) {
-  const { Store, System, Server } = ctx.services
+  const { Store, System } = ctx.services
   const changed = ctx.CreateSignal()
   /** @type {StoreValue<{hidden:string[]}>} */
   const teams = savedValue(Store, "sprintTeams", { hidden: [] })
@@ -35,12 +99,33 @@ function createPrData(ctx, data, watching) {
   let pendingStatuses = 0
   let sprintAt = 0
   let loadedAt = 0
+  let triedAt = -Infinity
   let sprintError = ""
   let listError = ""
   let epoch = 0
   let listEpoch = 0
   /** @type {((rows:PullRequests["prs"])=>void)|undefined} */
   let onResult
+  // What the PR panel read while a list was loading. The list may have been answered earlier, so these go on top.
+  /** @type {Map<string,{pr:import("./pr-history").Detail,waiting:number,order:number}>} */
+  const panelReads = new Map()
+  let order = 0
+  /** @template {PullRequests["prs"][number]} T @param {T[]} rows @param {number} since */
+  function overlay(rows, since) {
+    for (const read of panelReads.values()) if (read.order > since) rows = patchRows(rows, read.pr, read.waiting)
+    return rows
+  }
+  /** @param {PullRequests} read @param {number} since @returns {PullRequests} */
+  const overlayLists = (read, since) => ({
+    ...read,
+    prs: overlay(read.prs, since),
+    requested: read.requested && overlay(read.requested, since),
+  })
+  /** @param {Sprint} read @param {number} since @returns {Sprint} */
+  const overlaySprint = (read, since) => ({
+    ...read,
+    tickets: read.tickets.map((ticket) => ({ ...ticket, prs: overlay(ticket.prs, since) })),
+  })
   let disposed = false
   const stale = (/** @type {number} */ token) => disposed || token !== epoch
   function notify() {
@@ -82,6 +167,7 @@ function createPrData(ctx, data, watching) {
     }
     stop()
     const token = epoch
+    const since = order
     repeatSprint = false
     loading = true
     sprintError = ""
@@ -98,15 +184,15 @@ function createPrData(ctx, data, watching) {
       if (response.status === "error" && sprint?.status === "ok") {
         sprint = { ...sprint, refreshing: !!response.refreshing }
         sprintError ||= "Could not refresh Sprint"
-      } else sprint = response
+      } else sprint = response.status === "ok" ? overlaySprint(keepStatuses(response, sprint, lists), since) : response
       if (response.status !== "ok" || response.refreshing || sprintError) sprintAt = 0
       else if (!poll || !sprintAt) sprintAt = System.Now()
       if (response.refreshing) schedule()
       else if (response.status === "ok" && watching()) {
         notify()
         try {
-          const filled = await sprintStatuses(data.rpc, response, lists, () => stale(token) || !watching())
-          if (!stale(token)) sprint = filled
+          const filled = await sprintStatuses(data.rpc, sprint, lists, () => stale(token) || !watching())
+          if (!stale(token)) sprint = overlaySprint(filled, since)
         } catch {
           if (!stale(token)) sprintError ||= "Could not refresh Sprint checks and reviews."
         }
@@ -125,9 +211,12 @@ function createPrData(ctx, data, watching) {
     if (listing || disposed || (!force && loadedAt && System.Now() - loadedAt < 60000)) return
     repeatList = false
     const token = ++listEpoch
+    const since = order
+    triedAt = System.Now()
     listing = true
     pendingStatuses = 0
     listError = ""
+    const unavailable = !!lists && lists.status !== "ok"
     notify()
     try {
       const result = await readQueues(
@@ -136,18 +225,24 @@ function createPrData(ctx, data, watching) {
         lists,
         () => token !== listEpoch,
         (partial, count) => {
-          lists = partial
+          lists = overlayLists(partial, since)
           pendingStatuses = count
           notify()
         },
       )
       if (!result || token !== listEpoch) return
+      background.answered(result.status)
       if (result.status === "error" && lists?.status === "ok")
         listError = result.message || "Could not refresh pull requests"
-      else lists = result
-      if (result.status === "ok" && !result.partial) onResult?.([...result.prs, ...(result.requested || [])])
+      else {
+        lists = result.status === "ok" ? overlayLists(result, since) : result
+        if (result.status === "ok") listError = result.message || ""
+      }
+      // The sidebar's own read of branch PRs may have stopped while gh was signed out.
+      if (result.status === "ok" && unavailable) data.refreshBranches()
+      if (result.status === "ok" && !result.partial) onResult?.([...lists.prs, ...(lists.requested || [])])
       if (result.status === "ok" && !result.partial) void merges.refresh()
-      loadedAt = result.status === "ok" ? System.Now() : 0
+      loadedAt = result.status === "ok" && !listError ? System.Now() : 0
     } catch (cause) {
       if (token !== listEpoch) return
       listError = pendingStatuses
@@ -160,6 +255,8 @@ function createPrData(ctx, data, watching) {
   }
   /** @param {import("./pr-history").Detail} pr @param {number} waiting */
   function apply(pr, waiting) {
+    if (!listing && !loading) panelReads.clear()
+    else panelReads.set(prKey(pr), { pr, waiting, order: ++order })
     if (lists?.status === "ok")
       lists = {
         ...lists,
@@ -183,18 +280,27 @@ function createPrData(ctx, data, watching) {
     notify()
     if (watching()) void readSprint()
   }
+  const background = backgroundRead(ctx, data, {
+    needed: () => lists?.status !== "ok",
+    busy: () => listing,
+    age: () => System.Now() - triedAt,
+    read: () => void readLists(),
+    changed: notify,
+  })
   teams.Changed.Connect(reset)
   enabled.Changed.Connect(reset)
   ctx.FocusChanged.Connect((focused) => {
     if (focused && watching()) void readSprint(false, false, true)
   })
-  Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     listEpoch++
     listing = false
     pendingStatuses = 0
-    lists = undefined
+    // A signed-out or missing gh stays so until a read says otherwise, and none may come soon.
+    if (lists?.status !== "logged-out" && lists?.status !== "missing") lists = undefined
     loadedAt = 0
     listError = connected ? "" : "Disconnected from the Loom server."
+    background.connection(connected)
     if (connected) reset()
     else {
       epoch++
@@ -222,9 +328,12 @@ function createPrData(ctx, data, watching) {
       onResult = callback
     },
     readSprint,
+    branchesRead: background.branchesRead,
+    opened: background.opened,
     snapshot: () => {
       changed.Version()
-      return { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version }
+      const waiting = background.waiting()
+      return { sprint, lists, loading, listing, waiting, pendingStatuses, sprintError, listError, version }
     },
   }
 }

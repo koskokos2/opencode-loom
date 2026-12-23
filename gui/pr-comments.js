@@ -1,3 +1,5 @@
+const { busyButtons } = require("./busy-buttons")
+const { unconfirmed } = require("./pr-write")
 const { taskMarks, splitSuggestions, suggestionTarget } = require("./generated/reader-text")
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {Detail["threads"][number]} Thread */
@@ -9,6 +11,26 @@ function currentThread(latest, thread, sameState = true) {
   if (!next || next.replyTo !== thread.replyTo || (sameState && next.resolved !== thread.resolved))
     throw new Error("The thread changed. Refresh and try again.")
   return next
+}
+/** Whether anyone but the reader replied after the last comment they had on screen.
+ * @param {Detail} latest @param {Thread} next @param {Thread} shown */
+function othersReplied(latest, next, shown) {
+  const known = new Set(shown.comments.map((c) => c.id))
+  const last = next.comments.findLastIndex((c) => known.has(c.id))
+  return next.comments.slice(last + 1).some((c) => c.author !== latest.viewer)
+}
+/** Shows a saved text wherever the one it replaced is still on screen, ahead of the next read.
+ * @param {Detail} view @param {string} id @param {string} before @param {string} after */
+function showSaved(view, id, before, after) {
+  if (id === view.id && view.description === before) view.description = after
+  for (const c of [...view.conversation, ...view.threads.flatMap((t) => t.comments)])
+    if (c.id === id && c.body === before) c.body = after
+}
+/** @param {Detail} view @param {string} id */
+function showDeleted(view, id) {
+  view.conversation = view.conversation.filter((c) => c.id !== id)
+  for (const t of view.threads) t.comments = t.comments.filter((c) => c.id !== id)
+  view.threads = view.threads.filter((t) => t.comments.length)
 }
 /** @param {Rpc} rpc @param {Detail} pr @param {Thread} [thread] @returns {Intent} */
 function compose(rpc, pr, thread) {
@@ -24,6 +46,7 @@ function compose(rpc, pr, thread) {
     action: thread ? "Post reply" : "Post comment",
     placeholder: thread ? "Write a reply on GitHub…" : "Comment on pull request…",
     inline: thread ? "reply:" + thread.id : "compose",
+    target: thread ? "thread:" + thread.id : undefined,
     context: thread ? `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}` : pr.title,
     draft: { key: thread ? "reply:" + thread.id : "comment", initial: "" },
     write(body, latest) {
@@ -36,54 +59,60 @@ function compose(rpc, pr, thread) {
     reply.alternative = {
       ...reply,
       action: "Reply & resolve",
-      async write(body, latest, active) {
+      async write(body, latest) {
         const current = currentThread(latest, thread)
-        if (current.comments.at(-1)?.id !== thread.comments.at(-1)?.id)
+        if (othersReplied(latest, current, thread))
           throw new Error("A new reply arrived. Read it before resolving the thread.")
-        const posted = await reply.write(body, latest, active)
+        const posted = await reply.write(body, latest)
         if (!posted.ok) return posted
         // Once the reply is posted never leave it in a retryable draft,
-        // including when dismissal or a lost response interrupts resolution.
-        if (!active()) return { ok: true, output: "Reply posted. Thread left open." }
+        // including when a lost response interrupts resolution.
         try {
           const result = await rpc("githubResolveThread", { threadId: thread.id, resolved: true })
-          return {
-            ok: true,
-            output: result.ok ? "Replied and resolved" : "Reply posted. Could not resolve the thread.",
-          }
+          if (result.ok) return { ok: true, output: "Replied and resolved" }
+          if (!unconfirmed(result.output)) return { ok: true, output: "Reply posted. Could not resolve the thread." }
         } catch {
-          return { ok: true, output: "Reply posted. Refresh to check whether the thread resolved." }
+          // Reported below, like a write GitHub didn't confirm.
         }
+        return { ok: true, output: "Reply posted. Refresh to check whether the thread resolved." }
       },
     }
   }
   return reply
 }
+/** @param {Thread} thread */
+const resolveAction = (thread) => (thread.resolved ? "Unresolve thread" : "Resolve thread")
 /** @param {Rpc} rpc @param {Thread} thread @returns {Intent} */
 function resolve(rpc, thread) {
-  const action = thread.resolved ? "Unresolve thread" : "Resolve thread"
+  const resolved = !thread.resolved
+  const action = resolveAction(thread)
   return {
     direct: true,
+    target: "thread:" + thread.id,
     anyRevision: true,
     title: action,
     action,
     context: `${thread.path}:${thread.line}\n${thread.comments.at(-1)?.body.slice(0, 600) || ""}`,
     write(_, latest) {
       const next = currentThread(latest, thread)
-      if (next.comments.at(-1)?.id !== thread.comments.at(-1)?.id)
+      if (othersReplied(latest, next, thread))
         throw new Error("A new reply arrived. Read it before updating the thread.")
-      return rpc("githubResolveThread", { threadId: thread.id, resolved: !thread.resolved })
+      return rpc("githubResolveThread", { threadId: thread.id, resolved })
+    },
+    applied(shown) {
+      const now = shown.threads.find((t) => t.id === thread.id)
+      if (now) now.resolved = resolved
     },
   }
 }
 /** Verify older comments against fresh pages without trusting the cached author or permissions.
- * @param {Rpc} rpc @param {Detail} pr @param {Thread|undefined} thread @param {string} id @param {()=>boolean} active */
-async function findComment(rpc, pr, thread, id, active) {
-  const current = thread && currentThread(pr, thread)
+ * @param {Rpc} rpc @param {Detail} pr @param {Thread|undefined} thread @param {string} id */
+async function findComment(rpc, pr, thread, id) {
+  const current = thread && currentThread(pr, thread, false)
   let items = current?.comments ?? pr.conversation
   let cursor = current?.earlier?.cursor
   let cursors = pr.conversationMore
-  for (let page = 0; page <= 8 && active(); page++) {
+  for (let page = 0; page <= 8; page++) {
     const match = items.find((c) => c.id === id)
     if (match || page === 8) return match
     if (current && cursor) {
@@ -108,12 +137,12 @@ function edit(rpc, c, remove, thread) {
     action: remove ? "Delete comment" : "Save",
     danger: remove,
     note: remove ? "This deletes the comment on GitHub for everyone. It can't be undone." : undefined,
+    target: "comment:" + c.id,
     inline: remove ? undefined : thread ? thread.id + ":" + c.id : c.id,
     context: remove ? `@${c.author}\n${expected}` : `@${c.author} · ${thread?.path || "Conversation"}`,
     draft: remove ? undefined : { key: "edit:" + c.id, initial: expected },
-    async write(body, latest, active) {
-      const now = await findComment(rpc, latest, thread, c.id, active)
-      if (!active()) return { ok: false, output: "Review cancelled." }
+    async write(body, latest) {
+      const now = await findComment(rpc, latest, thread, c.id)
       if (
         c.author !== latest.viewer ||
         !now ||
@@ -126,6 +155,7 @@ function edit(rpc, c, remove, thread) {
         )
       return remove ? rpc("githubDeleteComment", { id: c.id }) : rpc("githubEditComment", { id: c.id, body, expected })
     },
+    applied: (shown, body) => (remove ? showDeleted(shown, c.id) : showSaved(shown, c.id, expected, body.trimEnd())),
   }
 }
 /** @param {Rpc} rpc @param {Detail} pr @param {Thread} thread @param {Thread["comments"][number]} c @param {string[]} replacement @returns {Intent|undefined} */
@@ -148,16 +178,16 @@ function suggestion(rpc, pr, thread, c, replacement) {
   return {
     title: "Commit suggestion",
     direct: true,
+    target: "suggestion:" + c.id,
     action: "Commit suggestion",
     context: `Commit directly to ${pr.branch} on GitHub.\n${thread.path}:${target.start}\n${target.lines
       .map((l) => "- " + l)
       .concat(replacement.map((l) => "+ " + l))
       .join("\n")}`,
-    async write(_, latest, active) {
+    async write(_, latest) {
       const next = currentThread(latest, thread)
-      const current = await findComment(rpc, latest, thread, c.id, active)
+      const current = await findComment(rpc, latest, thread, c.id)
       if (
-        !active() ||
         !latest.merge?.canMerge ||
         latest.fork ||
         next.path !== thread.path ||
@@ -181,22 +211,32 @@ function suggestion(rpc, pr, thread, c, replacement) {
   }
 }
 /** @param {Rpc} rpc @param {(pr:Detail,intent:Intent)=>void} open @param {ReturnType<typeof import("./pr-handoff").handoff>} agent
- * @param {()=>string} editing The inline editor's key, if one is open. */
-function commentActions(rpc, open, agent, editing) {
+ * @param {()=>string} editing The inline editor's key, if one is open.
+ * @param {{buttons?:ReturnType<typeof busyButtons>,sending?:(pr:Detail,target:string)=>string|undefined,ticked?:(pr:Detail,id:string,body:string)=>void}} [hooks]
+ * `ticked` hears of a saved checklist change to a comment on screen. */
+function commentActions(rpc, open, agent, editing, hooks = {}) {
+  const { buttons = busyButtons() } = hooks
   const ui = require("@opencode/ui")
-  /** @param {Detail} pr @param {string} id @param {string} label @param {string|undefined} icon @param {()=>Intent} intent @param {ButtonVariant} [variant] @param {string} [help] */
-  const button = (pr, id, label, icon, intent, variant = "ghost-muted", help) =>
-    ui.button({
+  /** @param {Detail} pr @param {string} id @param {string} label @param {string|undefined} icon @param {()=>Intent} intent @param {ButtonVariant} [variant] @param {string} [target] @param {string} [action] What its intent is called. */
+  const button = (pr, id, label, icon, intent, variant = "ghost-muted", target = "", action = "") => {
+    const sent = target ? hooks.sending?.(pr, target) : undefined
+    return buttons.button({
       key: "loom-pr-" + id,
       text: label,
       icon,
-      help,
       size: "small",
       variant,
+      busy: !!sent && sent === action,
+      disabled: !!sent,
       onPress: () => open(pr, intent()),
     })
+  }
   /** @param {Comment} c @param {Thread} [thread] */
   const editKey = (c, thread) => (thread ? thread.id + ":" + c.id : c.id)
+  // The text a comment's queued ticks expect, by comment. Each saved tick moves it on for the ones behind it. An edit
+  // starts a new entry, as it can move the items: a tick made before the edit must be refused.
+  /** @type {Map<string,{body:string}>} */
+  const texts = new Map()
   // Ticking a checklist item saves it on GitHub straight away.
   /** @param {Detail} pr @param {{id:string,body:string}} item @param {boolean} editable */
   function task(pr, item, editable) {
@@ -208,22 +248,29 @@ function commentActions(rpc, open, agent, editing) {
       const checked = item.body[at] === " "
       const end = item.body.indexOf("\n", at)
       const value = item.body.slice(at + 2, end < 0 ? undefined : end).trim()
-      return () =>
+      return () => {
+        let text = texts.get(item.id)
+        if (text?.body !== item.body) texts.set(item.id, (text = { body: item.body }))
+        const expected = text
         open(pr, {
           title: `${checked ? "Check" : "Uncheck"} task`,
           direct: true,
           quiet: true,
           anyRevision: true,
+          target: `task:${item.id}:${index}`,
           action: checked ? "Check" : "Uncheck",
           context: value,
-          write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: item.body }),
-          // Another tick can follow before the panel reloads, and it's checked against this text.
-          applied: () => {
-            const body = item.body.slice(0, at) + (checked ? "x" : " ") + item.body.slice(at + 1)
-            if (item.id === pr.id) pr.description = body
-            item.body = body
+          write: () => rpc("githubSetCommentTask", { id: item.id, index, checked, expected: expected.body }),
+          applied: (shown) => {
+            const before = expected.body
+            const body = before.slice(0, at) + (checked ? "x" : " ") + before.slice(at + 1)
+            expected.body = body
+            if (item.body === before) item.body = body
+            for (const view of [pr, shown]) showSaved(view, item.id, before, body)
+            hooks.ticked?.(shown, item.id, body)
           },
         })
+      }
     }
   }
   /** @param {Detail} pr @param {Comment} c @param {Thread} [thread] */
@@ -258,7 +305,16 @@ function commentActions(rpc, open, agent, editing) {
       if (intent)
         found.set(
           i,
-          button(pr, `suggest-${c.id}-${i}`, "Commit suggestion", "check", () => intent, "ghost"),
+          button(
+            pr,
+            `suggest-${c.id}-${i}`,
+            "Commit suggestion",
+            "check",
+            () => intent,
+            "ghost",
+            intent.target,
+            intent.action,
+          ),
         )
     }
     return found
@@ -270,6 +326,7 @@ function commentActions(rpc, open, agent, editing) {
   }
   /** @param {Detail} pr @param {Thread} t @param {()=>void} acted */
   function footer(pr, t, acted) {
+    const target = "thread:" + t.id
     /** @param {(rpc:Rpc)=>Intent} intent */
     const act = (intent) => () => {
       acted()
@@ -286,6 +343,8 @@ function commentActions(rpc, open, agent, editing) {
                 "Reply",
                 "bubble-5",
                 act((r) => compose(r, pr, t)),
+                "ghost-muted",
+                target,
               ),
             ]
           : []),
@@ -296,6 +355,9 @@ function commentActions(rpc, open, agent, editing) {
               "Unresolve",
               "arrow-undo-down",
               act((r) => resolve(r, t)),
+              "ghost-muted",
+              target,
+              resolveAction(t),
             )
           : button(
               pr,
@@ -303,6 +365,9 @@ function commentActions(rpc, open, agent, editing) {
               "Resolve",
               "check",
               act((r) => resolve(r, t)),
+              "ghost-muted",
+              target,
+              resolveAction(t),
             ),
         ui.box({ w: 1, h: 14, mx: 4, fill: "border-base" }, []),
         ...agent(pr, [t], t.id),

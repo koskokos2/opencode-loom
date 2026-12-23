@@ -44,7 +44,8 @@ export type PrPanelDeps = {
   /** The folder's checked-out commit and its distance from the upstream branch, as of the last status check. */
   gitStateOf: (
     directory: string,
-  ) => { head?: string; ahead?: number; behind?: number; upstream?: string; tracking?: string } | undefined
+  ) =>
+    { head?: string; ahead?: number; behind?: number; upstream?: string; tracking?: string; base?: string } | undefined
   pull: (directory: string) => void
   /** Keeps branch marks and open PR lists current between their own refreshes. */
   onStatus?: (pr: Details, waiting: number) => void

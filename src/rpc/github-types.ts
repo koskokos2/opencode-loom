@@ -17,6 +17,8 @@ export type PullRequest = {
   comments: number
   unresolved: number
   waiting?: number
+  /** Has more review threads than were counted, so others may be waiting. Left out once the PR panel counted them all. */
+  moreThreads?: boolean
   author?: string
   reviewers?: string[]
   headSha?: string
@@ -78,6 +80,8 @@ export type BranchPullRequest = {
   mergeState?: string
   /** Open review threads where someone else had the last word and it's your PR or you've joined in, from the first 100. */
   waiting?: number
+  /** As in PullRequest. */
+  moreThreads?: boolean
   /** Reviewers whose latest opinionated review approves, counted from the first 50. */
   approvals?: number
   /** When someone other than you last left a conversation comment or review summary, in ms. */
@@ -348,8 +352,35 @@ export type PullRequestDetails = {
     /** Set when GitHub has older comments or review summaries than the ones loaded. */
     conversationMore?: ConversationCursors
     threads: ReviewThread[]
+    /** How many of GitHub's checks and review threads aren't in `checkItems` and `threads`; absent when all are. */
+    missing?: { checks?: number; threads?: number }
   }
 }
+
+/** What a pull request's header shows and its diff is read from: the part of its details GitHub answers fastest. */
+export type PullRequestSummary = Pick<
+  NonNullable<PullRequestDetails["pr"]>,
+  | "id"
+  | "viewer"
+  | "headSha"
+  | "baseSha"
+  | "fork"
+  | "repo"
+  | "number"
+  | "title"
+  | "url"
+  | "author"
+  | "authorProfile"
+  | "draft"
+  | "state"
+  | "created"
+  | "updated"
+  | "branch"
+  | "base"
+  | "additions"
+  | "deletions"
+  | "description"
+>
 
 /**
  * A pull request the agent created or showed in a session. `auto`: the plugin noticed the agent creating it, rather than

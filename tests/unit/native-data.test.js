@@ -9,12 +9,10 @@ import { installRefresh } from "../../gui/git-refresh"
 import { installPanelHistory, panelRoute } from "../../gui/panel-history"
 import { panelViews } from "../../gui/pr-views"
 import { conversations } from "../../gui/pr-conversations"
+import { asDesktop, tasks } from "../support/tasks"
 
-const original = globalThis.task
-afterEach(() => {
-  if (original) globalThis.task = original
-  else delete globalThis.task
-})
+let timers
+afterEach(() => timers?.restore())
 
 function signal() {
   const callbacks = []
@@ -26,17 +24,10 @@ function signal() {
 }
 
 function fixture() {
-  const jobs = new Set()
-  globalThis.task = {
-    delay: (_seconds, fn) => {
-      jobs.add(fn)
-      return { cancel: () => jobs.delete(fn) }
-    },
-  }
+  timers = tasks()
+  const jobs = timers.waiting
   const tick = async () => {
-    const pending = Array.from(jobs)
-    jobs.clear()
-    for (const fn of pending) fn()
+    timers.step()
     await Bun.sleep(0)
   }
   const events = new Map()
@@ -46,14 +37,14 @@ function fixture() {
     FocusChanged: signal(),
     services: {
       App: { VisibilityChanged: signal() },
+      Servers: { Current: () => "local" },
       Server: {
         Connected: signal(),
         IsLive: () => true,
         EncodeUri: encodeURIComponent,
         OnEvent: (name) => {
-          const listener = signal()
-          events.set(name, listener)
-          return listener
+          if (!events.has(name)) events.set(name, signal())
+          return events.get(name)
         },
       },
       Sessions: { List: () => [], Routed: () => undefined },
@@ -76,6 +67,7 @@ function fixture() {
       },
     },
   }
+  ctx.services.Store.Memory = ctx.services.Store.Value
   return { ctx, jobs, tick, events }
 }
 test("local Git checks start without a focus event, continue in an unfocused window and rearm without cancelling the running task", async () => {
@@ -106,6 +98,7 @@ test("local Git checks start without a focus event, continue in an unfocused win
     },
     async () => background.push("health"),
   )
+  ctx.FocusChanged.Fire(false)
   for (let i = 0; i < 6; i++) await tick()
   expect(polls).toEqual([["/repo"], ["/repo"], ["/repo"], ["/repo"], ["/repo"], undefined])
   expect(background).toEqual([])
@@ -150,7 +143,7 @@ test("Git maintenance pauses while hidden, skips hidden folders and honors disab
   ctx.FocusChanged.Fire(true)
   expect(jobs.size).toBe(1)
   await tick()
-  expect(requests).toEqual([{ method: "gitFetch", input: { directories: ["/repo"], periodMs: 180000 } }])
+  expect(requests).toEqual([{ method: "gitFetch", input: { directories: ["/repo"], periodMs: 60000 } }])
   expect(polls).toEqual([["/repo"]])
   await tick()
   expect(polls[1]).toEqual(["/other", "/repo"])
@@ -212,7 +205,7 @@ test("branch PRs discard late checkouts, keep results through a failed refresh a
   expect(jobs.size).toBe(0)
 })
 
-test("branch lookups batch 100 paths and stop on logout until manual refresh", async () => {
+test("branch lookups batch 100 paths and pause on logout until a manual refresh", async () => {
   const { tick } = fixture()
   const git = new Map(Array.from({ length: 102 }, (_, i) => ["/" + i, { directory: "/" + i, branch: "feature" }]))
   const counts = []
@@ -385,7 +378,6 @@ test("malformed legacy fields leave valid siblings intact without modifying stor
 
 test("restore only registered Loom panels in order, preserving unavailable tabs and native selections", async () => {
   const { ctx, tick } = fixture()
-  globalThis.task.defer = (fn) => globalThis.task.delay(0, fn)
   const routed = { id: "one", serverId: "local" }
   ctx.id = "loom"
   let tabs = [{ sessionId: "one", server: "local" }]
@@ -545,10 +537,10 @@ test("session index replaces snapshots atomically, ignores a superseded page and
     { ok: true, json: { data: { ...session("live", "/other"), title: "Renamed" } } },
     page([]),
   ]
-  ctx.services.Server.RequestAsync = (_method, path) => {
+  ctx.services.Server.RequestAsync = asDesktop((_method, path) => {
     paths.push(path)
     return replies.shift()
-  }
+  })
   const index = sessionIndex(ctx, [decodeSnapshot()], () => {})
   function decodeSnapshot() {
     return { id: "cached", directory: "/work", title: "Cached", updated: 0, projectID: "work" }
@@ -556,7 +548,7 @@ test("session index replaces snapshots atomically, ignores a superseded page and
   await tick()
   expect(index.list().map((s) => s.id)).toEqual(["cached"])
   expect(paths[1]).toContain("cursor=p%2F2")
-  events.get("session.moved").Fire()
+  events.get("session.moved").Fire({ data: {} })
   slow.resolve(page([session("stale")]))
   await tick()
   await tick()
@@ -565,7 +557,7 @@ test("session index replaces snapshots atomically, ignores a superseded page and
   await tick()
   expect(paths.at(-1)).toBe("/api/session/live")
   expect(index.list()[0].title).toBe("Renamed")
-  events.get("session.archived").Fire()
+  events.get("session.archived").Fire({ data: {} })
   await tick()
   expect(index.snapshot()).toEqual([])
   index.refresh()
@@ -577,11 +569,11 @@ test("a rename during the initial load survives a stale first page without index
   const { ctx, tick, events, jobs } = fixture()
   const first = Promise.withResolvers()
   const paths = []
-  ctx.services.Server.RequestAsync = (_method, path) => {
+  ctx.services.Server.RequestAsync = asDesktop((_method, path) => {
     paths.push(path)
     if (paths.length === 1) return first.promise
     return { ok: true, json: { data: { ...session("new"), title: "Renamed" } } }
-  }
+  })
   const index = sessionIndex(ctx, [], () => {})
   await tick()
   for (const sessionID of ["new", "child"]) events.get("session.renamed").Fire({ data: { sessionID } })
@@ -599,11 +591,11 @@ function sprintFixture() {
   let visible = true
   const data = {
     groups: () => ({ groups: [] }),
-    rpc: (_method, input) => {
+    rpc: asDesktop((_method, input) => {
       const request = Promise.withResolvers()
       reads.push({ ...request, input })
       return request.promise
-    },
+    }),
   }
   const records = createPrData(env.ctx, data, () => visible)
   return {
@@ -677,10 +669,12 @@ test("a late reply cannot start polling a closed Sprint or write through a disco
   show()
   const second = records.readSprint(true)
   ctx.services.Server.Connected.Fire(false)
+  ctx.services.Server.RequestAsync = async () => ({ ok: false })
+  await timers.outlast()
   reads[1].resolve({ status: "ok", tickets: [{ id: "old" }] })
   await second
   expect(records.snapshot().sprint).toBeUndefined()
-  ctx.services.Server.Connected.Fire(true)
+  ctx.services.Server.OnEvent("server.connected").Fire({ data: {} })
   expect(reads).toHaveLength(3)
   reads[2].resolve({ status: "ok", tickets: [] })
   await reads[2].promise
@@ -727,7 +721,7 @@ test("late GitHub replies cannot cross a server reconnect", async () => {
   hide()
   const first = records.readLists()
   ctx.services.Server.Connected.Fire(false)
-  ctx.services.Server.Connected.Fire(true)
+  ctx.services.Server.OnEvent("server.connected").Fire({ data: {} })
   const second = records.readLists()
   reads[0].resolve({ status: "ok", prs: [{ title: "old" }] })
   reads[1].resolve({ status: "ok", requested: [] })
@@ -770,7 +764,7 @@ test("a changed GitHub connection drops outstanding reviews and a status failure
   expect(reads[2].input).toEqual({ ids: ["nine"], merge: true })
   expect(records.snapshot().pendingStatuses).toBe(1)
   ctx.services.Server.Connected.Fire(false)
-  ctx.services.Server.Connected.Fire(true)
+  ctx.services.Server.OnEvent("server.connected").Fire({ data: {} })
   const next = records.readLists()
   reads[3].resolve({ status: "ok", prs: [{ ...pr, title: "Next", headSha: "b" }] })
   reads[4].resolve({ status: "ok", requested: [] })

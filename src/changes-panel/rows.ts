@@ -56,6 +56,25 @@ export type GapState = {
   open: Partial<Record<number, { top: number; bottom: number } | "all">>
 }
 
+/** How far to open a gap so that lines `lo` to `hi` show, or undefined if those in it already do. */
+export function showInGap(
+  gap: { from: number; to: number },
+  state: GapState["open"][number],
+  lo: number,
+  hi: number,
+): { top: number; bottom: number } | undefined {
+  if (state === "all") return undefined
+  const { top, bottom } = state ?? { top: 0, bottom: 0 }
+  const first = Math.max(lo, gap.from)
+  const last = Math.min(hi, gap.to - 1)
+  if (last < gap.from + top || first >= gap.to - bottom) return undefined
+  const fromTop = last + 1 - gap.from
+  const fromBottom = gap.to - first
+  if (fromTop + bottom >= gap.to - gap.from || fromBottom + top >= gap.to - gap.from)
+    return { top: gap.to - gap.from - bottom, bottom }
+  return fromTop <= fromBottom ? { top: fromTop, bottom } : { top, bottom: fromBottom }
+}
+
 export const findRowStart = (items: readonly RenderRow[], y: number) => {
   let lo = 0
   let hi = items.length

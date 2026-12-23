@@ -18,6 +18,40 @@ test("a file action cannot target a different checkout, a hidden file or a secon
   expect(() => fn("gitApplyPatch", { patch: patch + patch, target: "stage" })).toThrow()
   expect(await fn("gitApplyPatch", { patch, target: "stage" }).run()).toEqual({ directory, patch, target: "stage" })
 })
+test("a patch that creates a file is taken only for that one new file", () => {
+  const listed = new Map([
+    ["new.ts", { path: "new.ts", staged: "A" }],
+    ["fresh.ts", { path: "fresh.ts", unstaged: "?" }],
+    ["a.ts", file],
+    ["back.ts", { path: "back.ts", staged: "D", unstaged: "?" }],
+  ])
+  const send = (body, target) => () =>
+    operation(async () => ({ ok: true }), directory, listed, "gitApplyPatch", { directory, patch: body, target })
+  const create = (path, hunk = "@@ -0,0 +1 @@\n+x\n") =>
+    `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n${hunk}`
+  expect(send(create("new.ts"), "unstage")).not.toThrow()
+  expect(send(create("new.ts", "@@ -0,0 +1,2 @@\n+x\n+y\n\\ No newline at end of file\n"), "unstage")).not.toThrow()
+  expect(send(create("fresh.ts"), "stage")).not.toThrow()
+  expect(send(create("back.ts"), "stage")).not.toThrow()
+  expect(send("--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new\n", "stage")).not.toThrow()
+  for (const [body, target] of [
+    [create("new.ts"), "stage"],
+    [create("new.ts"), "discard"],
+    [create("fresh.ts"), "unstage"],
+    [create("fresh.ts"), "discard"],
+    [create("a.ts"), "unstage"],
+    [create("a.ts"), "stage"],
+    [create("hidden.ts"), "unstage"],
+    [create("new.ts") + create("a.ts"), "unstage"],
+    [create("new.ts") + patch, "unstage"],
+    [create("new.ts", "@@ -0,0 +1 @@\n+x\n+y\n"), "unstage"],
+    [create("new.ts").replace("a/new.ts", "a/a.ts"), "unstage"],
+    [create("new.ts").replace("b/new.ts\nnew", "b/a.ts\nnew"), "unstage"],
+    [create("new.ts").replace("new file mode 100644", "deleted file mode 100644"), "unstage"],
+    [create("new.ts").replace("new file mode 100644", "rename from a.ts"), "unstage"],
+  ])
+    expect(send(body, target)).toThrow()
+})
 function fixture() {
   const calls = []
   const env = { state, unchanged: true, busy: false, session: "current", ok: true, confirm: () => true }
@@ -54,7 +88,7 @@ function fixture() {
       if (method === "gitChanges") {
         const unchanged = env.unchanged
         await env.afterRead?.()
-        return { unchanged }
+        return { unchanged, truncated: !!env.truncated }
       }
       calls.push([method, input])
       if (env.inFlight) return env.inFlight()
@@ -103,12 +137,13 @@ test("Attach adds a chip to the routed composer; questions stay editable and cha
   }
   const text = "a.ts:1\n+const size = 1"
   const quote = (comment, exit = () => {}) => insertQuote(ctx, binding, { text, comment }, exit)
-  quote("")
-  quote("Why?")
-  quote("", () => {
+  expect(quote("")).toBe(true)
+  expect(quote("Why?")).toBe(true)
+  const leave = () => {
     env.session = "other"
-  })
-  quote("Stop")
+  }
+  expect(quote("", leave)).toBe(false)
+  expect(quote("Stop")).toBe(false)
   expect(events).toEqual([{ title: "a.ts:1", text }, "focus", `\nWhy?\n\n${text}\n`, "focus"])
 })
 test("renderer loss before and after Git dispatch drops late replies and never replays a write", async () => {
@@ -182,6 +217,24 @@ test("Draft stays in place; staging afterward still allows a reviewed manual com
   expect((await send("gitCommit", { message: "Edited draft" }, "new-index")).ok).toBe(true)
   expect(events).toEqual([])
 })
+for (const shipping of [false, true])
+  test(`a commit made during a ${shipping ? "rocket's " : ""}draft marks it as outdated`, async () => {
+    const { env, send } = fixture()
+    let meanwhile = () => {}
+    env.inFlight = async () => {
+      meanwhile()
+      return { ok: true, message: "Change", snapshot: "a".repeat(64), output: "" }
+    }
+    expect(await send("gitDraftCommit", { shipping })).not.toHaveProperty("outdated")
+    // A folder that can't be read afterwards says nothing about commits.
+    meanwhile = () => (env.state = { directory: "elsewhere" })
+    expect(await send("gitDraftCommit", { shipping })).not.toHaveProperty("outdated")
+    env.state = state
+    meanwhile = () => (env.state = { ...state, head: "b".repeat(40) })
+    expect(await send("gitDraftCommit", { shipping })).toMatchObject({ ok: true, outdated: true })
+    env.inFlight = undefined
+    expect((await send("gitCommit", { message: "Change", push: true, snapshot: "a".repeat(64) })).ok).toBe(false)
+  })
 test("Commit & Push and the rocket dispatch once without a prompt or leaving Full width", async () => {
   for (const shipping of [false, true]) {
     const { env, calls, send } = fixture()
@@ -315,7 +368,6 @@ test("shipping accepts only the issued snapshot and failures clear on retry", as
   const { env, git, calls, send } = fixture()
   const { snapshot } = await send("gitDraftCommit", { shipping: true })
   const input = { snapshot, message: "Change", push: true }
-  expect((await send("gitCommit", input, "another")).ok).toBe(false)
   expect((await send("gitCommit", { ...input, snapshot: "b".repeat(64) })).ok).toBe(false)
   expect(calls).toHaveLength(1)
   env.ok = false
@@ -325,6 +377,95 @@ test("shipping accepts only the issued snapshot and failures clear on retry", as
   await send("gitCommit", input)
   expect(git.failures.size).toBe(0)
 })
+test("the rocket commits its staged snapshot after other files were edited while it drafted", async () => {
+  const { env, calls, send } = fixture()
+  const { snapshot } = await send("gitDraftCommit", { shipping: true })
+  const input = { snapshot, message: "Change", push: true }
+  env.unchanged = false
+  env.busy = true
+  expect((await send("gitCommit", input, "edited")).ok).toBe(false)
+  env.busy = false
+  env.state = { ...state, head: "b".repeat(40) }
+  env.afterRead = undefined
+  expect((await send("gitCommit", { message: "Change", push: true }, "edited")).ok).toBe(false)
+  env.state = state
+  expect(await send("gitCommit", input, "edited")).toMatchObject({ committed: true, pushed: true })
+  expect(calls.at(-1)).toEqual(["gitCommit", { directory, ...input }])
+})
+test("a poll that lists new edits doesn't cancel the rocket's commit", async () => {
+  const { env, calls, submit } = fixture()
+  let version = "v1"
+  const replies = []
+  const bridge = changesReads(
+    async () => ({ files: [file], version }),
+    binding,
+    (reply) => !!replies.push(reply),
+    {
+      write: submit,
+    },
+  )
+  let id = 0
+  const send = async (method, input) => {
+    await bridge.receive({
+      kind: "read",
+      sessionId: binding.sessionId,
+      id: ++id,
+      method,
+      input: { directory, ...input },
+    })
+    return replies.at(-1).value
+  }
+  await send("gitChanges", {})
+  const { snapshot } = await send("gitDraftCommit", { shipping: true })
+  version = "v2"
+  env.unchanged = false
+  await send("gitChanges", {})
+  expect(await send("gitCommit", { snapshot, message: "Change", push: true })).toMatchObject({ pushed: true })
+  expect(calls.map(([method]) => method)).toEqual(["gitDraftCommit", "gitCommit"])
+})
+test("files can be staged while a message is drafted, and a refused write says why", async () => {
+  const { env, ctx, git, send } = fixture()
+  const locks = new Set()
+  git.reserve = (path) => {
+    if (locks.has(path)) throw new Error("Another Git action is running in this folder.")
+    locks.add(path)
+    return () => locks.delete(path)
+  }
+  const errors = []
+  ctx.services.Toast.Error = (text) => errors.push(text)
+  const drafting = Promise.withResolvers()
+  const entered = Promise.withResolvers()
+  env.inFlight = () => {
+    entered.resolve()
+    return drafting.promise
+  }
+  const draft = send("gitDraftCommit")
+  await entered.promise
+  env.inFlight = undefined
+  expect((await send("gitStage", { paths: ["a.ts"] })).ok).toBe(true)
+  // Another action that starts meanwhile keeps its own hold when the draft ends.
+  locks.add(directory)
+  drafting.resolve({ ok: true, message: "Change" })
+  expect((await draft).message).toBe("Change")
+  expect(locks.has(directory)).toBe(true)
+  expect(await send("gitStage", { paths: ["a.ts"] })).toMatchObject({
+    ok: false,
+    output: "Another Git action is running in this folder.",
+  })
+  expect(errors).toEqual(["Another Git action is running in this folder."])
+})
+test("listed files can be staged, discarded and committed when the list is cut short", async () => {
+  const { env, calls, send } = fixture()
+  env.truncated = true
+  for (const [method, input] of [
+    ["gitStage", { paths: ["a.ts"] }],
+    ["gitRevert", { tracked: ["a.ts"], untracked: [] }],
+    ["gitCommit", { message: "Change" }],
+  ])
+    expect((await send(method, input)).ok).toBe(true)
+  expect(calls).toHaveLength(3)
+})
+const inDiff = async () => new Set(["a.ts"])
 test("line comments and viewed marks require a listed path and the same account, and marks the latest revision", async () => {
   const { ctx, env } = fixture()
   const ref = { repo: "example/demo", number: 17 }
@@ -341,27 +482,29 @@ test("line comments and viewed marks require a listed path and the same account,
   const active = () => true
   const mark = { prId: "PR", path: "a.ts", viewed: true }
   const comment = { ...ref, commitId: pr.headSha, line: 1, path: "a.ts", side: "RIGHT", body: "Please check" }
-  await expect(review("githubSetViewed", mark, active)).rejects.toThrow()
-  await review("githubViewedFiles", ref, active)
+  await expect(review("githubSetViewed", { ...mark, path: "other.ts" }, active)).rejects.toThrow("doesn't list")
+  await expect(review("githubCommentLines", { ...comment, path: "other.ts" }, active, inDiff)).rejects.toThrow("diff")
+  await expect(review("githubCommentLines", comment, active)).rejects.toThrow("diff")
+  expect(calls).toEqual([])
   for (const change of [{ viewer: "other" }, { headSha: "new" }, { base: "release" }]) {
     latest = { ...pr, ...change }
-    expect((await review("githubSetViewed", mark, active)).ok).toBe(false)
+    await expect(review("githubSetViewed", mark, active)).rejects.toThrow("changed")
   }
   latest = { ...pr, viewer: "other" }
-  expect((await review("githubCommentLines", comment, active)).ok).toBe(false)
+  await expect(review("githubCommentLines", comment, active, inDiff)).rejects.toThrow("changed")
   latest = pr
   let checks = 0
-  expect((await review("githubCommentLines", comment, () => ++checks === 1)).ok).toBe(false)
+  await expect(review("githubCommentLines", comment, () => ++checks === 1, inDiff)).rejects.toThrow("left")
   expect(calls).toEqual([])
   env.confirm = () => {
     throw Error("Unexpected second prompt")
   }
-  await review("githubCommentLines", comment, active)
+  await review("githubCommentLines", comment, active, inDiff)
   await review("githubSetViewed", mark, active)
   expect(calls.map(([name]) => name)).toEqual(["githubCommentLines", "githubSetViewed"])
   // Someone pushed while the comment was being written. It still belongs to the commit it was written against.
   latest = { ...pr, headSha: "new" }
-  expect((await review("githubCommentLines", comment, active)).ok).toBe(true)
+  expect((await review("githubCommentLines", comment, active, inDiff)).ok).toBe(true)
   expect(calls.at(-1)[1].commitId).toBe(pr.headSha)
 })
 test("a review keeps its listed files when only the base branch moved", async () => {
@@ -369,8 +512,9 @@ test("a review keeps its listed files when only the base branch moved", async ()
   const ref = { repo: "example/demo", number: 17 }
   const pr = { ...ref, id: "PR", viewer: "viewer", headSha: state.head, baseSha: "base", state: "OPEN" }
   let latest = pr
+  let marks = 0
   const rpc = async (method) => {
-    if (method === "githubViewedFiles") return { ok: true, files: { "a.ts": "UNVIEWED" } }
+    if (method === "githubViewedFiles") return { ok: !!++marks, files: { "a.ts": "UNVIEWED" } }
     return method === "githubPullRequest" ? { status: "ok", pr: latest } : { ok: true }
   }
   const tab = { ...binding, tab: "changes/example/demo/17" }
@@ -385,9 +529,11 @@ test("a review keeps its listed files when only the base branch moved", async ()
   expect((await next("githubSetViewed", mark, active)).ok).toBe(true)
   // Marking a file after a push asks for the new commits rather than leaving that to the person.
   latest = { ...latest, headSha: "new" }
-  expect((await next("githubSetViewed", mark, active)).ok).toBe(false)
-  expect(stale).toBe(1)
-  await expect(open(latest)("githubSetViewed", mark, active)).rejects.toThrow("Unlisted")
+  await expect(next("githubSetViewed", mark, active)).rejects.toThrow("changed")
+  expect([stale, marks]).toEqual([1, 1])
+  // New commits can bring other files, so the marks are read again.
+  expect((await open(latest)("githubSetViewed", mark, active)).ok).toBe(true)
+  expect(marks).toBe(2)
 })
 test("a hunk can delete an SQL comment or add a line that starts with ++, but not smuggle in another file", () => {
   const stage = (text) =>
@@ -423,10 +569,12 @@ test("the discard prompt says what happens to the files listed", () => {
   const listed = new Map([
     ["a.ts", { path: "a.ts", unstaged: "M" }],
     ["new.ts", { path: "new.ts", unstaged: "?" }],
+    ["added.ts", { path: "added.ts", unstaged: "A" }],
   ])
   const prompt = (tracked, untracked) =>
     operation(async () => {}, directory, listed, "gitRevert", { directory, tracked, untracked }).confirmation
   expect(prompt([], ["new.ts"])).toBe("The new file is deleted. This can't be undone.")
+  expect(prompt(["added.ts"], [])).toBe("The new file is deleted. This can't be undone.")
   expect(prompt(["a.ts"], [])).toContain("The file goes back")
   expect(prompt(["a.ts"], ["new.ts"])).toContain("New files are deleted, and changed files go back")
 })
@@ -445,5 +593,49 @@ test("viewed marks and comments survive a merge and a moving base branch", async
   await review("githubViewedFiles", ref, active)
   expect((await review("githubSetViewed", { prId: "PR", path: "a.ts", viewed: true }, active)).ok).toBe(true)
   const comment = { ...ref, path: "a.ts", commitId: pr.headSha, body: "Note", line: 1, side: "RIGHT" }
-  expect((await review("githubCommentLines", comment, active)).ok).toBe(true)
+  expect((await review("githubCommentLines", comment, active, inDiff)).ok).toBe(true)
+})
+test("a comment on a file goes out while the same file is being marked viewed", async () => {
+  const { ctx } = fixture()
+  const ref = { repo: "example/demo", number: 17 }
+  const pr = { ...ref, id: "PR", viewer: "viewer", headSha: state.head, state: "OPEN" }
+  const marking = Promise.withResolvers()
+  const sent = []
+  const rpc = async (method) => {
+    if (method === "githubViewedFiles") return { ok: true, files: { "a.ts": "UNVIEWED" } }
+    if (method === "githubPullRequest") return { status: "ok", pr }
+    sent.push(method)
+    return method === "githubSetViewed" ? marking.promise : { ok: true }
+  }
+  const active = () => true
+  const review = diffReview(rpc, { ...binding, tab: "changes/example/demo/17" }, pr, ctx, () => {})
+  await review("githubViewedFiles", ref, active)
+  const mark = { prId: "PR", path: "a.ts", viewed: true }
+  const comment = { ...ref, path: "a.ts", commitId: pr.headSha, body: "Note", line: 1, side: "RIGHT" }
+  const marked = review("githubSetViewed", mark, active)
+  await expect(review("githubSetViewed", mark, active)).rejects.toThrow("on its way")
+  expect((await review("githubCommentLines", comment, active, inDiff)).ok).toBe(true)
+  marking.resolve({ ok: true })
+  expect((await marked).ok).toBe(true)
+  expect(sent).toEqual(["githubSetViewed", "githubCommentLines"])
+})
+test("a comment GitHub may have taken is looked for on the PR, and a refused one isn't", async () => {
+  const { ctx } = fixture()
+  const ref = { repo: "example/demo", number: 17 }
+  const pr = { ...ref, id: "PR", viewer: "viewer", headSha: state.head, state: "OPEN" }
+  let output = "GitHub didn't confirm the comment."
+  let refreshes = 0
+  const rpc = async (method) => {
+    if (method === "githubViewedFiles") return { ok: true, files: { "a.ts": "UNVIEWED" } }
+    return method === "githubPullRequest" ? { status: "ok", pr } : { ok: false, output }
+  }
+  const tab = { ...binding, tab: "changes/example/demo/17" }
+  const review = diffReview(rpc, tab, pr, ctx, () => refreshes++)
+  await review("githubViewedFiles", ref, () => true)
+  const comment = { ...ref, path: "a.ts", commitId: pr.headSha, body: "Note", line: 1, side: "RIGHT" }
+  await review("githubCommentLines", comment, () => true, inDiff)
+  expect(refreshes).toBe(1)
+  output = "HTTP 422"
+  await review("githubCommentLines", comment, () => true, inDiff)
+  expect(refreshes).toBe(1)
 })

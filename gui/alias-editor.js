@@ -1,11 +1,12 @@
+const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
+const { onLocalServer, readLocalModels } = require("./local-models")
 
 /** @param {string} provider @param {string} model */
 const key = (provider, model) => JSON.stringify([provider, model])
 
-// Models.List is the host's catalog. Only use the local model response for
-// reasoning options, which Desktop 2.6 omits from its catalog entries.
+// Desktop 2.6 omits these from its catalog entries.
 /** @param {unknown} value */
 function reasoningOptions(value) {
   /** @type {Map<string,string[]>} */
@@ -38,6 +39,10 @@ function reasoningOptions(value) {
 function aliasEditor(ctx, aliases, redraw) {
   const modelList = scrollFades(ctx)
   const { Models, Composer, Server, System, Toast } = ctx.services
+  /** The local server's models, for when the window's own list is another server's.
+   * @type {import("./local-models").LocalModel[]} */
+  let local = []
+  const catalog = () => (onLocalServer(ctx) ? Models.List() : local)
   const name = ctx.CreateEditor()
   const search = ctx.CreateEditor()
   /** @type {{original?:ModelAlias,provider:string,model:string,variant:string}|undefined} */
@@ -47,6 +52,7 @@ function aliasEditor(ctx, aliases, redraw) {
   function clear() {
     draft = undefined
     options.clear()
+    local = []
     loading = false
   }
   ctx.Disposing.Connect(clear)
@@ -56,7 +62,8 @@ function aliasEditor(ctx, aliases, redraw) {
   }
   /** @param {ModelAlias} [original] */
   async function edit(original) {
-    const model = Composer.Model()
+    const here = onLocalServer(ctx)
+    const model = here ? Composer.Model() : undefined
     const next = {
       original,
       provider: original?.providerID ?? model?.providerId ?? "",
@@ -64,17 +71,20 @@ function aliasEditor(ctx, aliases, redraw) {
       variant: original?.variant ?? model?.variant ?? "",
     }
     draft = next
+    local = []
     name.SetText(original?.name || "")
     search.SetText("")
-    loading = Server.IsLive()
+    loading = !here || Server.IsLive()
     redraw()
     task.defer(() => {
       if (draft === next) name.Focus()
     })
     if (!loading) return
     try {
-      const reply = await Server.RequestAsync("GET", "/api/model", undefined, { server: "local" })
-      if (draft === next && reply.ok) options = reasoningOptions(reply.json)
+      const { models, reply } = await readLocalModels(ctx)
+      if (draft !== next) return
+      options = reasoningOptions(reply)
+      local = models
     } catch {
       // Keep the saved variant when the catalog cannot be reached.
     } finally {
@@ -87,7 +97,7 @@ function aliasEditor(ctx, aliases, redraw) {
   function save() {
     if (!draft || loading || !name.Text().trim()) return
     const { original, provider, model, variant } = draft
-    if (!Models.List().some((m) => m.providerId === provider && m.modelId === model))
+    if (!catalog().some((m) => m.providerId === provider && m.modelId === model))
       return Toast.Error("Choose an available model.")
     const list = aliases.Get().list
     if (original && JSON.stringify(list.find((a) => a.id === original.id)) !== JSON.stringify(original))
@@ -103,19 +113,31 @@ function aliasEditor(ctx, aliases, redraw) {
     const current = draft
     if (!current) return
     const query = search.Text().trim().toLowerCase()
-    const catalog = Models.List()
-    const chosen = catalog.find((m) => m.providerId === current.provider && m.modelId === current.model)
-    const rows = catalog.filter((m) =>
+    const models = catalog()
+    const chosen = models.find((m) => m.providerId === current.provider && m.modelId === current.model)
+    const rows = models.filter((m) =>
       [m.name, m.providerName, m.providerId, m.modelId].join(" ").toLowerCase().includes(query),
     )
     const selected = key(current.provider, current.model)
     const variants = options.get(selected) || []
     const values = Array.from(new Set(["", ...variants, current.variant]))
+    const away = !onLocalServer(ctx)
+    const empty = loading ? "Loading models" : "Could not load the local server's models. Cancel and try again."
     return ui.col({ w: "full", h: "full", pad: 16, gap: 8 }, [
       ui.text(current.original ? "Edit alias" : "New model alias", { weight: "semibold", size: 16 }),
       ui.text("Name", { size: 13 }),
       ui.field({ key: "loom-alias-name", editor: name, placeholder: "Review, Coding…", w: "full", onSubmit: save }),
       ui.text("Model", { size: 13 }),
+      ...(away
+        ? [
+            ui.text("New sessions open on your local server, so these are its models.", {
+              size: 12,
+              color: "text-muted",
+              wrap: true,
+              w: "full",
+            }),
+          ]
+        : []),
       ui.field({
         key: "loom-model-search",
         editor: search,
@@ -165,11 +187,18 @@ function aliasEditor(ctx, aliases, redraw) {
               )
             },
           })
-        : ui.text("No matching models", { size: 13, grow: 1, color: "text-muted" }),
+        : ui.col({ w: "full", grow: 1, minH: 0 }, [
+            away && !models.length
+              ? statusLine(empty, { busy: loading, px: 0, slot: 10, gap: 8, h: 24 })
+              : statusLine("No matching models", { busy: false, px: 0, slot: 10, gap: 8, h: 24 }),
+          ]),
       ui.row({ w: "full", align: "center", gap: 8 }, [
         ui.text(chosen?.name || "Choose a model", { size: 13, minW: 0, grow: 1, truncate: true }),
         ...(loading
-          ? [ui.loader({ size: 14 })]
+          ? // An empty list says that it's loading.
+            models.length
+            ? [ui.loader({ size: 10 })]
+            : []
           : values.length > 1
             ? [
                 ui.text("Reasoning", { size: 13 }),

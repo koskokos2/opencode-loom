@@ -7,11 +7,13 @@ const { recovery } = require("./recovery")
 const { installMaintenance } = require("./maintenance")
 const { plainGitOutput } = require("./generated/git-recovery")
 const { gitNotices } = require("./git-notice")
+const { runReport } = require("./git-report")
 const { actions, labels, busyInside, branchOptions, sameCheckout, needsConfirmation, canStash } = require("./git-model")
 
 /** @typedef {import("./git-model").Plan} Plan */
 /** @typedef {import("./git-model").GitAction} GitAction */
-/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"],recovery?:"push"|"changes",unconfirmed?:boolean}} Run */
+/** @typedef {{plan:Plan,runID:string,title:string,output:string,at:number,state:GitState,done?:RpcResults["gitPull"],recovery?:"push"|"changes",unconfirmed?:boolean,
+ * notice?:ToastHandle,report?:import("../src/git-recovery").FailureReport,fixIn?:string}} Run `report` is what the Changes page knows about the failure; `fixIn` is where to fix it when the folder may be gone. */
 
 /** @param {Rpc} rpc @param {Plan} plan @param {string} runID */
 async function execute(rpc, plan, runID) {
@@ -63,11 +65,11 @@ function installGit(ctx, data) {
   const preparing = new Set()
   const reports = recovery(ctx)
   const backups = installBackup(ctx, data, reports, busy, preparing)
-  const trees = worktrees(ctx, data, (directory) => preparing.has(directory))
   /** @type {Map<string,Run>} */
   const running = new Map()
   /** @type {Map<string,Run>} */
   const failures = new Map()
+  const trees = worktrees(ctx, data, (directory) => preparing.has(directory), { failures, fix, show })
   const notices = gitNotices(Toast, {
     show,
     fix,
@@ -122,7 +124,8 @@ function installGit(ctx, data) {
     const key = JSON.stringify([directory, action])
     failures.delete(key)
     if (run.done.remaining?.length) {
-      run.done.ok = false
+      // With a stash, everything else was discarded and can be restored. Without one, nothing was.
+      if (!run.done.stashBackup) run.done.ok = false
       run.done.output += "\nLeft in place: " + run.done.remaining.join(", ")
     }
     run.output = plainGitOutput(run.done.output).slice(-60000)
@@ -138,7 +141,7 @@ function installGit(ctx, data) {
   }
   /** @param {Run} run */
   function fix(run) {
-    fixRun(reports, run)
+    if (run.done) reports.fix(runReport(run), run.done, run.fixIn)
   }
   /** @param {Run} run */
   function backup({ plan, done }) {
@@ -268,7 +271,7 @@ function installGit(ctx, data) {
     if (!run) return ui.text("No Git action selected.", { pad: 12 })
     const { done, output, plan } = run
     const retry = done && !done.ok && !run.unconfirmed && canStash(plan, output)
-    const status = run.unconfirmed ? "Result unknown" : done ? (done.ok ? "Completed" : "Failed") : "Running…"
+    const status = run.unconfirmed ? "Result unknown" : done ? (done.ok ? "Completed" : "Failed") : "Running"
     return ui.col({ w: "full", h: "full", pad: 12, gap: 9 }, [
       statusRow(run, status),
       ui.text(plan.directory, { size: 12, color: "text-muted", truncate: true, help: plan.directory }),
@@ -351,9 +354,14 @@ function installGit(ctx, data) {
       if (disposed || preparing.has(directory) || running.has(directory) || trees.busy(directory))
         throw new Error("Another Git action is running in this folder.")
       preparing.add(directory)
-      return () => preparing.delete(directory)
+      let held = true
+      return () => {
+        if (held) preparing.delete(directory)
+        held = false
+      }
     },
     show,
+    fix,
     failures,
     running,
     openIn: data.openIn,
@@ -362,22 +370,6 @@ function installGit(ctx, data) {
     backups,
     maintenance: installMaintenance(ctx, data, reports.maintain),
   }
-}
-/** @param {ReturnType<typeof recovery>} reports @param {Run} run */
-function fixRun(reports, { title, plan, at, state, output, done }) {
-  if (!done) return
-  reports.fix(
-    {
-      action: title,
-      source: "Loom's " + labels[plan.action],
-      directory: plan.directory,
-      at,
-      state,
-      output,
-      ...(done.stashBackup ? { details: [{ label: "Backup", text: done.stashBackup }] } : {}),
-    },
-    done,
-  )
 }
 /** @param {Run} run @param {Map<string,Run>} failures @param {TreeData} data @param {()=>void} close */
 function dismissNotice(run, failures, data, close) {

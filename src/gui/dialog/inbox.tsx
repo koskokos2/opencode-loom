@@ -1,5 +1,5 @@
 import { Command } from "@opencode/plugin/gui"
-import { createEffect, createMemo, createSignal, For, Show, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onMount, Show, type Accessor } from "solid-js"
 import type { createRunGit } from "../git/run-git"
 import type { BranchPullRequest, PullRequests } from "../../rpc/github-types"
 import type { createChangesWiring } from "../changes/changes-wiring"
@@ -7,10 +7,14 @@ import type { createGitState } from "../git/git-state"
 import type { createPrLinks } from "../prs/pr-links"
 import type { createBranchPrs } from "../prs/branch-prs"
 import type { createPrActions } from "../prs/pr-actions"
+import type { PrLoads } from "../prs/pr-loads"
 import { mergeLabel, merges } from "../prs/merge-tracking"
+import { type ChecksState, checksState, checksWait, noticeVersion } from "../../pr-queue"
 import { basename } from "../paths"
 import type { SessionRow, StripKind } from "../session-types"
 import type { DialogTab } from "./dialog-types"
+import { inboxPrStatus } from "./inbox-status"
+import { lasting, type Rule, withSnooze } from "./snooze-rules"
 import type { createMessageSearch, MessageSearchDeps } from "./message-search"
 
 export type Workspace = Pick<
@@ -31,7 +35,17 @@ export type Workspace = Pick<
 type InboxDeps = Workspace &
   Pick<ReturnType<typeof createRunGit>, "gitFailures"> &
   Pick<MessageSearchDeps, "activeQuery" | "setActiveQuery" | "sessionMenu"> &
-  Pick<ReturnType<typeof createMessageSearch>, "ActiveList" | "allActiveSessions">
+  Pick<ReturnType<typeof createMessageSearch>, "ActiveList" | "allActiveSessions"> & {
+    loads?: Pick<PrLoads, "prsLoading">
+    prsRefreshError?: Accessor<string | undefined>
+  }
+type ListProps = {
+  onPick?: () => void
+  onTab: (tab: DialogTab) => void
+  loadPrs: () => Promise<void>
+  /** Whether the first list of PRs comes without being asked for, as it does while gh works. */
+  prsComing: () => boolean
+}
 export type Notice = {
   key: string
   version: string
@@ -39,7 +53,8 @@ export type Notice = {
   detail: string
   group: "needs" | "ready" | "running"
   open: () => void
-  checking?: boolean
+  /** Left out until the PR's checks have loaded. */
+  checks?: ChecksState
   session?: SessionRow
 }
 
@@ -96,6 +111,7 @@ function collect(d: InboxDeps) {
       title: `${item.repo} #${item.number} · ${item.title}`,
       version: `${item.headSha}:${item.state}:${item.at}`,
       detail: mergeLabel(ctx, item.state, item.number),
+      checks: "finished",
       group: item.state === "failed" ? "needs" : "running",
       open: () => (row ? void d.openListed(row) : ctx.system.openExternal(item.url)),
     })
@@ -113,17 +129,8 @@ function collect(d: InboxDeps) {
       key: `pr:${key}`,
       title: `${pr.repo.split("/").pop()} #${pr.number} · ${pr.title}`,
       detail: facts.join(" · "),
-      version: JSON.stringify([
-        pr.headSha,
-        pr.checks,
-        pr.review,
-        pr.waiting,
-        pr.mergeState,
-        pr.othersCommentedAt,
-        updated,
-        review,
-      ]),
-      checking: pr.checks === "PENDING" || pr.checks === "EXPECTED",
+      version: noticeVersion(pr, updated ?? 0, review || (list?.requested ? false : undefined)),
+      checks: checksState(pr),
       group: review ? "needs" : status === "ready" ? "ready" : status === "running" ? "running" : "needs",
       open,
     })
@@ -151,19 +158,15 @@ export function createInbox(d: InboxDeps) {
   const { ctx, stores, ActiveList } = d
   const ui = ctx.ui
   const items = createMemo(() => collect(d))
+  const wait = checksWait()
+  const ongoing = (rule: Rule, item: Notice | undefined) => lasting(rule, item, d.labelNow(), wait)
   const sleeping = createMemo(() => {
-    const now = d.labelNow()
     const rules = new Map(stores.snoozed.value.list.map((rule) => [rule.key, rule]))
     return new Set(
-      items()
-        .filter((item) => {
-          const rule = rules.get(item.key)
-          return (
-            rule &&
-            (rule.until === -1 ? item.checking : rule.until === 0 ? item.version === rule.version : rule.until > now)
-          )
-        })
-        .map((item) => item.key),
+      items().flatMap((item) => {
+        const rule = rules.get(item.key)
+        return rule && ongoing(rule, item) ? [item.key] : []
+      }),
     )
   })
   const visible = createMemo(() => items().filter((item) => !sleeping().has(item.key)))
@@ -173,12 +176,8 @@ export function createInbox(d: InboxDeps) {
     const saved = stores.snoozed.value.list
     if (!saved.length) return
     const live = new Map(items().map((item) => [item.key, item]))
-    const list = saved.filter((rule) => {
-      if (rule.until > 0) return rule.until > d.labelNow()
-      const item = live.get(rule.key)
-      return !item || sleeping().has(rule.key)
-    })
-    if (list.length !== saved.length) stores.snoozed.set({ list })
+    const list = saved.flatMap((rule) => ongoing(rule, live.get(rule.key)) ?? [])
+    if (list.length !== saved.length || list.some((rule, i) => rule !== saved[i])) stores.snoozed.set({ list })
   })
   const needs = createMemo(() => visible().filter((item) => item.group === "needs"))
   const count = () => needs().length
@@ -215,10 +214,14 @@ export function createInbox(d: InboxDeps) {
     run: next,
   }))
   function snooze(item: Notice, until?: number) {
-    const list = stores.snoozed.value.list.filter(
+    let list: Rule[] | undefined = stores.snoozed.value.list.filter(
       (rule) => rule.key !== item.key && (rule.until <= 0 || rule.until > Date.now()),
     )
-    if (until !== undefined) list.push({ key: item.key, version: item.version, until })
+    if (until !== undefined) {
+      const live = items().find((entry) => entry.key === item.key)
+      list = withSnooze(list, item, live, until, Date.now(), wait)
+      if (!list) return void ctx.toast.show({ title: ctx.t("inbox.changed") })
+    }
     stores.snoozed.set({ list: list.slice(-200) })
   }
   function menu(event: MouseEvent, item: Notice) {
@@ -227,12 +230,33 @@ export function createInbox(d: InboxDeps) {
     d.openMenu(event, [
       { label: ctx.t("inbox.tomorrow"), run: () => snooze(item, tomorrow.getTime()) },
       { label: ctx.t("inbox.update"), run: () => snooze(item, 0) },
-      ...(item.checking ? [{ label: ctx.t("inbox.ci"), run: () => snooze(item, -1) }] : []),
+      ...(item.checks === "running" ? [{ label: ctx.t("inbox.ci"), run: () => snooze(item, -1) }] : []),
       ...(item.session ? d.sessionMenu(item.session) : []),
     ])
   }
-  function List(props: { onPick?: () => void; onTab: (tab: DialogTab) => void }) {
+  function List(props: ListProps) {
     const [mode, setMode] = createSignal<"all" | "sessions" | "snoozed">("all")
+    const [reading, setReading] = createSignal(false)
+    const read = () => {
+      setReading(true)
+      void props.loadPrs().finally(() => setReading(false))
+    }
+    onMount(() => {
+      if (d.prs()?.status !== "ok") read()
+    })
+    const problem = createMemo(() =>
+      inboxPrStatus({
+        prs: d.prs(),
+        loading: reading() || (!d.prs() && !!d.server() && props.prsComing()),
+        settled: d.loads && !d.loads.prsLoading(),
+        refreshError: d.prsRefreshError?.(),
+      }),
+    )
+    const problemText = () => {
+      const shown = problem()
+      if (!shown) return ""
+      return ctx.t(shown.key, { message: shown.list ? ctx.t(shown.list) : (shown.message ?? "") })
+    }
     const filtered = createMemo(() => {
       const query = d.activeQuery().trim().toLowerCase()
       return items().filter(
@@ -262,8 +286,29 @@ export function createInbox(d: InboxDeps) {
               onInput={d.setActiveQuery}
             />
           </div>
+          <Show when={problem()}>
+            {(shown) => (
+              <Show
+                when={shown().key !== "prs.loading"}
+                fallback={
+                  <p class="wts-muted" role="status">
+                    <ui.Loader size="small" /> {problemText()}
+                  </p>
+                }
+              >
+                <div class="wts-pr-banner" role="alert">
+                  <span class="wts-pr-banner-text" title={problemText()}>
+                    {problemText()}
+                  </span>
+                  <ui.Button size="small" variant="ghost" disabled={reading()} onClick={read}>
+                    {ctx.t("prs.retry")}
+                  </ui.Button>
+                </div>
+              </Show>
+            )}
+          </Show>
           <div class="wts-list wts-active-list" role="listbox" aria-label={ctx.t("dialog.active")}>
-            <Show when={!filtered().length}>
+            <Show when={!filtered().length && (!problem() || d.activeQuery().trim() || mode() === "snoozed")}>
               <p class="wts-muted">{ctx.t(d.activeQuery().trim() || mode() === "snoozed" ? "empty" : "inbox.clear")}</p>
             </Show>
             <For each={["needs", "ready", "running"] as const}>

@@ -84,9 +84,13 @@ export function createViewState(input: ViewStateDeps) {
     const status = previewStatus()
     return !!preview() && !!status && "fetching" in status
   }
+  // Why a commit view's files couldn't be read. Polls of the working copy, which clear `error`, say nothing about it.
+  const [rangeError, setRangeError] = createSignal<{ key: string; text: string }>()
   const previewError = () => {
     const status = previewStatus()
-    return preview() && status && "error" in status ? status.error : undefined
+    if (preview() && status && "error" in status) return status.error
+    const failed = rangeError()
+    return failed && failed.key === rangeKey() ? failed.text : undefined
   }
   const mode = (): DiffMode => (turnView() ? "turn" : commitView() ? "range" : workMode())
   // Commit views and the agent turn show changes that can't be staged, discarded or committed from here.
@@ -113,6 +117,10 @@ export function createViewState(input: ViewStateDeps) {
     undefined,
     { equals: (a, b) => a?.from === b?.from && a?.to === b?.to },
   )
+  const rangeKey = () => {
+    const target = range()
+    return target && `${props.directory}\n${target.from}\n${target.to}`
+  }
   // Refreshes are reconciled by path, so unchanged files keep their rows and loaded diffs instead of re-rendering.
   const [changes, setChanges] = createStore<{
     loaded: boolean
@@ -135,6 +143,9 @@ export function createViewState(input: ViewStateDeps) {
   const [draggingPath, setDraggingPath] = createSignal<string>()
   const [commentOpen, setCommentOpen] = createSignal(false)
   const [draft, setDraft] = createStore<{ text: string; to: "agent" | "pr" }>({ text: "", to: "agent" })
+  createEffect(() => {
+    if (!commentOpen()) setDraft("text", "")
+  })
   return {
     bumpFiles,
     changes,
@@ -153,7 +164,9 @@ export function createViewState(input: ViewStateDeps) {
     previewKey,
     prKey,
     range,
+    rangeError,
     rangeFiles,
+    rangeKey,
     rangeView,
     readOnly,
     remote,
@@ -167,6 +180,7 @@ export function createViewState(input: ViewStateDeps) {
     setError,
     setLineSelection,
     setPreviewStatus,
+    setRangeError,
     setRangeFiles,
     setSelected,
     setTurnView,

@@ -1,16 +1,27 @@
 # Changelog
 
-Changes are listed by the day they land on `main`, newest first. The `stable` branch follows verified builds.
+Changes are listed by the day they land on `main`, newest first.
+
+## 2026-12-23
+
+- **Approve** and **Request changes** ask you to look at commits that arrived since you opened the PR, or offer **Review anyway** if their diff can’t load.
+- Pushing, **Commit & Push** and the rocket stop before a feature branch would land on the default branch.
+- **Comment on PR** and **Viewed** work in **Git changes** on macOS. **Fix** and **Review PR** work in a fork’s clone.
+- **Inbox** counts review requests from launch, stays current and offers **Retry**.
+- Buttons that start work keep their words and show a spinner. Slow worktree, backup and fork actions show progress.
+- Fixed files lost when discarding, stashing, switching, pulling or rebasing with untracked, ignored or hidden files such as `.env`.
+- Fixed PR comments sent twice, lost or misplaced, unconfirmed GitHub writes reported as failed, and Desktop 2.5 actions reaching the wrong PR or commits.
+- Fixed **After archiving the open session** being ignored with several tabs open, PR tabs that stopped refreshing, and mistimed snoozes.
 
 ## 2026-12-22
 
-- On macOS, PR changes use a matching local clone and follow commits automatically. **New commits** waits while you select or write. **↓3** means three commits behind.
-- Folder Git actions like **Pull** and **Push** run in the background. Failure notices stay visible with a retry or fix.
-- **Fork** from any message, search folders in **Move**, drag folder rows into groups and hold **+** to pick a model alias.
-- Hover a draft in the sidebar or **Sessions → All** for **Close draft**.
-- Sidebar PR icons show reviews, checks and commits behind base. Search arrows reach folders. Long folder and branch names scroll.
-- Fixed stuck sidebar filters, jumping sessions, stale Git counts, lost scroll positions and PR actions blocked by base branch updates.
-- Fixed reviewer dates, re-run checks, **Pull** on forks, missing **View diff** files, discarding `--` comment lines and dark theme flashes.
+- On macOS, PR changes use a matching local clone and follow new commits, waiting behind **New commits** while you select or write. PRs open faster.
+- Folder **Pull**, **Push** and other Git actions run in the background, with a retry or fix when they fail. The rocket runs your commit hooks and signing.
+- Unread failed sessions are red. Sessions waiting for you are marked even while the window uses another server.
+- **Fork** from any message, search folders in **Move**, and **Update and review** a checkout that’s behind its PR.
+- Hover a draft in the sidebar or **Sessions → All** for **Close draft**. Sidebar PR icons show reviews, checks and commits behind base.
+- Fixed **Discard** and **Stage** reaching an outer repository, outdated diffs staging the wrong lines and damaged non-UTF-8 files.
+- Fixed PR comments landing on the wrong line, queued merges using another PR’s title, lost replies, stuck sidebar filters, missing sessions and stale Git counts.
 
 ## 2026-12-21
 

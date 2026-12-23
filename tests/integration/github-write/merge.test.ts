@@ -52,13 +52,30 @@ describe("merging a pull request", () => {
     ])
   })
 
-  test("keeps the branch unless asked, or when its name isn't safe", async () => {
-    fakeGh([{ args: [MERGE], json: {} }])
-    await mergePullRequest({ ...request, branch: "feature/login" })
-    await mergePullRequest({ ...request, branch: "-rf", deleteBranch: true })
-    await mergePullRequest({ ...request, branch: "a..b", deleteBranch: true })
-    await mergePullRequest({ ...request, deleteBranch: true })
+  test("keeps the branch unless asked, and says so when its name isn't valid", async () => {
+    fakeGh([{ args: [MERGE], json: { merged: true } }])
+    expect(await mergePullRequest({ ...request, branch: "feature/login" })).toEqual({ ok: true, output: "" })
+    for (const branch of ["-rf", "a..b", undefined])
+      expect(await mergePullRequest({ ...request, branch, deleteBranch: true })).toEqual({
+        ok: true,
+        output: "Merged, but the branch wasn't deleted: Invalid branch name",
+      })
     expect(urls()).toEqual([MERGE, MERGE, MERGE, MERGE])
+  })
+
+  test("deletes a branch whose name needs escaping in a URL", async () => {
+    fakeGh([
+      { args: [MERGE], json: { merged: true } },
+      { args: ["DELETE"], stdout: "" },
+    ])
+    for (const branch of ["deps/@scope/pkg-1.2", "fix#12", "50%+more", "café/naïve"])
+      expect(await mergePullRequest({ ...request, branch, deleteBranch: true })).toEqual({ ok: true, output: "" })
+    expect(urls().filter((url) => url !== MERGE)).toEqual([
+      "repos/acme/web/git/refs/heads/deps/%40scope/pkg-1.2",
+      "repos/acme/web/git/refs/heads/fix%2312",
+      "repos/acme/web/git/refs/heads/50%25%2Bmore",
+      "repos/acme/web/git/refs/heads/caf%C3%A9/na%C3%AFve",
+    ])
   })
 
   test("counts a branch that's already gone as deleted", async () => {
@@ -240,7 +257,7 @@ describe("retrying after a server error", () => {
     fakeGh([
       { args: [MERGE], code: 1, stderr: "gh: Server Error (HTTP 500)\n" },
       { args: ["pr", "merge"], code: 1 },
-      { args: ["api", "graphql"], code: 1 },
+      state("OPEN"),
     ])
     expect(await mergePullRequest(request)).toEqual({
       ok: false,

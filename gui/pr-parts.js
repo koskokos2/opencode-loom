@@ -57,6 +57,18 @@ function emptyText(text) {
   return ui.text(text, { size: 13, color: "text-muted", pad: 16, wrap: true, w: "full" })
 }
 
+/** What the panel says when GitHub has more checks or threads than Loom read.
+ * @param {import("./pr-history").Detail} pr @param {"checks"|"threads"} kind */
+function notLoaded(pr, kind) {
+  const shown = (kind === "checks" ? pr.checkItems : pr.threads).length
+  const what = kind === "checks" ? "checks" : "review threads"
+  return `Only ${shown} of ${shown + (pr.missing?.[kind] ?? 0)} ${what} are loaded. See the rest on GitHub.`
+}
+/** @param {import("./pr-history").Detail} pr @param {"checks"|"threads"} kind @returns {import("./pr-scroll").Row[]} */
+function notLoadedRows(pr, kind) {
+  return pr.missing?.[kind] ? [{ id: "not-loaded", render: () => [emptyText(notLoaded(pr, kind))] }] : []
+}
+
 // Markdown reads best at about 76 characters a line.
 const readingWidth = 560
 
@@ -73,12 +85,12 @@ function withCode(key, name, value) {
   return [{ text: before }, { text: value, mono: true, size: 11 }, { text: after }].filter((part) => part.text)
 }
 // A toolbar action that keeps only its icon in a compact bar. The tooltip then names it.
-/** @param {boolean} compact @param {{key:string,icon:string,text:string,help?:string,size:"small",variant:ButtonVariant,onPress:()=>void}} action */
-function toolButton(compact, action) {
-  const ui = require("@opencode/ui")
-  if (!compact) return ui.button(action)
+/** @param {boolean} compact @param {ReturnType<typeof import("./busy-buttons").busyButtons>} buttons
+ * @param {{key:string,busy?:boolean,icon:string,text:string,help?:string,size:"small",variant:ButtonVariant,onPress:()=>void}} action */
+function toolButton(compact, buttons, action) {
+  if (!compact) return buttons.button(action)
   const { text, help, ...rest } = action
-  return ui.iconButton({ ...rest, label: text, help: help ? `${text}: ${help}` : text })
+  return buttons.icon({ ...rest, label: text, help: help ? `${text}: ${help}` : text })
 }
 module.exports = {
   withCode,
@@ -91,5 +103,7 @@ module.exports = {
   toolButton,
   pill,
   emptyText,
+  notLoaded,
+  notLoadedRows,
   readingWidth,
 }

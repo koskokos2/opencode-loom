@@ -272,11 +272,11 @@
 
 .wpr-behind-button:disabled {
   cursor: progress;
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
-.wpr button.wpr-behind-button[aria-busy="true"]:not([data-component])::before {
-  margin-right: 0;
+.wpr-behind-button {
+  --loom-busy-gap: 0px;
 }
 
 .wpr-behind-menu {

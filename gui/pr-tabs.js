@@ -14,14 +14,18 @@ function tabDetails(pr, comments) {
   const unread = comments.unread(pr)
   const checks = pr.checkItems
   const passing = checks.filter((c) => c.status === "pass").length
-  const failed = checks.some((c) => c.status === "fail" || c.status === "cancelled")
+  const unloaded = pr.missing?.checks ?? 0
+  const allChecks = checks.length + unloaded
+  const failed =
+    checks.some((c) => c.status === "fail" || c.status === "cancelled") ||
+    (!!unloaded && (pr.checks === "FAILURE" || pr.checks === "ERROR"))
   const waiting = pr.threads.filter((th) => !th.resolved && threadWaitsForViewer(pr, th)).length
   const fresh = comments.fresh(pr).size
   const warning = pr.conversation.some((c) => unread.has(c.id) && warningKind(c.body, c.isBot))
   return [
     {
       icon: "opencode-worktree-sidebar:loom-threads",
-      count: String(pr.threads.filter((th) => !th.resolved).length),
+      count: pr.threads.filter((th) => !th.resolved).length + (pr.missing?.threads ? "+" : ""),
       dot:
         waiting || fresh
           ? {
@@ -44,11 +48,12 @@ function tabDetails(pr, comments) {
     },
     {
       icon: "circle-check",
-      count: checks.length ? `${passing}/${checks.length}` : "",
+      count: checks.length ? `${passing}/${allChecks}` : "",
       dot: failed ? { color: "status-danger", help: "" } : undefined,
       pending:
         !failed &&
-        (passing < checks.length || (!checks.length && (pr.checks === "PENDING" || pr.checks === "EXPECTED"))),
+        (passing < checks.length ||
+          ((!checks.length || !!unloaded) && (pr.checks === "PENDING" || pr.checks === "EXPECTED"))),
     },
     { icon: "file-document", count: "" },
   ]
@@ -98,4 +103,4 @@ function sectionTabs(prefix, tab, pr, comments, narrow, select) {
     }),
   ])
 }
-module.exports = { sectionTabs }
+module.exports = { sectionTabs, tabDetails }

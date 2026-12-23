@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process"
-import { isAbsolute } from "node:path"
+import { realpath, stat } from "node:fs/promises"
+import { dirname, isAbsolute, join } from "node:path"
 import { MAX_DIRECTORIES } from "../server/limits"
 import { capture, GIT_ENV } from "./run"
 
@@ -8,44 +9,90 @@ import { capture, GIT_ENV } from "./run"
 export const FETCH_PERIOD_MS = 180_000
 export const MIN_FETCH_PERIOD_MS = 60_000
 const FETCH_TIMEOUT_MS = 60_000
-// Fetch failures that mean credentials, not the network; fetching that repo stops until a manual pull or push succeeds.
+// Fetch failures that mean credentials, not the network; fetching from that remote stops until a manual pull or push succeeds.
 export const AUTH_FAILURE =
   /permission denied|authentication failed|could not read (username|password)|host key verification failed|terminal prompts disabled/i
 
-const commonDirs = new Map<string, string>()
+// Identifies the `.git` a folder belongs to, which changes after a `git init` or when a worktree is recreated.
+const nearestGit = async (directory: string) => {
+  for (let folder = await realpath(directory).catch(() => directory); ; folder = dirname(folder)) {
+    const info = await stat(join(folder, ".git")).catch(() => undefined)
+    if (info) return [folder, info.ino, info.isFile() ? info.mtimeMs : ""].join("\0")
+    if (dirname(folder) === folder) return
+  }
+}
+
+const commonDirs = new Map<string, { git: string; value: string }>()
 export const commonDir = async (directory: string) => {
+  const git = await nearestGit(directory)
   const cached = commonDirs.get(directory)
-  if (cached) return cached
+  if (git && cached?.git === git) return cached.value
   const output = await capture(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
   const value = output?.trim()
-  if (value) commonDirs.set(directory, value)
+  if (git && value) commonDirs.set(directory, { git, value })
+  else commonDirs.delete(directory)
   return value
 }
 
-export const lastFetch = new Map<string, number>()
+// Kept on globalThis because a plugin reload evaluates this module again, and forgetting the times would fetch every
+// repository after each reload.
+declare global {
+  var opencodeLoomLastFetch: Map<string, number> | undefined
+}
+export const lastFetch = (globalThis.opencodeLoomLastFetch ??= new Map<string, number>())
 export const fetching = new Set<string>()
-export const fetchDisabled = new Set<string>()
+/** Remotes whose credentials failed, by repository. */
+const fetchDisabled = new Map<string, Set<string>>()
 
-// A plain fetch follows the checked-out branch's remote. A branch tracking a fork by URL would fetch only that branch,
-// leaving origin stale for every worktree of the repo, so origin is named instead.
-const fetchArgs = async (directory: string) => {
-  const plain = ["fetch", "--quiet"]
-  const branch = (await capture(directory, ["symbolic-ref", "--quiet", "--short", "HEAD"]))?.trim()
-  const remote = branch && (await capture(directory, ["config", "--get", `branch.${branch}.remote`]))?.trim()
-  if (!remote || remote === "." || (await capture(directory, ["config", "--get", `remote.${remote}.url`]))) return plain
-  return (await capture(directory, ["config", "--get", "remote.origin.url"])) ? [...plain, "origin"] : plain
+const lines = (text: string | undefined) => (text ?? "").split("\n").filter(Boolean)
+
+/**
+ * The remotes the folders of one repository count commits against: origin, which has the base branches, or the only
+ * remote there is, and whichever others their branches track. A branch can also track a local branch, or a fork by URL;
+ * neither is a remote to fetch.
+ */
+const remotesFor = async (folders: string[]) => {
+  const [names, tracked] = await Promise.all([
+    capture(folders[0], ["remote"]),
+    capture(folders[0], ["config", "--get-regexp", "^branch\\..*\\.remote$"]),
+  ])
+  const remotes = new Set(lines(names))
+  const remoteOf = new Map(
+    lines(tracked).map((line) => {
+      const at = line.lastIndexOf(".remote ")
+      return [line.slice("branch.".length, at), line.slice(at + ".remote ".length)] as const
+    }),
+  )
+  const wanted = new Set(remotes.size === 1 ? remotes : ["origin"])
+  if (remotes.size > 1)
+    for (const folder of folders) {
+      const branch = (await capture(folder, ["branch", "--show-current"]))?.trim()
+      const remote = branch && remoteOf.get(branch)
+      if (remote) wanted.add(remote)
+    }
+  return [...wanted].filter((name) => remotes.has(name))
 }
 
-export const fetchRepo = async (directory: string) => {
-  const args = await fetchArgs(directory)
-  return new Promise<{ ok: boolean; output: string }>((resolve) => {
-    execFile(
-      "git",
-      ["-C", directory, ...args],
-      { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV, windowsHide: true },
-      (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
-    )
-  })
+/** Fetches what the folders of `repo` need. `ok` when any of it arrived. */
+export const fetchRepo = async (repo: string, folders: string[]) => {
+  const remotes = await remotesFor(folders)
+  const fetched = { ok: false, output: "" }
+  for (const remote of remotes) {
+    if (fetchDisabled.get(repo)?.has(remote)) continue
+    const result = await new Promise<{ ok: boolean; output: string }>((resolve) => {
+      execFile(
+        "git",
+        ["-C", folders[0], "fetch", "--quiet", "--", remote],
+        { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV, windowsHide: true },
+        (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
+      )
+    })
+    if (!result.ok && AUTH_FAILURE.test(result.output))
+      fetchDisabled.set(repo, new Set(fetchDisabled.get(repo)).add(remote))
+    fetched.ok ||= result.ok
+    fetched.output += result.output
+  }
+  return fetched
 }
 
 // Folders grouped by the repository they belong to; worktrees of one repo share its common git dir. Folders outside

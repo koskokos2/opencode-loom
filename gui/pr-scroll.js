@@ -62,7 +62,10 @@ function scrollMemory(ctx, store) {
       if (pending && (pending.key !== key || pending.pr !== pr || pending.spot.tab !== tab)) flush()
       pending = { key, pr, spot: { tab, top, anchor, offset: 0 }, initial: spots }
       timer?.cancel()
-      timer = task.delay(0.35, flush)
+      timer = task.delay(0.35, () => {
+        timer = undefined
+        flush()
+      })
     }
     /** @param {Row[]} rows */
     function props(rows) {

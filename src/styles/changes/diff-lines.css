@@ -238,6 +238,8 @@
 }
 
 .wcp-sel-btn {
+  --loom-busy-gap: 2px;
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -278,6 +280,11 @@
   opacity: 1;
   background: var(--v2-background-bg-layer-02, color-mix(in srgb, currentColor 18%, transparent));
   color: var(--v2-text-text-faint, color-mix(in srgb, currentColor 45%, transparent));
+}
+
+.wcp-sel-primary[aria-busy="true"]:disabled {
+  background: var(--wcp-check-blue, #3b6fd1);
+  color: #fff;
 }
 
 .wcp-sel-icon {

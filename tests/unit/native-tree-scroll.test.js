@@ -1,27 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { settled, treeScroll } from "../../gui/tree-scroll"
+import { tasks } from "../support/tasks"
 
-const previous = globalThis.task
 let timers
-beforeEach(() => {
-  timers = new Set()
-  globalThis.task = {
-    delay(_, run) {
-      const handle = { run, cancel: () => timers.delete(handle) }
-      timers.add(handle)
-      return handle
-    },
-  }
-})
-afterEach(() => {
-  globalThis.task = previous
-})
-function elapse() {
-  for (const timer of [...timers]) {
-    timers.delete(timer)
-    timer.run()
-  }
-}
+beforeEach(() => (timers = tasks()))
+afterEach(() => timers.restore())
+const elapse = () => timers.step()
 
 const rows = (count, prefix = "r") => Array.from({ length: count }, (_, i) => prefix + i)
 function setup(keys = rows(100)) {

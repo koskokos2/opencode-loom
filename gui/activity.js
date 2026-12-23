@@ -4,12 +4,12 @@ const { status } = require("./model")
 const { savedValue } = require("./stores")
 const { branchPr } = require("./branch-pr")
 const { dot } = require("./pr-dashboard-model")
-const { foldedGroups } = require("./activity-layout")
+const { foldedGroups, leadInset } = require("./activity-layout")
 const { addSetting } = require("./settings-page")
 
 /** @param {string} kind @param {number} count */
 function activityLabel(kind, count) {
-  return `${count} ${kind === "waiting" ? "waiting for you" : kind}`
+  return `${count} ${kind === "waiting" ? "waiting for you" : kind === "error" ? "failed" : kind}`
 }
 
 /** @param {string} kind @param {number} count @param {()=>void} clear */
@@ -23,18 +23,18 @@ function filterBar(kind, count, clear) {
   ])
 }
 
-/** @param {NonNullable<ReturnType<typeof status>>} kind */
-function mark(kind) {
+/** @param {NonNullable<ReturnType<typeof status>>} kind @param {number} [size] */
+function mark(kind, size = 14) {
   if (kind === "running") return ui.loader({ size: 10 })
   if (kind === "unread") return ui.box({ w: 7, h: 7, radius: 4, fill: "#4c6ef5" }, [])
   const color = kind === "error" ? "status-danger" : "status-warning"
-  return ui.icon("circle-exclamation", { size: 14, color })
+  return ui.icon("circle-exclamation", { size, color })
 }
 
 /** @param {Folder} group @param {Set<string>} unread */
 function summary(group, unread) {
   const found = new Set(group.items.map((item) => status(item, unread)))
-  for (const kind of /** @type {const} */ (["waiting", "running", "unread", "error"])) {
+  for (const kind of /** @type {const} */ (["waiting", "error", "running", "unread"])) {
     if (found.has(kind)) return [mark(kind)]
   }
   return []
@@ -50,7 +50,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
   addSetting(ctx, {
     id: "strip-style",
     title: "Activity strip",
-    description: "Jump to waiting, running or unread sessions and pull requests on local branches.",
+    description: "Jump to waiting, failed, running or unread sessions and pull requests on local branches.",
     render: () =>
       ui.select({
         label: "Activity strip",
@@ -71,16 +71,16 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     const { groups, pinned } = model
     const hidden = data.prefs.options().hidden
     /** @type {Record<string,{group:Folder,item:Item}[]>} */
-    const by = { waiting: [], running: [], unread: [] }
+    const by = { waiting: [], error: [], running: [], unread: [] }
     /** @param {Folder} group @param {Item} item */
     function add(group, item) {
       if (hidden.has(group.path)) return
       const kind = status(item, unread)
-      if (kind && kind !== "error") by[kind].push({ group, item })
+      if (kind) by[kind].push({ group, item })
     }
     for (const entry of pinned) add(entry.group, entry.item)
     for (const group of groups) for (const item of group.items) add(group, item)
-    const total = by.waiting.length + by.running.length + by.unread.length
+    const total = by.waiting.length + by.error.length + by.running.length + by.unread.length
     /** @type {Map<string,{pr:BranchPr,path:string}>} */
     const prs = new Map()
     for (const [path, pr] of data.prs)
@@ -102,13 +102,20 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
     const { by, total, prs } = cached
     if (!total && !prs.size) return []
     const folded = foldedGroups(
-      { waiting: by.waiting.length, running: by.running.length, unread: by.unread.length, pr: prs.size },
+      {
+        waiting: by.waiting.length,
+        error: by.error.length,
+        running: by.running.length,
+        unread: by.unread.length,
+        pr: prs.size,
+      },
       style.Get().by === "counts",
       width - 8,
     )
     const active = data.prefs.sidebar().only
     const controls = []
-    for (const kind of /** @type {const} */ (["waiting", "running", "unread"])) {
+    const kinds = /** @type {const} */ (["waiting", "error", "running", "unread"])
+    for (const kind of kinds) {
       const matches = by[kind]
       if (!matches.length) continue
       const counts = folded.has(kind)
@@ -157,7 +164,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
             },
             [
               ui.row({ align: "center", gap: 3 }, [
-                kind === "waiting" ? ui.icon("circle-exclamation", { size: 12, color: "status-warning" }) : mark(kind),
+                mark(kind, 12),
                 ...(counts ? [ui.text(String(matches.length), { size: 11, color: "text-muted" })] : []),
               ]),
             ],
@@ -225,7 +232,7 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
         {
           key: "loom-activity",
           h: 22,
-          pl: 5,
+          pl: leadInset(kinds.find((kind) => by[kind].length) ?? "pr"),
           pr: 3,
           mb: 4,
           w: "full",

@@ -79,6 +79,46 @@
   },
   "overrides": [
     {
+      "files": ["gui/*.js"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "globalThis",
+          "Intl",
+          "Atomics",
+          "Proxy",
+          "Reflect",
+          "FinalizationRegistry",
+          "WeakRef",
+          "setImmediate",
+          "Event",
+          "EventTarget",
+          "CustomEvent",
+          "ReadableStream",
+          "WritableStream",
+          "TransformStream",
+          "queueMicrotask",
+          "BroadcastChannel",
+          "MessageChannel",
+          "Blob",
+          "File",
+          "performance",
+          "fetch",
+          "FormData",
+          "Request",
+          "Response",
+          "WebSocket",
+          "SharedArrayBuffer",
+          "WebAssembly",
+          "navigator",
+          "window",
+          "document",
+          "process",
+          "Buffer"
+        ]
+      }
+    },
+    {
       "files": ["tests/**", "bench/**"],
       "rules": {
         "max-lines-per-function": "off",

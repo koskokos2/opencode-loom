@@ -13,6 +13,7 @@
   opacity: 1;
   color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 58%, transparent));
   text-align: center;
+  line-height: 16px;
 }
 
 .wcp-empty-inline {

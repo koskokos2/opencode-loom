@@ -5,6 +5,22 @@ const hasDiscontinuity = (prev: DiffLine, next: DiffLine) =>
   (prev.new !== undefined && next.new !== undefined && next.new - prev.new > 1)
 
 /**
+ * The patch that creates a file with these added lines, naming the path as it is so a host can check it. `mode` keeps an
+ * executable file executable when an unstage is undone.
+ */
+export function buildNewFilePatch(path: string, lines: readonly DiffLine[], mode = "100644") {
+  return [
+    `diff --git a/${path} b/${path}`,
+    `new file mode ${mode}`,
+    "--- /dev/null",
+    `+++ b/${path}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.flatMap((line) => [`+${line.text}`, ...(line.noEol ? [NO_EOL_MARKER] : [])]),
+    "",
+  ].join("\n")
+}
+
+/**
  * Builds a unified patch applying or reversing only the changed lines in `selected`.
  * - `"forward"` targets the old side (staging unstaged changes onto the index): unselected deletions stay as context, unselected additions are omitted.
  * - `"reverse"` targets the new side (unstaging from index or discarding from worktree): unselected additions stay as context, unselected deletions are omitted.

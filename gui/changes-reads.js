@@ -1,3 +1,4 @@
+const { isPosting } = require("./changes-review")
 const { panelRoute } = require("./panel-history")
 /** @param {unknown} value @returns {value is Record<string,unknown>} */
 function object(value) {
@@ -9,12 +10,30 @@ function relative(path) {
   return !/^(?:[\\/]|[a-z]:)/i.test(path) && !path.includes("\0") && !path.split(/[\\/]/).includes("..")
 }
 
+/** @typedef {{from?:string,head?:string,baseSha?:string}} Compared */
+/** The comparison whose files this read lists, unless that's only some of its commits. GitHub's own diff names its last
+ * commit in the reply. @param {unknown} method @param {Record<string,unknown>} input @param {Compared} [compared]
+ * @returns {{head?:string,baseSha?:string}|undefined} */
+function fullDiff(method, input, compared) {
+  if (method === "githubPrFiles") return {}
+  if (method === "gitRangeFiles" && compared?.head && input.to === compared.head && input.from === compared.from)
+    return { head: compared.head, baseSha: compared.baseSha }
+}
+/** The last commit of the diff in this answer. @param {{head?:string}} diff @param {unknown} value */
+function diffHead(diff, value) {
+  if (diff.head) return diff.head
+  if (object(value) && value.ok === true && typeof value.headSha === "string") return value.headSha
+}
+
+/** @typedef {(method:unknown,input:Record<string,unknown>,current:()=>boolean,diffPaths?:import("./changes-review").DiffPaths,commits?:{head?:string,baseSha?:string})=>Promise<unknown>} Review */
 // Resolve file metadata and write scope from this binding's most recent Git list.
 /** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {(message:unknown)=>boolean} send
  * @param {{source?:import("./changes-source").Source, turn?:()=>ReturnType<typeof import("./changes-turn").lastTurn>,
- * review?:ReturnType<typeof import("./changes-review").diffReview>,write?:ReturnType<typeof import("./changes-write").workingWrites>,
- * base?:(branch?:string)=>{base?:string,baseSha?:string}|undefined}} [options] */
-function changesReads(rpc, binding, send, { source, turn, review, write, base } = {}) {
+ * review?:Review,write?:ReturnType<typeof import("./changes-write").workingWrites>,
+ * base?:(branch?:string)=>{base?:string,baseSha?:string}|undefined,late?:(method:unknown,input:Record<string,unknown>,value:unknown)=>void,
+ * quote?:(input:Record<string,unknown>)=>boolean,drew?:(diff:{head?:string,baseSha?:string,state:import("./pr-revision").DiffState})=>void}} [options]
+ * `late` hears results that arrive after the page was left, and `drew` how reading all of a PR's or branch's changes went. */
+function changesReads(rpc, binding, send, { source, turn, review, write, base, late, quote, drew } = {}) {
   const { sessionId } = binding
   const folder = () => source?.directory ?? binding.directory
   const route = panelRoute(binding.tab)
@@ -29,6 +48,9 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
   let turnPaths = new Set()
   let allowed = new Set()
   let commitsRequest = 0
+  /** What the commits last listed run between. @type {Compared|undefined} */
+  let compared
+  let diffs = 0
   let version = ""
   /** @type {string|undefined} */
   let branch
@@ -55,9 +77,38 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
     rangeReads.set(key, task)
     return task
   }
+  /** GitHub's own diff of the PR, as last read. @type {{head?:string,paths:Set<string>}|undefined} */
+  let githubDiff
+  let githubReads = 0
+  /** @type {import("./changes-review").DiffPaths} */
+  async function diffPaths(head) {
+    if (binding.tab !== "changes" && !source) return githubDiff?.head === head ? githubDiff.paths : undefined
+    if (!compared?.from || compared.head !== head) return
+    const { from } = compared
+    const key = `${from}\n${head}`
+    if (!ranges.has(key)) await readRange(key, { directory: folder(), from, to: head })
+    const list = ranges.get(key)
+    return list && new Set(list.keys())
+  }
+  /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
+  async function reviewed(id, method, input) {
+    try {
+      if (!review) throw Error("Loom couldn't verify the pull request.")
+      // Its tab was left and opened again, which offers the text once more in case the first one fails.
+      if (method === "githubCommentLines" && isPosting(input))
+        throw Error("The same comment is still being posted. Its text goes from here once GitHub has it.")
+      return await review(method, input, () => !closed && !cancelled.has(id), diffPaths, compared)
+    } catch (error) {
+      if (method === "githubViewedFiles") throw error
+      // Refused before it was sent, unlike a write whose reply was lost.
+      const why = error instanceof Error ? error.message : ""
+      return { ok: false, output: method === "githubCommentLines" ? `The comment wasn't sent. ${why}`.trim() : why }
+    }
+  }
   /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */
   async function read(id, method, input) {
     const directory = folder()
+    if (method === "attachQuote" && quote) return quote(input)
     if (method === "polishText") {
       const { text, kind, instructions } = input
       if (
@@ -66,19 +117,23 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
         text.length > 65536 ||
         typeof instructions !== "string" ||
         instructions.length > 8000 ||
-        kind !== (binding.tab === "changes" ? "commit" : "comment")
+        (kind !== "comment" && (kind !== "commit" || binding.tab !== "changes"))
       )
         throw Error("Invalid polish request")
-      return rpc("polishText", { text, kind: binding.tab === "changes" ? "commit" : "comment", instructions })
+      return rpc("polishText", { text, kind, instructions })
     }
+    const reviews = method === "githubViewedFiles" || method === "githubSetViewed" || method === "githubCommentLines"
+    if (reviews) return reviewed(id, method, input)
     if (binding.tab !== "changes") {
       if (route?.panel !== "changes" || !route.repo || !route.number) throw new Error("Wrong PR")
-      if (review && (method === "githubViewedFiles" || method === "githubSetViewed" || method === "githubCommentLines"))
-        return review(method, input, () => !closed && !cancelled.has(id))
       if (!source) {
         if (method !== "githubPrFiles" || input.repo !== route.repo || input.number !== route.number)
           throw Error("Wrong PR")
-        return rpc("githubPrFiles", { repo: route.repo, number: route.number })
+        const token = ++githubReads
+        const result = await rpc("githubPrFiles", { repo: route.repo, number: route.number })
+        if (result.ok && token === githubReads)
+          githubDiff = { head: result.headSha, paths: new Set(result.files.map((file) => file.path)) }
+        return result
       }
       if (
         source.repo !== route.repo ||
@@ -98,7 +153,13 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
       )
     ) {
       const expected = version
-      return write(method, input, files, version, () => !closed && !cancelled.has(id) && version === expected)
+      return write(
+        method,
+        input,
+        files,
+        version,
+        (edited) => !closed && !cancelled.has(id) && (edited || version === expected),
+      )
     }
     if (method === "lastTurn" && binding.tab === "changes" && turn) {
       turnRequest = id
@@ -126,6 +187,7 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
       const result = source?.commits ?? (await rpc("gitCommits", { directory, ...base?.(branch) }))
       if (!closed && commitsRequest === id && !cancelled.has(id)) {
         allowed = new Set(result.commits.map(({ sha }) => `${sha}^\n${sha}`))
+        compared = { from: result.from, head: result.head, baseSha: result.baseSha }
         if (result.from && result.head) allowed.add(`${result.from}\n${result.head}`)
         for (const key of ranges.keys()) if (!allowed.has(key)) ranges.delete(key)
       }
@@ -178,15 +240,38 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
     last = id
     const reply = { kind: "result", sessionId, id }
     if (pending.size >= 12) {
-      send({ ...reply, error: "Too many pending reads." })
+      const busy = "Too many pending reads."
+      const comment = method === "githubCommentLines"
+      send(
+        comment
+          ? { ...reply, value: { ok: false, output: `The comment wasn't sent. ${busy}` } }
+          : { ...reply, error: busy },
+      )
       return
     }
     pending.add(id)
-    const active = () => !closed && !cancelled.has(id)
+    const left = () => closed
+    const active = () => !left() && !cancelled.has(id)
+    const diff = fullDiff(method, input, compared)
+    const attempt = diff ? ++diffs : 0
+    /** Only the latest attempt says how the diff stands. @param {import("./pr-revision").DiffState} state @param {string} [head] */
+    const report = (state, head) => {
+      if (diff && attempt === diffs && !left()) drew?.({ ...diff, ...(head ? { head } : {}), state })
+    }
+    report("loading")
     try {
       const value = await read(id, method, input)
-      if (active() && !send({ ...reply, value })) send({ ...reply, error: "The response is too large." })
+      if (left()) late?.(method, input, value)
+      // The page only stops waiting for a full diff once it took too long, and then shows an error.
+      if (!active()) return report("failed")
+      const head = diff && diffHead(diff, value)
+      if (!send({ ...reply, value })) {
+        report("failed", head)
+        return void send({ ...reply, error: "The response is too large." })
+      }
+      report(head ? "shown" : "failed", head)
     } catch {
+      report("failed")
       if (active()) send({ ...reply, error: "Could not read this change." })
     } finally {
       pending.delete(id)
@@ -196,7 +281,7 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base } 
   return {
     receive,
     /** The page moved to other PR commits or another folder.
-     * @param {{source?:import("./changes-source").Source,review?:ReturnType<typeof import("./changes-review").diffReview>}} next */
+     * @param {{source?:import("./changes-source").Source,review?:Review}} next */
     update(next) {
       source = next.source
       review = next.review

@@ -105,8 +105,10 @@ def check_appearance(out, run, tap, key, fixture):
     ]:
         panel = run(case, events, "sessions", plugin=plugin, language="ar" if case == "startup-rtl" else None)
         left, top, width, _ = panel["loom-changes-start"]["rect"]
-        x, y, w, _ = panel["loom-changes-status"]["rect"]
-        assert abs(y - top - 36) < 0.1 and x - left >= 20 and abs(x + w / 2 - left - width / 2) <= 1
+        y = panel["loom-changes-start-text"]["rect"][1]
+        rects = [panel[name]["rect"] for name in ("loom-changes-start-spinner", "loom-changes-start-text")]
+        x, end = min(r[0] for r in rects), max(r[0] + r[2] for r in rects)
+        assert abs(y - top - 36) < 0.1 and x - left >= 20 and abs((x + end) / 2 - left - width / 2) <= 1
         if events:
             # Offscreen captures omit the macOS window controls. Keep their
             # entire corner clear and the title centered over the content.
@@ -159,6 +161,11 @@ def check_appearance(out, run, tap, key, fixture):
             event = {"type": "move", "t": 0.6, "key": target}
             moved = run(hover, [event], "sessions", scheme=theme, source=source)
             assert moved[button]["rect"] == rect and contrast(out / hover, rect) > 30
+            # As the button appears, its edge must match the row beside it.
+            for at in (0.6, 0.65, 0.7):
+                frame = f"{hover}-{at}"
+                run(frame, [event], "sessions", scheme=theme, source=source, fixture_at=at)
+                assert contrast(out / frame, [rect[0] - 2, rect[1] + 6, 3, 1]) < 3
             away = hover + "-away"
             run(
                 away,

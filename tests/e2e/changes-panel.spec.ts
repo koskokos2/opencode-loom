@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { expect, test, type Loom } from "./support"
 
 /** Opens the login session's Git changes from the session's panel menu; returns the panel's file list. */
@@ -99,5 +102,18 @@ test.describe("Changes panel", () => {
     expect(await loom.git("login", "diff", "--name-only", "HEAD~1", "HEAD")).toBe("src/app.ts\nsrc/session.ts")
     expect(await loom.git("login", "status", "--porcelain")).toBe("")
     expect(await loom.git("login", "rev-parse", "@{upstream}")).toBe(await loom.git("login", "rev-parse", "HEAD"))
+  })
+
+  test("the rocket leaves a nested repository out and says so", async ({ loom }) => {
+    execFileSync("git", ["init", "-q", join(loom.fixture.folders.login, "tools/nested")])
+    writeFileSync(join(loom.fixture.folders.login, "tools/nested/file.txt"), "inside\n")
+    const files = await openChanges(loom)
+    await files.getByRole("button", { name: await loom.t("changes.commit.ship") }).click()
+    await expect(loom.notifications.getByText(await loom.plural("changes.stage.nested", 1))).toBeVisible()
+    await expect(
+      loom.notifications.getByRole("status").filter({ hasText: await loom.t("changes.commit.committedAndPushed") }),
+    ).toBeVisible()
+    expect(await loom.git("login", "diff", "--name-only", "HEAD~1", "HEAD")).toBe("src/app.ts\nsrc/session.ts")
+    expect(await loom.git("login", "status", "--porcelain")).toBe("?? tools/")
   })
 })

@@ -28,11 +28,12 @@ function createTracker(ctx: Context) {
       return
     }
     let state: State = item.state
-    if (!pr.headSha) return
-    if (pr.headSha !== item.headSha) state = "failed"
-    else if (pr.state === "MERGED") state = "merged"
+    if (pr.state === "MERGED") state = "merged"
     else if (pr.state === "CLOSED") state = "failed"
+    // Auto-merge and a queue can carry on after a push.
     else if (pr.merge?.pending) state = pr.merge.pending
+    else if (!pr.headSha) return
+    else if (pr.headSha !== item.headSha) state = "failed"
     else if (
       pr.state === "OPEN" &&
       (item.state === "queued" || item.state === "auto") &&

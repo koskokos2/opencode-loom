@@ -37,7 +37,7 @@ def check_recovery(out, run, tap, key, git, env, request, url, repo, gui):
     other.write_text("untracked\n")
     expected = read("status", "--porcelain")
     discard = command("discard") + [key("Enter", 3.4)]
-    preview = launch("discard", discard + [tap("toast-action-0", 4.6)], 6.2)
+    preview = launch("discard", discard + [tap("toast-action-0", 4.6)], 6.2, until="Untracked")
     assert all("loom-backup-" + kind in preview for kind in ["staged", "unstaged", "untracked"])
     assert not read("status", "--porcelain")
     assert target.read_text() == "initial\n" and not other.exists()

@@ -3,18 +3,20 @@ import { onCleanup } from "solid-js"
 import type { DiffLine } from "../../diff/parse"
 import type { LineSelection } from "../line-selection"
 import type { GapState } from "../rows"
+import type { createCommentKeeper } from "./comment-keeper"
 
 export type LineSelectDeps = {
+  comment: Pick<ReturnType<typeof createCommentKeeper>, "leave" | "writing">
   draggingPath: Accessor<string | undefined>
   lineSelection: Accessor<LineSelection | undefined>
-  panelElement: () => HTMLDivElement | undefined
+  scroller: () => HTMLElement | undefined
   setCommentOpen: Setter<boolean>
   setDraggingPath: Setter<string | undefined>
   setLineSelection: Setter<LineSelection | undefined>
 }
 
 export function createLineSelect(deps: LineSelectDeps) {
-  const { draggingPath, lineSelection, panelElement, setCommentOpen, setDraggingPath, setLineSelection } = deps
+  const { comment, draggingPath, lineSelection, scroller, setCommentOpen, setDraggingPath, setLineSelection } = deps
   const gapStates = new Map<string, GapState>()
   const chunkMemory = new Map<string, Map<number, number>>()
   let pendingClear: { anchor: number; index: number } | undefined
@@ -22,7 +24,7 @@ export function createLineSelect(deps: LineSelectDeps) {
     setDraggingPath(undefined)
     if (!pendingClear) return
     pendingClear = undefined
-    if (event.type === "pointerup") setLineSelection(undefined)
+    if (event.type === "pointerup" && !comment.writing()) setLineSelection(undefined)
   }
   window.addEventListener("pointerup", stopDrag)
   window.addEventListener("pointercancel", stopDrag)
@@ -50,6 +52,13 @@ export function createLineSelect(deps: LineSelectDeps) {
     const sel = lineSelection()
     return sel && sel.path === path ? sel : undefined
   }
+  /** Selects other lines, putting away a comment written about the ones before. */
+  const startOver = (selection: LineSelection) => {
+    scroller()?.focus({ preventScroll: true })
+    comment.leave()
+    setCommentOpen(false)
+    setLineSelection(selection)
+  }
   const startLineSelect = (
     path: string,
     index: number,
@@ -58,9 +67,11 @@ export function createLineSelect(deps: LineSelectDeps) {
     fromIndex?: number,
   ) => {
     window.getSelection()?.removeAllRanges()
-    panelElement()?.focus({ preventScroll: true })
-    setCommentOpen(false)
     const current = selectionFor(path)
+    if (!comment.writing()) {
+      scroller()?.focus({ preventScroll: true })
+      setCommentOpen(false)
+    }
     if (shift && current) {
       setLineSelection({ ...current, focus: index, lines: all })
       return
@@ -76,7 +87,7 @@ export function createLineSelect(deps: LineSelectDeps) {
         return
       }
     }
-    setLineSelection({ path, anchor, focus: index, lines: all })
+    startOver({ path, anchor, focus: index, lines: all })
   }
   const extendLineSelect = (path: string, index: number, all: readonly DiffLine[]) => {
     if (draggingPath() !== path) return
@@ -86,12 +97,14 @@ export function createLineSelect(deps: LineSelectDeps) {
       if (pendingClear.index === index) return
       const anchor = pendingClear.anchor
       pendingClear = undefined
-      setLineSelection({ path, anchor, focus: index, lines: all })
+      startOver({ path, anchor, focus: index, lines: all })
       return
     }
     if (current.focus === index) return
     setLineSelection({ ...current, focus: index, lines: all })
   }
+  const fitLineSelection = (path: string, ends: { anchor: number; focus: number }) =>
+    setLineSelection((current) => (current?.path === path ? { ...current, ...ends } : current))
   const clearLineSelection = (path?: string) => {
     setLineSelection((current) => {
       if (!current || (path && current.path !== path)) return current
@@ -99,5 +112,14 @@ export function createLineSelect(deps: LineSelectDeps) {
       return undefined
     })
   }
-  return { chunkMemory, clearLineSelection, extendLineSelect, gapStates, lineRangeOf, selectionFor, startLineSelect }
+  return {
+    chunkMemory,
+    clearLineSelection,
+    extendLineSelect,
+    fitLineSelection,
+    gapStates,
+    lineRangeOf,
+    selectionFor,
+    startLineSelect,
+  }
 }

@@ -7,6 +7,7 @@ import type { PrRef } from "../pr-ref"
 import type { createFileActions } from "./actions"
 import type { createExplainAndPatch } from "./explain"
 import type { createFileList } from "./files"
+import { listedLabels } from "./listed-labels"
 import type { createToolbar } from "./toolbar"
 
 export type MoreMenuDeps = {
@@ -40,6 +41,7 @@ export type MoreMenuDeps = {
   splitPaused: ReturnType<typeof createFileList>["splitPaused"]
   toggleAll: ReturnType<typeof createFileList>["toggleAll"]
   ui: Ui
+  unlisted: ReturnType<typeof createFileList>["unlisted"]
   workMode: Accessor<"unstaged" | "staged" | "all">
 }
 
@@ -69,8 +71,10 @@ export function createMoreMenu(input: MoreMenuDeps) {
     splitPaused,
     toggleAll,
     ui,
+    unlisted,
     workMode,
   } = input
+  const labels = listedLabels(ctx, unlisted)
 
   const MoreMenu = () => (
     <div class="wcp-more">
@@ -256,7 +260,7 @@ export function createMoreMenu(input: MoreMenuDeps) {
               }}
             >
               <ui.Icon name="arrow-undo-down" size="small" class="wcp-more-icon" />
-              <span class="wcp-more-label">{ctx.t("changes.revertAll")}</span>
+              <span class="wcp-more-label">{labels.revertAll()}</span>
             </button>
           </Show>
         </div>

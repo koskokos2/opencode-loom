@@ -28,6 +28,15 @@ function localFile(file) {
   )
 }
 
+/** An absolute folder and its separator, on macOS, Linux or Windows. @param {string} directory */
+function absolute(directory) {
+  if (directory.startsWith("/")) return { root: directory.replace(/\/+$/, "") || "/", separator: "/" }
+  if (!/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/])/i.test(directory)) return
+  const root = directory.replace(/[\\/]+$/, "")
+  // Without its separator, a drive means that drive's current folder.
+  return { root: root.length === 2 ? root + "\\" : root, separator: "\\" }
+}
+
 /** @param {OpenInApp[]} apps @param {string} choice */
 function preferredApp(apps, choice) {
   if (choice === "automatic") return apps.find((app) => app.id === "cursor") ?? apps.find((app) => app.id === "vscode")
@@ -84,10 +93,14 @@ function installOpenFolder(ctx, disposed) {
   /** @param {string} directory @param {string} [file] @param {()=>boolean} [current] */
   async function open(directory, file, current = () => true) {
     const { app } = selection.Get()
-    if (app === "none" || !directory.startsWith("/") || disposed() || !current()) return
+    const folder = absolute(directory)
+    if (app === "none" || !folder || disposed() || !current()) return
     if (file !== undefined && !localFile(file)) return
-    const root = directory.replace(/\/+$/, "") || "/"
-    const path = file ? (root === "/" ? root : root + "/") + file : directory
+    const { root, separator } = folder
+    const path = file
+      ? (root.endsWith(separator) ? root : root + separator) + file.replaceAll("/", separator)
+      : directory
+    const inFolder = () => Workspace.Relative(path, root)?.replaceAll(separator, "/") === file
     const valid = () => !disposed() && current() && selection.Get().app === app
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     try {
@@ -97,7 +110,7 @@ function installOpenFolder(ctx, disposed) {
       if (file) {
         const stat = await Workspace.StatAsync(path)
         if (!valid()) return
-        if (!stat.exists || stat.isDir || Workspace.Relative(path, root) !== file)
+        if (!stat.exists || stat.isDir || !inFolder())
           return Toast.Error("This file is unavailable in the current checkout.")
       }
       const choices = file ? apps.filter(fileApp) : apps
@@ -111,7 +124,7 @@ function installOpenFolder(ctx, disposed) {
               { value: "copy-path", label: "Copy path" },
             ],
           })
-      if (!id || !valid() || (file && Workspace.Relative(path, root) !== file)) return
+      if (!id || !valid() || (file && !inFolder())) return
       if (id === "copy-path") System.CopyText(path)
       else if (choices.some((item) => item.id === id)) {
         if (id === "finder") System.Reveal(path)

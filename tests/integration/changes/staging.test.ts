@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync } from "node:fs"
 import { revert, stage, unstage } from "../../support/seams"
 import { createRepo, git, openRepo, tempDir } from "../../support/git-fixture"
-import { statusLines as status } from "./helpers"
+import { lines, statusLines as status } from "./helpers"
 
 describe("staging", () => {
   test("stages edits, deletions and new files", async () => {
@@ -45,6 +45,16 @@ describe("staging", () => {
     },
   )
 
+  test.each([
+    ["on its own", ["dir/new.txt"]],
+    ["through its folder", ["dir"]],
+  ])("a rename marked with git add -N, staged %s, takes the old file out of the commit", async (_label, paths) => {
+    const repo = createRepo({ files: { "old.txt": lines(12) } })
+    repo.remove("old.txt").write("dir/new.txt", lines(12)).git("add", "-N", "dir/new.txt")
+    expect(await stage(repo.dir, paths)).toEqual({ ok: true, output: "" })
+    expect(status(repo.dir)).toEqual(["R  old.txt -> dir/new.txt"])
+  })
+
   test("reports git's error for a path it doesn't know", async () => {
     const repo = createRepo()
     const result = await stage(repo.dir, ["missing.txt"])
@@ -62,6 +72,36 @@ describe("unstaging", () => {
     expect(repo.read("a.txt")).toBe("a2\n")
   })
 
+  test.each([
+    ["on its own", ["dir/new name.txt"]],
+    ["with every staged file", ["dir/new name.txt", "z.txt"]],
+    ["through its folder", ["dir"]],
+  ])("a rename unstaged %s keeps the old file in the next commit", async (_label, paths) => {
+    const repo = createRepo({ files: { "old.txt": lines(12), "z.txt": "z\n" } })
+    mkdirSync(repo.path("dir"))
+    repo.git("mv", "old.txt", "dir/new name.txt")
+    repo.write("z.txt", "z2\n").git("add", "z.txt")
+    expect(status(repo.dir)[0]).toStartWith("R  ")
+    expect(await unstage(repo.dir, paths)).toEqual({ ok: true, output: "" })
+    expect(status(repo.dir)).toContain(" D old.txt")
+    repo.git("add", "z.txt")
+    repo.git("commit", "-qm", "Only z")
+    expect(repo.git("show", "--name-status", "--format=", "HEAD")).toBe("M\tz.txt")
+    expect(repo.read("dir/new name.txt")).toBe(lines(12))
+  })
+
+  test("unstaging a copy leaves the staged edit to its source", async () => {
+    const repo = createRepo({ files: { "a.txt": lines(12) } })
+    repo.git("config", "status.renames", "copies")
+    repo
+      .write("copy.txt", lines(12))
+      .write("a.txt", `${lines(12)}more\n`)
+      .git("add", "-A")
+    expect(repo.git("status", "--porcelain=v2")).toContain("2 C.")
+    expect(await unstage(repo.dir, ["copy.txt"])).toEqual({ ok: true, output: "" })
+    expect(status(repo.dir)).toEqual(["M  a.txt", "?? copy.txt"])
+  })
+
   test("works before the first commit", async () => {
     const directory = tempDir("unborn")
     git(directory, "init", "-q", "-b", "main")
@@ -70,6 +110,36 @@ describe("unstaging", () => {
     expect(await unstage(directory, ["dir", "b.txt"])).toEqual({ ok: true, output: "" })
     expect(status(directory)).toEqual(["?? b.txt", "?? dir/a.txt"])
   })
+
+  test("before the first commit, a file edited after staging keeps its edit", async () => {
+    const directory = tempDir("unborn")
+    git(directory, "init", "-q", "-b", "main")
+    const repo = openRepo(directory)
+    repo.write("a.txt", "a\n").git("add", "a.txt")
+    repo.write("a.txt", "edited\n")
+    expect(await unstage(directory, ["a.txt"])).toEqual({ ok: true, output: "" })
+    expect(status(directory)).toEqual(["?? a.txt"])
+    expect(repo.read("a.txt")).toBe("edited\n")
+  })
+
+  test("a large folder rename doesn't hold up everything else", async () => {
+    const count = 12_000
+    const files = Object.fromEntries(Array.from({ length: count }, (_, i) => [`src/deep/folder/file${i}.ts`, `${i}\n`]))
+    const repo = createRepo({ files })
+    repo.git("mv", "src", "app")
+    let last = performance.now()
+    let longest = 0
+    const timer = setInterval(() => {
+      const now = performance.now()
+      longest = Math.max(longest, now - last)
+      last = now
+    }, 5)
+    const paths = Object.keys(files).map((path) => path.replace("src", "app"))
+    expect((await unstage(repo.dir, paths)).ok).toBe(true)
+    clearInterval(timer)
+    expect(repo.git("diff", "--cached", "--name-only")).toBe("")
+    expect(longest).toBeLessThan(500)
+  }, 60_000)
 
   test("reports git's error for a path it doesn't know", async () => {
     const repo = createRepo()
@@ -89,6 +159,50 @@ describe("reverting", () => {
     expect(repo.read("b.txt")).toBe("b\n")
     expect(existsSync(repo.path("new.txt"))).toBe(false)
     expect(status(repo.dir)).toEqual(["M  a.txt", "?? keep.txt"])
+  })
+
+  test("deletes a file added with git add -N instead of leaving it empty", async () => {
+    const repo = createRepo({ files: { "a.txt": "a\n" } })
+    repo.write("new.txt", "draft\n").write("a.txt", "a2\n").git("add", "-N", "new.txt")
+    expect(await revert(repo.dir, ["a.txt", "new.txt"], [])).toEqual({ ok: true, output: "" })
+    expect(existsSync(repo.path("new.txt"))).toBe(false)
+    expect(status(repo.dir)).toEqual([])
+  })
+
+  test("discarding a rename that isn't staged brings the old file back", async () => {
+    const repo = createRepo({ files: { "old.txt": lines(12) } })
+    repo.remove("old.txt").write("new.txt", lines(12)).git("add", "-N", "new.txt")
+    expect(repo.git("status", "--porcelain=v2")).toContain("2 .R")
+    expect(await revert(repo.dir, ["new.txt"], [])).toEqual({ ok: true, output: "" })
+    expect(repo.read("old.txt")).toBe(lines(12))
+    expect(status(repo.dir)).toEqual([])
+  })
+
+  test("says when a nested repository is left in place", async () => {
+    const repo = createRepo()
+    repo.write("new.txt", "n\n").write("vendor/tool/a.txt", "a\n")
+    git(repo.path("vendor/tool"), "init", "-q")
+    openRepo(repo.path("vendor/tool")).commit("Tool")
+    expect(status(repo.dir)).toEqual(["?? new.txt", "?? vendor/tool/"])
+    const result = await revert(repo.dir, [], ["new.txt", "vendor/tool/"])
+    expect(result.ok).toBe(false)
+    expect(result.output).toContain("vendor/tool/ is still in place. Everything else was discarded.")
+    expect(existsSync(repo.path("new.txt"))).toBe(false)
+    expect(existsSync(repo.path("vendor/tool/a.txt"))).toBe(true)
+  })
+
+  test("says when a submodule keeps its changes", async () => {
+    const library = createRepo({ files: { "lib.txt": "one\n" } })
+    const repo = createRepo({ files: { "a.txt": "a\n" } })
+    repo.git("submodule", "add", "-q", library.dir, "vendor")
+    repo.commit("Add library")
+    repo.write("vendor/lib.txt", "edited\n").write("a.txt", "a2\n")
+    const kept = "error: Git can't discard changes inside a submodule, so vendor is still changed."
+    expect(await revert(repo.dir, ["vendor"], [])).toEqual({ ok: false, output: kept })
+    const both = await revert(repo.dir, ["a.txt", "vendor"], [])
+    expect(both).toEqual({ ok: false, output: `${kept} Everything else was discarded.` })
+    expect(status(repo.dir)).toEqual([" M vendor"])
+    expect(repo.read("vendor/lib.txt")).toBe("edited\n")
   })
 
   test("nothing to revert succeeds", async () => {

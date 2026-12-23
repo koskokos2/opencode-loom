@@ -1,7 +1,7 @@
 const ui = require("@opencode/ui")
 const { copyControl } = require("./pr-copy")
 const { authorRow, commentRow } = require("./pr-author")
-const { band, pill, plural, rule, t: words, toolButton } = require("./pr-parts")
+const { band, notLoadedRows, pill, plural, rule, t: words, toolButton } = require("./pr-parts")
 const { localFile } = require("./open-folder")
 const { badgeOf, firstLine } = require("./generated/reader-text")
 const { threadWaitsForViewer } = require("./generated/threads")
@@ -10,13 +10,15 @@ const { threadWaitsForViewer } = require("./generated/threads")
 function more(history, id, label) {
   const state = history.requests.get(id)
   const text = state?.error ? "Retry" : label
+  const key = "loom-older-" + (id || "conversation")
+  const spins = history.buttons.spins(key, !!state?.loading)
   return [
     ...(state?.error
       ? [ui.text(state.error, { size: 12, color: "status-danger", wrap: true, w: "full", px: 16, pt: 6 })]
       : []),
     ui.row(
       {
-        key: "loom-older-" + (id || "conversation"),
+        key,
         role: "button",
         label: text,
         focusable: true,
@@ -24,15 +26,16 @@ function more(history, id, label) {
         w: "full",
         py: 7,
         px: 16,
+        gap: 6,
         align: "center",
         hover: "surface-hover",
-        opacity: state?.loading ? 0.6 : undefined,
+        opacity: state?.loading ? 0.5 : undefined,
         onPress: () => void history.older(id),
       },
       [
         ...(id ? [rule("top")] : []),
         rule("bottom"),
-        ...(state?.loading ? [ui.loader({ size: 10 })] : []),
+        ...(spins ? [ui.loader({ size: 14 })] : []),
         ui.text(text, { size: 12, color: "#4f94f4" }),
       ],
     ),
@@ -140,7 +143,7 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
   const bulk = (/** @type {boolean} */ compact) =>
     open.length > 1 ? actions.agent(pr, open, "all", "ghost", compact) : []
   const seen = (/** @type {boolean} */ compact) => [
-    toolButton(compact, {
+    toolButton(compact, history.buttons, {
       key: "loom-threads-seen",
       icon: "opencode-worktree-sidebar:loom-seen",
       size: "small",
@@ -214,10 +217,11 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
         : undefined
     return bar
   }
+  const partial = notLoadedRows(pr, "threads")
   if (!visible.length) {
     const nothing = groups.has("you") && !groups.has("others") && counts.others
     const message =
-      !counts.you && !counts.others && !groups.has("resolved")
+      !counts.you && !counts.others && !groups.has("resolved") && !partial.length
         ? words("pr.allResolved")
         : nothing
           ? words("pr.nothingForYou")
@@ -225,6 +229,7 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
     return {
       bar: makeBar(pr.threads.length ? layout.rail([]) : []),
       rows: [
+        ...partial,
         {
           id: "empty",
           render: () => [
@@ -431,6 +436,6 @@ function threads(ctx, data, pr, history, view, markdown, change, comments, actio
     })
     return items
   })
-  return { bar: makeBar(layout.rail(rows)), rows }
+  return { bar: makeBar(layout.rail(rows)), rows: [...partial, ...rows] }
 }
 module.exports = { threads, more, barFit }

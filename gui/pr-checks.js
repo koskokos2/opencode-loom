@@ -26,14 +26,15 @@ const { formatDuration: duration } = require("./generated/reader-text")
  * @returns {import("./pr-scroll").Row[]} */
 function checkRows(ctx, pr, state, change, actions, reviews) {
   const ui = require("@opencode/ui")
-  const { emptyText, plural, rule, t, toolbar } = require("./pr-parts")
+  const { emptyText, notLoadedRows, plural, rule, t, toolbar } = require("./pr-parts")
   const items = pr.checkItems
-  if (!items.length) return [{ id: "empty", render: () => [emptyText(t("pr.noChecks"))] }]
+  const partial = notLoadedRows(pr, "checks")
+  if (!items.length && !partial.length) return [{ id: "empty", render: () => [emptyText(t("pr.noChecks"))] }]
   const pending = pendingRuns(pr)
   const passed = items.filter((c) => c.status === "pass").length
   const mixed = passed > 0 && passed < items.length
   /** @type {import("./pr-scroll").Row[]} */
-  const rows = []
+  const rows = [...partial]
   if (
     pr.state === "OPEN" &&
     (items.some((c) => c.status === "fail") ||

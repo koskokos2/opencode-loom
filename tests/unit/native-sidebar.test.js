@@ -178,6 +178,22 @@ test("Show more reports only hidden activity and allows early collapse", () => {
   expect(tail(6)).toMatchObject({ more: 0, hiddenWaiting: false, hiddenUnread: 0, canReduce: true })
 })
 
+test("a failed session is marked while unread, then counts as idle", () => {
+  const model = groupSessions(
+    [{ ...local("a", "/app", 2) }, { ...local("b", "/app", 1), status: "error" }],
+    [],
+    [],
+    pins,
+  )
+  const options = { limit: 1, hideIdle: false, ignore: {} }
+  const unread = new Set(["b"])
+  expect(list(model, "", [], { ...options, unread }).rows.at(-1)).toMatchObject({ more: 1, hiddenFailed: true })
+  expect(list(model, "", [], options).rows.at(-1)).toMatchObject({ more: 1, hiddenFailed: false })
+  expect(list(model, "", [], { ...options, unread, only: "error" }).ids).toEqual(["b"])
+  expect(list(model, "", [], { ...options, unread, hideIdle: true }).ids).toEqual(["b"])
+  expect(list(model, "", [], { ...options, hideIdle: true }).ids).toEqual([])
+})
+
 test("group search opens collapsed members and status order matches keyboard order", () => {
   const model = groupSessions([local("old", "/a"), local("latest", "/a", 20), local("other", "/b", 10)], [], [], pins)
   const options = {

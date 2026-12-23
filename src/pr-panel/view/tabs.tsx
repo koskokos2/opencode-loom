@@ -49,6 +49,10 @@ export function createTabs(input: TabsDeps) {
 
   const Tabs = (lifted: { currentPr: Accessor<Details> }) => {
     const { currentPr } = lifted
+    // GitHub's overall result also covers the checks that weren't loaded.
+    const unloaded = () => currentPr().missing?.checks ?? 0
+    const failing = () => unsuccessfulCount() > 0 || (unloaded() > 0 && /^(FAILURE|ERROR)$/.test(currentPr().checks))
+    const running = () => hasNonPassingChecks() || (unloaded() > 0 && /^(PENDING|EXPECTED)$/.test(currentPr().checks))
     return (
       <nav class="wpr-tabs" role="tablist">
         <button
@@ -71,7 +75,10 @@ export function createTabs(input: TabsDeps) {
           </Show>
           <ui.Icon name={deps.icons.threads} size="small" class="wpr-tab-icon" />
           <span class="wpr-tab-label">{ctx.t("pr.tab.threads")}</span>
-          <span class="wpr-tab-count">{unresolvedThreads().length}</span>
+          <span class="wpr-tab-count">
+            {unresolvedThreads().length}
+            {currentPr().missing?.threads ? "+" : ""}
+          </span>
         </button>
         <button
           type="button"
@@ -118,9 +125,9 @@ export function createTabs(input: TabsDeps) {
           title={narrow() ? ctx.t("pr.tab.checks") : undefined}
           onClick={() => switchTab("checks")}
         >
-          <Show when={hasNonPassingChecks()}>
+          <Show when={failing() || running()}>
             <Show
-              when={unsuccessfulCount() > 0}
+              when={failing()}
               fallback={<span class="wts-spinner wpr-tab-spinner" title={ctx.t("prs.checksRunning")} />}
             >
               <span class="wpr-dot" data-state="changes" />
@@ -130,7 +137,7 @@ export function createTabs(input: TabsDeps) {
           <span class="wpr-tab-label">{ctx.t("pr.tab.checks")}</span>
           <Show when={checkItems().length > 0}>
             <span class="wpr-tab-count">
-              {passingChecks().length}/{checkItems().length}
+              {passingChecks().length}/{checkItems().length + unloaded()}
             </span>
           </Show>
         </button>

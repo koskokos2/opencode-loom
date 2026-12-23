@@ -1,9 +1,10 @@
 import { listenForChanges, type PageSession } from "./page-channel"
 import { pageReads } from "./page-reads"
 import { mount } from "./page-render"
-import { theme, translate } from "./page-controls"
-import { prOfChangesTab } from "./pr-ref"
-import { isEditor, isPagePr, isPageState, isReveal, isTheme } from "./page-state"
+import { settled } from "./page-paint"
+import { theme } from "./page-controls"
+import { useDraft } from "./view/drafts"
+import { isBranchPr, isEditor, isLateResult, isPagePr, isPageState, isReveal, isTheme } from "./page-state"
 
 let owner: PageSession
 let reads: ReturnType<typeof pageReads> | undefined
@@ -15,31 +16,12 @@ function clear() {
   reads = undefined
   document.body.replaceChildren()
 }
-/** Shown while the host reads a PR and looks for a clone, before it sends the view. */
-function fetching(number: number) {
-  const empty = document.createElement("div")
-  empty.className = "wcp-empty wcp-empty-state"
-  empty.setAttribute("role", "status")
-  const label = document.createElement("span")
-  label.className = "wcp-loading"
-  const spinner = document.createElement("span")
-  spinner.className = "wts-spinner"
-  spinner.ariaHidden = "true"
-  label.append(spinner, translate("changes.previewFetching", { number }))
-  empty.append(label)
-  const root = document.createElement("div")
-  root.className = "wcp"
-  root.append(empty)
-  document.body.append(root)
-}
 listenForChanges(
   (next, look) => {
     clear()
     if (isTheme(look)) theme(look)
     owner = next
     reads = pageReads(owner)
-    const pr = prOfChangesTab(owner.tab)
-    if (pr) fetching(pr.number)
   },
   (data) => {
     if (!reads || reads.receive(data) || !data || typeof data !== "object" || !("kind" in data)) return
@@ -52,8 +34,13 @@ listenForChanges(
       panel?.pr?.setBehind(data.behind)
     if (data.kind === "reveal" && "spot" in data && isReveal(data.spot)) panel?.reveal(data.spot)
     if (data.kind === "changed") panel?.refresh()
+    if (isLateResult(data)) panel?.setLate(data)
+    if (data.kind === "useDraft" && "message" in data && typeof data.message === "string" && panel)
+      useDraft(owner.directory, data.message)
     if (data.kind === "editor" && "editor" in data && (data.editor === null || isEditor(data.editor)))
       panel?.setEditor(data.editor ?? undefined)
+    if (data.kind === "branchPr" && "pr" in data && (data.pr === null || isBranchPr(data.pr)))
+      panel?.setBranchPr(data.pr ?? undefined)
     if (data.kind === "theme" && "theme" in data && isTheme(data.theme)) theme(data.theme)
     if (
       data.kind === "toastAction" &&
@@ -66,8 +53,10 @@ listenForChanges(
     if (data.kind === "render" && "initial" in data && !panel) {
       try {
         if (!isPageState(data.initial)) return void owner.send({ kind: "failure" })
-        document.body.replaceChildren()
         panel = mount(owner, reads, data.initial)
+        // Desktop shows its own loading message over the page until then.
+        const { send } = owner
+        settled(() => send({ kind: "drawn" }))
       } catch {
         owner.send({ kind: "failure" })
       }

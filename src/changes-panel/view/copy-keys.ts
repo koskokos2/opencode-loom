@@ -3,10 +3,12 @@ import type { Accessor, Setter } from "solid-js"
 import { onCleanup } from "solid-js"
 import type { DiffLine } from "../../diff/parse"
 import type { LineSelection } from "../line-selection"
+import type { createCommentKeeper } from "./comment-keeper"
 import type { createFileList } from "./files"
 
 export type CopyAndKeysDeps = {
   closeMenu: (event: PointerEvent) => void
+  comment: Pick<ReturnType<typeof createCommentKeeper>, "asking" | "writing">
   commentOpen: Accessor<boolean>
   ctx: Context
   explainMenu: Accessor<string | undefined>
@@ -27,6 +29,7 @@ export type CopyAndKeysDeps = {
 export function createCopyAndKeys(deps: CopyAndKeysDeps) {
   const {
     closeMenu,
+    comment,
     commentOpen,
     ctx,
     explainMenu,
@@ -74,8 +77,11 @@ export function createCopyAndKeys(deps: CopyAndKeysDeps) {
     return true
   }
   const onKeyDown = (event: KeyboardEvent) => {
+    // An input method uses these keys for its own list of candidates.
+    if (event.isComposing) return
     if (event.key === "Escape") {
-      if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return
+      const target = event.target instanceof Element ? event.target : undefined
+      if (target?.closest("[data-owns-escape]")) return
       setMenuOpen(false)
       setFilterOpen(false)
       setMoreOpen(false)
@@ -84,15 +90,18 @@ export function createCopyAndKeys(deps: CopyAndKeysDeps) {
         setExplainMenu(undefined)
         return
       }
-      if (fileAsk()) {
+      // From anywhere but its own box, Escape leaves what's written alone.
+      const box = target?.closest(".wcp-inline-comment")
+      const question = !!box?.closest(".wcp-file-ask")
+      if (fileAsk() && (question || !(box || comment.asking()))) {
         setFileAsk(undefined)
         return
       }
-      if (commentOpen()) {
+      if (commentOpen() && ((box && !question) || !comment.writing())) {
         setCommentOpen(false)
         return
       }
-      setLineSelection(undefined)
+      if (!commentOpen()) setLineSelection(undefined)
       return
     }
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "c") return

@@ -115,10 +115,15 @@ async function openPage(at: string) {
       "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding",
       "--disable-backgrounding-occluded-windows",
+      // Ubuntu blocks the sandbox's user namespaces. The pages are the suite's own.
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   )
+  let log = ""
+  chrome.stderr.on("data", (chunk: Buffer) => (log = (log + chunk.toString()).slice(-4_000)))
+  chrome.on("error", (error) => (log += error.message))
   cleanups.push(() => {
     chrome.kill()
     rmSync(profile, { recursive: true, force: true })
@@ -132,7 +137,7 @@ async function openPage(at: string) {
       .then((list) => list.find((item) => item.type === "page"))
       .catch(() => undefined)
   }
-  if (!target) fail("Chrome did not start")
+  if (!target) fail(`Chrome did not start\n${log}`)
 
   const socket = new WebSocket(target!.webSocketDebuggerUrl)
   await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }))

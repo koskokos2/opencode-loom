@@ -1,4 +1,5 @@
 import { createChannel } from "./channel"
+import { painted } from "./page-paint"
 
 type Page = Window & { opencode?: { postMessage: (data: unknown) => void } }
 type Peer = ReturnType<typeof createChannel>
@@ -23,19 +24,6 @@ export function listenForChanges(
   }
   function offline() {
     if (scope) post({ v: 1, kind: "offline", scope })
-  }
-  // Desktop reveals the page on "ready". Wait for the cleared, themed page to
-  // reach the screen first. A hidden page may get no frames, so don't rely on them.
-  function painted(done: () => void) {
-    let waiting = true
-    const finish = () => {
-      if (!waiting) return
-      waiting = false
-      window.clearTimeout(timer)
-      done()
-    }
-    const timer = window.setTimeout(finish, 100)
-    requestAnimationFrame(() => requestAnimationFrame(finish))
   }
   function listen(event: Event) {
     if (!(event instanceof CustomEvent)) return
@@ -101,6 +89,7 @@ export function listenForChanges(
       "theme" in msg ? msg.theme : undefined,
     )
     const bound = peer
+    // The last view has to be off the screen before the host sends the next one.
     painted(() => {
       if (peer === bound) post({ v: 1, kind: "ready", scope })
     })

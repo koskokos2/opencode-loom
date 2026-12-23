@@ -1,9 +1,9 @@
-/** @param {ModelAlias} alias @param {ModelEntry[]} models */
+/** @param {ModelAlias} alias @param {Pick<ModelEntry,"providerId"|"modelId">[]} models */
 function available(alias, models) {
   return models.some((model) => model.providerId === alias.providerID && model.modelId === alias.modelID)
 }
 
-/** @param {string} value @param {ModelAlias[]} list @param {ModelEntry[]} models */
+/** @param {string} value @param {ModelAlias[]} list @param {Pick<ModelEntry,"providerId"|"modelId">[]} models */
 function decode(value, list, models) {
   if (value === "picker" || value === "default") return value
   return list.find((alias) => "alias:" + alias.id === value && available(alias, models))

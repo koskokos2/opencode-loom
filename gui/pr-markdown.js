@@ -68,14 +68,16 @@ function blocks(source, repo, suggestions) {
   const result = []
   const text = source.slice(0, 64000).replace(/[\uD800-\uDBFF]$/, "")
   let images = 0
-  let tasks = 0
+  // Tasks are numbered as GitHub's copy of the text counts them, including those shown inside alerts.
+  let counted = 0
   const parts = suggestions ? splitSuggestions(text) : [/** @type {const} */ ({ kind: "markdown", text })]
   for (const [index, part] of parts.entries()) {
     if (part.kind === "suggestion") {
       result.push({ ...part, part: index })
       continue
     }
-    const marks = new Set(taskMarks(part.text))
+    const marks = new Map(taskMarks(part.text).map((at, i) => [at, counted + i]))
+    counted += marks.size
     let offset = 0
     let fence = ""
     /** @type {string[]} */
@@ -121,13 +123,20 @@ function blocks(source, repo, suggestions) {
         continue
       }
       const box = line.indexOf("[") + 1
-      if (marks.has(start + box)) {
+      const number = marks.get(start + box)
+      if (number !== undefined) {
         flush()
         result.push({
           kind: "task",
-          index: tasks++,
+          index: number,
           checked: line[box] !== " ",
-          text: line.slice(box + 2).trim(),
+          text: links(
+            line
+              .slice(box + 2)
+              .trim()
+              .replace(/!\[/g, "["),
+            repo,
+          ),
           depth: Math.floor((/^\s*/.exec(line)?.[0].length ?? 0) / 2),
         })
         continue
@@ -137,6 +146,8 @@ function blocks(source, repo, suggestions) {
     }
     flush()
   }
+  // Text read in parts can disagree with the whole. No box is safe to tick then.
+  if (counted !== taskMarks(text).length) for (const block of result) if (block.kind === "task") block.index = -1
   if (source.length > text.length)
     result.push({ kind: "markdown", source: "Content shortened. Open the PR on GitHub for the full text." })
   return result
@@ -269,15 +280,19 @@ function markdownRenderer(system, ctx, exit, change) {
       ])
     }
     if (block.kind === "task") {
-      const toggle = options.task?.(block.index)
-      return ui.row({ w: "full", pl: block.depth * 18 }, [
+      const toggle = block.index < 0 ? undefined : options.task?.(block.index)
+      // A checkbox can't format its label, so text with any markup is drawn beside it.
+      const formatted = /[*_`~[\]<>\\&]|:\/\//.test(block.text)
+      return ui.row({ w: "full", pl: block.depth * 18, gap: formatted ? 8 : undefined }, [
         ui.checkbox({
           key: `loom-pr-task-${options.key}-${block.index}`,
-          text: block.text.replace(/[*_`~]/g, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"),
+          text: formatted ? "" : block.text,
+          label: block.text,
           checked: block.checked,
           disabled: !toggle,
           onChange: () => toggle?.(),
         }),
+        ...(formatted ? [ui.col({ grow: 1, minW: 0 }, [markdown(block.text)])] : []),
       ])
     }
     if (block.kind === "image") {

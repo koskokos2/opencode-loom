@@ -2,17 +2,16 @@ import { afterEach, expect, mock, test } from "bun:test"
 import { createArchive } from "../../gui/archive"
 import { createFork } from "../../gui/fork"
 import { gitEvents } from "../../gui/git-events"
+import { tasks } from "../support/tasks"
 
 mock.module("@opencode/ui", () => ({}))
 const { moveTargets } = await import("../../gui/move-targets")
+const { sessionActions } = await import("../../gui/session-actions")
 const { rowAt, rowHeight } = await import("../../gui/row-layout")
 const { folderDrag } = await import("../../gui/folder-drag")
 
-const original = globalThis.task
-afterEach(() => {
-  if (original) globalThis.task = original
-  else delete globalThis.task
-})
+let timers
+afterEach(() => timers?.restore())
 
 function signal() {
   const callbacks = []
@@ -28,7 +27,9 @@ function workspace(go) {
   let routed
   let now = 1000
   let tabs = []
-  const group = { path: "/app", name: "app", items: [item("a", 3), item("b", 2), item("c", 1)] }
+  const items = [item("a", 3), item("b", 2), item("c", 1)]
+  const group = { path: "/app", name: "app", key: "p\n/app", items }
+  const server = { folders: ["/app"], states: [{ directory: "/app" }] }
   const RoutedChanged = signal()
   const ctx = {
     Disposing: signal(),
@@ -42,7 +43,7 @@ function workspace(go) {
         },
         RequestAsync: async (method, path, body) => {
           requests.push([method, path, body])
-          return { ok: true }
+          return { ok: true, json: server.folders.map((directory) => ({ directory })) }
         },
       },
       Sessions: { Routed: () => routed, RoutedChanged, Get: () => undefined },
@@ -61,10 +62,18 @@ function workspace(go) {
     unread: () => new Set(),
     held: () => undefined,
     archiving: new Set(),
+    projects: () => [{ id: "p", canonical: "/main", directories: ["/main", "/app"] }],
+    rpc: async (_method, { directories }) => {
+      requests.push(["gitState", ...directories])
+      return { states: server.states }
+    },
   }
   return {
     ctx,
     data,
+    group,
+    server,
+    worktreesChanged: (projectID = "p") => events.get("worktree.updated").Fire({ data: { projectID } }),
     events,
     opened,
     requests,
@@ -74,7 +83,7 @@ function workspace(go) {
       RoutedChanged.Fire(routed)
     },
     /** Desktop delivers other events before it reports the new route. */
-    drift: () => (routed = undefined),
+    drift: (id) => (routed = id && { id, serverId: "local" }),
     wait: (ms) => (now += ms),
     tabs: (ids) => (tabs = ids.map((sessionId) => ({ server: "local", sessionId }))),
     archived: (sessionID) => events.get("session.archived").Fire({ data: { sessionID } }),
@@ -121,6 +130,82 @@ test("archiving the open session elsewhere follows the setting, even after its t
   expect(stay.opened).toEqual([])
 })
 
+/** A window on session "a" of a worktree that another window deletes. */
+function elsewhere(go) {
+  const w = workspace(go)
+  createArchive(w.ctx, w.data)
+  w.go("a")
+  w.server.folders = ["/main"]
+  w.server.states = []
+  return w
+}
+
+test("a session archived with its deleted worktree leads to the main folder, or the previous session outside it", async () => {
+  const next = elsewhere("next")
+  next.worktreesChanged()
+  for (const id of ["a", "b", "c"]) next.archived(id)
+  await Bun.sleep(0)
+  expect(next.opened).toEqual(["/main"])
+
+  const previous = elsewhere("previous")
+  previous.group.items.push(item("other", 0))
+  previous.data.index.list = () =>
+    previous.group.items.map((s) => ({ ...s, directory: s.id === "other" ? "/main" : "/app" }))
+  for (const id of ["other", "b", "a"]) previous.go(id)
+  previous.worktreesChanged()
+  previous.archived("a")
+  await Bun.sleep(0)
+  expect(previous.opened).toEqual(["other"])
+
+  const stay = elsewhere("stay")
+  stay.worktreesChanged()
+  stay.archived("a")
+  await Bun.sleep(0)
+  expect(stay.opened).toEqual([])
+})
+
+test("a folder that's still there is followed as the setting says after its project's worktrees change", async () => {
+  // Another worktree changed; the folder is inside a checkout; the list can't be read; another project's changed.
+  for (const change of [
+    (w) => (w.server.folders = ["/main", "/app"]),
+    (w) => (w.server.states = [{ directory: "/app" }]),
+    (w) => (w.ctx.services.Server.RequestAsync = async () => ({ ok: false, status: 0 })),
+    (w) => (w.data.rpc = async () => Promise.reject(new Error("Offline"))),
+  ]) {
+    const w = elsewhere("next")
+    change(w)
+    w.worktreesChanged()
+    w.archived("a")
+    await Bun.sleep(0)
+    expect(w.opened).toEqual(["b"])
+  }
+  const w = elsewhere("next")
+  w.worktreesChanged("another")
+  w.archived("a")
+  expect(w.opened).toEqual(["b"])
+})
+
+test("archiving here still moves on when Desktop closes the tab during the folder check", async () => {
+  const w = workspace("next")
+  const archive = createArchive(w.ctx, w.data)
+  w.go("a")
+  w.worktreesChanged()
+  await archive(w.data.find("a").item, "/api/session/a")
+  w.go("c")
+  await Bun.sleep(0)
+  expect(w.opened).toEqual(["b"])
+})
+
+test("a session opened while the folder is checked stays open", async () => {
+  const w = elsewhere("next")
+  w.worktreesChanged()
+  w.archived("a")
+  w.go("z")
+  w.wait(5000)
+  await Bun.sleep(0)
+  expect(w.opened).toEqual([])
+})
+
 test("Undo reopens an archived session only if it had a tab, and Loom's own archive isn't counted twice", async () => {
   const w = workspace("next")
   const archive = createArchive(w.ctx, w.data)
@@ -140,14 +225,104 @@ test("Undo reopens an archived session only if it had a tab, and Loom's own arch
   expect(w.opened).toEqual(["b", "a"])
 })
 
-test("Fork lists prompts across pages and restores the chosen one in the fork's composer", async () => {
-  const jobs = []
-  globalThis.task = {
-    delay: (_, fn) => {
-      jobs.push(fn)
-      return { cancel: () => {} }
+/** A window with tabs for "a" and "z" whose archive of "a" waits for its answer. */
+function archivingWithTabs(go) {
+  const w = workspace(go)
+  w.group.items.push(item("z", 0))
+  w.tabs(["a", "z"])
+  let answer
+  w.ctx.services.Server.RequestAsync = () => new Promise((resolve) => (answer = () => resolve({ ok: true })))
+  const archive = createArchive(w.ctx, w.data)
+  w.go("c")
+  w.go("a")
+  const done = archive(w.data.find("a").item, "/api/session/a")
+  return {
+    ...w,
+    /** Desktop closes the tab and shows the next one, tells of the archive, and only then of the new route. */
+    closed: (next) => {
+      w.drift(next)
+      w.archived("a")
+      w.go(next)
     },
+    answer: () => (answer(), done),
   }
+}
+
+test("Loom's own archive follows the setting after Desktop shows the next tab, whichever answer comes first", async () => {
+  for (const [go, opened] of [
+    ["previous", ["c"]],
+    ["next", ["b"]],
+    ["stay", []],
+  ])
+    for (const next of ["z", undefined]) {
+      const early = archivingWithTabs(go)
+      early.closed(next)
+      expect(early.opened).toEqual(opened)
+      await early.answer()
+      expect(early.opened).toEqual(opened)
+
+      const late = archivingWithTabs(go)
+      await late.answer()
+      expect(late.opened).toEqual(opened)
+      late.closed(next)
+      expect(late.opened).toEqual(opened)
+    }
+})
+
+test("someone who opened another session during a slow archive stays there", async () => {
+  for (const chosen of ["z", undefined])
+    for (const first of ["closed", "answer"]) {
+      const w = archivingWithTabs("previous")
+      w.go(chosen)
+      if (first === "closed") w.archived("a")
+      await w.answer()
+      if (first === "answer") w.archived("a")
+      expect(w.opened).toEqual([])
+    }
+})
+
+test("an archive with a deleted worktree still leads to the main folder after Desktop shows the next tab", async () => {
+  const w = archivingWithTabs("next")
+  w.server.folders = ["/main"]
+  w.server.states = []
+  w.ctx.services.Server.RequestAsync = async () => ({ ok: true, json: [{ directory: "/main" }] })
+  w.worktreesChanged()
+  w.closed("z")
+  await Bun.sleep(0)
+  expect(w.opened).toEqual(["/main"])
+})
+
+test("an archive that never got an answer says so, and a later one elsewhere still moves on", async () => {
+  const w = workspace("next")
+  const { Server } = w.ctx.services
+  const { RequestAsync } = Server
+  const alerts = []
+  Server.IsLive = () => true
+  w.ctx.services.Dialog = { AlertAsync: async (alert) => alerts.push(alert) }
+  const { archive } = sessionActions(w.ctx, w.data, () => {})
+  w.go("a")
+  for (const [reply, body] of [
+    [() => Promise.reject(new Error("Connection lost")), "Connection lost"],
+    [async () => ({ ok: false }), "Could not update the session"],
+  ]) {
+    Server.RequestAsync = reply
+    await archive(w.data.find("a").item, w.data.find("a").group, false)
+    expect(alerts.pop()).toEqual({ title: "Session action failed", body })
+    expect(w.data.archiving.size).toBe(0)
+  }
+  expect(w.toasts).toEqual([])
+  expect(w.opened).toEqual([])
+  w.archived("a")
+  expect(w.opened).toEqual(["b"])
+
+  // The same session can be archived again.
+  Server.RequestAsync = RequestAsync
+  await archive(w.data.find("a").item, w.data.find("a").group, false)
+  expect(w.toasts).toHaveLength(1)
+})
+
+test("Fork lists prompts across pages and restores the chosen one in the fork's composer", async () => {
+  timers = tasks()
   const prompt = (id, text) => ({ id, type: "user", text, time: { created: 5 } })
   const requests = []
   const written = []
@@ -187,15 +362,15 @@ test("Fork lists prompts across pages and restores the chosen one in the fork's 
     "/api/session/s/fork",
   ])
   expect(requests.at(-1)[2]).toEqual({ before: "m1" })
-  jobs.pop()()
+  timers.step()
   expect(written).toEqual([])
   window.routed = { id: "fork", serverId: "local" }
-  jobs.pop()()
+  timers.step()
   expect(written).toEqual(["First\n  prompt"])
   choice = shown[0].value
   await fork("/api/session/s", () => {})
   expect(requests.at(-1)[2]).toEqual({})
-  expect(jobs).toHaveLength(0)
+  expect(timers.waiting.size).toBe(0)
   choice = null
   await fork("/api/session/s", () => {})
   expect(requests.at(-1)[0]).toBe("GET")
@@ -216,7 +391,7 @@ test("Move lists the project's own folders first, by recent activity and without
   expect(options[0].description).toStartWith("fix/totals · 1 session, ")
 })
 
-test("Git counts follow each step that touched files and each finished shell command", () => {
+test("Git counts follow each step that touched files, each finished shell command and changes made outside", () => {
   const w = workspace("stay")
   const touched = []
   let all = 0
@@ -226,13 +401,17 @@ test("Git counts follow each step that touched files and each finished shell com
     touchAll: () => all++,
     fetched: () => {},
   })
-  const step = w.events.get("session.step.ended")
-  step.Fire({ directory: "/app", data: { sessionID: "a", files: [] } })
+  // Desktop puts an event's folder inside its payload.
+  const fire = (type, directory, data) =>
+    w.events.get(type).Fire({ type, serverId: "local", data: { ...data, eventLocation: { directory } } })
+  fire("session.step.ended", "/app", { sessionID: "a", files: [] })
   expect(touched).toEqual([])
-  step.Fire({ directory: "/app", data: { sessionID: "a", files: ["x.ts"] } })
-  step.Fire({ directory: "/lib", data: { sessionID: "a" } })
-  w.events.get("session.shell.ended").Fire({ directory: "/tools", data: { sessionID: "a" } })
-  expect(touched).toEqual(["/app", "/lib", "/tools"])
+  fire("session.step.ended", "/app", { sessionID: "a", files: ["x.ts"] })
+  fire("session.step.ended", "/lib", { sessionID: "a" })
+  fire("session.shell.ended", "/tools", { sessionID: "a" })
+  fire("vcs.branch.updated", "/docs", { branch: "topic" })
+  fire("file.edited", "/site", { file: "x.ts" })
+  expect(touched).toEqual(["/app", "/lib", "/tools", "/docs", "/site"])
   expect(all).toBe(0)
 })
 

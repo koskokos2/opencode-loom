@@ -32,6 +32,7 @@ export const Q = {
   earlier: "/on PullRequestReviewThread/",
   viewed: "/viewerViewedState/",
   branches: "/^query=query \\{ viewer \\{ login \\} r0:/",
+  names: "/^query=query \\{ r0: repository\\(/",
   reviewSearch:
     "/search\\(query: \\$q, type: ISSUE, first: \\$n\\) \\{ nodes \\{ \\.\\.\\. on PullRequest \\{ id number title url isDraft state/",
   reviewNumber: "/pullRequest\\(number: \\$number\\) \\{ id number title/",

@@ -2,9 +2,11 @@ const { panelRoute } = require("./panel-history")
 const { prKey } = require("./generated/pr-queue")
 /** @typedef {import("./changes-embed").Binding} Binding */
 /** @typedef {import("./pr-history").Detail} Detail */
+/** What a PR's diff is read from. @typedef {Pick<Detail,"repo"|"number"|"id"|"viewer"|"headSha"|"base"|"baseSha"|"branch"|"fork">} Revision */
+/** @typedef {(ref:{repo:string,number:number})=>{pr:Revision,at:number}|undefined} Known */
 /** @typedef {{directory:string,repo:string,number:number,branch:string,base:string,baseSha?:string,headSha:string,commits:RpcResults["gitCommits"]}} Source */
 
-/** @param {Rpc} rpc @param {Detail} pr @param {string} directory @param {()=>boolean} active @returns {Promise<Source|undefined>} */
+/** @param {Rpc} rpc @param {Revision} pr @param {string} directory @param {()=>boolean} active @returns {Promise<Source|undefined>} */
 async function localSource(rpc, pr, directory, active) {
   if (!active()) return
   if (!pr.headSha || !pr.base) throw Error("Could not verify the PR revision.")
@@ -50,7 +52,7 @@ async function clonesOf(data, directory, name, active) {
 }
 /** The folder already in use stays while it still has the repository. Otherwise a folder on the PR's branch comes
  * first, then the session's own folder, then any other clone.
- * @param {TreeData} data @param {string} directory @param {Detail} pr @param {string|undefined} used @param {()=>boolean} active */
+ * @param {TreeData} data @param {string} directory @param {Revision} pr @param {string|undefined} used @param {()=>boolean} active */
 async function bestClone(data, directory, pr, used, active) {
   const folders = await clonesOf(data, directory, pr.repo, active)
   if (used && folders.includes(used)) return used
@@ -58,7 +60,7 @@ async function bestClone(data, directory, pr, used, active) {
     (pr.branch && data.git.get(path)?.branch === pr.branch ? 0 : 2) + (path === directory ? 0 : 1)
   return folders.sort((a, b) => rank(a) - rank(b))[0]
 }
-/** @typedef {{source?:Source,pr?:Detail}} Shown */
+/** @typedef {{source?:Source,pr?:Revision}} Shown */
 /** What the page needs to know about the PR it shows. @param {Shown} shown */
 function pagePr({ source, pr }) {
   return {
@@ -70,7 +72,7 @@ function pagePr({ source, pr }) {
       : undefined,
   }
 }
-/** @param {Detail|undefined} a @param {Detail} b */
+/** @param {Revision|undefined} a @param {Revision} b */
 const samePr = (a, b) =>
   a?.id === b.id &&
   a.headSha === b.headSha &&
@@ -80,16 +82,21 @@ const samePr = (a, b) =>
   a.viewer === b.viewer
 const CHECK_SECONDS = 30
 const FOCUS_AGE_MS = 15000
+const KEPT = 8
 /** Keeps a PR's Changes tab on the PR's latest commits. New commits are fetched first and then offered to the page,
  * which keeps the diff it shows until it accepts them.
  * @param {WindowContext} ctx @param {TreeData} data @param {(binding:Binding,message:object)=>boolean} send
- * @param {(pr:Detail)=>void} [seen] Hears what GitHub last said about the PR. */
-function sources(ctx, data, send, seen) {
+ * @param {(pr:Detail)=>void} [seen] Hears what GitHub last said about the PR.
+ * @param {Known} [known] What the PR panel last read, so the diff opens without waiting for GitHub. */
+function sources(ctx, data, send, seen, known) {
   const { Toast, Layout, System } = ctx.services
   /** @type {Binding|undefined} */
   let current
   /** @type {Shown} */
   let shown = {}
+  // Tabs shown earlier, which open again as they were while GitHub is asked for anything newer.
+  /** @type {Map<string,{shown:Shown,at:number}>} */
+  const kept = new Map()
   /** @type {{id:number,next:Shown,sent:boolean}[]} */
   let offers = []
   let offerId = 0
@@ -99,6 +106,8 @@ function sources(ctx, data, send, seen) {
   let failed = false
   /** A clone has the repository but couldn't be read, so GitHub's diff stands in for it. */
   let unread = false
+  /** The clone is remembered from an earlier visit, so its folder may be gone. */
+  let unverified = false
   /** Refresh was pressed while another check ran. */
   let again = false
   let compares = 0
@@ -126,7 +135,18 @@ function sources(ctx, data, send, seen) {
       // The caller keeps what it shows.
     }
   }
-  /** @param {Binding} b @param {Detail} pr @returns {Promise<Shown & {failed?:boolean}>} */
+  /** Everything the diff needs, which GitHub answers several times faster than the full details.
+   * @param {{repo:string,number:number}} ref @returns {Promise<Revision|undefined>} */
+  async function revision(ref) {
+    try {
+      const { pr } = await data.rpc("githubPullRequestSummary", ref)
+      if (pr?.headSha && prKey(pr) === prKey(ref)) return pr
+    } catch {
+      // The full details stand in for it.
+    }
+    return details(ref)
+  }
+  /** @param {Binding} b @param {Revision} pr @returns {Promise<Shown & {failed?:boolean}>} */
   async function resolve(b, pr) {
     const active = () => current === b
     try {
@@ -142,20 +162,56 @@ function sources(ctx, data, send, seen) {
     current = b
     const ref = refOf(b)
     if (!ref) return render({})
-    void (async () => {
-      const pr = await details(ref)
-      if (current !== b) return
-      // Without a clone, GitHub's diff is still available. Without verified details it is read-only.
-      const next = pr ? await resolve(b, pr) : {}
-      if (current !== b) return
+    const read = known?.(ref)
+    /** @param {Shown & {failed?:boolean}} next @param {number} at */
+    const show = (next, at) => {
       shown = { pr: next.pr, source: next.source }
-      unread = "failed" in next && !!next.failed
+      unread = !!next.failed
       rendered = true
-      checkedAt = System.Now()
+      checkedAt = at
       render(shown)
       void compare(b)
       schedule(b)
+      // The panel can have read something newer in the meantime.
+      const latest = known?.(ref)
+      if (System.Now() - at >= FOCUS_AGE_MS || (latest && latest.at > at && !samePr(shown.pr, latest.pr)))
+        void check(b, { clones: true })
+    }
+    const before = kept.get(keyOf(b, ref))
+    if (before) {
+      unverified = true
+      return show(before.shown, before.at)
+    }
+    void (async () => {
+      let at = read?.at ?? System.Now()
+      let pr = read?.pr ?? (await revision(ref))
+      if (current !== b) return
+      // Without a clone, GitHub's diff is still available. Without verified details it is read-only.
+      let next = pr ? await resolve(b, pr) : {}
+      if (current !== b) return
+      if (read && next.failed) {
+        // The PR may have moved since the panel read it.
+        at = System.Now()
+        pr = await revision(ref)
+        if (current !== b) return
+        if (pr && !samePr(read.pr, pr)) next = await resolve(b, pr)
+        if (current !== b) return
+      }
+      show(next, at)
     })()
+  }
+  /** @param {Binding} b @param {{repo:string,number:number}} ref */
+  const keyOf = (b, ref) => `${b.directory}\n${prKey(ref)}`
+  /** Remembers the tab being left. */
+  function keep() {
+    const ref = current && refOf(current)
+    if (!current || !ref || !rendered) return
+    const key = keyOf(current, ref)
+    kept.delete(key)
+    if (!shown.pr || unread) return
+    // Commits the page hasn't taken yet have to be offered again.
+    kept.set(key, { shown, at: failed || offers.length ? -Infinity : checkedAt })
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value ?? "")
   }
   /** @param {Binding} b */
   function schedule(b) {
@@ -227,22 +283,24 @@ function sources(ctx, data, send, seen) {
     void compare(b)
   }
   /** What the page should move to, or nothing when it's up to date.
-   * @param {Binding} b @param {Detail} pr @param {boolean} clones @returns {Promise<Shown & {failed?:boolean}|undefined>} */
+   * @param {Binding} b @param {Revision} pr @param {boolean} clones @returns {Promise<Shown & {failed?:boolean}|undefined>} */
   async function prepare(b, pr, clones) {
     const latest = offers.at(-1)?.next ?? shown
-    if (samePr(latest.pr, pr) && !failed && !unread && (latest.source || !clones)) return
+    if (samePr(latest.pr, pr) && !failed && !unread && !unverified && (latest.source || !clones)) return
     const next = await resolve(b, pr)
     if (current !== b) return
+    unverified = false
     unread = !!next.failed
     if (next.failed && shown.source) return next
     if (samePr(latest.pr, pr) && latest.source?.directory === next.source?.directory && !failed) return
     return { pr, source: next.source }
   }
   function reset() {
+    keep()
     current = undefined
     shown = {}
     offers = []
-    rendered = checking = failed = unread = again = false
+    rendered = checking = failed = unread = unverified = again = false
     behind = 0
     timer?.cancel()
     timer = undefined

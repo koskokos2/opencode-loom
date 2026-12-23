@@ -17,7 +17,8 @@ export function pageToasts(send: (message: unknown) => boolean) {
   let timer: number | undefined
   const runs = new Map<string, (() => void)[]>()
   let seq = 0
-  function show(spec: ToastSpec) {
+  /** `draft` is the commit message its button uses, which the host keeps for when this page is gone. */
+  function show(spec: ToastSpec, draft?: string) {
     const buttons = [
       ...(spec.actions ?? []),
       ...(spec.action ? [{ label: spec.action.label, run: spec.action.onClick }] : []),
@@ -36,6 +37,7 @@ export function pageToasts(send: (message: unknown) => boolean) {
       description: spec.description?.slice(0, 2000),
       error: spec.variant === "error",
       actions: buttons.map(({ label }) => label),
+      draft,
     })
     if (sent) return
     setFeedback(spec.description ? `${spec.title} · ${spec.description.slice(0, 240)}` : spec.title)

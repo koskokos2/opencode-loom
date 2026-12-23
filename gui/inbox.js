@@ -1,10 +1,14 @@
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { savedValue } = require("./stores")
 const { notices, partition, midnight, afterChecks } = require("./inbox-model")
+const { checksWait } = require("./generated/pr-queue")
+const { snoozedRequests } = require("./inbox-requests")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { mark } = require("./activity")
 const { choiceChip } = require("./picker-controls")
+const { prStatus, prStatusRow } = require("./inbox-status")
 
 /** @typedef {import("./inbox-model").Notice} Notice */
 /** @typedef {import("./inbox-model").Rule} Rule */
@@ -15,6 +19,8 @@ function inboxState(ctx, data, records, tree, unreadOf) {
   const { Store, System, I18n } = ctx.services
   /** @type {StoreValue<{list:Rule[]}>} */
   const rules = savedValue(Store, "snoozed", { list: [] })
+  const requests = snoozedRequests(ctx, data, rules)
+  const wait = checksWait()
   const changed = ctx.CreateSignal()
   /** @type {TaskHandle|undefined} */
   let timer
@@ -36,7 +42,10 @@ function inboxState(ctx, data, records, tree, unreadOf) {
     const keep = afterChecks(list, prs)
     if (keep.length !== list.length) rules.Set({ list: keep })
   }
-  data.onBranchPrs(checked)
+  data.onBranchPrs((prs) => {
+    checked(prs)
+    records.branchesRead(prs)
+  })
   records.onLists(checked)
   ctx.Disposing.Connect(() => {
     timer?.cancel()
@@ -59,42 +68,52 @@ function inboxState(ctx, data, records, tree, unreadOf) {
       return cache
     const entries = notices(data, lists, tree.git.failures.values(), records.merges.list(), unreadOf)
     const { list } = rules.Get()
-    const view = partition(entries, list, now)
+    const view = partition(entries, list, now, wait)
     // Never mutate a store during render. Check the version again in case
     // another window snoozed something before the deferred write.
     cleanup?.cancel()
-    if (view.keep.length !== list.length)
+    if (view.keep.length !== list.length || view.keep.some((rule, i) => rule !== list[i]))
       cleanup = task.defer(() => {
         if (saved === rules.Version() && generation === data.generation() && version === records.snapshot().version)
           rules.Set({ list: view.keep })
       })
-    const expires = Math.min(...view.keep.filter((rule) => rule.until > 0).map((rule) => rule.until), Infinity)
+    const expires = Math.min(...view.keep.filter((rule) => rule.until > 0).map((rule) => rule.until), wait.next(now))
     timer?.cancel()
-    if (Number.isFinite(expires)) timer = task.delay(Math.max(0.05, (expires - now) / 1000), reset)
+    if (Number.isFinite(expires))
+      timer = task.delay(Math.max(0.05, (expires - now) / 1000), () => {
+        timer = undefined
+        reset()
+      })
     cache = { generation, version, saved, entries, view, expires }
     return cache
   }
-  /** @param {Notice} row @param {string} choice */
+  /** Keeps the version the person chose from, so an update that arrived while the menu was open counts as one.
+   * @param {Notice} row @param {string} choice @returns {boolean} False when such an update has already ended the snooze. */
   function snooze(row, choice) {
     const now = System.Now()
     const list = rules.Get().list.filter((rule) => rule.key !== row.key && (rule.until <= 0 || rule.until > now))
     if (choice !== "restore") {
       const until =
         choice === "tomorrow" ? midnight(now, (t) => I18n.Date(t, "monthDayYear")) : choice === "checks" ? -1 : 0
-      list.push({ key: row.key, version: row.version, until })
+      const rule = { key: row.key, version: row.version, until }
+      const item = read().entries.find((entry) => entry.key === row.key)
+      if (item && partition([item], [rule], now, wait).visible.length) return false
+      list.push(rule)
     }
     rules.Set({ list: list.slice(-200) })
+    return true
   }
-  return { read, snooze }
+  return { read, snooze, watch: requests.watch }
 }
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree @param {ReturnType<typeof import("./prs").installPrs>} prs @param {()=>void} open */
 function createInbox(ctx, data, tree, { records, reader }, open) {
   const noticeList = scrollFades(ctx, "surface-1")
-  const { Dialog, Menu, Tabs, Server } = ctx.services
-  const { read, snooze } = inboxState(ctx, data, records, tree, reader.comments.label)
+  const { Dialog, Menu, Tabs, Server, Toast } = ctx.services
+  const { read, snooze, watch } = inboxState(ctx, data, records, tree, reader.comments.label)
   const editor = ctx.CreateEditor()
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   let mode = "all"
   let last = ""
   let chosen = ""
@@ -117,7 +136,7 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
   /** @param {Notice} row @param {UiEvent} [event] @param {boolean} [later] */
   async function menu(row, event, later = false) {
     const sleeping = mode === "snoozed"
-    if (sleeping && later) return snooze(row, "restore")
+    if (sleeping && later) return void snooze(row, "restore")
     const session =
       !later && row.kind === "session"
         ? tree.sessionOptions(event, row.item, row.folder, data.unread().has(row.item.id), true)
@@ -138,7 +157,7 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
           : [
               { id: "tomorrow", title: "Until tomorrow" },
               { id: "update", title: "Until the next update" },
-              ...(row.checking ? [{ id: "checks", title: "Until checks finish" }] : []),
+              ...(row.checks === "running" ? [{ id: "checks", title: "Until checks finish" }] : []),
             ]),
         ...(session?.items ?? []),
         ...(later || session
@@ -151,24 +170,21 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
             ])),
       ],
     })
-    if (
-      !choice ||
-      sleeping !== (mode === "snoozed") ||
-      !Dialog.IsOpen("switcher") ||
-      !read().entries.some((item) => item.key === row.key && item.version === row.version)
-    )
-      return
+    if (!choice || sleeping !== (mode === "snoozed") || !Dialog.IsOpen("switcher")) return
     editor.Focus()
     if (choice === "open") return visit(row)
     if (choice === "copy" && row.kind === "pr") return ctx.services.System.CopyText(row.pr.url)
     if (choice === "folder" && row.kind === "git") return tree.folderMenu(row.folder, true, event)
-    if (["restore", "tomorrow", "update", "checks"].includes(choice)) return snooze(row, choice)
+    if (["restore", "tomorrow", "update", "checks"].includes(choice)) {
+      if (!snooze(row, choice)) Toast.Show({ title: "This item changed in the meantime, so it wasn't snoozed." })
+      return
+    }
     return session?.run(choice)
   }
   /** @param {Notice} row */
   function visit(row) {
-    const item = read().entries.find((e) => e.key === row.key)
-    if (!item || item.version !== row.version) return
+    const item = read().entries.find((e) => e.key === row.key) ?? (row.kind === "pr" ? row : undefined)
+    if (!item) return void Toast.Show({ title: "This item is no longer in the Inbox." })
     if (item.kind === "collision") return tree.compare(item.conflict)
     if (item.kind === "failure") return tree.git.show(item.run)
     if (item.kind === "git") return void data.changes.restore(item.folder.path)
@@ -238,6 +254,8 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
     if (chosen && chosen !== selected?.key) chosen = ""
     const items = rows
     const action = sleeping ? "Restore" : "Snooze"
+    const reads = records.snapshot()
+    const problem = mode === "sessions" ? undefined : prStatus(reads)
     const modes = [
       ["all", "All"],
       ["sessions", "Sessions only"],
@@ -281,6 +299,19 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
           },
         }),
       ]),
+      ...(problem
+        ? [
+            prStatusRow(
+              problem,
+              reads.listing,
+              () => {
+                void records.readLists(true)
+                editor.Focus()
+              },
+              buttons,
+            ),
+          ]
+        : []),
       items.length
         ? noticeList.list({
             key: "loom-choice-list",
@@ -339,14 +370,25 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
               ])
             },
           })
-        : ui.text(filter ? "No matches" : sleeping ? "No snoozed items" : "Nothing needs your attention.", {
-            pad: 12,
-            size: 13,
-            color: "text-muted",
-          }),
+        : filter || sleeping || !problem
+          ? ui.text(filter ? "No matches" : sleeping ? "No snoozed items" : "Nothing needs your attention.", {
+              pad: 12,
+              size: 13,
+              color: "text-muted",
+            })
+          : ui.box({ grow: 1 }, []),
     ])
   }
-  return { editor, render, start, clear, count: () => read().view.needs.length, next }
+  return {
+    editor,
+    render,
+    start,
+    clear,
+    count: () => read().view.needs.length,
+    empty: () => !read().view.visible.length,
+    next,
+    watch,
+  }
 }
 
 /** @param {Notice} row */

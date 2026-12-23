@@ -170,7 +170,7 @@ def check_review(out, env, repo, launch, tap, key, request):
     assert (out / "checkouts").read_text().splitlines() == [path]
     git(target, "branch", "-m", "previous-review")
     refunds = out / "refunds"
-    scroll = {"type": "scroll", "x": 600, "y": 475, "dy": -230, "t": 4.3, "dur": 0.4}
+    scroll = {"type": "scroll", "x": 600, "y": 475, "dy": -230, "t": 4.3, "dur": 0.4, "after": dirty}
     backed = launch("backup", choose + [scroll, tap(dirty, 5.3), tap("loom-review-confirm", 6)], 10)
     assert "loom-detail-title" in backed
     assert git(refunds, "branch", "--show-current") == "contributor/test"

@@ -27,10 +27,11 @@ function wholeHunks(lines) {
   let after = 0
   for (const line of lines) {
     if (!before && !after) {
-      const hunk = /^@@ -\d+,(\d+) \+\d+,(\d+) @@$/.exec(line)
+      // Git leaves out a count of one.
+      const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@$/.exec(line)
       if (hunk) {
-        before = Number(hunk[1])
-        after = Number(hunk[2])
+        before = Number(hunk[1] || 1)
+        after = Number(hunk[2] || 1)
         continue
       }
     }
@@ -40,6 +41,22 @@ function wholeHunks(lines) {
     if (!/^[-+ ]/.test(line) || before < 0 || after < 0) return false
   }
   return !before && !after
+}
+/** The file a whole-file creation patch adds, or undefined for any other patch. Every header has to name that one file.
+ * @param {string[]} lines */
+function createdPath(lines) {
+  if (lines.length < 6) return
+  const [diff, mode, from, to, hunk, ...body] = lines
+  const path = to.startsWith("+++ b/") ? to.slice(6) : ""
+  if (
+    path &&
+    diff === `diff --git a/${path} b/${path}` &&
+    /^new file mode (?:100644|100755|120000)$/.test(mode) &&
+    from === "--- /dev/null" &&
+    /^@@ -0,0 \+1(?:,\d+)? @@$/.test(hunk) &&
+    body.every((line) => line[0] === "+" || line === "\\ No newline at end of file")
+  )
+    return path
 }
 /** @param {Rpc} rpc @param {string} directory @param {Map<string,File>} files @param {unknown} method @param {Record<string,unknown>} input @param {string|undefined} instructions @returns {Operation} */
 function operation(rpc, directory, files, method, input, instructions) {
@@ -63,16 +80,18 @@ function operation(rpc, directory, files, method, input, instructions) {
     )
       throw Error("The selection changed.")
     const all = [...tracked, ...untracked]
+    // A file from `git add -N` has no earlier version, so discarding it deletes it.
+    const created = all.filter((path) => ["?", "A"].includes(files.get(path)?.unstaged ?? "")).length
     const listed = all.length > 1 ? all.slice(0, 8).concat(all.length > 8 ? [`and ${all.length - 8} more`] : []) : []
     return {
       title: "Discard changes",
       danger: true,
       question: all.length === 1 ? `Discard changes in ${base(all[0])}?` : `Discard changes in ${all.length} files?`,
       confirmation: [
-        !untracked.length
-          ? `${tracked.length === 1 ? "The file goes back to its" : "The files go back to their"} last staged or committed version. This can't be undone.`
-          : !tracked.length
-            ? `${untracked.length === 1 ? "The new file is" : "The new files are"} deleted. This can't be undone.`
+        !created
+          ? `${all.length === 1 ? "The file goes back to its" : "The files go back to their"} last staged or committed version. This can't be undone.`
+          : created === all.length
+            ? `${created === 1 ? "The new file is" : "The new files are"} deleted. This can't be undone.`
             : "New files are deleted, and changed files go back to their last staged or committed version. This can't be undone.",
         ...(listed.length ? ["", ...listed] : []),
       ].join("\n"),
@@ -88,17 +107,26 @@ function operation(rpc, directory, files, method, input, instructions) {
       patch.includes("\0")
     )
       throw Error("Invalid or oversized patch.")
-    const [a, b, ...lines] = patch.split("\n")
-    const [path] = paths([a.slice(6)], files)
+    const all = patch.split("\n")
+    const created = createdPath(all.slice(0, -1))
+    const [path] = paths([created ?? all[0].slice(6)], files)
+    const lines = all.slice(created === undefined ? 2 : 4)
     if (
-      a !== "--- a/" + path ||
-      b !== "+++ b/" + path ||
+      (created === undefined && (all[0] !== "--- a/" + path || all[1] !== "+++ b/" + path)) ||
       !lines[0]?.startsWith("@@ ") ||
       lines.at(-1) !== "" ||
       !wholeHunks(lines.slice(0, -1))
     )
       throw Error("Expected one file patch.")
-    if (!files.get(path)?.[target === "unstage" ? "staged" : "unstaged"]) throw Error("Refresh the file first.")
+    const file = files.get(path)
+    // Unstaging a new file leaves it untracked, which is where undoing that finds it.
+    const listed =
+      created === undefined
+        ? file?.[target === "unstage" ? "staged" : "unstaged"]
+        : target === "unstage"
+          ? file?.staged === "A"
+          : target === "stage" && (!file?.staged || file.staged === "D") && file?.unstaged === "?"
+    if (!listed) throw Error("Refresh the file first.")
     return {
       title: target === "stage" ? "Stage selection" : target === "unstage" ? "Unstage selection" : "Discard selection",
       danger: target === "discard",
@@ -155,20 +183,28 @@ function checkOverlaps(edits, reviewed) {
     if (!reviewed?.has(edit)) throw Error("Overlapping edits changed. Review the changes and start again.")
 }
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./git-actions").installGit>} git @param {import("./changes-embed").Binding} binding @param {()=>void} exit @param {string|undefined} instructions
- * @param {()=>void} [settled] The person cancelled, or already saw why the write was refused. */
-function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
+ * @param {()=>void} [settled] The person cancelled, or already saw why the write was refused. @param {()=>void} [committed] */
+function workingWrites(ctx, data, git, binding, exit, instructions, settled, committed) {
   const { Sessions, Dialog, Layout, Toast, System } = ctx.services
   const { directory, sessionId } = binding
-  /** @type {{version:string,snapshot:string,edits:Set<string>}|undefined} */
+  /** @type {{snapshot:string,edits:Set<string>}|undefined} */
   let draft
   /** @type {{state?:GitState,edits:Set<string>,version?:string}|undefined} */
   let approved
-  /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {()=>boolean} current */
+  /** Whether commits were made since. A folder that can't be read counts as unchanged. @param {GitState} before */
+  async function headMoved(before) {
+    const read = await data.rpc("gitState", { directories: [directory], fresh: true }).catch(() => undefined)
+    const now = read?.states.find((s) => s.directory === directory)
+    return !!now && now.head !== before.head
+  }
+  /** @param {unknown} method @param {Record<string,unknown>} input @param {Map<string,File>} files @param {string} version @param {(edited?:boolean)=>boolean} current Whether the page still waits for this write. `edited` allows files to have changed. */
   async function write(method, input, files, version, current) {
+    // The rocket's commit is held to the staged snapshot by the server, so edits to other files don't stop it.
+    const shipping = method === "gitCommit" && input.snapshot !== undefined
     const active = () => {
       const session = Sessions.Routed()
       return (
-        current() &&
+        current(shipping) &&
         binding.tab === "changes" &&
         session?.serverId === "local" &&
         session.id === sessionId &&
@@ -177,16 +213,18 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
       )
     }
     if (!active() || !version) throw Error("Inactive checkout")
-    const release = git.reserve(directory)
+    /** @type {(()=>void)|undefined} */
+    let release
     const check = async () => {
       const { states } = await data.rpc("gitState", { directories: [directory], fresh: true })
       const state = states.find((s) => s.directory === directory)
-      const list = await data.rpc("gitChanges", { directory, since: version })
-      if (!state || !list.unchanged || list.truncated || !active() || git.busy(directory))
+      const same = shipping || (await data.rpc("gitChanges", { directory, since: version })).unchanged
+      if (!state || !same || !active() || git.busy(directory))
         throw Error("Checkout changed or an agent is active. Refresh and review the changes.")
       return state
     }
     try {
+      release = git.reserve(directory)
       const overlap = () => overlappingEdits(data, directory)
       // Only the next write can use a preflight. Successful staging carries
       // it forward to the draft; a stopped rocket leaves manual writes alone.
@@ -217,11 +255,7 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
         return { ok: true }
       }
       const op = operation(data.rpc, directory, files, method, input, instructions)
-      if (
-        method === "gitCommit" &&
-        input.snapshot !== undefined &&
-        (draft?.version !== version || draft.snapshot !== input.snapshot)
-      )
+      if (shipping && draft?.snapshot !== input.snapshot)
         throw Error("The staged changes moved. Review them and draft again.")
       const state = await check()
       const edits = overlap()
@@ -236,7 +270,7 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
           throw Error("The checkout changed. Review the changes and start again.")
         checkOverlaps(edits, permission?.edits)
       }
-      if (method === "gitCommit" && input.snapshot !== undefined) checkOverlaps(edits, draft?.edits)
+      if (shipping) checkOverlaps(edits, draft?.edits)
       // Both commit actions stay in the viewer. Discards require approval.
       if (op.confirmation) {
         exit()
@@ -259,6 +293,11 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
       }
       if (!active() || !sameCheckout(state, await check())) throw Error("The checkout changed.")
       checkOverlaps(overlap(), edits)
+      // Drafting only reads, and the model can take minutes, so files can be staged meanwhile.
+      if (method === "gitDraftCommit") {
+        release()
+        release = undefined
+      }
       const result = await op.run().catch(() => {
         return {
           ok: false,
@@ -268,12 +307,17 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
         }
       })
       const unconfirmed = "unconfirmed" in result
+      const outdated = method === "gitDraftCommit" && result.ok && (await headMoved(state))
       if (staging && result.ok) approved = { state, edits }
       // A normal draft is editable text. Only the rocket binds the staged
       // snapshot; drafting before staging must still allow a manual commit.
       if (result.ok && "message" in result)
-        draft = input.shipping === true && result.snapshot ? { version, snapshot: result.snapshot, edits } : undefined
-      if ("committed" in result && result.committed) draft = undefined
+        draft =
+          input.shipping === true && result.snapshot && !outdated ? { snapshot: result.snapshot, edits } : undefined
+      if ("committed" in result && result.committed) {
+        draft = undefined
+        committed?.()
+      }
       const action = failureAction(method, input.target, result)
       if ("committed" in result && result.committed) {
         git.failures.delete(JSON.stringify([directory, "commit"]))
@@ -297,7 +341,7 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
         }
         git.failures.set(key, run)
         if (git.failures.size > 20) git.failures.delete(git.failures.keys().next().value || "")
-        Toast.Show({
+        run.notice = Toast.Show({
           title: run.title + (unconfirmed ? " · Result unknown" : " failed"),
           description: output.slice(0, 220),
           actions: [{ label: "Show output", run: () => git.show(run) }],
@@ -305,14 +349,14 @@ function workingWrites(ctx, data, git, binding, exit, instructions, settled) {
       }
       data.invalidate()
       if (method !== "gitDraftCommit") data.refreshFolder(directory)
-      return result
+      return outdated ? { ...result, outdated } : result
     } catch (error) {
       const output = error instanceof Error ? error.message : "Could not complete the Git action. Check the checkout."
       Toast.Error(output)
       settled?.()
       return { ok: false, output, committed: false, pushed: false }
     } finally {
-      release()
+      release?.()
     }
   }
   return write

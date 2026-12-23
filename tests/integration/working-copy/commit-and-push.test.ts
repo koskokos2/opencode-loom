@@ -54,7 +54,7 @@ test("the rocket refuses a different staged tree, branch or HEAD and preserves l
   expect(git(remote, "rev-parse", "main")).toBe(original)
 })
 
-test("rocket hooks run on an isolated index and cannot silently add content", async () => {
+test("the rocket keeps a commit its hook added content to, but doesn't push it", async () => {
   const { local, remote } = createRemotePair()
   const model = await startPlugin({ generateText: async () => ({ text: "Reviewed" }) })
   const directory = local.dir
@@ -63,9 +63,10 @@ test("rocket hooks run on an isolated index and cannot silently add content", as
   expect(draft.snapshot).toHaveLength(64)
   installHook(local, "pre-commit", "echo late >late.txt\ngit add late.txt")
   const result = await model.rpc.gitCommit({ directory, message: "Reviewed", push: true, snapshot: draft.snapshot })
-  expect(result).toMatchObject({ changed: true, committed: false, pushed: false })
-  expect(local.git("diff", "--cached", "--name-only")).toBe("README.md")
-  expect(local.git("rev-parse", "HEAD")).toBe(git(remote, "rev-parse", "main"))
+  expect(result).toMatchObject({ ok: false, committed: true, pushed: false })
+  expect((result as CommitResult).output).toContain("changed late.txt during the commit")
+  expect(local.git("status", "--porcelain")).toBe("")
+  expect(local.git("rev-parse", "HEAD^")).toBe(git(remote, "rev-parse", "main"))
 })
 
 test("a rejected push reports the commit and still announces it", async () => {

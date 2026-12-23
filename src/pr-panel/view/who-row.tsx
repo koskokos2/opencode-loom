@@ -44,6 +44,12 @@ export type WhoRowDeps = {
   ui: Ui
 }
 
+const ApproveMark = () => (
+  <span class="wpr-approve-mark" aria-hidden="true">
+    ✓
+  </span>
+)
+
 export function createWhoRow(deps: WhoRowDeps) {
   const {
     approve,
@@ -151,8 +157,8 @@ export function createWhoRow(deps: WhoRowDeps) {
                   aria-busy={approving()}
                   onClick={() => void approve(currentPr())}
                 >
-                  {!approving() && <span aria-hidden="true">✓</span>}
-                  {ctx.t(approving() ? "pr.approving" : "pr.approve")}
+                  <ApproveMark />
+                  {ctx.t("pr.approve")}
                 </button>
               </Show>
               <Show when={canApprove(currentPr())}>
@@ -163,7 +169,7 @@ export function createWhoRow(deps: WhoRowDeps) {
                   aria-busy={requestingChanges()}
                   onClick={() => requestChangesOn(currentPr())}
                 >
-                  {ctx.t(requestingChanges() ? "pr.requestingChanges" : "pr.requestChanges")}
+                  {ctx.t("pr.requestChanges")}
                 </button>
               </Show>
               <Show when={mergeState(currentPr())}>
@@ -178,7 +184,7 @@ export function createWhoRow(deps: WhoRowDeps) {
                         aria-busy={merging()}
                         onClick={() => mergePr(currentPr())}
                       >
-                        {ctx.t(merging() ? "pr.merging" : "pr.merge")}
+                        {ctx.t("pr.merge")}
                       </button>
                     </span>
                   </ui.Tooltip>

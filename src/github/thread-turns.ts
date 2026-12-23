@@ -45,6 +45,37 @@ const THREAD_TURNS_MAX_AGE_MS = 5 * 60_000
 const THREAD_TURNS_KEPT = 200
 export const turnStamp = (viewer: string, updated: number, unresolved: number) => `${viewer}|${updated}|${unresolved}`
 
+type Pr = { repo: string; number: number }
+const keyOf = (pr: Pr) => `${pr.repo.toLowerCase()}#${pr.number}`
+
+// How many threads the PR panel last found waiting. It reads past the first 100, which is as far as the lists count.
+const panelCounts = new Map<string, { viewer: string; updated: number; waiting: number; partial: boolean }>()
+
+/** Keeps what the PR panel counted, for the lists. `partial` when it couldn't load every thread either. */
+export function rememberWaiting(pr: Pr, count: { viewer: string; updated: number; waiting: number; partial: boolean }) {
+  panelCounts.delete(keyOf(pr))
+  panelCounts.set(keyOf(pr), count)
+  while (panelCounts.size > THREAD_TURNS_KEPT) dropOldest(panelCounts)
+}
+
+/**
+ * Fills in a PR marked `moreThreads` from the PR panel's count. While the PR hasn't changed since the panel counted every
+ * thread, that settles it. Otherwise the mark stays and `waiting` is the higher of the two.
+ */
+export function settleMoreThreads(
+  pr: Pr & { waiting?: number; moreThreads?: boolean },
+  viewer: string,
+  updated: number,
+) {
+  if (!pr.moreThreads) return
+  const known = panelCounts.get(keyOf(pr))
+  const panel = known?.viewer === viewer ? known : undefined
+  if (panel && !panel.partial && panel.updated >= updated) {
+    pr.waiting = panel.waiting
+    delete pr.moreThreads
+  } else if (panel?.waiting) pr.waiting = Math.max(pr.waiting ?? 0, panel.waiting)
+}
+
 /** Sets `waiting` on the `gh` user's own PRs, as the sidebar does. */
 export const addOwnWaiting = async (prs: PullRequest[], viewer: string) => {
   for (const pr of prs) if (pr.unresolved === 0) pr.waiting = 0
@@ -53,6 +84,7 @@ export const addOwnWaiting = async (prs: PullRequest[], viewer: string) => {
       .filter((pr) => pr.unresolved > 0 && !pr.draft)
       .map((pr) => ({ pr, stamp: turnStamp(viewer, pr.updated, pr.unresolved), byOthers: false })),
   )
+  for (const pr of prs) settleMoreThreads(pr, viewer, pr.updated)
 }
 
 /**
@@ -63,7 +95,6 @@ export async function addWaiting(
   items: readonly { pr: { repo: string; number: number; waiting?: number }; stamp: string; byOthers: boolean }[],
 ) {
   const now = Date.now()
-  const keyOf = (pr: { repo: string; number: number }) => `${pr.repo.toLowerCase()}#${pr.number}`
   const due = new Map<string, (typeof items)[number]>()
   for (const item of items) {
     const known = threadTurns.get(keyOf(item.pr))

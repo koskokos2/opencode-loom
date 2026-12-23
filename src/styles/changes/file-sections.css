@@ -208,6 +208,11 @@
   min-height: 120px;
 }
 
+/* A placeholder can be as tall as the diff it stands in for, with its middle far off screen. */
+.wcp-placeholder.wcp-empty-state {
+  justify-content: flex-start;
+}
+
 /* Full opacity with muted text, so the LFS badge isn't dimmed along with the label. */
 .wcp-binary {
   display: flex;

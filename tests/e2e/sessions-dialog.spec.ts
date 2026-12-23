@@ -106,6 +106,32 @@ test.describe("Sessions dialog", () => {
     await expect(loom.sidePanel.getByRole("heading", { name: loom.fixture.pr.title })).toBeVisible()
   })
 
+  test("a PR snoozed before its branch details load stays snoozed once they do", async ({ page, loom }) => {
+    const details = "**/__loom/rpc/githubBranchPullRequests"
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(details, async (route) => {
+      await held
+      await route.continue()
+    })
+    const loaded = page.waitForResponse(details)
+    await loom.open("ses_login_form")
+    await page.keyboard.press("ControlOrMeta+Alt+i")
+    const inbox = page.getByRole("tabpanel", { name: /Inbox/ })
+    const row = inbox.getByRole("option", { name: new RegExp(literal(loom.fixture.pr.title)) })
+    await row.click({ button: "right" })
+    await page.getByText(await loom.t("inbox.update"), { exact: true }).click()
+    await expect(row).toBeHidden()
+
+    release()
+    await loaded
+    // The sidebar shows the pull request only once the details are in.
+    await expect(loom.sidebar.getByRole("button", { name: /^web-login #7/ })).toBeVisible()
+    await expect(row).toBeHidden()
+    await inbox.getByRole("button", { name: "Snoozed", exact: true }).click()
+    await expect(row).toBeVisible()
+  })
+
   test("choosing a session opens it and closes the dialog", async ({ page, loom }) => {
     await loom.open("ses_login_form")
     await page.keyboard.press("ControlOrMeta+Shift+E")

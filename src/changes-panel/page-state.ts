@@ -1,4 +1,6 @@
+import type { PrCommentPosition } from "../diff/pr-comment-position"
 import type { ImageMode, WorkMode, TurnFile } from "./modes"
+import type { BranchPullRequest } from "../rpc/github-types"
 import type { ScrollSpot } from "./scroll-spot"
 
 export type PageTheme = {
@@ -29,7 +31,22 @@ export type PagePr = {
   /** The local folder the PR is read from. Without one it's GitHub's own diff. */
   comparison?: { directory: string; headSha: string; base: string; baseSha?: string }
 }
+/** What finished while the tab was away. */
+export type LateResult =
+  /** A drafted or used commit message: `message` replaces what's in the box if that is still `typed`. */
+  | { kind: "lateMessage"; message: string; typed: string }
+  /**
+   * A PR comment that is now on GitHub, or a question now in the message box, so it isn't unsent. One about a whole file
+   * has no line.
+   */
+  | ({ kind: "lateComment"; text: string; to?: "agent"; path: string } & Partial<PrCommentPosition>)
+/** The PR of the branch Git changes shows. */
+export type BranchPr = Pick<
+  BranchPullRequest,
+  "repo" | "branch" | "base" | "number" | "title" | "url" | "state" | "id" | "headSha" | "baseSha"
+>
 export type PageState = PagePr & {
+  branchPr?: BranchPr
   editor?: EditorAction
   polishPrompt?: string
   explain?: string
@@ -60,6 +77,18 @@ export function isTurn(value: unknown): value is TurnFile[] {
         Number.isSafeInteger(item.deleted),
     )
   )
+}
+export function isLateResult(value: unknown): value is LateResult {
+  if (!record(value)) return false
+  if (value.kind === "lateComment")
+    return (
+      typeof value.text === "string" &&
+      typeof value.path === "string" &&
+      (value.to === undefined || value.to === "agent") &&
+      [value.line, value.startLine].every((line) => line === undefined || typeof line === "number") &&
+      [value.side, value.startSide].every((side) => side === undefined || side === "LEFT" || side === "RIGHT")
+    )
+  return value.kind === "lateMessage" && typeof value.message === "string" && typeof value.typed === "string"
 }
 export function isTheme(value: unknown): value is PageTheme {
   return (
@@ -99,6 +128,15 @@ export function isPagePr(value: unknown): value is PagePr {
       optional(c.baseSha))
   )
 }
+export function isBranchPr(value: unknown): value is BranchPr {
+  return (
+    record(value) &&
+    ["repo", "branch", "base", "title", "url"].every((key) => typeof value[key] === "string") &&
+    typeof value.number === "number" &&
+    (value.state === "open" || value.state === "draft" || value.state === "merged") &&
+    [value.id, value.headSha, value.baseSha].every(optional)
+  )
+}
 function isSpot(s: unknown): s is PageSpot {
   return record(s) && typeof s.view === "string" && Number.isFinite(s.offset) && Number.isFinite(s.top)
 }
@@ -108,6 +146,7 @@ export function isReveal(value: unknown): value is PageSpot & { path: string } {
 export function isPageState(value: unknown): value is PageState {
   if (!record(value) || !isTheme(value.theme) || typeof value.platform !== "string") return false
   if (value.editor !== undefined && !isEditor(value.editor)) return false
+  if (value.branchPr !== undefined && !isBranchPr(value.branchPr)) return false
   const { prefs, view, spots } = value
   const pr: unknown = value
   if (!isPagePr(pr)) return false

@@ -6,6 +6,7 @@ import type { DialogTab } from "../dialog/dialog-types"
 import type { createNewSessionFlow } from "../dialog/new-session"
 import type { GuiContext, GuiStores } from "../plugin-context"
 import { SERVER } from "../plugin-context"
+import { loomRpc } from "../../rpc-client"
 import { serverError } from "../format"
 import type { ReviewTarget } from "../pr-types"
 import type { SessionRow } from "../session-types"
@@ -209,21 +210,52 @@ export function createMoves(deps: MovesDeps) {
   // Archiving the open session goes where the setting says: the session open before it, or the one below it in the
   // folder; failing that, a neighbour in the folder, else a new session there. Or it stays put.
   // Where to go once `session` is archived, worked out while it is still listed.
+  // `skip` is a deleted folder, which the previous session must not be in.
+  const previousSession = (session: SessionRow, history: readonly string[], skip?: string) => {
+    if (stores.afterArchive.value.go !== "previous") return undefined
+    const listed = new Set((sessions() ?? []).filter((row) => row.directory !== skip).map((row) => row.id))
+    return [...history].reverse().find((id) => id !== session.id && listed.has(id))
+  }
   const leaveTarget = (session: SessionRow, history: readonly string[] = visited) => {
     const order = folderOrder(session.directory)
     const index = order.findIndex((row) => row.id === session.id)
-    const after = stores.afterArchive.value.go
-    const listed = new Set((sessions() ?? []).map((row) => row.id))
-    const previous =
-      after === "previous" ? [...history].reverse().find((id) => id !== session.id && listed.has(id)) : undefined
     const neighbour =
       index === -1 ? order.at(0) : (order.at(index + 1) ?? (index > 0 ? order.at(index - 1) : undefined))
-    return { stay: after === "stay", target: previous ?? neighbour?.id }
+    return {
+      stay: stores.afterArchive.value.go === "stay",
+      target: previousSession(session, history) ?? neighbour?.id,
+      elsewhere: previousSession(session, history, session.directory),
+    }
   }
-  const leave = (session: SessionRow, plan: ReturnType<typeof leaveTarget>, wasOpen = activeID() === session.id) => {
-    if (!wasOpen || plan.stay) return
-    if (plan.target) openSession(plan.target)
-    else void newSession(session.directory, { skip: session.id })
+  // The folders the server lists for each project whose worktrees changed.
+  const folders = new Map<string, Promise<string[] | undefined>>()
+  // The main folder of the session's project, if the session's own folder was deleted.
+  const replacement = async ({ projectID, directory }: SessionRow) => {
+    const client = server()?.client
+    const known = await folders.get(projectID)
+    if (!client || !known || known.includes(directory)) return undefined
+    const main = (await client.project.list()).find((project) => project.id === projectID)?.canonical
+    if (!main || main === directory) return undefined
+    // A folder inside a checkout isn't listed either.
+    const { states } = await loomRpc(client).gitState({ directories: [directory], fresh: true })
+    return states.length ? undefined : main
+  }
+  const leftJustNow = (id: string) => lastSwitch?.from === id && Date.now() - lastSwitch.at < CLOSED_TAB_WINDOW_MS
+  const leave = (session: SessionRow, plan: ReturnType<typeof leaveTarget>) => {
+    if (plan.stay) return
+    const go = (main?: string) => {
+      const target = main ? plan.elsewhere : plan.target
+      if (target) openSession(target)
+      else if (main) void newSession(main)
+      else void newSession(session.directory, { skip: session.id })
+    }
+    if (!folders.has(session.projectID)) return go()
+    void replacement(session)
+      .catch(() => undefined)
+      .then((main) => {
+        // The app may close the tab and show another during the wait.
+        if (activeID() === session.id || leftJustNow(session.id)) go(main)
+      })
   }
 
   // Archives started here move on themselves; others (the app's ⌘⇧S, another window) are caught by the event.
@@ -231,15 +263,28 @@ export function createMoves(deps: MovesDeps) {
   createKeyed(
     () => server()?.data,
     (data) => {
+      onCleanup(() => folders.clear())
+      onCleanup(
+        data.on("worktree.updated", ({ data: { projectID } }) => {
+          const listing = server()?.client.worktree.list({ projectID })
+          if (!listing) return
+          folders.set(
+            projectID,
+            listing.then(
+              (list) => list.map((worktree) => worktree.directory),
+              () => undefined,
+            ),
+          )
+        }),
+      )
       onCleanup(
         data.on("session.archived", (event) => {
           const id = event.data.sessionID
           if (archivingHere.has(id)) return
           const session = (sessions() ?? []).find((row) => row.id === id)
           if (!session) return
-          if (id === activeID()) return leave(session, leaveTarget(session))
-          if (lastSwitch?.from === id && Date.now() - lastSwitch.at < CLOSED_TAB_WINDOW_MS)
-            leave(session, leaveTarget(session, lastSwitch.history), true)
+          const history = id === activeID() ? visited : leftJustNow(id) ? lastSwitch?.history : undefined
+          if (history) leave(session, leaveTarget(session, history))
         }),
       )
     },
@@ -261,7 +306,7 @@ export function createMoves(deps: MovesDeps) {
       archiveRunning.delete(session.id)
       setTimeout(() => archivingHere.delete(session.id), 5_000)
     }
-    leave(session, plan)
+    if (activeID() === session.id) leave(session, plan)
     ctx.toast.show({
       title: ctx.t("archive.done", { title: session.title }),
       actions: [

@@ -154,6 +154,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
   const setBranchPrStatus = (target: LoadedPr, waiting: number) => {
     const { review, checks, mergeState, title } = target
     const state = target.state === "MERGED" ? "merged" : target.draft ? "draft" : "open"
+    const moreThreads = !!target.missing?.threads || undefined
     const approvals = target.reviewers.filter((reviewer) => reviewer.state === "approved").length
     const current = branchPrs()
     let next: typeof current | undefined
@@ -168,6 +169,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
         pr.title === title &&
         pr.state === state &&
         pr.waiting === waiting &&
+        pr.moreThreads === moreThreads &&
         pr.review === review &&
         pr.checks === checks &&
         pr.mergeState === mergeState &&
@@ -175,7 +177,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
       )
         continue
       next ??= { ...current }
-      next[dir] = { ...pr, state, waiting, review, checks, mergeState, approvals, title }
+      next[dir] = { ...pr, state, waiting, moreThreads, review, checks, mergeState, approvals, title }
     }
     if (!next) return
     // Drops any sidebar load already in flight, which may have been answered before the panel's load.
@@ -243,7 +245,7 @@ export function createBranchPrs(deps: BranchPrsDeps) {
     if (pr.checks === "FAILURE" || pr.checks === "ERROR") facts.push({ label: ctx.t("prs.checksFailed"), tone: "bad" })
     if (pr.checks === "PENDING" || pr.checks === "EXPECTED")
       facts.push({ label: ctx.t("prs.checksRunning"), tone: "wait" })
-    if (pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS")
+    if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && !pr.moreThreads)
       facts.push({ label: ctx.t("pr.readyToMerge"), tone: "good" })
     if (pr.mergeState === "DIRTY") facts.push({ label: ctx.t("pr.conflicts"), tone: "bad" })
     if (pr.mergeState === "BEHIND") facts.push({ label: ctx.t("prs.behindBlocks"), tone: "neutral" })

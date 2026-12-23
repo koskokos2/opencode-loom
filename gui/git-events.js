@@ -1,3 +1,5 @@
+const { eventDirectory } = require("./server-events")
+
 // Reports the folders whose Git counts an event can have moved.
 /** @param {WindowContext} ctx
  * @param {{schedule:()=>void,touch:(directory:string)=>void,touchAll:()=>void,fetched:()=>void}} deps */
@@ -5,7 +7,8 @@ function gitEvents(ctx, { schedule, touch, touchAll, fetched }) {
   const { Server, Sessions } = ctx.services
   for (const event of ["session.idle", "file.edited", "vcs.branch.updated"]) {
     Server.OnEvent(event, { server: "local" }).Connect((e) => {
-      if (e.directory) touch(e.directory)
+      const directory = eventDirectory(e)
+      if (directory) touch(directory)
       schedule()
     })
   }
@@ -18,7 +21,7 @@ function gitEvents(ctx, { schedule, touch, touchAll, fetched }) {
       // A step that reports its touched files and touched none can't have moved the counts.
       if ("files" in payload && Array.isArray(payload.files) && !payload.files.length) return
       const id = "sessionID" in payload && typeof payload.sessionID === "string" ? payload.sessionID : ""
-      const directory = e.directory || Sessions.Get(id, "local")?.directory
+      const directory = eventDirectory(e) || Sessions.Get(id, "local")?.directory
       if (!directory) return
       touch(directory)
       schedule()

@@ -134,7 +134,7 @@ function results(text, data, lists, sprint, history, current, unreadOf = () => "
     /** @param {Item} item */
     function session(item) {
       const kind = status(item, unread)
-      const activity = kind === "error" ? undefined : kind
+      const activity = kind === "error" ? "unread" : kind
       if (!query.matches({ title: item.title, repo, branch, detail: group.name, session: activity })) return
       rows.push({
         kind: "session",

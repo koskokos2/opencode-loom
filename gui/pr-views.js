@@ -30,7 +30,10 @@ function panelViews(ctx) {
   function save(view, patch) {
     edits.set(view.key, { view: { ...view }, changes: { ...edits.get(view.key)?.changes, ...patch } })
     timer?.cancel()
-    timer = task.delay(0.4, flush)
+    timer = task.delay(0.4, () => {
+      timer = undefined
+      flush()
+    })
   }
   return { get, save }
 }

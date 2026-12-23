@@ -2,15 +2,17 @@
 function status(item, unread) {
   if (item.status === "waiting-permission" || item.status === "waiting-question") return "waiting"
   if (item.busy || item.status === "busy") return "running"
-  if (unread.has(item.id)) return "unread"
-  if (item.status === "error") return "error"
+  // The host reports a failed run until the next one ends, so only an unread failure is news.
+  if (unread.has(item.id)) return item.status === "error" ? "error" : "unread"
+  // Last, as a server left running would otherwise hide what there is to read.
+  if (item.background) return "running"
   return undefined
 }
 
 /** @param {Item} item @param {Set<string>} unread */
 function statusRank(item, unread) {
   const kind = status(item, unread)
-  return kind === "waiting" ? 0 : kind === "unread" ? 1 : kind === "running" ? 2 : 3
+  return kind === "waiting" ? 0 : kind === "unread" || kind === "error" ? 1 : kind === "running" ? 2 : 3
 }
 
 /** Drafts, then pins, then the rest. `held` keeps the open session at the rank it had when it was opened.

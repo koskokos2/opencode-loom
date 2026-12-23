@@ -2,8 +2,9 @@ const ui = require("@opencode/ui")
 const { savedValue } = require("./stores")
 const { addSetting } = require("./settings-page")
 
-/** @param {WindowContext} ctx @param {()=>void} invalidate */
-function preferences(ctx, invalidate) {
+/** `shown` receives the folders brought back from Hidden folders.
+ * @param {WindowContext} ctx @param {()=>void} invalidate @param {(paths:string[])=>void} shown */
+function preferences(ctx, invalidate, shown) {
   const { Store, Menu } = ctx.services
   const folderOrder = savedValue(Store, "folderOrder", { by: "name" })
   const sessionOrder = savedValue(Store, "sessionOrder", { by: "recent" })
@@ -23,6 +24,12 @@ function preferences(ctx, invalidate) {
   const folders = savedValue(Store, "folders", { hidden: [] })
   /** @type {StoreValue<{list:FolderGroup[]}>} */
   const groups = savedValue(Store, "folderGroups", { list: [] })
+  let concealed = folders.Get().hidden
+  folders.Changed.Connect(() => {
+    const { hidden } = folders.Get()
+    shown(concealed.filter((path) => !hidden.includes(path)))
+    concealed = hidden
+  })
   for (const store of [
     folderOrder,
     sessionOrder,

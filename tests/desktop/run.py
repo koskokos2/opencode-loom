@@ -1,4 +1,4 @@
-"""Run the actual packaged Loom window in a disposable Desktop 2.6.4 profile."""
+"""Run the actual packaged Loom window in a disposable Desktop 2.6.7 profile."""
 
 import argparse
 import base64
@@ -20,7 +20,8 @@ from time import monotonic
 
 from capture import check_capture
 from sidebar import option
-from workspace import desktop_workspace
+from drive import replay
+from workspace import desktop_workspace, seed_browser
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / json.loads((ROOT / "package.json").read_text())["exports"]["./gui-experimental"]
@@ -91,6 +92,8 @@ parser.add_argument(
 parser.add_argument(
     "--decisions", action="store_true", help="Test reviews, checks and merges against simulated GitHub"
 )
+parser.add_argument("--pr-diff", action="store_true", help="Open a PR's diff from its threads and a restart")
+parser.add_argument("--pr-live", action="store_true", help="Push to a PR while its diff is open")
 parser.add_argument("--diff-review", action="store_true", help="Exercise review actions in the embedded diff")
 parser.add_argument(
     "--panel-windows", action="store_true", help="Check expanded panel ownership across two isolated windows"
@@ -108,7 +111,7 @@ parser.add_argument(
 args = parser.parse_args()
 if args.retention or args.packed:
     args.installed = True
-if args.diff_review or args.diff_write or args.images or args.bulk_stage:
+if any((args.diff_review, args.diff_write, args.images, args.bulk_stage, args.pr_diff, args.pr_live)):
     args.changes = True
 if args.reader or args.comments or args.decisions:
     args.dashboard = True
@@ -134,12 +137,14 @@ if live_case and not args.cli:
 app = args.app.resolve()
 info = app.parent.parent / "Info.plist"
 desktop_version = plistlib.loads(info.read_bytes())["CFBundleShortVersionString"] if info.exists() else ""
-TARGET = os.environ.get("LOOM_TEST_DESKTOP_VERSION", "2.6.4")
+TARGET = os.environ.get("LOOM_TEST_DESKTOP_VERSION", "2.6.7")
 if desktop_version and desktop_version != TARGET:
     parser.error(f"Expected Desktop {TARGET}, got {desktop_version}")
 print("Desktop:", desktop_version or app.name, flush=True)
 fixture = args.checkout.resolve() / "packages/desktop/apps/desktop/assets/fixture.json"
 password = secrets.token_hex(20)
+server_pid = None
+SLOW = "LOOM_TEST_CLOCK" in os.environ
 
 
 def tap(key, t, *, secondary=False):
@@ -172,25 +177,23 @@ def run(
     scale=1,
     scheme="light",
     reduced_motion=False,
+    exact=False,
+    until=None,
 ):
+    # A live script moves on as soon as the app is ready. `exact` keeps it on the clock, for checks that time something
+    # or that nothing happens. `until` ends it when a text appears, to catch an action halfway.
     case = out / name
     case.mkdir()
     script = case / "events.json"
-    script.write_text(json.dumps({"events": events}))
+    script.write_text(
+        json.dumps({"events": [{k: v for k, v in event.items() if k != "after"} for event in events]})
+    )
     tree = case / "tree.json"
-    cmd = [
-        app,
-        "--size",
-        f"{width}x{height}",
-        "--scale",
-        str(scale),
-        "--script",
-        script,
-        "--snap",
-        case / "shot.png",
-        "--tree",
-        tree,
-    ]
+    # The inspector applies a whole drag at once.
+    on_clock = not live or exact or SLOW or any(event.get("type") == "drag" for event in events)
+    cmd = [app, "--size", f"{width}x{height}", "--scale", str(scale)]
+    if on_clock:
+        cmd += ["--script", script, "--snap", case / "shot.png", "--tree", tree]
     profile = case / "rune"
     if reduced_motion:
         cmd.append("--reduced-motion")
@@ -206,7 +209,9 @@ def run(
         if live and args.inbox and plugin is True:
             profile = out / "inbox-profile"
     if live:
-        cmd += ["--live", "--server", live[0], "--session", live[1], "--realtime", "--at", str(at)]
+        cmd += ["--live", "--server", live[0], "--session", live[1], "--realtime"]
+        if on_clock:
+            cmd += ["--at", str(at)]
     else:
         scene = scene or ("new-navigation-busy" if mode == "sessions" else "session")
         if language:
@@ -225,21 +230,29 @@ def run(
         cmd += ["--scheme", scheme]
     else:
         cmd += ["--tab-layout", mode]
-    result = subprocess.run(
-        cmd,
-        check=False,
-        env={**env, "RUNE_DIRS_ROOT": str(profile)},
-        cwd=case,
-        capture_output=True,
-        text=True,
-        timeout=max(30, at + 12),
-    )
-    (case / "desktop.log").write_text(result.stderr)
-    logs = [line for line in result.stderr.splitlines() if "plugin opencode-worktree-sidebar:" in line]
-    if result.returncode or len(logs) != reloads or any("reloaded: compile " not in line for line in logs):
-        raise RuntimeError(result.stderr[:1000])
+    settings = {**env, "RUNE_DIRS_ROOT": str(profile)}
+    started = monotonic()
+    if on_clock:
+        result = subprocess.run(
+            cmd,
+            check=False,
+            env=settings,
+            cwd=case,
+            capture_output=True,
+            text=True,
+            timeout=max(30, at + 12),
+        )
+        code, log = result.returncode, result.stderr
+        (case / "desktop.log").write_text(log)
+    else:
+        code, log = replay(cmd, case, settings, events, at, server_pid, until, "OPENCODE_BROWSER_LIVE_TEST" in env)
+    logs = [line for line in log.splitlines() if "plugin opencode-worktree-sidebar:" in line]
+    if code or len(logs) != reloads or any("reloaded: compile " not in line for line in logs):
+        raise RuntimeError(log[:1000])
     capture = json.loads(tree.read_text())
-    check_capture(case, capture, result.stderr)
+    check_capture(case, capture, log)
+    if live and "LOOM_TEST_TIMES" in os.environ:
+        print(f"TIME {name} {at} {monotonic() - started:.1f} {'clock' if on_clock else 'ready'}", flush=True)
     elements = capture["elements"]
     print(name, flush=True)
     return {e.get("key"): e for e in elements}
@@ -326,14 +339,19 @@ def check_stress():
     check_boundaries(run, key)
 
 
-def running_scene(name, *args, **kwargs):
+def running_scene(name, *args, waiting=(), **kwargs):
     # Settled scenes in 2.6.6 clear background runs before the first frame.
-    source = out / "running.json"
+    source = out / ("waiting.json" if waiting else "running.json")
     if not source.exists():
         data = json.loads(fixture.read_text())
         data["status_events"] = [
             {"type": "session.execution.started", "t": 0.2, "data": {"sessionID": identity}}
             for identity in data["running"]
+        ]
+        data["requests"] += [
+            {"sessionID": row["id"], "id": "per_waiting_" + row["id"]}
+            for row in data["sessions"]
+            if row["title"] in waiting
         ]
         source.write_text(json.dumps(data))
     return run(name, *args, **kwargs, source=source, scene="status")
@@ -555,7 +573,8 @@ def check_live(cli):
     with (out / "server.log").open("w") as log:
 
         def start_server():
-            return subprocess.Popen(
+            global server_pid
+            process = subprocess.Popen(
                 [cli, "serve", "--hostname", "127.0.0.1", "--port", "0"],
                 cwd=out,
                 env=env,
@@ -563,6 +582,8 @@ def check_live(cli):
                 stderr=log,
                 text=True,
             )
+            server_pid = process.pid
+            return process
 
         def endpoint(process):
             line = process.stdout.readline().strip()
@@ -630,7 +651,12 @@ def check_live(cli):
             if args.activity:
                 from activity import live_activity
 
-                return live_activity(out, run, tap, key, request, url, repo, provider)
+                def remote(waiting, idle):
+                    from remote import check_remote
+
+                    check_remote(out, run, tap, url, MANIFEST.parent, cli, env, waiting, idle)
+
+                return live_activity(out, run, tap, key, request, url, repo, provider, remote)
             if args.moves:
                 return check_moves(out, run, tap, key, directories, git, request, url, provider)
             if args.sidebar:
@@ -655,8 +681,8 @@ def check_live(cli):
                     "session", {"title": "Other session", "location": {"directory": str(directories[1])}}
                 )["data"]
 
-                def launch(name, events=(), at=4, plugin=True, active=session["id"]):
-                    return run(name, events, "sessions", live=(url, active), at=at, plugin=plugin)
+                def launch(name, events=(), at=4, plugin=True, active=session["id"], **options):
+                    return run(name, events, "sessions", live=(url, active), at=at, plugin=plugin, **options)
 
                 if args.packed:
                     from installed import check_packed
@@ -673,6 +699,7 @@ def check_live(cli):
 
                     return check_embed(out, app, env, url, repo, request, launch, tap, run, key)
                 if args.changes:
+                    seed_browser(out / "isolated-profile")
                     if args.bulk_stage:
                         from bulk_stage import check_bulk_stage
 
@@ -689,6 +716,11 @@ def check_live(cli):
                         from diff_review import check_diff_review
 
                         return check_diff_review(out, env, launch, tap, key)
+                    if args.pr_diff or args.pr_live:
+                        from changes import check_pr_diff, check_pr_live
+
+                        check = check_pr_diff if args.pr_diff else check_pr_live
+                        return check(out, env, repo, git, launch, tap, key, session)
                     from changes import check_changes
 
                     return check_changes(out, env, repo, git, launch, tap, key, session, directories)
@@ -814,10 +846,32 @@ def check_live(cli):
 
                 with ThreadPoolExecutor(max_workers=1) as pool:
                     change = pool.submit(elsewhere)
-                    followed = run("archive-elsewhere", live=(url, pair[1]["id"]), at=7)
+                    followed = run("archive-elsewhere", live=(url, pair[1]["id"]), at=7, exact=True)
                     change.result()
                 assert followed["title-button"]["label"] == "Next in folder"
                 assert "loom-session-" + pair[1]["id"] not in followed
+                # Desktop shows the tab beside the archived one, "Second tab", before Loom hears of the archive.
+                tabs = [
+                    request("session", {"title": title, "location": {"directory": str(directories[1])}})["data"]
+                    for title in ("First tab", "Second tab", "Third tab")
+                ]
+                visits = [
+                    tap("loom-session-" + tabs[i]["id"], t) for i, t in ((1, 1.6), (2, 2.4), (0, 3.2))
+                ]
+                previous = run(
+                    "archive-tabs",
+                    visits
+                    + [
+                        tap("loom-filter-options", 4, secondary=True),
+                        tap("popup-item-session", 4.5),
+                        tap("popup-item-archive", 5),
+                    ],
+                    live=(url, tabs[0]["id"]),
+                    at=7,
+                    exact=True,
+                )
+                assert request("session/" + tabs[0]["id"])["data"]["time"].get("archived")
+                assert previous["title-button"]["label"] == "Third tab"
                 return
             if args.cold:
                 session = request("session", {"title": "Checkout", "location": {"directory": str(repo)}})[
@@ -855,7 +909,11 @@ def check_live(cli):
                 with ThreadPoolExecutor(max_workers=1) as executor:
                     started = executor.submit(register)
                     run(
-                        args.cold, events, live=(url, session["id"]), at=7.5 if args.cold == "reopen" else 6.4
+                        args.cold,
+                        events,
+                        live=(url, session["id"]),
+                        at=7.5 if args.cold == "reopen" else 6.4,
+                        exact=True,
                     )
                     elapsed = monotonic() - started.result()
                 tree = json.loads((out / args.cold / "tree.json").read_text())
@@ -1000,8 +1058,10 @@ def check_live(cli):
                     "other-window",
                     menu("side") + [tap("loom-filter", 1.25), {"type": "type", "t": 1.45, "text": "refunds"}],
                     live=(url, sessions[2]["id"]),
+                    at=7,
+                    exact=True,
                 )
-                run("event", menu("side"), live=(url, sessions[0]["id"]))
+                run("event", menu("side"), live=(url, sessions[0]["id"]), at=7, exact=True)
                 write.result()
                 second_window.result()
             from lifecycle import check_windows, disconnect

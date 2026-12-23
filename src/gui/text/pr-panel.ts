@@ -49,19 +49,21 @@ export const prPanelText = {
     "Help me decide how to handle the attached review feedback on this pull request: review threads or conversation comments. Check the current code first, since some of it may already be addressed. For each item, explain what the reviewer is asking for and whether you think they're right, and give me a few ways to respond, as code changes or a reply, with the trade-offs of each. If there's more than one, finish with the order you'd tackle them in. Don't change anything yet.",
   "pr.fixPrompt":
     "Address the attached review feedback on this pull request, one item at a time.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. For each item, make the smallest change that resolves it and run the relevant checks. Commit each fix with a one-line message, and push once at the end.\n3. For each item you fixed, reply as the PR author in a sentence or two saying what changed. Where reply and resolve commands are provided, use them to reply on the thread and resolve it; otherwise give me the reply to post.\nLeave anything you don't think needs a code change as it is, and tell me why.",
+  "pr.fixNeedsCheckout": "Use Review PR to check out this PR's branch before preparing a fix.",
   "pr.forkPushNote":
     'This branch tracks {{head}} on the fork {{repo}} under a different name, so a plain `git push` fails. Push with `git push "$(git config branch.{{branch}}.remote)" HEAD:{{head}}`.',
   "pr.approve": "Approve",
-  "pr.approving": "Approving…",
   "pr.approveTitle": "Approve #{{number}}?",
   "pr.approveDescription":
     "Approve commit {{sha}} on GitHub and notify the author. Pending comments on this revision are submitted with your review.",
   "pr.changed": "The pull request has changed",
   "pr.changedDescription": "Review the new commits. Your review wasn't submitted.",
   "pr.reviewChanges": "Review changes",
+  "pr.unreadable":
+    "The diff up to commit {{sha}} couldn't be loaded. Try it again, or review {{sha}} without seeing it here.",
+  "pr.reviewAnyway": "Review anyway",
   "pr.approvedToast": "Approved #{{number}}",
   "pr.merge": "Merge",
-  "pr.merging": "Merging…",
   "pr.mergeHint": "Merge into {{base}} on GitHub",
   "pr.mergeTitle": "Merge #{{number}}?",
   "pr.mergeDescription":
@@ -90,7 +92,6 @@ export const prPanelText = {
   "pr.description": "Description",
   "pr.noDescription": "This pull request has no description.",
   "pr.requestChanges": "Request changes",
-  "pr.requestingChanges": "Requesting…",
   "pr.requestChangesTitle": "Request changes on #{{number}}",
   "pr.requestChangesDescription":
     "Request changes on commit {{sha}} on GitHub. Pending comments on this revision are submitted with your review.",
@@ -104,7 +105,6 @@ export const prPanelText = {
   "pr.markReadyTitle": "Mark #{{number}} ready for review?",
   "pr.markReadyDescription": "This removes draft status on GitHub and notifies requested reviewers.",
   "pr.close": "Close pull request",
-  "pr.closing": "Closing…",
   "pr.closeTitle": "Close #{{number}}?",
   "pr.closeDescription":
     "This closes the pull request on GitHub without merging it. The branch stays, so it can be reopened later.",
@@ -120,10 +120,10 @@ export const prPanelText = {
   "pr.copiedLink": "Copied link",
   "pr.retry": "Retry",
   "pr.actionFailed": "GitHub action failed",
+  "pr.unconfirmed": "No confirmation from GitHub",
   "pr.taskFailed": "Couldn't update the checklist",
   "pr.suggestedChange": "Suggested change",
   "pr.commitSuggestion": "Commit suggestion",
-  "pr.committingSuggestion": "Committing…",
   "pr.suggestionDeletes": "Deletes the commented lines",
   "pr.suggestionCommitted": "Suggestion committed",
   "pr.suggestionFailed": "Couldn't commit the suggestion",
@@ -215,7 +215,7 @@ export const prPanelText = {
   "pr.yourTurn": "Waiting for you",
   "pr.yourTurnHint": "Someone else had the last word in this thread. Reply or resolve it to clear this.",
   "pr.none": "Pick a pull request in the Sessions pop-up's PRs tab.",
-  "pr.loading": "Loading pull request…",
+  "pr.loading": "Loading pull request",
   "pr.open": "Open",
   "pr.merged": "Merged",
   "pr.closed": "Closed",

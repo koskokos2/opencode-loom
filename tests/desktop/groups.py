@@ -217,8 +217,8 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     ]
     assert sessions[0]["projectID"] != sessions[1]["projectID"]
 
-    def check(name, events=()):
-        return run(name, events, live=(url, sessions[0]["id"]), at=5)
+    def check(name, events=(), **options):
+        return run(name, events, live=(url, sessions[0]["id"]), at=5, **options)
 
     base = check("branches")
     assert base["loom-suggestion"]["radius"] == 8
@@ -283,7 +283,7 @@ def check_branches(out, run, tap, key, request, url, first, second, gui):
     assert before[1]["label"] == first.name and before[1]["itemSelected"]
     with ThreadPoolExecutor(max_workers=1) as pool:
         change = pool.submit(bump_first)
-        after = folders(check("new-reordered", down_to_first))
+        after = folders(check("new-reordered", down_to_first, exact=True))
         change.result()
     assert after[0]["label"] == first.name and after[0]["itemSelected"]
     requests = [key("e", 1.1, cmd=True, shift=True), tap("loom-popup-prs", 1.6)]

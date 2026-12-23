@@ -1,3 +1,4 @@
+const { busyButtons } = require("./busy-buttons")
 const { savedValue } = require("./stores")
 const { scrollFades } = require("./scroll-fades")
 const { promptSettings } = require("./prompt-settings")
@@ -60,6 +61,7 @@ function installSettings(ctx, data, records) {
       }),
   })
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   /** @type {{date:string,lines:string[]}[]} */
   const days = require("./generated/settings-text").days
   const layout = Store.Value("sidebar-layout", "sessions")
@@ -90,6 +92,7 @@ function installSettings(ctx, data, records) {
     changed.Fire()
     if (loading || !Server.IsLive()) return
     loading = true
+    changed.Fire()
     quota = "…"
     try {
       const { rate } = await data.rpc("githubRateLimit", {})
@@ -126,10 +129,10 @@ function installSettings(ctx, data, records) {
         }),
         ui.code({ key: "loom-diagnostics-output", content: text, w: "full", wrap: true }),
         ui.row({ gap: 6 }, [
-          ui.button({
+          buttons.button({
             key: "loom-diagnostics-refresh",
             text: "Refresh",
-            disabled: loading,
+            busy: loading,
             onPress: () => void refresh(),
           }),
           ui.button({

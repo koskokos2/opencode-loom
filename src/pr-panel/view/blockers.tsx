@@ -124,13 +124,7 @@ export function createBlockers(input: BlockersDeps) {
                 <div class="wpr-blocker-row">
                   <span class="wpr-dot" data-state="changes" />
                   <span class="wpr-blocker-text">{errorMessage(err())}</span>
-                  <ui.Button
-                    size="small"
-                    variant="ghost"
-                    icon="refresh"
-                    disabled={loading()}
-                    onClick={() => void load()}
-                  >
+                  <ui.Button size="small" variant="ghost" icon="refresh" busy={loading()} onClick={() => void load()}>
                     {ctx.t("pr.retry")}
                   </ui.Button>
                 </div>
@@ -141,7 +135,10 @@ export function createBlockers(input: BlockersDeps) {
                 <div class="wpr-blocker-row">
                   <span class="wpr-dot" data-state="pending" />
                   <span class="wpr-blocker-text">
-                    {ctx.t("pr.otherBranchShort", { current: current(), branch: currentPr().branch })}
+                    {ctx.t("pr.otherBranchShort", {
+                      current: current(),
+                      branch: current() === currentPr().branch ? currentPr().localBranch : currentPr().branch,
+                    })}
                   </span>
                   <Show when={!otherRepo()}>
                     <ui.Button
@@ -287,11 +284,11 @@ export function createBlockers(input: BlockersDeps) {
                   {failingChecks().length > 0
                     ? ctx.plural("pr.checksFailing", failingChecks().length, {
                         passed: passingChecks().length,
-                        total: checkItems().length,
+                        total: checkItems().length + (currentPr().missing?.checks ?? 0),
                       })
                     : ctx.plural("pr.checksCancelled", cancelledChecks().length, {
                         passed: passingChecks().length,
-                        total: checkItems().length,
+                        total: checkItems().length + (currentPr().missing?.checks ?? 0),
                       })}
                 </button>
                 <CheckActions currentPr={currentPr} />

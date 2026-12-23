@@ -1,3 +1,5 @@
+const { busyButtons } = require("./busy-buttons")
+
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
 /** @typedef {{loading:boolean,error:string}} RequestState */
 
@@ -9,8 +11,8 @@ function merge(earlier, recent) {
 
 /** A refresh keeps older pages only while GitHub reports the same boundary.
  * Each thread has a separate request, so replies may arrive in either order.
- * @param {Rpc} rpc @param {()=>boolean} current @param {(pr:Detail)=>void} publish */
-function historyPages(rpc, current, publish) {
+ * @param {Rpc} rpc @param {()=>boolean} current @param {(pr:Detail)=>void} publish @param {()=>void} [redraw] */
+function historyPages(rpc, current, publish, redraw) {
   /** @type {Detail} */
   let pr
   /** @type {Detail|undefined} */
@@ -117,6 +119,6 @@ function historyPages(rpc, current, publish) {
     source = undefined
     requests.clear()
   }
-  return { refresh, older, requests, clear }
+  return { refresh, older, requests, clear, buttons: busyButtons(redraw) }
 }
 module.exports = { historyPages }

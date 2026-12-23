@@ -123,8 +123,9 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
       if (!ok) return
       await discardAll(directory)
     })
-  // Stashes everything uncommitted in the folder, reporting how it went. True when nothing was left behind.
-  const discardAll = async (directory: string, source = "Loom's Discard changes") => {
+  // Stashes everything uncommitted in the folder, reporting how it went. True when nothing was left behind. A checkout
+  // leaves nested repositories alone, so with `nestedStay` they don't count.
+  const discardAll = async (directory: string, source = "Loom's Discard changes", nestedStay = false) => {
     const rpc = gitRpc()
     if (!rpc) return false
     const folder = basename(directory)
@@ -135,9 +136,10 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
       output: cause instanceof Error ? cause.message : String(cause),
     }))) as GitResult
     const backup = result.stashBackup
-    const left = result.remaining?.length
+    const remaining = result.remaining?.filter((path) => !nestedStay || !path.endsWith("/")) ?? []
+    const left = remaining.length
       ? ctx.t("folder.discardRemaining", {
-          paths: [...result.remaining.slice(0, 3), ...(result.remaining.length > 3 ? ["…"] : [])].join(", "),
+          paths: [...remaining.slice(0, 3), ...(remaining.length > 3 ? ["…"] : [])].join(", "),
         })
       : ""
     const fixAction = {
@@ -150,7 +152,7 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
           at,
           state,
           details: [
-            { label: "Paths left in place", text: (result.remaining ?? []).join("\n") },
+            { label: "Paths left in place", text: remaining.join("\n") },
             { label: "Stash Loom made", text: result.stashBackup ?? "" },
           ],
           command: `git stash push --include-untracked -m "Loom discard in ${folder} (…)" -- . (ignored files stay; nested repositories are left out)`,
@@ -176,7 +178,8 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
     )
     // git stashes nothing, and reports success, when the changes it counted are all outside this folder or are
     // things it can't stash, like nested repositories.
-    if (result.ok && !/^Saved working directory/m.test(result.output))
+    if (result.ok && !/^Saved working directory/m.test(result.output)) {
+      if (nestedStay && !left) return true
       ctx.toast.show(
         left
           ? {
@@ -187,7 +190,7 @@ export function createMergeAndDiscard(deps: MergeAndDiscardDeps) {
             }
           : { variant: "default", title: ctx.t("folder.discardNone", { folder }) },
       )
-    else if (result.ok)
+    } else if (result.ok)
       ctx.toast.show({
         variant: "success",
         title: ctx.t("folder.discarded", { folder }),

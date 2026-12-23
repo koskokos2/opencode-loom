@@ -4,11 +4,13 @@ const { canStash } = require("./git-model")
 /** @typedef {import("./git-actions").Run} Run */
 /** @typedef {Record<"show"|"fix"|"backup"|"stash",(run:Run)=>void>} NoticeActions */
 
+/** What the server adds to the output when a checkout worked but its hook failed. @param {string} output */
+const hookWarning = (output) => /^warning: (Switched to .+ hook failed\.)$/m.exec(output)?.[1]
 /** @param {Run} run @param {Pick<NoticeActions,"show">} actions @returns {ToastSpec} */
 function progressNotice(run, { show }) {
   return {
     variant: "loading",
-    title: run.title + "…",
+    title: run.title,
     description: run.plan.directory,
     persistent: true,
     actions: [{ label: "Show output", variant: "secondary", run: () => show(run) }],
@@ -19,13 +21,25 @@ function progressNotice(run, { show }) {
 function resultNotice(run, { show, fix, backup, stash }) {
   const { done, title, plan } = run
   const output = /** @type {ToastAction} */ ({ label: "Show output", variant: "secondary", run: () => show(run) })
-  if (done?.ok)
+  // git reports success when every change it counted is outside this folder, or is one it can't stash.
+  if (done?.ok && plan.action === "discard" && !/^Saved working directory/m.test(run.output))
+    return { title: `No changes to discard in ${plan.directory.split(/[\\/]/).pop()}`, actions: [output] }
+  if (done?.ok) {
+    const left = /^Left in place: .+$/m.exec(run.output)?.[0]
+    const warning = hookWarning(run.output)
     return {
       variant: "success",
       title: title + " completed",
-      description: plan.directory,
-      actions: [done.stashBackup ? { label: "View backup", variant: "secondary", run: () => backup(run) } : output],
+      description: left ?? warning ?? plan.directory,
+      persistent: !!warning,
+      actions: [
+        ...(done.stashBackup
+          ? [/** @type {ToastAction} */ ({ label: "View backup", variant: "secondary", run: () => backup(run) })]
+          : []),
+        ...(done.stashBackup && !warning ? [] : [output]),
+      ],
     }
+  }
   if (run.unconfirmed)
     return {
       variant: "error",
@@ -37,7 +51,7 @@ function resultNotice(run, { show, fix, backup, stash }) {
   return {
     variant: "error",
     title: title + " failed",
-    description: [plan.directory.split(/[\\/]/).pop(), failureHeadline(run.output).replace(/:$/, "")]
+    description: [plan.directory.split(/[\\/]/).pop(), failureHeadline(run.output, 240).replace(/:$/, "")]
       .filter(Boolean)
       .join(" · "),
     persistent: true,
@@ -70,4 +84,4 @@ function gitNotices(toast, actions) {
     result: (/** @type {Run} */ run) => replace(run, resultNotice(run, actions)),
   }
 }
-module.exports = { gitNotices, progressNotice, resultNotice }
+module.exports = { gitNotices, hookWarning, progressNotice, resultNotice }

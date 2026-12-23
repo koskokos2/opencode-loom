@@ -27,6 +27,8 @@ import type { MinimapMark } from "../rows"
 import type { createLineSelect } from "./line-select"
 import type { createMinimap } from "./minimap"
 
+const RANGE_RETRY_MS = 2_000
+
 export type LoadingDeps = {
   bumpFiles: () => number
   changes: { loaded: boolean; branch?: string; files: ChangedFile[]; total: number }
@@ -48,7 +50,9 @@ export type LoadingDeps = {
     offer?: { folder: string; use: () => void }
   }
   range: Accessor<{ from: string; to: string } | undefined>
+  rangeError: Accessor<{ key: string; text: string } | undefined>
   rangeFiles: { key?: string; view?: string; files: ChangedFile[]; total: number }
+  rangeKey: () => string | undefined
   rangeView: () => string
   read: <T>(lane: Lane, label: string, task: () => Promise<T>, signal?: AbortSignal) => Promise<T>
   remote: () => boolean
@@ -60,6 +64,7 @@ export type LoadingDeps = {
   setForcedFiles: SetStoreFunction<Partial<Record<string, boolean>>>
   setMinimapVer: ReturnType<typeof createMinimap>["setMinimapVer"]
   setPreviewStatus: Setter<{ fetching: true } | { error: string } | undefined>
+  setRangeError: Setter<{ key: string; text: string } | undefined>
   setRangeFiles: SetStoreFunction<{ key?: string; view?: string; files: ChangedFile[]; total: number }>
   setSelected: Setter<string | undefined>
   setSvgPreviews: SetStoreFunction<Partial<Record<string, boolean>>>
@@ -84,7 +89,9 @@ export function createLoading(input: LoadingDeps) {
     prKey,
     props,
     range,
+    rangeError,
     rangeFiles,
+    rangeKey,
     rangeView,
     read,
     remote,
@@ -96,6 +103,7 @@ export function createLoading(input: LoadingDeps) {
     setForcedFiles,
     setMinimapVer,
     setPreviewStatus,
+    setRangeError,
     setRangeFiles,
     setSelected,
     setSvgPreviews,
@@ -252,7 +260,7 @@ export function createLoading(input: LoadingDeps) {
       if (pr) setPreviewStatus({ error: ctx.t("changes.previewFailed", { number: pr.number }) })
       return
     }
-    // Under the head the commits were measured to, which is GitHub's latest even when the details known were older.
+    // Under the head the commits were measured to, which differs from the details' after a force push replaced it.
     putLru(commitsCache, commitsKey(directory, base, head, baseSha), result, DIR_CACHE_MAX)
     setCommits(result)
     // A commit that left the branch (amend, rebase) falls back to all commits, and no commits to the working copy.
@@ -267,11 +275,18 @@ export function createLoading(input: LoadingDeps) {
   }
 
   // A range is between two commit SHAs, so its files never change and are kept across panel mounts.
+  // A failed read stays failed until its error is cleared, by Refresh or by looking at something else. With an older
+  // list still up, the diffs below it are already the newer ones, so that read is tried once more by itself.
+  let retriedRange: string | undefined
+  let rangeTimer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => clearTimeout(rangeTimer))
   createEffect(() => {
     const target = range()
-    if (!target) return
-    const key = `${props.directory}\n${target.from}\n${target.to}`
-    if (rangeFiles.key === key) return
+    const key = rangeKey()
+    const failed = rangeError()
+    if (failed && failed.key === key) return
+    if (failed) setRangeError(undefined)
+    if (!target || !key || rangeFiles.key === key) return
     const show = (shown: { files: ChangedFile[]; total: number }) =>
       batch(() => {
         setRangeFiles("files", reconcile(storeCopy(shown.files), { key: "path" }))
@@ -293,20 +308,44 @@ export function createLoading(input: LoadingDeps) {
         putLru(rangeFilesCache, key, fetched, DIR_CACHE_MAX)
         show(fetched)
       })
-      .catch((cause: unknown) => !cancelled && setError(cause instanceof Error ? cause.message : String(cause)))
+      .catch((cause: unknown) => {
+        if (cancelled) return
+        setRangeError({ key, text: cause instanceof Error ? cause.message : String(cause) })
+        if (retriedRange === key || !untrack(rangeShown)) return
+        retriedRange = key
+        clearTimeout(rangeTimer)
+        rangeTimer = setTimeout(() => setRangeError((now) => (now?.key === key ? undefined : now)), RANGE_RETRY_MS)
+      })
   })
+  const [refreshes, setRefreshes] = createSignal(0)
+  const retryFailed = () =>
+    batch(() => {
+      setRangeError(undefined)
+      setRefreshes((n) => n + 1)
+    })
   const [turnFiles, setTurnFiles] = createStore<{ loaded: boolean; files: ChangedFile[] }>({
     loaded: false,
     files: [],
   })
   const [turnPatches, setTurnPatches] = createSignal<Record<string, string>>({})
   let turnGeneration = 0
+  let turnSession: string | undefined
   const loadTurn = async () => {
     const source = deps.lastTurn
     if (!source) return
     const current = ++turnGeneration
+    const { sessionID } = props
+    if (turnSession !== sessionID) {
+      turnSession = sessionID
+      batch(() => {
+        setTurnPatches({})
+        setTurnFiles({ loaded: false, files: [] })
+        if (turnView()) setError(undefined)
+        bumpFiles()
+      })
+    }
     try {
-      const list = await source.load(props.sessionID)
+      const list = await source.load(sessionID)
       if (current !== turnGeneration) return
       const files: ChangedFile[] = list.map((file) => ({
         path: file.path,
@@ -391,8 +430,8 @@ export function createLoading(input: LoadingDeps) {
     showRemote(result)
   }
   const rangeLoaded = () => {
-    const target = range()
-    return !!target && rangeFiles.key === `${props.directory}\n${target.from}\n${target.to}`
+    const key = rangeKey()
+    return !!key && rangeFiles.key === key
   }
   // A new commit on the branch moves "all commits" to a new range; its files stay up until the new ones arrive
   // rather than the panel blanking to "Loading". Picking another commit or folder still waits for its own.
@@ -496,8 +535,10 @@ export function createLoading(input: LoadingDeps) {
     pullRequest,
     rangeLoaded,
     rangeShown,
+    refreshes,
     remoteFiles,
     remotePatches,
+    retryFailed,
     turnFiles,
     turnPatches,
   }

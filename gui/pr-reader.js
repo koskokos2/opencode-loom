@@ -1,3 +1,4 @@
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { prKey } = require("./generated/pr-queue")
@@ -11,16 +12,23 @@ const { sectionTabs } = require("./pr-tabs")
 const { checkRows } = require("./pr-checks")
 const { threads } = require("./pr-threads")
 const { titleRow, metaRows } = require("./pr-header")
+const { readSummary, summaryView } = require("./pr-summary")
+const { panelState } = require("./panel-state")
+const { visibleRefresh } = require("./pr-refresh")
 const { blockerBand, headDistances } = require("./pr-blockers")
 const { markdownRenderer } = require("./pr-markdown")
 const { commentActions } = require("./pr-comments")
 const { writeDialog } = require("./pr-write-dialog")
+const { confirmed } = require("./pr-write")
 const { handoff } = require("./pr-handoff")
 const { decisions } = require("./pr-decisions")
 const { rerunWatch } = require("./pr-reruns")
 const { reviewFiles } = require("./pr-files")
+const { hasRepo } = require("./pr-repo")
+const { reviewedRevisions } = require("./pr-revision")
 const { createMarkMenu } = require("./pr-mark")
 const { loadError, rule } = require("./pr-parts")
+const { onLocalConnection } = require("./server-events")
 
 // Only the panel render can draw images. Keep commenter avatars there, and let
 // Rune build deferred rows for text-only sections. Row 0 is the header, which
@@ -92,7 +100,7 @@ function discussionRows(rows, key, version, _tab, position, virtual) {
 
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
 /** @typedef {NonNullable<RpcResults["githubPullRequest"]["pr"]>} Detail */
-/** @typedef {{loading:boolean,run:number,at:number,error:string,pr?:Detail,history:ReturnType<typeof historyPages>}} Page */
+/** @typedef {{loading:boolean,run:number,at:number,error:string,pr?:Detail,summary?:RpcResults["githubPullRequestSummary"]["pr"],summaryAt?:number,history:ReturnType<typeof historyPages>}} Page */
 /** @param {string} key @param {Map<string,Page>} pages @param {Rpc} rpc @param {(pr:Detail)=>void} notify */
 function createPage(key, pages, rpc, notify) {
   /** @type {Page} */
@@ -108,6 +116,7 @@ function createPage(key, pages, rpc, notify) {
         page.pr = pr
         notify(pr)
       },
+      () => page.pr && notify(page.pr),
     ),
   }
   return page
@@ -119,25 +128,48 @@ function outdated(page, pr, now) {
   if (!shown || page.loading || now - page.at < 5000) return false
   return shown.headSha !== pr.headSha || shown.base !== pr.base || shown.state !== pr.state
 }
-// Whether a folder belongs to another repository than the PR, so its branch
-// can't be checked out there. True until the folder's repository is read.
-/** @param {Rpc} rpc @param {()=>void} change */
-function folderRepoCheck(rpc, change) {
-  // A folder's repository; null when it has none or the read failed, undefined while it's read.
-  /** @type {Map<string,string|null|undefined>} */
-  const repos = new Map()
-  /** @param {string} directory @param {string} repo */
-  return (directory, repo) => {
-    if (!directory) return true
-    if (!repos.has(directory)) {
-      repos.set(directory, undefined)
+/** What the panel last read about a PR and when, however long ago. A failed read since then leaves its age unknown.
+ * @param {Page|undefined} page @returns {ReturnType<import("./changes-source").Known>} */
+function lastRead(page) {
+  if (page?.pr) return { pr: page.pr, at: page.error ? -Infinity : page.at }
+  if (page?.summary) return { pr: page.summary, at: page.summaryAt ?? -Infinity }
+}
+const REPOS_FRESH_MS = 60_000
+// Whether a folder belongs to another repository than the PR, so its branch can't be checked out there, and the
+// repository of its `origin` and the distance from the PR's head. `otherRepo` is true until they're read. Remotes get added, so they're read again after a
+// minute, as is a failed read.
+/** @param {WindowContext} ctx @param {Rpc} rpc @param {()=>void} change */
+function folderChecks(ctx, rpc, change) {
+  const distance = headDistances(rpc, change)
+  const now = () => ctx.services.System.Now()
+  /** @type {Map<string,{at:number,loaded:boolean,found?:RpcResults["githubFolderRepos"]}>} */
+  const folders = new Map()
+  /** @param {string} directory @param {Detail} pr @returns {{otherRepo:boolean,origin?:string|null}} */
+  const repository = (directory, pr) => {
+    if (!directory) return { otherRepo: true, origin: null }
+    const folder = folders.get(directory) ?? { at: -Infinity, loaded: false }
+    folders.set(directory, folder)
+    if (now() - folder.at >= REPOS_FRESH_MS) {
+      folder.at = now()
+      const before = JSON.stringify(folder.found)
       void rpc("githubFolderRepos", { directories: [directory] })
-        .then((result) => repos.set(directory, result.repos[directory] ?? null))
-        .catch(() => repos.set(directory, null))
-        .finally(change)
+        .then((found) => (folder.found = found))
+        .catch(() => {})
+        .finally(() => {
+          const first = !folder.loaded
+          folder.loaded = true
+          if (first || JSON.stringify(folder.found) !== before) change()
+        })
     }
-    const known = repos.get(directory)
-    return known === undefined || (!!known && known.toLowerCase() !== repo.toLowerCase())
+    const { found } = folder
+    if (!found) return { otherRepo: !folder.loaded, origin: null }
+    const none = !found.repos[directory] && !found.remotes?.[directory]?.length
+    return { otherRepo: !none && !hasRepo(pr, found, directory), origin: found.repos[directory] }
+  }
+  /** @param {string} directory @param {GitState|undefined} git @param {Detail} pr */
+  return (directory, git, pr) => {
+    const found = repository(directory, pr)
+    return { ...found, distance: found.otherRepo ? undefined : distance(directory, git, pr, found.origin) }
   }
 }
 /** @param {string} prefix @param {()=>void} onPress */
@@ -167,63 +199,36 @@ function backRow(ref, prefix, back, openTab) {
     ...openTab,
   ])
 }
-/** The loading or error state, as 2.5's empty panel: a dimmed column with Retry under the message.
- * @param {string} error @param {string} prefix @param {boolean} loading @param {()=>void} reload */
-function emptyState(error, prefix, loading, reload) {
-  return ui.col({ w: "full", gap: 10, px: 16, py: 24, opacity: 0.7, shrink: false }, [
-    ui.row({ w: "full", gap: 6, align: "center" }, [
-      ...(error ? [] : [ui.box({ mr: 2 }, [ui.loader({ size: 10 })])]),
-      ui.text(error ? loadError(error) : "Loading pull request…", { size: 13, wrap: true, grow: 1, minW: 0 }),
-    ]),
-    ...(error
-      ? [
-          ui.button({
-            key: prefix + "refresh",
-            text: "Retry",
-            icon: "refresh",
-            size: "small",
-            variant: "ghost",
-            disabled: loading,
-            onPress: reload,
-          }),
-        ]
-      : []),
-  ])
+/** Stands in for a PR that hasn't loaded, or couldn't be.
+ * @param {string} error @param {string} prefix @param {boolean} loading @param {()=>void} reload
+ * @param {ReturnType<typeof busyButtons>} buttons */
+function emptyState(error, prefix, loading, reload, buttons) {
+  if (!error) return panelState("Loading pull request", { key: prefix + "state", busy: true })
+  const retry = buttons.button({
+    key: prefix + "refresh",
+    text: "Retry",
+    icon: "refresh",
+    size: "small",
+    variant: "ghost",
+    busy: loading,
+    onPress: reload,
+  })
+  return panelState(loadError(error), { key: prefix + "state", actions: [retry] })
 }
 /** @param {string} id */
 function identity(id) {
   const route = panelRoute(id)
   if (route?.panel === "pr" && route.repo && route.number) return { repo: route.repo, number: route.number }
 }
-/** Reads the PRs in visible tabs again every 30 seconds.
- * @param {WindowContext} ctx @param {(ref:Ref)=>Promise<void>} load */
-function visibleRefresh(ctx, load) {
-  const { Layout, Sessions } = ctx.services
-  /** @type {TaskHandle|undefined} */
-  let timer
-  function stop() {
-    timer?.cancel()
-    timer = undefined
-  }
-  function schedule() {
-    timer ??= task.delay(30, now)
-  }
-  function now() {
-    timer = undefined
-    const session = Sessions.Routed()
-    if (session?.serverId !== "local") return
-    const prefix = ctx.id + ":pr/"
-    for (const key of Layout.StoredPanels(session.id)) {
-      if (!key.startsWith(prefix)) continue
-      const tab = key.slice(ctx.id.length + 1)
-      const ref = identity(tab)
-      if (ref && Layout.PanelState(tab, session.id) === "visible") {
-        void load(ref)
-        schedule()
-      }
-    }
-  }
-  return { now, schedule, stop }
+/** Whether a PR shows in its own tab or as the dashboard's preview.
+ * @param {WindowContext} ctx @param {Ref} pr @param {string} preview */
+function visibleIn({ services: { Layout, Sessions } }, pr, preview) {
+  const session = Sessions.Routed()?.id
+  return (
+    !!session &&
+    (Layout.PanelState(instance(pr), session) === "visible" ||
+      (preview === prKey(pr) && Layout.PanelState("prs", session) === "visible"))
+  )
 }
 /** @param {string} id */
 function reviewTab(id) {
@@ -232,11 +237,35 @@ function reviewTab(id) {
   if (route.panel === "changes") return [{ instance: id, title: `#${route.number} changes` }]
   return [{ instance: id, title: `#${route.number} PR`, icon: "opencode-worktree-sidebar:loom-pr" }]
 }
+/** @param {RpcResults["githubPullRequest"]} result */
+function readProblem(result) {
+  if (result.status === "logged-out")
+    return "The GitHub CLI isn't signed in. Run gh auth login in a terminal, then refresh."
+  if (result.status === "missing") return "Install the GitHub CLI (gh) to see your pull requests here."
+  return result.message || "Could not read this pull request."
+}
+/** @param {ReturnType<typeof markdownRenderer>} markdown @param {ReturnType<typeof commentActions>} actions @param {Detail} pr */
+function descriptionRows(markdown, actions, pr) {
+  const task = actions.task(pr, { id: pr.id, body: pr.description }, !!pr.canEditDescription)
+  return markdown.description(pr.description, pr.repo, task)
+}
+/** Moves to a file's first thread and unfolds it. @param {ReturnType<ReturnType<typeof readingViews>>} view @param {Detail} pr
+ * @param {import("./pr-scroll").Row[]} rows @param {string} path */
+function showFile(view, pr, rows, path) {
+  const index = rows.findIndex((r) => r.path === path)
+  if (index < 0) return false
+  const thread = pr.threads.find((th) => th.id === rows[index].id)
+  view.threads.file.path = path
+  if (thread && view.threads.folded(thread)) view.threads.fold(thread)
+  view.position.jump(index)
+  return true
+}
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels @param {ReturnType<typeof import("./review-picker").installReview>} review
  * @param {ReturnType<typeof import("./git-actions").installGit>} git @param {import("./pr-decisions").Tracker} merges @param {()=>void} refreshLists */
 function installReader(ctx, data, panels, review, git, merges, refreshLists) {
-  const { Layout, Sessions, System, Server, Dialog } = ctx.services
+  const { Layout, Sessions, System, Dialog } = ctx.services
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   data.openIn.changed.Connect(() => changed.Fire())
   const comments = conversations(ctx, data.invalidate)
   /** @type {Map<string,Page>} */
@@ -248,9 +277,8 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
   const discussion = discussionList(ctx)
   /** @type {Set<string>} */
   const expandedBlockers = new Set()
-  const otherRepo = folderRepoCheck(data.rpc, () => changed.Fire())
-  const distance = headDistances(data.rpc, () => changed.Fire())
-  const refresh = visibleRefresh(ctx, (ref) => load(ref, true))
+  const checkoutOf = folderChecks(ctx, data.rpc, () => changed.Fire())
+  const refresh = visibleRefresh(ctx, pages, identity, (ref) => void load(ref, true))
   let disposed = false
   /** @param {Ref} pr */
   function afterWrite(pr) {
@@ -267,28 +295,39 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
   let preview = ""
   /** @type {((pr:Detail)=>void)[]} */
   const listeners = []
-  const write = writeDialog(ctx, data.rpc, panels.exit, afterWrite, (pr) => {
-    const session = Sessions.Routed()?.id
-    return (
-      !!session &&
-      (Layout.PanelState(instance(pr), session) === "visible" ||
-        (preview === prKey(pr) && Layout.PanelState("prs", session) === "visible"))
-    )
+  const onScreen = (/** @type {Detail} */ pr) => visibleIn(ctx, pr, preview)
+  const shown = (/** @type {Detail} */ pr) => pages.get(prKey(pr))?.pr ?? pr
+  const write = writeDialog(ctx, data.rpc, panels.exit, afterWrite, onScreen, shown)
+  const used = (/** @type {Detail} */ pr, /** @type {Detail["threads"]} */ list) =>
+    list.forEach((th) => comments.read(pr, th.comments))
+  const agent = handoff(ctx, data, panels.exit, used, () => changed.Fire(), buttons)
+  const writeRpc = confirmed(data.rpc)
+  const actions = commentActions(writeRpc, write.open, agent, write.editing, {
+    buttons,
+    sending: write.sending,
+    ticked: comments.ticked,
   })
-  const agent = handoff(ctx, data, panels.exit, (pr, list) => list.forEach((th) => comments.read(pr, th.comments)))
-  const actions = commentActions(data.rpc, write.open, agent, write.editing)
   const reruns = rerunWatch(
     (key) => pages.get(key)?.pr,
     (pr) => load(pr, true),
     () => changed.Fire(),
   )
+  /** @param {Ref & {headSha?:string}} pr */
+  function openDiff(pr) {
+    panels.exit()
+    Layout.OpenPanel("pr", { instance: diffInstance(pr) })
+  }
+  const revisions = reviewedRevisions(ctx, openDiff)
   const reviews = decisions(
     ctx,
-    data.rpc,
+    writeRpc,
     write.open,
     merges,
-    (pr) => void agent.draft(pr, "base", true),
+    (pr) => void agent.prepare("", pr, "base", true),
     reruns.started,
+    revisions.outdated,
+    write.sending,
+    buttons,
   )
   reviews.changed.Connect(() => changed.Fire())
   /** @param {Ref} ref @param {boolean} [force] @param {boolean} [restart] Drops a read that started before a write. */
@@ -310,22 +349,19 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     pages.set(key, page)
     if (pages.size > 20) pages.delete(pages.keys().next().value || "")
     changed.Fire()
+    if (!page.pr && !page.summary) void readSummary(data.rpc, ref, page, System, () => changed.Fire())
     try {
       const result = await data.rpc("githubPullRequest", { repo: ref.repo, number: ref.number })
       if (!current()) return
       if (result.status === "ok" && result.pr && prKey(result.pr) === key) {
         page.error = ""
         page.pr = page.history.refresh(result.pr)
+        revisions.look(result.pr)
         for (const listener of listeners) listener(result.pr)
         comments.observed(page.pr)
         merges.observe(page.pr)
       } else {
-        page.error =
-          result.status === "logged-out"
-            ? "The GitHub CLI isn't signed in. Run gh auth login in a terminal, then refresh."
-            : result.status === "missing"
-              ? "Install the GitHub CLI (gh) to see your pull requests here."
-              : result.message || "Could not read this pull request."
+        page.error = readProblem(result)
       }
     } catch {
       if (current()) page.error = "Could not reach GitHub through the Loom server."
@@ -339,6 +375,8 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
   }
   /** The PR's diff tab read it. @param {Detail} pr */
   const seen = (pr) => void (outdated(pages.get(prKey(pr)), pr, System.Now()) && load(pr, true))
+  /** @param {Ref} ref */
+  const known = (ref) => lastRead(pages.get(prKey(ref)))
   /** @param {Ref} ref */
   function open(ref) {
     if (!valid(ref)) return
@@ -368,14 +406,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
       }
       return threads(ctx, data, pr, history, view.threads, markdown, update, comments, actions, reveal, layout)
     }
-    const editable = pr.canEditDescription
-    return {
-      rows: markdown.description(
-        pr.description,
-        pr.repo,
-        actions.task(pr, { id: pr.id, body: pr.description }, !!editable),
-      ),
-    }
+    return { rows: descriptionRows(markdown, actions, pr) }
   }
   /** @param {Ref} ref @param {string} surface @param {()=>void} [back] @param {number} [width] */
   function render(ref, surface, back, width = 0) {
@@ -396,14 +427,15 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
       })
     }
     const openTab = surface === "queue" ? [openTabButton(prefix, () => open(ref))] : []
+    const tools = back ? [] : openTab
+    const full = Dialog.IsOpen("full-width")
     /** @type {UiNode[]} */
     const content = back ? [backRow(ref, prefix, back, openTab)] : []
-    if (page?.error && !pr) content.push(emptyState(page.error, prefix, page.loading, reload))
+    if (page?.error && !pr) content.push(emptyState(page.error, prefix, page.loading, reload, buttons))
     if (page && pr) {
       data.generation()
       const directory = Sessions.Routed()?.directory || ""
       const state = data.git.get(directory)
-      const full = Dialog.IsOpen("full-width")
       const narrow = width <= 420 && !full
       const tab = view.tab === "Description" && !pr.description.trim() ? "Threads" : view.tab
       const local = Sessions.Routed()?.serverId === "local"
@@ -417,19 +449,18 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
             prefix,
             { narrow, inline: width > 1500 },
             {
+              buttons,
               loading: page.loading,
               refresh: reload,
-              tools: [...reviews.stateAction(pr, prefix), ...(back ? [] : openTab)],
+              tools: [...reviews.stateAction(pr, prefix), ...tools],
             },
           ),
           metaRows(ctx, pr, prefix, {
             width,
             full,
-            openDiff: () => {
-              panels.exit()
-              Layout.OpenPanel("pr", { instance: diffInstance(ref) })
-            },
+            openDiff: () => openDiff(pr),
             update: () => void reviews.updateMenu(pr, prefix + "behind"),
+            buttons,
             updating: reviews.updating(pr),
             actions: reviews.header(pr, prefix),
           }),
@@ -437,11 +468,11 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
         ...blockerBand({
           pr,
           prefix,
+          buttons,
           error: page.error,
           loading: page.loading,
           git: state,
-          otherRepo: otherRepo(directory, pr.repo),
-          distance: otherRepo(directory, pr.repo) ? undefined : distance(directory, state, pr),
+          ...checkoutOf(directory, state, pr),
           reload,
           checkout: startReview,
           pull: () => {
@@ -455,7 +486,8 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
           agent: (source) => actions.agent(pr, source, "blocker-" + source, "ghost"),
           perform: (id, anchor) => void reviews.perform(pr, id, anchor),
           reviews,
-          askBase: () => void agent.draft(pr, "base", true),
+          askBase: () => void agent.prepare(prefix + "ask-base", pr, "base", true),
+          preparing: agent.preparing(),
           canAsk: local,
           open: expandedBlockers,
           change: () => changed.Fire(),
@@ -478,21 +510,24 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
       const virtual = rows.length > 20 || new Set(rows.flatMap((r) => (r.path ? [r.path] : []))).size > 1
       write.inline(pr, rows)
       const position = view.position(rows)
-      const version = `${changed.Version()}:${comments.version()}:${narrow}:${state?.branch}:${state?.head}:${state?.behind}`
+      const version = `${changed.Version()}:${write.version()}:${comments.version()}:${narrow}:${state?.branch}:${state?.head}:${state?.behind}`
       const list = discussion(rows, listKey, version, tab, position, virtual)
-      const jump = (/** @type {string} */ path) => {
-        const index = rows.findIndex((r) => r.path === path)
-        if (index < 0) return
-        const thread = pr.threads.find((th) => th.id === rows[index].id)
-        view.threads.file.path = path
-        if (thread && view.threads.folded(thread)) view.threads.fold(thread)
-        view.position.jump(index)
-        changed.Fire()
-      }
+      const jump = (/** @type {string} */ path) => showFile(view, pr, rows, path) && changed.Fire()
       fileJumps.set(view, jump)
       if (bar) content.push(bar)
       content.push(tab === "Threads" ? files.wrap(rows, list, wide, view.threads.file.path, jump) : list)
-    } else if (!page?.error) content.push(emptyState("", prefix, false, reload))
+    } else if (page?.summary && !page.error)
+      content.push(
+        ...summaryView(ctx, page.summary, prefix, {
+          width,
+          full,
+          tools,
+          tab: view.tab,
+          markdown,
+          openDiff: () => openDiff(ref),
+        }),
+      )
+    else if (!page?.error) content.push(emptyState("", prefix, false, reload, buttons))
     return ui.col({ key: prefix + "page", w: "full", h: "full", clip: true }, content)
   }
   ctx.Disposing.Connect(() => {
@@ -500,7 +535,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     refresh.stop()
     pages.clear()
   })
-  Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     refresh.stop()
     pages.clear()
     changed.Fire()
@@ -531,8 +566,11 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
   return {
     render,
     load,
+    poll: refresh.poll,
+    revisit: refresh.revisit,
     afterWrite,
     seen,
+    known,
     /** @param {(pr:Detail)=>void} listener */
     onRead: (listener) => void listeners.push(listener),
     open,
@@ -545,4 +583,4 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     },
   }
 }
-module.exports = { installReader }
+module.exports = { folderChecks, installReader }

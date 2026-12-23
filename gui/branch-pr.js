@@ -1,6 +1,7 @@
 const ui = require("@opencode/ui")
 const { prMark } = require("./pr-mark")
 const { factRows } = require("./pr-dashboard-model")
+const { hoverMark } = require("./hover-mark")
 
 const STATES = { open: "Open", draft: "Draft", merged: "Merged" }
 const TONES = /** @type {const} */ ({
@@ -42,12 +43,12 @@ function branchPr(data, reader, pr, { key, path, size, repo, props }) {
         label: [`${pr.repo} #${pr.number}`, pr.title, STATES[pr.state], ...facts.map((fact) => fact.label)].join(" · "),
         direction: "row",
         align: "center",
-        hover: "surface-hover",
+        ...hoverMark.props,
         ...props,
         onPress: () => reader.open(pr),
         onContextMenu: (e) => void reader.markMenu(pr, e),
       },
-      [prMark(pr, unread, size, { folder: true, still: data.reducedMotion() })],
+      [...hoverMark.mark(), prMark(pr, unread, size, { folder: true, still: data.reducedMotion() })],
     ),
     ui.col({ maxW: 280, gap: 4, py: 2 }, [
       ui.text(`${name} · ${STATES[pr.state]}`, { size: 11, color: "text-muted" }),

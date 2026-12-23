@@ -34,6 +34,14 @@ def check_reader(out, launch, tap, key):
 
     assert "Warning" in texts("preview")
     assert "Basic checks" in texts("preview") and "Verify expiry" in texts("preview")
+    # The header stands in while the rest of the PR is still on its way.
+    (out / "slow-details").touch()
+    early = launch("early-header", at=6, until="Loading reviews and checks")
+    (out / "slow-details").unlink()
+    shown = texts("early-header")
+    assert "Early " in shown and "Early description" in shown, shown
+    assert "Loading reviews and checks" in shown
+    assert "loom-preview-conversation" not in early
     # Record links in a toast, never open the system browser in this test.
     fixture = out / "link-reader"
     shutil.copytree(out / "plugin/gui", fixture)

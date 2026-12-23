@@ -1,3 +1,5 @@
+const { progressToast } = require("./busy-buttons")
+const { panelState } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { installTimeline } = require("./git-timeline")
@@ -56,14 +58,17 @@ function installBackup(ctx, data, recovery, busy, locks) {
     locks.add(directory)
     clear()
     Dialog.Close()
+    const finish = progressToast(Toast, "Restoring changes", directory)
     try {
       const result = await data.rpc("gitRestoreBackup", { directory, sha, separate })
+      finish()
       if (!result.ok) throw new Error(result.output)
       if (!disposed) {
         Toast.Show({ title: "Changes restored · backup kept", description: result.output })
         if (separate) Tabs.Open({ server: "local", directory: result.output })
       }
     } catch (cause) {
+      finish()
       if (!disposed)
         await Dialog.AlertAsync({
           title: "Could not restore the backup",
@@ -80,7 +85,7 @@ function installBackup(ctx, data, recovery, busy, locks) {
     const parts = [
       ui.text(`Backup ${backup.slice(0, 12)} · ${path}`, { size: 15, weight: "semibold", truncate: true, help: path }),
     ]
-    if (!preview) parts.push(ui.text(error || "Reading backup…", { w: "full", size: 13, wrap: true }))
+    if (!preview) parts.push(panelState(error || "Reading backup", { key: "loom-backup-state", busy: !error }))
     else {
       parts.push(
         ui.text(

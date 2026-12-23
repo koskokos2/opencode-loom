@@ -4,7 +4,15 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-type Rule = { args: string[]; stdout?: string; stderr?: string; code?: number; delayMs?: number }
+type Rule = {
+  args: string[]
+  stdout?: string
+  stderr?: string
+  code?: number
+  delayMs?: number
+  run?: string
+  byRef?: Record<string, unknown>
+}
 
 const dir = process.env.LOOM_FAKE_GH_DIR
 if (!dir) {
@@ -18,7 +26,10 @@ const args = process.argv.slice(2)
 const inputAt = args.indexOf("--input")
 const inputPath = inputAt === -1 ? undefined : args[inputAt + 1]
 const stdin = inputPath === "-" ? await new Response(Bun.stdin.stream()).text().catch(() => "") : ""
-const input = inputPath && inputPath !== "-" && existsSync(inputPath) ? readFileSync(inputPath, "utf8") : undefined
+// `-F name=@file` sends the file's text as that field.
+const fieldFile = args.find((arg, i) => args[i - 1] === "-F" && /^\w+=@/.test(arg))?.replace(/^\w+=@/, "")
+const bodyPath = inputPath === "-" ? undefined : (inputPath ?? fieldFile)
+const input = bodyPath && existsSync(bodyPath) ? readFileSync(bodyPath, "utf8") : undefined
 appendFileSync(join(dir, "calls.jsonl"), JSON.stringify({ args, cwd: process.cwd(), stdin, input }) + "\n")
 
 const rulesFile = join(dir, "rules.json")
@@ -37,6 +48,17 @@ if (!rule) {
   process.exit(1)
 }
 if (rule.delayMs) await Bun.sleep(rule.delayMs)
+if (rule.run) {
+  const child = Bun.spawnSync(["sh", "-c", rule.run], { stdio: ["ignore", "inherit", "inherit"] })
+  process.exit(child.exitCode)
+}
+if (rule.byRef) {
+  const field = (name: string) => args.find((arg) => arg.startsWith(name + "="))?.slice(name.length + 1)
+  const data: Record<string, unknown> = {}
+  for (let i = 0; field(`n${i}`); i++)
+    data[`p${i}`] = { pullRequest: rule.byRef[`${field(`o${i}`)}/${field(`r${i}`)}#${field(`n${i}`)}`] ?? null }
+  process.stdout.write(JSON.stringify({ data }))
+}
 if (rule.stdout) process.stdout.write(rule.stdout)
 if (rule.stderr) process.stderr.write(rule.stderr)
 process.exit(rule.code ?? 0)

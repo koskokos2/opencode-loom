@@ -15,6 +15,7 @@ import { type DiffLine, parsePatch } from "../diff/parse"
 import { languageOf } from "../highlight"
 import { isRasterImagePath, isSvgPath } from "../image-types"
 import type { Lane } from "../requests"
+import { LoadingText } from "./loading-text"
 import type { FileDiff } from "../rpc/git-types"
 import { diffCache } from "./caches"
 import type { ChangesPanelDeps } from "./deps"
@@ -23,8 +24,9 @@ import { prefersReducedMotion } from "./dom"
 import { countsIn, isLargeDiff, minimizedOf } from "./file-state"
 import { formatBytes } from "./format"
 import type { createImageCompare } from "./image-compare"
+import { wholePairs } from "./line-selection"
 import { FILE_HEAD_HEIGHT, FLASH_MS, LINE_HEIGHT, STICKY_SCOPE_HEIGHT, WRAP_CHUNK_SIZE } from "./layout"
-import { findRowStart, type GapState } from "./rows"
+import { findRowStart, type GapState, showInGap } from "./rows"
 import { type LineAnchor, spotLineOf } from "./scroll-spot"
 
 export type DiffBodyDeps = {
@@ -82,6 +84,18 @@ export function createDiffBody(input: DiffBodyDeps) {
     })
     const [diff, setDiff] = createSignal<FileDiff>()
     const [failed, setFailed] = createSignal<string>()
+    /** What's compared, whichever version of the file is on screen. */
+    const comparison = () =>
+      [
+        props.directory,
+        props.file.oldPath ?? "",
+        props.mode,
+        props.ignoreWhitespace ? "w" : "",
+        props.range?.from ?? "",
+        props.range?.to ?? "",
+      ].join("\n")
+    const [shownFor, setShownFor] = createSignal<string>()
+    const isCurrent = () => shownFor() === comparison()
     const [open, setOpen] = createStore<GapState["open"]>({})
 
     const minimized = () => minimizedOf(props.file, props.mode)
@@ -113,11 +127,14 @@ export function createDiffBody(input: DiffBodyDeps) {
         props.patch === undefined &&
         (isSvgPath(props.file.path) ? props.svgPreview : isRasterImagePath(props.file.path) && !!diff()?.binary),
     )
-    const imageView = createImageView({
+    const { imageView, outdated, retry } = createImageView({
       cacheKey,
+      comparison,
       ctx,
+      isCurrent,
       deps,
       diff,
+      failed,
       gated,
       ImageCompare,
       imageKey,
@@ -126,12 +143,16 @@ export function createDiffBody(input: DiffBodyDeps) {
       read,
       setDiff,
       setFailed,
+      setShownFor,
       showImage,
     })
 
     // An SVG shown as a preview has no lines to lay out, highlight or mark on the minimap.
     const lines = createMemo(() => parsePatch(props.svgPreview ? "" : (diff()?.patch ?? "")))
-    const blocks = createMemo(() => blocksOf(lines(), props.contextLines))
+    const unmarkedConflict = () => props.file.staged === "U" && props.mode !== "range" && lines().length === 0
+    // A memo, as hosts can report every preference again when one changes, and new blocks drop the selection.
+    const contextLines = createMemo(() => props.contextLines)
+    const blocks = createMemo(() => blocksOf(lines(), contextLines()))
     const inline = createMemo(() => inlineDiffsOf(lines()))
     const moved = createMemo(() => movedBlocksOf(lines()))
     const blended = createMemo(() => blendedPairsOf(lines(), moved()))
@@ -159,6 +180,8 @@ export function createDiffBody(input: DiffBodyDeps) {
     // again after the section was unmounted gets its gaps back.
     const shownKey = () => `${props.contextLines}\n${props.showAllLines}\n${diff()?.patch ?? ""}`
     let restore = untrack(() => props.savedGaps.get())
+    /** The lines whose gaps and selection are settled. Until then the selection counts the lines of the diff before. */
+    const [settled, setSettled] = createSignal<readonly DiffLine[] | undefined>(undefined, { equals: false })
     createEffect(() => {
       void blocks()
       if (!diff()) return
@@ -170,7 +193,30 @@ export function createDiffBody(input: DiffBodyDeps) {
           setOpen(reconcile({}))
           if (!saved || saved.patch !== diff()?.patch) props.onResetSelect()
         }
+        setSettled(lines())
       })
+    })
+    createEffect(() => {
+      if (settled() !== lines()) return
+      props.onLines(isCurrent() && !props.svgPreview ? lines() : undefined)
+    })
+    onCleanup(() => props.onLines(undefined))
+    // What's highlighted is what gets staged, copied or commented on, whichever way it was selected or laid out then.
+    createEffect(() => {
+      const sel = props.layout === "unified" && settled() === lines() ? props.selection() : undefined
+      const ends = sel && wholePairs(sel, blended())
+      if (ends) props.onFitSelect(ends)
+    })
+    // A comment stays in sight when the lines around it fold away.
+    createEffect(() => {
+      const sel = props.commentOpen() && settled() === lines() ? props.selection() : undefined
+      if (!sel || props.showAllLines) return
+      const [lo, hi] = [Math.min(sel.anchor, sel.focus), Math.max(sel.anchor, sel.focus)]
+      for (const block of blocks()) {
+        if (block.kind !== "gap" || block.to <= lo || block.from > hi) continue
+        const next = showInGap(block, open[block.id], lo, hi)
+        if (next) setOpen(block.id, next)
+      }
     })
     createEffect(
       on(
@@ -395,6 +441,7 @@ export function createDiffBody(input: DiffBodyDeps) {
       deps,
       diff,
       htmlOf,
+      isCurrent,
       jumpToLine,
       lines,
       moved,
@@ -454,26 +501,40 @@ export function createDiffBody(input: DiffBodyDeps) {
                 </div>
               }
             >
+              <Show when={outdated()}>
+                {(reason) => (
+                  <div class="wcp-empty wcp-empty-inline wcp-outdated" role="status" title={reason()}>
+                    <span>{ctx.t("changes.diffNotUpdated")}</span>
+                    <button type="button" class="wcp-empty-action" onClick={retry}>
+                      {ctx.t("changes.retry")}
+                    </button>
+                  </div>
+                )}
+              </Show>
               <Show when={!showImage()} fallback={imageView()}>
                 <Show when={!failed()} fallback={<div class="wcp-empty">{failed()}</div>}>
                   <Show
                     when={diff()}
                     fallback={
-                      <div class="wcp-placeholder wcp-empty" style={placeholderStyle()}>
-                        {ctx.t("changes.loading")}
+                      <div class="wcp-placeholder wcp-empty wcp-empty-state" style={placeholderStyle()}>
+                        <LoadingText text={ctx.t("changes.loading")} />
                       </div>
                     }
                   >
                     {(value) => (
                       <Show
-                        when={!value().binary && !value().tooLarge}
+                        when={!value().binary && !value().tooLarge && !unmarkedConflict()}
                         fallback={
                           <Show
                             when={value().binary}
                             fallback={
                               <Show
                                 when={props.noPatch}
-                                fallback={<div class="wcp-empty">{ctx.t("changes.tooLarge")}</div>}
+                                fallback={
+                                  <div class="wcp-empty">
+                                    {ctx.t(value().tooLarge ? "changes.tooLarge" : "changes.unmarkedConflict")}
+                                  </div>
+                                }
                               >
                                 {(missing) => (
                                   <div class="wcp-empty wcp-empty-inline">

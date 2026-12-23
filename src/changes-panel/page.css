@@ -124,8 +124,6 @@ pre,
 .wcp-index-progress .wts-spinner {
   color: Highlight;
   margin: 0;
-  width: 12px;
-  height: 12px;
 }
 .wcp-commit-collapsed {
   container-type: inline-size;

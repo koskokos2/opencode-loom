@@ -223,7 +223,14 @@ export function createAliases(ctx: Context, deps: AliasesDeps) {
                 />
               </div>
               <div class="wla-models">
-                <Show when={catalog()} fallback={<div class="wla-note">{ctx.t("aliases.loading")}</div>}>
+                <Show
+                  when={catalog()}
+                  fallback={
+                    <div class="wla-note">
+                      <span class="wts-spinner" aria-hidden="true" /> {ctx.t("aliases.loading")}
+                    </div>
+                  }
+                >
                   <For each={groups()} fallback={<div class="wla-note">{ctx.t("aliases.noModels")}</div>}>
                     {([provider, models]) => {
                       const isRecent = provider === ctx.t("aliases.recent")

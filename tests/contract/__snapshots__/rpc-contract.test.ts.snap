@@ -1942,6 +1942,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "mergeState": {
                   "type": "string",
                 },
+                "moreThreads": {
+                  "type": "boolean",
+                },
                 "number": {
                   "type": "number",
                 },
@@ -2679,6 +2682,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 "id": {
                   "type": "string",
                 },
+                "moreThreads": {
+                  "type": "boolean",
+                },
                 "number": {
                   "type": "number",
                 },
@@ -2763,6 +2769,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "id": {
                   "type": "string",
+                },
+                "moreThreads": {
+                  "type": "boolean",
                 },
                 "number": {
                   "type": "number",
@@ -2893,6 +2902,33 @@ exports[`RPC contract keeps every method's input and output schema and every eve
         "type": "object",
       },
     },
+    "githubPullRequestSummary": {
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "number",
+          },
+          "repo": {
+            "type": "string",
+          },
+        },
+        "required": [
+          "repo",
+          "number",
+        ],
+        "type": "object",
+      },
+      "output": {
+        "additionalProperties": false,
+        "properties": {
+          "pr": {
+            "type": "object",
+          },
+        },
+        "type": "object",
+      },
+    },
     "githubPullRequests": {
       "input": {
         "additionalProperties": false,
@@ -2957,6 +2993,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "id": {
                   "type": "string",
+                },
+                "moreThreads": {
+                  "type": "boolean",
                 },
                 "number": {
                   "type": "number",
@@ -3042,6 +3081,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                 },
                 "id": {
                   "type": "string",
+                },
+                "moreThreads": {
+                  "type": "boolean",
                 },
                 "number": {
                   "type": "number",
@@ -3256,6 +3298,12 @@ exports[`RPC contract keeps every method's input and output schema and every eve
           },
           "output": {
             "type": "string",
+          },
+          "refused": {
+            "items": {
+              "type": "number",
+            },
+            "type": "array",
           },
         },
         "required": [
@@ -4063,6 +4111,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                       },
                       "id": {
                         "type": "string",
+                      },
+                      "moreThreads": {
+                        "type": "boolean",
                       },
                       "number": {
                         "type": "number",

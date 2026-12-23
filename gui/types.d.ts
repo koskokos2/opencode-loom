@@ -56,6 +56,7 @@ type RpcResults = {
   githubPullRequestStatuses: import("../src/rpc/github-types").PullRequestStatuses
   githubBranchPullRequests: import("../src/rpc/github-types").BranchPullRequests
   githubPullRequest: import("../src/rpc/github-types").PullRequestDetails
+  githubPullRequestSummary: { pr?: import("../src/rpc/github-types").PullRequestSummary }
   githubCommentPullRequest: GithubWrite
   githubReplyThread: GithubWrite
   githubResolveThread: GithubWrite
@@ -65,7 +66,7 @@ type RpcResults = {
   githubCommitSuggestion: GithubWrite
   githubMarkReady: GithubWrite
   githubUpdateBranch: GithubWrite
-  githubRerunChecks: GithubWrite
+  githubRerunChecks: GithubWrite & { refused?: number[] }
   githubSetPullRequestState: GithubWrite
   githubApprovePullRequest: GithubWrite
   githubRequestChanges: GithubWrite
@@ -101,12 +102,21 @@ interface RpcTransport {
 }
 type Rpc = ReturnType<typeof import("./rpc").loomRpc>
 type Pins = { local: string[]; global: string[] }
-type Folder = { path: string; name: string; items: Item[]; key: string }
+type Folder = {
+  path: string
+  name: string
+  items: Item[]
+  key: string
+  /** When a session here was last active, globally pinned ones included. */
+  latest: number
+}
 type Item = {
   id: string
   title: string
   updated: number
   busy?: boolean
+  /** A command or other job still runs, though the agent may have finished its turn. */
+  background?: boolean
   status?: SessionStatus
   pinned?: boolean
   active?: boolean
@@ -118,6 +128,7 @@ type LocalSession = Pick<
   "id" | "title" | "directory" | "serverId" | "parentId" | "updated" | "status" | "projectId"
 > & {
   busy?: boolean
+  background?: boolean
   started?: number
   idle?: number
 }
@@ -131,6 +142,7 @@ type SessionRecord = {
   busy?: number
   idle?: number
   viewed?: number
+  failed?: boolean
   empty: boolean
   providerID?: string
   modelID?: string
@@ -149,6 +161,7 @@ type TreeRow = {
   open?: boolean
   more?: number
   hiddenWaiting?: boolean
+  hiddenFailed?: boolean
   hiddenUnread?: number
   canReduce?: boolean
   collection?: FolderGroup
@@ -160,6 +173,8 @@ type TreeRow = {
 }
 type TreeOptions = ReturnType<ReturnType<typeof import("./preferences").preferences>["options"]> & {
   prs?: Map<string, BranchPr>
+  /** Folders shown again whose Git status isn't known yet. */
+  restored?: Set<string>
   only?: string
   hideIdle?: boolean
   hideEmpty?: boolean

@@ -4,6 +4,7 @@ import { createSignal, onCleanup } from "solid-js"
 import type { DiffLine } from "../../diff/parse"
 import type { PrCommentPosition } from "../../diff/pr-comment-position"
 import type { FailureState } from "../../git-recovery"
+import { UNCONFIRMED_POST, unconfirmed } from "../../github/unconfirmed"
 import type { ChangedFile, GitResult } from "../../rpc/git-types"
 import type { BranchPullRequest } from "../../rpc/github-types"
 import { dropDiffCache } from "../caches"
@@ -11,18 +12,25 @@ import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
 import { failures } from "../../gui/git/failures"
 import { basename } from "../file-tree"
 import type { LineSelection } from "../line-selection"
+import { NotSent } from "../not-sent"
 import type { PrRef } from "../pr-ref"
 import type { createFileActions } from "./actions"
 import type { FailureNotice } from "./failure-notice"
 import type { createFileList } from "./files"
 import type { createLabels } from "./labels"
+import type { createLoading } from "./loading"
+import type { createCommentKeeper } from "./comment-keeper"
+import { createQuotes } from "./quotes"
 import type { createViewed } from "./viewed"
 
 export type ExplainAndPatchDeps = {
   clearLineSelection: (path?: string) => void
+  commentKeeper: ReturnType<typeof createCommentKeeper>
+  commentOpen: Accessor<boolean>
   ctx: Context
   deps: ChangesPanelDeps
-  failureStart: () => { directory: string; at: number; state: FailureState | undefined }
+  failureStart: (directory?: string) => { directory: string; at: number; state: FailureState | undefined }
+  fileAsk: Accessor<string | undefined>
   fileAskText: Accessor<string>
   showFailure: FailureNotice
   lineRangeOf: (sel: LineSelection) => { from: number; to: number; picked: DiffLine[]; label: string }
@@ -43,43 +51,37 @@ export type ExplainAndPatchDeps = {
   pullRequest: () => BranchPullRequest | undefined
   range: Accessor<{ from: string; to: string } | undefined>
   remote: () => boolean
+  retryFailed: ReturnType<typeof createLoading>["retryFailed"]
   selectionFor: (path: string) => LineSelection | undefined
   setBusy: Setter<boolean>
-  setCommentOpen: Setter<boolean>
   setFileAsk: Setter<string | undefined>
-  setLineSelection: Setter<LineSelection | undefined>
   turnView: Accessor<boolean>
   viewedCommit: ReturnType<typeof createLabels>["viewedCommit"]
   workMode: Accessor<"unstaged" | "staged" | "all">
 }
 
+/** Where a patch was cut. The panel follows its session to another folder in place, also while a patch is checked. */
+type PatchPlace = { sessionID: string; directory: string; mode: "unstaged" | "staged" | "all" }
+
 export function createExplainAndPatch(input: ExplainAndPatchDeps) {
   const {
     clearLineSelection,
+    commentKeeper,
     ctx,
     deps,
     failureStart,
-    fileAskText,
     showFailure,
-    lineRangeOf,
     listed,
     load,
     loadCommits,
     loadViewed,
     mutating,
     prCommentTarget,
-    preview,
     props,
     pullRequest,
-    range,
-    remote,
+    retryFailed,
     selectionFor,
     setBusy,
-    setCommentOpen,
-    setFileAsk,
-    setLineSelection,
-    turnView,
-    viewedCommit,
     workMode,
   } = input
 
@@ -108,6 +110,7 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     }
   }
   const refreshAll = () => {
+    retryFailed()
     if (props.pr) {
       // New PR details re-read its commits or files on their own when the PR moved on.
       deps.prDetails?.refresh(props.pr)
@@ -121,90 +124,22 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     deps.changed(props.directory)
   }
 
-  const composer = () => ctx.screen.current()?.composer
-  const canExplain = () => !!composer()?.delivery() && !!composer()?.quotable()
-  const explainScope = (file: ChangedFile) => {
-    if (turnView()) return `Last agent turn's changes · ${file.path}`
-    const pr = preview()
-    if (remote() && pr) return `Pull request ${pr.repo}#${pr.number}, as GitHub's diff shows it · ${file.path}`
-    const currentRange = range()
-    if (currentRange) {
-      const commit = viewedCommit()
-      const label = commit
-        ? `Commit ${commit.sha.slice(0, 8)} (${commit.subject})`
-        : pr
-          ? `Pull request ${pr.repo}#${pr.number} as on GitHub, in ${props.directory}`
-          : "Branch commits"
-      return `${label} · ${file.path} (git diff ${currentRange.from}..${currentRange.to} -- ${file.path})`
-    }
-    const currentMode = workMode()
-    if (currentMode === "staged") return `Staged changes · ${file.path} (git diff --cached -- ${file.path})`
-    if (currentMode === "all") return `Uncommitted changes · ${file.path} (git diff HEAD -- ${file.path})`
-    return file.unstaged === "?"
-      ? `New untracked file · ${file.path}`
-      : `Unstaged changes · ${file.path} (git diff -- ${file.path})`
-  }
-  const quoteSelection = (file: ChangedFile, sel: LineSelection) => {
-    const { picked, label } = lineRangeOf(sel)
-    const snippet = picked
-      .map((line) => {
-        const num = line.kind === "del" ? line.old : line.new
-        const mark = line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "
-        return `${num ?? ""} ${mark}${line.text}`
-      })
-      .join("\n")
-    return {
-      label,
-      text: `${explainScope(file)} (${label})\n\n\`\`\`diff\n${snippet}\n\`\`\``,
-      source: {
-        label: `${basename(file.path)}:${label}`,
-        icon: "file-document" as const,
-        subject: `${file.path}:${label}`,
-      },
-    }
-  }
-  const sendSelection = (file: ChangedFile, comment: string, send: boolean, wholeFile = false) => {
-    const target = composer()
-    if (!target) return
-    deps.exitFullWidth?.(props.sessionID)
-    const sel = wholeFile ? undefined : selectionFor(file.path)
-    const commentID = `${ctx.id}:comment-${Date.now()}`
-    if (sel) {
-      const quoted = quoteSelection(file, sel)
-      target.attach({
-        type: "quote",
-        commentID,
-        text: quoted.text,
-        comment,
-        source: quoted.source,
-      })
-      setLineSelection(undefined)
-      setCommentOpen(false)
-      if (send) target.send(commentID)
-      else {
-        target.focus()
-        ctx.toast.show({ title: ctx.t("changes.attached", { target: quoted.source.label }) })
-      }
-    } else {
-      target.attach({
-        type: "quote",
-        commentID,
-        text: explainScope(file),
-        comment,
-        source: { label: basename(file.path), icon: "file-document", subject: file.path },
-      })
-      if (send) target.send(commentID)
-      else {
-        target.focus()
-        ctx.toast.show({ title: ctx.t("changes.attached", { target: basename(file.path) }) })
-      }
-    }
+  const { askAboutFile, canExplain, clearSent, explain, explainFile, sendSelection } = createQuotes(input)
+  /** Comments on one file go out one after another, in the order they were written. */
+  const posting = new Map<string, Promise<unknown>>()
+  const inTurn = <T>(path: string, post: () => Promise<T>) => {
+    const task = (posting.get(path) ?? Promise.resolve()).then(post, post)
+    posting.set(path, task)
+    return task.finally(() => posting.get(path) === task && posting.delete(path))
   }
   const postPrComment = async (file: ChangedFile, text: string, position: PrCommentPosition) => {
     const rpc = deps.rpc()
     const target = prCommentTarget()
     if (!rpc || !target) return false
     const started = failureStart()
+    const sel = selectionFor(file.path)
+    const sent = commentKeeper.send(file.path, "pr", text, sel)
+    let arrived = false
     const pr = pullRequest()
     const failed = (output: string) =>
       showFailure(ctx.t("changes.prPostFailed"), {
@@ -224,15 +159,15 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
         details: [{ label: "Comment text", text }],
         output,
       })
+    const unknown = (description: string) =>
+      ctx.toast.show({ variant: "error", title: ctx.t("changes.prPostUnconfirmed"), description })
     try {
-      const result = await rpc.githubCommentLines({
-        ...target,
-        path: file.path,
-        ...position,
-        body: text,
-      })
+      const result = await inTurn(file.path, () =>
+        rpc.githubCommentLines({ ...target, path: file.path, ...position, body: text }),
+      )
       if (!result.ok) {
-        failed(result.output)
+        if (unconfirmed(result.output)) unknown(result.output)
+        else failed(result.output)
         return false
       }
       ctx.toast.show({
@@ -240,32 +175,51 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
         title: ctx.t("changes.prPosted", { number: target.number }),
         ...(result.url ? { description: result.url } : {}),
       })
-      setLineSelection(undefined)
-      setCommentOpen(false)
-      return true
+      clearSent(file.path, sel, "pr", text)
+      arrived = true
     } catch (cause) {
-      failed(String(cause))
-      return false
+      // Otherwise no answer came back, which says nothing about whether GitHub took it.
+      if (cause instanceof NotSent) failed(ctx.t("changes.prPostUnsent"))
+      else unknown(UNCONFIRMED_POST)
+    } finally {
+      sent(arrived)
     }
+    return arrived
   }
-  const explain = (file: ChangedFile) => sendSelection(file, deps.prompt("changes.explainPrompt"), true)
-  const explainFile = (file: ChangedFile) => sendSelection(file, deps.prompt("changes.explainPrompt"), true, true)
-  const askAboutFile = (file: ChangedFile) => {
-    const question = fileAskText().trim()
-    if (!question) return
-    setFileAsk(undefined)
-    sendSelection(file, question, true, true)
+  /** Why a patch cut from this diff can't be used, as the list's next poll may not have noticed an edit yet. */
+  const outOfDate = async (
+    rpc: NonNullable<ReturnType<ChangesPanelDeps["rpc"]>>,
+    { directory, mode }: PatchPlace,
+    file: ChangedFile,
+    shown: string,
+  ) => {
+    try {
+      const now = await rpc.gitFileDiff({
+        directory,
+        path: file.path,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        mode,
+        untracked: false,
+      })
+      if (now.patch === shown) return
+      return { title: ctx.t("changes.diffMoved"), description: ctx.t("changes.diffMovedDetail") }
+    } catch (cause) {
+      return { title: ctx.t("changes.failed"), description: cause instanceof Error ? cause.message : String(cause) }
+    }
   }
 
   const applyPartialPatch = async (
     file: ChangedFile,
     patch: string,
     target: "stage" | "unstage" | "discard",
+    shown?: string,
     toastTitle?: string,
     undoTarget?: "stage" | "unstage",
+    place: PatchPlace = { sessionID: props.sessionID, directory: props.directory, mode: workMode() },
   ) => {
     const rpc = deps.rpc()
     if (!rpc || mutating()) return
+    const { directory } = place
     if (target === "discard") {
       const ok = await ctx.dialogs.confirm({
         title: toastTitle ?? ctx.t("changes.discardHunkTitle", { file: basename(file.path) }),
@@ -276,9 +230,14 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
       if (!ok || mutating()) return
     }
     setBusy(true)
+    const stopped = shown === undefined ? undefined : await outOfDate(rpc, place, file, shown)
+    if (stopped) {
+      ctx.toast.show(stopped)
+      return void (await load().finally(() => setBusy(false)))
+    }
     if (target !== "discard") deps.indexActivity?.start(target)
     let ok = false
-    const started = failureStart()
+    const started = failureStart(directory)
     const failed = (output: string) =>
       showFailure(ctx.t("changes.failed"), {
         ...started,
@@ -303,15 +262,17 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
         output,
       })
     try {
-      dropDiffCache(props.directory, [file.path])
-      const result = (await rpc.gitApplyPatch({ directory: props.directory, patch, target })) as GitResult
+      dropDiffCache(directory, [file.path])
+      const result = (await rpc.gitApplyPatch({ directory, patch, target })) as GitResult
       ok = result.ok
       if (!result.ok) failed(result.output)
     } catch (cause) {
       failed(String(cause))
     } finally {
-      // The diff on screen refetches after this, so its selection would name lines the patch already moved.
-      if (ok) clearLineSelection(file.path)
+      // The diff on screen refetches after this, so its selection would name lines the patch already moved. A comment
+      // being written follows its lines into the new diff.
+      const here = props.sessionID === place.sessionID && props.directory === directory
+      if (ok && here && !commentKeeper.writing(file.path)) clearLineSelection(file.path)
       failures(ctx).report(
         started.directory,
         target,
@@ -337,7 +298,7 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
           ? {
               action: {
                 label: ctx.t("changes.undo"),
-                onClick: () => void applyPartialPatch(file, patch, undoTarget),
+                onClick: () => void applyPartialPatch(file, patch, undoTarget, undefined, undefined, undefined, place),
               },
             }
           : {}),

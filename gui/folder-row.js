@@ -2,6 +2,7 @@ const ui = require("@opencode/ui")
 const { summary } = require("./activity")
 const { folderDetails } = require("./folder-details")
 const { createHold } = require("./hold")
+const { hoverMark } = require("./hover-mark")
 const { spacing, nameLine, folderHeight, rowAt } = require("./row-layout")
 
 /** @param {WindowContext} ctx @param {TreeData} data
@@ -14,8 +15,8 @@ function createFolderRow(ctx, data, deps) {
   const hold = createHold(ctx)
   const optionKey = ctx.services.App.Platform === "macos" ? "⌥" : "Alt"
 
-  /** @param {Folder} group @param {boolean} dialog @param {boolean} overlay */
-  function addSession(group, dialog, overlay) {
+  /** @param {Folder} group @param {boolean} dialog @param {boolean} overlay @param {boolean} selected */
+  function addSession(group, dialog, overlay, selected) {
     const key = (dialog ? "loom-popup-add-" : "loom-add-") + group.path
     const ask = canAsk(dialog ? "popup" : "sidebar")
     return ui.box(
@@ -27,7 +28,7 @@ function createFolderRow(ctx, data, deps) {
         h: 14,
         center: true,
         revealOnHover: true,
-        fill: overlay ? (dialog ? "bg-base" : "bg-weak") : undefined,
+        ...hoverMark.props,
         label: "New session in " + group.name,
         help: "New session" + (ask ? `\nHold or ${optionKey}-click to choose a model alias` : ""),
         onDrag: ask ? hold.drag(key, () => draft(group, dialog, true)) : undefined,
@@ -35,7 +36,11 @@ function createFolderRow(ctx, data, deps) {
           if (!hold.swallow(key)) draft(group, dialog, e.alt)
         },
       },
-      [ui.icon("plus", { size: 14, color: "icon-base" })],
+      [
+        hoverMark.cover(overlay, dialog, selected),
+        ...hoverMark.mark(2),
+        ui.icon("plus", { size: 14, color: "icon-base", hoverGroupColor: "icon-strong" }),
+      ],
     )
   }
 
@@ -50,12 +55,11 @@ function createFolderRow(ctx, data, deps) {
         w: 20,
         h: 18,
         center: true,
-        radius: 4,
-        hover: "surface-hover",
+        ...hoverMark.props,
         help: data.agents.title(warning),
         onPress: () => compare(warning),
       },
-      [ui.text("⚠︎", { size: 14, color: "status-warning" })],
+      [...hoverMark.mark(), ui.text("⚠︎", { size: 14, color: "status-warning" })],
     )
   }
 
@@ -71,6 +75,8 @@ function createFolderRow(ctx, data, deps) {
     const branch = (data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))) || ""
     const size = data.prefs.folderSize.Get().px
     const line = nameLine(data)
+    // A collapsed folder stands in for the open session it hides.
+    const selected = matched || (!expanded && group.items.some((item) => item.id === active))
     /** @param {UiEvent} e */
     function locate(e) {
       if (e.x === undefined || e.y === undefined || e.x < 0) return
@@ -88,8 +94,7 @@ function createFolderRow(ctx, data, deps) {
           radius: dialog ? 8 : 0,
           hoverGroup: true,
           hover: "surface-hover",
-          // A collapsed folder stands in for the open session it hides.
-          selected: matched || (!expanded && group.items.some((item) => item.id === active)),
+          selected,
           key,
           // Both lines share one sweep, paced by the longer of them.
           onHover: (e) =>
@@ -114,7 +119,7 @@ function createFolderRow(ctx, data, deps) {
             [
               ui.col({ grow: 1, minW: 0, gap: 2 }, [
                 // On this line only, so it stays clear of the PR card below.
-                ui.row({ align: "center", gap: 6, w: "full", help: group.path }, [
+                ui.row({ align: "center", gap: 6, w: "full", help: titles.help(group.path) }, [
                   folders.icon(group, !!expanded),
                   titles.label(
                     key,
@@ -123,7 +128,7 @@ function createFolderRow(ctx, data, deps) {
                     line,
                   ),
                   ...(warning ? [overlap(warning, group.path, dialog)] : []),
-                  addSession(group, dialog, !!titles.margin(key)),
+                  addSession(group, dialog, !!titles.margin(key), selected),
                   ...(expanded ? [] : summary(group, unread)),
                 ]),
                 ...(details.length ? [ui.row({ pl: 20, w: "full", align: "center", gap: 4 }, details)] : []),

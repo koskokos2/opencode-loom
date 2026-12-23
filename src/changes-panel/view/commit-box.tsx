@@ -2,11 +2,13 @@ import type { Context, Ui } from "@opencode/plugin/gui"
 import { createSignal, Show } from "solid-js"
 import { KeyHint } from "../../key-hint"
 import type { ChangedFile } from "../../rpc/git-types"
+import { leaveOutNested } from "../bulk-stage"
 import type { ChangesPanelDeps } from "../deps"
 import type { CommitPlace } from "../modes"
 import type { PrRef } from "../pr-ref"
 import type { createFileActions } from "./actions"
 import type { createCommit } from "./commit"
+import { listedLabels } from "./listed-labels"
 
 export type CommitBoxDeps = {
   busy: ReturnType<typeof createCommit>["busy"]
@@ -71,11 +73,25 @@ export function createCommitBox(input: CommitBoxDeps) {
     updateCommitMsg,
   } = input
 
+  const unlisted = () => Math.max(0, changes.total - changes.files.length)
+  const labels = listedLabels(ctx, unlisted)
+
   // Each step waits for the one before, including its status refresh, and a failed step stops the rest. The panel
   // follows its session to another folder in place, so a move mid-run stops it rather than pushing that folder.
   const [shipping, setShipping] = createSignal(false)
   const ship = async () => {
     if (shipping()) return
+    if (unlisted() > 0) {
+      ctx.toast.show({
+        variant: "error",
+        title: ctx.t("changes.commit.ship"),
+        description: ctx.t("changes.commit.shipUnlisted", {
+          shown: changes.files.length.toLocaleString(),
+          total: changes.total.toLocaleString(),
+        }),
+      })
+      return
+    }
     setShipping(true)
     const directory = props.directory
     const moved = () => props.directory !== directory
@@ -92,8 +108,8 @@ export function createCommitBox(input: CommitBoxDeps) {
       )
         return
       if (moved()) return
-      const unstaged = unstagedFiles()
-      if (unstaged.length > 0 && !(await new Promise<boolean>((done) => toggle(unstaged, done)))) return
+      const unstaged = leaveOutNested(ctx, unstagedFiles())
+      if (unstaged.length > 0 && !(await new Promise<boolean>((done) => toggle(unstaged, { done })))) return
       if (moved() || stagedCount() === 0) return
       const snapshot = await draftCommitMessage(true)
       if (!snapshot || moved()) return
@@ -163,9 +179,9 @@ export function createCommitBox(input: CommitBoxDeps) {
               type="button"
               class="wcp-commit-link"
               disabled={busy() || !!committing()}
-              onClick={() => toggle(unstagedFiles())}
+              onClick={() => toggle(unstagedFiles(), { bulk: true })}
             >
-              {ctx.t("changes.commit.stageAll")}
+              {labels.stageAll()}
             </button>
           </Show>
           <span class="wcp-commit-tools">
@@ -192,7 +208,7 @@ export function createCommitBox(input: CommitBoxDeps) {
                     stroke-linejoin="round"
                   />
                 </svg>
-                <span>{ctx.t(drafting() ? "changes.commit.drafting" : "changes.commit.draft")}</span>
+                <span>{ctx.t("changes.commit.draft")}</span>
               </button>
             </ui.Tooltip>
             <ui.Tooltip value={ctx.t("changes.commit.ship")}>
@@ -246,6 +262,7 @@ export function createCommitBox(input: CommitBoxDeps) {
             disabled={!!committing() || shipping()}
             onInput={(event) => updateCommitMsg(event.currentTarget.value)}
             onKeyDown={(event) => {
+              if (event.isComposing) return
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                 event.preventDefault()
                 if (!shipping()) void submitCommit(event.shiftKey)
@@ -263,9 +280,7 @@ export function createCommitBox(input: CommitBoxDeps) {
                 aria-busy={committing() === "commit"}
                 onClick={() => void submitCommit(false)}
               >
-                <span class="wcp-commit-label">
-                  {ctx.t(committing() === "commit" ? "changes.commit.committing" : "changes.commit.commit")}
-                </span>
+                <span class="wcp-commit-label">{ctx.t("changes.commit.commit")}</span>
                 <KeyHint keys={enterKeys} mac={isMac} class="wcp-commit-hint" />
               </button>
             </span>
@@ -279,9 +294,7 @@ export function createCommitBox(input: CommitBoxDeps) {
                 aria-busy={committing() === "push"}
                 onClick={() => void submitCommit(true)}
               >
-                <span class="wcp-commit-label">
-                  {ctx.t(committing() === "push" ? "changes.commit.pushing" : "changes.commit.commitAndPush")}
-                </span>
+                <span class="wcp-commit-label">{ctx.t("changes.commit.commitAndPush")}</span>
                 <KeyHint keys={shiftEnterKeys} mac={isMac} class="wcp-commit-hint" />
               </button>
             </span>

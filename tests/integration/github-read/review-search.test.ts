@@ -98,7 +98,24 @@ describe("searchReviewPullRequests", () => {
     expect(argValue(ghCalls()[0].args, "number")).toBe("7")
   })
 
-  test("refuses a PR URL from another repo", async () => {
+  test("looks up a PR URL from any of a fork's remotes, and searches its origin", async () => {
+    const fork = uniqueRepo()
+    const repo = uniqueRepo()
+    const folder = cloneOf(httpsUrl(fork), { upstream: httpsUrl(repo) }).dir
+    const names = { json: { data: { r0: { nameWithOwner: repo }, r1: { nameWithOwner: fork } } } }
+    fakeGh([
+      { args: [Q.reviewNumber], json: numberReply(reviewPrNode(repo, 7)) },
+      { args: ["/query \\{ r0: /"], ...names },
+    ])
+    expect(await searchReviewPullRequests(folder, `https://github.com/${repo}/pull/7`)).toMatchObject({
+      status: "ok",
+      repo,
+      items: [{ number: 7 }],
+    })
+    expect(await searchReviewPullRequests(folder, "7")).toMatchObject({ repo: fork })
+  })
+
+  test("refuses a PR URL from another repo, once GitHub says it isn't this one renamed", async () => {
     const repo = uniqueRepo()
     const folder = cloneOf(httpsUrl(repo)).dir
     expect(await searchReviewPullRequests(folder, "https://github.com/octo/other/pull/3")).toEqual({
@@ -107,7 +124,9 @@ describe("searchReviewPullRequests", () => {
       message: "octo/other",
       items: [],
     })
-    expect(ghCalls()).toEqual([])
+    expect(ghCalls().map((call) => argValue(call.args, "query"))).toEqual([
+      expect.stringMatching(/^query \{ r0: repository\(owner: "octo", name: "other"\) \{ nameWithOwner \} r1: /),
+    ])
   })
 
   test("finds nothing for a number that isn't a PR", async () => {

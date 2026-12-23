@@ -1,3 +1,4 @@
+const { onLocalConnection } = require("./server-events")
 const { savedValue } = require("./stores")
 const limit = 45
 /** @param {TabInfo[]} tabs @param {LocalSession[]} rows @param {Set<string>} cleared @param {Set<string>} pins @param {Map<string,number>} viewed */
@@ -12,7 +13,8 @@ function disposable(tabs, rows, cleared, pins, viewed) {
     if (!id || tab.active || !cleared.has(tab.id) || pins.has(id) || open.some((t) => t !== tab && t.sessionId === id))
       continue
     const row = byId.get(id)
-    if (!row || row.parentId || row.directory !== tab.directory || row.busy || row.status !== "idle") continue
+    if (!row || row.parentId || row.directory !== tab.directory || row.busy || row.background || row.status !== "idle")
+      continue
     const recent = Math.max(row.updated || 0, viewed.get(id) || 0)
     if (recent < oldest) {
       oldest = recent
@@ -23,7 +25,7 @@ function disposable(tabs, rows, cleared, pins, viewed) {
 }
 /** @param {WindowContext} ctx @param {TreeData} data */
 function tabRetention(ctx, data) {
-  const { Sessions, Tabs, Store, Composer, System, Server } = ctx.services
+  const { Sessions, Tabs, Store, Composer, System, Server, Servers } = ctx.services
   const saved = savedValue(Store, "viewedAt", { list: /** @type {{key:string,at:number}[]} */ ([]) })
   /** @type {Set<string>} */
   const cleared = new Set()
@@ -63,7 +65,9 @@ function tabRetention(ctx, data) {
       const key = current.sessionId
       saved.Set({ list: [...saved.Get().list.filter((v) => v.key !== key), { key, at: System.Now() }].slice(-1000) })
     }
-    if (tabs.length <= limit || !cleared.size || ids.has(closing) || !data.index.complete()) return
+    if (tabs.length <= limit || !cleared.size || ids.has(closing)) return
+    // A long list never loads in full. `disposable` skips the tabs whose sessions aren't in it.
+    if (!data.index.ready() || data.index.error()) return
     const pins = data.pins.Get()
     const recent = new Map(saved.Get().list.map((row) => [row.key, row.at]))
     const next = disposable(
@@ -146,10 +150,16 @@ function tabRetention(ctx, data) {
   Sessions.Changed.Connect(() => {
     if (cleared.size && Tabs.List().length > limit) schedule()
   })
-  Server.Connected.Connect(() => {
+  // A prompt sent as the connection dropped may not have arrived, so its tab stays open.
+  function distrust() {
     cleared.clear()
     drafts.clear()
     resetVisit()
+  }
+  onLocalConnection(ctx, distrust)
+  // Even a brief drop can lose a prompt.
+  Server.Connected.Connect((connected) => {
+    if (!connected && Servers.Current() === "local") distrust()
   })
   ctx.Disposing.Connect(() => {
     disposed = true

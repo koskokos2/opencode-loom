@@ -11,7 +11,8 @@ const { pruneGroups } = require("./generated/folder-groups")
 const { changesRoute } = require("./changes-route")
 const { installOpenFolder } = require("./open-folder")
 const { gitEvents } = require("./git-events")
-const { readProjects } = require("./projects")
+const { projectIndex, newFolder } = require("./projects")
+const { onLocalConnection } = require("./server-events")
 
 /** @param {WindowContext} ctx */
 function createData(ctx) {
@@ -27,10 +28,6 @@ function createData(ctx) {
   const snapshot = savedValue(Store, "snapshot", { sessions: [], projects: [], git: [], prs: [] })
   /** @type {Map<string,GitState>} */
   const git = new Map()
-  /** @type {Project[]} */
-  let projects = []
-  /** @type {Snapshot["sessions"]} */
-  let cached = []
   let generation = 0
   let lastFetch = 0
   /** @type {Groups | undefined} */
@@ -38,53 +35,57 @@ function createData(ctx) {
   let pending = false
   let queued = false
   let allFolders = true
-  let discover = false
-  let lastDiscovery = -Infinity
-  let projectsReady = false
-  let projectsLoaded = false
   /** @type {{id:string,rank:number}|undefined} */
   let held
   const dirtyFolders = new Set()
   /** @type {Set<string>} */
   const archiving = new Set()
-  let allGit = false
+  /** Folders whose Git status has been asked for. Others are checked as they appear. @type {Set<string>} */
+  const checked = new Set()
+  /** Folders shown again after being hidden, until their Git status is known. @type {Set<string>} */
+  const restored = new Set()
+  let allGit = true
+  let urgentGit = false
   let disposed = false
   const isDisposed = () => disposed
   /** @type {TaskHandle | undefined} */
   let timer
-  let error = ""
+  let gitError = ""
+  const error = () => projects.error() || gitError || projects.searchError()
   const rpc = loomRpc(Server, () => ctx.services.System.Now())
-  if (Server.IsLive()) {
-    const previous = snapshot.Get()
-    for (const entry of previous.git) git.set(entry.directory, entry)
-    projects = previous.projects
-    cached = previous.sessions
-  }
-
-  const index = sessionIndex(ctx, cached, invalidate)
+  const previous = Server.IsLive() ? snapshot.Get() : { sessions: [], projects: [], git: [], prs: [] }
+  for (const entry of previous.git) git.set(entry.directory, entry)
+  const projects = projectIndex(ctx, previous.projects, { invalidate, reload: reloadProjects })
+  const index = sessionIndex(ctx, previous.sessions, invalidate)
   const agents = trackAgents(ctx, invalidate)
-  const prs = branchPrs(rpc, git, Server.IsLive() ? snapshot.Get().prs : [], invalidate, () =>
-    ctx.services.System.Now(),
-  )
+  const prs = branchPrs(rpc, git, previous.prs, invalidate, () => ctx.services.System.Now())
   let forcePrs = false
-  const prefs = preferences(ctx, invalidate)
+  const prefs = preferences(ctx, invalidate, (paths) => {
+    for (const path of paths) if (!checked.has(path)) restored.add(path)
+  })
   /** @type {TaskHandle | undefined} */
   let saveTimer
   let saved = JSON.stringify(snapshot.Get())
+  // Another window can group a folder only it lists, such as one with nothing but a draft.
+  const everListed = new Set([
+    ...previous.projects.flatMap((p) => p.directories),
+    ...previous.sessions.map((s) => s.directory),
+  ])
   function save() {
     saveTimer = undefined
     const sessions = index.snapshot()
-    if (disposed || !sessions || error || pending || index.error()) return
+    if (disposed || !sessions || error() || pending || index.error()) return
     // A startup snapshot, failed fetch or paginated subset cannot establish
     // that a worktree has gone away. Hidden folders are still members.
     const collections = prefs.groups.Get().list
-    if (collections.length && projectsReady && !allFolders && index.complete()) {
+    if (collections.length && projects.complete() && !allFolders && index.complete()) {
       const known = new Set(groups().groups.map((g) => g.path))
-      const next = pruneGroups(collections, (path) => known.has(path))
+      const next = pruneGroups(collections, (path) => known.has(path) || !everListed.has(path))
       if (next.length !== collections.length || next.some((group, i) => group !== collections[i]))
         prefs.groups.Set({ list: next })
     }
-    const next = { sessions, projects, git: Array.from(git.values()), prs: prs.snapshot() }
+    for (const group of groups().groups) everListed.add(group.path)
+    const next = { sessions, projects: projects.list(), git: Array.from(git.values()), prs: prs.snapshot() }
     const key = JSON.stringify(next)
     if (key === saved) return
     saved = key
@@ -100,11 +101,17 @@ function createData(ctx) {
   function groups() {
     changed.Version()
     if (!model) {
-      model = groupSessions(agents.aggregate(index.list()), Tabs.List(), projects, pins.Get())
+      model = groupSessions(agents.aggregate(index.list()), Tabs.List(), projects.list(), pins.Get())
       const { only } = prefs.sidebar()
       if (only && !countStatus(model)[only]) prefs.clearOnly()
+      if (!pending && visibleFolders(model).some((path) => !checked.has(path))) schedule()
     }
     return model
+  }
+  /** @param {Groups} shown */
+  function visibleFolders(shown) {
+    const { hidden } = prefs.options()
+    return shown.groups.map((g) => g.path).filter((path) => !!path && !hidden.has(path))
   }
   /** @returns {Set<string>} */
   const unread = () => new Set([...index.unread(), ...marks.Get().unread])
@@ -131,21 +138,12 @@ function createData(ctx) {
       if (item) return { group, item }
     }
   }
-  /** @param {boolean} scan */
-  async function loadProjects(scan) {
-    if (scan) lastDiscovery = ctx.services.System.Now()
-    const next = await readProjects(Server, scan, isDisposed)
-    if (!next) return
-    if (next.partial) error = "Could not discover all worktrees"
-    projects = next.projects
-    projectsReady = true
-    projectsLoaded = true
-    invalidate()
-  }
   async function refresh(full = true) {
     if (disposed || !Server.IsLive()) return
     if (full) {
-      discover = true
+      projects.want()
+      urgentGit = true
+      allGit = true
       forcePrs = true
       allFolders = true
       index.refresh()
@@ -155,47 +153,44 @@ function createData(ctx) {
       return
     }
     pending = true
-    const reloadProjects = allFolders
-    const scan = discover
-    discover = false
+    const listing = allFolders
     allFolders = false
-    if (reloadProjects) {
-      projectsReady = false
-      error = ""
-    }
     try {
-      if (reloadProjects)
-        try {
-          await loadProjects(scan)
-        } catch {
-          error = "Could not refresh worktrees"
-        }
+      if (listing) await projects.load()
       if (isDisposed()) return
+      void projects.search()
       const current = Sessions.Routed()
-      const every = reloadProjects || allGit
+      const every = allGit
+      const urgent = urgentGit
       allGit = false
-      const hidden = prefs.options().hidden
-      const known = groups()
-        .groups.map((g) => g.path)
-        .filter((path) => !!path && !hidden.has(path))
+      urgentGit = false
+      const known = visibleFolders(groups())
       if (current?.serverId === "local" && current.directory) dirtyFolders.add(current.directory)
-      const paths = every ? known : known.filter((path) => dirtyFolders.has(path))
+      const paths = every ? known : known.filter((path) => dirtyFolders.has(path) || !checked.has(path))
       dirtyFolders.clear()
+      const listed = new Set(known)
+      for (const path of checked)
+        if (!listed.has(path)) {
+          checked.delete(path)
+          git.delete(path)
+        }
+      for (const path of paths) checked.add(path)
       const activity = priorities(
         index.list(),
         current?.serverId === "local" ? current.directory : "",
         ctx.services.System.Now(),
       )
-      const next = await readStatus(rpc, paths, activity, prs.byPath, scan, isDisposed)
+      const next = await readStatus(rpc, paths, activity, prs.byPath, urgent, isDisposed)
       if (isDisposed()) return
       if (every) git.clear()
       else for (const path of paths) git.delete(path)
       for (const [path, state] of next) git.set(path, state)
+      for (const path of paths) restored.delete(path)
       prs.refresh(forcePrs)
       forcePrs = false
-      if (error === "Could not refresh Git status" && paths.length) error = ""
+      if (paths.length) gitError = ""
     } catch {
-      error = "Could not refresh Git status"
+      gitError = "Could not refresh Git status"
     } finally {
       pending = false
       invalidate()
@@ -212,10 +207,15 @@ function createData(ctx) {
       void refresh(false)
     })
   }
-  function reload() {
+  function reloadProjects() {
     allFolders = true
-    invalidate()
     schedule()
+  }
+  function reload() {
+    projects.clearSearchError()
+    allGit = true
+    invalidate()
+    reloadProjects()
   }
   Sessions.Changed.Connect(invalidate)
   Sessions.RoutedChanged.Connect((session) => {
@@ -247,10 +247,16 @@ function createData(ctx) {
   pins.Changed.Connect(invalidate)
   tree.Changed.Connect(invalidate)
   marks.Changed.Connect(invalidate)
-  for (const prefix of ["worktree.updated", "project.updated", "session.created", "session.moved"]) {
+  for (const prefix of ["worktree.updated", "project.updated"])
     Server.OnEvent(prefix, { server: "local" }).Connect(reload)
-  }
-  Server.Connected.Connect(reload)
+  for (const prefix of ["session.created", "session.moved"])
+    Server.OnEvent(prefix, { server: "local" }).Connect((event) => {
+      if (newFolder(event, groups().groups, projects.list())) reloadProjects()
+    })
+  onLocalConnection(ctx, (connected) => {
+    if (connected) index.refresh()
+    reload()
+  })
   ctx.Disposing.Connect(() => {
     disposed = true
     timer?.cancel()
@@ -261,13 +267,14 @@ function createData(ctx) {
   return {
     projects: () => {
       changed.Version()
-      return projects
+      return projects.list()
     },
     groups,
     tree,
     pins,
     marks,
     git,
+    restored,
     lastFetch: () => lastFetch,
     prs: prs.byPath,
     refreshBranches: () => prs.refresh(true),
@@ -285,14 +292,15 @@ function createData(ctx) {
     refreshFolder: (/** @type {string} */ directory, siblings = false) => {
       dirtyFolders.add(directory)
       // Worktrees share remote refs, so a pull or push can move all of their counts.
-      const project = siblings && projects.find((entry) => entry.directories.includes(directory))
+      const project = siblings && projects.list().find((entry) => entry.directories.includes(directory))
       if (project) for (const path of project.directories) dirtyFolders.add(path)
       forcePrs = true
       schedule()
     },
     discover: () => {
-      if (!Server.IsLive() || discover || ctx.services.System.Now() - lastDiscovery < 30000) return
-      discover = true
+      if (!Server.IsLive() || projects.recent()) return
+      projects.want()
+      urgentGit = true
       reload()
     },
     invalidate,
@@ -306,26 +314,26 @@ function createData(ctx) {
     activity: () => countStatus(groups()),
     /** Whether the session list has yet to arrive, or couldn't be read. */
     loading: () => {
-      if (!Server.IsLive() || (index.ready() && projectsLoaded)) return
-      return index.error() || error ? "failed" : "loading"
+      if (!Server.IsLive() || (index.ready() && projects.loaded())) return
+      return index.error() || error() ? "failed" : "loading"
     },
     reducedMotion: () => ctx.services.App.ReducedMotion(),
     /** Sessions Loom is archiving itself, so their events don't also count as archived elsewhere. */
     archiving,
     prefs,
     generation: () => generation,
-    error: () => error || index.error(),
+    error: () => error() || index.error(),
   }
 }
 
 /** @param {Rpc} rpc @param {string[]} paths @param {ReturnType<typeof priorities>} activity
- * @param {Map<string,BranchPr>} prs @param {boolean} scan @param {()=>boolean} disposed */
-async function readStatus(rpc, paths, activity, prs, scan, disposed) {
+ * @param {Map<string,BranchPr>} prs @param {boolean} urgent @param {()=>boolean} disposed */
+async function readStatus(rpc, paths, activity, prs, urgent, disposed) {
   paths.sort((a, b) => (activity.get(b) || 0) - (activity.get(a) || 0))
   /** @type {Map<string,GitState>} */
   const next = new Map()
   for (let i = 0; i < paths.length && !disposed(); i += 100) {
-    const states = await rpc("gitState", statusInput(paths.slice(i, i + 100), activity, prs, scan))
+    const states = await rpc("gitState", statusInput(paths.slice(i, i + 100), activity, prs, urgent))
     for (const state of states.states) next.set(state.directory, state)
   }
   return next

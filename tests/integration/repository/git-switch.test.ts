@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { createRepo, tempDir } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import type { GitResult } from "../../support/seams"
+import { installHook } from "../changes/helpers"
 import { changedDirectories, githubRemotePair, outputText } from "./helpers"
 
 let host: PluginHost
@@ -78,6 +79,42 @@ describe("without stashing", () => {
   })
 })
 
+describe("with a failing post-checkout hook", () => {
+  const warning = "warning: Switched to feature, but its post-checkout hook failed."
+  const withHook = () => {
+    const repo = withFeature()
+    installHook(repo, "post-checkout", 'echo "git-lfs was not found" >&2\nexit 2')
+    return repo
+  }
+
+  test("a switch that happened counts as one, with a warning", async () => {
+    const repo = withHook()
+    const result = await switchTo(repo.dir, "feature")
+    expect(result.ok).toBe(true)
+    expect(result.output).toContain("git-lfs was not found")
+    expect(result.output).toEndWith(warning)
+    expect(repo.branch()).toBe("feature")
+  })
+
+  test("local changes are carried over and their backup is reported", async () => {
+    const repo = withHook()
+    repo.write("other.txt", "edited\n")
+    const result = await switchTo(repo.dir, "feature", { stash: true })
+    expect(result.ok).toBe(true)
+    expect(result.output).toContain(warning)
+    expect(repo.git("stash", "list", "--format=%H")).toBe(result.stashBackup!)
+    expect(repo.branch()).toBe("feature")
+    expect(repo.read("other.txt")).toBe("edited\n")
+  })
+
+  test("a switch git refused still fails", async () => {
+    const repo = withHook()
+    repo.write("README.md", "edited\n")
+    expect((await switchTo(repo.dir, "feature")).ok).toBe(false)
+    expect(repo.branch()).toBe("main")
+  })
+})
+
 describe("stashing local changes", () => {
   test("with a clean working copy, switches without a stash", async () => {
     const repo = withFeature()
@@ -144,19 +181,18 @@ describe("stashing local changes", () => {
     expect(result).toEqual({ ok: false, output: "error: Finish or abort the merge first." })
   })
 
-  test("when git can't stash a nested repository, stays on the branch with the other changes back in place", async () => {
+  test("switches around a nested repository, which git can't stash, and reapplies the other changes", async () => {
     const repo = withFeature()
     repo.git("init", "-q", "nested")
     repo.write("nested/file.txt", "x")
     repo.write("other.txt", "edited\n")
-    const result = await switchTo(repo.dir, "feature", { stash: true })
-    expect(result.ok).toBe(false)
-    expect(result.output).toEndWith(
-      "error: git can't stash nested/, so nothing else was done. Local changes are back in place.",
-    )
-    expect(result.stashBackup).toBeUndefined()
-    expect(repo.branch()).toBe("main")
+    expect(await switchTo(repo.dir, "feature", { stash: true })).toMatchObject({
+      ok: true,
+      stashBackup: repo.git("rev-parse", "stash@{0}"),
+    })
+    expect(repo.branch()).toBe("feature")
     expect(repo.read("other.txt")).toBe("edited\n")
+    expect(repo.read("nested/file.txt")).toBe("x")
   })
 
   test("refuses a folder outside any repository", async () => {

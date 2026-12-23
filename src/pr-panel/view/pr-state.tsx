@@ -3,7 +3,8 @@ import type { Accessor, JSX, Setter } from "solid-js"
 import { createSignal } from "solid-js"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
-import type { createFailure } from "./failure"
+import { clicked } from "./clicked"
+import { type createFailure, lostReply } from "./failure"
 
 export type PrStateDeps = {
   changingState: Accessor<boolean>
@@ -34,7 +35,8 @@ export function createPrState(input: PrStateDeps) {
     ui,
   } = input
 
-  const markReady = async (currentPr: Details) => {
+  const markReady = async (shown: Details) => {
+    const currentPr = clicked(shown)
     const rpc = deps.rpc()
     if (!rpc || !currentPr.id || markingReady()) return
     const ok = await ctx.dialogs.confirm({
@@ -52,12 +54,12 @@ export function createPrState(input: PrStateDeps) {
     try {
       const result = await rpc.githubMarkReady({ prId: currentPr.id })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       await load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setMarkingReady(false)
     }
@@ -90,7 +92,7 @@ export function createPrState(input: PrStateDeps) {
         ...(comment.trim() ? { comment } : {}),
       })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return false
       }
       ctx.toast.show({
@@ -101,16 +103,17 @@ export function createPrState(input: PrStateDeps) {
       if (!closing) deps.onReopened?.()
       return true
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
       return false
     } finally {
       setChangingState(false)
     }
   }
 
-  const reopenPr = (currentPr: Details) => setPrState(currentPr, "open")
+  const reopenPr = (currentPr: Details) => setPrState(clicked(currentPr), "open")
 
-  const closePr = (currentPr: Details) => {
+  const closePr = (shown: Details) => {
+    const currentPr = clicked(shown)
     const [polishing, setPolishing] = createSignal(false)
     const [text, setText] = createSignal("")
     ctx.dialogs.open((handle) => {
@@ -126,8 +129,8 @@ export function createPrState(input: PrStateDeps) {
               <ui.Button variant="ghost" onClick={handle.close}>
                 {ctx.t("pr.cancel")}
               </ui.Button>
-              <ui.Button variant="submit" disabled={changingState() || polishing()} onClick={() => void submit()}>
-                {ctx.t(changingState() ? "pr.closing" : "pr.close")}
+              <ui.Button variant="submit" busy={changingState()} disabled={polishing()} onClick={() => void submit()}>
+                {ctx.t("pr.close")}
                 <SubmitKeys />
               </ui.Button>
             </>

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { branchCommits, fetchPullRequest, rangeFiles } from "../../support/seams"
-import { createRemotePair, createRepo, type Repo } from "../../support/git-fixture"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { branchCommits, ENV, fetchPullRequest, rangeFiles } from "../../support/seams"
+import { createRemotePair, createRepo, tempDir, type Repo } from "../../support/git-fixture"
 import { binaryBytes, byPath, fakeLfs, lfsPointer, lines } from "./helpers"
 
 // `main` with a `feature` branch two commits ahead and a merge of `main` in between; returns to `feature`.
@@ -212,6 +214,43 @@ describe("fetching a pull request's head", () => {
     upstream.git("push", "-q", "origin", "main")
     expect(await fetchPullRequest(local.dir, { number: 7, base: "main", baseSha: base })).toEqual({ ok: true, head })
     expect(local.git("rev-parse", "origin/main")).toBe(base)
+  })
+
+  /** The git commands that contacted the remote while `task` ran. */
+  const remoteCommands = async (task: () => Promise<unknown>) => {
+    const log = join(tempDir("trace"), "git.log")
+    const env: NodeJS.ProcessEnv = ENV
+    env.GIT_TRACE = log
+    try {
+      await task()
+    } finally {
+      delete env.GIT_TRACE
+    }
+    return [...readFileSync(log, "utf8").matchAll(/built-in: git (fetch|ls-remote) /g)].map((match) => match[1])
+  }
+
+  test("a head GitHub reported is served without the remote once it's local, and with one connection before", async () => {
+    const { local, upstream, head } = publishPr()
+    upstream.git("switch", "-q", "main")
+    const base = upstream.commit("Base moves", { "base.txt": "b\n" })
+    upstream.git("push", "-q", "origin", "main")
+    const input = { number: 7, headSha: head, base: "main", baseSha: base }
+    const open = async () => expect(await fetchPullRequest(local.dir, input)).toEqual({ ok: true, head })
+    expect(await remoteCommands(open)).toEqual(["fetch"])
+    expect(local.git("rev-parse", "origin/main")).toBe(base)
+    expect(await remoteCommands(open)).toEqual([])
+  })
+
+  test("a base branch that's gone doesn't keep the head from being fetched", async () => {
+    const { local, head } = publishPr()
+    const input = { number: 7, headSha: head, base: "deleted", baseSha: "f".repeat(40) }
+    expect(await fetchPullRequest(local.dir, input)).toEqual({ ok: true, head })
+    expect(hasObject(local, head)).toBe(true)
+  })
+
+  test("a head replaced by a force push gives the current one", async () => {
+    const { local, head } = publishPr()
+    expect(await fetchPullRequest(local.dir, { number: 7, headSha: "f".repeat(40) })).toEqual({ ok: true, head })
   })
 
   test("concurrent requests for the same pull request share one run", async () => {

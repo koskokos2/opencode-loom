@@ -1,3 +1,5 @@
+const { busyButtons } = require("./busy-buttons")
+const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
@@ -7,6 +9,7 @@ const { queue, matchingQueue, facts } = require("./pr-dashboard-model")
 const { prMark } = require("./pr-mark")
 const { relativeTime } = require("./generated/agent-activity")
 const { prSelection } = require("./pr-selection")
+const { onLocalConnection } = require("./server-events")
 
 /** @param {WindowContext} ctx @param {TreeData} data
  * @param {ReturnType<typeof import("./pr-data").createPrData>} records
@@ -17,6 +20,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
   const popupList = scrollFades(ctx, "surface-1")
   const { Dialog, Layout, Sessions } = ctx.services
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   const popup = { source: "mine", editor: ctx.CreateEditor() }
   let showingPrs = false
   let searchingSprint = false
@@ -57,7 +61,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
   records.enabled.Changed.Connect(() => {
     if (showingPrs && Dialog.IsOpen("switcher") && popup.source === "sprint") load(popup, false, true)
   })
-  ctx.services.Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     if (!connected) return
     if (showingPrs && Dialog.IsOpen("switcher")) load(popup)
   })
@@ -136,9 +140,9 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     const clusters = clusterByTicket(rows)
     const { highlighted, clusterIndex } = selection.update(query, clusters)
     const result = linear ? sprint : lists
-    let message = !source ? "Loading pull requests…" : linear ? sprintError : listError
+    let message = !source ? "Loading pull requests" : linear ? sprintError : listError
     if (!message && result?.status !== "ok") {
-      if (busy) message = linear ? "Connecting to Linear…" : "Loading pull requests…"
+      if (busy) message = linear ? "Connecting to Linear" : "Loading pull requests"
       else if (result?.status === "needs-auth") message = "Sign in to Linear to see Sprint."
       else if (result?.status === "unavailable") message = "Linear tools unavailable. Check your MCP connection."
       else if (result?.status === "missing") message = "Install the GitHub CLI to list pull requests."
@@ -147,14 +151,11 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     }
     if (!message && linear && sprint?.refreshing) {
       const progress = sprint.progress
-      message =
-        progress?.step === "links" ? `Checking links: ${progress.done} of ${progress.total}` : "Loading tickets…"
+      message = progress?.step === "links" ? `Checking links: ${progress.done} of ${progress.total}` : "Loading tickets"
     }
     if (!message && busy)
       message =
-        pendingStatuses && !linear
-          ? `Checking reviews and builds for ${pendingStatuses} PRs…`
-          : "Loading pull requests…"
+        pendingStatuses && !linear ? `Checking reviews and builds for ${pendingStatuses} PRs` : "Loading pull requests"
     if (!message && !rows.length && !busy && !link)
       message = query ? "No matching pull requests" : "No open pull requests"
     const sources = [
@@ -162,7 +163,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
       { id: "requested", title: "Review requested" },
     ]
     if (enabled) sources.push({ id: "sprint", title: "Sprint" })
-    const buttons = sources.map(({ id, title }) => {
+    const chips = sources.map(({ id, title }) => {
       const loaded = (id === "sprint" ? sprint : lists)?.status === "ok"
       return choiceChip(prefix + "source-" + id, title, source === id, () => selectSource(id), {
         count: loaded ? (counts.get(id) ?? 0) : undefined,
@@ -190,7 +191,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
         }),
       ]),
       ui.row({ w: "full", gap: 8, pb: 2, align: "center", wrap: true }, [
-        ui.row({ pad: 2, radius: 7, fill: "surface-1", wrap: true }, buttons),
+        ui.row({ pad: 2, radius: 7, fill: "surface-1", wrap: true }, chips),
         ui.box({ grow: 1 }, []),
         ...(Sessions.Routed()
           ? [
@@ -216,13 +217,15 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
               }),
             ]
           : []),
-        ui.iconButton({
+        buttons.icon({
           key: prefix + "refresh",
           label: "Refresh",
           help: busy && message ? message : "Refresh",
           icon: "refresh",
           size: "small",
           variant: "ghost-muted",
+          // An empty list says that it's loading.
+          busy: (linear ? loading : listing) && !!(rows.length || link),
           disabled: linear ? loading : listing,
           onPress: () => load(view, true),
         }),
@@ -231,10 +234,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
         ? [
             !rows.length && !link
               ? emptyResults(popupList, message, busy)
-              : ui.row({ align: "center", gap: 8, px: 10, py: 2, w: "full" }, [
-                  ...(busy ? [ui.loader({ size: 14 })] : []),
-                  ui.text(message, { size: 13, color: "text-muted", truncate: true, grow: 1, minW: 0, help: message }),
-                ]),
+              : statusLine(message, { busy, px: 10, slot: 10, gap: 8, h: 24 }),
           ]
         : []),
       ...(result?.status === "logged-out" ? [copyLogin(ctx, prefix)] : []),

@@ -1,8 +1,31 @@
 const { prKey } = require("./generated/pr-queue")
-/** @typedef {import("./pr-history").Detail} Detail */
-/** The files GitHub last listed for a head commit. The page asks again only when that commit changes.
+const { unconfirmed } = require("./pr-write")
+/** @typedef {import("./changes-source").Revision} Revision */
+/** The files GitHub last gave viewed marks for, at a head commit. The page asks again only when that commit changes.
  * @typedef {{headSha?:string,paths:Set<string>}} Listed */
-/** @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {Detail} pr @param {WindowContext} ctx @param {()=>void} refresh
+/** The files of the full diff on screen when that diff ends at `head`. @typedef {(head:string)=>Promise<Set<string>|undefined>} DiffPaths */
+// The same words as the server's, which go through the same check.
+const LOST_COMMENT =
+  "GitHub didn't confirm the comment. It may have been posted, so check the pull request before sending it again."
+const LOST_MARK = "GitHub didn't confirm the change. It may have gone through."
+/** The comments GitHub is being sent, whichever tab they came from. Leaving a tab doesn't stop one.
+ * @type {Set<string>} */
+const posting = new Set()
+/** @param {Record<string,unknown>} input */
+function postKey({ repo, number, commitId, path, line, side, startLine, startSide, body }) {
+  return JSON.stringify([String(repo).toLowerCase(), number, commitId, path, line, side, startLine, startSide, body])
+}
+/** Whether this same comment was sent and has no answer yet. @param {Record<string,unknown>} input */
+const isPosting = (input) => posting.has(postKey(input))
+/** Why a pull request couldn't be read. @param {{status:string,message?:string}} result */
+function unchecked({ status, message }) {
+  if (status === "missing") return "The GitHub CLI (gh) isn't installed."
+  if (status === "logged-out") return "The GitHub CLI is signed out."
+  return `Loom couldn't check the pull request on GitHub.${message ? ` ${message}` : ""}`
+}
+/** A write that throws was refused before anything was sent, and the message says why. A write that was sent always
+ * answers, also when its reply was lost.
+ * @param {Rpc} rpc @param {import("./changes-embed").Binding} binding @param {Revision} pr @param {WindowContext} ctx @param {()=>void} refresh
  * @param {{listed?:Listed,moved?:()=>void}} [options] */
 function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set() }, moved } = {}) {
   const { Layout, Sessions } = ctx.services
@@ -10,8 +33,29 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
   const pending = new Set()
   if (listed.headSha !== pr.headSha) Object.assign(listed, { headSha: pr.headSha, paths: new Set() })
   let version = 0
-  /** @param {unknown} method @param {Record<string,unknown>} input @param {()=>boolean} current */
-  async function request(method, input, current) {
+  async function readViewed() {
+    const token = ++version
+    const result = await rpc("githubViewedFiles", ref)
+    // The page keeps this answer even if another tab covered it meanwhile, and won't ask again.
+    if (result.ok && token === version && listed.headSha === pr.headSha)
+      listed.paths = new Set(Object.keys(result.files))
+    return result
+  }
+  /** @param {string} path */
+  async function requireMark(path) {
+    if (listed.paths.has(path)) return
+    const result = await readViewed()
+    if (!result.ok) throw Error(`Loom couldn't read which files are viewed. ${result.output}`.trim())
+    if (!Object.hasOwn(result.files, path)) throw Error("GitHub doesn't list this file in the pull request.")
+  }
+  /** @param {string} path @param {DiffPaths} [diffPaths] */
+  async function requireShown(path, diffPaths) {
+    const paths = await diffPaths?.(pr.headSha || "").catch(() => undefined)
+    if (!paths) throw Error("The diff on screen isn't the pull request's latest. Try again once it updates.")
+    if (!paths.has(path)) throw Error("This file isn't in the diff on screen.")
+  }
+  /** @param {unknown} method @param {Record<string,unknown>} input @param {()=>boolean} current @param {DiffPaths} [diffPaths] */
+  async function request(method, input, current, diffPaths) {
     const active = () => {
       const session = Sessions.Routed()
       return (
@@ -22,7 +66,9 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
         Layout.PanelState(binding.tab, binding.sessionId) === "visible"
       )
     }
-    if (!pr.viewer || !pr.id || !pr.headSha || !active()) throw Error("Unavailable review")
+    const left = "Its tab was left first."
+    if (!pr.viewer || !pr.id || !pr.headSha) throw Error("Loom couldn't verify the pull request and your account.")
+    if (!active()) throw Error(left)
     if (method === "githubViewedFiles") {
       if (
         typeof input.repo !== "string" ||
@@ -30,24 +76,23 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
         input.number !== pr.number
       )
         throw Error("Wrong review")
-      const token = ++version
-      const result = await rpc("githubViewedFiles", ref)
-      if (result.ok && token === version && active()) listed.paths = new Set(Object.keys(result.files))
-      return result
+      return readViewed()
     }
     const { path, body, line, side, startSide, startLine, viewed } = input
-    if (typeof path !== "string" || !listed.paths.has(path) || pending.has(path)) throw Error("Unlisted review path")
+    if (typeof path !== "string") throw Error("Invalid file")
+    const job = `${String(method)}\n${path}`
+    if (pending.has(job)) throw Error("Another one for this file is still on its way.")
     const mark = method === "githubSetViewed"
-    pending.add(path)
+    pending.add(job)
     try {
       let submit
       if (mark) {
         if (input.prId !== pr.id || typeof viewed !== "boolean") throw Error("Wrong pull request")
         submit = () => rpc("githubSetViewed", { prId: pr.id, path, viewed })
       } else {
+        if (input.commitId !== pr.headSha) throw Error("The pull request has new commits. Try again.")
         if (
           method !== "githubCommentLines" ||
-          input.commitId !== pr.headSha ||
           typeof input.repo !== "string" ||
           input.repo.toLowerCase() !== pr.repo.toLowerCase() ||
           input.number !== pr.number ||
@@ -59,20 +104,27 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
             (typeof startLine !== "number" || !Number.isSafeInteger(startLine) || startLine < 1)) ||
           (startSide !== undefined && startSide !== "LEFT" && startSide !== "RIGHT") ||
           typeof body !== "string" ||
-          !body.trim() ||
-          body.length > 65536
+          !body.trim()
         )
           throw Error("Invalid review comment")
-        submit = () =>
-          rpc("githubCommentLines", { ...ref, path, commitId: pr.headSha, body, line, side, startSide, startLine })
+        if (body.length > 65536) throw Error("It's longer than GitHub allows.")
+        const key = postKey(input)
+        submit = () => {
+          posting.add(key)
+          return rpc("githubCommentLines", {
+            ...{ ...ref, path, commitId: pr.headSha, body },
+            ...{ line, side, startSide, startLine },
+          }).finally(() => posting.delete(key))
+        }
       }
-      const result = await rpc("githubPullRequest", ref)
+      await (mark ? requireMark(path) : requireShown(path, diffPaths))
+      const result = await rpc("githubPullRequest", ref).catch(() => {
+        throw Error("Loom couldn't check the pull request first.")
+      })
+      if (!active()) throw Error(left)
       const latest = result.pr
+      if (result.status !== "ok" || !latest) throw Error(unchecked(result))
       if (
-        !active() ||
-        !listed.paths.has(path) ||
-        result.status !== "ok" ||
-        !latest ||
         prKey(latest) !== prKey(pr) ||
         latest.id !== pr.id ||
         latest.viewer !== pr.viewer ||
@@ -82,15 +134,15 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
         latest.base !== pr.base
       ) {
         moved?.()
-        return { ok: false, output: "The PR or account changed. Try again once the diff updates." }
+        throw Error("The PR or account changed. Try again once the diff updates.")
       }
-      const posted = await submit()
-      if (posted.ok && !mark) refresh()
+      const posted = await submit().catch(() => ({ ok: false, output: mark ? LOST_MARK : LOST_COMMENT }))
+      if (!mark && (posted.ok || unconfirmed(posted.output))) refresh()
       return posted
     } finally {
-      pending.delete(path)
+      pending.delete(job)
     }
   }
   return request
 }
-module.exports = { diffReview }
+module.exports = { diffReview, isPosting }

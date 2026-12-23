@@ -100,7 +100,7 @@ export function createDiagnostics({
           description={ctx.t("diagnostics.description")}
           footer={
             <>
-              <ui.Button variant="ghost" disabled={loading()} onClick={() => void refresh()}>
+              <ui.Button variant="ghost" busy={loading()} onClick={() => void refresh()}>
                 {ctx.t("prs.refresh")}
               </ui.Button>
               <ui.Button variant="submit" onClick={() => void copy()}>

@@ -9,11 +9,13 @@ import { createCommitBox } from "./changes-panel/view/commit-box"
 import { createFilesControl } from "./changes-panel/view/files-control"
 import { addIdentifierHighlight } from "./changes-panel/view/identifier-highlight"
 import { createHold } from "./changes-panel/view/hold"
+import { createCommentKeeper } from "./changes-panel/view/comment-keeper"
 import { createPrMoves } from "./changes-panel/view/pr-moves"
 import { createToolbar } from "./changes-panel/view/toolbar"
 import { createSections } from "./changes-panel/view/sections"
 import { createScroll } from "./changes-panel/view/scroll"
 import { createCommit } from "./changes-panel/view/commit"
+import { createListStatus } from "./changes-panel/view/list-status"
 import { createLoading } from "./changes-panel/view/loading"
 import { late } from "./gui/late"
 import { createLineSelect } from "./changes-panel/view/line-select"
@@ -82,7 +84,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       previewKey,
       prKey,
       range,
+      rangeError,
       rangeFiles,
+      rangeKey,
       rangeView,
       readOnly,
       remote,
@@ -96,6 +100,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setError,
       setLineSelection,
       setPreviewStatus,
+      setRangeError,
       setRangeFiles,
       setSelected,
       setTurnView,
@@ -104,20 +109,23 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       visible,
       workMode,
     } = createViewState({ ctx, deps, panelKey, props })
-    createEffect(() => {
-      if (!commentOpen()) setDraft("text", "")
-    })
-    let panelRef: HTMLDivElement | undefined
-    const panelElement = () => panelRef
-    const { chunkMemory, clearLineSelection, extendLineSelect, gapStates, lineRangeOf, selectionFor, startLineSelect } =
-      createLineSelect({ draggingPath, lineSelection, panelElement, setCommentOpen, setDraggingPath, setLineSelection })
-    createEffect(() => {
-      void props.directory
-      void workMode()
-      void commitView()
-      void turnView()
-      setLineSelection(undefined)
-      setCommentOpen(false)
+    const {
+      chunkMemory,
+      clearLineSelection,
+      extendLineSelect,
+      fitLineSelection,
+      gapStates,
+      lineRangeOf,
+      selectionFor,
+      startLineSelect,
+    } = createLineSelect({
+      comment: { leave: late(() => commentKeeper.leave), writing: late(() => commentKeeper.writing) },
+      draggingPath,
+      lineSelection,
+      scroller: late(() => scroller),
+      setCommentOpen,
+      setDraggingPath,
+      setLineSelection,
     })
     const {
       busy,
@@ -171,8 +179,10 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       pullRequest,
       rangeLoaded,
       rangeShown,
+      refreshes,
       remoteFiles,
       remotePatches,
+      retryFailed,
       turnFiles,
       turnPatches,
     } = createLoading({
@@ -190,7 +200,9 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       prKey,
       props,
       range,
+      rangeError,
       rangeFiles,
+      rangeKey,
       rangeView,
       read,
       remote,
@@ -202,6 +214,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setForcedFiles: late(() => setForcedFiles),
       setMinimapVer: late(() => setMinimapVer),
       setPreviewStatus,
+      setRangeError,
       setRangeFiles,
       setSelected,
       setSvgPreviews: late(() => setSvgPreviews),
@@ -383,6 +396,8 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       commitView,
       ctx,
       deps,
+      diffError: previewError,
+      diffLoaded: rangeLoaded,
       listedPaths,
       moveOnFrom,
       preview,
@@ -522,9 +537,30 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       setMenuOpen,
       setMoreOpen,
     } = createToolbar({ barParts, loadCommits, loadTurn, setFilterOpen, turnView })
-    createHold({ deps, clearLineSelection, commentOpen, draft, fileAsk, fileAskText, lineSelection, setFileAsk })
+    const commentKeeper = createCommentKeeper({
+      comments: deps.comments,
+      late: deps.late,
+      view: () => ({ mode: workMode(), commit: commitView(), turn: turnView() }),
+      place: spotKey,
+      commentOpen,
+      commits,
+      ctx,
+      draft,
+      fileAsk,
+      fileAskText,
+      gapStates,
+      lineSelection,
+      listedPaths,
+      setCommentOpen,
+      setDraft,
+      setFileAsk,
+      setFileAskText,
+      setLineSelection,
+    })
+    createHold({ comment: commentKeeper, deps, clearLineSelection, commentOpen, fileAsk, lineSelection, setFileAsk })
     const copySelectedLines = createCopyAndKeys({
       closeMenu,
+      comment: commentKeeper,
       commentOpen,
       ctx,
       explainMenu,
@@ -573,9 +609,12 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       sendSelection,
     } = createExplainAndPatch({
       clearLineSelection,
+      commentKeeper,
+      commentOpen,
       ctx,
       deps,
       failureStart,
+      fileAsk,
       fileAskText,
       showFailure,
       lineRangeOf,
@@ -590,11 +629,10 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       pullRequest,
       range,
       remote,
+      retryFailed,
       selectionFor,
       setBusy,
-      setCommentOpen,
       setFileAsk,
-      setLineSelection,
       turnView,
       viewedCommit,
       workMode,
@@ -613,6 +651,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       toggleViewed,
       tree,
       ui,
+      unlisted,
       viewedDisabledReason,
       viewedState,
       workMode,
@@ -693,6 +732,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       treeShown,
       treeWindow,
       ui,
+      unlisted,
       visibleFiles,
       visibleTreeRows,
     })
@@ -705,6 +745,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       chunkMemory,
       clearLineSelection,
       collapsedFiles,
+      commentKeeper,
       commentOpen,
       contextLines,
       copiedPath,
@@ -722,6 +763,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       extendLineSelect,
       fileAsk,
       fileAskText,
+      fitLineSelection,
       forcedFiles,
       gapStates,
       hasFilter,
@@ -740,6 +782,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       query,
       range,
       readOnly,
+      refreshes,
       remote,
       remotePatches,
       resetFilters,
@@ -776,6 +819,23 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       windowFiles,
       workMode,
     })
+    const { ListNotices, ListPending } = createListStatus({
+      commitView,
+      ctx,
+      deps,
+      error,
+      files,
+      preview,
+      previewError,
+      previewFetching,
+      prKey,
+      props,
+      refreshAll,
+      remote,
+      remoteFiles,
+      ui,
+      unlisted,
+    })
     const MoreMenu = createMoreMenu({
       allCollapsed,
       canRevert,
@@ -801,6 +861,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
       splitPaused,
       toggleAll,
       ui,
+      unlisted,
       workMode,
     })
     const ModePicker = createModePicker({
@@ -861,10 +922,7 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
 
     return (
       <div
-        ref={(el) => {
-          panelRef = el
-          observeWidth(el)
-        }}
+        ref={observeWidth}
         tabIndex={-1}
         class="wcp"
         classList={{ "wcp-busy": busy() }}
@@ -882,67 +940,14 @@ export function createChangesPanel(ctx: Context, deps: ChangesPanelDeps) {
             </div>
           )}
         </Show>
-        <Show
-          when={listReady()}
-          fallback={
-            <div class="wcp-empty wcp-empty-state">
-              <Show
-                when={!(commitView() && previewError()) && !error()}
-                fallback={
-                  <>
-                    <span class="wcp-preview-error">{(commitView() && previewError()) || error()}</span>
-                    <Show when={prKey}>
-                      <button type="button" class="wcp-empty-action" onClick={refreshAll}>
-                        {ctx.t("changes.retry")}
-                      </button>
-                    </Show>
-                  </>
-                }
-              >
-                <span class="wcp-loading">
-                  <span class="wts-spinner" aria-hidden="true" />
-                  {commitView() && previewFetching()
-                    ? ctx.t("changes.previewFetching", { number: preview()?.number ?? "" })
-                    : ctx.t("changes.loading")}
-                </span>
-              </Show>
-            </div>
-          }
-        >
+        <Show when={listReady()} fallback={<ListPending />}>
           <Show
             when={files().length > 0}
             fallback={
               <div class="wcp-empty wcp-empty-state">{ctx.t(turnView() ? "changes.turnNone" : "changes.none")}</div>
             }
           >
-            <Show when={unlisted() > 0}>
-              <div class="wcp-unlisted" role="status">
-                <ui.Icon name="warning" size="small" />
-                <span>
-                  {ctx.t("changes.unlisted", {
-                    shown: files().length.toLocaleString(),
-                    total: (files().length + unlisted()).toLocaleString(),
-                  })}
-                </span>
-              </div>
-            </Show>
-            <Show when={prKey && (previewError() || (props.pr && deps.prDetails?.error?.(props.pr)))}>
-              {(message) => (
-                <div class="wcp-unlisted" role="status" title={message()}>
-                  <ui.Icon name="warning" size="small" />
-                  <span>{ctx.t("changes.refreshFailed", { number: preview()?.number ?? "" })}</span>
-                  <button type="button" class="wcp-empty-action" onClick={refreshAll}>
-                    {ctx.t("changes.retry")}
-                  </button>
-                </div>
-              )}
-            </Show>
-            <Show when={remote() && remoteFiles.truncated}>
-              <div class="wcp-unlisted" role="status">
-                <ui.Icon name="warning" size="small" />
-                <span>{ctx.t("changes.remoteTruncated", { shown: files().length.toLocaleString() })}</span>
-              </div>
-            </Show>
+            <ListNotices />
             <div class="wcp-body">
               <div class="wcp-diff-wrap" style={{ "--wcp-dock-h": `${dockHeight()}px` }}>
                 <DiffList />

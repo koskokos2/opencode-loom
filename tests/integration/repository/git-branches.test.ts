@@ -121,3 +121,23 @@ test("a linked worktree made detached whose branch was deleted has no home", asy
   worktree.git("branch", "-q", "-D", "temporary")
   expect((await branchesOf(worktree.dir)).home).toBeUndefined()
 })
+
+test("branches that share their name with a tag keep it, and can be switched to and pushed", async () => {
+  const { local } = githubRemotePair()
+  local.git("branch", "v1")
+  for (const tag of ["v1", "main", "origin/main"]) local.git("tag", tag)
+  const result = await branchesOf(local.dir)
+  expect(result.branches.map((branch) => branch.name).sort()).toEqual(["main", "origin/main", "v1"])
+  expect(result).toMatchObject({ current: "main", defaultBranch: "main" })
+  expect(await host.rpc.gitSwitch({ directory: local.dir, runID: "v1", branch: "v1", remote: false })).toMatchObject({
+    ok: true,
+  })
+  expect(local.branch()).toBe("v1")
+  // Its differently named upstream is what a plain push would refuse.
+  local.git("push", "-q", "origin", "refs/heads/main:refs/heads/release")
+  local.git("branch", "--set-upstream-to", "refs/remotes/origin/release")
+  local.commit("From v1", { "v1.txt": "v1\n" })
+  expect(await host.rpc.gitPush({ directory: local.dir, runID: "push" })).toMatchObject({ ok: true })
+  local.git("fetch", "-q")
+  expect(local.git("rev-parse", "refs/remotes/origin/release")).toBe(local.head())
+})

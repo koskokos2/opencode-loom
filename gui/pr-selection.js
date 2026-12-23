@@ -17,12 +17,8 @@ function prSelection(editor, reader, visible, redraw) {
   /** @param {QueueItem} row @param {UiEvent} [event] */
   function actions(row, event) {
     if (currentList())
-      void reader.markMenu(
-        row.pr,
-        event,
-        row.tickets,
-        () => currentList() && displayed.some((item) => item.key === row.key),
-      )
+      // The PR can leave the list behind its menu, which changes nothing about opening or copying it.
+      void reader.markMenu(row.pr, event, row.tickets, visible)
   }
   editor.Changed.Connect(reset)
   editor.KeyPressed.Connect((key) => {

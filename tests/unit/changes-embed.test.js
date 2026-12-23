@@ -1,25 +1,17 @@
 import { afterEach, expect, test } from "bun:test"
-import { createChangesEmbed } from "../../gui/changes-embed"
+import { loadGui, tasks } from "../support/native-host"
 
-const original = globalThis.task
-afterEach(() => {
-  if (original) globalThis.task = original
-  else delete globalThis.task
-})
+let timers
+afterEach(() => timers?.restore())
 
 function signal() {
   const listeners = []
-  return { Connect: (fn) => listeners.push(fn), Fire: (...args) => listeners.forEach((fn) => fn(...args)) }
+  const Fire = (...args) => listeners.forEach((fn) => fn(...args))
+  return { Connect: (fn) => listeners.push(fn), Fire, Version: () => 0 }
 }
 function fixture() {
-  const jobs = new Set()
-  globalThis.task = {
-    delay: (seconds, fn) => {
-      fn.seconds = seconds
-      jobs.add(fn)
-      return { cancel: () => jobs.delete(fn) }
-    },
-  }
+  timers = tasks()
+  const jobs = timers.waiting
   const state = { url: "about:blank", status: "ready", loading: false }
   const routed = { id: "first", directory: "/repo", serverId: "local" }
   const binding = { sessionId: "first", directory: "/repo", tab: "changes" }
@@ -58,6 +50,7 @@ function fixture() {
     },
   }
   const look = { dark: true }
+  const { createChangesEmbed } = loadGui("changes-embed.js")
   const page = createChangesEmbed(ctx, () => "true", {
     theme: () => ({ ...look }),
     ready: (owner) => bindings.push(owner),
@@ -101,9 +94,8 @@ test("a cold renderer can reply late without extending a warm rebind or sending 
     let elapsed = 0
     while (elapsed < seconds && jobs.size) {
       const [next] = jobs
-      jobs.delete(next)
       elapsed += next.seconds
-      next()
+      void timers.start(next)
     }
     return elapsed
   }
@@ -171,7 +163,7 @@ test("closing the panel during a transfer cancels the retry without a renderer e
   page.bind(binding)
   page.send(await ready(), "content")
   hide()
-  for (const job of [...jobs]) job()
+  timers.step()
   expect(errors).toHaveLength(0)
   expect(frames.map((m) => m.kind)).toEqual(["bind", "part", "unbind"])
   expect(jobs.size).toBe(0)
@@ -185,10 +177,7 @@ test("a listed tab keeps its scope, pauses retries and cannot trigger hidden act
   const { scope } = frames[0]
   hide("listed")
   for (let pass = 0; pass < 6; pass++) {
-    for (const job of [...jobs]) {
-      jobs.delete(job)
-      await job()
-    }
+    for (const job of [...jobs]) await timers.start(job)
   }
   const packet = { v: 1, kind: "part", scope, seq: 1, part: 0, text: "1", last: true }
   Embeds.Message.Fire("1", packet)
@@ -211,8 +200,7 @@ test("a reload missed by the host state snapshot closes the page, but a stale pr
   const slow = Promise.withResolvers()
   Embeds.EvalAsync = () => slow.promise
   const [run] = jobs
-  jobs.delete(run)
-  const probe = run()
+  const probe = timers.start(run)
   page.unbind()
   page.bind(binding)
   await ready()
@@ -220,7 +208,7 @@ test("a reload missed by the host state snapshot closes the page, but a stale pr
   await probe
   expect(errors).toEqual([])
   Embeds.EvalAsync = async () => false
-  await [...jobs][0]()
+  await timers.start([...jobs][0])
   expect(closed).toEqual(["1"])
   expect(errors).toHaveLength(1)
 })
@@ -254,6 +242,30 @@ test("the page starts on Desktop's background and each binding carries the curre
   look.dark = false
   page.bind(binding)
   expect(frames.at(-1)).toMatchObject({ kind: "bind", theme: { dark: false } })
+})
+
+test("one loading message covers the full-size page until its view is drawn, even from behind another tab", async () => {
+  const { page, binding, ready, hide, Embeds, frames, received } = fixture()
+  page.bind(binding)
+  const keys = (tab = binding) =>
+    page.render(tab).args[1].map(({ args: [props] }) => [props.key, props.opacity, props.h])
+  const message = ["loom-changes-start", undefined, undefined]
+  const embed = (opacity) => ["loom-changes-embed", opacity, "full"]
+  await ready()
+  expect(keys()).toEqual([embed(0), message])
+  hide("listed")
+  const text = JSON.stringify({ kind: "drawn" })
+  Embeds.Message.Fire("1", { v: 1, kind: "part", scope: frames[0].scope, seq: 1, part: 0, last: true, text })
+  expect(received).toEqual([])
+  hide("visible")
+  expect(keys()).toEqual([embed(1)])
+
+  // Another tab's page is never shown in place of the one that's loading.
+  const other = { ...binding, tab: "changes/example/demo/17" }
+  expect(keys(other)).toEqual([message])
+  page.bind(other)
+  expect(keys(other)).toEqual([embed(0), message])
+  expect(JSON.stringify(page.render(other))).toContain("Loading #17 changes")
 })
 
 test("reads and accepted commits still arrive just after another tab covers the page; actions don't", async () => {

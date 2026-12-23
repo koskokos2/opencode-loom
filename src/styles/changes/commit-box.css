@@ -106,6 +106,8 @@
 
 .wcp-commit-link,
 .wcp-commit-draft {
+  --loom-busy-gap: 0px;
+
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -153,11 +155,6 @@
   padding: 0;
 }
 
-/* The shared busy spinner leaves room for a label; this button has none. */
-.wcp button.wcp-commit-ship[aria-busy="true"]::before {
-  margin-right: 0;
-}
-
 .loom-polish-field {
   position: relative;
   min-width: 0;
@@ -198,12 +195,18 @@
   opacity: 1;
 }
 .loom-polish-spinner {
-  width: 12px;
-  height: 12px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
-  animation: loom-polish-spin 0.8s linear infinite;
+  animation:
+    loom-polish-spin 0.8s linear infinite,
+    loom-busy-in 0s 120ms both;
+}
+.loom-polish-spinner + svg {
+  animation: loom-busy-out 0s 120ms forwards;
 }
 @keyframes loom-polish-spin {
   to {
@@ -212,7 +215,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .loom-polish-spinner {
-    animation: none;
+    animation: loom-busy-in 0s 120ms both;
   }
 }
 

@@ -1,4 +1,7 @@
 const { observeActivity, formatElapsed } = require("./generated/agent-activity")
+const { backgroundJobs } = require("./background-jobs")
+const { pendingRequests } = require("./pending-requests")
+const { onLocalConnection } = require("./server-events")
 
 // Desktop can approve a permission request on its own. Only show one that has
 // stayed pending this long, so approved requests don't flash as waiting.
@@ -8,6 +11,8 @@ const ATTENTION_MS = 1200
 function trackAgents(ctx, invalidate) {
   const { Sessions, Server, System, Toast } = ctx.services
   const clock = ctx.CreateSignal()
+  const jobs = backgroundJobs(ctx, invalidate)
+  const requests = pendingRequests(ctx, invalidate)
   /** @type {Map<string,{start:number,quiet?:number}>} */
   const running = new Map()
   /** @type {Map<string,LocalSession[]>} */
@@ -108,6 +113,7 @@ function trackAgents(ctx, invalidate) {
     expiry?.cancel()
     if (next)
       expiry = task.delay(Math.max(0.01, (next - now) / 1000), () => {
+        expiry = undefined
         deadline = 0
         invalidate()
       })
@@ -140,7 +146,7 @@ function trackAgents(ctx, invalidate) {
   /** @param {LocalSession[]} listed */
   function aggregate(listed) {
     const now = System.Now()
-    const rows = settle(listed, now)
+    const rows = settle(requests.apply(listed), now)
     children.clear()
     parents.clear()
     for (const s of rows) if (s.parentId) parents.set(s.id, s.parentId)
@@ -152,6 +158,7 @@ function trackAgents(ctx, invalidate) {
         children.set(id, list)
       }
     const queued = observed.queued()
+    const background = new Set([...jobs.sessions()].map((id) => root(id)))
     const active = new Set()
     const roots = []
     for (const s of rows) {
@@ -169,7 +176,8 @@ function trackAgents(ctx, invalidate) {
         if (now - run.quiet >= 2000) run = undefined
       }
       if (run) active.add(s.id)
-      roots.push(run || waiting ? { ...s, busy: !!run, status: waiting?.status || s.status } : s)
+      const row = background.has(s.id) ? { ...s, background: true } : s
+      roots.push(run || waiting ? { ...row, busy: !!run, status: waiting?.status || s.status } : row)
     }
     for (const id of running.keys()) if (!active.has(id)) running.delete(id)
     scheduleHandoff()
@@ -193,7 +201,7 @@ function trackAgents(ctx, invalidate) {
     if (s?.parentId) parents.set(id, s.parentId)
     const family = root(id)
     if (event.type === "session.execution.started" && family === id && !running.has(id)) observed.reset(id)
-    if (observed.receive(event.type, payload, family, event.directory || s?.directory || "", System.Now())) invalidate()
+    if (observed.receive(event.type, payload, family, s?.directory || "", System.Now())) invalidate()
   }
   for (const event of [
     "execution.started",
@@ -213,7 +221,7 @@ function trackAgents(ctx, invalidate) {
     const since = asked.get(payload.sessionID)
     if (since !== undefined && System.Now() - since < ATTENTION_MS) asked.delete(payload.sessionID)
   })
-  Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     if (connected) return
     asked.clear()
     attention?.cancel()

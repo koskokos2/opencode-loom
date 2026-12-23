@@ -47,6 +47,13 @@ describe("working copy and branch", () => {
     expect(await stateOf(host, repo.dir)).toMatchObject({ changes: 1, unstaged: 1 })
   })
 
+  test("a file deleted from the index but still there counts once", async () => {
+    const repo = createRepo({ files: { "a b.txt": "a\n", "c.txt": "c\n" } })
+    repo.git("rm", "-q", "--cached", "a b.txt", "c.txt")
+    repo.remove("c.txt").write("new.txt", "new\n")
+    expect(await stateOf(host, repo.dir)).toMatchObject({ changes: 3, unstaged: 2 })
+  })
+
   test("matches Git changes for nested new files, ignored paths, renames and mixed staging", async () => {
     const repo = createRepo({ files: { ".gitignore": "build/\n", "1 old.txt": "keep\n", "both.txt": "before\n" } })
     repo.git("config", "status.showUntrackedFiles", "no")

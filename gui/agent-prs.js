@@ -1,5 +1,6 @@
 const { valid, instance } = require("./pr-dashboard-model")
 const { savedValue } = require("./stores")
+const { onLocalConnection } = require("./server-events")
 const { addSetting } = require("./settings-page")
 
 /** @typedef {import("../src/rpc/github-types").AgentPr} Offer */
@@ -95,7 +96,7 @@ function agentPrs(ctx, rpc) {
     const row = event.data
     if (offer(row) && "sessionID" in row && typeof row.sessionID === "string") receive(row.sessionID, [row])
   })
-  Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     epoch++
     offers.clear()
     asked.clear()

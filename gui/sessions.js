@@ -1,3 +1,5 @@
+const { onLocalConnection, WITH_STATUS } = require("./server-events")
+
 /** @param {unknown} value @returns {Record<string,unknown>} */
 function object(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid session response")
@@ -24,6 +26,7 @@ function decodeSession(raw) {
     empty: !row.title && !busy && !idle,
     ...(busy ? { busy } : {}),
     ...(idle ? { idle } : {}),
+    ...(row.outcome === "failed" ? { failed: true } : {}),
     ...(typeof time.viewed === "number" ? { viewed: time.viewed } : {}),
     ...(typeof model.id === "string" && typeof model.providerID === "string"
       ? { providerID: model.providerID, modelID: model.id }
@@ -48,6 +51,15 @@ function sessionIndex(ctx, saved, invalidate) {
   const dirty = new Set()
   let full = true
   let pending = false
+  let failures = 0
+  // The host also lists sessions past the last page, but doesn't say which are
+  // archived. Each is looked up once; events keep the answer current after that.
+  /** @type {Set<string>} */
+  const unchecked = new Set()
+  /** @type {Set<string>} */
+  const older = new Set()
+  /** @type {Set<string>} */
+  const absent = new Set()
   function list() {
     const known = Sessions.List({ server: "local" })
     const host = new Map(known.map((s) => [s.id, s]))
@@ -55,21 +67,31 @@ function sessionIndex(ctx, saved, invalidate) {
     const result = []
     for (const row of rows.values()) {
       const live = host.get(row.id)
-      if (!ready && live) continue
+      if (!ready && live) {
+        result.push(live)
+        continue
+      }
       result.push({
         id: row.id,
         title: row.title,
         directory: row.directory,
         serverId: "local",
         projectId: row.projectID,
-        status: live?.status,
+        status: live?.status ?? (row.failed ? "error" : undefined),
         busy: live?.busy ?? (row.busy || 0) > (row.idle || 0),
         started: row.busy && row.busy > (row.idle || 0) ? row.busy : undefined,
         idle: row.idle,
         updated: row.updated,
       })
     }
-    for (const s of known) if (!ready || s.parentId || (more && !rows.has(s.id))) result.push(s)
+    const fixture = !Server.IsLive()
+    for (const s of known) {
+      if (s.parentId) result.push(s)
+      else if (rows.has(s.id)) continue
+      else if (fixture) result.push(s)
+      else if (more && !absent.has(s.id)) unchecked.add(s.id)
+    }
+    if (unchecked.size) schedule()
     return result
   }
   /** @param {string} path */
@@ -77,6 +99,38 @@ function sessionIndex(ctx, saved, invalidate) {
     const reply = await Server.RequestAsync("GET", "/api/session" + path, undefined, { server: "local" })
     if (!reply.ok) throw new Error("Session lookup failed")
     return object(reply.json)
+  }
+  /** The session as it is now, or nothing once it's archived or deleted. @param {string} id */
+  async function lookup(id) {
+    const reply = await Server.RequestAsync("GET", "/api/session/" + Server.EncodeUri(id), undefined, WITH_STATUS)
+    if (reply.status === 404) return
+    if (!reply.ok) throw new Error("Session lookup failed")
+    const row = decodeSession(object(reply.json).data)
+    return row?.id === id ? row : undefined
+  }
+  /** @param {number} token */
+  async function checkOlder(token) {
+    for (const id of unchecked) if (rows.has(id) && !older.has(id)) unchecked.delete(id)
+    await Promise.all(
+      Array.from(unchecked)
+        .slice(0, 20)
+        .map(async (id) => {
+          const row = await lookup(id)
+          if (token !== revision) return
+          unchecked.delete(id)
+          if (row) {
+            rows.set(id, row)
+            older.add(id)
+          } else forget(id)
+        }),
+    )
+  }
+  /** @param {string} id */
+  function forget(id) {
+    rows.delete(id)
+    older.delete(id)
+    unchecked.delete(id)
+    absent.add(id)
   }
   /** @param {number} token */
   async function pages(token) {
@@ -96,6 +150,11 @@ function sessionIndex(ctx, saved, invalidate) {
       cursor = typeof after === "string" ? after : ""
       if (!cursor) break
     }
+    for (const id of older) {
+      const row = rows.get(id)
+      if (cursor && row && !next.has(id)) next.set(id, row)
+      else older.delete(id)
+    }
     rows = next
     ready = true
     more = !!cursor
@@ -106,30 +165,40 @@ function sessionIndex(ctx, saved, invalidate) {
     const token = revision
     const ids = Array.from(dirty).filter((id) => rows.has(id))
     dirty.clear()
-    const all = full || !ready || ids.length > 8
+    let all = full || !ready || ids.length > 8
     full = false
+    if (all) for (const id of ids) if (older.has(id)) unchecked.add(id)
     try {
       if (all) await pages(token)
       else
-        for (const id of ids) {
-          const result = await request("/" + Server.EncodeUri(id))
+        while (ids.length) {
+          const row = await lookup(ids[0])
           if (token !== revision) return
-          const row = decodeSession(result.data)
-          if (row && row.id === id) rows.set(id, row)
-          else rows.delete(id)
+          if (row) rows.set(ids[0], row)
+          else rows.delete(ids[0])
+          ids.shift()
         }
+      all = false
+      if (token !== revision) return
+      await checkOlder(token)
+      if (token !== revision) return
       error = ""
+      failures = 0
     } catch {
+      if (token !== revision) return
       error = "Could not refresh sessions"
+      failures++
+      if (all) full = true
+      else for (const id of ids) dirty.add(id)
     } finally {
       pending = false
-      if (token !== revision || dirty.size) schedule()
+      if (full || dirty.size || unchecked.size) schedule()
       invalidate()
     }
   }
   function schedule() {
     if (timer || pending || disposed) return
-    timer = task.delay(0.15, () => {
+    timer = task.delay(failures ? Math.min(60, 2 ** failures) : 0.15, () => {
       timer = undefined
       void reload()
     })
@@ -137,6 +206,11 @@ function sessionIndex(ctx, saved, invalidate) {
   function refresh() {
     full = true
     revision++
+    if (failures) {
+      failures = 0
+      timer?.cancel()
+      timer = undefined
+    }
     schedule()
   }
   /** @param {string} id */
@@ -148,9 +222,28 @@ function sessionIndex(ctx, saved, invalidate) {
     schedule()
   }
   for (const event of ["created", "archived", "unarchived", "deleted", "moved", "forked"]) {
-    Server.OnEvent("session." + event, { server: "local" }).Connect(refresh)
+    Server.OnEvent("session." + event, { server: "local" }).Connect((e) => {
+      /** @type {unknown} */
+      const payload = e.data
+      if (payload && typeof payload === "object") {
+        if (event === "created" && "parentID" in payload && payload.parentID) return
+        if ("sessionID" in payload && typeof payload.sessionID === "string") {
+          if (event === "archived" || event === "deleted") forget(payload.sessionID)
+          else absent.delete(payload.sessionID)
+        }
+      }
+      refresh()
+    })
   }
-  for (const event of ["renamed", "execution.started", "idle", "viewed", "execution.succeeded"]) {
+  for (const event of [
+    "renamed",
+    "idle",
+    "viewed",
+    "execution.started",
+    "execution.succeeded",
+    "execution.failed",
+    "execution.interrupted",
+  ]) {
     Server.OnEvent("session." + event, { server: "local" }).Connect((e) => {
       /** @type {unknown} */
       const payload = e.data
@@ -164,7 +257,13 @@ function sessionIndex(ctx, saved, invalidate) {
     revision++
     timer?.cancel()
   })
-  Server.Connected.Connect(refresh)
+  onLocalConnection(ctx, (connected) => {
+    if (!connected) return
+    // Sessions may have been archived or restored while events couldn't arrive.
+    for (const id of older) unchecked.add(id)
+    absent.clear()
+    refresh()
+  })
   ctx.FocusChanged.Connect((focused) => {
     if (focused) refresh()
   })

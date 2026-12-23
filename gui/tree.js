@@ -9,6 +9,7 @@ const { installAliases } = require("./aliases")
 const { treeKeys } = require("./picker-keys")
 const { historyButton } = require("./picker-controls")
 const { createFolderRow } = require("./folder-row")
+const { hoverMark } = require("./hover-mark")
 const { spacing } = require("./row-layout")
 const { installActivityTime } = require("./activity-time")
 const { titleScroll } = require("./title-scroll")
@@ -77,13 +78,15 @@ function createSessionRow(data, time, titles, actions, select) {
             center: true,
             focusable: true,
             ...(inset ? {} : { pin: { left: 8, top: 6 } }),
+            ...hoverMark.props,
             onPress: () => actions.pin(item, "unpin"),
           },
           [
+            ...hoverMark.mark(2),
             ui.icon("opencode-worktree-sidebar:loom-pin", {
               size: inset ? 14 : 12,
               color: row.rail ? tint(row.rail) : inset ? "icon-base" : "icon-weak",
-              hoverGroupColor: "icon-base",
+              hoverGroupColor: "icon-strong",
             }),
           ],
         ),
@@ -96,14 +99,22 @@ function createSessionRow(data, time, titles, actions, select) {
           label: (item.draft ? "Close draft: " : "Archive ") + item.title,
           help: item.draft ? "Close draft" : "Archive session",
           revealOnHover: true,
-          fill: titles.margin(key) ? (dialog ? "bg-base" : "bg-weak") : undefined,
+          ...hoverMark.props,
           w: 14,
           h: 14,
           center: true,
           focusable: true,
           onPress: item.draft ? () => actions.closeDraft(item.id) : () => void actions.archive(item, row.group, dialog),
         },
-        [ui.icon(item.draft ? "close" : "archive", { size: 14, color: "icon-base" })],
+        [
+          hoverMark.cover(!!titles.margin(key), dialog, active),
+          ...hoverMark.mark(2),
+          ui.icon(item.draft ? "close" : "archive", {
+            size: 14,
+            color: "icon-base",
+            hoverGroupColor: "icon-strong",
+          }),
+        ],
       ),
     )
     if (inset) contents.push(ui.text(row.group.name, { size: 11, color: "text-weak", maxW: 86, truncate: true }))
@@ -129,7 +140,7 @@ function createSessionRow(data, time, titles, actions, select) {
         hoverGroup: true,
         role: "button",
         label: item.title,
-        help: item.title,
+        help: titles.help(item.title),
         onHover: (e) => titles.reveal(key, !!e.entered, item.title, row.member),
         focusable: true,
         selected: active,
@@ -384,6 +395,7 @@ function createTree(ctx, data, reader, git) {
     folderMenu,
     draft,
     aliases,
+    groupReturned: folders.returned,
     compare,
     openPr: reader.open,
     git,
@@ -430,8 +442,8 @@ function waitingTree(state, retry) {
     { key: "loom-tree-" + state, w: "full", align: "center", grow: 1, minH: 0, pt: 24, gap: 10, clip: true },
     [
       ui.row({ gap: 8, align: "center" }, [
-        ...(failed ? [] : [ui.loader({ size: 12 })]),
-        ui.text(failed ? "Couldn't load sessions" : "Loading sessions…", { size: 13, color: "text-muted" }),
+        ...(failed ? [] : [ui.loader({ size: 10 })]),
+        ui.text(failed ? "Couldn't load sessions" : "Loading sessions", { size: 13, color: "text-muted" }),
       ]),
       ...(failed
         ? [ui.button({ key: "loom-tree-retry", text: "Retry", size: "small", variant: "ghost-muted", onPress: retry })]
@@ -489,9 +501,11 @@ function moreButton(row, prefix, change) {
     ...(row.more ? [button(true)] : []),
     ...(row.hiddenWaiting
       ? [ui.icon("circle-exclamation", { key, size: 12, color: "status-warning", help: "Waiting for you" })]
-      : row.hiddenUnread
-        ? [ui.box({ key, w: 5, h: 5, radius: 3, fill: "#4c6ef5", help: `${row.hiddenUnread} unread` }, [])]
-        : []),
+      : row.hiddenFailed
+        ? [ui.icon("circle-exclamation", { key, size: 12, color: "status-danger", help: "Failed" })]
+        : row.hiddenUnread
+          ? [ui.box({ key, w: 5, h: 5, radius: 3, fill: "#4c6ef5", help: `${row.hiddenUnread} unread` }, [])]
+          : []),
     ...(row.canReduce ? [button(false)] : []),
   ])
 }

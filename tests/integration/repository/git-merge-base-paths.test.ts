@@ -121,20 +121,18 @@ describe("merge", () => {
     expect(result.output).toContain("error: Merged main, but couldn't reapply local edits. Stash")
   })
 
-  test("when git can't stash a nested repository, doesn't merge and puts the other changes back", async () => {
+  test("merges around a nested repository, which git can't stash, and reapplies the other changes", async () => {
     const { repo, featureTip } = diverged()
     repo.git("init", "-q", "nested")
     repo.write("nested/file.txt", "x")
     repo.write("other.txt", "edited\n")
-    const result = await update(repo.dir, { stash: true })
-    expect(result).toEqual({
-      ok: false,
-      output: expect.stringMatching(
-        /error: git can't stash nested\/, so nothing else was done\. Local changes are back in place\.$/,
-      ),
+    expect(await update(repo.dir, { stash: true })).toMatchObject({
+      ok: true,
+      stashBackup: repo.git("rev-parse", "stash@{0}"),
     })
-    expect(repo.head()).toBe(featureTip)
+    expect(repo.git("rev-parse", "HEAD^1")).toBe(featureTip)
     expect(repo.read("other.txt")).toBe("edited\n")
+    expect(repo.read("nested/file.txt")).toBe("x")
   })
 
   test("refuses to stash while a merge is in progress", async () => {

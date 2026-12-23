@@ -24,9 +24,18 @@ import type {
   UiTooltipProps,
 } from "@opencode/plugin/gui"
 
-const Icon = (props: UiIconProps) => (
-  <svg class={`host-icon ${props.class ?? ""}`} data-icon={props.name} width="16" height="16" aria-hidden="true" />
-)
+const Icon = (props: UiIconProps) => {
+  const size = () => (props.size === "large" ? 20 : props.size === "small" ? 14 : 16)
+  return (
+    <svg
+      class={`host-icon ${props.class ?? ""}`}
+      data-icon={props.name}
+      width={size()}
+      height={size()}
+      aria-hidden="true"
+    />
+  )
+}
 
 const Button = (props: UiButtonProps) => (
   <button

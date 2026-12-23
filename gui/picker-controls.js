@@ -1,3 +1,4 @@
+const { stateLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 
 /** @param {string} id @param {string} label @param {number} count @param {boolean} active @param {()=>void} onPress */
@@ -144,18 +145,7 @@ function emptyResults(viewport, message, busy = false, actions = []) {
       pb: 24,
       gap: 10,
     },
-    [
-      ...(busy ? [ui.loader({ size: 14 })] : []),
-      ui.text(message, {
-        key: "loom-empty-label",
-        w: "full",
-        size: 13,
-        color: "text-muted",
-        wrap: true,
-        textAlign: "center",
-      }),
-      ...actions,
-    ],
+    [stateLine(message, busy, "loom-empty-spinner", "loom-empty-label"), ...actions],
   )
 }
 /** @param {WindowContext} ctx @param {string} prefix */

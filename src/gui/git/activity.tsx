@@ -59,8 +59,8 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
                 {ctx.t("pr.cancel")}
               </ui.Button>
               <Show when={preview() && !failure()}>
-                <ui.Button variant="submit" disabled={saving()} onClick={() => void restore(!!reason())}>
-                  {ctx.t(saving() ? "activity.restoring" : reason() ? "activity.separate" : "activity.restore")}
+                <ui.Button variant="submit" busy={saving()} onClick={() => void restore(!!reason())}>
+                  {ctx.t(reason() ? "activity.separate" : "activity.restore")}
                 </ui.Button>
               </Show>
             </>
@@ -72,7 +72,16 @@ export function createGitActivity({ ctx, gitRpc, fixFailure, runningInside }: Me
                 {failure()}
               </p>
             </Show>
-            <Show when={preview()} fallback={!failure() && ctx.t("activity.loading")}>
+            <Show
+              when={preview()}
+              fallback={
+                <Show when={!failure()}>
+                  <span role="status">
+                    <span class="wts-spinner" aria-hidden="true" /> {ctx.t("activity.loading")}
+                  </span>
+                </Show>
+              }
+            >
               {(value) => (
                 <>
                   <p>

@@ -1,4 +1,4 @@
-/** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"|"discard"|"commit"|"draft"|"stage"|"unstage"} GitAction */
+/** @typedef {"pull"|"push"|"switch"|"merge"|"rebase"|"discard"|"commit"|"draft"|"stage"|"unstage"|"remove"|"review"} GitAction */
 /** @typedef {import("../src/rpc/git-types").GitBranch} Branch */
 /** @typedef {{current?:string,defaultBranch?:string,home?:string,branches:Branch[]}} Branches */
 /** @typedef {{action:GitAction,directory:string,branch?:string,head?:string,upstream?:string,tracking?:string,target?:Branch,base?:string,stash?:boolean}} Plan */
@@ -15,6 +15,8 @@ const labels = {
   merge: "Merge",
   rebase: "Rebase",
   discard: "Discard changes",
+  remove: "Delete worktree",
+  review: "Review PR",
 }
 /** @param {GitState} state @returns {GitAction[]} */
 function actions(state) {
@@ -134,6 +136,13 @@ function statusInput(directories, activity, prs, urgent) {
     ),
   }
 }
+// The server reads at most this many folders per request and ignores the rest.
+const FOLDER_BATCH = 100
+/** @param {string[]} directories */
+function folderBatches(directories) {
+  const count = Math.ceil(directories.length / FOLDER_BATCH)
+  return Array.from({ length: count }, (_, i) => directories.slice(i * FOLDER_BATCH, (i + 1) * FOLDER_BATCH))
+}
 module.exports = {
   labels,
   actions,
@@ -144,4 +153,5 @@ module.exports = {
   canStash,
   priorities,
   statusInput,
+  folderBatches,
 }

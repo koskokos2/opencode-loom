@@ -6,7 +6,7 @@ import type { SetStoreFunction } from "solid-js/store"
 import type { Block } from "../../diff/blocks"
 import type { MovedInfo } from "../../diff/moved"
 import type { DiffLine } from "../../diff/parse"
-import { buildPartialPatch } from "../../diff/partial-patch"
+import { buildNewFilePatch, buildPartialPatch } from "../../diff/partial-patch"
 import { prCommentPosition } from "../../diff/pr-comment-position"
 import { isMacPlatform, KeyHint, submitKeys } from "../../key-hint"
 import type { FileDiff } from "../../rpc/git-types"
@@ -22,6 +22,8 @@ export type RowRenderDeps = {
   deps: ChangesPanelDeps
   diff: Accessor<FileDiff | undefined>
   htmlOf: (index: number) => string
+  /** Whether the diff on screen is of what's compared now. */
+  isCurrent: () => boolean
   jumpToLine: (targetIndex: number) => void
   lines: Accessor<DiffLine[]>
   moved: Accessor<Map<number, MovedInfo>>
@@ -41,6 +43,7 @@ export function createRowRender(input: RowRenderDeps) {
     deps,
     diff,
     htmlOf,
+    isCurrent,
     jumpToLine,
     lines,
     moved,
@@ -57,7 +60,7 @@ export function createRowRender(input: RowRenderDeps) {
   const commentDraft = () => props.draft.text
   // Whom the open composer writes to: the session's agent, or GitHub as a PR review comment.
   const composeFor = () => props.draft.to
-  const [posting, setPosting] = createSignal(false)
+  const posting = () => props.posting()
   const [polishingComment, setPolishingComment] = createSignal(false)
 
   const onLinesPointerDown = (event: PointerEvent) => {
@@ -96,26 +99,30 @@ export function createRowRender(input: RowRenderDeps) {
     rangeLabel?: string,
   ) => {
     const direction = target === "stage" ? "forward" : "reverse"
-    // Unstaging every line of a new file would leave it staged but empty; its own diff, which creates the file,
-    // reverses to removing it from the index instead, and its undo adds it back as it was.
+    const shown = diff()?.patch
+    if (shown === undefined) return
+    // Unstaging every line of a new file would leave it staged but empty; a patch that creates the file reverses to
+    // removing it from the index instead, and its undo adds it back as it was.
     const wholeNewFile =
       target === "unstage" &&
       partialCaps().newFile &&
       lines().every((line, index) => line.kind === "context" || indices.has(index))
-    const patch = wholeNewFile ? diff()?.patch : buildPartialPatch(props.file.path, lines(), indices, direction)
+    const patch = wholeNewFile
+      ? buildNewFilePatch(props.file.path, lines(), /^new file mode (\d+)$/m.exec(shown)?.[1])
+      : buildPartialPatch(props.file.path, lines(), indices, direction)
     if (!patch) return
     const file = basename(props.file.path)
     if (target === "discard") {
       const title = rangeLabel
         ? ctx.t("changes.discardLinesTitle", { range: rangeLabel, file })
         : ctx.t("changes.discardHunkTitle", { file })
-      props.onApplyPatch(patch, "discard", title)
+      props.onApplyPatch(patch, "discard", shown, title)
       return
     }
     const title = rangeLabel
       ? ctx.t(target === "stage" ? "changes.stagedLines" : "changes.unstagedLines", { range: rangeLabel })
       : ctx.t(target === "stage" ? "changes.stagedHunk" : "changes.unstagedHunk")
-    props.onApplyPatch(patch, target, title, target === "stage" ? "unstage" : "stage")
+    props.onApplyPatch(patch, target, shown, title, target === "stage" ? "unstage" : "stage")
   }
 
   const stageIconSvg = (unstage: boolean) =>
@@ -212,24 +219,23 @@ export function createRowRender(input: RowRenderDeps) {
     }
     const canPartial = changedIndices.size > 0 && (!!caps.stage || caps.discard)
     // Worked out from this diff alone (no GitHub request): undefined when GitHub wouldn't take these lines.
-    const prState = props.prComment()
-    const prPosition = prState && !prState.reason ? prCommentPosition(all, from, to) : undefined
+    // The PR's newest commit can be known before its diff is on screen, and these line numbers are the older diff's.
+    const prPosition = () => {
+      const state = props.prComment()
+      return state && !state.reason && isCurrent() ? prCommentPosition(all, from, to) : undefined
+    }
     // Stays a GitHub composer even if the PR stops matching meanwhile; posting is then disabled rather than the text
     // going to the agent instead.
     const toPr = () => composeFor() === "pr"
-    const submitComment = async () => {
+    const submitComment = () => {
       const text = commentDraft().trim()
       if (!text || polishingComment()) return
       if (!toPr()) return props.onComment(text)
-      if (!prPosition || posting()) return
-      setPosting(true)
-      try {
-        await props.onPrComment(text, prPosition)
-      } finally {
-        setPosting(false)
-      }
+      const position = prPosition()
+      if (position && !posting()) void props.onPrComment(text, position)
     }
     const openComposer = (target: "agent" | "pr") => {
+      props.commentFocus.want()
       props.setDraft({ to: target })
       props.setCommentOpen(true)
     }
@@ -258,7 +264,7 @@ export function createRowRender(input: RowRenderDeps) {
                   <ui.Tooltip
                     value={
                       pr().reason ??
-                      (prPosition
+                      (prPosition()
                         ? ctx.t("changes.prCommentHint", { number: pr().number })
                         : ctx.t("changes.prCommentOutside"))
                     }
@@ -268,7 +274,7 @@ export function createRowRender(input: RowRenderDeps) {
                       <button
                         type="button"
                         class="wcp-sel-btn wcp-sel-pr"
-                        disabled={!prPosition}
+                        disabled={!prPosition()}
                         onClick={() => openComposer("pr")}
                       >
                         <ui.Icon name={deps.icons.pr} size="small" />
@@ -339,7 +345,7 @@ export function createRowRender(input: RowRenderDeps) {
               onBusyChange={setPolishingComment}
             >
               <textarea
-                ref={(el) => queueMicrotask(() => el.focus())}
+                ref={props.commentFocus.ref}
                 class="wcp-inline-input"
                 rows={2}
                 value={commentDraft()}
@@ -347,9 +353,10 @@ export function createRowRender(input: RowRenderDeps) {
                 placeholder={toPr() ? ctx.t("changes.prCommentPlaceholder") : ctx.t("changes.commentPlaceholder")}
                 onInput={(event) => props.setDraft({ text: event.currentTarget.value })}
                 onKeyDown={(event) => {
+                  if (event.isComposing) return
                   if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                     event.preventDefault()
-                    void submitComment()
+                    submitComment()
                   } else if (event.key === "Escape") {
                     event.preventDefault()
                     event.stopPropagation()
@@ -367,12 +374,14 @@ export function createRowRender(input: RowRenderDeps) {
                 type="button"
                 class="wcp-sel-btn wcp-sel-primary"
                 disabled={
-                  polishingComment() || !commentDraft().trim() || (toPr() ? !prPosition || posting() : !props.canChat())
+                  polishingComment() ||
+                  !commentDraft().trim() ||
+                  (toPr() ? !prPosition() || posting() : !props.canChat())
                 }
                 aria-busy={toPr() && posting()}
-                onClick={() => void submitComment()}
+                onClick={submitComment}
               >
-                {toPr() ? ctx.t(posting() ? "changes.prPosting" : "changes.prPost") : ctx.t("changes.send")}
+                {toPr() ? ctx.t("changes.prPost") : ctx.t("changes.send")}
                 <KeyHint keys={submitKeys(isMacPlatform(ctx.desktop?.os))} mac={isMacPlatform(ctx.desktop?.os)} />
               </button>
             </div>

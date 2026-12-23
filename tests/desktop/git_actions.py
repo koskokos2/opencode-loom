@@ -6,7 +6,20 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
 
+from appearance import contrast
 from sidebar import elements, seeded
+
+
+def check_button_hover(out, launch, repo):
+    """A row's small buttons stand out from the row's own highlight."""
+    for button in ("loom-push-" + repo, "loom-add-" + repo):
+        for target in ("loom-dir-" + repo, button):
+            name = "-".join(["hover", button.split("-")[1], "button" if target == button else "row"])
+            rows = launch(name, [{"type": "move", "t": 2, "key": target}], 3.2)
+            x, y, w, h = rows[button]["rect"]
+            # Across the right edge, clear of the icon.
+            edge = contrast(out / name, [x + w - 1, y + h / 2 - 2, 5, 3])
+            assert edge > 25 if target == button else edge < 8, (name, edge)
 
 
 def check_git(out, run, tap, key, git, env, request, url, repo):
@@ -47,6 +60,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
 
     commit(repo, "one.txt", "First change")
     original = command(remote, "rev-parse", "main")
+    check_button_hover(out, launch, str(repo))
     folder = palette("has:unpushed branch:main")
     check_folder_modifiers(launch, folder, repo, tap)
     check_worktrees(out, repo, launch, folder, palette, tap, key, request, command, text)
@@ -65,15 +79,27 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     assert command(remote, "rev-parse", "main") == original
     # The first hook output should be visible while the child is still running.
     hook = repo / ".git/hooks/pre-push"
-    hook.write_text("#!/bin/sh\necho 'Checking local push' >&2\nsleep 3\nexit 1\n")
+    hook.write_text("#!/bin/sh\necho 'Checking local push' >&2\nsleep 3\ntouch .git/push-ended\nexit 1\n")
     hook.chmod(0o700)
-    quiet = launch("quiet-push", push, 3.8)
-    assert "loom-git-status" not in quiet and "Push main…" in text("quiet-push")
-    streaming = launch("streaming", push + [tap("loom-push-" + str(repo), 3.0)], 4.2)
+
+    def push_ended():
+        """The server finishes a push after its window has closed."""
+        ended = repo / ".git/push-ended"
+        for _ in range(100):
+            if ended.exists():
+                break
+            Event().wait(0.1)
+        ended.unlink()
+        Event().wait(0.3)
+
+    quiet = launch("quiet-push", push, 3.8, until="Push main")
+    assert "loom-git-status" not in quiet and "Push main" in text("quiet-push")
+    push_ended()
+    streaming = launch("streaming", push + [tap("loom-push-" + str(repo), 3.0)], 4.2, until="Checking local push")
     assert "Running" in streaming["loom-git-status"]["text"]
     assert "Checking local push" in text("streaming"), text("streaming")[-10:]
+    push_ended()
     hook.unlink()
-    assert command(remote, "rev-parse", "main") == original
     assert command(remote, "rev-parse", "main") == original
     offline = out / "unavailable.git"
     remote.rename(offline)
@@ -136,7 +162,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
 
     with ThreadPoolExecutor(1) as pool:
         change = pool.submit(external)
-        refreshed = launch("external-push", [], 23)
+        refreshed = launch("external-push", [], 23, exact=True)
         change.result()
     assert command(remote, "rev-parse", "main") == command(repo, "rev-parse", "HEAD")
     assert "loom-push-" + str(repo) not in refreshed

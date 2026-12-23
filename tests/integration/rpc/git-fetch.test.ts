@@ -233,3 +233,42 @@ test("answers before the fetch finishes, and a second ask meanwhile doesn't star
   await waitFor(() => repo.ended() === 1)
   expect(repo.started()).toBe(1)
 })
+
+test("a folder tracking another remote or a local branch doesn't keep the rest of the repository from origin", async () => {
+  const repo = fixture()
+  const fork = join(repo.root, "fork.git")
+  execFileSync("git", ["clone", "-q", "--bare", join(repo.root, "remote.git"), fork], { stdio: "pipe" })
+  git(repo.clone, "remote", "add", "alice", fork)
+  git(repo.clone, "fetch", "-q", "alice")
+  git(repo.clone, "switch", "-q", "-c", "review", "--track", "alice/main")
+  git(repo.worktree, "branch", "-q", "--set-upstream-to=main")
+  const head = repo.push()
+  git(join(repo.root, "pusher"), "push", "-q", fork, "HEAD:main")
+  expect(await fetchFolders([repo], [repo.clone, repo.worktree])).toEqual([repo.clone, repo.worktree].sort())
+  expect(repo.tracked()).toBe(head)
+  expect(git(repo.clone, "rev-parse", "alice/main")).toBe(head)
+
+  const next = repo.push()
+  clockOffset = PERIOD_MS + 1_000
+  expect(await fetchFolders([repo], [repo.worktree, repo.clone])).toEqual([repo.clone, repo.worktree].sort())
+  expect(repo.tracked()).toBe(next)
+})
+
+test("a remote whose credentials fail doesn't stop origin", async () => {
+  const repo = fixture()
+  const log = join(repo.root, "refused")
+  const script = join(repo.root, "refuse.sh")
+  writeFileSync(log, "")
+  writeFileSync(script, `#!/bin/sh\necho try >> "${log}"\necho "Permission denied (publickey)." >&2\nexit 1\n`, {
+    mode: 0o755,
+  })
+  git(repo.clone, "remote", "add", "alice", `ext::${script} %s`)
+  git(repo.clone, "config", "branch.main.remote", "alice")
+  for (const offset of [0, PERIOD_MS + 1_000]) {
+    clockOffset = offset
+    const head = repo.push()
+    expect(await fetchFolders([repo], [repo.clone])).toEqual([repo.clone])
+    expect(repo.tracked()).toBe(head)
+  }
+  expect(readFileSync(log, "utf8")).toBe("try\n")
+})

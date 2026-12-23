@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { statSync, writeFileSync } from "node:fs"
+import { utimesSync, writeFileSync } from "node:fs"
 import { listChanges } from "../../support/seams"
-import { createRepo, tempDir } from "../../support/git-fixture"
+import { createRepo, git, type Repo, tempDir } from "../../support/git-fixture"
 import { binaryBytes, byPath, fakeLfs, lfsPointer, lines, pngBytes, startConflict } from "./helpers"
 
-const stampOf = (path: string) => {
-  const info = statSync(path)
-  return `${info.mtimeMs}:${info.size}`
-}
+const stampsOf = async (repo: Repo) =>
+  Object.fromEntries((await listChanges(repo.dir)).files.map((file) => [file.path, file.stamp]))
 
 describe("listing working-copy changes", () => {
   test("a clean checkout lists no files and names its branch", async () => {
@@ -40,6 +38,7 @@ describe("listing working-copy changes", () => {
       unstagedAdded: 1,
       unstagedDeleted: 0,
       binary: false,
+      stamp: expect.any(String),
     })
     expect(files["added.txt"]).toMatchObject({ staged: "A", stagedAdded: 2, stagedDeleted: 0 })
     expect(files["added.txt"].unstaged).toBeUndefined()
@@ -66,33 +65,52 @@ describe("listing working-copy changes", () => {
     expect(file).toMatchObject({ path: "README.md", staged: "U", unstaged: "U" })
   })
 
-  test("binary files are flagged and stamped with their index blob and working-copy size", async () => {
+  test("binary files are flagged", async () => {
     const repo = createRepo({ files: { README: "x\n" } })
     repo.write("data.bin", binaryBytes(64)).commit("Add binary")
     repo.write("data.bin", binaryBytes(80, 2))
     repo.write("fresh.bin", binaryBytes(32))
     repo.write("picture.png", pngBytes())
     const files = byPath((await listChanges(repo.dir)).files)
-    const blob = repo.git("rev-parse", ":data.bin")
     expect(files["data.bin"]).toMatchObject({ unstaged: "M", binary: true, unstagedAdded: 0, unstagedDeleted: 0 })
-    expect(files["data.bin"].stamp).toBe(`${blob}:${stampOf(repo.path("data.bin"))}`)
     expect(files["fresh.bin"]).toMatchObject({ unstaged: "?", binary: true, unstagedAdded: 0 })
-    expect(files["fresh.bin"].stamp).toBe(`:${stampOf(repo.path("fresh.bin"))}`)
-    expect(files["picture.png"].stamp).toBe(`:${stampOf(repo.path("picture.png"))}`)
   })
 
-  test("a staged image with no further edits is stamped with its index blob alone", async () => {
-    const repo = createRepo()
-    repo.write("logo.png", pngBytes()).git("add", "logo.png")
-    const [file] = (await listChanges(repo.dir)).files
-    expect(file.stamp).toBe(`${repo.git("rev-parse", ":logo.png")}:`)
+  test("a file's stamp changes with its text, even at the same size, and with nothing else", async () => {
+    const repo = createRepo({ files: { "a.txt": "one\ntwo\n", "b.txt": "b\n" } })
+    repo.write("a.txt", "one\nTWO\n").write("b.txt", "B\n").write("new.txt", "x\n").write("logo.png", pngBytes())
+    const first = await stampsOf(repo)
+    expect(Object.values(first)).toEqual([
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+    ])
+    expect(await stampsOf(repo)).toEqual(first)
+    repo.git("add", "b.txt")
+    const staged = await stampsOf(repo)
+    expect(staged).toEqual({ ...first, "b.txt": expect.any(String) })
+    expect(staged["b.txt"]).not.toBe(first["b.txt"])
+    repo.write("a.txt", "one\nTOO\n").write("new.txt", "y\n").write("logo.png", pngBytes(2))
+    // Some tools put an edited file's time back.
+    const edited = await stampsOf(repo)
+    utimesSync(repo.path("a.txt"), new Date(0), new Date(0))
+    const restored = await stampsOf(repo)
+    for (const path of ["a.txt", "new.txt", "logo.png"]) expect(edited[path]).not.toBe(staged[path])
+    expect(restored["a.txt"]).not.toBe(edited["a.txt"])
+    expect(edited["b.txt"]).toBe(staged["b.txt"])
   })
 
-  test("text files and non-image files carry no stamp", async () => {
-    const repo = createRepo()
-    repo.write("README.md", "changed\n")
-    repo.write("notes.txt", "hello\n")
-    for (const file of (await listChanges(repo.dir)).files) expect(file.stamp).toBeUndefined()
+  test("a staged file's stamp follows the index and HEAD", async () => {
+    const repo = createRepo({ files: { "a.txt": "one\n" } })
+    repo.commit("Two", { "a.txt": "two\n" })
+    repo.write("a.txt", "three\n").git("add", "a.txt")
+    const first = await stampsOf(repo)
+    repo.write("a.txt", "third\n").git("add", "a.txt")
+    const second = await stampsOf(repo)
+    expect(second["a.txt"]).not.toBe(first["a.txt"])
+    repo.git("reset", "-q", "--soft", "HEAD~1")
+    expect((await stampsOf(repo))["a.txt"]).not.toBe(second["a.txt"])
   })
 
   test("an untracked file over a megabyte gets no line count", async () => {
@@ -100,7 +118,6 @@ describe("listing working-copy changes", () => {
     repo.write("huge.log", "x\n".repeat(600_000))
     const [file] = (await listChanges(repo.dir)).files
     expect(file).toMatchObject({ path: "huge.log", unstaged: "?", unstagedAdded: 0, binary: false })
-    expect(file.stamp).toBeUndefined()
   })
 
   test("an edited untracked file is counted again", async () => {
@@ -175,7 +192,6 @@ describe("listing working-copy changes", () => {
       repo.write("README.md", "plain edit\n")
       const files = byPath((await listChanges(repo.dir)).files)
       expect(files["art.psd"]).toMatchObject({ unstaged: "M", binary: true, unstagedAdded: 0, unstagedDeleted: 0 })
-      expect(files["art.psd"].stamp).toMatch(/^[0-9a-f]{40}:\d/)
       expect(files["README.md"]).toMatchObject({ binary: false, unstagedAdded: 1 })
     })
 
@@ -209,4 +225,27 @@ describe("listing working-copy changes", () => {
     expect(changes.files).toHaveLength(25_000)
     expect(changes.truncated).toBe(true)
   }, 60_000)
+})
+
+test("a submodule's entry changes with the commit checked out in it", async () => {
+  const repo = createRepo()
+  const library = createRepo({ name: "library" })
+  repo.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", library.dir, "lib")
+  repo.commit("Submodule")
+  const inside = (...args: string[]) => git(repo.path("lib"), ...args)
+  const read = async (since?: string) => {
+    const changes = await listChanges(repo.dir, undefined, since)
+    return { version: changes.version, unchanged: changes.unchanged, stamp: changes.files[0]?.stamp }
+  }
+  inside("commit", "-q", "--allow-empty", "-m", "One")
+  const one = await read()
+  expect((await read(one.version)).unchanged).toBe(true)
+  inside("commit", "-q", "--allow-empty", "-m", "Two")
+  const two = await read(one.version)
+  expect(two.unchanged).toBeUndefined()
+  expect(two.stamp).not.toBe(one.stamp)
+  repo.write("lib/README.md", "edited\n")
+  const edited = await read(two.version)
+  expect(edited.unchanged).toBeUndefined()
+  expect(edited.stamp).not.toBe(two.stamp)
 })

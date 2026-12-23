@@ -101,7 +101,7 @@ export type ChangedFile = {
   unstagedAdded: number
   unstagedDeleted: number
   binary: boolean
-  /** For binary and image files, changes whenever either side's bytes do, since their line counts never move. */
+  /** Changes whenever the file's diff could, since an edit can leave its line counts as they were. */
   stamp?: string
 }
 

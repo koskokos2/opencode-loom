@@ -63,7 +63,7 @@ export function createCollisions(d: SidebarItemsDeps) {
     ctx.dialogs.open((handle) => {
       function Side(props: { edit: Edit }) {
         const session = () => d.sessionsById().get(props.edit.id)
-        const [patch, setPatch] = createSignal(ctx.t("activity.loading"))
+        const [patch, setPatch] = createSignal("")
         const unavailable = ctx.t("collision.unavailable")
         const client = server()?.client
         if (client)
@@ -96,7 +96,12 @@ export function createCollisions(d: SidebarItemsDeps) {
                 >
                   {ctx.t("move")}
                 </ui.Button>
-                <pre class="wts-git-log">{patch()}</pre>
+                <pre class="wts-git-log">
+                  <Show when={!patch()}>
+                    <span class="wts-spinner" aria-hidden="true" />{" "}
+                  </Show>
+                  {patch() || ctx.t("activity.loading")}
+                </pre>
               </section>
             )}
           </Show>

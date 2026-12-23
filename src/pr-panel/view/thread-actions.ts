@@ -1,10 +1,12 @@
 import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import type { SetStoreFunction } from "solid-js/store"
+import { UNCONFIRMED_POST } from "../../github/unconfirmed"
 import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details, ThreadBusy } from "../types"
-import type { createFailure } from "./failure"
+import { clicked } from "./clicked"
+import { type createFailure, lostReply } from "./failure"
 
 export type ThreadActionsDeps = {
   busyThreads: Partial<Record<string, ThreadBusy>>
@@ -46,14 +48,18 @@ export function createThreadActions(input: ThreadActionsDeps) {
     const first = thread.comments.at(0)
     return first ? `@${first.author} (${first.url}):\n${first.body.trim()}` : ""
   }
-  // GitHub has confirmed the change, so it shows now rather than after the reload that follows.
-  const showResolved = (threadId: string, resolved: boolean) =>
-    setPrStore("data", "threads", (thread) => thread.id === threadId, "resolved", resolved)
+  // GitHub has confirmed the change, so it shows now rather than after the reload that follows. The panel may have moved
+  // on to a PR that hasn't loaded, and the store throws without one.
+  const showResolved = (threadId: string, resolved: boolean) => {
+    if (pr()) setPrStore("data", "threads", (thread) => thread.id === threadId, "resolved", resolved)
+  }
 
-  const toggleResolve = async (thread: ReviewThread) => {
+  const toggleResolve = async (shown: ReviewThread) => {
     const rpc = deps.rpc()
-    const currentPr = pr()
-    if (!rpc || !currentPr || busyThreads[thread.id]) return
+    const data = pr()
+    if (!rpc || !data || busyThreads[shown.id]) return
+    const currentPr = clicked(data)
+    const thread = clicked(shown)
     markThreadsSeen([thread])
     setBusyThreads(thread.id, "resolve")
     const verb = thread.resolved ? "unresolve" : "resolve"
@@ -69,19 +75,21 @@ export function createThreadActions(input: ThreadActionsDeps) {
         resolved: !thread.resolved,
       })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       showResolved(thread.id, !thread.resolved)
       void load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setBusyThreads(thread.id, undefined)
     }
   }
 
-  const submitReply = async (currentPr: Details, thread: ReviewThread, resolveAfter = false) => {
+  const submitReply = async (shown: Details, shownThread: ReviewThread, resolveAfter = false) => {
+    const currentPr = clicked(shown)
+    const thread = clicked(shownThread)
     const rpc = deps.rpc()
     const body = replyBody().trim()
     if (!rpc || !body || !thread.replyTo || busyThreads[thread.id] || polishingReply()) return
@@ -104,11 +112,14 @@ export function createThreadActions(input: ThreadActionsDeps) {
         body,
       })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       if (thenResolve) {
-        const resolved = await rpc.githubResolveThread({ threadId: thread.id, resolved: true })
+        // The reply is posted by now, so a lost answer here mustn't leave it to be sent again.
+        const resolved = await rpc
+          .githubResolveThread({ threadId: thread.id, resolved: true })
+          .catch((cause: unknown) => ({ ok: false, output: lostReply(cause) }))
         if (!resolved.ok) {
           failure(ctx.t("pr.actionFailed"), currentPr, {
             action: `resolve the review thread at ${threadPlace(thread)} in ${prName(currentPr)}`,
@@ -128,7 +139,7 @@ export function createThreadActions(input: ThreadActionsDeps) {
       }
       await load({ absorbThread: thread.id })
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause, UNCONFIRMED_POST), load)
     } finally {
       setBusyThreads(thread.id, undefined)
     }

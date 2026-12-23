@@ -1,3 +1,4 @@
+const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 
@@ -157,9 +158,12 @@ function installComparison(ctx, data, move) {
               maxLines: 10,
               wrap: true,
             })
-          : ui.text(patch === undefined ? "Loading diff…" : "No last-turn diff available for this file.", {
-              size: 13,
-              color: "text-muted",
+          : statusLine(patch === undefined ? "Loading diff" : "No last-turn diff available for this file.", {
+              busy: patch === undefined,
+              px: 6,
+              slot: 10,
+              gap: 8,
+              h: 24,
             }),
       )
     }

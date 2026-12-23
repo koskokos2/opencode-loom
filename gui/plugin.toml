@@ -1,6 +1,6 @@
 id = "opencode-worktree-sidebar"
 name = "Loom"
-version = "0.1.0"
+version = "2026.12.23"
 contract = "1.22"
 description = "Browse local sessions by worktree and branch."
 capabilities = ["server-write", "workspace-write", "embeds", "clipboard-read"]

@@ -2,9 +2,12 @@
 // 1 MiB. Keep one fragment in flight per direction. Leave room for ACKs,
 // the JSON envelope and backslashes added by the host's own serialization.
 const fragmentLimit = 192 * 1024
-const queueLimit = 16 * 1024 * 1024
+// One image comparison: two sides of up to 8 MB each, in base64.
+const messageLimit = 24 * 1024 * 1024
+// The page loads at most two comparisons and three diffs at once, so their replies always fit.
+const queueLimit = 64 * 1024 * 1024
 const queueCount = 32
-const maxParts = Math.ceil(queueLimit / (fragmentLimit - 1))
+const maxParts = Math.ceil(messageLimit / (fragmentLimit - 1))
 
 type Frame = {
   v: 1
@@ -100,7 +103,7 @@ export function createChannel(scope: number, hooks: Hooks) {
     } catch {
       return false
     }
-    if (!value || queued + value.length > queueLimit) return false
+    if (!value || value.length > messageLimit || queued + value.length > queueLimit) return false
     queued += value.length
     queue.push(value)
     if (queue.length === 1) dispatch()
@@ -132,7 +135,7 @@ export function createChannel(scope: number, hooks: Hooks) {
       return
     }
     length += packet.text.length
-    if (length > queueLimit) return fail("Changes received an oversized response.")
+    if (length > messageLimit) return fail("Changes received an oversized response.")
     chunks.push(packet.text)
     abandon?.()
     if (!packet.last) {

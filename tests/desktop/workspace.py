@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -37,6 +38,22 @@ def prune(base):
             pass  # Another worker removed it first.
         except OSError as error:
             print(f"Skipping {path}: {error}", file=sys.stderr)
+
+
+def seed_browser(profile):
+    """Clone the installed Desktop's browser engine, so each profile doesn't download its own 500 MB.
+
+    Without one, or if it's another version, Desktop downloads it as usual.
+    """
+    folder = "co.anomaly.opencode/browser-engine"
+    source = Path.home() / "Library/Application Support" / folder
+    target = profile / "state" / folder
+    if not source.is_dir() or target.exists():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # -c shares the blocks on APFS, so this is instant and takes no space.
+    if subprocess.run(["cp", "-cR", source, target], capture_output=True, check=False).returncode:
+        shutil.rmtree(target, ignore_errors=True)
 
 
 def save_captures(out):

@@ -118,12 +118,9 @@ export function createLinearSettings(deps: LinearSettingsDeps) {
           <ui.Button
             size="small"
             variant="ghost"
-            disabled={teamsState().status === "loading"}
+            busy={teamsState().status === "loading"}
             onClick={() => void loadLinearTeams(true)}
           >
-            <Show when={teamsState().status === "loading"}>
-              <span class="wts-spinner" aria-hidden="true" />
-            </Show>
             {ctx.t("settings.linearTeamsRefresh")}
           </ui.Button>
         </div>

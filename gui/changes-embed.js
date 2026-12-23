@@ -1,4 +1,6 @@
 const { createChannel } = require("./generated/channel")
+const { panelRoute } = require("./panel-history")
+const { panelState } = require("./panel-state")
 
 /** @typedef {{sessionId:string,directory:string,tab:string}} Binding */
 /** @typedef {{ready:(binding:Binding)=>void,receive:(binding:Binding,message:unknown)=>void,failed?:(error:string)=>void,unbound?:()=>void,theme?:()=>import("../src/changes-panel/page-state").PageTheme}} Handlers */
@@ -9,6 +11,16 @@ const LASTING = new Set(["read", "cancel", "prShown", "settings"])
 /** @param {unknown} body */
 const lasting = (body) =>
   !!body && typeof body === "object" && "kind" in body && typeof body.kind === "string" && LASTING.has(body.kind)
+
+/** Stays over the page until its view has loaded. @param {string} tab */
+function loading(tab) {
+  const { number } = panelRoute(tab) ?? {}
+  return panelState(number ? `Loading #${number} changes` : "Loading", {
+    key: "loom-changes-start",
+    busy: true,
+    pin: { top: 0, left: 0, right: 0 },
+  })
+}
 
 // The browser belongs to this window. Changing the session or tab replaces
 // its transport, while moving the same tab to full width only moves ui.embed.
@@ -27,6 +39,8 @@ function createChangesEmbed(ctx, bundle, handlers) {
   let installed = false
   let disposed = false
   let paused = false
+  /** The page shows this binding's view, so the loading message over it can go. */
+  let drawn = false
   let error = ""
   /** @type {TaskHandle|undefined} */
   let handshake
@@ -75,7 +89,7 @@ function createChangesEmbed(ctx, bundle, handlers) {
     monitor?.cancel()
     channel?.close()
     channel = undefined
-    paused = false
+    paused = drawn = false
     current = undefined
     handlers.unbound?.()
     if (!disposed) changed.Fire()
@@ -180,6 +194,10 @@ function createChangesEmbed(ctx, bundle, handlers) {
         return safe() && Embeds.PostMessage(id, packet)
       },
       receive: (body) => {
+        if (body && typeof body === "object" && "kind" in body && body.kind === "drawn") {
+          drawn = true
+          return changed.Fire()
+        }
         if (active() || lasting(body)) handlers.receive(binding, body)
       },
       fail,
@@ -307,27 +325,29 @@ function createChangesEmbed(ctx, bundle, handlers) {
     const ui = require("@opencode/ui")
     changed.Version()
     if (error)
-      return ui.col({ w: "full", align: "center", px: 20, py: 36, gap: 10 }, [
-        ui.text(error, { size: 13, wrap: true }),
-        ui.button({ key: "loom-retry-embed", text: "Retry", onPress: () => bind(binding) }),
-      ])
-    const ready =
-      channel &&
-      current?.sessionId === binding.sessionId &&
-      current.tab === binding.tab &&
-      current.directory === binding.directory
-    // Desktop only drains page messages from a mounted embed. Hide the
-    // previous session until the page acknowledges this binding.
-    if (!ready)
-      return ui.col({ w: "full", h: "full", clip: true }, [
-        ui.row({ key: "loom-changes-start", w: "full", justify: "center", px: 20, pt: 36 }, [
-          ui.text("Starting Git changes…", { key: "loom-changes-status", size: 13, color: "text-muted", wrap: true }),
-        ]),
-        ...(id && current?.sessionId === binding.sessionId && current.tab === binding.tab
-          ? [ui.embed({ key: "loom-changes-embed", embed: id, w: "full", h: 1, opacity: 0 })]
-          : []),
-      ])
-    return ui.embed({ key: "loom-changes-embed", embed: id, w: "full", h: "full" })
+      return panelState(error, {
+        key: "loom-changes-failed",
+        actions: [
+          ui.button({
+            key: "loom-retry-embed",
+            text: "Retry",
+            size: "small",
+            variant: "ghost",
+            onPress: () => bind(binding),
+          }),
+        ],
+      })
+    const bound =
+      current?.sessionId === binding.sessionId && current.tab === binding.tab && current.directory === binding.directory
+    const shown = bound && drawn
+    // Desktop only drains page messages from a mounted embed. The page keeps its full size while it's covered, so it
+    // lays out and paints the view before it's revealed instead of appearing blank.
+    return ui.col({ w: "full", h: "full", clip: true }, [
+      ...(id && bound
+        ? [ui.embed({ key: "loom-changes-embed", embed: id, w: "full", h: "full", opacity: shown ? 1 : 0 })]
+        : []),
+      ...(shown ? [] : [loading(binding.tab)]),
+    ])
   }
   return { bind, unbind, render, send, fail }
 }

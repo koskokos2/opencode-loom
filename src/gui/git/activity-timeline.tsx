@@ -172,6 +172,9 @@ export function ActivityTimeline(props: TimelineProps) {
           fallback={
             !failure() && (
               <p role="status" class="wts-activity-empty">
+                <Show when={!entries()}>
+                  <span class="wts-spinner" aria-hidden="true" />
+                </Show>{" "}
                 {empty()}
               </p>
             )

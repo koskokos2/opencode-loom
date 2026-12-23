@@ -17,9 +17,10 @@ const RERUN_FOLLOW_UP_MS = [2_000, 3_000, 5_000, 8_000, 12_000]
 export function createChecks(deps: ChecksDeps) {
   const { closedOrMerged, load, pr, showPassedChecks } = deps
 
+  const keyOf = (data: Details) => `${data.repo}#${data.number}`.toLowerCase()
   const prKey = () => {
     const data = pr()
-    return data ? `${data.repo}#${data.number}`.toLowerCase() : ""
+    return data ? keyOf(data) : ""
   }
   const [rerunRequests, setRerunRequests] = createSignal<readonly RerunRequest[]>([])
   const checkItems = createMemo(() =>
@@ -31,12 +32,11 @@ export function createChecks(deps: ChecksDeps) {
   let disposed = false
   onCleanup(() => (disposed = true))
   /**
-   * Notes the jobs a re-run is about to start, before asking GitHub. The returned function reads the PR once the
-   * re-run was requested and, without being awaited, reads it again a few times until GitHub lists the new jobs.
-   * Until then those jobs show as pending.
+   * Reads the PR once a re-run was requested and, without being awaited, reads it again a few times until GitHub lists
+   * the new jobs. Until then those jobs show as pending. `shown` is the PR as it was before the request.
    */
-  const watchRerun = (what: "failed" | "all" | PrCheck, runs: readonly number[]) => {
-    const request: RerunRequest = { pr: prKey(), jobs: rerunJobs(pr()?.checkItems ?? [], what, runs) }
+  const watchRerun = async (shown: Details, what: "failed" | "all" | PrCheck, runs: readonly number[]) => {
+    const request: RerunRequest = { pr: keyOf(shown), jobs: rerunJobs(shown.checkItems, what, runs) }
     const waiting = () =>
       !disposed && prKey() === request.pr && unreportedJobs(pr()?.checkItems ?? [], [request]).length > 0
     const follow = async () => {
@@ -51,11 +51,9 @@ export function createChecks(deps: ChecksDeps) {
         setRerunRequests((list) => list.filter((item) => item !== request))
       }
     }
-    return async () => {
-      if (request.jobs.length) setRerunRequests((list) => [...list, request])
-      await load()
-      if (request.jobs.length) void follow()
-    }
+    if (request.jobs.length) setRerunRequests((list) => [...list, request])
+    await load()
+    if (request.jobs.length) void follow()
   }
 
   const failingChecks = createMemo(() => checkItems().filter((check) => check.status === "fail"))

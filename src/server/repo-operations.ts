@@ -1,16 +1,43 @@
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { realpath } from "node:fs/promises"
+import { mkdir, realpath } from "node:fs/promises"
 import { isAbsolute } from "node:path"
+import { afterExit } from "../git/after-exit"
+import { fetchPullRequest } from "../git/commits"
 import { resumeFetching } from "../git/fetch"
+import { topLevel } from "../git/git-command"
+import { checkoutRefusal } from "../git/ignored-files"
 import { noteWarnings } from "../git/health"
+import { withHookTrace } from "../git/hook-trace"
+import { blockingChanges, localChanges } from "../git/local-changes"
+import { defaultBranchPush } from "../git/push-target"
 import { capture, GIT_ENV, NETWORK_TIMEOUT_MS } from "../git/run"
-import { checkMergeCheckout, operationInProgress } from "../git/working-copy"
-import { repoOf, reviewBranchName } from "../github/repos"
+import { operationInProgress } from "../git/working-copy"
+import { remoteFor, repoOf, reviewBranchName } from "../github/repos"
 import { reviewPullRequest } from "../github/review-search"
 import type { ReviewCheckout } from "../rpc/github-types"
 import type { GitResult } from "../rpc/git-types"
 import type { Server } from "./context"
+import { mergeBase } from "./merge-base"
+import { preparePull } from "./pull"
+import { stashAll } from "./stash"
+
+const withoutHooks = () => {
+  const count = Number(process.env.GIT_CONFIG_COUNT) || 0
+  return {
+    GIT_CONFIG_COUNT: String(count + 1),
+    [`GIT_CONFIG_KEY_${count}`]: "core.hooksPath",
+    [`GIT_CONFIG_VALUE_${count}`]: "/dev/null",
+  }
+}
+
+export type Stream = (
+  directory: string,
+  runID: string,
+  command: "git" | "gh",
+  args: string[],
+  variables?: Record<string, string>,
+) => Promise<GitResult>
 
 const samePath = async (a: string, b: string) => {
   const [left, right] = await Promise.all([realpath(a).catch(() => a), realpath(b).catch(() => b)])
@@ -22,19 +49,21 @@ export function createRepoOperations({ busy, events, activity }: Server) {
   const emit = (runID: string, text: string) => void events.emit("output", { runID, text })
 
   // Runs a command in `directory`, streaming its output to the run's progress dialog.
-  const stream = (directory: string, runID: string, command: "git" | "gh", args: string[]) =>
+  const stream: Stream = (directory, runID, command, args, variables = {}) =>
     new Promise<GitResult>((resolve) => {
       let output = ""
+      let done = false
       const child =
         command === "git"
-          ? spawn("git", ["-C", directory, ...args], { env: GIT_ENV, windowsHide: true })
+          ? spawn("git", ["-C", directory, ...args], { env: { ...GIT_ENV, ...variables }, windowsHide: true })
           : spawn("gh", args, {
               cwd: directory,
-              env: { ...GIT_ENV, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
+              env: { ...GIT_ENV, ...variables, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
               windowsHide: true,
             })
       const timer = setTimeout(() => child.kill(), NETWORK_TIMEOUT_MS)
       const onData = (chunk: Buffer) => {
+        if (done) return
         const text = chunk.toString()
         output += text
         emit(runID, text)
@@ -42,6 +71,8 @@ export function createRepoOperations({ busy, events, activity }: Server) {
       child.stdout.on("data", onData)
       child.stderr.on("data", onData)
       const finish = (ok: boolean, extra?: string) => {
+        if (done) return
+        done = true
         clearTimeout(timer)
         if (command === "git") void noteWarnings(directory, output)
         resolve({ ok, output: extra ? `${output}${extra}` : output })
@@ -54,8 +85,68 @@ export function createRepoOperations({ busy, events, activity }: Server) {
             : `\n${error.message}`,
         ),
       )
-      child.on("close", (code, signal) => finish(code === 0, signal ? `\nStopped (${signal}).` : undefined))
+      const ended = (code: number | null, signal: NodeJS.Signals | null) =>
+        finish(code === 0, signal ? `\nStopped (${signal}).` : undefined)
+      child.on("close", ended)
+      afterExit(child, ended)
     })
+
+  const currentBranch = async (directory: string) => (await capture(directory, ["branch", "--show-current"]))?.trim()
+
+  // git reports failure when a post-checkout hook fails, such as Git LFS's without git-lfs, though it has switched by
+  // then. Only the checked-out branch tells the two apart.
+  const switchBranch = async (directory: string, runID: string, args: string[]): Promise<GitResult> => {
+    const name = args.at(-1) ?? ""
+    const target = args.includes("--track") ? name.slice(name.indexOf("/") + 1) : name
+    const before = await currentBranch(directory)
+    const result = await stream(directory, runID, "git", args)
+    if (result.ok || before === target || (await currentBranch(directory)) !== target) return result
+    const warning = `\nwarning: Switched to ${target}, but its post-checkout hook failed.`
+    emit(runID, warning)
+    return { ok: true, output: result.output + warning }
+  }
+
+  // With rebase.autoStash or merge.autoStash, git also reports success when the edits it had set aside conflict with
+  // what came in. It leaves conflict markers in the files and keeps the edits in the newest stash.
+  const pull = async (directory: string, runID: string): Promise<GitResult> => {
+    const ready = await preparePull(stream, directory, runID)
+    if ("stopped" in ready) return ready.stopped
+    const pulled = await ready.finish()
+    const result = { ...pulled, output: ready.fetched + pulled.output }
+    if (!result.ok || !/^Applying autostash resulted in conflicts/m.test(result.output)) return result
+    const [newest] = ((await capture(directory, ["stash", "list", "--format=%H%x09%gs"])) ?? "").split("\n")
+    const saved = /^(\S+)\t(?:.*: )?autostash$/.exec(newest)?.[1]
+    return {
+      ok: false,
+      output: `${result.output}\nerror: Pulled, but couldn't reapply local changes. ${saved ? `Stash ${saved}` : "The newest stash"} is preserved.`,
+      mergeStep: "reapply",
+      ...(saved && { stashBackup: saved }),
+    }
+  }
+
+  const switchRefusal = (directory: string, args: string[]) => {
+    const name = args.at(-1) ?? ""
+    const revisions = args.includes("--track") ? [`refs/remotes/${name}`] : [`refs/heads/${name}`]
+    return checkoutRefusal(directory, revisions, name)
+  }
+
+  const checkedSwitch = async (directory: string, runID: string, args: string[]): Promise<GitResult> => {
+    const refused = await switchRefusal(directory, args)
+    return refused ? { ok: false, output: refused } : switchBranch(directory, runID, args)
+  }
+
+  const push = async (directory: string, runID: string, args: string[]): Promise<GitResult> => {
+    const refused = await defaultBranchPush(directory)
+    return refused ? { ok: false, output: refused } : stream(directory, runID, "git", args)
+  }
+
+  // Stashing deletes the folder itself when everything in it is untracked, so steps that stash run from the top level.
+  // The session stays in the folder, and its backup is looked up from there.
+  const fromTop = async (folder: string, task: (top: string) => Promise<GitResult>) => {
+    const result = await task(await topLevel(folder))
+    if (result.stashBackup) await mkdir(folder, { recursive: true }).catch(() => undefined)
+    return result
+  }
 
   const run = async (
     directory: string,
@@ -67,43 +158,15 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     if (busy.has(directory)) return { ok: false, output: "Another git action is still running here." }
     busy.add(directory)
     try {
-      return await activity.record(directory, action, () => stream(directory, runID, "git", args))
+      return await activity.record(directory, action, () =>
+        action === "switch"
+          ? checkedSwitch(directory, runID, args)
+          : action === "pull"
+            ? pull(directory, runID)
+            : push(directory, runID, args),
+      )
     } finally {
       busy.delete(directory)
-    }
-  }
-
-  // Stashes all local changes, untracked included, under `message` and returns the stash commit. Stash positions are
-  // shared with other worktrees, so the stash is found by its unique message rather than as stash@{0}.
-  // git can't stash some changes, such as a nested repository or a submodule's edits. Then nothing goes ahead: what was
-  // stashed is put back so the folder is as it was, and the stash is only handed on as a backup if that fails.
-  const stashAll = async (
-    directory: string,
-    message: string,
-    step: (...args: string[]) => Promise<boolean>,
-  ): Promise<string | { error: string; stashBackup?: string }> => {
-    const read = (...args: string[]) => capture(directory, args)
-    const operation = await operationInProgress(directory)
-    if (operation) return { error: `error: Finish or abort the ${operation} first.` }
-    if (!(await step("stash", "push", "--include-untracked", "-m", message))) return { error: "" }
-    const list = await read("stash", "list", "--format=%H%x09%gs")
-    const saved = list
-      ?.split("\n")
-      .find((line) => line.endsWith(`: ${message}`))
-      ?.split("\t")[0]
-    const left = await read("status", "--porcelain", "--untracked-files=normal")
-    if (saved && left === "") return saved
-    const paths = (left ?? "")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => line.slice(3))
-    const unstashable = `error: git can't stash ${paths.length > 0 ? paths.join(", ") : "every change"}, so nothing else was done.`
-    if (!saved) return { error: unstashable }
-    if (await step("stash", "apply", "--index", saved))
-      return { error: `${unstashable} Local changes are back in place.` }
-    return {
-      error: `${unstashable} Couldn't put the other local changes back; stash ${saved} (${message}) holds them.`,
-      stashBackup: saved,
     }
   }
 
@@ -115,31 +178,45 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     return exists === undefined ? ["switch", "--track", branch] : ["switch", local]
   }
 
-  const switchStashed = async (directory: string, runID: string, branch: string, remote: boolean) => {
+  const switchStashed = async (
+    directory: string,
+    runID: string,
+    branch: string,
+    remote: boolean,
+  ): Promise<GitResult> => {
     const args = await switchArgs(directory, branch, remote)
-    const status = await capture(directory, ["status", "--porcelain", "--untracked-files=normal"])
-    if (status === undefined) return { ok: false, output: "error: Couldn't read git status." }
-    if (!status) return stream(directory, runID, "git", args)
+    const status = await localChanges(directory)
+    if (!status) return { ok: false, output: "error: Couldn't read git status." }
+    if (status.lines.length === 0) return checkedSwitch(directory, runID, args)
+    const refused = await switchRefusal(directory, args)
+    if (refused) return { ok: false, output: refused }
     const message = `Loom switch to ${args.at(-1)} (${randomUUID()})`
     let output = ""
     const step = async (...stepArgs: string[]) => {
       const result = await stream(directory, runID, "git", stepArgs)
       output += result.output + "\n"
-      return result.ok
+      return result
     }
-    const saved = await stashAll(directory, message, step)
-    if (typeof saved !== "string")
-      return { ok: false, output: output + saved.error, ...(saved.stashBackup && { stashBackup: saved.stashBackup }) }
-    if (!(await step(...args))) {
+    const stashed = await stashAll(directory, message, step)
+    if ("error" in stashed)
+      return {
+        ok: false,
+        output: output + stashed.error,
+        ...(stashed.stashBackup && { stashBackup: stashed.stashBackup }),
+      }
+    const { saved, reapply } = stashed
+    const switched = await switchBranch(directory, runID, args)
+    output += switched.output + "\n"
+    if (!switched.ok) {
       // Still on the original branch, so the changes go back where they came from.
-      if (await step("stash", "apply", "--index", saved)) return { ok: false, output }
+      if (await reapply()) return { ok: false, output }
       return {
         ok: false,
         output: `${output}error: Couldn't switch or restore local changes. Stash ${saved} (${message}) is preserved.`,
         stashBackup: saved,
       }
     }
-    if (!(await step("stash", "apply", "--index", saved)))
+    if (!(await reapply()))
       return {
         ok: false,
         output: `${output}error: Switched, but couldn't reapply local changes. Stash ${saved} (${message}) is preserved.`,
@@ -154,26 +231,39 @@ export function createRepoOperations({ busy, events, activity }: Server) {
   }
 
   const pullStashed = async (directory: string, runID: string): Promise<GitResult> => {
-    const status = await capture(directory, ["status", "--porcelain", "--untracked-files=normal"])
-    if (status === undefined) return { ok: false, output: "error: Couldn't read git status." }
-    if (!status) return stream(directory, runID, "git", ["pull", "--progress"])
+    const status = await localChanges(directory)
+    if (!status) return { ok: false, output: "error: Couldn't read git status." }
+    if (status.lines.length === 0) return pull(directory, runID)
     const before = (await capture(directory, ["rev-parse", "--verify", "HEAD"]))?.trim()
     if (!before) return { ok: false, output: "error: Couldn't read HEAD." }
+    const ready = await preparePull(stream, directory, runID)
+    if ("stopped" in ready) return ready.stopped
+    const finish = async () => {
+      const pulled = await ready.finish()
+      output += pulled.output + "\n"
+      return pulled
+    }
+    let output = ready.fetched
+    if (ready.current) return { ok: (await finish()).ok, output }
     const message = `Loom pull (${randomUUID()})`
-    let output = ""
     const step = async (...args: string[]) => {
       const result = await stream(directory, runID, "git", args)
       output += result.output + "\n"
-      return result.ok
+      return result
     }
-    const saved = await stashAll(directory, message, step)
-    if (typeof saved !== "string")
-      return { ok: false, output: output + saved.error, ...(saved.stashBackup && { stashBackup: saved.stashBackup }) }
-    if (!(await step("pull", "--progress"))) {
+    const stashed = await stashAll(directory, message, step)
+    if ("error" in stashed)
+      return {
+        ok: false,
+        output: output + stashed.error,
+        ...(stashed.stashBackup && { stashBackup: stashed.stashBackup }),
+      }
+    const { saved, reapply } = stashed
+    if (!(await finish()).ok) {
       // A pull that stopped before touching the branch, like a failed fetch, puts the changes back where they were.
       const head = (await capture(directory, ["rev-parse", "--verify", "HEAD"]))?.trim()
       if (head === before && !(await operationInProgress(directory))) {
-        if (await step("stash", "apply", "--index", saved)) return { ok: false, output }
+        if (await reapply()) return { ok: false, output }
         return {
           ok: false,
           output: `${output}error: Couldn't pull or restore local changes. Stash ${saved} (${message}) is preserved.`,
@@ -187,7 +277,7 @@ export function createRepoOperations({ busy, events, activity }: Server) {
         stashBackup: saved,
       }
     }
-    if (!(await step("stash", "apply", "--index", saved)))
+    if (!(await reapply()))
       return {
         ok: false,
         output: `${output}error: Pulled, but couldn't reapply local changes. Stash ${saved} (${message}) is preserved.`,
@@ -201,103 +291,32 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     }
   }
 
-  const mergeBase = async (
-    directory: string,
-    runID: string,
-    branch: string,
-    base: string,
-    allowStash: boolean,
-    rebase: boolean,
-  ): Promise<GitResult> => {
-    const ref = `refs/remotes/origin/${base}`
-    const read = (...args: string[]) => capture(directory, args)
-    const fail = (reason: string) => ({ ok: false, output: `error: ${reason}` })
-    if ((await read("symbolic-ref", "-q", "HEAD"))?.trim() !== `refs/heads/${branch}`)
-      return fail("The checked-out branch changed. Reopen the folder menu.")
-    if (base === "HEAD" || (await read("check-ref-format", ref)) === undefined) return fail("Invalid base branch.")
-    const target = (await read("show-ref", "--verify", "--hash", ref))?.trim()
-    if (!target) return fail(`Couldn't find origin/${base}.`)
-    const missing = await read("rev-list", "--count", `HEAD..${target}`, "--")
-    if (!missing) return fail("Couldn't compare branches.")
-    if (missing.trim() === "0") return { ok: true, output: "Already up to date." }
-    const status = await read("status", "--porcelain", "--untracked-files=normal")
-    if (status === undefined) return fail("Couldn't read git status.")
-    const verb = rebase ? "rebase" : "merge"
-    if (status && !allowStash) return fail(`Local changes appeared. Reopen the menu to stash, ${verb} and reapply.`)
-    const message = rebase
-      ? `Loom rebase ${branch} onto ${base} (${randomUUID()})`
-      : `Loom merge ${base} into ${branch} (${randomUUID()})`
-    let saved: string | undefined
-    let output = ""
-    const step = async (...args: string[]) => {
-      const result = await stream(directory, runID, "git", args)
-      output += result.output + "\n"
-      return result.ok
-    }
-    if (status) {
-      const stashed = await stashAll(directory, message, step)
-      if (typeof stashed !== "string")
-        return {
-          ok: false,
-          output: output + stashed.error,
-          ...(stashed.stashBackup && { stashBackup: stashed.stashBackup }),
-        }
-      saved = stashed
-    }
-    const check = await checkMergeCheckout(directory, target)
-    const backup = saved ? `\nLocal edits remain in stash ${saved} (${message}).` : ""
-    const stopped = { ok: false, mergeStep: "merge", ...(saved && { stashBackup: saved }) } as const
-    if (!check.ok) return { ...stopped, output: output + check.output + backup }
-    const merged = rebase
-      ? // A user's rebase.updateRefs would also move other branches stacked on this one.
-        await step("-c", "rebase.updateRefs=false", "rebase", "--no-autostash", target)
-      : await step(
-          "merge",
-          branch === base ? "--ff" : "--no-ff",
-          "--no-edit",
-          "--no-autostash",
-          "--no-overwrite-ignore",
-          "-m",
-          `Merge origin/${base} into ${branch}`,
-          target,
-        )
-    if (!merged) return { ...stopped, output: output + backup }
-    if (saved) {
-      if (!(await step("stash", "apply", "--index", saved)))
-        return {
-          ok: false,
-          output: `${output}error: ${rebase ? `Rebased onto ${base}` : `Merged ${base}`}, but couldn't reapply local edits. Stash ${saved} (${message}) is preserved.`,
-          mergeStep: "reapply",
-          stashBackup: saved,
-        }
-      // Stash positions are shared with other worktrees; Git cannot drop one conditionally by object ID.
-      return {
-        ok: true,
-        output: `${output}Reapplied local changes. Backup kept in stash ${saved} (${message}).`,
-        stashBackup: saved,
-      }
-    }
-    return { ok: true, output }
-  }
-
   // Checks a PR out in a clean folder for review: refuses uncommitted changes and branches open in other
-  // worktrees, checks out with `gh` (which handles forks and unfetched branches), then fetches the PR's base so the
-  // Changes panel can compare against it.
+  // worktrees, checks out with `gh` (which finds the remotes of the PR's repo and its fork, and tracks a new branch on
+  // whichever has it), then fetches the PR's base so the Changes panel can compare against it.
   const reviewCheckout = async (
     directory: string,
     runID: string,
     repo: string,
     number: number,
   ): Promise<ReviewCheckout> => {
-    const origin = await repoOf(directory, true)
-    if (!origin || origin.toLowerCase() !== repo.toLowerCase()) {
-      return { ok: false, reason: "mismatch", output: origin ?? "" }
-    }
-    const status = await capture(directory, ["status", "--porcelain", "--untracked-files=normal"])
-    if (status === undefined) return { ok: false, reason: "error", output: "Couldn't read git status." }
-    if (status.trim()) return { ok: false, reason: "dirty", output: status.trim() }
+    const mismatch = async (): Promise<ReviewCheckout> => ({
+      ok: false,
+      reason: "mismatch",
+      output: (await repoOf(directory, true)) ?? "",
+    })
+    const source = await remoteFor(directory, repo)
+    if (!source) return mismatch()
+    const status = await blockingChanges(directory)
+    if (!status) return { ok: false, reason: "error", output: "Couldn't read git status." }
+    if (status.length > 0) return { ok: false, reason: "dirty", output: status.join("\n").trim() }
 
-    const info = await reviewPullRequest(repo, number)
+    // Without the PR's commits, there's nothing to compare ignored files with. gh needs them too, so this mostly moves
+    // its download to the time GitHub takes to describe the PR.
+    const [info, head] = await Promise.all([
+      reviewPullRequest(repo, number),
+      fetchPullRequest(directory, { number, remote: source.name }),
+    ])
     if (!info.ok) return { ok: false, reason: "error", output: info.message }
     const pr = info.pr
     const branch = reviewBranchName(pr.branch, info.headOwner)
@@ -312,37 +331,51 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     }
 
     // A network lookup may outlive a remote change or a new local edit.
-    const [current, changes] = await Promise.all([
-      repoOf(directory, true),
-      capture(directory, ["status", "--porcelain", "--untracked-files=normal"]),
-    ])
-    if (current?.toLowerCase() !== repo.toLowerCase()) return { ok: false, reason: "mismatch", output: current ?? "" }
-    if (changes === undefined) return { ok: false, reason: "error", output: "Couldn't read git status." }
-    if (changes.trim()) return { ok: false, reason: "dirty", output: changes.trim() }
+    const [remote, changes] = await Promise.all([remoteFor(directory, repo), blockingChanges(directory)])
+    if (!remote) return mismatch()
+    if (!changes) return { ok: false, reason: "error", output: "Couldn't read git status." }
+    if (changes.length > 0) return { ok: false, reason: "dirty", output: changes.join("\n").trim() }
     if (await operationInProgress(directory))
       return { ok: false, reason: "error", output: "Finish the current Git operation before checking out a review." }
-    const checkout = await stream(directory, runID, "gh", [
-      "pr",
-      "checkout",
-      String(number),
-      "--repo",
-      repo,
-      "--branch",
-      branch,
-    ])
+    const revisions = [ref, ...(head.ok ? [head.head] : [])]
+    const refused = await checkoutRefusal(await topLevel(directory), revisions, `#${number}`, "check it out again")
+    if (refused) return { ok: false, reason: "error", output: refused, branch }
+    const gh = (variables?: Record<string, string>) =>
+      stream(directory, runID, "gh", ["pr", "checkout", String(number), "--repo", repo, "--branch", branch], variables)
+    const first = await withHookTrace(gh)
+    let checkout = first.result
+    // gh stops at the first git command that fails. When that was only a post-checkout hook, such as Git LFS's without
+    // git-lfs, the branch is checked out but may be behind the PR or have nowhere to push to, so gh finishes without it.
+    if (!checkout.ok && first.failed("post-checkout") && (await currentBranch(directory)) === branch) {
+      const finished = await gh(withoutHooks())
+      if (finished.ok) {
+        const warning = `\nwarning: Switched to ${branch}, but its post-checkout hook failed.`
+        emit(runID, warning)
+        checkout = { ok: true, output: checkout.output + finished.output + warning }
+      }
+    }
     if (!checkout.ok) return { ok: false, reason: "error", output: checkout.output, branch }
     // A missing or protected base only costs the precise comparison, so a failed fetch doesn't fail the review.
     const fetched = await stream(directory, runID, "git", [
       "fetch",
       "--quiet",
-      "origin",
-      `+refs/heads/${pr.base}:refs/remotes/origin/${pr.base}`,
+      remote.name,
+      `+refs/heads/${pr.base}:refs/remotes/${remote.name}/${pr.base}`,
     ])
     // Only the base was fetched, so the next background fetch still runs on schedule.
     if (fetched.ok) await resumeFetching(directory, false)
     return { ok: true, output: checkout.output, branch, base: pr.base }
   }
 
-  return { run, switchArgs, switchStashed, pullStashed, mergeBase, reviewCheckout }
+  return {
+    run,
+    switchArgs,
+    switchStashed: (folder: string, runID: string, branch: string, remote: boolean) =>
+      fromTop(folder, (top) => switchStashed(top, runID, branch, remote)),
+    pullStashed: (folder: string, runID: string) => fromTop(folder, (top) => pullStashed(top, runID)),
+    mergeBase: (folder: string, runID: string, branch: string, base: string, stash: boolean, rebase: boolean) =>
+      fromTop(folder, (top) => mergeBase(stream, top, runID, branch, base, stash, rebase)),
+    reviewCheckout,
+  }
 }
 export type RepoOperations = ReturnType<typeof createRepoOperations>

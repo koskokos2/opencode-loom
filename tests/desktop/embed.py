@@ -88,7 +88,7 @@ def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
     ]
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
     try:
-        run("browser-input", events, live=(url, session["id"]), at=8)
+        run("browser-input", events, live=(url, session["id"]), at=8, exact=True)
         title = request("session/" + session["id"])["data"]["title"]
         print("Input:", title, flush=True)
         assert title.startswith("Input verified")
@@ -97,7 +97,7 @@ def check_embed(out, app, env, url, repo, request, launch, tap, run, key):
         )["data"]
         retry = [tap("loom-retry-embed", t) for t in (12, 24, 36)]
         try:
-            rows = run("browser-reload", retry, live=(url, reload_session["id"]), at=42)
+            rows = run("browser-reload", retry, live=(url, reload_session["id"]), at=42, exact=True)
         finally:
             result = request("session/" + reload_session["id"])["data"]["title"]
             print("Reload:", result, flush=True)

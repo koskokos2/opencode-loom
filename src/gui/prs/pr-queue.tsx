@@ -469,7 +469,11 @@ export function createPrQueue(deps: PrQueueDeps) {
                     when={listed().length}
                     fallback={
                       <Show when={!error()}>
-                        <div class="wpq-empty">{busy() || !prs() ? ctx.t("prs.loading") : ctx.t("prs.noMatch")}</div>
+                        <div class="wpq-empty">
+                          <Show when={busy() || !prs()} fallback={ctx.t("prs.noMatch")}>
+                            <span class="wts-spinner" aria-hidden="true" /> {ctx.t("prs.loading")}
+                          </Show>
+                        </div>
                       </Show>
                     }
                   >

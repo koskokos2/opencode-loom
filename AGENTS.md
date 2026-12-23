@@ -17,14 +17,16 @@ Keep `CHANGELOG.md` a short daily summary of what's worth knowing. Update it in 
 - Aim for 3–7 bullets and 100–150 words on a busy day, usually under 25 words per bullet. Keep quiet days shorter. If the entry runs long, consolidate it without dropping important changes.
 - Say what people can now do. Leave instructions, edge cases and shortcut lists to the README. Use exact UI labels in bold. Put fixes last and start them with "Fixed".
 - Skip minor polish, wording changes, internal refactors, tests, CI, website-only edits and changes reverted before reaching `main`. Fold fixes to features introduced today into the feature's bullet.
-- Run `bun run build:demo-assets` and commit the regenerated `docs/changelog.html` with the change. The build warns when the newest day exceeds 180 words or a bullet exceeds 35. Review those warnings before finishing.
+- Run `bun run build:demo-assets` and commit the regenerated `docs/changelog.html`, `package.json` and `gui/plugin.toml` with the change. It sets the version in the last two from the newest date, so don't edit that by hand. The build warns when the newest day exceeds 180 words or a bullet exceeds 35. Review those warnings before finishing.
 - Use only headings, paragraphs, flat `- ` bullets, inline code, bold, links and `<kbd>`. Other block syntax fails the site build.
 
 ## Plugin conventions
 
 - Keep the internal plugin ID `opencode-worktree-sidebar` unchanged so persisted OpenCode stores, panel tabs, and RPC routes do not reset.
-- Omit trailing `…` on menu items and button labels (including in `README.md` and `docs/index.html`). Keep `…` for in-progress status text.
-- Commit the desktop output (`dist/gui-experimental.cjs`) from `bun run build` with the source change that alters it. CI rebuilds it after each push to `main` and commits only when its build differs, so it catches a missed rebuild.
+- Omit trailing `…` on menu items and button labels (including in `README.md` and `docs/index.html`). Text beside a spinner has none either; keep `…` for in-progress status text without one.
+- A button that starts work keeps its words, dims at once and shows a spinner after 120ms, in place of its icon if it has one. Use `busyButtons` (`gui/busy-buttons.js`) for native buttons and `aria-busy` for the diff page and Desktop 2.5. Only the pressed button spins. Work whose button has gone reports through `progressToast`.
+- Loom has two GUIs. Desktop 2.6 loads `gui/plugin.toml`; Desktop 2.5 loads `dist/gui-experimental.cjs`, built from `src/gui.tsx`. Check whether a bug or feature affects both, and change both where it does.
+- Commit the output of `bun run build` (`dist/gui-experimental.cjs`, `gui/generated/` and `docs/`) with the source change that alters it. After each push to `main`, CI rebuilds only `dist/gui-experimental.cjs` and commits it when its build differs.
 
 ## Source layout
 
@@ -37,8 +39,9 @@ Put new code in the module for its job, or in a new module beside it, not in whi
 - `src/git/` runs git for the server, one file per job: folder status, fetch, repository health, working copy, commits, file diffs and LFS.
 - `src/github/` runs `gh`, one file per job; `gh.ts` runs `gh` and reads its output.
 - `src/diff/` is pure diff logic shared by the GUI and tests.
-- `src/gui.tsx` is the GUI plugin. Its `setup` only wires together factories (`createX(deps)`) from `src/gui/`, which holds them by area (`sidebar/`, `dialog/`, `prs/`, `settings/`, …) along with the stores, icons and English text (`gui/text/`, by area). Shared GUI types live in `gui/plugin-context.ts`.
-- `changes-panel.tsx` and `pr-panel.tsx` are the two side panels and are wired the same way. Their helpers sit in `src/changes-panel/` and `src/pr-panel/`, and the pieces of each panel's `View` (state, loading, actions and the components its JSX renders) in their `view/` folders.
+- `gui/` is the Desktop 2.6 GUI in plain JavaScript, checked with JSDoc types. `gui/init.js` wires it together for each window, and `gui/plugin.toml` declares its stores and capabilities. Don't edit `gui/generated/`: `bun run build:rune` builds it from shared modules and the Changes page in `src/`.
+- `src/gui.tsx` is the Desktop 2.5 GUI plugin. Its `setup` only wires together factories (`createX(deps)`) from `src/gui/`, which holds them by area (`sidebar/`, `dialog/`, `prs/`, `settings/`, …) along with the stores, icons and English text (`gui/text/`, by area). Shared GUI types live in `gui/plugin-context.ts`.
+- `changes-panel.tsx` and `pr-panel.tsx` are the two Desktop 2.5 side panels and are wired the same way. Their helpers sit in `src/changes-panel/` and `src/pr-panel/`, and the pieces of each panel's `View` (state, loading, actions and the components its JSX renders) in their `view/` folders.
 - `tree.css` and `changes.css` only `@import` their parts from `src/styles/tree/` and `src/styles/changes/`, in cascade order. Put a new rule in the part for its area. Moving a rule to another part can change which rule wins.
 
 A new RPC method touches `src/rpc/<area>-methods.ts` (and `*-types.ts` for new shapes), `src/server/<area>-handlers.ts` and the module that does the work.
@@ -59,7 +62,25 @@ Fix lint warnings in the code you changed. Disable a rule in `.oxlintrc.json` on
 
 Files listed in `scripts/file-size-baseline.json` (and, for TypeScript, the `max-lines` override in `.oxlintrc.json`) are pending a split. Don't add new code to them; put it in a new module. `bun run lint` fails when a listed file grows or a new file passes 800 lines. After a split shrinks a listed file, run `bun scripts/check-file-sizes.ts --update`; once a file is under 800 lines, remove it from both lists. Do the same for the `max-lines-per-function` override once a file has no function over 300 lines.
 
-When a change touches the GUI (`src/**/*.tsx`, `src/gui/`, `src/*.css`), also run `bun run test:e2e`. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
+When a change touches the Desktop 2.5 GUI or the shared Changes page (`src/**/*.tsx`, `src/gui/`, `src/changes-panel/`, `src/**/*.css`), also run `bun run test:e2e`. It doesn't cover the hand-written files in `gui/`: test those with the `native-*` unit tests and the Desktop suites below. Update a contract snapshot (`bun test -u`) only when the change is meant to alter that contract, never during a refactor. See `tests/README.md`.
+
+### Desktop suites
+
+The suites in `tests/desktop/` start the real app many times. Most take one to two minutes, and running several at once slows them all and causes one-off failures.
+
+- While you work, run the unit and integration tests for the code you touched. Use a Desktop suite only for behaviour nothing cheaper can show, such as keyboard focus, native layout or real timing.
+- When the code is finished, run the suites for the areas you changed once: `python3 tests/desktop/all.py "$app" "$opencode" "$cli" git review`. Run all of them, without names, once at the end of a large batch.
+- Repeat a suite only after it fails or its code changes. If it then passes without a change, report it as flaky.
+- Repeat full runs only when you change the test runner itself.
+- Before a run of more than about 10 minutes, say what it's for and how long it should take.
+
+### Large batches with several agents
+
+- Give each agent its own files and list them in the prompt. An agent that finds a problem in someone else's files reports it.
+- Agents run unit and integration tests only. The coordinating agent runs `bun run build`, `bun run test:e2e` and the Desktop suites once, when every agent has finished. It also updates the README, changelog and site.
+- Each bug fix comes with a regression test that fails without the fix.
+- Collect small leftovers for the next batch instead of restarting an agent for each one.
+- Reviewers read the code and confirm findings with small scripts. They don't edit the repository or run Desktop suites. Use new reviewers for code another agent has just fixed, and start with what the last batch changed.
 
 ### Temporary test data
 
@@ -69,9 +90,9 @@ When a change touches the GUI (`src/**/*.tsx`, `src/gui/`, `src/*.css`), also ru
 
 ### Headless Desktop testing (OpenCode 2.6 / Rune)
 
-Keep the Playwright checks above. Check `package.json` before testing in Desktop: the current `dist/gui-experimental.cjs` is a Desktop 2.5 SolidJS bundle. Rune skips it. A host screenshot alone cannot verify Loom.
+Desktop 2.6 loads `gui/` and ignores the 2.5 bundle in `dist/`, so a change to `src/gui.tsx` never shows up there.
 
-For a Rune-compatible GUI, also use Desktop's built-in offscreen harness. Set `app` to the native Desktop executable (on macOS, `Contents/MacOS/OpenCode` inside the app bundle), `opencode` to the OpenCode checkout and `gui` to the trusted directory containing Loom's Psychoscript `plugin.toml`:
+Use the suites above for regression checks. To look at one screen by hand, use Desktop's built-in offscreen harness. Set `app` to the native Desktop executable (on macOS, `Contents/MacOS/OpenCode` inside the app bundle), `opencode` to the OpenCode checkout and `gui` to this repository's `gui/` directory:
 
 ```sh
 (
@@ -79,7 +100,7 @@ For a Rune-compatible GUI, also use Desktop's built-in offscreen harness. Set `a
   trap 'rm -rf -- "$out"' EXIT
   fixture="$opencode/packages/desktop/apps/desktop/assets/fixture.json"
   RUNE_DIRS_ROOT="$out/rune" "$app" --fixture "$fixture" --scene session \
-    --plugin-dir "${gui:?Set gui to the manifest directory}" --at 2 \
+    --plugin-dir "${gui:?Set gui to the gui/ directory}" --at 2 \
     --size 1200x900 --scale 1 --snap "$out/ui.png" --tree "$out/ui.json"
   # Inspect or copy the PNG and JSON before leaving this subshell.
 )

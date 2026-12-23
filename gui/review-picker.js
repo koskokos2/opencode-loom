@@ -1,11 +1,14 @@
+const { statusLine } = require("./panel-state")
+const { busyButtons } = require("./busy-buttons")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { pasted, valid } = require("./pr-dashboard-model")
 const { openReviewPanels } = require("./panel-history")
 const { reviewCheckout } = require("./review-checkout")
-const { reviewTargets } = require("./review-targets")
-const { relativeTime } = require("./generated/agent-activity")
-const { stateIcon } = require("./pr-mark")
+const { failedRun } = require("./review-failure")
+const { choiceKey, reviewTargets } = require("./review-targets")
+const { onLocalConnection } = require("./server-events")
+const { backButton, failureActions, searchView } = require("./review-view")
 /** @typedef {import("./review-checkout").Review} Review */
 /** @typedef {import("./review-checkout").Choice} Choice */
 /** @typedef {import("./pr-dashboard-model").Ref} Ref */
@@ -14,17 +17,26 @@ const { stateIcon } = require("./pr-mark")
 function installReview(ctx, data, git) {
   const resultsList = scrollFades(ctx)
   const targetList = scrollFades(ctx)
-  const { Dialog, Sessions, System, Server, Layout, Toast } = ctx.services
+  const { Dialog, Sessions, System, Layout } = ctx.services
   const changed = ctx.CreateSignal()
+  const buttons = busyButtons(() => changed.Fire())
   const editor = ctx.CreateEditor()
   const checkout = reviewCheckout(ctx, data, git)
   let source = "",
-    session = "",
     message = "",
     progress = ""
+  /** The session on screen, or nothing on a draft. @type {string|undefined} */
+  let session
+  let searching = false
+  // Enter pressed during a search acts on its results once they arrive.
+  let queued = ""
   let scoped = false
   let revision = 0
-  let running = false
+  /** The review being opened, which carries on when its dialog closes. @type {{watched:boolean,key:string}|undefined} */
+  let running
+  /** @type {import("./git-actions").Run|undefined} */
+  let failure
+  let disposed = false
   let cursor = 0
   /** @type {Item[]} */
   let items = []
@@ -37,20 +49,28 @@ function installReview(ctx, data, git) {
   function clear() {
     revision++
     timer?.cancel()
-    progress = message = ""
+    progress = message = queued = ""
+    searching = false
     items = []
     cursor = 0
-    review = confirmation = undefined
+    review = confirmation = failure = undefined
+  }
+  function leave() {
+    if (running) running.watched = false
+    else clear()
   }
   function close() {
-    clear()
+    leave()
     if (Dialog.IsOpen("review-pr")) Dialog.Close()
   }
   /** @param {number} token */
-  const active = (token) => token === revision && Dialog.IsOpen("review-pr") && Sessions.Routed()?.id === session
+  const active = (token) => token === revision && onScreen()
+  const onScreen = () => Dialog.IsOpen("review-pr") && Sessions.Routed()?.id === session
+  const isDisposed = () => disposed
   /** @param {unknown} error */
   function failed(error) {
-    progress = ""
+    progress = queued = ""
+    searching = false
     message = error instanceof Error ? error.message : "Could not start the review. Check the Loom server."
     changed.Fire()
   }
@@ -61,31 +81,35 @@ function installReview(ctx, data, git) {
       const result = await data.rpc("githubSearchReviewPrs", { directory: source, query })
       if (!active(token)) return
       progress = ""
+      searching = false
       items = result.items.filter(valid)
-      if (!items.length)
-        message =
-          result.status === "no-repo"
-            ? "Paste a GitHub PR link to review without a clone."
-            : result.status === "logged-out"
-              ? "Sign in to the GitHub CLI."
-              : result.status === "missing"
-                ? "Install the GitHub CLI."
-                : result.message || "No matching pull requests."
+      if (!items.length) message ||= noResults(result)
+      const key = queued
+      queued = ""
       changed.Fire()
+      if (key) submit(key)
     } catch (error) {
       if (active(token)) failed(error)
     }
   }
-  function find() {
+  /** @param {string} [problem] Stays above the results of this search. */
+  function find(problem = "") {
     if (running) return
     clear()
+    message = problem
     const query = editor.Text().trim()
     if (pasted(query)) message = "Press Enter to choose where to review this pull request."
+    else if (!source) message = "Paste a GitHub PR link. To search pull requests, open a folder in OpenCode first."
     else if (query.includes("://")) message = "Paste a GitHub pull request URL."
     else {
       const token = revision
-      progress = "Finding pull requests…"
-      timer = task.delay(0.25, () => void search(query, token))
+      progress = "Finding pull requests"
+      searching = true
+      timer = task.delay(0.25, () => {
+        // Cancelling this task would also end the search it is waiting for, which then never counts as finished.
+        timer = undefined
+        void search(query, token)
+      })
     }
     changed.Fire()
   }
@@ -93,7 +117,7 @@ function installReview(ctx, data, git) {
   async function choose(ref, preview = false) {
     if (running || progress || !valid(ref)) return
     const token = ++revision
-    progress = "Checking the pull request and local branches…"
+    progress = "Checking the pull request and local branches"
     message = ""
     changed.Fire()
     try {
@@ -104,17 +128,28 @@ function installReview(ctx, data, git) {
       changed.Fire()
       if (preview) void pick("preview", result.folders.at(0))
     } catch (error) {
-      if (active(token)) failed(error)
+      if (!active(token)) return
+      failed(error)
+      if (items.length || pasted(editor.Text())) return
+      focus()
+      find(message)
     }
+  }
+  /** @param {string} key */
+  function submit(key) {
+    const ref = pasted(editor.Text()) || items.at(cursor)
+    if (ref) void choose(ref, key !== "Enter")
   }
   /** @param {Choice} choice @param {GitState} [state] */
   async function pick(choice, state) {
     if (!review || running || progress) return
     if (!state) {
       if (choice !== "preview") return
-      const ref = review.pr
+      const { pr } = review
+      const here = session
       close()
-      openReviewPanels(Layout, ref)
+      if (here) openReviewPanels(Layout, pr)
+      else System.OpenExternal(`https://github.com/${pr.repo}/pull/${pr.number}`)
       return
     }
     if (choice === "stash" && confirmation !== state) {
@@ -122,50 +157,74 @@ function installReview(ctx, data, git) {
       changed.Fire()
       return
     }
-    const token = ++revision
-    running = true
+    /** @type {{watched:boolean,key:string}} */
+    const run = { watched: true, key: choiceKey(confirmation, choice, state) }
+    running = run
+    const watched = () => run.watched && onScreen()
+    failure = undefined
     progress =
-      choice === "preview" || choice === "reuse"
-        ? "Opening the review…"
-        : "Verifying and checking out the pull request…"
+      choice === "preview" || choice === "reuse" ? "Opening the review" : "Verifying and checking out the pull request"
     message = ""
     changed.Fire()
+    const { pr } = review
     try {
-      const ok = await checkout.execute(review, choice, state, () => active(token))
-      if (ok && token === revision) close()
+      const result = await checkout.execute(review, choice, state, watched)
+      if (result === true) close()
+      else if (result && !isDisposed()) checkout.announce(pr.number, result)
     } catch (error) {
-      if (active(token)) {
-        confirmation = undefined
-        failed(error)
-      } else if (error instanceof Error) Toast.Error(error.message)
-    } finally {
-      running = false
-      if (active(token)) {
-        progress = ""
-        changed.Fire()
-      }
+      if (watched()) await recover(error, review)
+      else if (!isDisposed()) checkout.notify(error, pr.number)
     }
+    running = undefined
+    if (!watched()) return clear()
+    progress = ""
+    changed.Fire()
+  }
+  // What failed may have changed the folders or the pull request, so the choices are read again under the error.
+  /** @param {unknown} error @param {Review} last */
+  async function recover(error, last) {
+    confirmation = undefined
+    failure = failedRun(error)
+    failed(error)
+    try {
+      const next = await checkout.inspect(last.pr, last.source, last.scoped)
+      if (!isDisposed()) review = next
+    } catch {
+      // The error on screen already says what to check.
+    }
+  }
+  /** Leaves for a dialog or session about the failure. @param {(run:NonNullable<typeof failure>)=>void} show */
+  function follow(show) {
+    const run = failure
+    close()
+    // Desktop closes this dialog after the press, and only one can be open.
+    if (run) task.defer(() => show(run))
   }
   function back() {
     if (running) return
     if (confirmation) confirmation = undefined
     else review = undefined
     message = ""
+    failure = undefined
     changed.Fire()
-    if (!review)
-      task.defer(() => {
-        if (Dialog.IsOpen("review-pr")) editor.Focus()
-      })
+    if (review) return
+    focus()
+    if (!items.length) find()
+  }
+  function focus() {
+    task.defer(() => {
+      if (Dialog.IsOpen("review-pr")) editor.Focus()
+    })
   }
   editor.Changed.Connect(() => {
     if (Dialog.IsOpen("review-pr") && !review) find()
   })
   editor.KeyPressed.Connect((key) => {
-    if (review || progress || !Dialog.IsOpen("review-pr")) return
-    if (key.endsWith("Enter")) {
-      const ref = pasted(editor.Text()) || items.at(cursor)
-      if (ref) void choose(ref, key !== "Enter")
-    } else {
+    if (review || !Dialog.IsOpen("review-pr")) return
+    if (searching && key.endsWith("Enter")) queued = key
+    if (progress) return
+    if (key.endsWith("Enter")) submit(key)
+    else {
       cursor = Math.max(0, Math.min(items.length - 1, cursor + (key === "ArrowDown" ? 1 : -1)))
       changed.Fire()
     }
@@ -173,19 +232,23 @@ function installReview(ctx, data, git) {
   /** @param {string} directory @param {Ref} [ref] @param {boolean} [clipboard] */
   function open(directory, ref, clipboard = false) {
     const current = Sessions.Routed()
-    if (running || current?.serverId !== "local" || !directory) return
+    if (current && current.serverId !== "local") return
     if (Dialog.IsOpen("switcher")) Dialog.Close()
     else if (Dialog.AnyOpen()) return
+    session = current?.id
+    if (running) {
+      running.watched = true
+      Dialog.Open("review-pr")
+      changed.Fire()
+      return
+    }
     clear()
-    session = current.id
     source = directory
     scoped = !ref && !clipboard
     editor.SetText("")
     Dialog.Open("review-pr")
     if (ref) return void choose(ref)
-    task.defer(() => {
-      if (Dialog.IsOpen("review-pr")) editor.Focus()
-    })
+    focus()
     find()
     if (!clipboard) return
     const token = revision
@@ -214,118 +277,77 @@ function installReview(ctx, data, git) {
       ]),
       ...(message || progress
         ? [
-            ui.text((progress || message).slice(0, 500), {
-              w: "full",
-              wrap: true,
-              size: 13,
-              color: progress ? "text-muted" : "status-warning",
-            }),
+            progress
+              ? // The choice being carried out has its own spinner.
+                statusLine(progress, { busy: !running, px: 0, slot: 10, gap: 8, h: 20 })
+              : ui.text(message.slice(0, 500), { w: "full", wrap: true, size: 13, color: "status-warning" }),
+          ]
+        : []),
+      ...(failure && !progress
+        ? [
+            failureActions(
+              () => follow(git.fix),
+              () => follow(git.show),
+            ),
           ]
         : []),
       ...(review
-        ? [reviewTargets(review, confirmation, running, pick, targetList)]
+        ? [reviewTargets(review, confirmation, running?.key, pick, targetList, !!session, buttons)]
         : [
-            ui.text(source, { size: 12, truncate: true, color: "text-muted", help: source }),
-            ui.field({
-              key: "loom-review-search",
-              w: "full",
+            ...searchView({
+              source,
               editor,
-              placeholder: "Search by title, number or GitHub PR link",
-              keys: ["ArrowUp", "ArrowDown", "Enter", "Shift+Enter", "alt+Enter"],
-              clearable: true,
+              ref,
+              items,
+              cursor,
+              revision,
+              now: System.Now(),
+              list: resultsList,
+              choose,
             }),
-            ...(ref
-              ? [
-                  ui.button({
-                    key: "loom-review-link",
-                    text: `${ref.repo} #${ref.number}`,
-                    onPress: () => void choose(ref),
-                  }),
-                ]
-              : []),
-            ...(items.length
-              ? [
-                  resultsList.list({
-                    key: "loom-review-results",
-                    w: "full",
-                    grow: 1,
-                    minH: 0,
-                    version: `${revision}:${cursor}`,
-                    scrollToIndex: cursor,
-                    count: items.length,
-                    estimatedRowHeight: 57,
-                    rowKey: (i) => "loom-review-" + items[i].number,
-                    renderRow: (i) => {
-                      const pr = items[i]
-                      return ui.frame(
-                        {
-                          w: "full",
-                          role: "button",
-                          focusable: true,
-                          label: pr.title,
-                          pad: 8,
-                          gap: 4,
-                          radius: 6,
-                          fill: i === cursor ? "surface-selected" : undefined,
-                          hover: "surface-hover",
-                          onPress: (e) => void choose(pr, e.shift || e.alt),
-                        },
-                        [
-                          reviewTitle(pr),
-                          ui.text(
-                            [
-                              pr.draft ? "Draft" : pr.state,
-                              pr.author && "@" + pr.author,
-                              pr.branch,
-                              relativeTime(pr.updated, System.Now()),
-                            ]
-                              .filter(Boolean)
-                              .join(" · "),
-                            { size: 12, truncate: true, color: "text-muted" },
-                          ),
-                        ],
-                      )
-                    },
-                  }),
-                ]
-              : []),
           ]),
     ])
   }
-  ctx.AddDialog({ id: "review-pr", title: "Review PR", size: "large", render, onDismiss: clear })
+  ctx.AddDialog({ id: "review-pr", title: "Review PR", size: "large", render, onDismiss: leave })
   ctx.AddCommand({
     id: "review-pr",
     title: "Loom: Review PR",
     bind: "mod+alt+shift+e",
     editable: true,
-    enabled: () => Sessions.Routed()?.serverId === "local" && !Dialog.AnyOpen() && !ctx.services.Composer.Composing(),
-    run: () => open(Sessions.Routed()?.directory || "", undefined, true),
+    enabled: () => {
+      const current = Sessions.Routed()
+      return (!current || current.serverId === "local") && !Dialog.AnyOpen() && !ctx.services.Composer.Composing()
+    },
+    run: () => open(shownFolder(ctx, data), undefined, true),
   })
   Sessions.RoutedChanged.Connect(() => {
     if (Dialog.IsOpen("review-pr") && Sessions.Routed()?.id !== session) close()
   })
-  Server.Connected.Connect((connected) => {
+  onLocalConnection(ctx, (connected) => {
     if (!connected && Dialog.IsOpen("review-pr")) close()
   })
-  ctx.Disposing.Connect(clear)
+  ctx.Disposing.Connect(() => {
+    disposed = true
+    clear()
+  })
   return open
 }
-/** @param {()=>void} back */
-function backButton(back) {
-  return ui.iconButton({
-    key: "loom-review-back",
-    icon: "chevron-left",
-    label: "Back",
-    variant: "ghost-muted",
-    size: "small",
-    onPress: back,
-  })
+/** The folder on screen. The home screen has none, so it searches the first one listed.
+ * @param {WindowContext} ctx @param {TreeData} data */
+function shownFolder(ctx, data) {
+  const { Sessions, Tabs } = ctx.services
+  const draft = Tabs.List().find((tab) => tab.kind === "draft" && tab.active && tab.server === "local")
+  const { hidden } = data.prefs.options()
+  const listed = data.groups().groups.find(({ path }) => path && !hidden.has(path))
+  return Sessions.Routed()?.directory || draft?.directory || listed?.path || ""
 }
-/** @param {Item} pr */
-function reviewTitle(pr) {
-  return ui.row({ w: "full", align: "center", gap: 6 }, [
-    stateIcon(pr.draft && pr.state === "open" ? "draft" : pr.state),
-    ui.text(`#${pr.number} · ${pr.title}`, { size: 13, weight: "medium", grow: 1, minW: 0, truncate: true }),
-  ])
+/** @param {RpcResults["githubSearchReviewPrs"]} result */
+function noResults(result) {
+  if (result.status === "mismatch")
+    return `That pull request is in ${result.message}, but this folder is ${result.repo}.`
+  if (result.status === "no-repo") return "Paste a GitHub PR link to review without a clone."
+  if (result.status === "logged-out") return "Sign in to the GitHub CLI."
+  if (result.status === "missing") return "Install the GitHub CLI."
+  return result.message || "No matching pull requests."
 }
 module.exports = { installReview }

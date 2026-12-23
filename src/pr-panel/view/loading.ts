@@ -338,7 +338,9 @@ export function createLoading(input: LoadingDeps) {
     setOlder(cached?.older ?? [])
     setOlderMore(cached?.olderMore)
     setOlderLoaded(cached?.olderLoaded ?? false)
-    setPrStore("data", cached ? structuredClone(cached.data) : undefined)
+    // Setting one PR over another would merge them, leaving fields that only the old one had.
+    setPrStore("data", undefined)
+    if (cached) setPrStore("data", structuredClone(cached.data))
     setLoadError(undefined)
     setActiveTab((same && PR_TABS.find((tab) => tab === remembered.tab)) || "threads")
     setUpdateMenuOpen(false)

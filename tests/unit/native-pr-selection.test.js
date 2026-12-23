@@ -51,7 +51,7 @@ function picker() {
   }
 }
 test("PR selection follows ticket order, survives reordering, and wraps", () => {
-  const { update, events, opened, menus } = picker()
+  const { update, events, opened, menus, hide } = picker()
   update([1, 3], [2])
   events.key("ArrowDown")
   expect(update([2], [1, 3])).toEqual({ clusterIndex: 1, highlighted: "example/demo#3" })
@@ -60,7 +60,10 @@ test("PR selection follows ticket order, survives reordering, and wraps", () => 
   events.key("ArrowDown")
   events.submit()
   expect(opened).toEqual([2])
+  // Its menu still works after the PR leaves the list, until Sessions closes.
   update([1, 2])
+  expect(menus[0].current()).toBe(true)
+  hide()
   expect(menus[0].current()).toBe(false)
 })
 test("PR submit ignores stale results but accepts a pasted link before the next render", () => {

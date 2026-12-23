@@ -618,7 +618,12 @@ export function createPopup(deps: () => PopupDeps) {
                                       <Tree flat onPick={handle.close} Results={Palette} />
                                     </Match>
                                     <Match when={dialogTab() === "active"}>
-                                      <inbox.List onPick={handle.close} onTab={setDialogTab} />
+                                      <inbox.List
+                                        onPick={handle.close}
+                                        onTab={setDialogTab}
+                                        loadPrs={loadPrs}
+                                        prsComing={() => !branchPrsOff()}
+                                      />
                                     </Match>
                                     <Match when={dialogTab() === "new"}>
                                       <NewList onPick={handle.close} />

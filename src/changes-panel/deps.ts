@@ -7,7 +7,11 @@ import type { LoomClient } from "../rpc-client"
 import type { ChangedFile } from "../rpc/git-types"
 import type { BranchPullRequest } from "../rpc/github-types"
 import type { CommitPlace, CommitView, ImageMode, TurnFile, WorkMode } from "./modes"
+import type { LateResult } from "./page-state"
+import type { KeptLines } from "./kept-lines"
 import type { PrRef } from "./pr-ref"
+import type { GapState } from "./rows"
+import type { PrCommentPosition } from "../diff/pr-comment-position"
 import type { ScrollSpot } from "./scroll-spot"
 
 type Rpc = LoomClient
@@ -124,6 +128,17 @@ export type ChangesPanelDeps = {
   }
   /** Told while lines are selected or a comment is open, when the diff shouldn't move. */
   hold?: (state: { busy: boolean; draft: boolean; clear: () => void }) => void
+  /** Keeps unsent comments while the panel is unmounted. A panel that stays mounted needs none. */
+  comments?: { get: () => readonly KeptComment[]; set: (comments: readonly KeptComment[]) => void }
+  /** What finished while the panel was unmounted. */
+  late?: () => LateResult | undefined
+  /** Puts a quote in the message box for a host that can refuse it, and says whether it was taken. */
+  quote?: (quote: { text: string; comment: string; path: string } & Partial<PrCommentPosition>) => Promise<boolean>
+  /** Shows a notice whose only button uses a drafted commit message, also once the panel was unmounted. */
+  offerDraft?: (
+    notice: { title: string; description: string; actions: { label: string; run: () => void }[] },
+    message: string,
+  ) => void
   /** Called after Commit & Push pushed. */
   pushed?: () => void
   /** The folder's git status as last read, recorded when an action starts in case it fails. */
@@ -132,6 +147,20 @@ export type ChangesPanelDeps = {
   fixFailure: (report: FailureReport) => void
   /** Reports a failure through the host instead of the panel's own toast and details dialog. */
   reportFailure?: (title: string, report: FailureReport, headline?: string) => void
+}
+
+/** An unsent comment on a file's lines, or a question about the whole file. */
+export type KeptComment = {
+  /** The session and the folder or PR it was written in. */
+  place: string
+  view: { mode: WorkMode; commit?: CommitView; turn?: boolean }
+  path: string
+  text: string
+  to: "agent" | "pr"
+  lines?: KeptLines
+  /** Where the lines were when it was written, or last sent. */
+  spot?: string
+  gaps?: GapState
 }
 
 // One file per line with its staged and unstaged status, as git's letters.

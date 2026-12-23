@@ -118,7 +118,8 @@ export const changesMethods = methods({
   },
 
   // Fetches a PR's head commit (and its base branch, when GitHub's base commit is missing) from the folder's origin,
-  // without checking anything out. `head` is the commit to show; "mismatch" means origin is another repo.
+  // without checking anything out. A local `headSha` is used without asking the remote. `head` is the commit to show;
+  // "mismatch" means origin is another repo.
   gitFetchPr: {
     input: {
       type: "object",

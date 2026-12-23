@@ -1,4 +1,5 @@
 const { prKey } = require("./generated/pr-queue")
+const { onPrBranch } = require("./pr-repo")
 
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {"changes"|"pending"|"draft"} Dot */
@@ -8,19 +9,22 @@ const { prKey } = require("./generated/pr-queue")
 /** @type {Record<Dot, Color>} */
 const dots = { changes: "status-danger", pending: "status-warning", draft: "text-faint" }
 
-/** @param {Detail} pr @param {GitState|undefined} git */
-function wrongBranch(pr, git) {
+/** @param {Detail} pr @param {GitState|undefined} git
+ * @param {string|null} [origin] The repository of the folder's `origin`, null while it isn't known. */
+function wrongBranch(pr, git, origin) {
   if (pr.state !== "OPEN" || !git?.branch || git.head === pr.headSha) return ""
-  return git.branch === pr.branch || git.branch === pr.localBranch ? "" : git.branch
+  if (origin === null && git.branch === pr.branch) return ""
+  return onPrBranch(pr, git, origin ?? undefined) ? "" : git.branch
 }
 
 // The routed folder is on the PR's branch but behind the PR's head. Local
 // commits that are not on the upstream mean the folder is ahead, not behind.
 // Without an upstream, as `gh pr checkout` leaves a fork's branch, `distance`
 // counts against the PR's head instead.
-/** @param {Detail} pr @param {GitState|undefined} git @param {Distance} [distance] */
-function unpulled(pr, git, distance) {
-  if (pr.state !== "OPEN" || !git?.head || !pr.headSha || git.head === pr.headSha || wrongBranch(pr, git)) return
+/** @param {Detail} pr @param {GitState|undefined} git @param {Distance} [distance] @param {string|null} [origin] */
+function unpulled(pr, git, distance, origin) {
+  if (pr.state !== "OPEN" || !git?.head || !pr.headSha || git.head === pr.headSha) return
+  if (wrongBranch(pr, git, origin)) return
   const counts = git.upstream ? git : distance
   if (!counts || ((counts.ahead ?? 0) > 0 && !counts.behind)) return
   return { count: counts.behind ?? 0 }
@@ -30,10 +34,10 @@ function unpulled(pr, git, distance) {
 function headDistances(rpc, change) {
   /** @type {Map<string,Distance|undefined>} */
   const known = new Map()
-  /** @param {string} directory @param {GitState|undefined} git @param {Detail} pr */
-  return (directory, git, pr) => {
+  /** @param {string} directory @param {GitState|undefined} git @param {Detail} pr @param {string|null} [origin] */
+  return (directory, git, pr, origin) => {
     if (pr.state !== "OPEN" || !git?.head || git.upstream || !pr.headSha || git.head === pr.headSha) return
-    if (wrongBranch(pr, git)) return
+    if (wrongBranch(pr, git, origin)) return
     const key = [directory, git.head, pr.headSha].join("\n")
     if (!known.has(key)) {
       known.set(key, undefined)
@@ -52,27 +56,28 @@ function headDistances(rpc, change) {
 /**
  * @param {{
  *   pr: Detail, prefix: string, error: string, loading: boolean, git: GitState|undefined,
- *   reload: () => void, checkout: () => void, pull: () => void, showChecks: () => void, otherRepo: boolean, distance?: Distance,
+ *   reload: () => void, checkout: () => void, pull: () => void, showChecks: () => void, otherRepo: boolean, origin?: string|null, distance?: Distance,
  *   agent: (source: "ci"|"conflicts") => UiNode[], perform: (id: string, anchorKey: string) => void,
  *   reviews: ReturnType<typeof import("./pr-decisions").decisions>, askBase: () => void, canAsk: boolean,
- *   open: Set<string>, change: () => void,
+ *   open: Set<string>, change: () => void, buttons: ReturnType<typeof import("./busy-buttons").busyButtons>, preparing?: string,
  * }} input
  */
 function blockerBand(input) {
   const ui = require("@opencode/ui")
-  const { loadError, plural, rule, t } = require("./pr-parts")
+  const { loadError, notLoaded, plural, rule, t } = require("./pr-parts")
   const { pr, prefix, git } = input
   /** @param {string} text */
   const label = (text) => ui.text(text, { size: 12, color: "text-muted", minW: 0, shrink: true, wrap: true })
-  /** @param {string} key @param {string} text @param {()=>void} onPress @param {{icon?:IconName,disabled?:boolean,help?:string}} [options] */
+  /** @param {string} key @param {string} text @param {()=>void} onPress @param {{icon?:IconName,busy?:boolean,disabled?:boolean,help?:string}} [options] */
   const action = (key, text, onPress, options = {}) =>
-    ui.button({
+    input.buttons.button({
       key,
       text,
       size: "small",
       variant: "ghost",
       icon: options.icon,
       help: options.help,
+      busy: options.busy,
       disabled: options.disabled,
       onPress,
     })
@@ -95,21 +100,21 @@ function blockerBand(input) {
       severe: true,
       dot: "changes",
       text: label(loadError(input.error)),
-      actions: [action(prefix + "retry", t("pr.retry"), input.reload, { icon: "refresh", disabled: input.loading })],
+      actions: [action(prefix + "retry", t("pr.retry"), input.reload, { icon: "refresh", busy: input.loading })],
     })
   }
-  const current = wrongBranch(pr, git)
+  const current = wrongBranch(pr, git, input.origin)
   if (current)
     items.push({
       id: "branch",
       label: t("pr.blocker.branch"),
       severe: false,
       dot: "pending",
-      text: label(t("pr.otherBranchShort", { current, branch: pr.branch })),
+      text: label(t("pr.otherBranchShort", { current, branch: current === pr.branch ? pr.localBranch : pr.branch })),
       // A folder of another repository can't check out this PR's branch.
       actions: input.otherRepo ? [] : [action(prefix + "checkout", t("pr.checkout"), input.checkout)],
     })
-  const behind = input.otherRepo ? undefined : unpulled(pr, git, input.distance)
+  const behind = input.otherRepo ? undefined : unpulled(pr, git, input.distance, input.origin)
   if (behind)
     items.push({
       id: "unpulled",
@@ -136,7 +141,7 @@ function blockerBand(input) {
                   prefix + "update",
                   t(method === "rebase" ? "pr.updateWithRebase" : "pr.updateWithMerge"),
                   () => input.reviews.update(pr, method),
-                  { icon: "refresh", help: hint, disabled: input.reviews.updating(pr) },
+                  { icon: "refresh", help: hint, busy: input.reviews.updating(pr) },
                 ),
                 ui.box({ w: 1, h: "full", fill: "border-base" }, []),
                 ui.box(
@@ -163,6 +168,7 @@ function blockerBand(input) {
         action(prefix + "ask-base", t("pr.askMergeBase"), input.askBase, {
           icon: "opencode-worktree-sidebar:loom-fix",
           help: t("pr.askMergeBaseHint"),
+          busy: input.preparing === prefix + "ask-base",
           disabled: !input.canAsk,
         }),
       ],
@@ -180,12 +186,14 @@ function blockerBand(input) {
   const checks = pr.checkItems
   const failing = checks.filter((c) => c.status === "fail").length
   const cancelled = checks.filter((c) => c.status === "cancelled").length
-  if (live && (failing || cancelled)) {
-    const vars = { passed: checks.filter((c) => c.status === "pass").length, total: checks.length }
+  const unloaded = pr.missing?.checks ?? 0
+  const elsewhere = !!unloaded && !failing && !cancelled && (pr.checks === "FAILURE" || pr.checks === "ERROR")
+  if (live && (failing || cancelled || elsewhere)) {
+    const vars = { passed: checks.filter((c) => c.status === "pass").length, total: checks.length + unloaded }
     items.push({
       id: "checks",
       // The summary counts failures only; a row for cancelled checks still shows.
-      label: failing ? plural("pr.blocker.checks", failing) : "",
+      label: elsewhere ? "Checks" : failing ? plural("pr.blocker.checks", failing) : "",
       severe: true,
       dot: "changes",
       text: ui.frame(
@@ -199,12 +207,14 @@ function blockerBand(input) {
           onPress: input.showChecks,
         },
         [
-          ui.text(failing ? plural("pr.checksFailing", failing, vars) : plural("pr.checksCancelled", cancelled, vars), {
-            size: 12,
-            color: "text-muted",
-            hoverGroupColor: "text-base",
-            wrap: true,
-          }),
+          ui.text(
+            elsewhere
+              ? `Checks are failing on GitHub. ${notLoaded(pr, "checks")}`
+              : failing
+                ? plural("pr.checksFailing", failing, vars)
+                : plural("pr.checksCancelled", cancelled, vars),
+            { size: 12, color: "text-muted", hoverGroupColor: "text-base", wrap: true },
+          ),
         ],
       ),
       actions: [...(failing ? input.agent("ci") : []), ...input.reviews.checks(pr)],

@@ -84,6 +84,18 @@ export const githubMethods = methods({
     },
   },
 
+  // What the PR panel's header shows and its diff is read from, faster than the full details. `pr` is absent when GitHub couldn't be read;
+  // githubPullRequest reports why.
+  githubPullRequestSummary: {
+    input: {
+      type: "object",
+      properties: { repo: { type: "string" }, number: { type: "number" } },
+      required: ["repo", "number"],
+      additionalProperties: false,
+    },
+    output: { type: "object", properties: { pr: { type: "object" } }, additionalProperties: false },
+  },
+
   githubResolveThread: {
     input: {
       type: "object",
@@ -199,7 +211,11 @@ export const githubMethods = methods({
       required: ["repo"],
       additionalProperties: false,
     },
-    output: result,
+    output: {
+      ...result,
+      // The runs GitHub wouldn't start although it started others.
+      properties: { ...result.properties, refused: { type: "array", items: { type: "number" } } },
+    },
   },
 
   githubCommentLines: {
@@ -455,6 +471,7 @@ export const githubMethods = methods({
               checks: { type: "string" },
               mergeState: { type: "string" },
               waiting: { type: "number" },
+              moreThreads: { type: "boolean" },
               approvals: { type: "number" },
               othersCommentedAt: { type: "number" },
               byOthers: { type: "boolean" },

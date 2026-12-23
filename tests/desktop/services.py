@@ -217,10 +217,10 @@ if sys.argv[1] == "gh":
                 )
             )
             sys.exit()
-        if sys.argv[2:7] == ["api", "-X", "PUT", "repos/example/demo/contents/cache.ts", "--input"]:
-            payload = json.loads(Path(sys.argv[7]).read_text())
-            assert payload["sha"] == "b" * 40 and payload["branch"] == "test"
-            record("suggestion", base64.b64decode(payload["content"]).decode())
+        if sys.argv[2:6] == ["api", "-X", "PUT", "repos/example/demo/contents/cache.ts"]:
+            fields = dict(arg.split("=", 1) for arg in sys.argv[7::2])
+            assert fields["sha"] == "b" * 40 and fields["branch"] == "test"
+            record("suggestion", base64.b64decode(Path(fields["content"][1:]).read_text()).decode())
         if sys.argv[2:4] == ["api", "repos/example/demo/issues/17/comments"]:
             if (Path.home() / "deny").exists():
                 (Path.home() / "deny").unlink()
@@ -271,6 +271,35 @@ if sys.argv[1] == "gh":
     lists = "search(query: $q," in query
     statuses = "nodes(ids: $ids)" in query
     details = "viewerDefaultMergeMethod" in query
+    if "query($owner: String!" in query and "changedFiles" not in query and "additions" in query:
+        summary = {
+            "id": "PR_17",
+            "number": 17,
+            "title": "Early header",
+            "url": link,
+            "isDraft": False,
+            "state": "OPEN",
+            "createdAt": "2026-10-01T00:00:00Z",
+            "updatedAt": "2026-10-01T00:00:01Z",
+            "headRefName": "test",
+            "baseRefName": "main",
+            "additions": 12,
+            "deletions": 3,
+            "body": "Early description",
+            "author": {"login": "reviewer"},
+            "headRefOid": diff_head.read_text() if diff_head.exists() else "a" * 40,
+            "isCrossRepository": False,
+        }
+        if (Path.home() / "diff-branch").exists():
+            summary["headRefName"] = (Path.home() / "diff-branch").read_text()
+        if (Path.home() / "diff-base").exists():
+            summary["baseRefOid"] = (Path.home() / "diff-base").read_text()
+        print(
+            json.dumps({"data": {"viewer": {"login": "test"}, "repository": {"pullRequest": summary}}})
+        )
+        sys.exit()
+    if details and (Path.home() / "slow-details").exists():
+        time.sleep(15)
     lookup = head.exists() and "pullRequest(number: $number)" in query
     if sys.argv[2:4] != ["api", "graphql"] or (
         not lookup and "n0=17" not in sys.argv and not branches and not lists and not details and not statuses

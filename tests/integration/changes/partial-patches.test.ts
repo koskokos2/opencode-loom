@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { applyPatch } from "../../support/seams"
+import { execFileSync } from "node:child_process"
+import { chmodSync, readFileSync } from "node:fs"
+import { applyPatch, buildNewFilePatch, fileDiff, listChanges, parsePatch } from "../../support/seams"
+// @ts-expect-error The Desktop plugin is plain JavaScript, checked by its own project.
+import { operation } from "../../../gui/changes-write"
 import { createRepo, type Repo } from "../../support/git-fixture"
 import { lines } from "./helpers"
 
@@ -20,6 +24,34 @@ const twoEdits = () => {
 
 const cached = (repo: Repo) => repo.git("diff", "--cached", "--no-color")
 const working = (repo: Repo) => repo.git("diff", "--no-color")
+
+describe("unstaging all of a new file", () => {
+  test.each([
+    ["src/new.ts", "one\ntwo\n", 0o644],
+    ["my notes 2024-01-01", "one", 0o644],
+    ['ünï "q".sh', "#!/bin/sh\r\n", 0o755],
+  ])("%s leaves the index as it was, and undoing it stages the same file", async (path, content, mode) => {
+    const repo = createRepo()
+    repo.write(path, content)
+    chmodSync(repo.path(path), mode)
+    repo.git("add", "-A")
+    const before = repo.git("ls-files", "--stage")
+    const { patch } = await fileDiff({ directory: repo.dir, path, mode: "staged", untracked: false })
+    const created = buildNewFilePatch(path, parsePatch(patch), /^new file mode (\d+)$/m.exec(patch)?.[1])
+    const listed = async (target: "stage" | "unstage") => {
+      const files = new Map((await listChanges(repo.dir)).files.map((file) => [file.path, file]))
+      const rpc = async () => ({ ok: true, output: "" })
+      operation(rpc, repo.dir, files, "gitApplyPatch", { directory: repo.dir, patch: created, target }, undefined)
+    }
+    await listed("unstage")
+    expect(await applyPatch(repo.dir, created, "unstage")).toEqual({ ok: true, output: "" })
+    expect(repo.git("ls-files", "--stage")).not.toBe(before)
+    expect(repo.read(path)).toBe(content)
+    await listed("stage")
+    expect(await applyPatch(repo.dir, created, "stage")).toEqual({ ok: true, output: "" })
+    expect(repo.git("ls-files", "--stage")).toBe(before)
+  })
+})
 
 describe("applying part of a diff", () => {
   test("stages one hunk and leaves the other unstaged", async () => {
@@ -86,5 +118,48 @@ describe("applying part of a diff", () => {
     const result = await applyPatch(repo.dir, "not a patch\n", "discard")
     expect(result.ok).toBe(false)
     expect(result.output).not.toBe("")
+  })
+})
+
+describe("text the panel can't show exactly", () => {
+  const latin1 = (text: string) => Buffer.from(text, "latin1")
+  const bytes = (repo: Repo, ...args: string[]) =>
+    execFileSync("git", ["-C", repo.dir, ...args], { env: process.env }).toString("latin1")
+
+  test.each([
+    ["discard", "Discard the whole file instead."],
+    ["stage", "Stage the whole file instead."],
+    ["unstage", "Unstage the whole file instead."],
+  ] as const)("refuses to %s a line that isn't UTF-8 and changes nothing", async (target, advice) => {
+    const repo = createRepo()
+    repo.write("menu.txt", latin1("tea\ncaf\xe9\nmilk\n"))
+    repo.commit("Menu")
+    repo.write("menu.txt", latin1(target === "discard" ? "tea\nmilk\n" : "tea\ncaf\xe9\nna\xefve\nmilk\n"))
+    if (target === "unstage") repo.git("add", "menu.txt")
+    const patch = `${repo.git("diff", "--no-color", ...(target === "unstage" ? ["--cached"] : []))}\n`
+    expect(patch).toContain("\uFFFD")
+    const before = [readFileSync(repo.path("menu.txt"), "latin1"), bytes(repo, "show", ":menu.txt")]
+    const result = await applyPatch(repo.dir, patch, target)
+    expect(result.ok).toBe(false)
+    expect(result.output).toContain(advice)
+    expect([readFileSync(repo.path("menu.txt"), "latin1"), bytes(repo, "show", ":menu.txt")]).toEqual(before)
+  })
+
+  test("other lines of a file that isn't UTF-8 can still be staged on their own", async () => {
+    const repo = createRepo()
+    repo.write("menu.txt", latin1(`caf\xe9\n${lines(20)}`))
+    repo.commit("Menu")
+    repo.write("menu.txt", latin1(`caf\xe9\n${lines(20)}tea\n`))
+    const patch = `${repo.git("diff", "--no-color")}\n`
+    expect(await applyPatch(repo.dir, patch, "stage")).toEqual({ ok: true, output: "" })
+    expect(bytes(repo, "show", ":menu.txt")).toBe(`caf\xe9\n${lines(20)}tea\n`)
+  })
+
+  test("a UTF-8 file that contains the replacement character still works", async () => {
+    const repo = createRepo({ files: { "docs/décodé.txt": "one\nbad: \uFFFD\nthree\n" } })
+    repo.write("docs/décodé.txt", "one\nthree\n")
+    const patch = `${repo.git("diff", "--no-color")}\n`
+    expect(await applyPatch(repo.dir, patch, "discard")).toEqual({ ok: true, output: "" })
+    expect(repo.read("docs/décodé.txt")).toBe("one\nbad: \uFFFD\nthree\n")
   })
 })

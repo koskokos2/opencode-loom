@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { branchPr, baseLabel } = require("./branch-pr")
+const { hoverMark } = require("./hover-mark")
 
 const STALE_BASE = 50
 
@@ -23,7 +24,7 @@ function folderDetails(data, path, git, dialog, reader, titles, row) {
   const branch = data.prefs.branch.Get().shown && (state?.branch || state?.head?.slice(0, 8))
   const details = []
   if (branch) {
-    details.push(titles.label(row, branch, { size: 11, color: "text-muted", help: branch }, 15))
+    details.push(titles.label(row, branch, { size: 11, color: "text-muted", help: titles.help(branch) }, 15))
   } else {
     details.push(ui.box({ grow: 1 }, []))
   }
@@ -48,7 +49,7 @@ function folderDetails(data, path, git, dialog, reader, titles, row) {
       const merge = action === "merge"
       const icon = merge
         ? ui.box({ w: 5, h: 5, radius: 3, fill: count >= STALE_BASE ? "status-warning" : "icon-base" }, [])
-        : ui.icon(symbol, { size: 12, mr: -1, color: "icon-base" })
+        : ui.icon(symbol, { size: 12, mr: -1, color: "icon-base", hoverGroupColor: "icon-strong" })
       const control = ui.frame(
         {
           key: (dialog ? "loom-popup-" : "loom-") + action + "-" + path,
@@ -59,8 +60,7 @@ function folderDetails(data, path, git, dialog, reader, titles, row) {
           label,
           help: label,
           focusable: true,
-          hover: "surface-hover",
-          radius: 4,
+          ...hoverMark.props,
           px: merge ? 0 : 4,
           ...(merge ? { w: 14, justify: "center" } : { ml: -2, mr: -2 }),
           onPress: (e) => {
@@ -69,8 +69,18 @@ function folderDetails(data, path, git, dialog, reader, titles, row) {
           },
         },
         [
+          ...hoverMark.mark(),
           action === "pull" ? ui.box({ rotate: 180 }, [icon]) : icon,
-          ...(merge ? [] : [ui.text(String(count), { size: 11, tabular: true, color: "text-muted" })]),
+          ...(merge
+            ? []
+            : [
+                ui.text(String(count), {
+                  size: 11,
+                  tabular: true,
+                  color: "text-muted",
+                  hoverGroupColor: "text-strong",
+                }),
+              ]),
         ],
       )
       if (merge) details.unshift(control)

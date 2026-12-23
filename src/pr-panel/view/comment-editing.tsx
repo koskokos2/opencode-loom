@@ -6,7 +6,8 @@ import type { SetStoreFunction } from "solid-js/store"
 import type { PrConversationComment } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import type { Details } from "../types"
-import type { createFailure } from "./failure"
+import { clicked } from "./clicked"
+import { type createFailure, lostReply } from "./failure"
 
 export type CommentEditingDeps = {
   cacheOlder: (key: string) => void
@@ -106,7 +107,9 @@ export function createCommentEditing(input: CommentEditingDeps) {
     setEditing({ id: comment.id, original: comment.body })
     setEditBody(comment.body)
   }
-  const saveEdit = async (currentPr: Details, comment: EditableComment) => {
+  const saveEdit = async (shown: Details, shownComment: EditableComment) => {
+    const currentPr = clicked(shown)
+    const comment = clicked(shownComment)
     const rpc = deps.rpc()
     const edit = editing()
     // Leading spaces stay: they can start indented code.
@@ -129,19 +132,21 @@ export function createCommentEditing(input: CommentEditingDeps) {
     try {
       const result = await rpc.githubEditComment({ id: comment.id, body, expected: edit.original })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       if (editing()?.id === comment.id) setEditing(undefined)
       patchLoaded(comment.id, body)
       await load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setSavingEdit(false)
     }
   }
-  const removeComment = async (currentPr: Details, comment: EditableComment) => {
+  const removeComment = async (shown: Details, shownComment: EditableComment) => {
+    const currentPr = clicked(shown)
+    const comment = clicked(shownComment)
     const rpc = deps.rpc()
     if (!rpc || deletingId()) return
     const ok = await ctx.dialogs.confirm({
@@ -161,14 +166,14 @@ export function createCommentEditing(input: CommentEditingDeps) {
     try {
       const result = await rpc.githubDeleteComment({ id: comment.id })
       if (!result.ok) {
-        fail(result.output)
+        fail(result.output, load)
         return
       }
       if (editing()?.id === comment.id) setEditing(undefined)
       patchLoaded(comment.id)
       await load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause), load)
     } finally {
       setDeletingId(undefined)
     }

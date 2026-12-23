@@ -56,6 +56,7 @@ const pullRequestSchema = {
     comments: { type: "number" },
     unresolved: { type: "number" },
     waiting: { type: "number" },
+    moreThreads: { type: "boolean" },
     author: { type: "string" },
     reviewers: { type: "array", items: { type: "string" } },
     headSha: { type: "string" },

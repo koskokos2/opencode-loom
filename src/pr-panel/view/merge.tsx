@@ -4,7 +4,9 @@ import { focusLeft } from "../../focus"
 import { mergeLabel as outcomeLabel, merges } from "../../gui/prs/merge-tracking"
 import type { PrPanelDeps } from "../deps"
 import type { Details, MergeMethod } from "../types"
+import { clicked } from "./clicked"
 import type { createFailure } from "./failure"
+import { MERGE_CHANGED, mergeProblem } from "./merge-check"
 
 export type MergeDeps = {
   ctx: Context
@@ -55,7 +57,8 @@ export function createMerge(input: MergeDeps) {
     ctx.t(
       method === "squash" ? "pr.squashMergeHint" : method === "rebase" ? "pr.rebaseMergeHint" : "pr.mergeCommitHint",
     )
-  const mergePr = (currentPr: Details) => {
+  const mergePr = (shown: Details) => {
+    const currentPr = clicked(shown)
     const merge = currentPr.merge
     if (!merge) return
     const remembered = deps.mergeMethodOf(currentPr.repo)
@@ -86,6 +89,19 @@ export function createMerge(input: MergeDeps) {
             },
           ],
         })
+        let problem: string | undefined
+        try {
+          problem = await mergeProblem(rpc, currentPr)
+        } catch (cause) {
+          problem = String(cause)
+        }
+        if (problem) {
+          setMerging(false)
+          ctx.toast.show({ variant: "error", title: ctx.t("pr.mergeFailed"), description: problem })
+          if (problem !== MERGE_CHANGED) return
+          handle.close()
+          return load()
+        }
         try {
           const result = await rpc.githubMergePullRequest({
             repo: currentPr.repo,
@@ -147,7 +163,7 @@ export function createMerge(input: MergeDeps) {
                   aria-busy={merging()}
                   onClick={() => void submit()}
                 >
-                  {merging() ? ctx.t("pr.merging") : mergeLabel(method())}
+                  {mergeLabel(method())}
                 </button>
                 <Show when={merge.methods.length > 1}>
                   <button

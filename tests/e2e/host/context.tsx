@@ -328,7 +328,10 @@ export function createHost(definition: Plugin.Definition, server: StandInServer,
             set: (session: { id: string }, key: string, value: { x: number; y: number }) =>
               scrolls.set(`${session.id}\n${key}`, value),
           },
-          settings: () => {},
+          settings: () => {
+            const page = list<{ title: string; render: () => JSX.Element }>({ id: "settings-page" })[0]
+            openDialog(() => <ui.Dialog title={page.title}>{page.render()}</ui.Dialog>)
+          },
           project: () => {},
           draft: () => {},
         },

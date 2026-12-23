@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { createRepo } from "../../support/git-fixture"
+import { createRepo, git, openRepo } from "../../support/git-fixture"
 import {
   applyPatch,
   buildPartialPatch,
   checkMergeCheckout,
+  commonDir,
   discardAll,
   fileDiff,
   fileImage,
@@ -134,4 +135,30 @@ describe("a folder inside a larger checkout", () => {
       output: "error: Merge would overwrite ignored local files:\nsettings.local",
     })
   })
+})
+
+test("after git init in the folder, every action moves to the new repository and leaves the outer one alone", async () => {
+  const outer = createRepo({ files: { "README.md": "outer\n" } })
+  const inner = openRepo(outer.path("new"))
+  outer.write("README.md", "outer edit\n").write("notes.txt", "outer notes\n").write("new/README.md", "inner\n")
+  await listChanges(inner.dir)
+  const outerGit = await commonDir(inner.dir)
+  git(inner.dir, "init", "-q", "-b", "main")
+  inner.commit("Inner")
+  expect(await commonDir(inner.dir)).toBe(inner.git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+  expect(await commonDir(inner.dir)).not.toBe(outerGit)
+
+  inner.write("README.md", "inner edit\n").write("notes.txt", "inner notes\n")
+  const before = statusLines(outer.dir)
+  expect((await stage(inner.dir, ["README.md"])).ok).toBe(true)
+  expect(statusLines(inner.dir)).toEqual(["M  README.md", "?? notes.txt"])
+  expect((await unstage(inner.dir, ["README.md"])).ok).toBe(true)
+  const patch = "--- a/README.md\n+++ b/README.md\n@@ -1,1 +1,1 @@\n-inner\n+inner edit\n"
+  expect((await applyPatch(inner.dir, patch, "stage")).ok).toBe(true)
+  expect((await applyPatch(inner.dir, patch, "unstage")).ok).toBe(true)
+  expect(await revert(inner.dir, ["README.md"], ["notes.txt"])).toEqual({ ok: true, output: "" })
+  expect(statusLines(inner.dir)).toEqual([])
+  expect(statusLines(outer.dir)).toEqual(before)
+  expect(outer.read("README.md")).toBe("outer edit\n")
+  expect(outer.read("notes.txt")).toBe("outer notes\n")
 })

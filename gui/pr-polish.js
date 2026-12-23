@@ -1,4 +1,5 @@
 const ui = require("@opencode/ui")
+const { busyButtons } = require("./busy-buttons")
 const { savedValue } = require("./stores")
 const { prompts: defaults } = require("./generated/settings-text")
 
@@ -10,6 +11,7 @@ function polishField(ctx, rpc, editor, change) {
   const { Store, Toast } = ctx.services
   const shown = savedValue(Store, "polishButton", { enabled: true })
   const prompts = savedValue(Store, "prompts", { list: /** @type {{key:string,text:string}[]} */ ([]) })
+  const buttons = busyButtons(change)
   let busy = false
   let run = 0
   /** @type {{original:string,result:string}|undefined} */
@@ -73,6 +75,7 @@ function polishField(ctx, rpc, editor, change) {
     keys: () => (busy ? ["mod+Shift+e", "Escape"] : ["mod+Shift+e"]),
     /** @param {UiNode} field */
     wrap(field) {
+      const spins = buttons.spins("loom-polish", busy)
       const undoing = !!undo && editor.Text() === undo.result
       if (!busy && !undoing && !shown.Get().enabled) return field
       const label = busy ? "Cancel polishing" : undoing ? "Undo" : "Polish writing (⌘/Ctrl+Shift+E)"
@@ -93,12 +96,12 @@ function polishField(ctx, rpc, editor, change) {
               center: true,
               fill: "bg-base",
               hover: "surface-hover",
-              opacity: busy || undoing ? 1 : 0.7,
+              opacity: spins || undoing ? 1 : 0.7,
               onPress: () => (busy ? cancel() : undoing ? restore() : void polish()),
             },
             [
-              busy
-                ? ui.loader({ size: 12 })
+              spins
+                ? ui.loader({ size: 14 })
                 : undoing
                   ? ui.text("Undo", { size: 11 })
                   : ui.icon("opencode-worktree-sidebar:loom-polish", { size: 14 }),

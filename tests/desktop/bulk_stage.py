@@ -42,7 +42,7 @@ def check_bulk_stage(out, env, repo, git, launch, tap, key):
     env["OPENCODE_BROWSER_LIVE_TEST"] = "1"
     count = "loom-changes-" + str(repo)
     files = launch("files", [tap(count, 2.6)], 20)
-    assert files[count]["label"] == f"Changes · {len(paths)}"
+    assert files[count]["label"] == f"{len(paths)} changed files · Changes"
     assert not staged()
     # Center of Stage all beside the compact “0 staged” count.
     stage = launch("stage", [click(878, 654, 6)], 13)

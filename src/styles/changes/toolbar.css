@@ -9,7 +9,8 @@
   container-type: inline-size;
 }
 
-.wcp:focus {
+.wcp:focus,
+.wcp-diff:focus {
   outline: none;
 }
 

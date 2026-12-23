@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { flatten, host, loadGui } from "../support/native-host"
 import { blocks, links, githubLink, githubImage } from "../../gui/pr-markdown"
 
 const repo = "example/demo"
@@ -54,4 +55,47 @@ test("GitHub alert, tasks and suggestion blocks are kept separate from code", ()
   const long = blocks("x".repeat(63999) + "😀", repo, false)
   expect(long[0].source).toHaveLength(63999)
   expect(long[1].source).toContain("shortened")
+})
+
+test("checkboxes keep GitHub's numbering around alerts and quotes, and can't be ticked when the count disagrees", () => {
+  const tasks = (body, suggestions = false) =>
+    blocks(body, repo, suggestions).flatMap((b) => (b.kind === "task" ? [[b.text, b.index]] : []))
+  expect(tasks("- [ ] First\n\n> [!NOTE]\n> - [ ] In the note\n> - [x] Also\n\n- [ ] Last")).toEqual([
+    ["First", 0],
+    ["Last", 3],
+  ])
+  expect(tasks("> > - [ ] Quoted\n\n> [!TIP]\n> > - [ ] Deeper\n\n- [ ] Last").at(-1)).toEqual(["Last", 2])
+  const split = "```suggestion\nx\n```\n"
+  expect(tasks(`- [ ] Before\n${split}- [ ] After`, true)).toEqual([
+    ["Before", 0],
+    ["After", 1],
+  ])
+  expect(tasks(`<!--\n${split}- [ ] Hidden\n-->\n- [ ] Real`, true).map(([, index]) => index)).toEqual([-1, -1])
+})
+
+test("a checklist item keeps the characters in names and commands, and its links open", () => {
+  const { ctx, state } = host()
+  const { markdownRenderer } = loadGui("pr-markdown.js")
+  const { System } = ctx.services
+  const markdown = markdownRenderer(
+    System,
+    ctx,
+    () => {},
+    () => {},
+  )
+  const link = "https://github.com/example/demo/pull/7"
+  const source = `- [ ] Rename max_retry_count to *_LIMIT in \`~/.config\`\n- [ ] See [the plan](${link}) and #7\n- [x] Plain`
+  const ticked = []
+  const rows = markdown.description(source, repo, (index) => () => ticked.push(index))
+  const nodes = rows.flatMap((row) => flatten(row.render()))
+  const boxes = nodes.filter((node) => node.type === "checkbox").map((node) => node.args[0])
+  const texts = nodes.filter((node) => node.type === "markdown").map((node) => node.args[0])
+  expect(texts[0].source).toBe("Rename max_retry_count to *_LIMIT in `~/.config`")
+  expect(texts[1].source).toBe(`See [the plan](${link}) and [#7](https://github.com/example/demo/issues/7)`)
+  expect(boxes.map((box) => box.text)).toEqual(["", "", "Plain"])
+  expect(boxes[0].label).toBe("Rename max_retry_count to *_LIMIT in `~/.config`")
+  texts[1].onLink({ href: link })
+  expect(state.external).toEqual([link])
+  boxes[1].onChange()
+  expect(ticked).toEqual([1])
 })

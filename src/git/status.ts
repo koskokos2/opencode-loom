@@ -154,6 +154,8 @@ export const parseStatus = (directory: string, output: string, watched: boolean)
   let upstream: string | undefined
   let changes = 0
   let unstaged = 0
+  // A file deleted from the index but still there comes as two records, like in the list of changes.
+  const deleted = new Set<string>()
   // Only the branch headers need strings. Walk the NUL-delimited status
   // records in place so a large new tree doesn't allocate a list of paths.
   let next = 0
@@ -165,7 +167,9 @@ export const parseStatus = (directory: string, output: string, watched: boolean)
     next = end + 1
     if (kind !== "#") {
       if (kind !== "1" && kind !== "2" && kind !== "?" && kind !== "u") continue
-      changes++
+      if (kind === "1" && output.startsWith("D.", offset + 2))
+        deleted.add(output.slice(offset, end).split(" ").slice(8).join(" "))
+      if (kind !== "?" || deleted.size === 0 || !deleted.has(output.slice(offset + 2, end))) changes++
       // "1 XY …" and "2 XY …" carry the worktree status in Y.
       if (kind === "?" || kind === "u" || output[offset + 3] !== ".") unstaged++
       if (kind === "2") {

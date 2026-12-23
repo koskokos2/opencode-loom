@@ -19,8 +19,9 @@ function recovery(ctx) {
     if (Dialog.IsOpen("git-output") || Dialog.IsOpen("git-activity") || Dialog.IsOpen("maintenance")) Dialog.Close()
     Layout.OpenDraft({ serverKey: "local", directory, prompt })
   }
-  /** @param {import("../src/git-recovery").FailureReport} report @param {RpcResults["gitPull"]} [result] */
-  function fix(report, result) {
+  /** @param {import("../src/git-recovery").FailureReport} report @param {RpcResults["gitPull"]} [result]
+   * @param {string} [folder] Where to work when the report's own folder may be gone. */
+  function fix(report, result, folder = report.directory) {
     const stash = result?.stashBackup || ""
     const key =
       stash && result?.mergeStep
@@ -28,7 +29,7 @@ function recovery(ctx) {
           ? "fix.reapplyPrompt"
           : "fix.stashedPrompt"
         : "fix.actionPrompt"
-    draft(report.directory, key, { action: report.action, stash }, failureReportText(report))
+    draft(folder, key, { action: report.action, stash }, failureReportText(report))
   }
   /** @param {import("../src/rpc/git-types").RepoHealth} health */
   function maintain(health) {

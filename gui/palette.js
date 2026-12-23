@@ -1,8 +1,10 @@
+const { statusLine } = require("./panel-state")
 const ui = require("@opencode/ui")
 const { scrollFades } = require("./scroll-fades")
 const { pickerKeys, sessionKeys } = require("./picker-keys")
 const { paletteQuery } = require("./generated/palette-query")
 const { results } = require("./palette-model")
+const { onLocalConnection } = require("./server-events")
 
 /** @typedef {ReturnType<typeof results>[number]} Result */
 /** @param {WindowContext} ctx @param {TreeData} data @param {TreeView} tree
@@ -10,11 +12,12 @@ const { results } = require("./palette-model")
  * @param {(tab:string,query?:string)=>void} switchTab */
 function createPalette(ctx, data, tree, prs, next, switchTab) {
   const matches = scrollFades(ctx, "surface-1")
-  const { Dialog, Sessions, System, Server, Tabs, Menu } = ctx.services
+  const { Dialog, Sessions, System, Server, Tabs, Menu, Toast } = ctx.services
   const editor = tree.popup
   const changed = ctx.CreateSignal()
   let active = false
   let revision = 0
+  let openings = 0
   let cursor = 0
   let selection = ""
   let rendered = ""
@@ -49,6 +52,8 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     if (!query.sprint) return
     const current = () => visible() && revision === token && text === editor.Text()
     timer = task.delay(0.3, () => {
+      // Every PR list shares the reads below, so typing on mustn't cancel them.
+      timer = undefined
       if (!current()) return
       void prs.records.readLists()
       if (prs.records.enabled.Get().shown) {
@@ -68,10 +73,11 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
     })
   }
   editor.Changed.Connect(search)
-  Server.Connected.Connect(search)
+  onLocalConnection(ctx, search)
   function start() {
     checkedSprint = false
     active = true
+    openings++
     search()
   }
   /** @param {Result} row */
@@ -81,10 +87,11 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
   /** @param {Result} row @param {UiEvent} [event] */
   async function actions(row, event) {
     if (!valid(row)) return
+    if (row.kind === "session" && row.item.draft) return
     if (row.kind === "session") return tree.sessionMenu(event, row.item, row.group, row.unread, true)
     if (row.kind === "folder") return tree.folderMenu(row.group, true, event)
     if (row.kind !== "link") return
-    const token = revision
+    const opening = openings
     const links = row.linked || []
     const id = await Menu.OpenAsync({
       ...(event ? { x: event.x, y: event.y } : { anchorKey: "loom-picker-search", align: "end" }),
@@ -98,19 +105,52 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
         { id: "copy", title: row.review ? "Copy PR link" : "Copy ticket link" },
       ],
     })
-    if (token !== revision || !valid(row)) return
+    // The row can leave the results behind its menu, which changes nothing about a link.
+    if (!visible() || opening !== openings) return
     const linked = links.find((_, i) => id === `linked-${i}`)
     if (linked) return System.OpenExternal(linked.url)
-    if (id === "reader" && row.review) return open(row)
+    if (id === "reader" && row.review) {
+      stop()
+      return run(row)
+    }
     if (id === "copy") System.CopyText(row.url)
     if (id === "open") System.OpenExternal(row.url)
+  }
+  /** Why a Git command would be ignored. They say nothing themselves. @param {Result} row */
+  function refusal(row) {
+    if (row.kind !== "git" && row.kind !== "worktree-create") return
+    const { path } = row.group
+    if (row.kind === "worktree-create") {
+      if (!Server.IsLive()) return "OpenCode's server is disconnected. Try again once it reconnects."
+      if (!data.projects().some((project) => project.directories.includes(path)))
+        return "OpenCode no longer lists this folder. Refresh and try again."
+    } else if (tree.git.running.has(path)) return
+    try {
+      tree.git.reserve(path)()
+    } catch (error) {
+      return error instanceof Error ? error.message : "Another Git action is running in this folder."
+    }
   }
   /** @param {Result} row */
   function open(row) {
     if (!valid(row)) return
     if (row.kind === "folder") return void actions(row)
     if (row.kind === "tab") return switchTab(row.tab, row.query)
+    const problem = refusal(row)
+    if (problem) return Toast.Error(problem)
     stop()
+    const token = revision
+    // Dialogs close after the press. One still open here means the command did nothing.
+    task.defer(() => {
+      if (revision !== token || !Dialog.IsOpen("switcher")) return
+      active = true
+      search()
+      Toast.Error(`“${row.title}” didn't start. Wait for the current action to finish and try again.`)
+    })
+    run(row)
+  }
+  /** @param {Result} row */
+  function run(row) {
     if (row.kind === "next") return next()
     if (row.kind === "maintenance") return tree.git.maintenance.open()
     if (row.kind === "watcher") return tree.git.watcher(row.group.path)
@@ -233,15 +273,18 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
           },
         }),
       )
-    else
+    else {
+      const waiting = (listing || loading) && paletteQuery(text).sprint
       body.push(
-        ui.text(
-          (listing || loading) && paletteQuery(text).sprint
-            ? "Searching…"
-            : "No matches. Try repo:, branch:, is:, has:, pr:, #, @ or >.",
-          { size: 13, color: "text-muted", pad: 12, wrap: true },
-        ),
+        statusLine(waiting ? "Searching" : "No matches. Try repo:, branch:, is:, has:, pr:, #, @ or >.", {
+          busy: waiting,
+          px: 12,
+          slot: 10,
+          gap: 8,
+          h: 40,
+        }),
       )
+    }
     return ui.col({ key: "loom-popup", w: "full", h: "full", clip: true }, body)
   }
   return { start, stop, render }

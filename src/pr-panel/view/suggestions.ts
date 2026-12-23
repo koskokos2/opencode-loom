@@ -4,6 +4,8 @@ import type { ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import { suggestionTarget } from "../thread-text"
 import type { Details } from "../types"
+import { clicked } from "./clicked"
+import { lostReply, reportUnconfirmed } from "./failure"
 
 export type SuggestionsDeps = {
   ask: (currentPr: Details, threads: readonly ReviewThread[], mode?: "assess" | "fix") => void
@@ -19,12 +21,14 @@ export function createSuggestions(input: SuggestionsDeps) {
 
   type ThreadComment = ReviewThread["comments"][number]
   const commitSuggestion = async (
-    currentPr: Details,
-    thread: ReviewThread,
+    shown: Details,
+    shownThread: ReviewThread,
     comment: ThreadComment,
     target: { start: number; lines: string[] },
     replacement: string[],
   ) => {
+    const currentPr = clicked(shown)
+    const thread = clicked(shownThread)
     const rpc = deps.rpc()
     if (!rpc) return
     // GitHub credits the reviewer the same way when you commit a suggestion there.
@@ -33,6 +37,7 @@ export function createSuggestions(input: SuggestionsDeps) {
         ? `\n\nCo-authored-by: ${comment.author} <${comment.authorId}+${comment.author}@users.noreply.github.com>`
         : ""
     const fail = (output: string) =>
+      reportUnconfirmed(ctx, output, load) ||
       ctx.toast.show({
         variant: "error",
         title: ctx.t("pr.suggestionFailed"),
@@ -58,7 +63,7 @@ export function createSuggestions(input: SuggestionsDeps) {
       ctx.toast.show({ title: ctx.t("pr.suggestionCommitted") })
       await load()
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause))
     }
   }
   // Committing on GitHub needs the lines the suggestion replaces to still be where the thread is, push access, and
@@ -81,6 +86,7 @@ export function createSuggestions(input: SuggestionsDeps) {
     const rpc = deps.rpc()
     if (!rpc) return false
     const fail = (output: string) =>
+      reportUnconfirmed(ctx, output, load) ||
       ctx.toast.show({ variant: "error", title: ctx.t("pr.taskFailed"), description: output })
     try {
       const result = await rpc.githubSetCommentTask({
@@ -96,7 +102,7 @@ export function createSuggestions(input: SuggestionsDeps) {
       await load()
       return true
     } catch (cause) {
-      fail(String(cause))
+      fail(lostReply(cause))
       return false
     }
   }

@@ -4,8 +4,10 @@ import type { PromptKey, PromptVars } from "../../prompts"
 import type { PrCheck, PrConversationComment, ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
 import { firstLine } from "../first-line"
+import { inRepo, onPrBranch } from "../pr-branch"
 import { handles, threadText } from "../thread-text"
 import type { Details, PrTarget } from "../types"
+import { clicked } from "./clicked"
 
 export type AskAgentDeps = {
   copiedPath: Accessor<string | undefined>
@@ -108,58 +110,85 @@ export function createAskAgent(input: AskAgentDeps) {
     return `${text}\n\n${ctx.t("pr.forkPushNote", { branch, head, repo: tracking.slice(0, split) })}`
   }
 
+  // The folder's remotes are read when asked, as they can change. Without an answer, only a fork's PR on a branch the
+  // base repository may also have is refused.
+  const onOwnBranch = async (currentPr: Details) => {
+    const { directory } = props
+    const found = await deps
+      .rpc()
+      ?.githubFolderRepos({ directories: [directory] })
+      .catch(() => undefined)
+    const origin = found?.repos[directory]
+    const repos = [...(origin ? [origin] : []), ...(found?.remotes[directory] ?? [])]
+    if (repos.length > 0 && !repos.some((repo) => inRepo(currentPr, repo))) return false
+    return onPrBranch(currentPr, { ...deps.gitStateOf(directory), branch: deps.branchOf(directory) }, origin)
+  }
+  // Asks the agent for work it pushes, which only reaches the PR from the PR's own branch.
+  const sendFix = async (
+    shown: Details,
+    text: string,
+    key: PromptKey,
+    icon: IconName,
+    vars?: PromptVars,
+    sent?: () => void,
+  ) => {
+    const currentPr = clicked(shown)
+    const { sessionID, directory } = props
+    const allowed = await onOwnBranch(currentPr)
+    if (props.sessionID !== sessionID || props.directory !== directory) return
+    if (!allowed) {
+      ctx.toast.show({ variant: "error", title: ctx.t("pr.fixNeedsCheckout") })
+      return
+    }
+    sent?.()
+    sendQuote(currentPr, text, pushPrompt(currentPr, key, vars), icon)
+  }
+
   const ask = (currentPr: Details, threads: readonly ReviewThread[], mode: "assess" | "fix" = "assess") => {
     if (threads.length === 0) return
+    const text = [
+      prHeader(currentPr),
+      ...threads.map((thread) =>
+        mode === "fix" ? `${threadText(thread)}\n\n${handles(currentPr, thread)}` : threadText(thread),
+      ),
+    ].join("\n\n---\n\n")
+    if (mode === "fix") {
+      const asked = threads.map(clicked)
+      void sendFix(currentPr, text, "pr.fixPrompt", "comment", undefined, () => markThreadsSeen(asked))
+      return
+    }
     markThreadsSeen(threads)
-    sendQuote(
-      currentPr,
-      [
-        `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})`,
-        ...threads.map((thread) =>
-          mode === "fix" ? `${threadText(thread)}\n\n${handles(currentPr, thread)}` : threadText(thread),
-        ),
-      ].join("\n\n---\n\n"),
-      mode === "fix" ? pushPrompt(currentPr, "pr.fixPrompt") : deps.prompt("pr.askPrompt"),
-    )
+    sendQuote(currentPr, text, deps.prompt("pr.askPrompt"))
   }
 
   const askConversation = (currentPr: Details, comment: PrConversationComment, mode: "assess" | "fix") => {
-    const header = `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})`
     const label = comment.role ? ` (${comment.role})` : ""
-    sendQuote(
-      currentPr,
-      `${header}\n\n@${comment.author}${label} (${comment.url}):\n${comment.body.trim()}`,
-      mode === "fix" ? pushPrompt(currentPr, "pr.fixPrompt") : deps.prompt("pr.askPrompt"),
-      mode === "fix" ? "edit" : "comment",
-    )
+    const text = `${prHeader(currentPr)}\n\n@${comment.author}${label} (${comment.url}):\n${comment.body.trim()}`
+    if (mode === "fix") void sendFix(currentPr, text, "pr.fixPrompt", "edit")
+    else sendQuote(currentPr, text, deps.prompt("pr.askPrompt"))
   }
 
   const fixCi = (currentPr: Details, failing: readonly PrCheck[]) => {
     if (failing.length === 0) return
     const list = failing.map((check) => `- ${check.name}${check.url ? ` (${check.url})` : ""}`).join("\n")
-    sendQuote(
-      currentPr,
-      `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})\n\nFailing CI checks:\n${list}`,
-      pushPrompt(currentPr, "pr.fixCiPrompt", { count: failing.length }),
-      "edit",
-    )
+    void sendFix(currentPr, `${prHeader(currentPr)}\n\nFailing CI checks:\n${list}`, "pr.fixCiPrompt", "edit", {
+      count: failing.length,
+    })
   }
 
   const fixConflicts = (currentPr: Details) => {
-    sendQuote(
-      currentPr,
-      `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})\n\nMergeable state: CONFLICTING`,
-      pushPrompt(currentPr, "pr.updateBasePrompt", { base: currentPr.base }),
-      "edit",
-    )
+    void sendFix(currentPr, `${prHeader(currentPr)}\n\nMergeable state: CONFLICTING`, "pr.updateBasePrompt", "edit", {
+      base: currentPr.base,
+    })
   }
 
   const mergeBase = (currentPr: Details) => {
-    sendQuote(
+    void sendFix(
       currentPr,
-      `${currentPr.repo}#${currentPr.number}: ${currentPr.title} (${currentPr.branch} → ${currentPr.base}, ${currentPr.url})\n\nMerge state: ${currentPr.mergeState || "UNKNOWN"}${currentPr.behindBy ? `, ${currentPr.behindBy} commits behind ${currentPr.base}` : ""}`,
-      pushPrompt(currentPr, "pr.updateBasePrompt", { base: currentPr.base }),
+      `${prHeader(currentPr)}\n\nMerge state: ${currentPr.mergeState || "UNKNOWN"}${currentPr.behindBy ? `, ${currentPr.behindBy} commits behind ${currentPr.base}` : ""}`,
+      "pr.updateBasePrompt",
       "edit",
+      { base: currentPr.base },
     )
   }
 

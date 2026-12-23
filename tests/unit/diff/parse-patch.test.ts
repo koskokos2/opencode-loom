@@ -102,8 +102,8 @@ describe("parsePatch", () => {
     ])
   })
 
-  test("blank lines and unknown prefixes inside a hunk are skipped", () => {
-    expect(parsePatch(hunk("@@ -1,2 +1,2 @@", " a", "", "?junk", " b"))).toEqual([
+  test("unknown prefixes inside a hunk and blank lines after it are skipped", () => {
+    expect(parsePatch(hunk("@@ -1,2 +1,2 @@", " a", "?junk", " b", ""))).toEqual([
       { kind: "context", text: "a", old: 1, new: 1 },
       { kind: "context", text: "b", old: 2, new: 2 },
     ])
@@ -146,5 +146,35 @@ describe("parsePatch", () => {
       ["line 4", 3],
       ["line 24", 17],
     ])
+  })
+
+  test("an unchanged empty line counts when git leaves its space out", () => {
+    const repo = createRepo({ files: { "a.txt": "one\n\ntwo\nthree\n" }, name: "blank" })
+    repo.git("config", "diff.suppressBlankEmpty", "true")
+    repo.write("a.txt", "one\n\ntwo\nTHREE\n")
+    expect(parsePatch(gitRaw(repo.dir, ["diff", "--", "a.txt"]))).toEqual([
+      { kind: "context", text: "one", old: 1, new: 1 },
+      { kind: "context", text: "", old: 2, new: 2 },
+      { kind: "context", text: "two", old: 3, new: 3 },
+      { kind: "del", text: "three", old: 4 },
+      { kind: "add", text: "THREE", new: 4 },
+    ])
+  })
+
+  test("the headers of a second patch for the same path aren't lines of the first", () => {
+    const patch = [
+      "diff --git a/link b/link",
+      "deleted file mode 100644",
+      "--- a/link",
+      "+++ /dev/null",
+      hunk("@@ -1 +0,0 @@", "-text"),
+      "diff --git a/link b/link",
+      "new file mode 120000",
+      "--- /dev/null",
+      "+++ b/link",
+      hunk("@@ -0,0 +1 @@", "+target"),
+      "\\ No newline at end of file",
+    ].join("\n")
+    expect(parsePatch(patch).map((line) => `${line.kind} ${line.text}`)).toEqual(["del text", "add target"])
   })
 })

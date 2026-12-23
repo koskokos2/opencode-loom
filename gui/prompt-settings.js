@@ -39,9 +39,14 @@ function promptSettings(ctx) {
   let key = "changes.explainPrompt"
   /** @type {Edit|undefined} */
   let initial
+  let editing = false
+  /** The edit was left with Escape or a click outside, and is back. */
+  let restored = false
   const saved = () => prompts.Get().list.find((p) => p.key === key)
   /** @param {Key} next */
   function select(next) {
+    editing = true
+    restored = false
     key = next
     initial = saved()
     editor.SetText(initial?.text || defaults[key])
@@ -58,16 +63,24 @@ function promptSettings(ctx) {
       if (!confirmed || initial !== before) return
     }
     if (JSON.stringify(initial) !== JSON.stringify(saved()))
-      return Toast.Error("This prompt changed in another window. Copy your draft and reopen the editor.")
+      return Toast.Error("This prompt changed in another window. Copy your draft, press Cancel and reopen the editor.")
     try {
       prompts.Set({ list: updatePrompt(prompts.Get().list, key, editor.Text()) })
-      Dialog.Close()
+      close()
     } catch (error) {
       Toast.Error(error instanceof Error ? error.message : "Could not save prompt.")
     }
   }
+  const edited = () => editor.Text() !== (initial?.text || defaults[key])
+  function close() {
+    editing = false
+    Dialog.Close()
+  }
   function open() {
-    select(key)
+    if (editing && edited()) {
+      restored = true
+      changed.Fire()
+    } else select(key)
     Dialog.Open("agent-prompts")
   }
   function render() {
@@ -86,8 +99,7 @@ function promptSettings(ctx) {
         onChange: ({ value }) => {
           const next = EDITABLE_PROMPTS.find((p) => p.key === value)
           if (!next || next.key === key) return
-          if (editor.Text() !== (initial?.text || defaults[key]))
-            return Toast.Error("Save or cancel this edit before changing prompts.")
+          if (edited()) return Toast.Error("Save or cancel this edit before changing prompts.")
           select(next.key)
         },
       }),
@@ -98,6 +110,9 @@ function promptSettings(ctx) {
         { size: 13, wrap: true, w: "full" },
       ),
       ...(vars ? [ui.text("Filled in when used: " + vars, { size: 13, wrap: true, w: "full" })] : []),
+      ...(restored && edited()
+        ? [ui.text("Your unsaved edit is still here. Save or cancel it.", { size: 13, wrap: true, w: "full" })]
+        : []),
       ...(initial && initial.base !== defaults[key]
         ? [
             ui.text("The default changed since your last edit. Reset to preview it before saving.", {
@@ -124,7 +139,7 @@ function promptSettings(ctx) {
           variant: "ghost-muted",
           onPress: () => editor.SetText(defaults[key]),
         }),
-        ui.button({ key: "loom-prompt-cancel", text: "Cancel", onPress: () => Dialog.Close() }),
+        ui.button({ key: "loom-prompt-cancel", text: "Cancel", onPress: close }),
         ui.button({ key: "loom-prompt-save", text: "Save", variant: "neutral", onPress: () => void save() }),
       ]),
     ])

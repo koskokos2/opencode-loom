@@ -20,8 +20,9 @@ def seeded(out, gui, name, values):
 def instrument_changes(plugin, script, *, replace=False):
     init = plugin / "init.js"
     code = init.read_text()
-    call = next(line for line in code.splitlines() if line.strip().startswith("installChanges("))
-    init.write_text(code.replace(call, script if replace else call + "\n" + script, 1))
+    call = next(line for line in code.splitlines() if "= installChanges(" in line)
+    stub = "  const changes = { observePr() {} }\n"
+    init.write_text(code.replace(call, stub + script if replace else call + "\n" + script, 1))
 
 
 def option(rows, label):
@@ -75,7 +76,8 @@ def check_filters(out, run, tap, key):
     assert "loom-filter-reset" not in reset and reset["loom-filter-idle"]["label"].endswith(", unchecked")
     choice = run("filter-age", start + [tap("loom-filter-age-21", 0.9)], "sessions")
     assert choice["loom-filter-idle"]["label"].endswith(", checked")
-    keyboard = start + [key("Tab", 0.8), key("ArrowDown", 1), key("Enter", 1.2)]
+    # The panel opens with its first filter focused.
+    keyboard = start + [key("ArrowDown", 1), key("Enter", 1.2)]
     assert "loom-filter-reset" in run("filter-keys", keyboard, "sessions")
     closed = run("filter-escape", enable + [key("Escape", 1.3)], "sessions")
     assert "loom-filter-idle" not in closed and closed["loom-filter-options"]["focused"]
@@ -176,8 +178,36 @@ def check_close_draft(out, run, tap, key):
             assert run("draft-reopen", reopen)["prompt"]["text"] == typed["text"]
 
 
+def check_draft_focus(out, run, tap, key):
+    """Closing the draft on screen from Sessions must not hand the keyboard to the composer behind it."""
+    rows = run("focus-start")
+    first, second = [k for k in rows if k and k.startswith("loom-add-")][:2]
+    note = "Unsent note"
+    drafts = [
+        tap(first, 0.5),
+        {"type": "type", "text": note, "t": 0.9},
+        tap(second, 1.5),
+        key("e", 2, cmd=True, shift=True),
+    ]
+    shown = run("focus-drafts", drafts, fixture_at=2.8)
+    closes = [k for k in shown if k and k.startswith("loom-popup-close-draft-")]
+    assert len(closes) == 2
+    [active] = [k for k in closes if shown[k.replace("close-draft", "session")].get("itemSelected")]
+    x, y, w, h = shown[active]["rect"]
+    point = {"x": x + w / 2, "y": y + h / 2}
+    close = drafts + [{"type": "move", "t": 2.7, **point}, {"type": "tap", "t": 3, **point}]
+    search = close + [{"type": "type", "text": "zebra", "t": 3.5}]
+    typed = run("focus-typed", search, fixture_at=4.2)
+    assert typed["prompt"]["text"] == note, typed["prompt"]["text"]
+    assert "zebra" in [e.get("text") for e in elements(out, "focus-typed")]
+    # Nothing matches, so Enter can only do something if it reaches the composer.
+    entered = run("focus-enter", search + [key("Enter", 4)], fixture_at=4.8)
+    assert entered["prompt"]["text"] == note and "loom-popup-active" in entered
+
+
 def check_sidebar(out, run, tap, key, menu, gui):
     check_close_draft(out, run, tap, key)
+    check_draft_focus(out, run, tap, key)
     search = [key("s", 1.35, cmd=True, alt=True), {"type": "type", "t": 1.7, "text": "Retry uploads"}]
     for name, events, mode, width in [
         ("fitted", menu("sessions"), "sessions", 1200),
@@ -426,6 +456,7 @@ def check_live_sidebar(out, run, tap, key, menu, gui, repo, env, git, url, reque
             ],
             at=6,
             live=active,
+            exact=True,
         )
         newest = change.result()
     assert titles(rows) == [newest["title"], "Shared later", earlier["title"]], titles(rows)
@@ -448,6 +479,7 @@ def check_live_sidebar(out, run, tap, key, menu, gui, repo, env, git, url, reque
             menu("side") + [tap("loom-filter-options", 3.65, secondary=True), tap("popup-item-refresh", 4.1)],
             at=7,
             live=active,
+            exact=True,
         )
         change.result()
     assert "loom-dir-" + str(old) not in rows

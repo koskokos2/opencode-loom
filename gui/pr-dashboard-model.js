@@ -19,7 +19,9 @@ function valid(item) {
 }
 /** @param {string} text */
 function pasted(text) {
-  const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)(?:[/?#][^\s]*)?$/i.exec(text.trim())
+  const match = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)(?:[/?#][^\s]*)?$/i.exec(
+    text.trim(),
+  )
   if (!match) return
   const ref = { repo: match[1], number: Number(match[2]) }
   if (valid(ref)) return ref
@@ -62,7 +64,7 @@ function factRows(pr, requested, unread) {
   if (pr.checks === "SUCCESS") add("Checks passed", "good")
   if (pr.mergeState === "DIRTY") add("Conflicts", "bad")
   if (pr.mergeState === "BEHIND") add("Behind base, blocks merging")
-  if (pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") add("Ready to merge", "good")
+  if ((pr.mergeState === "CLEAN" || pr.mergeState === "HAS_HOOKS") && !pr.moreThreads) add("Ready to merge", "good")
   // GitHub doesn't say which rule blocks, so that shows only when nothing else accounts for it.
   const explained =
     pr.review === "REVIEW_REQUIRED" ||

@@ -39,15 +39,11 @@ function groupEditor(ctx, data) {
   let editing = false
   let category = ""
   let fromPopup = false
-  /** @type {TaskHandle|undefined} */
-  let restore
-  ctx.Disposing.Connect(() => restore?.cancel())
+  /** Finished with a group opened from Sessions. */
+  const returned = ctx.CreateSignal()
   function dismissed() {
     draft = undefined
-    if (fromPopup)
-      restore = task.delay(0.05, () => {
-        if (!Dialog.AnyOpen()) Dialog.Open("switcher")
-      })
+    if (fromPopup) returned.Fire()
     fromPopup = false
   }
   function close() {
@@ -293,6 +289,6 @@ function groupEditor(ctx, data) {
     search.SetText("")
     Dialog.Open("folder-group")
   }
-  return { open, image }
+  return { open, image, returned }
 }
 module.exports = { groupEditor, tint }

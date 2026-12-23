@@ -4,10 +4,19 @@ from groups import plain_menu
 from sidebar import elements
 
 
+WAITING = (
+    "Retry uploads after a dropped connection",
+    "Profile scroll jank in long transcripts",
+    "Pin the linker version",
+    "Drop the old nightly target",
+    "Plan the toolchain rollout",
+)
+
+
 def check_inbox(out, launch, tap, key):
     # A permission request needs attention once it has been pending for 1.2 seconds.
     def run(name, events):
-        return launch(name, [{**event, "t": event["t"] + 1.5} for event in events])
+        return launch(name, [{**event, "t": event["t"] + 1.5} for event in events], waiting=WAITING)
 
     start = [key("i", 0.45, cmd=True, alt=True)]
     rows = run("inbox", start)

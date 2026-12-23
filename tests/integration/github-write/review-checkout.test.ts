@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { realpathSync, writeFileSync } from "node:fs"
+import { existsSync, realpathSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fakeGh, ghCalls, type GhRule } from "../../support/fake-gh"
 import { createRemotePair, createRepo, tempDir, type Repo } from "../../support/git-fixture"
-import type { ReviewCheckout } from "../../support/seams"
+import type { GitResult, ReviewCheckout } from "../../support/seams"
+import { installHook } from "../changes/helpers"
 import { call, usePlugin } from "./helpers"
 
 const host = usePlugin()
@@ -169,6 +170,116 @@ describe("checking a pull request out for review", () => {
     expect(streamed()).toBe("fatal: couldn't find remote ref refs/pull/7/head\n")
   })
 
+  describe("with a post-checkout hook that fails", () => {
+    // The git commands gh runs for a PR branch in the same repository, stopping like gh at the first that fails.
+    const ghCheckout = (first: string) =>
+      checkoutRule({
+        run: `if git show-ref --verify --quiet refs/heads/feature/login
+then git checkout feature/login && git merge --ff-only refs/remotes/origin/feature/login
+else ${first}; fi`,
+      })
+    const failingHook = (local: Repo) =>
+      installHook(local, "post-checkout", 'echo "git-lfs was not found on your path." >&2\nexit 2')
+    function pullRequest() {
+      const { remote, upstream, local } = createRemotePair()
+      upstream.git("switch", "-q", "-c", "feature/login")
+      const old = upstream.commit("Start login", { "login.txt": "one\n" })
+      const head = upstream.commit("Finish login", { "login.txt": "two\n" })
+      upstream.git("push", "-q", "origin", "feature/login")
+      local.git("fetch", "-q")
+      return { local: onGitHub(local, remote), old, head }
+    }
+    const track = "git checkout -b feature/login --track origin/feature/login"
+
+    test("still checks the PR out, says so, and fetches the base", async () => {
+      const { local, head } = pullRequest()
+      failingHook(local)
+      fakeGh([prLookup(), ghCheckout(track)])
+      const result = await review(local.dir)
+      expect(result).toMatchObject({ ok: true, branch: "feature/login", base: "main" })
+      expect(result.output).toContain("warning: Switched to feature/login, but its post-checkout hook failed.")
+      expect(local.branch()).toBe("feature/login")
+      expect(local.head()).toBe(head)
+    })
+
+    test("brings an existing local branch up to the PR", async () => {
+      const { local, old, head } = pullRequest()
+      local.git("branch", "--track", "feature/login", "origin/feature/login")
+      local.git("branch", "-f", "feature/login", old)
+      failingHook(local)
+      fakeGh([prLookup(), ghCheckout(track)])
+      expect((await review(local.dir)).ok).toBe(true)
+      expect(local.head()).toBe(head)
+    })
+
+    test("still reports a branch that can't be brought up to the PR", async () => {
+      const { local, old } = pullRequest()
+      local.git("switch", "-q", "-c", "feature/login", old)
+      const own = local.commit("My own change", { "mine.txt": "mine\n" })
+      local.git("switch", "-q", "main")
+      failingHook(local)
+      fakeGh([prLookup(), ghCheckout(track)])
+      expect(await review(local.dir)).toMatchObject({ ok: false, reason: "error", branch: "feature/login" })
+      expect(local.head()).toBe(own)
+    })
+
+    test("isn't blamed when gh first stopped for another reason", async () => {
+      const { local, old } = pullRequest()
+      local.git("switch", "-q", "-c", "feature/login", "--track", "origin/feature/login")
+      local.git("reset", "-q", "--hard", old)
+      const log = local.path(".git/hook-ran")
+      installHook(local, "post-checkout", `touch "${log}"`)
+      const tried = local.path(".git/tried")
+      fakeGh([
+        prLookup(),
+        checkoutRule({
+          run: `git checkout feature/login; if [ -e "${tried}" ]; then exit 0; fi; touch "${tried}"; echo "connection reset" >&2; exit 1`,
+        }),
+      ])
+      const result = await review(local.dir)
+      expect(result).toMatchObject({ ok: false, reason: "error" })
+      expect(result.output).toContain("connection reset")
+      expect(result.output).not.toContain("hook failed")
+      expect(existsSync(log)).toBe(true)
+    })
+  })
+
+  test("a nested worktree that isn't ignored doesn't count as an uncommitted change", async () => {
+    const local = githubRepo()
+    local.git("worktree", "add", "-q", "-b", "nested", local.path(".worktrees/nested"))
+    fakeGh([prLookup(), checkoutRule()])
+    expect((await review(local.dir)).ok).toBe(true)
+  })
+
+  test("checks out after a backup that brought ignored files into view", async () => {
+    const local = githubRepo()
+    local.write(".gitignore", "*.log\n").write("debug.log", "log\n")
+    expect(await call<GitResult>(host, "gitDiscardAll", { directory: local.dir })).toMatchObject({ ok: true })
+    fakeGh([prLookup(), checkoutRule()])
+    expect((await review(local.dir)).ok).toBe(true)
+    local.write("notes.txt", "draft\n")
+    expect(await review(local.dir)).toMatchObject({ ok: false, reason: "dirty", output: "?? notes.txt" })
+    expect(local.read("debug.log")).toBe("log\n")
+  })
+
+  for (const known of [true, false])
+    test(`refuses to overwrite an ignored file the PR ${known ? "or its local branch has" : "has, before it was ever fetched"}`, async () => {
+      const { remote, upstream, local } = createRemotePair({ ".gitignore": "*.env\n" })
+      onGitHub(local, remote)
+      upstream.git("switch", "-q", "-c", "feature/login")
+      upstream.write("local.env", "theirs\n").git("add", "-f", "local.env")
+      upstream.commit("Track")
+      upstream.git("push", "-q", "origin", known ? "feature/login" : "feature/login:refs/pull/7/head")
+      if (known) local.git("fetch", "-q")
+      if (known) local.git("branch", "feature/login", "origin/feature/login")
+      local.write("local.env", "mine\n")
+      fakeGh([prLookup(), checkoutRule()])
+      const result = await review(local.dir)
+      expect(result).toMatchObject({ ok: false, reason: "error", branch: "feature/login" })
+      expect(result.output).toContain("Checking out #7 would overwrite local.env")
+      expect(ghCalls().filter((ghCall) => ghCall.args.includes("checkout"))).toEqual([])
+    })
+
   test("refuses a folder with uncommitted changes before asking GitHub", async () => {
     const local = githubRepo()
     local.write("notes.txt", "draft\n")
@@ -181,7 +292,34 @@ describe("checking a pull request out for review", () => {
     const local = githubRepo()
     fakeGh([prLookup(), checkoutRule()])
     expect(await review(local.dir, { repo: "acme/api" })).toEqual({ ok: false, reason: "mismatch", output: "acme/web" })
-    expect(ghCalls()).toEqual([])
+    expect(ghCalls().filter((ghCall) => ghCall.args.includes("checkout"))).toEqual([])
+  })
+
+  test("checks a PR out in a fork's clone, and fetches its base from the remote that has it", async () => {
+    const { remote, upstream, local } = createRemotePair()
+    onGitHub(local, remote)
+    local.git("remote", "rename", "origin", "upstream")
+    local.git("remote", "add", "origin", "git@github.com:octo/web.git")
+    local.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    const forked = local.head()
+    const base = upstream.commit("Base moved", { "base.txt": "new\n" })
+    upstream.git("push", "-q", "origin", "main")
+    fakeGh([prLookup(), checkoutRule()])
+    expect(await review(local.dir)).toMatchObject({ ok: true, branch: "feature/login", base: "main" })
+    expect(ghCalls().at(-1)?.args.slice(0, 5)).toEqual(["pr", "checkout", "7", "--repo", "acme/web"])
+    expect(local.git("rev-parse", "upstream/main")).toBe(base)
+    expect(local.git("rev-parse", "origin/main")).toBe(forked)
+    local.git("remote", "remove", "upstream")
+    expect(await review(local.dir)).toEqual({ ok: false, reason: "mismatch", output: "octo/web" })
+  })
+
+  test("checks out a PR of a repository that was renamed since it was cloned", async () => {
+    const local = githubRepo()
+    local.git("config", "remote.origin.url", "git@github.com:acme/before-rename.git")
+    const now = { nameWithOwner: "acme/after-rename" }
+    fakeGh([{ args: ["/query \\{ r0: /"], json: { data: { r0: now, r1: now } } }, prLookup(), checkoutRule()])
+    expect(await review(local.dir, { repo: "acme/after-rename" })).toMatchObject({ ok: true, base: "main" })
+    expect(ghCalls().at(-1)?.args.slice(0, 5)).toEqual(["pr", "checkout", "7", "--repo", "acme/after-rename"])
   })
 
   test("a previous checkout cannot authorize the same folder after its origin changes", async () => {
@@ -190,7 +328,7 @@ describe("checking a pull request out for review", () => {
     expect((await review(local.dir)).ok).toBe(true)
     local.git("remote", "set-url", "origin", "git@github.com:example/other.git")
     expect(await review(local.dir)).toMatchObject({ ok: false, reason: "mismatch", output: "example/other" })
-    expect(ghCalls()).toHaveLength(2)
+    expect(ghCalls().filter((ghCall) => ghCall.args.includes("checkout"))).toHaveLength(1)
   })
 
   test("matches the repo name regardless of case", async () => {

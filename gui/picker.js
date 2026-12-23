@@ -159,6 +159,8 @@ function installPicker(ctx, data, tree, prs) {
     id: "picker-size",
     at: "window.overlay",
     render: (_, bounds) => {
+      // The one view that is always drawn, so a snooze can end while Sessions is closed.
+      inbox.watch()
       if (!bounds.height || !Number.isFinite(bounds.height)) return null
       const next = Math.min(640, Math.round(bounds.height * 0.7))
       if (height !== next) {
@@ -170,6 +172,8 @@ function installPicker(ctx, data, tree, prs) {
   })
   /** @type {TaskHandle|undefined} */
   let focus
+  /** @type {TaskHandle|undefined} */
+  let restore
   const editors = new Map([
     ["all", tree.popup],
     ["active", inbox.editor],
@@ -177,12 +181,14 @@ function installPicker(ctx, data, tree, prs) {
     ["messages", history.editor],
     ["prs", prs.picker.editor],
   ])
+  const release = keepKeyboard(ctx, data, changed, editors, () => selected)
   function visible() {
     const shown = tabs.filter((tab) => !visibility.Get().hidden.includes(tab.id))
     return shown.length ? shown : tabs.slice(0, 1)
   }
   function close() {
     focus?.cancel()
+    release()
     history.stop()
     palette.stop()
     prs.picker.show(false)
@@ -217,7 +223,8 @@ function installPicker(ctx, data, tree, prs) {
       close()
       return Dialog.Close()
     }
-    const wanted = initial.Get().open === "last" ? last.Get().tab : initial.Get().open
+    const start = initial.Get().open
+    const wanted = start === "last" ? last.Get().tab : start === "active" && inbox.empty() ? "all" : start
     const shown = visible()
     usedKeys = false
     showHints = hints.Get().uses < 3
@@ -231,8 +238,21 @@ function installPicker(ctx, data, tree, prs) {
     if (!Dialog.IsOpen("switcher")) tree.resetPopup()
     Dialog.Open("switcher")
     choose(id || (shown.some((t) => t.id === wanted) ? wanted : shown[0].id))
+    prs.records.opened()
     data.discover()
   }
+  function comeBack() {
+    restore?.cancel()
+    restore = task.delay(0.05, () => {
+      restore = undefined
+      if (Dialog.AnyOpen()) return
+      Dialog.Open("switcher")
+      choose(selected)
+    })
+  }
+  tree.aliases.cancelled.Connect(comeBack)
+  tree.groupReturned.Connect(comeBack)
+  ctx.Disposing.Connect(() => restore?.cancel())
   tree.search.KeyPressed.Connect((key) => {
     if (key === "alt+Enter") open("messages")
   })
@@ -316,17 +336,14 @@ function installPicker(ctx, data, tree, prs) {
         options: [
           { value: "last", label: "Last tab" },
           { value: "all", label: "All" },
-          { value: "active", label: "Inbox" },
+          { value: "active", label: "Inbox, when there are items" },
         ],
         onChange: ({ value }) => {
           if (value) initial.Set({ open: value })
         },
       }),
   })
-  ctx.AddCommand({ id: "search-messages", title: "Loom: Search history", run: () => open("messages") })
-  ctx.AddCommand({ id: "loom-search", title: "Search Loom", run: () => open("all") })
-  ctx.AddCommand({ id: "loom-commands", title: "Loom commands", run: () => open("all", "> ") })
-  ctx.AddCommand({ id: "inbox", title: "Loom: Inbox", bind: "mod+alt+i", editable: true, run: () => open("active") })
+  addCommands(ctx, open)
   ctx.AddDialog({
     id: "switcher",
     title: "Sessions",
@@ -425,6 +442,67 @@ function installPicker(ctx, data, tree, prs) {
   })
   ctx.Disposing.Connect(close)
   return open
+}
+/** @param {WindowContext} ctx @param {(id:string,text?:string)=>void} open */
+function addCommands(ctx, open) {
+  ctx.AddCommand({ id: "search-messages", title: "Loom: Search history", run: () => open("messages") })
+  ctx.AddCommand({ id: "loom-search", title: "Search Loom", run: () => open("all") })
+  ctx.AddCommand({ id: "loom-commands", title: "Loom commands", run: () => open("all", "> ") })
+  ctx.AddCommand({ id: "inbox", title: "Loom: Inbox", bind: "mod+alt+i", editable: true, run: () => open("active") })
+}
+/** Closing a draft or unpinning in Sessions removes the pressed button, and Desktop can drop the keyboard more than once
+ * while the row leaves. Gives it back to the search until that settles. Returns a cancel for when Sessions closes or
+ * opens something above itself: Desktop still calls it open under a prompt.
+ * @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<WindowContext["CreateSignal"]>} changed @param {Map<string,Editor>} editors @param {()=>string} selected */
+function keepKeyboard(ctx, data, changed, editors, selected) {
+  const { Dialog, Tabs } = ctx.services
+  /** @type {TaskHandle|undefined} */
+  let timer
+  function check(tries = 10) {
+    timer = task.delay(0.05, () => {
+      const editor = editors.get(selected())
+      if (!editor || !Dialog.IsOpen("switcher")) return
+      if (!editor.Focused()) {
+        editor.Focus()
+        changed.Fire()
+      }
+      if (tries > 1) check(tries - 1)
+    })
+  }
+  for (const editor of editors.values())
+    editor.KeyPressed.Connect((key) => {
+      // These open a row's menu, and Move or Fork from there.
+      if (key === "mod+." || key === "Shift+Enter") timer?.cancel()
+    })
+  // Another window can unpin, and Loom closes old session tabs by itself. While Sessions is open in the window in use,
+  // only a press in it closes a draft or unpins.
+  let inUse = true
+  ctx.FocusChanged.Connect((focused) => {
+    inUse = focused
+    if (!focused) timer?.cancel()
+  })
+  /** @param {()=>string[]} list */
+  function watch(list) {
+    let before = list()
+    return () => {
+      const now = new Set(list())
+      const left = before.some((id) => !now.has(id))
+      before = [...now]
+      if (!left || !inUse || !Dialog.IsOpen("switcher")) return
+      timer?.cancel()
+      check()
+    }
+  }
+  Tabs.Changed.Connect(
+    watch(() => Tabs.List().flatMap((tab) => (tab.kind === "draft" && tab.server === "local" ? [tab.id] : []))),
+  )
+  data.pins.Changed.Connect(
+    watch(() => {
+      const { local, global } = data.pins.Get()
+      return [...local, ...global]
+    }),
+  )
+  return () => timer?.cancel()
 }
 /** @param {()=>void} onPress */
 function closeButton(onPress) {

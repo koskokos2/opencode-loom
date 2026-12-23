@@ -4,9 +4,46 @@ const { savedValue } = require("./stores")
 const { available, decode, createDraftOpener } = require("./draft-model")
 const { aliasEditor } = require("./alias-editor")
 const { addSetting } = require("./settings-page")
+const { onLocalServer, readLocalModels } = require("./local-models")
 
 /** @param {ModelAlias} alias */
 const describe = (alias) => [alias.providerID, alias.modelID, alias.variant].filter(Boolean).join(" · ")
+
+/** @param {{key:string,title:string,detail:string,disabled:boolean}} row @param {boolean} selected @param {()=>void} onPress */
+function aliasRow(row, selected, onPress) {
+  return ui.row(
+    {
+      key: row.key,
+      label: row.title,
+      role: "button",
+      selected,
+      focusable: !row.disabled,
+      h: 32,
+      align: "center",
+      w: "full",
+      gap: 6,
+      px: 8,
+      radius: 6,
+      hover: "surface-hover",
+      onPress: row.disabled ? undefined : onPress,
+    },
+    [
+      ui.text(row.title, {
+        size: 13,
+        color: row.disabled ? "text-muted" : "text-strong",
+        minW: 0,
+        truncate: true,
+      }),
+      ui.box({ grow: 1 }, []),
+      ui.text((row.disabled ? "Unavailable: " : "") + row.detail, {
+        size: 12,
+        color: "text-muted",
+        truncate: true,
+        minW: 0,
+      }),
+    ],
+  )
+}
 
 /** @param {WindowContext} ctx */
 function installAliases(ctx) {
@@ -24,6 +61,8 @@ function installAliases(ctx) {
   const remembered = savedValue(Store, "rememberAlias", { sidebar: "", popup: "" })
   const open = createDraftOpener(ctx)
   const changed = ctx.CreateSignal()
+  /** The alias step was dismissed after picking a folder in Sessions. */
+  const cancelled = ctx.CreateSignal()
   const editor = aliasEditor(ctx, aliases, () => changed.Fire())
   const filter = ctx.CreateEditor()
   let cursor = 0
@@ -33,11 +72,23 @@ function installAliases(ctx) {
   /** @type {{folder:Folder,source:"popup"|"sidebar",remember:boolean}|undefined} */
   let pending
   const list = () => aliases.Get().list
+  // Desktop lists only the models of the server on screen, while a new session always opens on the local one. The
+  // draft checks the model once its own server is showing.
+  const models = () =>
+    onLocalServer(ctx)
+      ? Models.List()
+      : list().map(({ providerID, modelID }) => ({ providerId: providerID, modelId: modelID }))
   async function save() {
     const model = Composer.Model()
     if (!model) {
       Toast.Error("Choose a model in the composer first.")
       return
+    }
+    if (!onLocalServer(ctx)) {
+      const found = await readLocalModels(ctx).catch(() => undefined)
+      if (!found) return Toast.Error("Could not check the local server's models. Try again.")
+      if (!found.models.some((m) => m.providerId === model.providerId && m.modelId === model.modelId))
+        return Toast.Error("Your local server doesn't have this model. Use Add alias to choose one it has.")
     }
     const name = await Dialog.PromptAsync({
       title: "Save current model as alias",
@@ -162,7 +213,7 @@ function installAliases(ctx) {
   /** @param {string} value */
   function pick(value) {
     if (!pending) return
-    const choice = decode(value, list(), Models.List())
+    const choice = decode(value, list(), models())
     if (!choice) return Toast.Error("That model is no longer available.")
     const { folder, source, remember } = pending
     pending = undefined
@@ -171,14 +222,14 @@ function installAliases(ctx) {
     open(folder.path, choice)
   }
   function choices() {
-    const models = Models.List()
+    const found = models()
     const query = filter.Text().trim().toLowerCase()
     const rows = list().map((alias) => ({
       key: "loom-alias-" + alias.id,
       value: "alias:" + alias.id,
       title: alias.name,
       detail: describe(alias),
-      disabled: !available(alias, models),
+      disabled: !available(alias, found),
     }))
     rows.push(
       { key: "loom-default-model", value: "default", title: "Default model", detail: "", disabled: false },
@@ -246,38 +297,7 @@ function installAliases(ctx) {
             scrollToIndex: cursor,
             renderRow: (i) => {
               const row = rows[i]
-              return ui.row(
-                {
-                  key: row.key,
-                  label: row.title,
-                  role: "button",
-                  selected: i === selected,
-                  focusable: !row.disabled,
-                  h: 32,
-                  align: "center",
-                  w: "full",
-                  gap: 6,
-                  px: 8,
-                  radius: 6,
-                  hover: "surface-hover",
-                  onPress: row.disabled ? undefined : () => pick(row.value),
-                },
-                [
-                  ui.text(row.title, {
-                    size: 13,
-                    color: row.disabled ? "text-muted" : "text-strong",
-                    minW: 0,
-                    truncate: true,
-                  }),
-                  ui.box({ grow: 1 }, []),
-                  ui.text((row.disabled ? "Unavailable: " : "") + row.detail, {
-                    size: 12,
-                    color: "text-muted",
-                    truncate: true,
-                    minW: 0,
-                  }),
-                ],
-              )
+              return aliasRow(row, i === selected, () => pick(row.value))
             },
           })
         : ui.text("No matching models", { size: 13, color: "text-muted" }),
@@ -289,7 +309,9 @@ function installAliases(ctx) {
     size: "medium",
     render: chooser,
     onDismiss: () => {
+      const fromPopup = pending?.source === "popup"
       pending = undefined
+      if (fromPopup) cancelled.Fire()
     },
   })
   /** @param {Folder} folder @param {boolean} popup @param {boolean} [ask] */
@@ -298,7 +320,7 @@ function installAliases(ctx) {
     const mode = after.Get().do
     if (popup) Dialog.Close()
     if (mode === "alias" && list().length) {
-      const saved = decode(remembered.Get()[source], list(), Models.List())
+      const saved = decode(remembered.Get()[source], list(), models())
       if (ask || !saved) {
         filter.SetText("")
         cursor = 0
@@ -315,6 +337,6 @@ function installAliases(ctx) {
   // A remembered choice skips the picker. Holding or Option-clicking brings it back.
   /** @param {"popup"|"sidebar"} source */
   const canAsk = (source) => after.Get().do === "alias" && !!remembered.Get()[source] && !!list().length
-  return { start, show, canAsk }
+  return { start, show, canAsk, cancelled }
 }
 module.exports = { installAliases }
