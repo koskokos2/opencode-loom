@@ -21,15 +21,29 @@ export function createGrouping(deps: GroupingDeps) {
   const folderGroups = () => withKnownColors(stores.folderGroups.value.list)
   const setFolderGroups = (list: readonly FolderGroup[]) => stores.folderGroups.set({ list: [...list] })
   const groupFor = (directory: string) => groupOf(folderGroups(), directory)
-  // After a full load: folders whose worktree or project was removed leave their group, and empty groups go.
-  const pruneFolderGroups = () => {
-    const list = folderGroups()
-    if (!stores.folderGroups.ready() || list.length === 0) return
+  // Grouped folders that no project or loaded session has.
+  const unlistedMembers = () => {
+    if (!stores.folderGroups.ready()) return []
+    const members = folderGroups().flatMap((group) => group.members)
+    if (members.length === 0) return []
     const known = new Set([
       ...projects().flatMap((project) => project.directories),
       ...(sessions() ?? []).map((session) => session.directory),
     ])
-    const next = pruneGroups(list, (directory) => known.has(directory))
+    return members.filter((directory) => !known.has(directory))
+  }
+  // After a load: folders whose worktree or project was removed leave their group, and empty groups go. When older
+  // sessions weren't loaded, `hasOlder` says whether a folder still has any.
+  const pruneFolderGroups = async (hasOlder?: (directory: string) => Promise<boolean>) => {
+    let gone = unlistedMembers()
+    if (hasOlder && gone.length > 0) {
+      const kept = await Promise.all(gone.map(hasOlder))
+      const without = new Set(gone.filter((_, index) => !kept[index]))
+      gone = unlistedMembers().filter((directory) => without.has(directory))
+    }
+    if (gone.length === 0) return
+    const list = folderGroups()
+    const next = pruneGroups(list, (directory) => !gone.includes(directory))
     if (next.length !== list.length || next.some((group, index) => group.members !== list[index].members))
       setFolderGroups(next)
   }

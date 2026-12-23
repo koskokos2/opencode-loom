@@ -49,7 +49,9 @@ function describe(ctx: GuiContext, item: Entry, restored: Set<string>) {
     [ctx.t("activity.destination"), item.destination],
   ].filter(([, value]) => value)
   const details = [action, item.reason, backup, ...fields.map((pair) => pair.join(": "))].filter(Boolean).join("\n")
-  return { item, action, headline, label, backup, fields, details, search: details.toLowerCase(), time }
+  // Refreshing brings new objects for the same entries.
+  const key = JSON.stringify([item.reflog, item.at, item.action, item.before, item.after])
+  return { key, item, action, headline, label, backup, fields, details, search: details.toLowerCase(), time }
 }
 
 export function ActivityTimeline(props: TimelineProps) {
@@ -60,6 +62,13 @@ export function ActivityTimeline(props: TimelineProps) {
   const [filter, setFilter] = createSignal<Filter>("all")
   const [failure, setFailure] = createSignal("")
   const [loading, setLoading] = createSignal(false)
+  const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set())
+  const toggle = (key: string) =>
+    setExpanded((keys) => {
+      const next = new Set(keys)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
   const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
   const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
   let list: HTMLDivElement | undefined
@@ -186,7 +195,7 @@ export function ActivityTimeline(props: TimelineProps) {
               <For each={group}>
                 {(row) => {
                   const { item } = row
-                  const [open, setOpen] = createSignal(false)
+                  const open = () => expanded().has(row.key)
                   return (
                     <div
                       class="wts-activity-entry"
@@ -197,7 +206,7 @@ export function ActivityTimeline(props: TimelineProps) {
                           type="button"
                           class="wts-activity-toggle"
                           aria-expanded={open()}
-                          onClick={() => setOpen(!open())}
+                          onClick={() => toggle(row.key)}
                         >
                           <span class="wts-activity-info">
                             <span class="wts-activity-headline">{row.headline}</span>

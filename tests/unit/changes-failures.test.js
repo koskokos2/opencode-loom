@@ -1,10 +1,7 @@
-import { expect, mock, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { workingWrites } from "../../gui/changes-write"
 import { pageFailures } from "../../gui/changes-failures"
 import { runReport } from "../../gui/git-report"
-
-// Desktop provides this module at runtime.
-mock.module("@opencode/ui", () => ({}))
 
 const directory = "/repo"
 const binding = { directory, sessionId: "current", tab: "changes" }

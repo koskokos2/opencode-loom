@@ -1,4 +1,5 @@
 const { busyButtons } = require("./busy-buttons")
+const { prKey } = require("./generated/pr-queue")
 const { unconfirmed } = require("./pr-write")
 const { taskMarks, splitSuggestions, suggestionTarget } = require("./generated/reader-text")
 /** @typedef {import("./pr-history").Detail} Detail */
@@ -220,7 +221,7 @@ function commentActions(rpc, open, agent, editing, hooks = {}) {
   /** @param {Detail} pr @param {string} id @param {string} label @param {string|undefined} icon @param {()=>Intent} intent @param {ButtonVariant} [variant] @param {string} [target] @param {string} [action] What its intent is called. */
   const button = (pr, id, label, icon, intent, variant = "ghost-muted", target = "", action = "") => {
     const sent = target ? hooks.sending?.(pr, target) : undefined
-    return buttons.button({
+    return buttons.of(prKey(pr)).button({
       key: "loom-pr-" + id,
       text: label,
       icon,

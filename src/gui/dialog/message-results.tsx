@@ -73,6 +73,13 @@ export function createMessageResults(deps: MessageResultsDeps) {
     sidebarProjects,
     ui,
   } = deps
+  // Listens also while History is closed, as its kept answers show again before fresh ones arrive.
+  const [deleted, setDeleted] = createSignal<ReadonlySet<string>>(new Set())
+  createEffect(() => {
+    const data = server()?.data
+    if (data)
+      onCleanup(data.on("session.deleted", (event) => setDeleted((all) => new Set(all).add(event.data.sessionID))))
+  })
   // Sessions whose text matches `query`, through OpenCode's full-text index. Typing searches after a short pause; an
   // empty query asks once anyway, so a missing index shows its setup note straight away. Answers are kept per text
   // and project choice, so showing the list again draws the last answer at once while a fresh one loads.
@@ -85,7 +92,15 @@ export function createMessageResults(deps: MessageResultsDeps) {
   }) => {
     // `scope` is "all" or the ID of the project searched.
     type Searched = { query: string; scope: string; value: SessionTextSearch }
-    const [result, setResult] = createSignal<Searched>()
+    // An answer can come from before a session was deleted, so both leave those out.
+    const present = (searched: Searched | undefined): Searched | undefined => {
+      if (!searched?.value.results.some((item) => deleted().has(item.sessionID))) return searched
+      const results = searched.value.results.filter((item) => !deleted().has(item.sessionID))
+      return { ...searched, value: { ...searched.value, results } }
+    }
+    const [answer, setResult] = createSignal<Searched>()
+    const result = createMemo(() => present(answer()))
+    const [searching, setSearching] = createSignal(false)
     const [expanded, setExpanded] = createSignal<string>()
     type Place = { id: string; name: string; directory: string; path: string }
     // The project of the session on screen, which the second chip narrows the search to.
@@ -160,8 +175,11 @@ export function createMessageResults(deps: MessageResultsDeps) {
     }
     const run = (text: string, place: Place | undefined) => {
       const current = ++seq
+      setSearching(true)
       void fetchResults(text, place).then((value) => {
-        if (current === seq) setResult({ query: text, scope: place?.id ?? "all", value })
+        if (current !== seq) return
+        setSearching(false)
+        setResult({ query: text, scope: place?.id ?? "all", value })
       })
     }
     // A trailing space stays, as it tells the search the last word is finished.
@@ -191,6 +209,10 @@ export function createMessageResults(deps: MessageResultsDeps) {
       const stops = [data.on("session.archived", rerun), data.on("session.unarchived", rerun)]
       onCleanup(() => stops.forEach((stop) => stop()))
     })
+    createEffect(() => {
+      const open = expanded()
+      if (open && deleted().has(open)) setExpanded(undefined)
+    })
     const settled = () => result()?.query === text() && result()?.scope === scope()
     const status = () => result()?.value.status
     const latest = (item: SessionTextResult) => Math.max(0, ...item.matches.map((match) => match.time ?? 0))
@@ -206,7 +228,8 @@ export function createMessageResults(deps: MessageResultsDeps) {
 
     // When this project has few sessions with every word, all projects are searched too, both to offer them and to
     // make switching instant.
-    const [wider, setWider] = createSignal<Searched>()
+    const [widerAnswer, setWider] = createSignal<Searched>()
+    const wider = createMemo(() => present(widerAnswer()))
     createEffect(() => {
       const current = result()
       if (!settled() || !current?.query || current.scope === "all" || current.value.status !== "ok") return
@@ -669,7 +692,7 @@ export function createMessageResults(deps: MessageResultsDeps) {
           <Match when={settled() && status() === "error"}>
             <EmptyState
               actions={
-                <ui.Button size="small" variant="ghost" onClick={rerun}>
+                <ui.Button size="small" variant="ghost" busy={searching()} onClick={rerun}>
                   {ctx.t("retry")}
                 </ui.Button>
               }

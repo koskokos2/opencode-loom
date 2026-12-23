@@ -265,3 +265,42 @@ test("a signed-out gh is said, while a computer without gh has nothing to miss",
   await without.open()
   expect(without.text()).toContain("Nothing needs your attention.")
 })
+
+test("Retry over listed pull requests keeps the error and spins until the answer, also when it fails again", async () => {
+  const { env, records, open, text, button } = inboxWindow()
+  await open()
+  env.failing = ["mine", "requested"]
+  await records.readLists(true)
+  expect(text()).toContain("HTTP 502")
+  for (const failing of [env.failing, []]) {
+    env.failing = failing
+    const reply = Promise.withResolvers()
+    env.hold = reply.promise
+    button("loom-inbox-retry").onPress()
+    expect(text()).toContain("HTTP 502")
+    expect(button("loom-inbox-retry").disabled).toBe(true)
+    timers.step()
+    expect(button("loom-inbox-retry").loading).toBe(true)
+    reply.resolve()
+    await timers.settle()
+    if (failing.length) {
+      expect(text()).toContain("HTTP 502")
+      expect(button("loom-inbox-retry").disabled).toBeFalsy()
+    } else expect(button("loom-inbox-status")).toBeUndefined()
+  }
+})
+
+test("the Inbox line is as high with Retry as without", async () => {
+  const { env, records, open, button } = inboxWindow()
+  env.failing = ["mine", "requested"]
+  await open()
+  const { minH } = button("loom-inbox-status")
+  expect(minH).toBeGreaterThan(0)
+  const reply = Promise.withResolvers()
+  env.hold = reply.promise
+  void records.readLists()
+  expect(button("loom-inbox-retry")).toBeUndefined()
+  expect(button("loom-inbox-status").minH).toBe(minH)
+  reply.resolve()
+  await timers.settle()
+})

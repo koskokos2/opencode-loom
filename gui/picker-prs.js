@@ -31,10 +31,11 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     () => showingPrs && Dialog.IsOpen("switcher"),
     () => changed.Fire(),
   )
-  /** @param {typeof popup} view @param {boolean} [force] @param {boolean} [recheck] */
-  function load(view, force = false, recheck = false) {
-    if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force, false, recheck)
-    else void records.readLists(force)
+  /** @param {typeof popup} view @param {boolean} [force] @param {boolean} [recheck] @param {boolean} [opening] */
+  function load(view, force = false, recheck = false, opening = false) {
+    const asked = force || opening
+    if (view.source === "sprint" && records.enabled.Get().shown) void records.readSprint(force, false, recheck, asked)
+    else void records.readLists(force, asked)
   }
   /** @param {string} id */
   function selectSource(id) {
@@ -42,7 +43,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     selection.reset()
     popup.editor.Focus()
     changed.Fire()
-    load(popup, false, true)
+    load(popup, false, true, true)
   }
   // Let the field handle cursor movement as soon as a query is present.
   popup.editor.KeyPressed.Connect((key) => {
@@ -129,18 +130,23 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
   function render(view) {
     changed.Version()
     const prefix = "loom-popup-"
-    const { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version } = records.snapshot()
+    const reads = records.snapshot()
+    const { sprint, lists, loading, listing, pendingStatuses, version } = reads
     const enabled = records.enabled.Get().shown
     const source = !enabled && view.source === "sprint" ? "mine" : view.source
     const linear = source === "sprint"
-    const busy = !source || (linear ? loading || !!sprint?.refreshing : listing)
+    const reading = !source || (linear ? loading || !!sprint?.refreshing : listing)
     const query = view.editor.Text().trim().toLowerCase()
     const all = queue(data, lists, enabled ? sprint : undefined)
     const { rows, link, counts } = matchingQueue(all, [source], query, true)
     const clusters = clusterByTicket(rows)
     const { highlighted, clusterIndex } = selection.update(query, clusters)
     const result = linear ? sprint : lists
-    let message = !source ? "Loading pull requests" : linear ? sprintError : listError
+    const blank = !rows.length && !link
+    const asked = linear ? reads.sprintAsked : reads.listAsked
+    const busy = reading && (asked || (blank && result?.status !== "ok"))
+    // What went wrong last time stays until an unasked read is over.
+    let message = busy ? "" : linear ? reads.sprintError : reads.listError
     if (!message && result?.status !== "ok") {
       if (busy) message = linear ? "Connecting to Linear" : "Loading pull requests"
       else if (result?.status === "needs-auth") message = "Sign in to Linear to see Sprint."
@@ -149,15 +155,14 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
       else if (result?.status === "logged-out") message = "Sign in to the GitHub CLI to list pull requests."
       else if (result) message = result.message || "Could not list pull requests"
     }
-    if (!message && linear && sprint?.refreshing) {
+    if (!message && busy && linear && sprint?.refreshing) {
       const progress = sprint.progress
       message = progress?.step === "links" ? `Checking links: ${progress.done} of ${progress.total}` : "Loading tickets"
     }
     if (!message && busy)
       message =
         pendingStatuses && !linear ? `Checking reviews and builds for ${pendingStatuses} PRs` : "Loading pull requests"
-    if (!message && !rows.length && !busy && !link)
-      message = query ? "No matching pull requests" : "No open pull requests"
+    if (!message && blank && !busy) message = query ? "No matching pull requests" : "No open pull requests"
     const sources = [
       { id: "mine", title: "Mine" },
       { id: "requested", title: "Review requested" },
@@ -220,19 +225,23 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
         buttons.icon({
           key: prefix + "refresh",
           label: "Refresh",
-          help: busy && message ? message : "Refresh",
+          help: reading ? (busy && message) || "Loading pull requests" : "Refresh",
           icon: "refresh",
           size: "small",
           variant: "ghost-muted",
           // An empty list says that it's loading.
-          busy: (linear ? loading : listing) && !!(rows.length || link),
+          busy: (linear ? loading : listing) && !(busy && blank),
           disabled: linear ? loading : listing,
-          onPress: () => load(view, true),
+          onPress: () => {
+            load(view, true)
+            // The pressed icon gives way to a spinner, which can't hold the keyboard.
+            view.editor.Focus()
+          },
         }),
       ]),
       ...(message
         ? [
-            !rows.length && !link
+            blank
               ? emptyResults(popupList, message, busy)
               : statusLine(message, { busy, px: 10, slot: 10, gap: 8, h: 24 }),
           ]
@@ -294,7 +303,7 @@ function createPrPicker(ctx, data, records, reader, carry, account) {
     show(visible) {
       showingPrs = visible
       if (!visible) selection.reset()
-      if (visible) load(popup, false, true)
+      if (visible) load(popup, false, true, true)
     },
   }
 }

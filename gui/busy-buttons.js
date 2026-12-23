@@ -26,24 +26,31 @@ function busyButtons(redraw = () => {}) {
     })
     return false
   }
-  return {
-    spins,
+  /** The same buttons for one thing that several may be on screen of, such as a pull request, whose buttons share keys:
+   * an idle one would end the spinner of another's. @param {string} owner */
+  const of = (owner) => drawn((key) => owner + "\n" + key)
+  /** @param {(key:string)=>string} name */
+  const drawn = (name) => ({
+    of,
+    /** @param {string} key @param {boolean} busy */
+    spins: (key, busy) => spins(name(key), busy),
     /** @param {UiButtonProps & {key:string,busy?:boolean}} props */
     button({ busy = false, ...props }) {
       const ui = require("@opencode/ui")
-      if (spins(props.key, busy)) return ui.button({ ...props, loading: true })
+      if (spins(name(props.key), busy)) return ui.button({ ...props, loading: true })
       return ui.button({ ...props, disabled: busy || props.disabled })
     },
     /** @param {UiIconButtonProps & {key:string,busy?:boolean}} props */
     icon({ busy = false, ...props }) {
       const ui = require("@opencode/ui")
-      if (!spins(props.key, busy)) return ui.iconButton({ ...props, disabled: busy || props.disabled })
+      if (!spins(name(props.key), busy)) return ui.iconButton({ ...props, disabled: busy || props.disabled })
       // Desktop's icon button has no loading state. This is as large, so nothing around it moves.
       const { key, label, help, size } = props
       const side = size === "small" ? 24 : 28
       return ui.box({ key, label, help, w: side, h: side, center: true, shrink: false }, [ui.loader({ size: 14 })])
     },
-  }
+  })
+  return drawn((key) => key)
 }
 /** Reports work that has no button on screen. Work that ends almost at once shows nothing.
  * @param {WindowContext["services"]["Toast"]} toast @param {string} title @param {string} [description]

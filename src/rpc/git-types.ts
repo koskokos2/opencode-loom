@@ -20,6 +20,11 @@ export type GitState = {
    * it, so ahead and behind count against the PR's latest commit instead, once that commit is local.
    */
   tracking?: string
+  /**
+   * Where `git push` sends the branch, as `owner/repo:branch`, and empty when git would refuse. Absent when it's plainly
+   * the upstream on `origin`, or not known, as without an upstream.
+   */
+  pushes?: string
   /** Changed, added, deleted and untracked files in the working copy. */
   changes: number
   /** Of those, the ones with unstaged changes, untracked files included; absent from states saved before it existed. */

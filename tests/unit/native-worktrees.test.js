@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { worktrees } from "../../gui/worktrees"
 import { runReport } from "../../gui/git-report"
+import { signal } from "../support/native-host"
 import { tasks } from "../support/tasks"
 
 let timers
@@ -10,7 +11,7 @@ afterEach(() => timers.restore())
 const directory = "/work/app-topic"
 const canonical = "/work/app"
 
-function host(answers, { bare = false, tabs = [], empty = true, request } = {}) {
+function host(answers, { bare = false, tabs = [], empty = true, request, shown } = {}) {
   const toasts = []
   const progress = []
   const requests = []
@@ -18,12 +19,17 @@ function host(answers, { bare = false, tabs = [], empty = true, request } = {}) 
   const opened = []
   const closed = []
   const git = { failures: new Map(), show() {}, fix: (run) => fixed.push([runReport(run), run.fixIn]) }
+  const events = signal()
+  const RoutedChanged = signal()
+  const family = { child: { id: "child", parentId: "one" } }
+  let routed = shown && { serverId: "local", directory, ...(family[shown] ?? { id: shown }) }
   const ctx = {
     Disposing: { Connect() {} },
     services: {
       Server: {
         IsLive: () => true,
         EncodeUri: encodeURIComponent,
+        OnEvent: () => events,
         RequestAsync: async (method, path, body) => {
           const reply = request?.(method, path)
           if (reply) return reply
@@ -35,16 +41,16 @@ function host(answers, { bare = false, tabs = [], empty = true, request } = {}) 
       Dialog: { IsOpen: () => false, AnyOpen: () => false, ConfirmAsync: async () => true },
       Toast: {
         Show: (toast) => {
-          const shown = { ...toast, open: true }
-          if (toast.variant === "loading") progress.push(shown)
+          const notice = { ...toast, open: true }
+          if (toast.variant === "loading") progress.push(notice)
           else toasts.push(toast)
-          return { Dismiss: () => (shown.open = false) }
+          return { Dismiss: () => (notice.open = false) }
         },
         Error: (title) => toasts.push({ title }),
       },
       Tabs: { List: () => tabs, Open: (tab) => opened.push(tab), Close: (id) => closed.push(id) },
       Composer: { IsEmpty: () => empty },
-      Sessions: { Routed: () => undefined },
+      Sessions: { Routed: () => routed, RoutedChanged, Get: (id) => family[id] ?? null },
       System: { Now: () => 1, RandomId: () => "run" },
     },
   }
@@ -62,7 +68,15 @@ function host(answers, { bare = false, tabs = [], empty = true, request } = {}) 
     archiving: new Set(),
     refresh() {},
   }
-  return { trees: worktrees(ctx, data, () => false, git), data, git, progress, toasts, requests, fixed, opened, closed }
+  /** The route as Desktop has it, before it tells anyone. */
+  const drift = (id, folder = "/work/other") => (routed = id && { id, serverId: "local", directory: folder })
+  return {
+    ...{ data, git, progress, toasts, requests, fixed, opened, closed, drift },
+    trees: worktrees(ctx, data, () => false, git),
+    go: (id, folder) => (drift(id, folder), RoutedChanged.Fire()),
+    reported: () => RoutedChanged.Fire(),
+    archived: (sessionID) => events.Fire({ data: { sessionID } }),
+  }
 }
 
 test("a worktree that can't be removed says why, stays in the Inbox and can be fixed from the main folder", async () => {
@@ -145,4 +159,72 @@ test("deleting a worktree reports its progress until it's gone, and quick work r
   await quick.trees.run("worktree-remove", directory)
   timers.step()
   expect(quick.progress).toEqual([])
+})
+
+/** A window on `shown` that deletes a worktree holding the sessions "one" and "two". `archive` stands in for the answer
+ * to archiving each of them. */
+async function removeShowing(shown, archive) {
+  const row = (id) => ({ id, projectID: "p", title: id, location: { directory }, time: { created: 1 } })
+  const order = []
+  const request = (method, path) => {
+    const id = path.split("/").at(-1)
+    if (method === "GET") return { ok: true, json: { data: path.includes("?") ? [row("one"), row("two")] : row(id) } }
+    if (method !== "PATCH") return
+    order.push(id)
+    return archive(app, id) ?? { ok: true }
+  }
+  const app = host([{ ok: true, json: {} }], { request, shown })
+  await app.trees.run("worktree-remove", directory)
+  return { ...app, order }
+}
+/** Desktop closes the tab and shows a neighbour, tells of the archive, and only then of the new route. */
+function closeTab(app, id) {
+  app.drift("neighbour")
+  app.archived(id)
+  app.reported()
+}
+
+test("deleting the worktree on screen leads to the main folder once, whether or not Desktop closes the tab first", async () => {
+  const main = [{ server: "local", directory: canonical }]
+  // A subagent is on screen as part of its parent's tab.
+  for (const shown of ["one", "child"]) {
+    const early = await removeShowing(shown, (app, id) => void (id === "one" && closeTab(app, id)))
+    expect(early.order).toEqual(["two", "one"])
+    expect(early.opened).toEqual(main)
+    const late = await removeShowing(shown, () => {})
+    expect(late.opened).toEqual(main)
+    late.archived("one")
+    expect(late.opened).toEqual(main)
+  }
+})
+
+test("someone who goes elsewhere while the worktree is deleted stays there", async () => {
+  for (const chosen of ["elsewhere", undefined])
+    for (const moment of ["one", "two"]) {
+      const { opened } = await removeShowing("one", (app, id) => {
+        if (id === moment) app.go(chosen)
+        app.archived(id)
+      })
+      expect(opened).toEqual([])
+    }
+  const inside = await removeShowing("one", (app, id) => void (id === "one" && app.go("two", directory)))
+  expect(inside.opened).toEqual([{ server: "local", directory: canonical }])
+})
+
+test("a session on screen stays when any session of its deleted worktree couldn't be archived", async () => {
+  for (const failing of ["one", "two"])
+    for (const answer of [() => ({ ok: false }), () => Promise.reject(new Error("Connection lost"))]) {
+      const { opened, archived, toasts } = await removeShowing("one", (_, id) =>
+        id === failing ? answer() : undefined,
+      )
+      archived("one")
+      expect(opened).toEqual([])
+      expect(toasts).toEqual([{ title: "Worktree removed. Could not archive 1 sessions." }])
+    }
+})
+
+test("a worktree that couldn't be deleted leaves the window where it is", async () => {
+  const { trees, opened } = host([{ ok: false, json: {} }], { shown: "one" })
+  await trees.run("worktree-remove", directory)
+  expect(opened).toEqual([])
 })

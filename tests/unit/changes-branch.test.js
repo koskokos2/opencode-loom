@@ -71,7 +71,6 @@ test.each([
   ["commits aren't pushed yet", (env) => (env.commits = { from: baseSha, head: "c".repeat(40), baseSha })],
   ["the base differs", (env) => (env.commits = { from: baseSha, head, baseSha: "c".repeat(40) })],
   ["the PR now merges into another branch", (env) => (env.latest = { ...viewed, base: "release" })],
-  ["another account is signed in", (env) => (env.latest = { ...viewed, viewer: "other" })],
   ["the tab was left", (env) => (env.tab = "hidden")],
   ["the branch was switched", (env, data) => data.git.set(directory, { branch: "other" })],
   ["the PR was merged", (env, data) => data.prs.set(directory, { ...pr, state: "merged" })],
@@ -89,6 +88,36 @@ test.each([
     expect((await ask(method, input)).value?.ok).not.toBe(true)
   expect(writes()).toEqual([])
 })
+
+test.each([
+  ["comment", "githubCommentLines", comment],
+  ["Viewed mark", "githubSetViewed", mark],
+])(
+  "after another account signs in, a %s is refused by name and then works in the same tab",
+  async (_, method, input) => {
+    const { env, data, ask, writes } = fixture()
+    await ask("gitCommits", { directory })
+    await ask("githubViewedFiles", ref)
+    env.latest = { ...viewed, viewer: "second" }
+    const refused = (await ask(method, input)).value
+    expect(refused.ok).toBe(false)
+    expect(refused.output).toContain("signed in as second now, not viewer. Try again to use second.")
+    expect(writes()).toEqual([])
+    expect(await ask(method, input)).toMatchObject({ value: { ok: true } })
+    expect(writes()).toEqual([method])
+    // Changing back is named too, and so is a change that comes with new commits.
+    env.latest = viewed
+    expect((await ask(method, input)).value.output).toContain("signed in as viewer now, not second")
+    const next = "d".repeat(40)
+    data.prs.set(directory, { ...pr, headSha: next })
+    env.commits = { from: baseSha, head: next, baseSha }
+    env.latest = env.summary = { ...viewed, headSha: next, viewer: "second" }
+    await ask("gitCommits", { directory })
+    const moved = method === "githubCommentLines" ? { ...input, commitId: next } : input
+    expect((await ask(method, moved)).value.output).toContain("signed in as second now, not viewer")
+    expect(writes()).toEqual([method])
+  },
+)
 
 test("a PR that couldn't be read is read again for the next request", async () => {
   const { env, ask, writes } = fixture()

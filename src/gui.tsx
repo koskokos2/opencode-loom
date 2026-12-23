@@ -101,7 +101,7 @@ export default Plugin.define({
       branchPrs: () => branchPrs(),
       ctx,
       gitStates: () => gitStates(),
-      pruneFolderGroups: () => pruneFolderGroups(),
+      pruneFolderGroups: (hasOlder) => pruneFolderGroups(hasOlder),
       server,
       setError,
       stores,
@@ -548,7 +548,6 @@ export default Plugin.define({
       whenRouted,
     })
     const { deletingWorktrees, removeWorktree, toFailureState } = createWorktreeRemoval({
-      activeID,
       archivingHere,
       ctx,
       fixFailure,
@@ -666,7 +665,6 @@ export default Plugin.define({
       sidebarFiltered,
       stripFilter,
     } = createFilterState({
-      activeID,
       branchPr,
       ctx,
       gitStates,
@@ -699,7 +697,6 @@ export default Plugin.define({
     const { BranchPrIcon, GroupBlock, listDragHandlers, PinnedSection, SessionItem, WorktreeNode, agents } =
       createSidebarItems({
         ...navigation,
-        activeID,
         archive,
         baseState,
         branch,

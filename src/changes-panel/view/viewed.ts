@@ -130,6 +130,9 @@ export function createViewed(input: ViewedDeps) {
   // the checkbox shows; `confirmed` is what GitHub last reported or accepted.
   const confirmed = new Map<string, ViewedState | undefined>()
   const wanted = new Map<string, boolean>()
+  /** Both go by PR as well as path, as the panel can move to another PR while a request runs. */
+  const jobOf = (prId: string, path: string) => `${prId}\n${path}`
+  let marksOf: string | undefined
   let viewedFor: string | undefined
   let viewedLoadedAt = 0
   const showViewed = (files: Partial<Record<string, ViewedState>>) => {
@@ -167,7 +170,8 @@ export function createViewed(input: ViewedDeps) {
     const merged = { ...result.files }
     for (const [path, write] of viewedWrites.get(target.key) ?? [])
       if (write.at > result.writes) merged[path] = write.state
-    for (const path of wanted.keys()) if (current[path]) merged[path] = current[path]
+    for (const [path, state] of Object.entries(current))
+      if (state && wanted.has(jobOf(target.prId, path))) merged[path] = state
     showViewed(merged)
     // A file collapsed because it was viewed opens again when a push changed it, so the change isn't missed.
     for (const [path, state] of Object.entries(merged))
@@ -187,6 +191,10 @@ export function createViewed(input: ViewedDeps) {
       () => viewedTarget()?.key,
       (key) => {
         const known = key ? viewedMemory.get(key) : undefined
+        // New commits keep the marks on screen until they're read again; another PR has its own.
+        const prId = untrack(viewedTarget)?.prId
+        if (prId !== marksOf) setViewed({})
+        marksOf = prId
         if (known) {
           setViewed(known.files)
           viewedFor = key
@@ -210,27 +218,33 @@ export function createViewed(input: ViewedDeps) {
     showViewed({ ...viewed(), [path]: next ? "VIEWED" : "UNVIEWED" })
     if (next) moveOnFrom(path)
     setCollapsedFiles(path, next)
-    const syncing = wanted.has(path)
-    wanted.set(path, next)
+    const job = jobOf(target.prId, path)
+    const syncing = wanted.has(job)
+    wanted.set(job, next)
     if (syncing) return
     // While nothing is in flight for this file, what it showed is what GitHub has.
-    confirmed.set(path, before)
+    confirmed.set(job, before)
     let sending = next
     let unknown = false
     try {
-      while ((confirmed.get(path) === "VIEWED") !== (sending = wanted.get(path) ?? sending)) {
+      while ((confirmed.get(job) === "VIEWED") !== (sending = wanted.get(job) ?? sending)) {
         const result = await rpc.githubSetViewed({ prId: target.prId, path, viewed: sending })
         if (!result.ok) throw new Error(result.output)
         const state = sending ? "VIEWED" : "UNVIEWED"
-        confirmed.set(path, state)
+        confirmed.set(job, state)
         const writes = viewedWrites.get(target.key) ?? new Map<string, { state: ViewedState; at: number }>()
         writes.set(path, { state, at: ++viewedWriteCount })
         putLru(viewedWrites, target.key, writes, DIR_CACHE_MAX)
       }
     } catch (cause) {
-      const state = confirmed.get(path)
-      showViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
-      setCollapsedFiles(path, state === "VIEWED")
+      const state = confirmed.get(job)
+      if (viewedTarget()?.prId === target.prId) {
+        showViewed({ ...viewed(), [path]: state ?? "UNVIEWED" })
+        setCollapsedFiles(path, state === "VIEWED")
+      } else {
+        // Its PR is read again when the panel comes back to it.
+        viewedMemory.delete(target.key)
+      }
       const output = cause instanceof Error ? cause.message : String(cause)
       unknown = unconfirmed(output)
       ctx.toast.show(
@@ -243,7 +257,8 @@ export function createViewed(input: ViewedDeps) {
             },
       )
     } finally {
-      wanted.delete(path)
+      wanted.delete(job)
+      confirmed.delete(job)
     }
     if (unknown) void loadViewed(true)
   }

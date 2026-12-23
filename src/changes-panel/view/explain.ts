@@ -132,6 +132,8 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     posting.set(path, task)
     return task.finally(() => posting.get(path) === task && posting.delete(path))
   }
+  /** The last refusal over another GitHub account. A comment that was already waiting then is refused with it. */
+  let accountRefused: { ok: false; output: string } | undefined
   const postPrComment = async (file: ChangedFile, text: string, position: PrCommentPosition) => {
     const rpc = deps.rpc()
     const target = prCommentTarget()
@@ -162,9 +164,13 @@ export function createExplainAndPatch(input: ExplainAndPatchDeps) {
     const unknown = (description: string) =>
       ctx.toast.show({ variant: "error", title: ctx.t("changes.prPostUnconfirmed"), description })
     try {
-      const result = await inTurn(file.path, () =>
-        rpc.githubCommentLines({ ...target, path: file.path, ...position, body: text }),
-      )
+      const known = accountRefused
+      const result = await inTurn(file.path, async () => {
+        if (accountRefused && accountRefused !== known) return accountRefused
+        const answer = await rpc.githubCommentLines({ ...target, path: file.path, ...position, body: text })
+        if (!answer.ok && "account" in answer) accountRefused = { ok: false, output: answer.output }
+        return answer
+      })
       if (!result.ok) {
         if (unconfirmed(result.output)) unknown(result.output)
         else failed(result.output)

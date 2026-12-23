@@ -413,6 +413,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     if (surface === "queue") preview = prKey(ref)
     changed.Version()
     const page = pages.get(prKey(ref))
+    const own = buttons.of(prKey(ref))
     const pr = reruns.apply(page?.pr)
     const prefix = surface === "queue" ? "loom-preview-" : "loom-detail-"
     const key = [Sessions.Routed()?.id, surface, prKey(ref)].join(":")
@@ -431,7 +432,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
     const full = Dialog.IsOpen("full-width")
     /** @type {UiNode[]} */
     const content = back ? [backRow(ref, prefix, back, openTab)] : []
-    if (page?.error && !pr) content.push(emptyState(page.error, prefix, page.loading, reload, buttons))
+    if (page?.error && !pr) content.push(emptyState(page.error, prefix, page.loading, reload, own))
     if (page && pr) {
       data.generation()
       const directory = Sessions.Routed()?.directory || ""
@@ -449,7 +450,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
             prefix,
             { narrow, inline: width > 1500 },
             {
-              buttons,
+              buttons: own,
               loading: page.loading,
               refresh: reload,
               tools: [...reviews.stateAction(pr, prefix), ...tools],
@@ -460,7 +461,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
             full,
             openDiff: () => openDiff(pr),
             update: () => void reviews.updateMenu(pr, prefix + "behind"),
-            buttons,
+            buttons: own,
             updating: reviews.updating(pr),
             actions: reviews.header(pr, prefix),
           }),
@@ -468,7 +469,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
         ...blockerBand({
           pr,
           prefix,
-          buttons,
+          buttons: own,
           error: page.error,
           loading: page.loading,
           git: state,
@@ -487,7 +488,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
           perform: (id, anchor) => void reviews.perform(pr, id, anchor),
           reviews,
           askBase: () => void agent.prepare(prefix + "ask-base", pr, "base", true),
-          preparing: agent.preparing(),
+          preparing: agent.preparing(pr),
           canAsk: local,
           open: expandedBlockers,
           change: () => changed.Fire(),
@@ -527,7 +528,7 @@ function installReader(ctx, data, panels, review, git, merges, refreshLists) {
           openDiff: () => openDiff(ref),
         }),
       )
-    else if (!page?.error) content.push(emptyState("", prefix, false, reload, buttons))
+    else if (!page?.error) content.push(emptyState("", prefix, false, reload, own))
     return ui.col({ key: prefix + "page", w: "full", h: "full", clip: true }, content)
   }
   ctx.Disposing.Connect(() => {

@@ -1,6 +1,6 @@
 import { lstat } from "node:fs/promises"
 import { join } from "node:path"
-import { fail, git, gitStdin, nameSome } from "./git-command"
+import { fail, git, gitStdin, nameSome, topLevel } from "./git-command"
 import { sameContent } from "./same-content"
 
 const BATCH = 200
@@ -163,8 +163,9 @@ export async function pullRefusal(directory: string, target: string) {
   return refusal(files, "Pulling would overwrite", "tracked in the incoming commits", "pull")
 }
 
-/** Why Loom won't check out any of `revisions`; those git doesn't know are left for the checkout itself to report. */
-export async function checkoutRefusal(directory: string, revisions: string[], name: string, then = "switch") {
+/** Why Loom won't check out any of `revisions` in `folder`; those git doesn't know are left for the checkout to report. */
+export async function checkoutRefusal(folder: string, revisions: string[], name: string, then = "switch") {
+  const directory = await topLevel(folder)
   const files = new Set<string>()
   for (const revision of revisions) {
     const commit = await git(directory, ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`])

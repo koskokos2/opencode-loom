@@ -39,6 +39,7 @@ function describe(item, restored, i18n) {
     .filter(Boolean)
     .join("\n")
   return {
+    key: JSON.stringify([item.reflog, item.at, item.action, item.before, item.after]),
     item,
     action,
     headline,
@@ -63,14 +64,15 @@ function installTimeline(ctx, data, recovery, inspect) {
   let loading = false
   let message = ""
   let filter = 0
-  let expanded = -1
+  /** The `key` of the entry whose details show. */
+  let expanded = ""
   /** @type {ReturnType<typeof describe>[]} */
   let rows = []
   function clear() {
     version++
     rows = []
     loading = false
-    expanded = -1
+    expanded = ""
     message = ""
   }
   ctx.Disposing.Connect(clear)
@@ -79,7 +81,6 @@ function installTimeline(ctx, data, recovery, inspect) {
     const token = ++version
     loading = true
     message = ""
-    expanded = -1
     changed.Fire()
     try {
       const result = await data.rpc("gitActivity", { directory })
@@ -110,7 +111,7 @@ function installTimeline(ctx, data, recovery, inspect) {
     })
   }
   editor.Changed.Connect(() => {
-    expanded = -1
+    expanded = ""
     changed.Fire()
   })
   editor.KeyPressed.Connect((key) => {
@@ -119,7 +120,7 @@ function installTimeline(ctx, data, recovery, inspect) {
   /** @param {ReturnType<typeof describe>} row @param {number} index @param {boolean} heading */
   function entry(row, index, heading) {
     const { item, headline, info, clock, day, backup, facts } = row
-    const showing = expanded === index
+    const showing = expanded === row.key
     const label = [info, item.reason, backup].filter(Boolean).join(" · ")
     const parts = []
     if (heading) parts.push(ui.text(day, { size: 12, weight: "semibold", color: "text-muted", mt: 14, mb: 5 }))
@@ -145,7 +146,7 @@ function installTimeline(ctx, data, recovery, inspect) {
             radius: 6,
             px: 8,
             onPress: () => {
-              expanded = showing ? -1 : index
+              expanded = showing ? "" : row.key
               changed.Fire()
             },
           },
@@ -232,6 +233,7 @@ function installTimeline(ctx, data, recovery, inspect) {
     const all = rows.filter((r) => r.search.includes(query))
     const groups = [all, all.filter((r) => r.item.backup), all.filter((r) => !r.item.ok)]
     const selected = groups[filter]
+    const shown = selected.findIndex((row) => row.key === expanded)
     return ui.col({ w: "full", h: "full", gap: 7, pad: 12 }, [
       ui.text("Git activity · " + (directory.split(/[\\/]/).filter(Boolean).at(-1) || directory), {
         size: 15,
@@ -272,7 +274,7 @@ function installTimeline(ctx, data, recovery, inspect) {
             variant: filter === i ? "neutral" : "ghost",
             onPress: () => {
               filter = i
-              expanded = -1
+              expanded = ""
               changed.Fire()
             },
           }),
@@ -289,7 +291,7 @@ function installTimeline(ctx, data, recovery, inspect) {
             w: "full",
             version: String(revision),
             estimatedRowHeight: 55,
-            scrollToIndex: expanded < 0 ? undefined : expanded,
+            scrollToIndex: shown < 0 ? undefined : shown,
             rowKey: (i) => `log-${filter}-${i}`,
             renderRow: (i) => entry(selected[i], i, !i || selected[i].day !== selected[i - 1].day),
           })

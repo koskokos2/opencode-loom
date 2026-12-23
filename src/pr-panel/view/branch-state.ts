@@ -4,7 +4,7 @@ import type { Accessor } from "solid-js"
 import { createEffect, createMemo, createSignal, untrack } from "solid-js"
 import type { PrCheck, PrConversationComment, ReviewThread } from "../../rpc/github-types"
 import type { PrPanelDeps } from "../deps"
-import { inRepo, onPrBranch } from "../pr-branch"
+import { followsOther, inRepo, onPrBranch } from "../pr-branch"
 import type { Details, LoadError, PrPreview, PrTarget, ThreadGroup } from "../types"
 
 // Merge states where GitHub has already checked everything else, so a behind branch would have shown as BEHIND had the
@@ -140,7 +140,7 @@ export function createBranchState(input: BranchStateDeps) {
     const value = pr()
     const state = deps.gitStateOf(props.directory)
     if (!value?.headSha || !state?.head || otherRepo() || wrongBranch() || closedOrMerged()) return undefined
-    if (state.head === value.headSha) return undefined
+    if (state.head === value.headSha || followsOther(value, state.upstream)) return undefined
     let counts: { ahead?: number; behind?: number } = state
     if (!state.upstream) {
       const compared = headDistance()

@@ -11,5 +11,9 @@ test("the 2.5 panel leaves out a draft of committed changes, and Use draft works
     committedElsewhere: { box: "", toasts: ["Draft left out"] },
     unreadable: drafted,
     usedAfterReload: { box: "Drafted", kept: "Drafted" },
+    returned: { box: "Drafted", kept: "Drafted", toasts: [] },
+    returnedAndTyped: { box: "Mine", kept: "Mine", toasts: ["changes.commit.draftReady"] },
+    committedAway: { box: "" },
+    committedAwayAndTyped: { box: "Next", kept: "Next" },
   })
 })

@@ -146,7 +146,8 @@ async function openViewer(page: Page, fileCount = 1, bulk = false, sample: "norm
         initial: {
           editor: { label: "Open in editor", icon: "editor", files: true },
           view: holdWrites ? { mode: "all" } : undefined,
-          theme: { dark: false, sans: "Arial", mono: "monospace", colors: {} },
+          // Linux has metric-compatible copies of these two, so widths match across systems.
+          theme: { dark: false, sans: "Arial", mono: "Courier New", colors: {} },
           platform: "darwin",
           spots: [],
           prefs: {
@@ -181,7 +182,7 @@ test("Commit controls keep their insets, visible labels and neutral colors acros
     await page.evaluate((isDark) => {
       const style = document.documentElement.style
       style.colorScheme = isDark ? "dark" : "light"
-      style.setProperty("--font-family-sans", "system-ui")
+      style.setProperty("--font-family-sans", "Arial")
       style.setProperty("--v2-text-action-primary-base", "#16bfb4")
       style.setProperty("--v2-text-text-base", isDark ? "#eeeeee" : "#171717")
       style.setProperty("--v2-text-text-muted", isDark ? "#bbbbbb" : "#555555")
@@ -298,7 +299,8 @@ test("Renamed SVGs with large counts leave room for file actions and Show diff",
       /former-illustration-name\.svg.*renamed-illustration\.svg\n\+123456 −234567/,
     )
     expect(await heading.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    expect(await page.locator(".wcp-path").evaluate((el) => el.clientWidth)).toBeGreaterThan(32)
+    // Outside macOS the scrollbar takes 10px of this.
+    expect(await page.locator(".wcp-path").evaluate((el) => el.clientWidth)).toBeGreaterThan(24)
   }
 })
 

@@ -93,10 +93,53 @@ const forkTracking = async (directory: string, branch: string, signal: AbortSign
   return tracking
 }
 
+const pushTargets = new Map<string, { pushes?: string; checked: number }>()
+// An SSH host alias from the user's own config hides that a remote is on GitHub, but not which repository it is.
+const aliasedRepo = (url: string) => {
+  const [, host, repo] =
+    /^(?:ssh:\/\/)?(?:[^@/\s]+@)?([^@:/\s]{2,})[:/]([^:/\s]+\/[^:/\s]+?)(?:\.git)?\/?$/.exec(url) ?? []
+  return host && (!host.includes(".") || /github/i.test(host)) ? repo : undefined
+}
+
+// Read from the config, so it's kept for a while: status checks run often.
+const pushTarget = async ({ directory, branch, upstream }: GitState, signal: AbortSignal) => {
+  const key = [directory, branch, upstream].join("\0")
+  const cached = pushTargets.get(key)
+  if (cached && Date.now() - cached.checked < TRACKING_TTL_MS) return cached.pushes
+  const format = "%(upstream:remotename)%00%(push:remotename)%00%(push:remoteref)%00%(push)"
+  const output = await capture(directory, ["for-each-ref", `--format=${format}`, `refs/heads/${branch}`], signal)
+  const [source, remote, ref, tracked] = (output ?? "").trimEnd().split("\0")
+  if (!remote) return undefined
+  const local = `refs/remotes/${remote}/`
+  const target = ref.startsWith("refs/heads/")
+    ? ref.slice("refs/heads/".length)
+    : tracked.startsWith(local)
+      ? tracked.slice(local.length)
+      : // Git names no target when it pushes to another remote than it pulls from, where the branch keeps its name.
+        !tracked && remote !== source
+        ? branch
+        : ""
+  // `pushRemote` can be a URL instead of a remote's name.
+  const url = target
+    ? ((await capture(directory, ["remote", "get-url", "--push", remote], signal)) ?? remote).trim()
+    : ""
+  if (signal.aborted) return undefined
+  const known = githubRepo(url)
+  const repo = known ?? aliasedRepo(url)
+  const plain = known && remote === "origin" && upstream === `origin/${target}`
+  const pushes = !target ? "" : repo && !plain ? `${repo}:${target}` : undefined
+  pushTargets.set(key, { checked: Date.now(), ...(pushes === undefined ? {} : { pushes }) })
+  return pushes
+}
+
 // git status can't compare a branch that tracks a URL (as `gh pr checkout` sets up for a fork), so it's counted against
 // the PR's latest commit. That commit is only local once pulled or pushed; until then the counts stay unknown.
 export async function compareFork(state: GitState, hint: BaseHint | undefined, signal: AbortSignal) {
-  if (!state.head || !state.branch || state.upstream) return state
+  if (!state.head || !state.branch) return state
+  if (state.upstream) {
+    const pushes = await pushTarget(state, signal)
+    return pushes === undefined ? state : { ...state, pushes }
+  }
   const tracking = await forkTracking(state.directory, state.branch, signal)
   if (!tracking) return state
   const tracked = { ...state, tracking }

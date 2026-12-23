@@ -180,3 +180,26 @@ export const findRowEnd = (items: readonly RenderRow[], y: number) => {
   }
   return lo
 }
+
+// Finer than the rail's ticks on a tall screen, so neighbouring marks still join up.
+const MINIMAP_STEPS = 1000
+
+/** Where a file's changes sit along its height, at most one mark per step however long the file is. */
+export function minimapMarksOf(
+  rows: readonly RenderRow[],
+  totalHeight: number,
+  kindOf: (row: RenderRow) => MinimapMark["kind"] | undefined,
+): MinimapMark[] {
+  const marks: MinimapMark[] = []
+  let last = -1
+  for (const row of rows) {
+    const kind = kindOf(row)
+    if (!kind) continue
+    const ratio = row.top / totalHeight
+    const step = Math.floor(ratio * MINIMAP_STEPS)
+    if (step === last) marks.pop()
+    marks.push({ ratio, kind })
+    last = step
+  }
+  return marks
+}

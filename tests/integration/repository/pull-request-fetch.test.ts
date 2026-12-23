@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, expect, test } from "bun:test"
+import { existsSync } from "node:fs"
 import { createRepo, git } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
-import { githubBare, githubRemotePair } from "./helpers"
+import { githubBare, githubRemotePair, waitFor } from "./helpers"
 
 type PrFetch = { ok: boolean; head?: string; reason?: string; output?: string }
 
@@ -85,4 +86,15 @@ test("refuses a relative folder", async () => {
     reason: "error",
     output: "Not an absolute path.",
   })
+})
+
+test("Loom's own fetches leave FETCH_HEAD to a pull", async () => {
+  const { upstream, local } = githubRemotePair()
+  upstream.git("switch", "-q", "-c", "contribution")
+  const head = upstream.commit("Contribution")
+  publishPr(upstream, 7)
+  expect(await fetchPr({ directory: local.dir })).toEqual({ ok: true, head })
+  await host.rpc.gitFetch({ directories: [local.dir], periodMs: 60_000 })
+  await waitFor(() => host.events.some((event) => event.event === "fetched"))
+  expect(existsSync(local.path(".git/FETCH_HEAD"))).toBe(false)
 })

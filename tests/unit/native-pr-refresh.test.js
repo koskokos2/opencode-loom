@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test"
+import { afterEach, beforeEach, expect, test } from "bun:test"
 import { tasks } from "../support/tasks"
 
-mock.module("@opencode/ui", () => ({}))
 const { visibleRefresh } = require("../../gui/pr-refresh")
 const { dashboardState } = require("../../gui/pr-dashboard")
 

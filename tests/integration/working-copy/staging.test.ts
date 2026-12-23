@@ -71,10 +71,9 @@ describe("staging over RPC", () => {
     const repo = createRepo()
     const paths = Array.from({ length: 405 }, (_, i) => `entry-${i}.txt`)
     for (const path of paths) repo.write(path, "new\n")
-    for (const invalid of ["missing.txt", "entry-0.txt\0entry-1.txt"]) {
-      expect(await host.rpc.gitStage({ directory: repo.dir, paths: [...paths, invalid] })).toMatchObject({ ok: false })
-      expect(repo.git("diff", "--cached", "--name-only")).toBe("")
-    }
+    const invalid = "entry-0.txt\0entry-1.txt"
+    expect(await host.rpc.gitStage({ directory: repo.dir, paths: [...paths, invalid] })).toMatchObject({ ok: false })
+    expect(repo.git("diff", "--cached", "--name-only")).toBe("")
   })
 
   test("rapid toggles run one at a time in the order they were made", async () => {

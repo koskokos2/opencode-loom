@@ -47,6 +47,7 @@ module.exports = {
   "pr.fixPrompt": "Address the attached review feedback on this pull request, one item at a time.\n1. Check that this folder is on branch {{branch}}. If it isn't, stop and tell me.\n2. For each item, make the smallest change that resolves it and run the relevant checks. Commit each fix with a one-line message, and push once at the end.\n3. For each item you fixed, reply as the PR author in a sentence or two saying what changed. Where reply and resolve commands are provided, use them to reply on the thread and resolve it; otherwise give me the reply to post.\nLeave anything you don't think needs a code change as it is, and tell me why.",
   "pr.fixNeedsCheckout": "Use Review PR to check out this PR's branch before preparing a fix.",
   "pr.forkPushNote": "This branch tracks {{head}} on the fork {{repo}} under a different name, so a plain `git push` fails. Push with `git push \"$(git config branch.{{branch}}.remote)\" HEAD:{{head}}`.",
+  "pr.forkPushByName": "A plain `git push` doesn't reach this pull request from here. Push to `{{head}}` on {{owner}}'s fork, not to the repository it targets.",
   "pr.approve": "Approve",
   "pr.approveTitle": "Approve #{{number}}?",
   "pr.approveDescription": "Approve commit {{sha}} on GitHub and notify the author. Pending comments on this revision are submitted with your review.",

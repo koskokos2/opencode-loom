@@ -240,7 +240,12 @@ export function createMoves(deps: MovesDeps) {
     const { states } = await loomRpc(client).gitState({ directories: [directory], fresh: true })
     return states.length ? undefined : main
   }
-  const leftJustNow = (id: string) => lastSwitch?.from === id && Date.now() - lastSwitch.at < CLOSED_TAB_WINDOW_MS
+  // A subagent's page belongs to the session above it, whose archive closes both.
+  const isIn = (page: string | undefined, id: string) =>
+    page === id || (!!page && server()?.data.session.root(page) === id)
+  const showing = (id: string) => isIn(activeID(), id)
+  const leftJustNow = (id: string) =>
+    !!lastSwitch && isIn(lastSwitch.from, id) && Date.now() - lastSwitch.at < CLOSED_TAB_WINDOW_MS
   const leave = (session: SessionRow, plan: ReturnType<typeof leaveTarget>) => {
     if (plan.stay) return
     const go = (main?: string) => {
@@ -254,7 +259,7 @@ export function createMoves(deps: MovesDeps) {
       .catch(() => undefined)
       .then((main) => {
         // The app may close the tab and show another during the wait.
-        if (activeID() === session.id || leftJustNow(session.id)) go(main)
+        if (showing(session.id) || leftJustNow(session.id)) go(main)
       })
   }
 
@@ -283,7 +288,7 @@ export function createMoves(deps: MovesDeps) {
           if (archivingHere.has(id)) return
           const session = (sessions() ?? []).find((row) => row.id === id)
           if (!session) return
-          const history = id === activeID() ? visited : leftJustNow(id) ? lastSwitch?.history : undefined
+          const history = showing(id) ? visited : leftJustNow(id) ? lastSwitch?.history : undefined
           if (history) leave(session, leaveTarget(session, history))
         }),
       )
@@ -306,7 +311,7 @@ export function createMoves(deps: MovesDeps) {
       archiveRunning.delete(session.id)
       setTimeout(() => archivingHere.delete(session.id), 5_000)
     }
-    if (activeID() === session.id) leave(session, plan)
+    if (showing(session.id)) leave(session, plan)
     ctx.toast.show({
       title: ctx.t("archive.done", { title: session.title }),
       actions: [

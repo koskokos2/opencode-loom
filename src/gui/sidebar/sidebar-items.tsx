@@ -20,6 +20,7 @@ import type { createReviewFlow } from "../review/review-flow"
 import { ScrollingText } from "../scrolling-text"
 import type { ProjectGroup, SessionRow, WorktreeGroup } from "../session-types"
 import type { createMoves } from "../sessions/moves"
+import { openRootID } from "../sessions/open-root"
 import type { createActivity } from "./activity"
 import type { createFilterState } from "./filter-state"
 import { createFolderDrag } from "./folder-drag"
@@ -30,7 +31,6 @@ import type { createSessionTabs } from "./session-tabs"
 import { createCollisions } from "./collisions"
 
 export type SidebarItemsDeps = {
-  activeID: ReturnType<typeof createSessionMarks>["activeID"]
   archive: ReturnType<typeof createMoves>["archive"]
   move: ReturnType<typeof createMoves>["move"]
   baseState: ReturnType<typeof createBaseState>["baseState"]
@@ -81,7 +81,6 @@ export type SidebarItemsDeps = {
 
 export function createSidebarItems(deps: SidebarItemsDeps) {
   const {
-    activeID,
     archive,
     baseState,
     branch,
@@ -149,7 +148,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
             role={props.option ? "option" : undefined}
             class="wts-row wts-session-row"
             classList={{
-              "wts-active": activeID() === row().id,
+              "wts-active": openRootID(ctx) === row().id,
               "wts-unread": unread(row()),
             }}
             title={row().title}
@@ -396,7 +395,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
           const shown = () => {
             if (search.filtering()) return [...pinned(), ...rest()]
             const head = rest().slice(0, limit())
-            const active = rest().find((session, index) => index >= limit() && session.id === activeID())
+            const active = rest().find((session, index) => index >= limit() && session.id === openRootID(ctx))
             return [...pinned(), ...head, ...(active ? [active] : [])]
           }
           const shownIds = createMemo(() => shown().map((session) => session.id))
@@ -427,7 +426,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
                 class="wts-row wts-worktree-row"
                 // A collapsed folder stands in for the open session it hides.
                 classList={{
-                  "wts-active": folded() && sessions().some((session) => session.id === activeID()),
+                  "wts-active": folded() && sessions().some((session) => session.id === openRootID(ctx)),
                 }}
                 title={directory()}
                 onContextMenu={(event) => openMenu(event, folderMenu(directory()))}
@@ -613,7 +612,7 @@ export function createSidebarItems(deps: SidebarItemsDeps) {
               fallback={
                 <div
                   class="wts-row wts-worktree-row wts-group-row"
-                  classList={{ "wts-active": memberSessions().some((session) => session.id === activeID()) }}
+                  classList={{ "wts-active": memberSessions().some((session) => session.id === openRootID(ctx)) }}
                   title={current().name}
                   onContextMenu={(event) => openMenu(event, groupMenu(current()))}
                   {...groupDragHandlers(props.id)}

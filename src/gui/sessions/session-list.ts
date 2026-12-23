@@ -255,7 +255,20 @@ export function createSessionList(deps: SessionListDeps) {
       )
       setSessionsLive(true)
       setError(undefined)
-      if (loadedProjects?.complete) pruneFolderGroups()
+      if (loadedProjects?.complete) {
+        const hasOlder = (directory: string) =>
+          requests
+            .schedule(
+              "maintenance",
+              () => ref.client.session.list({ directory, parentID: null, archived: false, limit: 1 }),
+              { label: "session.list" },
+            )
+            .then(
+              (page) => page.data.length > 0,
+              () => true,
+            )
+        void pruneFolderGroups(cursor ? hasOlder : undefined)
+      }
       saveSnapshot()
       // A session in a project not listed yet means the projects changed without word of it.
       const known = knownProjectIds

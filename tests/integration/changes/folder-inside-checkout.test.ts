@@ -4,6 +4,7 @@ import {
   applyPatch,
   buildPartialPatch,
   checkMergeCheckout,
+  commitPromptContext,
   commonDir,
   discardAll,
   fileDiff,
@@ -30,6 +31,27 @@ const monorepo = () => {
 }
 
 describe("a folder inside a larger checkout", () => {
+  test("counts and lists the whole repository with diff.relative on", async () => {
+    const { repo, folder } = monorepo()
+    const from = repo.head()
+    const to = repo.commit("Both", { "README.md": "root 2\n", "pkg/a.txt": "one\n" })
+    const listed = async () => (await rangeFiles(folder, from, to)).files
+    const plain = await listed()
+    expect(plain.map((file) => [file.path, file.stagedAdded, file.stagedDeleted])).toEqual([
+      ["README.md", 1, 1],
+      ["pkg/a.txt", 0, 1],
+    ])
+    repo.git("config", "diff.relative", "true")
+    expect(await listed()).toEqual(plain)
+    repo.write("README.md", "root 3\n").write("pkg/a.txt", "one\ntwo\n").git("add", "pkg/a.txt")
+    const files = byPath((await listChanges(folder)).files)
+    expect(files["README.md"]).toMatchObject({ unstagedAdded: 1, unstagedDeleted: 1 })
+    expect(files["pkg/a.txt"]).toMatchObject({ stagedAdded: 1, stagedDeleted: 0 })
+    expect((await commitPromptContext(folder))?.stat).toContain("pkg/a.txt")
+    repo.git("reset", "-q")
+    expect((await commitPromptContext(folder))?.stat).toContain("README.md")
+  })
+
   test("lists every change in the repository with paths from its top level", async () => {
     const { repo, folder } = monorepo()
     repo.write("README.md", "root changed\n").write("pkg/a.txt", "one\nTWO\nthree\n").write("pkg/new.txt", "x\ny\n")

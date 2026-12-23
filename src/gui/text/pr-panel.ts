@@ -52,6 +52,8 @@ export const prPanelText = {
   "pr.fixNeedsCheckout": "Use Review PR to check out this PR's branch before preparing a fix.",
   "pr.forkPushNote":
     'This branch tracks {{head}} on the fork {{repo}} under a different name, so a plain `git push` fails. Push with `git push "$(git config branch.{{branch}}.remote)" HEAD:{{head}}`.',
+  "pr.forkPushByName":
+    "A plain `git push` doesn't reach this pull request from here. Push to `{{head}}` on {{owner}}'s fork, not to the repository it targets.",
   "pr.approve": "Approve",
   "pr.approveTitle": "Approve #{{number}}?",
   "pr.approveDescription":

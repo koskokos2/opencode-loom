@@ -5,6 +5,7 @@ import { isAbsolute } from "node:path"
 import { afterExit } from "../git/after-exit"
 import { fetchPullRequest } from "../git/commits"
 import { resumeFetching } from "../git/fetch"
+import { keepFetchHead } from "../git/fetch-head"
 import { topLevel } from "../git/git-command"
 import { checkoutRefusal } from "../git/ignored-files"
 import { noteWarnings } from "../git/health"
@@ -338,7 +339,7 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     if (await operationInProgress(directory))
       return { ok: false, reason: "error", output: "Finish the current Git operation before checking out a review." }
     const revisions = [ref, ...(head.ok ? [head.head] : [])]
-    const refused = await checkoutRefusal(await topLevel(directory), revisions, `#${number}`, "check it out again")
+    const refused = await checkoutRefusal(directory, revisions, `#${number}`, "check it out again")
     if (refused) return { ok: false, reason: "error", output: refused, branch }
     const gh = (variables?: Record<string, string>) =>
       stream(directory, runID, "gh", ["pr", "checkout", String(number), "--repo", repo, "--branch", branch], variables)
@@ -359,6 +360,7 @@ export function createRepoOperations({ busy, events, activity }: Server) {
     const fetched = await stream(directory, runID, "git", [
       "fetch",
       "--quiet",
+      ...(await keepFetchHead(directory)),
       remote.name,
       `+refs/heads/${pr.base}:refs/remotes/${remote.name}/${pr.base}`,
     ])

@@ -23,6 +23,9 @@ export const OVERSCAN_PX = 900
 export const WRAP_CHUNK_SIZE = 60
 export const WHOLE_FILE_HL_LIMIT = 800
 export const WINDOW_HL_PAD = 40
+// How far above such a window reading starts, to know the comment or string it opens in.
+export const HL_LEAD_LINES = 2000
+export const HL_LEAD_CHARS = 200_000
 export const LARGE_DIFF_LINES = 1_000
 export const LARGE_GENERATED_LINES = 300
 export const SCROLL_HL_DEBOUNCE_MS = 40

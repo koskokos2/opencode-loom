@@ -7,6 +7,7 @@ import { highlightDiffSlice, languageOf, plainBlendedLine, plainDiffLine } from 
 import type { FileDiff } from "../../rpc/git-types"
 import { getHighlightCache, patchKey } from "../caches"
 import type { DiffBodyProps } from "../diff-body-props"
+import { highlightPasses } from "./highlight-passes"
 import { SCROLL_HL_DEBOUNCE_MS, WHOLE_FILE_HL_LIMIT, WINDOW_HL_PAD } from "../layout"
 import type { RenderRow } from "../rows"
 
@@ -100,8 +101,8 @@ export function createHighlighting(deps: HighlightingDeps) {
     const delay = cache.lines.size === 0 ? 0 : SCROLL_HL_DEBOUNCE_MS
     const timer = setTimeout(() => {
       batch(() => {
-        for (const [lo, hi] of missingRanges) {
-          const slice = highlightDiffSlice(all, lo, hi, language, currentInline, currentBlended)
+        for (const { from, to, wanted } of highlightPasses(all, missingRanges)) {
+          const slice = highlightDiffSlice(all, from, to, language, currentInline, currentBlended, wanted)
           for (const [index, value] of slice.lines) {
             cache.lines.set(index, value)
             setHighlighted(index, value)

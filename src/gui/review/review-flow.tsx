@@ -25,6 +25,8 @@ const REVIEW_FOLDERS_KEPT = 50
 
 const REVIEW_BASES_KEPT = 100
 
+type Origins = Partial<Record<string, string>>
+
 export type ReviewFlowDeps = {
   branchPr: ReturnType<typeof createBranchPrs>["branchPr"]
   confirmIfRunning: (directory: string, title: string) => Promise<boolean>
@@ -178,14 +180,20 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
   const wantsNoCheckout = (event?: MouseEvent) => !!event && (event.altKey || event.shiftKey || noCheckoutKey())
   // ⌥ held in the pop-up, which on the New tab asks for a model alias even when a choice has been remembered.
   const [askAliasKey, setAskAliasKey] = createSignal(false)
+  // A fork's branch can share its name with the base repository's, and then the folder's origin helps tell them apart.
+  const readOrigins = async (rpc: LoomClient, source: string, pr: ReviewPrItem): Promise<Origins> => {
+    if (!pr.fork) return {}
+    const directories = reviewProject(source)?.directories ?? [source]
+    const found = await rpc.githubFolderRepos({ directories }).catch(() => undefined)
+    return found?.repos ?? {}
+  }
   // Every worktree of the project, with what the review would do there. A folder with uncommitted work can't take
   // the checkout; while the PR's branch is checked out somewhere, git won't check it out anywhere else.
-  const reviewCandidates = (source: string, pr: ReviewPrItem): ReviewCandidate[] => {
+  const reviewCandidates = (source: string, pr: ReviewPrItem, origins: Origins): ReviewCandidate[] => {
     const project = projects().find((item) => item.directories.includes(source))
     const directories = project ? project.directories : [source]
     const states = gitStates()
-    // Without the folder's origin, a clone of the fork counts as elsewhere: the PR then gets a branch of its own there.
-    const holder = directories.find((directory) => onPrBranch(pr, states[directory], undefined))
+    const holder = directories.find((directory) => onPrBranch(pr, states[directory], origins[directory]))
     return directories.map((directory) => {
       const state = states[directory]
       const onBranch = directory === holder
@@ -226,8 +234,12 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
     if (reviewOpenedPopup()) return currentDialog()?.close()
     endReviewStep(undefined)
   }
-  const pickReviewFolder = async (source: string, pr: ReviewPrItem): Promise<ReviewTarget | undefined> => {
-    const candidates = reviewCandidates(source, pr)
+  const pickReviewFolder = async (
+    source: string,
+    pr: ReviewPrItem,
+    origins: Origins,
+  ): Promise<ReviewTarget | undefined> => {
+    const candidates = reviewCandidates(source, pr, origins)
     const usable = (item: ReviewCandidate) => !item.reason
     const holder = candidates.find((item) => item.onBranch)
     const sourceItem = candidates.find((item) => item.directory === source)
@@ -249,8 +261,8 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
   }
   // A review started from a folder stays there without asking, except that git checks a branch out in one folder
   // at a time: when another folder has the PR's branch, the review opens there instead.
-  const reviewHere = (source: string, pr: ReviewPrItem, noCheckout: boolean): ReviewTarget => {
-    const candidates = reviewCandidates(source, pr)
+  const reviewHere = (source: string, pr: ReviewPrItem, noCheckout: boolean, origins: Origins): ReviewTarget => {
+    const candidates = reviewCandidates(source, pr, origins)
     const holder = candidates.find((item) => item.onBranch)
     if (holder) {
       if (holder.directory !== source)
@@ -470,10 +482,13 @@ export function createReviewFlow(deps: ReviewFlowDeps) {
     try {
       // Status checks are periodic, so refresh them before deciding which folders can take the checkout.
       const ref = server()
-      if (ref) await readGitBatches(ref, withSiblingWorktrees([source]), { fresh: true, urgent: true })
+      const [origins] = await Promise.all([
+        readOrigins(rpc, source, pr),
+        ref && readGitBatches(ref, withSiblingWorktrees([source]), { fresh: true, urgent: true }),
+      ])
       // Leaving the PR step during the refresh cancels the review.
       if (!preset && prStep()?.picked !== pr) return
-      target = preset ? await pickReviewFolder(source, pr) : reviewHere(source, pr, picked.noCheckout)
+      target = preset ? await pickReviewFolder(source, pr, origins) : reviewHere(source, pr, picked.noCheckout, origins)
     } finally {
       if (prStep()?.picked === pr) setPrStep(undefined)
     }

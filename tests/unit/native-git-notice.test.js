@@ -1,8 +1,6 @@
-import { expect, mock, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { progressNotice, resultNotice } from "../../gui/git-notice"
 
-// Desktop provides this module at runtime.
-mock.module("@opencode/ui", () => ({}))
 const { installGit } = await import("../../gui/git-actions")
 
 // Stands in for the host services these actions register with but don't use here.

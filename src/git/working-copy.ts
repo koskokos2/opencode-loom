@@ -18,6 +18,7 @@ import { lfsTracked } from "./lfs"
 import { exclude, holdNewFiles, leftBehind, localChanges, noteUncovered } from "./local-changes"
 import { obstacles } from "./obstacles"
 import { patchLostBytes } from "./patch-text"
+import { absent, outermost, stageAnswer, withPathsIn } from "./stage-paths"
 import { conflicts, hiddenEditsReason, needsWholeStash } from "./stash-checks"
 
 // Untracked files bigger than this get no line count; full-context diffs bigger than this fall back to compact context.
@@ -284,7 +285,25 @@ export async function stage(folder: string, paths: string[], timeout = FILES_TIM
   const directory = await topLevel(folder)
   const entries = await trackedChanges(directory)
   if ("ok" in entries) return entries
-  return updateIndex(directory, withOldPaths(paths, entries, "unstaged"), ["add", "-A"], timeout)
+  const chosen = withOldPaths([...new Set(paths)], entries, "unstaged")
+  const staged = new Set(entries.flatMap((entry) => (entry.staged === "D" ? [entry.path] : [entry.oldPath])))
+  let gone: string[] = []
+  let result: GitResult = { ok: true, output: "" }
+  // One unknown path makes git stage nothing, and an agent can delete a file at any moment.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    gone = await absent(directory, chosen)
+    const unknown = new Set(gone)
+    const there = chosen.filter((path) => !unknown.has(path))
+    result = there.length > 0 ? await updateIndex(directory, there, ["add", "-A"], timeout) : { ok: true, output: "" }
+    if (result.ok || !/did not match any files/.test(result.output)) break
+  }
+  const missing = gone.filter((path) => !staged.has(path))
+  return stageAnswer(result, chosen.length, missing, async () => {
+    const changes = await localChanges(directory)
+    if (!changes) return undefined
+    const files = changes.lines.filter((line) => line[1] !== " ").map((line) => line.slice(3))
+    return withPathsIn(chosen, [...files, ...changes.nested])
+  })
 }
 
 export async function unstage(folder: string, paths: string[]): Promise<GitResult> {
@@ -295,7 +314,7 @@ export async function unstage(folder: string, paths: string[]): Promise<GitResul
   if (head.code !== 0) return updateIndex(directory, paths, ["rm", "--cached", "-r", "-q", "-f"])
   const entries = await trackedChanges(directory)
   if ("ok" in entries) return entries
-  return updateIndex(directory, withOldPaths(paths, entries, "staged"), ["restore", "--staged"])
+  return updateIndex(directory, outermost(withOldPaths(paths, entries, "staged")), ["restore", "--staged"])
 }
 
 type TrackedChange = { path: string; oldPath: string; staged: string; unstaged: string; submodule: boolean }

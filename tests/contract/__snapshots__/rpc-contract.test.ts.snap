@@ -123,6 +123,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
               "head": {
                 "type": "string",
               },
+              "pushes": {
+                "type": "string",
+              },
               "tracking": {
                 "type": "string",
               },
@@ -1719,6 +1722,9 @@ exports[`RPC contract keeps every method's input and output schema and every eve
                   "type": "string",
                 },
                 "head": {
+                  "type": "string",
+                },
+                "pushes": {
                   "type": "string",
                 },
                 "tracking": {

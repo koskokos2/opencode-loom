@@ -9,7 +9,6 @@ import type { GuiContext } from "../plugin-context"
 import type { SessionRow } from "../session-types"
 
 export type RemoveWorktreeDeps = {
-  activeID: () => string | undefined
   archivingHere: Set<string>
   ctx: GuiContext
   fixFailure: (report: FailureReport, options?: { comment?: string; in?: string }) => Promise<void>
@@ -27,7 +26,6 @@ export type RemoveWorktreeDeps = {
 
 export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
   const {
-    activeID,
     archivingHere,
     ctx,
     fixFailure,
@@ -144,7 +142,6 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
       return
     }
     failures(ctx).report(directory, "remove")
-    const wasOpen = inFolder.some((session) => session.id === activeID())
     // The archive event would otherwise move on to a neighbour in the deleted folder.
     for (const session of inFolder) archivingHere.add(session.id)
     const archived = await Promise.allSettled(
@@ -153,7 +150,11 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
     setTimeout(() => {
       for (const session of inFolder) archivingHere.delete(session.id)
     }, 5_000)
-    if (wasOpen) {
+    const failed = archived.some((result) => result.status === "rejected")
+    // The app keeps an archived session's tab, so another session on screen by now was opened by the user.
+    const shown = ctx.sessions.current()
+    const root = shown && shown.server.data.session.root(shown.id)
+    if (!failed && inFolder.some((session) => session.id === shown?.id || session.id === root)) {
       const gone = new Set(inFolder.map((session) => session.id))
       const listed = new Set((sessions() ?? []).map((session) => session.id))
       const previous = [...visited].reverse().find((id) => !gone.has(id) && listed.has(id))
@@ -161,8 +162,7 @@ export function createRemoveWorktree(deps: RemoveWorktreeDeps) {
       else void newSession(canonical)
     }
     scheduleLoad(true)
-    if (archived.some((result) => result.status === "rejected"))
-      ctx.toast.show({ variant: "error", title: ctx.t("archive.failed") })
+    if (failed) ctx.toast.show({ variant: "error", title: ctx.t("archive.failed") })
     ctx.toast.show({ variant: "success", title: ctx.t("worktree.deleted", { folder }) })
   }
   return removeWorktree

@@ -1,15 +1,5 @@
-import { beforeEach, expect, mock, test } from "bun:test"
+import { beforeEach, expect, test } from "bun:test"
 
-mock.module("@opencode/ui", () => {
-  const node =
-    (type) =>
-    (...args) => ({ type, args })
-  return Object.fromEntries(
-    "row col box text rich button iconButton icon field loader frame virtualList image tooltip checkbox markdown"
-      .split(" ")
-      .map((name) => [name, node(name)]),
-  )
-})
 const { writeDialog } = require("../../gui/pr-write-dialog")
 const { compose, resolve, edit, commentActions } = require("../../gui/pr-comments")
 const { reviewFiles } = require("../../gui/pr-files")

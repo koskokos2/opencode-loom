@@ -284,7 +284,10 @@ export function plainDiffLine(
   return addIndentGuides(marked, line.text)
 }
 
-/** Highlights a contiguous slice `[from, to)` of a diff, splitting old/new sides so each side tokenizes cleanly. */
+/**
+ * Highlights a contiguous slice `[from, to)` of a diff, splitting old/new sides so each side tokenizes cleanly. Lines
+ * that aren't `wanted` are only read, for the comments and strings they leave open.
+ */
 export function highlightDiffSlice(
   all: readonly { kind: "context" | "add" | "del"; text: string }[],
   from: number,
@@ -292,6 +295,7 @@ export function highlightDiffSlice(
   language: string | undefined,
   inline: ReadonlyMap<number, readonly (readonly [number, number])[]>,
   blended?: ReadonlyMap<number, { delIndex: number; addIndex: number; ops: readonly BlendOp[] }>,
+  wanted: (index: number) => boolean = () => true,
 ): { lines: Map<number, string>; blended: Map<number, string> } {
   const result = new Map<number, string>()
   const blendedResult = new Map<number, string>()
@@ -316,6 +320,7 @@ export function highlightDiffSlice(
       raw = newHtml[newIndex++] ?? ""
       if (line.kind === "context") oldIndex++
     }
+    if (!wanted(i)) continue
     rawByIndex.set(i, raw)
     const ranges = inline.get(i)
     const marked = ranges

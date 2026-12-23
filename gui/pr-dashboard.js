@@ -47,15 +47,16 @@ function dashboardState(ctx, data, panels, records, reader) {
     views.save(current, patch)
     changed.Fire()
   }
-  function loadLists(force = false, recheck = false) {
+  function loadLists(force = false, recheck = false, opening = false) {
     const active = sources()
-    if (active.includes("sprint")) void records.readSprint(force, false, recheck)
-    if (active.includes("mine") || active.includes("requested")) void records.readLists(force)
+    const asked = force || opening
+    if (active.includes("sprint")) void records.readSprint(force, false, recheck, asked)
+    if (active.includes("mine") || active.includes("requested")) void records.readLists(force, asked)
     if (force && active.includes("activity")) data.refreshBranches()
   }
-  function load(force = false, recheck = false) {
+  function load(force = false, recheck = false, opening = true) {
     if (!here()) return
-    loadLists(force, recheck)
+    loadLists(force, recheck, opening)
     if (current.selected) void reader.load(current.selected, force)
   }
   function schedule() {
@@ -85,7 +86,7 @@ function dashboardState(ctx, data, panels, records, reader) {
     revision++
     changed.Fire()
   }
-  async function focus() {
+  async function focus(opening = true) {
     const session = Sessions.Routed()?.id
     if (!session || disposed) return
     if (current.key !== session) restore(session, views.get(session))
@@ -101,7 +102,7 @@ function dashboardState(ctx, data, panels, records, reader) {
       current.sources = [available && records.enabled.Get().shown ? "sprint" : "mine"]
       changed.Fire()
     }
-    load(false, true)
+    load(false, true, opening)
     schedule()
   }
   /** @param {string} source @param {string} query */
@@ -138,7 +139,7 @@ function dashboardState(ctx, data, panels, records, reader) {
   })
   onLocalConnection(ctx, (connected) => {
     choosing++
-    if (connected && Layout.PanelState("prs") === "visible") void focus()
+    if (connected && Layout.PanelState("prs") === "visible") void focus(false)
   })
   ctx.Disposing.Connect(() => {
     choosing++
@@ -240,6 +241,21 @@ function dashboardState(ctx, data, panels, records, reader) {
   }
 }
 
+/** Why a chosen source has no list. @param {PullRequests|undefined} lists @param {Sprint|undefined} sprint */
+function sourceProblem(lists, sprint) {
+  if (sprint?.status === "needs-auth") return "Sign in to Linear to see Sprint."
+  if (sprint?.status === "unavailable") return "Linear tools unavailable. Check your MCP connection."
+  const either = [lists?.status, sprint?.status]
+  if (either.includes("missing")) return "Install the GitHub CLI to list pull requests."
+  if (either.includes("logged-out")) return "Sign in to the GitHub CLI to list pull requests."
+  return lists?.status === "error" ? lists.message || "Could not list pull requests" : ""
+}
+/** @param {number} statuses @param {Sprint["progress"]} progress */
+function progressText(statuses, progress) {
+  if (statuses) return `Checking reviews and builds for ${statuses} PRs`
+  if (progress?.step === "links") return `Checking links: ${progress.done} of ${progress.total}`
+  return "Loading pull requests"
+}
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./panels").installPanels>} panels
  * @param {Records} records @param {()=>void} account @param {Reader} reader */
 function installDashboard(ctx, data, panels, records, account, reader) {
@@ -372,32 +388,28 @@ function installDashboard(ctx, data, panels, records, account, reader) {
     const active = sources()
     const linear = active.includes("sprint")
     const git = active.includes("mine") || active.includes("requested")
-    const { sprint, lists, loading, listing, pendingStatuses, sprintError, listError, version } = records.snapshot()
-    const busy = !active.length || (linear && (loading || !!sprint?.refreshing)) || (git && listing)
+    const reads = records.snapshot()
+    const { sprint, lists, loading, listing, pendingStatuses, version } = reads
+    const readingSprint = linear && (loading || !!sprint?.refreshing)
+    const reading = !active.length || readingSprint || (git && listing)
     const query = current.query.trim()
     const all = queue(data, lists, enabled ? sprint : undefined)
     const { rows, counts, link } = matchingQueue(all, active, query)
     const entries = organize(rows, current.sort, link ? [] : current.collapsed, reader.comments.label)
-    const progress = sprint?.progress
-    let message = (linear && sprintError) || (git && listError) || ""
-    if (!message && linear && sprint?.status === "needs-auth") message = "Sign in to Linear to see Sprint."
-    if (!message && linear && sprint?.status === "unavailable")
-      message = "Linear tools unavailable. Check your MCP connection."
-    if (!message && ((git && lists?.status === "missing") || (linear && sprint?.status === "missing")))
-      message = "Install the GitHub CLI to list pull requests."
-    const loggedOut = (git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")
-    if (!message && loggedOut) message = "Sign in to the GitHub CLI to list pull requests."
-    if (!message && git && lists?.status === "error") message = lists.message || "Could not list pull requests"
-    // An error is shown without a spinner, even while other sources load.
-    const working = !message && (busy || (git && !!pendingStatuses))
-    if (!message && git && pendingStatuses) message = `Checking reviews and builds for ${pendingStatuses} PRs`
-    if (!message && busy)
-      message =
-        linear && progress?.step === "links"
-          ? `Checking links: ${progress.done} of ${progress.total}`
-          : "Loading pull requests"
-    if (!message && !rows.length && !link) message = query ? "No matching pull requests" : "No open pull requests"
     const blank = !entries.length && !link
+    // An unasked read says nothing over loaded rows, and what went wrong last time stays until it's over.
+    const busySprint = readingSprint && (reads.sprintAsked || (blank && sprint?.status !== "ok"))
+    const busyLists = git && listing && (reads.listAsked || (blank && lists?.status !== "ok"))
+    const busy = !active.length || busySprint || busyLists
+    const error = (linear && !busySprint && reads.sprintError) || (git && !busyLists && reads.listError) || ""
+    const loggedOut = (git && lists?.status === "logged-out") || (linear && sprint?.status === "logged-out")
+    const problem = error || sourceProblem(git ? lists : undefined, linear ? sprint : undefined)
+    // An error is shown without a spinner, even while other sources load.
+    const working = !problem && busy
+    let message = problem
+    if (working) message = progressText(busyLists ? pendingStatuses : 0, busySprint ? sprint?.progress : undefined)
+    const progress = progressText(git ? pendingStatuses : 0, readingSprint ? sprint?.progress : undefined)
+    if (!message && !rows.length && !link) message = query ? "No matching pull requests" : "No open pull requests"
     const choices = [
       ["mine", "Mine"],
       ["requested", "Review requested"],
@@ -429,14 +441,14 @@ function installDashboard(ctx, data, panels, records, account, reader) {
         }),
         buttons.icon({
           key: "loom-pr-refresh",
-          help: busy && message ? message : "Refresh",
+          help: reading ? progress : "Refresh",
           icon: "refresh",
           label: "Refresh",
           variant: "ghost-muted",
           size: "small",
           // A panel with nothing else in it says that it's loading.
-          busy: busy && !blank,
-          disabled: busy,
+          busy: reading && !(working && blank),
+          disabled: reading,
           onPress: () => load(true),
         }),
         ui.iconButton({

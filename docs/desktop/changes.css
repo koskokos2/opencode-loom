@@ -1293,6 +1293,13 @@ button.wcp-files-button:hover,
   }
 }
 
+/* Outside macOS the hint spells out its keys, which takes more room than their symbols. */
+@container (max-width: 190px) {
+  .wcp-commit-btn .wcp-commit-hint:not([data-mac]) {
+    display: none;
+  }
+}
+
 .wcp-commit-btn {
   display: inline-flex;
   align-items: center;

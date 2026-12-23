@@ -7,7 +7,7 @@ const { preferences } = require("./preferences")
 const { savedValue } = require("./stores")
 const { branchPrs } = require("./branch-prs")
 const { priorities, statusInput } = require("./git-model")
-const { pruneGroups } = require("./generated/folder-groups")
+const { groupCleanup } = require("./group-cleanup")
 const { changesRoute } = require("./changes-route")
 const { installOpenFolder } = require("./open-folder")
 const { gitEvents } = require("./git-events")
@@ -71,19 +71,18 @@ function createData(ctx) {
     ...previous.projects.flatMap((p) => p.directories),
     ...previous.sessions.map((s) => s.directory),
   ])
+  const cleanup = groupCleanup(Server, prefs.groups, {
+    listed: () => new Set(groups().groups.map((group) => group.path)),
+    everListed,
+    isDisposed,
+  })
   function save() {
     saveTimer = undefined
     const sessions = index.snapshot()
     if (disposed || !sessions || error() || pending || index.error()) return
-    // A startup snapshot, failed fetch or paginated subset cannot establish
-    // that a worktree has gone away. Hidden folders are still members.
-    const collections = prefs.groups.Get().list
-    if (collections.length && projects.complete() && !allFolders && index.complete()) {
-      const known = new Set(groups().groups.map((g) => g.path))
-      const next = pruneGroups(collections, (path) => known.has(path) || !everListed.has(path))
-      if (next.length !== collections.length || next.some((group, i) => group !== collections[i]))
-        prefs.groups.Set({ list: next })
-    }
+    // A startup snapshot or failed fetch cannot establish that a worktree
+    // has gone away. Hidden folders are still members.
+    if (projects.complete() && !allFolders) cleanup.run(index.complete())
     for (const group of groups().groups) everListed.add(group.path)
     const next = { sessions, projects: projects.list(), git: Array.from(git.values()), prs: prs.snapshot() }
     const key = JSON.stringify(next)
@@ -156,7 +155,10 @@ function createData(ctx) {
     const listing = allFolders
     allFolders = false
     try {
-      if (listing) await projects.load()
+      if (listing) {
+        await projects.load()
+        cleanup.reset()
+      }
       if (isDisposed()) return
       void projects.search()
       const current = Sessions.Routed()

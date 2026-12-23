@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { find, flatten, host, loadGui, tasks } from "../support/native-host"
+import { find, flatten, host, loadGui, tasks, words } from "../support/native-host"
 
 let timers
 beforeEach(() => (timers = tasks()))
@@ -49,4 +49,40 @@ test("collapsing an entry keeps the list's place, and a new filter or search sta
   editors[0].SetText("change 1")
   expect(list().key).not.toBe(backups)
   expect(list().scrollToIndex).toBeUndefined()
+})
+
+test("an expanded entry stays open through a refresh, also with newer entries above it", async () => {
+  const app = host()
+  app.ctx.services.Theme = { Resolve: () => "#000000" }
+  const entry = (at) => ({
+    ...{ at, action: "commit", ok: true, subject: `Change ${at}`, from: "main", to: "main" },
+    ...{ before: "", after: String(at).repeat(40) },
+  })
+  let entries = [entry(2), entry(1)]
+  let fails = false
+  const rpc = async () => (fails ? Promise.reject(new Error("Offline")) : { entries: structuredClone(entries) })
+  const { installTimeline } = loadGui("git-timeline.js")
+  installTimeline(app.ctx, { rpc }, {}, () => {})("/work")
+  await timers.settle()
+  const render = () => app.dialogs.get("git-activity").render()
+  const details = () => words(render()).filter((text) => text.includes("After: main"))
+  const refresh = async () => {
+    find(render(), "loom-log-refresh").onPress()
+    await timers.settle()
+  }
+  find(render(), "loom-log-entry-1").onPress()
+  const shown = details()
+  expect(shown).toHaveLength(1)
+  await refresh()
+  expect(details()).toEqual(shown)
+  entries = [entry(3), ...entries]
+  await refresh()
+  expect(details()).toEqual(shown)
+  fails = true
+  await refresh()
+  expect(details()).toEqual(shown)
+  fails = false
+  entries = [entry(3)]
+  await refresh()
+  expect(details()).toEqual([])
 })

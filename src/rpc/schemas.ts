@@ -187,6 +187,7 @@ export const gitState = {
     baseBehind: { type: "number" },
     ahead: { type: "number" },
     tracking: { type: "string" },
+    pushes: { type: "string" },
     changes: { type: "number" },
     unstaged: { type: "number" },
     watched: { type: "boolean" },

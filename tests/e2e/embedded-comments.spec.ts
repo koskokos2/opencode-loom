@@ -585,3 +585,34 @@ for (const [where, path, index] of [
       await box(page).press("Escape")
       await expect(box(page)).toHaveCount(0)
     })
+
+test("a comment waiting behind one that another account refused isn't sent, and both keep their text", async ({
+  page,
+}) => {
+  await openHost(page)
+  await showPr(page)
+  await run(page, (host) => host.held.push("githubCommentLines"), undefined)
+  await write(page, 2, "first", "Comment on PR #7", "a.ts")
+  await box(page).press("ControlOrMeta+Enter")
+  await expect.poll(() => inputs(page, "githubCommentLines")).toHaveLength(1)
+  await write(page, 5, "second", "Comment on PR #7", "a.ts")
+  await box(page).press("ControlOrMeta+Enter")
+  await run(
+    page,
+    (host) =>
+      host.reply(
+        host.requests.find((r) => r.method === "githubCommentLines")!,
+        { ok: false, output: "The comment wasn't sent. GitHub is signed in as other now.", account: true },
+      ),
+    undefined,
+  )
+  await expect(box(page)).toHaveValue("second")
+  await expect(box(page)).toBeEnabled()
+  // Long enough for the waiting one to have gone out.
+  await page.waitForTimeout(100)
+  expect(await inputs(page, "githubCommentLines")).toHaveLength(1)
+  // Sent again, it goes out.
+  await box(page).press("ControlOrMeta+Enter")
+  await expect.poll(() => inputs(page, "githubCommentLines")).toHaveLength(2)
+  expect((await inputs(page, "githubCommentLines"))[1]).toMatchObject({ body: "second" })
+})

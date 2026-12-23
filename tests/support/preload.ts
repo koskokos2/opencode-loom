@@ -1,5 +1,6 @@
 import { afterAll } from "bun:test"
 import { delimiter, join } from "node:path"
+import "./ui"
 import { cleanupWorkspace, tempDir } from "./workspace"
 
 afterAll(cleanupWorkspace)

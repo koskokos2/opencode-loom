@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { host, loadGui, signal, tasks } from "../support/native-host"
+import { find, flatten, host, loadGui, signal, tasks } from "../support/native-host"
 
 let timers
 beforeEach(() => {
@@ -22,7 +22,14 @@ const states = ({ directories }) => ({ states: directories.map((directory) => ({
 function open({ stores = {}, store, folders = { app: ["/work/app"] }, sessions = [session("a", "/work/app")] } = {}) {
   const { ctx } = host({ stores })
   if (store) ctx.services.Store = store
-  const server = { folders, sessions, fails: () => false, search: async () => ok({}), git: states }
+  const server = {
+    folders,
+    sessions,
+    older: /** @type {object[] | undefined} */ (undefined),
+    fails: () => false,
+    search: async () => ok({}),
+    git: states,
+  }
   const requests = []
   const checks = []
   const events = new Map()
@@ -44,7 +51,12 @@ function open({ stores = {}, store, folders = { app: ["/work/app"] }, sessions =
         return ok(Object.entries(server.folders).map(([id, [canonical]]) => ({ id, canonical })))
       if (path.startsWith("/api/worktree?"))
         return ok(server.folders[path.split("=")[1]].map((directory) => ({ directory })))
-      if (path.startsWith("/api/session?")) return ok({ data: server.sessions, cursor: {} })
+      if (path.startsWith("/api/session?")) {
+        const query = new URLSearchParams(path.split("?")[1])
+        if (query.has("directory"))
+          return ok({ data: server.older.filter((row) => row.location.directory === query.get("directory")) })
+        return ok({ data: server.sessions, cursor: server.older ? { next: "more" } : {} })
+      }
       if (path.startsWith("/api/session/"))
         return ok({ data: server.sessions.find((row) => path.endsWith("/" + row.id)) })
       return ok({ data: [] })
@@ -311,4 +323,108 @@ test("pins and unread marks set in two windows are all kept", async () => {
   }
   expect(first.data.pins.Get().local).toEqual(["s0", "s1"])
   expect(first.data.marks.Get().unread).toEqual(["s0", "s1"])
+})
+
+/** A window with more sessions than it loads, and a group of folders that only older sessions, or none, are in. */
+async function crowded() {
+  const group = { id: "g", name: "Tools", color: "purple", created: 1, members: ["/work/app", "/old", "/gone"] }
+  const app = open({
+    stores: { folderGroups: { list: [group] } },
+    sessions: [session("a", "/work/app"), session("b", "/old", "x"), session("c", "/gone", "y")],
+  })
+  app.server.older = [session("b", "/old", "x")]
+  await timers.settle()
+  app.server.sessions = [session("a", "/work/app")]
+  app.clear()
+  return {
+    ...app,
+    lookups: () => app.requests.filter((line) => line.includes("directory=")).length,
+    members: () => app.data.prefs.groups.Get().list[0].members,
+    reload: async () => {
+      app.data.index.refresh()
+      app.ctx.FocusChanged.Fire(true)
+      await timers.settle()
+    },
+  }
+}
+
+test("with more sessions than are loaded, a group loses only the folders the server has no session in", async () => {
+  const { data, members, lookups, reload } = await crowded()
+  expect(members()).toEqual(["/work/app", "/old", "/gone"])
+  await reload()
+  expect(data.index.complete()).toBe(false)
+  expect(members()).toEqual(["/work/app", "/old"])
+  // Redraws ask nothing. The next read of the folders asks again.
+  const asked = lookups()
+  expect(asked).toBe(2)
+  for (let i = 0; i < 5; i++) {
+    data.invalidate()
+    await timers.settle()
+  }
+  expect(lookups()).toBe(asked)
+  await reload()
+  expect(lookups()).toBe(asked + 1)
+})
+
+test("a group keeps its folders while the server can't say whether they still have sessions", async () => {
+  const failed = await crowded()
+  failed.server.fails = (path) => path.includes("directory=")
+  await failed.reload()
+  expect(failed.members()).toEqual(["/work/app", "/old", "/gone"])
+  failed.server.fails = () => false
+  await failed.reload()
+  expect(failed.members()).toEqual(["/work/app", "/old"])
+
+  const offline = await crowded()
+  offline.ctx.services.Server.IsLive = () => false
+  await offline.reload()
+  offline.data.invalidate()
+  await timers.settle()
+  expect(offline.requests).toEqual([])
+  expect(offline.members()).toEqual(["/work/app", "/old", "/gone"])
+})
+
+test("a folder that is listed again before the server answers stays in its group", async () => {
+  const { ctx, server, members, reload } = await crowded()
+  const { RequestAsync } = ctx.services.Server
+  const answers = []
+  ctx.services.Server.RequestAsync = async (method, path, ...rest) => {
+    if (path.includes("directory=")) await new Promise((resolve) => answers.push(resolve))
+    return RequestAsync(method, path, ...rest)
+  }
+  await reload()
+  expect(answers.length).toBeGreaterThan(0)
+  server.folders.app = ["/work/app", "/gone"]
+  await reload()
+  for (const answer of answers) answer()
+  await timers.settle()
+  expect(members()).toEqual(["/work/app", "/old", "/gone"])
+})
+
+test("a subagent on screen counts as its parent being open in the sidebar", async () => {
+  for (const id of ["a", "child"]) {
+    const { ctx, data } = open({
+      stores: { idleSessions: { hide: true } },
+      sessions: [session("a", "/work/app"), session("b", "/work/app")],
+    })
+    const { Sessions } = ctx.services
+    Object.assign(ctx.services.App, { ReducedMotion: () => true, ReducedMotionChanged: signal() })
+    ctx.services.Theme = { Resolve: () => "#000000" }
+    Sessions.Get = (asked) => (asked === "child" ? { id: asked, parentId: "a" } : undefined)
+    Sessions.Routed = () => ({ id, serverId: "local", directory: "/work/app" })
+    const { createTree } = loadGui("tree.js")
+    const tree = createTree(ctx, data, {}, {})
+    await timers.settle()
+    const nodes = flatten(tree.render(false, "full"))
+    const titles = nodes.flatMap(({ args: [props] }) =>
+      props?.key?.startsWith?.("loom-session-") ? [[props.label, props.selected]] : [],
+    )
+    expect(titles).toEqual([["a", true]])
+
+    // A collapsed group stands in for the open session it hides.
+    const group = { id: "g", name: "Tools", color: "purple", created: 1, members: ["/work/app"] }
+    data.prefs.groups.Set({ list: [group] })
+    data.tree.Set({ collapsed: ["group\ng"] })
+    expect(find(tree.render(false, "full"), "loom-group-g").selected).toBe(true)
+  }
 })

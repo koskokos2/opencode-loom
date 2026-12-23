@@ -10,6 +10,7 @@ import {
   REVISION,
   topLevel,
 } from "./git-command"
+import { keepFetchHead } from "./fetch-head"
 import { lfsTracked } from "./lfs"
 import { defaultBranchPush, pushConfig } from "./push-target"
 
@@ -55,10 +56,11 @@ const hasCommit = async (directory: string, sha: string | undefined, signal?: Ab
   !!sha && FULL_SHA.test(sha) && (await git(directory, ["cat-file", "-e", `${sha}^{commit}`], signal)).code === 0
 
 const fetchRemote = async (directory: string, remote: string, ...refspecs: string[]) => {
+  const keep = await keepFetchHead(directory)
   for (let attempt = 0; ; attempt++) {
     const fetched = await git(
       directory,
-      ["fetch", "--quiet", "--no-tags", remote, ...refspecs],
+      ["fetch", "--quiet", "--no-tags", ...keep, remote, ...refspecs],
       undefined,
       FETCH_TIMEOUT_MS,
     )

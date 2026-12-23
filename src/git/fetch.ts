@@ -2,6 +2,7 @@ import { execFile } from "node:child_process"
 import { realpath, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
 import { MAX_DIRECTORIES } from "../server/limits"
+import { keepFetchHead } from "./fetch-head"
 import { capture, GIT_ENV } from "./run"
 
 // Background fetching follows VS Code's git.autofetch: each repository at most once per period (the caller's setting,
@@ -75,14 +76,14 @@ const remotesFor = async (folders: string[]) => {
 
 /** Fetches what the folders of `repo` need. `ok` when any of it arrived. */
 export const fetchRepo = async (repo: string, folders: string[]) => {
-  const remotes = await remotesFor(folders)
+  const [remotes, keep] = await Promise.all([remotesFor(folders), keepFetchHead(folders[0])])
   const fetched = { ok: false, output: "" }
   for (const remote of remotes) {
     if (fetchDisabled.get(repo)?.has(remote)) continue
     const result = await new Promise<{ ok: boolean; output: string }>((resolve) => {
       execFile(
         "git",
-        ["-C", folders[0], "fetch", "--quiet", "--", remote],
+        ["-C", folders[0], "fetch", "--quiet", ...keep, "--", remote],
         { timeout: FETCH_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: GIT_ENV, windowsHide: true },
         (error, stdout, stderr) => resolve({ ok: !error, output: `${stderr}${stdout}` }),
       )

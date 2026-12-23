@@ -2,10 +2,14 @@ const { busyButtons } = require("./busy-buttons")
 const { threadText, handles } = require("./generated/reader-text")
 const { fillPrompt } = require("./generated/prompts")
 const { savedValue } = require("./stores")
+const { prKey } = require("./generated/pr-queue")
 const { hasRepo, onPrBranch } = require("./pr-repo")
 const { notLoaded, toolButton } = require("./pr-parts")
 /** @type {Record<string,string>} */
 const text = require("./generated/reviewer-text")
+// The same words as `pr.forkPushByName` in 2.5.
+const PUSH_BY_NAME =
+  "A plain `git push` doesn't reach this pull request from here. Push to `{{head}}` on {{owner}}'s fork, not to the repository it targets."
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {Detail["threads"]|Detail["conversation"][number]|"ci"|"conflicts"|"base"} Source */
 /** @param {Detail} pr @param {Source} source @param {boolean} fix @param {GitState|undefined} git @param {{key:string,text:string}[]} prompts */
@@ -23,8 +27,11 @@ function reviewPrompt(pr, source, fix, git, prompts) {
   const custom = prompts.find((p) => p.key === key)?.text
   const instruction = fillPrompt(custom?.trim() ? custom : text[key], { branch, base: pr.base, count: failed.length })
   const tracking = git?.tracking?.split(":")
-  const note =
-    fix && tracking?.[1] && tracking[1] !== branch && git?.branch === branch
+  const byName = fix && pr.fork && git?.pushes === "" && git.branch === pr.branch
+  const owner = pr.localBranch.slice(0, -pr.branch.length - 1)
+  const note = byName
+    ? "\n\n" + fillPrompt(PUSH_BY_NAME, { head: pr.branch, owner })
+    : fix && tracking?.[1] && tracking[1] !== branch && git?.branch === branch
       ? "\n\n" + fillPrompt(text["pr.forkPushNote"], { branch, head: tracking[1], repo: tracking[0] })
       : ""
   const header = `${pr.repo}#${pr.number}: ${pr.title} (${pr.branch} → ${pr.base}, ${pr.url})\nReviewed revision: ${pr.headSha}`
@@ -137,11 +144,13 @@ function handoff(ctx, data, exit, used, change = () => {}, busy = busyButtons(ch
     Composer.Focus()
   }
   // Only the latest draft opens, so only its button is busy.
-  /** @type {{key:string}|undefined} */
+  /** @type {{key:string,pr:string}|undefined} */
   let preparing
+  /** The button preparing a draft for this PR. @param {Detail} pr */
+  const preparingFor = (pr) => (preparing?.pr === prKey(pr) ? preparing.key : undefined)
   /** @param {string} key The button that asked. @param {Detail} pr @param {Source} source @param {boolean} fix */
   async function prepare(key, pr, source, fix) {
-    const mine = { key }
+    const mine = { key, pr: prKey(pr) }
     preparing = mine
     change()
     try {
@@ -161,6 +170,7 @@ function handoff(ctx, data, exit, used, change = () => {}, busy = busyButtons(ch
   // Toolbars use full-strength ghost buttons; a thread or comment footer uses muted ones.
   /** @param {Detail} pr @param {Source} source @param {string} id @param {ButtonVariant} [variant] @param {boolean} [compact] */
   function buttons(pr, source, id, variant = "ghost-muted", compact = false) {
+    const own = busy.of(prKey(pr))
     const all = Array.isArray(source) && source.length > 1
     const everything = all && source.length === pr.threads.filter((t) => !t.resolved).length
     const comment = !Array.isArray(source) && typeof source !== "string" ? source : undefined
@@ -188,9 +198,9 @@ function handoff(ctx, data, exit, used, change = () => {}, busy = busyButtons(ch
     return [
       ...(fixable
         ? [
-            toolButton(compact, busy, {
+            toolButton(compact, own, {
               key: "loom-fix-" + id,
-              busy: preparing?.key === "loom-fix-" + id,
+              busy: preparingFor(pr) === "loom-fix-" + id,
               icon: "opencode-worktree-sidebar:loom-fix",
               text: fix,
               help: source === "conflicts" ? undefined : hint("fix"),
@@ -203,9 +213,9 @@ function handoff(ctx, data, exit, used, change = () => {}, busy = busyButtons(ch
       ...(typeof source === "string"
         ? []
         : [
-            toolButton(compact, busy, {
+            toolButton(compact, own, {
               key: "loom-ask-" + id,
-              busy: preparing?.key === "loom-ask-" + id,
+              busy: preparingFor(pr) === "loom-ask-" + id,
               icon: "opencode-worktree-sidebar:loom-ask",
               text: all ? (everything ? "Ask all" : `Ask ${source.length}`) : "Ask",
               help: hint("ask"),
@@ -229,6 +239,6 @@ function handoff(ctx, data, exit, used, change = () => {}, busy = busyButtons(ch
           ]),
     ]
   }
-  return Object.assign(buttons, { prepare, preparing: () => preparing?.key })
+  return Object.assign(buttons, { prepare, preparing: preparingFor })
 }
 module.exports = { reviewPrompt, handoff, reviewDraft }

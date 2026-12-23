@@ -16,6 +16,16 @@ export const WORKING_STATUS = ["status", "--porcelain=v2", "-z", "--branch", "--
 
 export const ENV = { ...GIT_ENV, GIT_OPTIONAL_LOCKS: "0" }
 
+const LISTS_PATHS = new Set(["diff", "log", "show", "stash"])
+/**
+ * The arguments that run git in `directory`. Loom reads changed paths from the top level, but with `diff.relative` git
+ * would leave out those outside a subfolder and shorten the rest. Other commands can run hooks, which would inherit it.
+ */
+export const commandIn = (directory: string, args: string[]) => {
+  const command = args.find((arg, index) => !arg.startsWith("-") && args[index - 1] !== "-c") ?? ""
+  return ["-C", directory, ...(LISTS_PATHS.has(command) ? ["-c", "diff.relative=false"] : []), ...args]
+}
+
 /** `timedOut` is the limit in milliseconds, set when git was stopped for reaching it. */
 type Output = { code: number; stdout: string; stderr: string; timedOut?: number }
 
@@ -23,7 +33,7 @@ export const git = (directory: string, args: string[], signal?: AbortSignal, tim
   new Promise<Output>((resolve) => {
     const child = execFile(
       "git",
-      ["-C", directory, ...args],
+      commandIn(directory, args),
       { timeout, maxBuffer: MAX_PATCH_BYTES * 2, signal, env: ENV, windowsHide: true },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : -1) : 0
@@ -108,7 +118,7 @@ export const gitStdin = (
   variables: Record<string, string> = {},
 ) =>
   new Promise<Output>((resolve) => {
-    const child = spawn("git", ["-C", directory, ...args], { env: { ...ENV, ...variables }, windowsHide: true })
+    const child = spawn("git", commandIn(directory, args), { env: { ...ENV, ...variables }, windowsHide: true })
     let stdout = ""
     let stderr = ""
     let done = false

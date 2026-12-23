@@ -8,12 +8,10 @@ import { PAGE_SIZE } from "../session-types"
 import type { SessionInfo, SessionRow } from "../session-types"
 import type { createMoves } from "../sessions/moves"
 import type { createActivity } from "../sidebar/activity"
-import type { createSessionMarks } from "../sidebar/session-marks"
 import type { createGitState } from "./git-state"
 import { createRemoveWorktree } from "./remove-worktree"
 
 export type WorktreeRemovalDeps = {
-  activeID: ReturnType<typeof createSessionMarks>["activeID"]
   archivingHere: ReturnType<typeof createMoves>["archivingHere"]
   ctx: GuiContext
   fixFailure: (report: FailureReport, options?: { comment?: string; in?: string }) => Promise<void>
@@ -30,7 +28,6 @@ export type WorktreeRemovalDeps = {
 
 export function createWorktreeRemoval(deps: WorktreeRemovalDeps) {
   const {
-    activeID,
     archivingHere,
     ctx,
     fixFailure,
@@ -76,7 +73,6 @@ export function createWorktreeRemoval(deps: WorktreeRemovalDeps) {
     return rest
   }
   const removeWorktree = createRemoveWorktree({
-    activeID,
     archivingHere,
     ctx,
     fixFailure,

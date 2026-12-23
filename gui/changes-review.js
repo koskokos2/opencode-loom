@@ -11,6 +11,11 @@ const LOST_MARK = "GitHub didn't confirm the change. It may have gone through."
 /** The comments GitHub is being sent, whichever tab they came from. Leaving a tab doesn't stop one.
  * @type {Set<string>} */
 const posting = new Set()
+/** The GitHub account each window writes as. Another one is only used once a refusal has named it on screen.
+ * @type {WeakMap<WindowContext,string>} */
+const accounts = new WeakMap()
+/** Refused because another GitHub account is signed in, which the message names. */
+class AccountChanged extends Error {}
 /** @param {Record<string,unknown>} input */
 function postKey({ repo, number, commitId, path, line, side, startLine, startSide, body }) {
   return JSON.stringify([String(repo).toLowerCase(), number, commitId, path, line, side, startLine, startSide, body])
@@ -31,6 +36,7 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
   const { Layout, Sessions } = ctx.services
   const ref = { repo: pr.repo, number: pr.number }
   const pending = new Set()
+  if (pr.viewer && !accounts.has(ctx)) accounts.set(ctx, pr.viewer)
   if (listed.headSha !== pr.headSha) Object.assign(listed, { headSha: pr.headSha, paths: new Set() })
   let version = 0
   async function readViewed() {
@@ -67,6 +73,8 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
       )
     }
     const left = "Its tab was left first."
+    // Taken now, so a write sent before the person read about another account can't use it.
+    const account = accounts.get(ctx)
     if (!pr.viewer || !pr.id || !pr.headSha) throw Error("Loom couldn't verify the pull request and your account.")
     if (!active()) throw Error(left)
     if (method === "githubViewedFiles") {
@@ -127,14 +135,21 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
       if (
         prKey(latest) !== prKey(pr) ||
         latest.id !== pr.id ||
-        latest.viewer !== pr.viewer ||
         // A comment names the commit it was written against, which GitHub keeps after a push. A viewed mark
         // applies to the file as it is now. Neither depends on the PR being open or on new commits in its base.
         (mark && latest.headSha !== pr.headSha) ||
         latest.base !== pr.base
       ) {
         moved?.()
-        throw Error("The PR or account changed. Try again once the diff updates.")
+        throw Error("The PR changed. Try again once the diff updates.")
+      }
+      if (!latest.viewer) throw Error("Loom couldn't verify your GitHub account.")
+      if (latest.viewer !== account) {
+        accounts.set(ctx, latest.viewer)
+        moved?.()
+        throw new AccountChanged(
+          `GitHub is signed in as ${latest.viewer} now, not ${account}. Try again to use ${latest.viewer}.`,
+        )
       }
       const posted = await submit().catch(() => ({ ok: false, output: mark ? LOST_MARK : LOST_COMMENT }))
       if (!mark && (posted.ok || unconfirmed(posted.output))) refresh()
@@ -145,4 +160,4 @@ function diffReview(rpc, binding, pr, ctx, refresh, { listed = { paths: new Set(
   }
   return request
 }
-module.exports = { diffReview, isPosting }
+module.exports = { AccountChanged, diffReview, isPosting }

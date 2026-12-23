@@ -186,13 +186,15 @@ const discoverTools = async (ctx: Context): Promise<Tools | undefined> => {
 // How OpenCode names a server's tools: its name with anything but letters, digits, `_` and `-` replaced.
 const toolNamespace = (server: string) => server.replace(/[^a-zA-Z0-9_-]/g, "_")
 
-// The MCP server behind the Linear tools; while it's signed out it has no tools, so then one named after Linear.
-const findServer = async (ctx: Context, tools: Tools | undefined) => {
+// The MCP server behind the Linear tools; while it's signed out it has no tools, so then the one `known` from before or
+// one named after Linear. Throws when the servers can't be read, which says nothing about whether there is one.
+const findServer = async (ctx: Context, tools: Tools | undefined, known?: unknown) => {
   const reply = decode(Schema.Array(Schema.Unknown), dataOf(await ctx.mcp.list()))
-  if (!reply) return undefined
+  if (!reply) throw new Error("OpenCode didn't return its MCP servers")
   const servers = reply.flatMap((server) => decode(McpServerInfo, server) ?? [])
   return (
     (tools && servers.find((server) => `${toolNamespace(server.name)}_` === tools.prefix)) ??
+    servers.find((server) => server.name === known) ??
     servers.find((server) => /linear/i.test(`${server.name} ${server.title ?? ""}`))
   )
 }
@@ -206,20 +208,34 @@ export const linearAvailable = async (ctx: Context) => {
 
 const integrationOf = async (ctx: Context, server: McpServerInfo | undefined) => {
   if (!server?.integrationID) return undefined
-  const reply = await ctx.integration.get({ integrationID: server.integrationID }).catch(() => undefined)
-  return decode(IntegrationInfo, dataOf(reply))
+  const info = decode(IntegrationInfo, dataOf(await ctx.integration.get({ integrationID: server.integrationID })))
+  if (!info) throw new Error("OpenCode didn't return the Linear connection")
+  return info
 }
+
+const Owner = Schema.Array(Schema.Unknown)
+const UNREAD = "Could not check the Linear connection."
 
 // OpenCode can change connections outside Loom. Check the current connection
 // before serving even a fresh result, without calling any Linear read tools.
+// A read that fails says nothing about the account, so the known one stays until a read shows another.
 const inspectAccount = async (ctx: Context) => {
   const epoch = toolsEpoch
-  let tools = await findTools(ctx).catch(() => undefined)
-  const server = await findServer(ctx, tools).catch(() => undefined)
-  const integration = await integrationOf(ctx, server).catch(() => undefined)
-  const connection = decode(Connection, integration?.connections?.at(-1))
   const state = await load(ctx)
+  const known = state.owner === undefined ? undefined : decodeJson(Owner, state.owner)
+  let tools = await findTools(ctx).catch(() => undefined)
+  const server = await findServer(ctx, tools, known?.[0]).catch(() => null)
+  if (server === null) {
+    // Tools remembered from before a sign-out would hide it now.
+    toolCache.delete(ctx)
+    tools = await findTools(ctx).catch(() => undefined)
+    if (epoch !== toolsEpoch) return undefined
+    return { tools, unread: true, state: cache }
+  }
+  const read = await integrationOf(ctx, server).catch(() => null)
   if (epoch !== toolsEpoch) return undefined
+  const integration = read ?? undefined
+  const connection = decode(Connection, integration?.connections?.at(-1))
   const owner =
     server &&
     JSON.stringify([
@@ -229,7 +245,9 @@ const inspectAccount = async (ctx: Context) => {
     ])
   const blocked = server ? server.status.status !== "connected" : !!state.owner
   const changed =
-    state.owner !== owner && (state.owner !== undefined || (!!connection && !!(state.lastResult || state.teams)))
+    read === null
+      ? !!known && (known[0] !== server?.name || known[1] !== (server?.integrationID ?? null))
+      : state.owner !== owner && (state.owner !== undefined || (!!connection && !!(state.lastResult || state.teams)))
   if (blocked) {
     toolCache.delete(ctx)
     if (server?.status.status !== "pending" && (state.owner || state.teams || state.lastResult || refreshes.size))
@@ -237,16 +255,17 @@ const inspectAccount = async (ctx: Context) => {
     tools = undefined
   } else if (changed) {
     replaceAccount(ctx, state)
-    if (cache) cache.owner = owner
+    if (cache && read !== null) cache.owner = owner
     tools = await findTools(ctx).catch(() => undefined)
     if (toolsEpoch !== epoch + 1) return undefined
-  } else state.owner = owner
+  } else if (read !== null) state.owner = owner
   return { tools, server, integration, connection, state: cache }
 }
 
 /** How Loom reaches Linear: the MCP server, its status, the sign-in it uses and who that is in Linear. */
 export const linearAuth = async (ctx: Context): Promise<LinearAuth> => {
   const info = await inspectAccount(ctx)
+  if (info?.unread) throw new Error(UNREAD)
   if (!info?.server || info.state !== cache) return { status: "none" }
   const { tools, server, integration, connection } = info
   const oauth = integration?.methods?.find((method) => method.type === "oauth" && method.id)
@@ -285,7 +304,7 @@ const attempts = new Map<string, string>()
 /** Starts the MCP server's own OAuth sign-in; the caller opens `url` in the browser. */
 export const linearSignIn = async (ctx: Context): Promise<LinearSignIn> => {
   const server = await findServer(ctx, await findTools(ctx).catch(() => undefined))
-  const integration = await integrationOf(ctx, server)
+  const integration = await integrationOf(ctx, server).catch(() => undefined)
   const method = integration?.methods?.find((item) => item.type === "oauth" && item.id)
   if (!server?.integrationID || !method?.id) return { status: "unavailable" }
   const reply = await ctx.integration.oauth.connect({ integrationID: server.integrationID, methodID: method.id })
@@ -522,7 +541,7 @@ export const linearTeams = async (
 > => {
   try {
     const account = await inspectAccount(ctx)
-    if (!account?.tools || account.state !== cache) return { status: missing(account?.server) }
+    if (!account?.tools || account.state !== cache) return missing(account)
     const linear = await connect(ctx, account.tools)
     if (!linear) return { status: "unavailable" }
     const now = Date.now()
@@ -544,8 +563,11 @@ export const linearTeams = async (
 }
 
 // Without tools, a configured server that's waiting for its sign-in is told apart from no server at all.
-const missing = (server: McpServerInfo | undefined) => {
-  return server?.status.status === "needs_auth" ? ("needs-auth" as const) : ("unavailable" as const)
+const missing = (account: Awaited<ReturnType<typeof inspectAccount>>) => {
+  if (account?.unread) return { status: "error" as const, message: UNREAD }
+  return {
+    status: account?.server?.status.status === "needs_auth" ? ("needs-auth" as const) : ("unavailable" as const),
+  }
 }
 
 // Only a visible Sprint list drives retries. Stop polling if a server never registers all four tools.
@@ -715,7 +737,7 @@ export const linearSprint = async (
 ): Promise<LinearSprint> => {
   const key = [...new Set(hidden)].sort().join(",")
   const account = await inspectAccount(ctx)
-  if (!account?.tools || account.state !== cache) return { status: missing(account?.server) }
+  if (!account?.tools || account.state !== cache) return missing(account)
   const state = cache
   const known = last.get(key) ?? (state?.lastResult?.key === key ? state.lastResult.value : undefined)
   const shown = (value: LinearSprint, refreshing: boolean): LinearSprint => {

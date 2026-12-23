@@ -1,14 +1,8 @@
-import { expect, mock, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { decision, decisions, merge, rerun, canReview, mergeIntent, mergeState } from "../../gui/pr-decisions"
 import { duration, logLink, pendingRuns, retryable } from "../../gui/pr-checks"
 import { mergeTracker, outcome } from "../../gui/pr-merges"
 import { reviewWrites } from "../../gui/pr-write"
-
-mock.module("@opencode/ui", () => {
-  const nodes =
-    "row col box text rich button iconButton icon field loader frame virtualList image tooltip checkbox markdown"
-  return Object.fromEntries(nodes.split(" ").map((type) => [type, (...args) => ({ type, args })]))
-})
 
 const pr = {
   repo: "example/demo",

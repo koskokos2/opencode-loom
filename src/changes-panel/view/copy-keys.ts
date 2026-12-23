@@ -2,6 +2,7 @@ import type { Context } from "@opencode/plugin/gui"
 import type { Accessor, Setter } from "solid-js"
 import { onCleanup } from "solid-js"
 import type { DiffLine } from "../../diff/parse"
+import { selectedNewCode } from "../dom"
 import type { LineSelection } from "../line-selection"
 import type { createCommentKeeper } from "./comment-keeper"
 import type { createFileList } from "./files"
@@ -110,7 +111,12 @@ export function createCopyAndKeys(deps: CopyAndKeysDeps) {
     event.stopPropagation()
   }
   const onCopy = (event: ClipboardEvent) => {
-    if (!copySelectedLines(event.clipboardData)) return
+    if (copySelectedLines(event.clipboardData)) return event.preventDefault()
+    const active = document.activeElement
+    if (!visible() || !event.clipboardData || active?.matches("input, textarea, [contenteditable]")) return
+    const text = selectedNewCode()
+    if (text === undefined) return
+    event.clipboardData.setData("text/plain", text)
     event.preventDefault()
   }
   document.addEventListener("pointerdown", closeMenu, true)

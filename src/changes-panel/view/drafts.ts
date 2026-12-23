@@ -9,9 +9,10 @@ const made = new Map<string, number>()
 export const noteCommit = (directory: string) => void made.set(directory, (made.get(directory) ?? 0) + 1)
 
 const [used, setUsed] = createSignal<{ directory: string; message: string } | undefined>(undefined, { equals: false })
-/** Puts a draft in its folder's commit box, in whichever panels show it now or later. */
+/** Puts a message, or none, in its folder's commit box, in whichever panels show it now or later. */
 export function useDraft(directory: string, message: string) {
-  commitDrafts.set(directory, message)
+  if (message) commitDrafts.set(directory, message)
+  else commitDrafts.delete(directory)
   setUsed({ directory, message })
 }
 

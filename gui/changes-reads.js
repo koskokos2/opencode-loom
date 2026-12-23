@@ -1,4 +1,4 @@
-const { isPosting } = require("./changes-review")
+const { AccountChanged, isPosting } = require("./changes-review")
 const { panelRoute } = require("./panel-history")
 /** @param {unknown} value @returns {value is Record<string,unknown>} */
 function object(value) {
@@ -102,7 +102,8 @@ function changesReads(rpc, binding, send, { source, turn, review, write, base, l
       if (method === "githubViewedFiles") throw error
       // Refused before it was sent, unlike a write whose reply was lost.
       const why = error instanceof Error ? error.message : ""
-      return { ok: false, output: method === "githubCommentLines" ? `The comment wasn't sent. ${why}`.trim() : why }
+      const output = method === "githubCommentLines" ? `The comment wasn't sent. ${why}`.trim() : why
+      return { ok: false, output, ...(error instanceof AccountChanged ? { account: true } : {}) }
     }
   }
   /** @param {number} id @param {unknown} method @param {Record<string,unknown>} input */

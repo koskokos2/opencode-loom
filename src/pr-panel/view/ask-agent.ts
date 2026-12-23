@@ -102,7 +102,11 @@ export function createAskAgent(input: AskAgentDeps) {
     const current = deps.branchOf(props.directory)
     const branch = current && current === currentPr.localBranch ? current : currentPr.branch
     const text = deps.prompt(key, { ...vars, branch })
-    const tracking = deps.gitStateOf(props.directory)?.tracking
+    const { tracking, pushes } = deps.gitStateOf(props.directory) ?? {}
+    if (pushes === "" && currentPr.fork && current === currentPr.branch) {
+      const owner = currentPr.localBranch.slice(0, -currentPr.branch.length - 1)
+      return `${text}\n\n${ctx.t("pr.forkPushByName", { head: currentPr.branch, owner })}`
+    }
     if (!tracking || current !== branch) return text
     const split = tracking.indexOf(":")
     const head = tracking.slice(split + 1)

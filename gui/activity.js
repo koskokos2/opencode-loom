@@ -239,7 +239,8 @@ function createStrip(ctx, data, select, reader, sessionMenu) {
           align: "center",
           gap: width < 148 ? 2 : 6,
           clip: true,
-          scrollX: width < 148,
+          // Desktop scrolls it only while its content is wider than the space.
+          scrollX: true,
         },
         controls,
       ),

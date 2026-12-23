@@ -173,7 +173,7 @@ def check_git(out, run, tap, key, git, env, request, url, repo):
     command(peer, "push")
     git("fetch")
     pull = [tap("loom-pull-" + str(repo), 1.95)]
-    received = launch("pull", pull)
+    received = launch("pull", pull, until="Pull main completed")
     assert "loom-git-status" not in received and "Pull main completed" in text("pull")
     assert (repo / "two.txt").read_text() == "Incoming\n"
     assert "loom-pull-" + str(repo) not in received

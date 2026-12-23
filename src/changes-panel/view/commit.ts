@@ -8,9 +8,10 @@ import { isMacPlatform, keysLabel, submitKeys } from "../../key-hint"
 import type { ChangedFile } from "../../rpc/git-types"
 import { commitDrafts } from "../caches"
 import { type ChangesPanelDeps, fileList, PANEL_SOURCE } from "../deps"
+import { busyElsewhere } from "../dom"
 import type { CommitPlace } from "../modes"
 import type { PrRef } from "../pr-ref"
-import { createDrafts, noteCommit } from "./drafts"
+import { createDrafts, noteCommit, useDraft } from "./drafts"
 import { createFailureNotice } from "./failure-notice"
 import type { createLoading } from "./loading"
 
@@ -46,6 +47,10 @@ export function createCommit(input: CommitDeps) {
   const [polishingCommit, setPolishingCommit] = createSignal<CommitPlace>()
   const [drafting, setDrafting] = createSignal(false)
   const [committing, setCommitting] = createSignal<false | "commit" | "push">(false)
+
+  // The panel can be closed, and drawn again for the same folder, while a draft or a commit is still on its way.
+  let closed = false
+  onCleanup(() => (closed = true))
 
   const updateCommitMsg = (value: string) => {
     setCommitMsg(value)
@@ -127,7 +132,7 @@ export function createCommit(input: CommitDeps) {
       }
       // The panel moved to another folder meanwhile; the message waits in the folder it describes.
       if (res.ok && props.directory !== directory) {
-        if ((commitDrafts.get(directory) ?? "") === previous) commitDrafts.set(directory, res.message)
+        if ((commitDrafts.get(directory) ?? "") === previous) useDraft(directory, res.message)
         else offerDraft(directory, res.message)
         return false
       }
@@ -139,15 +144,17 @@ export function createCommit(input: CommitDeps) {
         })
         return false
       }
-      if (commitMsg() !== previous) {
+      if ((closed ? (commitDrafts.get(directory) ?? "") : commitMsg()) !== previous) {
         offerDraft(directory, res.message)
         return false
       }
       updateCommitMsg(res.message)
+      if (closed) useDraft(directory, res.message)
       queueMicrotask(() => {
         const textarea = [...inputs].find((field) => field.isConnected && field.offsetWidth > 0)
-        textarea?.focus()
-        if (textarea) textarea.selectionStart = textarea.selectionEnd = res.message.length
+        if (!textarea || busyElsewhere(textarea)) return
+        textarea.focus()
+        textarea.selectionStart = textarea.selectionEnd = res.message.length
       })
       return res.snapshot
     } catch (cause) {
@@ -257,8 +264,8 @@ export function createCommit(input: CommitDeps) {
         noteCommit(directory)
         report(directory, "commit")
         if (res.pushed) report(directory, "push")
-        if (props.directory === directory) updateCommitMsg("")
-        else if (commitDrafts.get(directory)?.trim() === message) commitDrafts.delete(directory)
+        if (props.directory === directory && !closed) updateCommitMsg("")
+        else if (commitDrafts.get(directory)?.trim() === message) useDraft(directory, "")
         await load()
         void loadCommits({ fresh: true })
         if (res.pushed) deps.pushed?.()

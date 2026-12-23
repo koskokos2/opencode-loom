@@ -1,5 +1,5 @@
 const { prKey } = require("./generated/pr-queue")
-const { onPrBranch } = require("./pr-repo")
+const { followsOther, onPrBranch } = require("./pr-repo")
 
 /** @typedef {import("./pr-history").Detail} Detail */
 /** @typedef {"changes"|"pending"|"draft"} Dot */
@@ -24,7 +24,7 @@ function wrongBranch(pr, git, origin) {
 /** @param {Detail} pr @param {GitState|undefined} git @param {Distance} [distance] @param {string|null} [origin] */
 function unpulled(pr, git, distance, origin) {
   if (pr.state !== "OPEN" || !git?.head || !pr.headSha || git.head === pr.headSha) return
-  if (wrongBranch(pr, git, origin)) return
+  if (wrongBranch(pr, git, origin) || followsOther(pr, git.upstream)) return
   const counts = git.upstream ? git : distance
   if (!counts || ((counts.ahead ?? 0) > 0 && !counts.behind)) return
   return { count: counts.behind ?? 0 }

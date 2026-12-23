@@ -1,4 +1,3 @@
-import { mock } from "bun:test"
 import { join, sep } from "node:path"
 import { asDesktop, tasks } from "./tasks"
 
@@ -16,16 +15,10 @@ export function asRequest(call) {
   }
 }
 
-const nodes =
-  "row col box frame text rich button iconButton icon field loader virtualList switch select image tooltip checkbox markdown keybind code embed"
-
 const gui = join(import.meta.dir, "../../gui") + sep
 
-/** Loads a window module afresh, so one loaded earlier against another file's UI stand-in isn't reused. */
+/** Loads a window module afresh, without the state another test file left in it. */
 export function loadGui(name) {
-  mock.module("@opencode/ui", () =>
-    Object.fromEntries(nodes.split(" ").map((type) => [type, (...args) => ({ type, args })])),
-  )
   for (const path of Object.keys(require.cache)) if (path.startsWith(gui)) delete require.cache[path]
   return require(join(gui, name))
 }

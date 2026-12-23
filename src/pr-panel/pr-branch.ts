@@ -1,5 +1,10 @@
 import type { GitState } from "../rpc/git-types"
 
+/** Whether the branch follows one of another name, such as the `main` it started from: its counts and a pull aren't about
+ * the PR then. */
+export const followsOther = (pr: { branch: string }, upstream: string | undefined) =>
+  !!upstream && !upstream.endsWith(`/${pr.branch}`)
+
 /** Whether a repository's name is the PR's. A link from before a rename opens the PR under the old name, but its URL
  * always has the current one. */
 export const inRepo = (pr: { repo: string; url: string }, name: string | undefined) => {
@@ -16,17 +21,18 @@ type OwnedPr = {
   author?: string
   /** `owner/branch` for a fork; the PR lists don't have it, and go by the author. */
   localBranch?: string
+  viewerIsAuthor?: boolean
 }
 
 /**
  * Whether the folder is on the PR's own branch, so a pull or push there reaches the PR. A fork's branch can share its
- * name with one of the base repository's, such as `main`: then what the local branch follows tells them apart. Keep the
- * same as `onPrBranch` in gui/pr-repo.js.
+ * name with one of the base repository's, such as `main`: then where the local branch pushes or what it follows tells them
+ * apart. Keep the same as `onPrBranch` in gui/pr-repo.js.
  * @param origin The repository of the folder's `origin`.
  */
 export function onPrBranch(
   pr: OwnedPr,
-  git: Pick<GitState, "branch" | "upstream" | "tracking" | "base"> | undefined,
+  git: Pick<GitState, "branch" | "upstream" | "tracking" | "pushes" | "base"> | undefined,
   origin: string | undefined,
 ) {
   if (!git?.branch) return false
@@ -41,8 +47,15 @@ export function onPrBranch(
     return git.tracking.slice(split + 1) === pr.branch && !inRepo(pr, repo) && (!owner || from(repo, owner))
   }
   const shared = pr.branch === pr.base || pr.branch === git.base
-  const ownClone =
-    !!origin && !inRepo(pr, origin) && (from(origin, owner ?? pr.author?.toLowerCase()) || (!owner && !shared))
+  const isFork = (repo: string) =>
+    !inRepo(pr, repo) && (from(repo, owner ?? pr.author?.toLowerCase()) || (!owner && !shared))
+  if (git.pushes) {
+    const split = git.pushes.indexOf(":")
+    return git.pushes.slice(split + 1) === pr.branch && isFork(git.pushes.slice(0, split))
+  }
+  // Your own branch that was pushed to the fork by name: a plain `git push` goes nowhere, and the prompt says where to.
+  if (git.pushes === "" && pr.viewerIsAuthor && !shared) return true
+  const ownClone = !!origin && isFork(origin)
   if (!git.upstream) return ownClone || !shared
   const slash = git.upstream.indexOf("/")
   const remote = git.upstream.slice(0, slash)

@@ -300,7 +300,7 @@ export function createInbox(d: InboxDeps) {
                   <span class="wts-pr-banner-text" title={problemText()}>
                     {problemText()}
                   </span>
-                  <ui.Button size="small" variant="ghost" disabled={reading()} onClick={read}>
+                  <ui.Button size="small" variant="ghost" busy={reading() || d.loads?.prsLoading()} onClick={read}>
                     {ctx.t("prs.retry")}
                   </ui.Button>
                 </div>

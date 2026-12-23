@@ -1,3 +1,4 @@
+const { family } = require("./session-family")
 const { byStatus } = require("./session-order")
 
 // Desktop's own archive closes the tab first, so its event can arrive after
@@ -11,7 +12,9 @@ function createArchive(ctx, data) {
   let visited = []
   /** @type {string|undefined} */
   let shown
-  /** @type {{from:string|undefined,visited:string[],at:number}|undefined} */
+  /** `shown` and the sessions above it: archiving a session also closes its subagents' pages. @type {string[]} */
+  let line = []
+  /** @type {{from:string[],visited:string[],at:number}|undefined} */
   let left
   function current() {
     const session = Sessions.Routed()
@@ -20,12 +23,19 @@ function createArchive(ctx, data) {
   function remember() {
     const id = current()
     if (id === shown) return
-    left = { from: shown, visited, at: System.Now() }
+    left = { from: family(Sessions, shown, line), visited, at: System.Now() }
     shown = id
+    line = family(Sessions, id)
     if (id) visited = [id, ...visited.filter((other) => other !== id)].slice(0, 50)
   }
   remember()
   Sessions.RoutedChanged.Connect(remember)
+  /** Whether that session or one of its subagents is on screen. @param {string} id @param {string} [page] */
+  function shows(id, page = current()) {
+    if (page !== shown) return family(Sessions, page).includes(id)
+    line = family(Sessions, page, line)
+    return line.includes(id)
+  }
 
   /** The folders the server lists for each project whose worktrees changed. @type {Map<string,Promise<string[]|undefined>>} */
   const listed = new Map()
@@ -53,7 +63,7 @@ function createArchive(ctx, data) {
   }
 
   /** Desktop may already have closed the session's tab and shown another. @param {string} id */
-  const leftJustNow = (id) => left?.from === id && System.Now() - left.at < CLOSED_TAB_MS
+  const leftJustNow = (id) => !!left?.from.includes(id) && System.Now() - left.at < CLOSED_TAB_MS
 
   // Work out where to go while the session is still listed.
   /** @param {string} id @param {string[]} [recent] */
@@ -83,7 +93,7 @@ function createArchive(ctx, data) {
       const project = listed.size ? data.projects().find((entry) => key === entry.id + "\n" + path) : undefined
       if (!project || !listed.has(project.id)) return open(target, path)
       void replacement(project, path).then((main) => {
-        if (current() !== id && !leftJustNow(id)) return
+        if (!shows(id) && !leftJustNow(id)) return
         if (main) open(elsewhere, main)
         else open(target, path)
       })
@@ -97,7 +107,7 @@ function createArchive(ctx, data) {
   function moveOn(id) {
     const leave = leaving.get(id)
     leaving.delete(id)
-    if (!leave || shown !== id) return
+    if (!leave || !shown || !shows(id, shown)) return
     remember()
     leave()
   }
@@ -108,10 +118,10 @@ function createArchive(ctx, data) {
     const id = payload.sessionID
     if (typeof id !== "string") return
     if (data.archiving.delete(id)) return moveOn(id)
-    const shows = id === current()
+    const open = shows(id)
     // Desktop can leave the session before it reports the new route.
-    if (!shows) remember()
-    if (shows || leftJustNow(id)) next(id, shows ? visited : left?.visited)?.()
+    if (!open) remember()
+    if (open || leftJustNow(id)) next(id, open ? visited : left?.visited)?.()
   })
 
   /** @param {string} path @param {string} id @param {boolean} reopen */
@@ -127,7 +137,7 @@ function createArchive(ctx, data) {
   }
   /** @param {Item} item @param {string} path */
   return async function archive({ id, title }, path) {
-    const leave = current() === id ? next(id) : undefined
+    const leave = shows(id) ? next(id) : undefined
     const reopen = Tabs.List().some((tab) => tab.server === "local" && tab.sessionId === id)
     data.archiving.add(id)
     if (leave) leaving.set(id, leave)

@@ -178,7 +178,13 @@ export function createPalette(d: Deps) {
   return function Palette() {
     const query = createMemo(() => paletteQuery(d.dialogQuery()))
     const historyText = createMemo(() => query().history)
-    const [history, setHistory] = createSignal<SessionTextResult[]>([])
+    const [found, setHistory] = createSignal<SessionTextResult[]>([])
+    const history = createMemo(() => {
+      const hidden = new Set(d.stores.folders.value.hidden)
+      return found()
+        .filter((item) => !hidden.has(item.directory) && item.matches.some((match) => match.kind !== "title"))
+        .slice(0, 6)
+    })
     const commandMode = createMemo(() => query().commands)
     const rows = createMemo(() => (commandMode() ? undefined : local()))
     const commands = createMemo(() => (commandMode() ? actions() : []))
@@ -191,10 +197,7 @@ export function createPalette(d: Deps) {
         void loomRpc(d.server()?.client)
           ?.sessionTextSearch({ query: text, scope: "all" }, { signal: controller.signal })
           .then((value) => {
-            if (!controller.signal.aborted)
-              setHistory(
-                value.results.filter((item) => item.matches.some((match) => match.kind !== "title")).slice(0, 6),
-              )
+            if (!controller.signal.aborted) setHistory(value.results)
           })
           .catch(() => undefined)
       }, 300)

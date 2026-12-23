@@ -1,4 +1,5 @@
 const { busyButtons } = require("./busy-buttons")
+const { prKey } = require("./generated/pr-queue")
 const { savedValue } = require("./stores")
 const { rerunJobs } = require("./generated/rerun-requests")
 const { mergeLabel } = require("./pr-merges")
@@ -501,7 +502,7 @@ function decisions(
     return [
       ...(open || reopen
         ? [
-            buttons.icon({
+            buttons.of(prKey(pr)).icon({
               key: prefix + (open ? "close" : "reopen"),
               busy: reopen && !!sending(pr, REOPEN),
               icon: open ? "opencode-worktree-sidebar:loom-pr-closed" : "opencode-worktree-sidebar:loom-pr",
@@ -522,7 +523,7 @@ function decisions(
       const intent = rerun(rpc, pr, failed, job, started)
       const busy = !!intent.target && !!sending(pr, intent.target)
       if (job)
-        return buttons.icon({
+        return buttons.of(prKey(pr)).icon({
           key: "loom-rerun-" + job,
           busy,
           icon: "refresh",
@@ -532,7 +533,7 @@ function decisions(
           variant: "ghost-muted",
           onPress: () => write(pr, intent),
         })
-      return buttons.button({
+      return buttons.of(prKey(pr)).button({
         busy,
         key: "loom-rerun-" + (failed ? "failed" : "all"),
         text: intent.action,

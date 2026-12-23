@@ -486,13 +486,17 @@ test("line comments and viewed marks require a listed path and the same account,
   await expect(review("githubCommentLines", { ...comment, path: "other.ts" }, active, inDiff)).rejects.toThrow("diff")
   await expect(review("githubCommentLines", comment, active)).rejects.toThrow("diff")
   expect(calls).toEqual([])
-  for (const change of [{ viewer: "other" }, { headSha: "new" }, { base: "release" }]) {
+  for (const change of [{ headSha: "new" }, { base: "release" }]) {
     latest = { ...pr, ...change }
     await expect(review("githubSetViewed", mark, active)).rejects.toThrow("changed")
   }
+  // Both were sent before either refusal could be read, so neither goes out as the other account.
   latest = { ...pr, viewer: "other" }
-  await expect(review("githubCommentLines", comment, active, inDiff)).rejects.toThrow("changed")
+  const together = [review("githubSetViewed", mark, active), review("githubCommentLines", comment, active, inDiff)]
+  for (const write of await Promise.allSettled(together))
+    expect(write.reason?.message).toBe("GitHub is signed in as other now, not viewer. Try again to use other.")
   latest = pr
+  await expect(review("githubSetViewed", mark, active)).rejects.toThrow("signed in as viewer now, not other")
   let checks = 0
   await expect(review("githubCommentLines", comment, () => ++checks === 1, inDiff)).rejects.toThrow("left")
   expect(calls).toEqual([])

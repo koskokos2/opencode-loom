@@ -1,5 +1,6 @@
 const ui = require("@opencode/ui")
 const { rowSelector } = require("./model")
+const { family } = require("./session-family")
 const { sessionActions } = require("./session-actions")
 const { createStrip, status, mark, filterBar } = require("./activity")
 const { searchHistory } = require("./search-history")
@@ -208,14 +209,19 @@ function createTree(ctx, data, reader, git) {
     }
   }
   const filtered = rowSelector(data, limits)
+  /** The listed session on screen: a subagent's page belongs to the session above it. */
+  function openRow() {
+    const current = Sessions.Routed()
+    return current?.serverId === "local" ? family(Sessions, current.id).at(-1) : undefined
+  }
   /** @param {number} step */
   function move(step) {
-    const current = Sessions.Routed()
-    const { rows, sessions } = filtered(search.Text().trim().toLowerCase(), false, current?.id).list
+    const open = openRow()
+    const { rows, sessions } = filtered(search.Text().trim().toLowerCase(), false, open).list
     if (!sessions.length) return
     const index = sessions.findIndex((i) => {
       const item = rows[i].item
-      return item?.draft ? item.active : item?.id === current?.id
+      return item?.draft ? item.active : item?.id === open
     })
     const start = index < 0 && step < 0 ? 0 : index
     select(rows[sessions[(start + step + sessions.length) % sessions.length]], false)
@@ -265,11 +271,11 @@ function createTree(ctx, data, reader, git) {
     const filter = edit.Text().trim().toLowerCase()
     const pick = cursor.get(edit)
     if (!pick) throw new Error("Missing search cursor")
-    const current = Sessions.Routed()
+    const open = openRow()
     const {
       list: { rows, sessions, targets },
       unread,
-    } = filtered(filter, dialog, current?.id)
+    } = filtered(filter, dialog, open)
     if (pick.filter === filter && filter && pick.chosen)
       pick.index = targets.findIndex((i) => rows[i].key === pick.chosen)
     // A search starts on its first session. The arrow keys also reach folders.
@@ -281,7 +287,7 @@ function createTree(ctx, data, reader, git) {
       ? targets[pick.index]
       : sessions.find((i) => {
           const item = rows[i].item
-          return item?.draft ? item.active : current?.serverId === "local" && current.id === item?.id
+          return item?.draft ? item.active : !!open && open === item?.id
         })
     const prefix = dialog ? "loom-popup-" : "loom-"
     pick.chosen = filter && selected !== undefined ? rows[selected].key : undefined
@@ -293,10 +299,7 @@ function createTree(ctx, data, reader, git) {
     }
     pick.alternate = dialog ? actions : () => submit(true)
     const scroll = dialog ? popupScroll : sidebarScroll
-    const active =
-      current?.serverId === "local"
-        ? current.id
-        : Tabs.List().find((tab) => tab.kind === "draft" && tab.active && tab.server === "local")?.id
+    const active = open ?? Tabs.List().find((tab) => tab.kind === "draft" && tab.active && tab.server === "local")?.id
     const only = !dialog && data.prefs.sidebar().only
     scroll.update(
       rows.map((row) => row.key),

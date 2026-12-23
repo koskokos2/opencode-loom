@@ -7,6 +7,7 @@ const {
   removeGroup,
   withoutMembers,
 } = require("./generated/folder-groups")
+const { family } = require("./session-family")
 const { groupEditor, tint } = require("./group-editor")
 const { savedValue } = require("./stores")
 const { summary } = require("./activity")
@@ -15,7 +16,7 @@ const { folderDrag } = require("./folder-drag")
 
 /** @param {WindowContext} ctx @param {TreeData} data @param {ReturnType<typeof import("./title-scroll").titleScroll>} titles */
 function createFolders(ctx, data, titles) {
-  const { Menu, Store } = ctx.services
+  const { Menu, Sessions, Store } = ctx.services
   const store = data.prefs.groups
   const groups = () => store.Get().list
   const editor = groupEditor(ctx, data)
@@ -180,7 +181,8 @@ function createFolders(ctx, data, titles) {
     const folded = !row.open
     const size = folded ? data.prefs.folderSize.Get().px : 12
     const items = folded ? members.flatMap((member) => member.items) : []
-    const current = folded ? ctx.services.Sessions.Routed() : undefined
+    const current = folded ? Sessions.Routed() : undefined
+    const open = current?.serverId === "local" ? family(Sessions, current.id).at(-1) : undefined
     const repositories = new Set()
     if (folded) {
       const names = new Map()
@@ -220,9 +222,7 @@ function createFolders(ctx, data, titles) {
         justify: "center",
         px: 8,
         radius: folded && !dialog ? 0 : 8,
-        selected:
-          folded &&
-          items.some((item) => (item.draft ? item.active : current?.serverId === "local" && current.id === item.id)),
+        selected: folded && items.some((item) => (item.draft ? item.active : item.id === open)),
         hoverGroup: true,
         role: "button",
         label: collection.name,

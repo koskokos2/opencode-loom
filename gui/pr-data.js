@@ -90,11 +90,16 @@ function createPrData(ctx, data, watching) {
   let repeatSprint = false
   let listing = false
   let repeatList = false
+  // Whether the person asked for the read under way. Any other keeps quiet over a loaded list, so that no status line
+  // moves the rows.
+  let listAsked = false
+  let sprintAsked = false
   function finishList() {
     listing = false
     pendingStatuses = 0
-    if (repeatList) void readLists(true)
-    else notify()
+    if (repeatList) return void readLists(true, listAsked)
+    listAsked = false
+    notify()
   }
   let pendingStatuses = 0
   let sprintAt = 0
@@ -149,10 +154,19 @@ function createPrData(ctx, data, watching) {
     loading = false
     if (repeatSprint && watching()) return void readSprint(true)
     if (repeatSprint) sprintAt = 0
+    // A refresh that is still filling in goes on with the next poll.
+    if (!sprint?.refreshing) sprintAsked = false
     notify()
   }
-  async function readSprint(force = false, poll = false, recheck = false) {
+  /** @param {boolean} [force] @param {boolean} [poll] @param {boolean} [recheck] @param {boolean} [waited] The person
+   * asked for this read. Without `force`, that counts only while there's no list to show them. */
+  async function readSprint(force = false, poll = false, recheck = false, waited = false) {
     if (disposed || !enabled.Get().shown) return
+    const asked = waited && (force || sprint?.status !== "ok")
+    if (asked && !sprintAsked && (loading || sprint?.refreshing)) {
+      sprintAsked = true
+      notify()
+    }
     // A review can finish while the previous snapshot is still loading.
     if (loading) {
       if (force) repeatSprint = true
@@ -170,7 +184,7 @@ function createPrData(ctx, data, watching) {
     const since = order
     repeatSprint = false
     loading = true
-    sprintError = ""
+    sprintAsked ||= asked
     notify()
     try {
       const response = await data.rpc("linearSprintPrs", {
@@ -206,17 +220,25 @@ function createPrData(ctx, data, watching) {
       if (!stale(token)) finishSprint()
     }
   }
-  async function readLists(force = false) {
+  /** @param {boolean} [force] @param {boolean} [waited] As for `readSprint`. */
+  async function readLists(force = false, waited = false) {
+    const asked = waited && (force || lists?.status !== "ok")
     if (listing && force) repeatList = true
+    if (listing && asked && !listAsked) {
+      listAsked = true
+      notify()
+    }
     if (listing || disposed || (!force && loadedAt && System.Now() - loadedAt < 60000)) return
     repeatList = false
     const token = ++listEpoch
     const since = order
     triedAt = System.Now()
     listing = true
+    listAsked = asked
     pendingStatuses = 0
-    listError = ""
     const unavailable = !!lists && lists.status !== "ok"
+    /** @type {PullRequests|undefined} */
+    let early
     notify()
     try {
       const result = await readQueues(
@@ -225,8 +247,10 @@ function createPrData(ctx, data, watching) {
         lists,
         () => token !== listEpoch,
         (partial, count) => {
-          lists = overlayLists(partial, since)
           pendingStatuses = count
+          // Rows without their checks would change groups now and again once those arrive.
+          if (!listAsked && lists?.status === "ok") early = partial
+          else lists = overlayLists(partial, since)
           notify()
         },
       )
@@ -236,7 +260,7 @@ function createPrData(ctx, data, watching) {
         listError = result.message || "Could not refresh pull requests"
       else {
         lists = result.status === "ok" ? overlayLists(result, since) : result
-        if (result.status === "ok") listError = result.message || ""
+        listError = (result.status === "ok" && result.message) || ""
       }
       // The sidebar's own read of branch PRs may have stopped while gh was signed out.
       if (result.status === "ok" && unavailable) data.refreshBranches()
@@ -245,6 +269,7 @@ function createPrData(ctx, data, watching) {
       loadedAt = result.status === "ok" && !listError ? System.Now() : 0
     } catch (cause) {
       if (token !== listEpoch) return
+      if (early) lists = overlayLists(early, since)
       listError = pendingStatuses
         ? "Could not refresh checks and reviews. " + (cause instanceof Error ? cause.message : "")
         : "Could not load pull requests. Check the Loom server and try again."
@@ -275,7 +300,7 @@ function createPrData(ctx, data, watching) {
     stop()
     sprintAt = 0
     sprint = undefined
-    loading = false
+    loading = sprintAsked = false
     sprintError = ""
     notify()
     if (watching()) void readSprint()
@@ -294,7 +319,7 @@ function createPrData(ctx, data, watching) {
   })
   onLocalConnection(ctx, (connected) => {
     listEpoch++
-    listing = false
+    listing = listAsked = false
     pendingStatuses = 0
     // A signed-out or missing gh stays so until a read says otherwise, and none may come soon.
     if (lists?.status !== "logged-out" && lists?.status !== "missing") lists = undefined
@@ -305,7 +330,7 @@ function createPrData(ctx, data, watching) {
     else {
       epoch++
       stop()
-      loading = false
+      loading = sprintAsked = false
       sprint = undefined
       sprintAt = 0
       sprintError = "Disconnected from the Loom server."
@@ -333,7 +358,19 @@ function createPrData(ctx, data, watching) {
     snapshot: () => {
       changed.Version()
       const waiting = background.waiting()
-      return { sprint, lists, loading, listing, waiting, pendingStatuses, sprintError, listError, version }
+      return {
+        sprint,
+        lists,
+        loading,
+        listing,
+        waiting,
+        listAsked,
+        sprintAsked,
+        pendingStatuses,
+        sprintError,
+        listError,
+        version,
+      }
     },
   }
 }

@@ -22,9 +22,9 @@ module.exports = {
         "• Comment on PR and Viewed work in Git changes on macOS. Fix and Review PR work in a fork’s clone.",
         "• Inbox counts review requests from launch, stays current and offers Retry.",
         "• Buttons that start work keep their words and show a spinner. Slow worktree, backup and fork actions show progress.",
-        "• Fixed files lost when discarding, stashing, switching, pulling or rebasing with untracked, ignored or hidden files such as .env.",
+        "• Fixed files lost when discarding, stashing, switching, pulling or rebasing with untracked, ignored or hidden files such as .env. Pull brings in exactly the commits it checked.",
         "• Fixed PR comments sent twice, lost or misplaced, unconfirmed GitHub writes reported as failed, and Desktop 2.5 actions reaching the wrong PR or commits.",
-        "• Fixed After archiving the open session being ignored with several tabs open, PR tabs that stopped refreshing, and mistimed snoozes."
+        "• Fixed After archiving the open session being ignored with several tabs open, PR tabs that stopped refreshing, mistimed snoozes, and Draft taking the cursor while you type."
       ]
     },
     {

@@ -91,11 +91,27 @@ test.each([
   ["GitHub can't be reached", () => ({ status: "error", message: "error connecting to api.github.com" }), "connecting"],
   ["the GitHub CLI is signed out", () => ({ status: "logged-out" }), "signed out"],
   ["the server can't be reached", () => Promise.reject(Error("Offline")), "couldn't check"],
-  ["the PR has another base", () => ({ status: "ok", pr: { ...pr, base: "release" } }), "PR or account changed"],
+  ["the PR has another base", () => ({ status: "ok", pr: { ...pr, base: "release" } }), "PR changed"],
 ])("nothing is posted when %s, and the reply says so", async (_, answer, why) => {
   const { ask, sent } = await open({ githubPullRequest: answer })
   expect(await ask("githubCommentLines", comment)).toMatchObject(unsent(why))
   expect(sent()).toBe(0)
+})
+
+test("a PR tab names a new account before it posts from it, whatever the diff was opened with", async () => {
+  let viewer = "viewer"
+  const { ask, reopen, sent } = await open({ githubPullRequest: () => ({ status: "ok", pr: { ...pr, viewer } }) })
+  viewer = "second"
+  expect(await ask("githubCommentLines", comment)).toMatchObject(unsent("signed in as second now, not viewer"))
+  expect(sent()).toBe(0)
+  expect(await ask("githubCommentLines", comment)).toMatchObject({ value: { ok: true } })
+  // An account that changes while the tab is away is named as well.
+  viewer = "third"
+  await reopen()
+  expect(await ask("githubCommentLines", comment)).toMatchObject(unsent("signed in as third now, not second"))
+  viewer = ""
+  expect(await ask("githubCommentLines", comment)).toMatchObject(unsent("verify your GitHub account"))
+  expect(sent()).toBe(1)
 })
 
 test("only a comment whose reply was lost may have been posted", async () => {

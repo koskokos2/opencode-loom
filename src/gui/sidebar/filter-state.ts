@@ -4,10 +4,10 @@ import type { GitState } from "../../rpc/git-types"
 import type { BranchPullRequest } from "../../rpc/github-types"
 import { DAY_MS } from "../format"
 import type { GuiContext, GuiStores } from "../plugin-context"
+import { openRootID } from "../sessions/open-root"
 import type { ProjectGroup, SessionRow, ShowKind, StripKind, WorktreeGroup } from "../session-types"
 
 export type FilterStateDeps = {
-  activeID: () => string | undefined
   branchPr: (directory: string) => BranchPullRequest | undefined
   ctx: GuiContext
   gitStates: Accessor<Partial<Record<string, GitState>>>
@@ -37,18 +37,7 @@ export type FilterStateDeps = {
 }
 
 export function createFilterState(deps: FilterStateDeps) {
-  const {
-    activeID,
-    branchPr,
-    ctx,
-    gitStates,
-    pinnedGlobally,
-    pinnedLocally,
-    sessions,
-    sidebarSearch,
-    stores,
-    stripKindOf,
-  } = deps
+  const { branchPr, ctx, gitStates, pinnedGlobally, pinnedLocally, sessions, sidebarSearch, stores, stripKindOf } = deps
   const SearchContext = createContext(sidebarSearch)
   // The sidebar's activity strip: what the pop-up's Active tab knows, in one line under the search box, plus the
   // folders' open PRs. Clicking a group shows just those sessions until it's clicked again.
@@ -63,7 +52,7 @@ export function createFilterState(deps: FilterStateDeps) {
   const idleAfterDays = () => stores.idleAfter.value.days
   // Idle: not open, nothing waiting, running or unread, not pinned, and inactive for at least the chosen time.
   const idleSession = (session: SessionRow) =>
-    session.id !== activeID() &&
+    session.id !== openRootID(ctx) &&
     !stripKindOf(session) &&
     !pinnedSession(session) &&
     (idleAfterDays() === 0 || session.updated < Date.now() - idleAfterDays() * DAY_MS)

@@ -4424,6 +4424,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
     "pr.fixShown": "Fix {{count}}",
     "pr.fixShownHint": "Ask the agent to fix the open threads shown, push, reply on each and resolve them",
     "pr.fixWithAgent": "Fix with agent",
+    "pr.forkPushByName": "A plain \`git push\` doesn't reach this pull request from here. Push to \`{{head}}\` on {{owner}}'s fork, not to the repository it targets.",
     "pr.forkPushNote": "This branch tracks {{head}} on the fork {{repo}} under a different name, so a plain \`git push\` fails. Push with \`git push "$(git config branch.{{branch}}.remote)" HEAD:{{head}}\`.",
     "pr.hideFilesRail": "Hide files with comments",
     "pr.hidePassedChecks.one": "Hide 1 passed check",
@@ -4977,7 +4978,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 304841,
-  "sha256": "3cf9a6e15dd0ca3e6c7276f7cfcdf9db9d20383cbfeb0f775d351bc9c6940591",
+  "length": 305075,
+  "sha256": "a54c9ebea2c289623071b387ad51fce6dd39ba0bd0cd662c6c8aeaea64b06a80",
 }
 `;

@@ -197,7 +197,7 @@ export function createCommitBox(input: CommitBoxDeps) {
                   !!polishingCommit() ||
                   changes.files.length === 0
                 }
-                aria-busy={drafting()}
+                aria-busy={drafting() && !shipping()}
                 onClick={() => void draftCommitMessage()}
               >
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -291,7 +291,7 @@ export function createCommitBox(input: CommitBoxDeps) {
                 type="button"
                 class="wcp-commit-btn"
                 disabled={!canCommit() || shipping()}
-                aria-busy={committing() === "push"}
+                aria-busy={committing() === "push" && !shipping()}
                 onClick={() => void submitCommit(true)}
               >
                 <span class="wcp-commit-label">{ctx.t("changes.commit.commitAndPush")}</span>

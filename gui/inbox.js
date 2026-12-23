@@ -305,7 +305,7 @@ function createInbox(ctx, data, tree, { records, reader }, open) {
               problem,
               reads.listing,
               () => {
-                void records.readLists(true)
+                void records.readLists(true, true)
                 editor.Focus()
               },
               buttons,

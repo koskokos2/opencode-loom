@@ -55,15 +55,67 @@ describe("staging", () => {
     expect(status(repo.dir)).toEqual(["R  old.txt -> dir/new.txt"])
   })
 
-  test("reports git's error for a path it doesn't know", async () => {
+  test("says so when the only file is gone", async () => {
     const repo = createRepo()
-    const result = await stage(repo.dir, ["missing.txt"])
-    expect(result.ok).toBe(false)
-    expect(result.output).toContain("missing.txt")
+    expect(await stage(repo.dir, ["missing.txt"])).toEqual({
+      ok: false,
+      output: "error: missing.txt is no longer there, so there was nothing to stage. Nothing was staged.",
+    })
+  })
+
+  test.each([3, 450])("stages the rest and names files that are gone, among %p", async (count) => {
+    const repo = createRepo({ files: { "a.txt": "a\n", "old/b.txt": "b\n", "c.txt": "c\n" } })
+    const paths = Array.from({ length: count }, (_, i) => `files/${i}.txt`)
+    for (const path of paths) repo.write(path, "x\n")
+    repo.write("a.txt", "a2\n").remove("old").remove("files/1.txt").remove("files/2.txt")
+    repo.git("rm", "-q", "c.txt")
+    const result = await stage(repo.dir, ["a.txt", "old/b.txt", "c.txt", ...paths])
+    expect(result).toEqual({
+      ok: false,
+      output:
+        "error: files/1.txt, files/2.txt are no longer there, so there was nothing to stage. Everything else was staged.",
+    })
+    const staged = status(repo.dir)
+    expect(staged).toHaveLength(count - 2 + 3)
+    expect(staged.every((line) => line[1] === " ")).toBe(true)
+  })
+
+  test("a deletion that is already staged isn't missing", async () => {
+    const repo = createRepo({ files: { "a.txt": "a\n", "b.txt": "b\n" } })
+    repo.git("rm", "-q", "a.txt")
+    expect(await stage(repo.dir, ["a.txt"])).toEqual({ ok: true, output: "" })
+    repo.write("b.txt", "b2\n")
+    expect(await stage(repo.dir, ["a.txt", "b.txt"])).toEqual({ ok: true, output: "" })
+    expect(status(repo.dir)).toEqual(["D  a.txt", "M  b.txt"])
+  })
+
+  test("names files outside a sparse checkout, and says what was staged", async () => {
+    const repo = createRepo({ files: { "in/a.txt": "a\n", "out/b.txt": "b\n" } })
+    repo.git("sparse-checkout", "set", "in")
+    repo.write("in/a.txt", "a2\n").write("out/new.txt", "n\n")
+    const outside = "error: out/new.txt is outside the sparse checkout, so git didn't stage it."
+    expect(await stage(repo.dir, ["out/new.txt"])).toEqual({ ok: false, output: `${outside} Nothing was staged.` })
+    expect(await stage(repo.dir, ["in/a.txt", "out/new.txt", "gone.txt"])).toEqual({
+      ok: false,
+      output: `error: gone.txt is no longer there, so there was nothing to stage. ${outside.slice(7)} Everything else was staged.`,
+    })
+    expect(status(repo.dir)).toEqual(["M  in/a.txt", "?? out/new.txt"])
   })
 })
 
 describe("unstaging", () => {
+  test("puts back a file whose place a folder took, and the other way round", async () => {
+    const repo = createRepo({ files: { y: "y\n", "x/a.txt": "a\n" } })
+    repo.remove("y").write("y/b.txt", "b\n").remove("x").write("x", "x\n")
+    const before = status(repo.dir)
+    const paths = ["x", "x/a.txt", "y", "y/b.txt"]
+    expect(await stage(repo.dir, paths)).toEqual({ ok: true, output: "" })
+    expect(status(repo.dir).every((line) => line[1] === " ")).toBe(true)
+    expect(await unstage(repo.dir, paths)).toEqual({ ok: true, output: "" })
+    expect(repo.git("diff", "--cached", "--name-only")).toBe("")
+    expect(status(repo.dir)).toEqual(before)
+  })
+
   test("moves staged changes back to the working copy", async () => {
     const repo = createRepo({ files: { "a.txt": "a\n" } })
     repo.write("a.txt", "a2\n").write("new.txt", "n\n").git("add", "-A")

@@ -50,7 +50,18 @@ export function createSidebarFilter(deps: SidebarFilterDeps) {
     const [place, setPlace] = createSignal({ left: 0, top: 0, maxHeight: 0, shield: 0 })
     let root: HTMLDivElement | undefined
     let menu: HTMLDivElement | undefined
-    const toggle = () => {
+    // Enter and Space count no clicks. The menu sits at the end of the page, so from the keyboard it takes focus and
+    // gives it back once it has done its job.
+    const byKeyboard = (event: MouseEvent) => event.detail === 0
+    const leave = () => {
+      setOpen(false)
+      root?.querySelector("button")?.focus({ preventScroll: true })
+    }
+    const choose = (run: () => void) => (event: MouseEvent) => {
+      run()
+      if (byKeyboard(event)) leave()
+    }
+    const toggle = (event: MouseEvent) => {
       if (!open() && root) {
         const rect = root.getBoundingClientRect()
         const width = FILTER_MENU_WIDTH
@@ -63,6 +74,8 @@ export function createSidebarFilter(deps: SidebarFilterDeps) {
         })
       }
       setOpen(!open())
+      if (open() && byKeyboard(event))
+        menu?.querySelector<HTMLElement>(".wcp-filter-row")?.focus({ preventScroll: true })
     }
     const onPointer = (event: PointerEvent) => {
       if (!open() || !(event.target instanceof Node)) return
@@ -72,7 +85,9 @@ export function createSidebarFilter(deps: SidebarFilterDeps) {
     window.addEventListener("resize", onResize)
     onCleanup(() => window.removeEventListener("resize", onResize))
     const onKey = (event: KeyboardEvent) => {
-      if (open() && event.key === "Escape") setOpen(false)
+      if (!open() || event.key !== "Escape") return
+      if (menu?.contains(document.activeElement)) leave()
+      else setOpen(false)
     }
     document.addEventListener("pointerdown", onPointer, true)
     document.addEventListener("keydown", onKey, true)
@@ -94,7 +109,7 @@ export function createSidebarFilter(deps: SidebarFilterDeps) {
         role="menuitemcheckbox"
         aria-checked={props.checked}
         class="wcp-filter-row"
-        onClick={props.onToggle}
+        onClick={choose(() => props.onToggle())}
       >
         <span class="wcp-filter-label">{props.label}</span>
         <Show when={(props.count ?? 0) > 0}>
@@ -107,7 +122,7 @@ export function createSidebarFilter(deps: SidebarFilterDeps) {
       <div class="wcp-filter-head">
         <span>{props.label}</span>
         <Show when={props.reset && sidebarFiltered()}>
-          <button type="button" class="wcp-filter-reset" onClick={resetSidebarFilter}>
+          <button type="button" class="wcp-filter-reset" onClick={choose(resetSidebarFilter)}>
             {ctx.t("filter.reset")}
           </button>
         </Show>
@@ -159,10 +174,10 @@ export function createSidebarFilter(deps: SidebarFilterDeps) {
                         role="radio"
                         aria-checked={idleAfterDays() === days}
                         class="wts-filter-age-chip"
-                        onClick={() => {
+                        onClick={choose(() => {
                           stores.idleAfter.set({ days })
                           stores.idleSessions.set({ hide: true })
-                        }}
+                        })}
                       >
                         {ctx.t(`filter.idleAfter.${days}`)}
                       </button>

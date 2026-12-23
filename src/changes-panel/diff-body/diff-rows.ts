@@ -6,7 +6,7 @@ import type { MovedInfo } from "../../diff/moved"
 import { type DiffLine, splitRowsOf } from "../../diff/parse"
 import type { DiffBodyProps } from "../diff-body-props"
 import { GAP_HEIGHT, LINE_HEIGHT, SELBAR_HEIGHT } from "../layout"
-import type { HunkMeta, MinimapMark, RenderRow } from "../rows"
+import { type HunkMeta, minimapMarksOf, type RenderRow } from "../rows"
 
 export type DiffRowsDeps = {
   blended: Accessor<Map<number, BlendedPair>>
@@ -176,7 +176,7 @@ export function createDiffRows(deps: DiffRowsDeps) {
     return { items, totalHeight: y }
   })
 
-  // Report downsampled change positions to the panel's canvas minimap rail; they stay while the section is unmounted.
+  // Report change positions to the panel's canvas minimap rail; they stay while the section is unmounted.
   createEffect(() => {
     const { items, totalHeight } = rows()
     const all = lines()
@@ -185,24 +185,20 @@ export function createDiffRows(deps: DiffRowsDeps) {
       props.onMarks([])
       return
     }
-    const raw: MinimapMark[] = []
-    const step = Math.max(1, Math.floor(items.length / 180))
-    for (let i = 0; i < items.length; i += step) {
-      const row = items[i]
-      let kind: MinimapMark["kind"] | undefined
-      if (row.kind === "blended") kind = "b"
-      else if (row.kind === "line") {
-        if (movedMap.has(row.index)) kind = "m"
-        else if (all[row.index]?.kind === "add") kind = "a"
-        else if (all[row.index]?.kind === "del") kind = "d"
-      } else if (row.kind === "split") {
-        if ((row.left && movedMap.has(row.left.index)) || (row.right && movedMap.has(row.right.index))) kind = "m"
-        else if (row.right?.line.kind === "add") kind = "a"
-        else if (row.left?.line.kind === "del") kind = "d"
-      }
-      if (kind) raw.push({ ratio: row.top / totalHeight, kind })
-    }
-    props.onMarks(raw)
+    props.onMarks(
+      minimapMarksOf(items, totalHeight, (row) => {
+        if (row.kind === "blended") return "b"
+        if (row.kind === "line") {
+          if (movedMap.has(row.index)) return "m"
+          const { kind } = all[row.index] ?? {}
+          return kind === "add" ? "a" : kind === "del" ? "d" : undefined
+        }
+        if (row.kind !== "split") return undefined
+        if ((row.left && movedMap.has(row.left.index)) || (row.right && movedMap.has(row.right.index))) return "m"
+        if (row.right?.line.kind === "add") return "a"
+        return row.left?.line.kind === "del" ? "d" : undefined
+      }),
+    )
   })
   return { partialCaps, rows }
 }

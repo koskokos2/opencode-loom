@@ -8,7 +8,10 @@ plugin({
   name: "plain-jsx",
   setup(build) {
     build.onLoad(
-      { filter: /src\/(?:pr-panel\/view\/(?:merge|pr-state|request-changes)|gui\/prs\/pr-links)\.tsx$/ },
+      {
+        filter:
+          /src\/(?:pr-panel\/view\/(?:merge|pr-state|request-changes)|gui\/(?:scrolling-text|prs\/pr-links|review\/review-flow|dialog\/(?:pr|review)-step))\.tsx$/,
+      },
       async ({ path }) => {
         const compiled = new Bun.Transpiler({
           loader: "tsx",

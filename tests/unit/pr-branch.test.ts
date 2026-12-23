@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test"
+import { beforeEach, describe, expect, setSystemTime, test } from "bun:test"
 import type { Context } from "@opencode/plugin/gui"
 import { createRemoteFolders } from "../../src/gui/prs/remote-folders"
 import type { PrPanelDeps } from "../../src/pr-panel/deps"
@@ -8,16 +8,6 @@ import { createAskAgent } from "../../src/pr-panel/view/ask-agent"
 import type { GitState } from "../../src/rpc/git-types"
 import type { PullRequest, ReviewThread } from "../../src/rpc/github-types"
 
-void mock.module("@opencode/ui", () => {
-  const node =
-    (type: string) =>
-    (...args: unknown[]) => ({ type, args })
-  return Object.fromEntries(
-    "row col box text rich button iconButton icon field loader frame virtualList image tooltip checkbox markdown"
-      .split(" ")
-      .map((name) => [name, node(name)]),
-  )
-})
 const native = require("../../gui/pr-repo.js") as { onPrBranch: typeof onPrBranch }
 const { wrongBranch, unpulled } = require("../../gui/pr-blockers.js") as {
   wrongBranch: (pr: Details, git: Partial<GitState>, origin?: string | null) => string
@@ -49,6 +39,9 @@ type Git = Partial<GitState>
 const own = pull("topic")
 const topic = pull("topic", "contributor")
 const main = pull("main", "contributor")
+
+const mine = { ...topic, viewerIsAuthor: true } as Details
+const mainOfMine = { ...main, viewerIsAuthor: true } as Details
 
 const cases: [string, Details, Git, string | undefined, boolean][] = [
   ["your PR on its branch", own, { branch: "topic", upstream: "origin/topic" }, repo, true],
@@ -91,6 +84,76 @@ const cases: [string, Details, Git, string | undefined, boolean][] = [
   ["the fork owner's main without an upstream", main, { branch: "main" }, fork, true],
   ["the fork owner's main following upstream", main, { branch: "main", upstream: "upstream/main" }, fork, false],
   ["the fork owner's topic", topic, { branch: "topic", upstream: "origin/topic" }, fork, true],
+  [
+    "your branch from the base's main, pushed to the fork by name",
+    mine,
+    { branch: "topic", upstream: "origin/main", pushes: "" },
+    repo,
+    true,
+  ],
+  [
+    "someone else's PR on a branch like that",
+    topic,
+    { branch: "topic", upstream: "origin/main", pushes: "" },
+    repo,
+    false,
+  ],
+  [
+    "your own PR from main on the base's main",
+    mainOfMine,
+    { branch: "main", upstream: "origin/other", pushes: "" },
+    repo,
+    false,
+  ],
+  [
+    "a branch from the base's main that pushes to the fork",
+    topic,
+    { branch: "topic", upstream: "origin/main", pushes: `${fork}:topic` },
+    repo,
+    true,
+  ],
+  [
+    "your branch that would push to the base",
+    mine,
+    { branch: "topic", upstream: "origin/main", pushes: `${repo}:main` },
+    repo,
+    false,
+  ],
+  [
+    "your branch that would make a new one in the base",
+    mine,
+    { branch: "topic", upstream: "origin/main", pushes: `${repo}:topic` },
+    repo,
+    false,
+  ],
+  [
+    "a main that pushes to the fork",
+    main,
+    { branch: "main", upstream: "origin/main", pushes: `${fork}:main` },
+    repo,
+    true,
+  ],
+  [
+    "another fork's branch of that name on a named remote",
+    topic,
+    { branch: "topic", upstream: "fork/topic", pushes: "me/demo:topic" },
+    repo,
+    false,
+  ],
+  [
+    "the fork behind an SSH alias",
+    topic,
+    { branch: "topic", upstream: "origin/topic", pushes: `${fork}:topic` },
+    undefined,
+    true,
+  ],
+  [
+    "the base behind an SSH alias",
+    topic,
+    { branch: "topic", upstream: "origin/topic", pushes: `${repo}:topic` },
+    undefined,
+    false,
+  ],
   ["a stranger's main in your fork", main, { branch: "main", upstream: "origin/main" }, "me/demo", false],
 ]
 
@@ -109,6 +172,21 @@ test("a list, which only knows the author, still finds a PR from an organization
     expect([onPrBranch(listed, git, origin), native.onPrBranch(listed, git, origin)]).toEqual([true, true])
   const shared = { ...listed, branch: "main" }
   expect(onPrBranch(shared, { branch: "main", upstream: "origin/main" }, repo)).toBe(false)
+})
+
+test("a list doesn't take your own fork's main for a stranger's", () => {
+  const listed = { ...main, localBranch: undefined }
+  const git = { branch: "main", upstream: "origin/main", pushes: "me/demo:main" }
+  expect([onPrBranch(listed, git, repo), native.onPrBranch(listed, git, repo)]).toEqual([false, false])
+})
+
+test("a branch that follows main offers no Pull, which would bring in main", () => {
+  const git = { branch: "topic", head: "b", upstream: "origin/main", pushes: "", ahead: 1, behind: 2 }
+  expect(wrongBranch(mine, git, repo)).toBe("")
+  expect(unpulled(mine, git, undefined, repo)).toBeUndefined()
+  expect(unpulled(mine, { ...git, upstream: "fork/topic", pushes: `${fork}:topic` }, undefined, repo)).toEqual({
+    count: 2,
+  })
 })
 
 test("the base repository's main offers Checkout instead of Pull for a fork's main", () => {
@@ -201,6 +279,18 @@ describe("Fix in 2.5", () => {
       expect(sent.every((prompt) => prompt.includes(`"branch":"${git.branch}"`))).toBe(true)
     }
     expect(toasts).toEqual([])
+  })
+
+  test("a branch that a plain push leaves nowhere says where to push", async () => {
+    const git = { branch: "topic", upstream: "origin/main", pushes: "" }
+    for (const fix of fixes(agent(git, remotes(repo)), mine)) fix()
+    await Bun.sleep(0)
+    expect(sent).toHaveLength(5)
+    expect(sent.every((prompt) => prompt.includes("pr.forkPushByName"))).toBe(true)
+    const { reviewPrompt } = require("../../gui/pr-handoff.js")
+    const note = "Push to `topic` on contributor's fork"
+    expect(reviewPrompt(mine, "ci", true, git, [])).toContain(note)
+    expect(reviewPrompt(mine, "ci", true, { ...git, pushes: `${fork}:topic` }, [])).not.toContain(note)
   })
 
   test("they refuse another repository's branch of that name, and still work when remotes can't be read", async () => {
@@ -316,4 +406,45 @@ test("2.6 notices a remote added while the window is open, and retries a failed 
   now = 183_000
   await look()
   expect(changes).toBe(3)
+})
+
+describe("the 2.5 Review PR picker", () => {
+  const holderOf = async (git: Git, reply: () => Promise<unknown>) => {
+    require("../support/plain-jsx")
+    const { createReviewFlow } = await import("../../src/gui/review/review-flow")
+    const directories = ["/work", "/side"]
+    const flow = createReviewFlow({
+      ctx: { t: (key: string) => key, plural: (key: string) => key },
+      currentDialog: () => undefined,
+      endReviewStep: () => {},
+      gitRpc: () => ({ githubFolderRepos: reply }),
+      gitStates: () => ({ "/work": { branch: "main", changes: 0 }, "/side": { changes: 0, ...git } }),
+      openDialog: () => {},
+      projects: () => [{ id: "p", canonical: "/work", directories }],
+      server: () => undefined,
+      sessions: () => [],
+      setAliasFolder: () => {},
+      setMoveStep: () => {},
+      stores: { reviewFolders: { value: { list: [] } } },
+      ui: {},
+    } as unknown as Parameters<typeof createReviewFlow>[0])
+    const { localBranch: _, ...item } = topic
+    void flow.reviewPr("/work", item as never)
+    await Bun.sleep(5)
+    return flow.reviewStep()?.candidates.find((candidate) => candidate.onBranch)?.directory
+  }
+  const origins = (origin: string) => async () => ({ repos: { "/work": origin, "/side": origin }, remotes: {} })
+
+  test("finds the worktree with a fork's branch by the folder's origin", async () => {
+    expect(await holderOf({ branch: "topic", upstream: "fork/topic" }, origins(repo))).toBe("/side")
+    expect(await holderOf({ branch: "topic", upstream: "origin/topic" }, origins(fork))).toBe("/side")
+    expect(await holderOf({ branch: "topic", upstream: "origin/topic" }, origins(repo))).toBeUndefined()
+  })
+
+  test("still asks where to review when the origins can't be read", async () => {
+    const offline = async () => {
+      throw new Error("offline")
+    }
+    expect(await holderOf({ branch: "contributor/topic" }, offline)).toBe("/side")
+  })
 })

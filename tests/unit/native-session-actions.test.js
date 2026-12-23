@@ -1,10 +1,9 @@
-import { afterEach, expect, mock, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { createArchive } from "../../gui/archive"
 import { createFork } from "../../gui/fork"
 import { gitEvents } from "../../gui/git-events"
 import { tasks } from "../support/tasks"
 
-mock.module("@opencode/ui", () => ({}))
 const { moveTargets } = await import("../../gui/move-targets")
 const { sessionActions } = await import("../../gui/session-actions")
 const { rowAt, rowHeight } = await import("../../gui/row-layout")
@@ -31,6 +30,7 @@ function workspace(go) {
   const group = { path: "/app", name: "app", key: "p\n/app", items }
   const server = { folders: ["/app"], states: [{ directory: "/app" }] }
   const RoutedChanged = signal()
+  const family = { child: { id: "child", parentId: "a" }, grandchild: { id: "grandchild", parentId: "child" } }
   const ctx = {
     Disposing: signal(),
     services: {
@@ -46,7 +46,7 @@ function workspace(go) {
           return { ok: true, json: server.folders.map((directory) => ({ directory })) }
         },
       },
-      Sessions: { Routed: () => routed, RoutedChanged, Get: () => undefined },
+      Sessions: { Routed: () => routed, RoutedChanged, Get: (id) => family[id] },
       System: { Now: () => now },
       Tabs: { Open: (target) => opened.push(target.sessionId || target.directory), List: () => tabs },
       Toast: { Show: (toast) => toasts.push(toast), Error: () => {} },
@@ -78,6 +78,7 @@ function workspace(go) {
     opened,
     requests,
     toasts,
+    family,
     go: (id) => {
       routed = id && { id, serverId: "local" }
       RoutedChanged.Fire(routed)
@@ -226,7 +227,7 @@ test("Undo reopens an archived session only if it had a tab, and Loom's own arch
 })
 
 /** A window with tabs for "a" and "z" whose archive of "a" waits for its answer. */
-function archivingWithTabs(go) {
+function archivingWithTabs(go, page = "a") {
   const w = workspace(go)
   w.group.items.push(item("z", 0))
   w.tabs(["a", "z"])
@@ -234,7 +235,7 @@ function archivingWithTabs(go) {
   w.ctx.services.Server.RequestAsync = () => new Promise((resolve) => (answer = () => resolve({ ok: true })))
   const archive = createArchive(w.ctx, w.data)
   w.go("c")
-  w.go("a")
+  w.go(page)
   const done = archive(w.data.find("a").item, "/api/session/a")
   return {
     ...w,
@@ -476,4 +477,64 @@ test("a drag finds the row below by its height and says what letting go would do
   expect(drop(4, 80, true)).toBeUndefined()
   expect(drop(4, 40)).toBeUndefined()
   expect(drop(4, 900)).toBeUndefined()
+})
+
+test("archiving a session while one of its subagents is on screen follows the setting", async () => {
+  for (const page of ["child", "grandchild"])
+    for (const [go, opened] of [
+      ["previous", ["c"]],
+      ["next", ["b"]],
+      ["stay", []],
+    ])
+      for (const next of ["z", undefined])
+        for (const archive of [
+          async (w) => {
+            w.closed(next)
+            await w.answer()
+          },
+          async (w) => {
+            await w.answer()
+            w.closed(next)
+          },
+        ]) {
+          const w = archivingWithTabs(go, page)
+          await archive(w)
+          expect(w.opened).toEqual(opened)
+        }
+})
+
+test("a session archived elsewhere while its subagent is on screen follows the setting, even after its tab has closed", () => {
+  for (const [go, opened] of [
+    ["previous", ["c"]],
+    ["next", ["b"]],
+    ["stay", []],
+  ])
+    for (const leave of [() => {}, (w) => w.drift("z"), (w) => w.go("z"), (w) => w.go(undefined)]) {
+      const w = workspace(go)
+      w.group.items.push(item("z", 0))
+      createArchive(w.ctx, w.data)
+      w.go("c")
+      w.go("child")
+      leave(w)
+      // Desktop may let go of the subagent with its tab.
+      if (leave.length) delete w.family.child
+      w.archived("a")
+      expect(w.opened).toEqual(opened)
+    }
+})
+
+test("a subagent on screen doesn't move for another session's archive, nor once its reader has gone elsewhere", async () => {
+  const w = workspace("next")
+  createArchive(w.ctx, w.data)
+  w.go("child")
+  w.archived("b")
+  w.go("z")
+  w.wait(5000)
+  w.archived("a")
+  expect(w.opened).toEqual([])
+  const here = archivingWithTabs("next", "child")
+  here.go("z")
+  await here.answer()
+  here.archived("a")
+  expect(here.opened).toEqual([])
 })

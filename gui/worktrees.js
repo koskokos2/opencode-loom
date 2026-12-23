@@ -1,6 +1,7 @@
 const { progressToast } = require("./busy-buttons")
 const { decodeSession } = require("./sessions")
 const { busyInside, sameCheckout } = require("./git-model")
+const { departures } = require("./worktree-leave")
 
 /** @param {ServerService} server @param {string} projectID @param {string} from */
 async function createWorktree(server, projectID, from) {
@@ -89,10 +90,13 @@ function worktrees(ctx, data, locked, git) {
     const project = projectFor(directory)
     return !!project?.canonical && directory !== project.canonical && Server.IsLive()
   }
-  /** Moves the window from a deleted folder to the project's main one. A draft with anything in it stays open.
-   * @param {string} directory @param {string} main */
-  function leave(directory, main) {
+  const departing = departures(ctx)
+  /** Moves the window from a deleted folder to the project's main one. A draft with anything in it stays open, and so
+   * does a session if any couldn't be archived.
+   * @param {string} directory @param {string} main @param {boolean} partly */
+  function leave(directory, main, partly) {
     const draft = Tabs.List().find((tab) => tab.active && tab.kind === "draft")
+    if (partly && !draft) return
     const shown = draft ? { serverId: draft.server, directory: draft.directory } : Sessions.Routed()
     if (shown?.serverId !== "local" || !inside(directory, shown.directory)) return
     const empty = draft && Composer.IsEmpty()
@@ -210,7 +214,13 @@ function worktrees(ctx, data, locked, git) {
       })
     }
     let skipped = 0
-    for (const id of ids) {
+    let moves = 0
+    const remaining = new Set(ids)
+    while (remaining.size) {
+      // The session on screen goes last, once it's known whether the others could be archived.
+      const [first] = remaining
+      const id = [...remaining].find((other) => !departing.shows(other)) ?? first
+      remaining.delete(id)
       try {
         const path = "/api/session/" + Server.EncodeUri(id)
         const check = await Server.RequestAsync("GET", path, undefined, { server: "local" })
@@ -228,18 +238,27 @@ function worktrees(ctx, data, locked, git) {
           continue
         }
         data.archiving.add(id)
+        if (!skipped && !remaining.size)
+          departing.expect(id, () => {
+            if (disposed) return
+            moves++
+            Tabs.Open({ server: "local", directory: main })
+          })
         const archived = await Server.RequestAsync("PATCH", path, { archived: true }, { server: "local" })
-        if (!archived.ok) {
+        if (archived.ok) departing.archived(id)
+        else {
+          departing.cancel(id)
           data.archiving.delete(id)
           skipped++
         }
       } catch {
+        departing.cancel(id)
         data.archiving.delete(id)
         skipped++
       }
     }
     if (disposed) return
-    leave(directory, canonical)
+    if (!moves) leave(directory, main, skipped > 0)
     if (skipped) Toast.Error(`Worktree removed. Could not archive ${skipped} sessions.`)
     else Toast.Show({ title: "Worktree deleted", description: directory })
   }

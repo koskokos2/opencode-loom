@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { createRepo, git, tempDir } from "../../support/git-fixture"
 import { startPlugin, type PluginHost } from "../../support/plugin-host"
 import { type Changes, GIT_STATE_BATCH_SIZE, GIT_STATUS_PRIORITY } from "../../support/seams"
-import { context, githubRemotePair, stateOf, type StateResult } from "./helpers"
+import { context, githubBare, githubRemotePair, stateOf, type StateResult } from "./helpers"
 
 let host: PluginHost
 beforeAll(async () => {
@@ -186,6 +186,52 @@ describe("upstream and base", () => {
     repo.git("update-ref", "refs/remotes/origin/HEAD", repo.head())
     const state = await stateOf(host, repo.dir)
     expect(state.base).toBeUndefined()
+  })
+
+  test("reports where a push would send the branch, unless it's plainly its upstream on origin", async () => {
+    const { local } = githubRemotePair()
+    const fork = githubBare("octo/web")
+    local.git("remote", "add", "fork", fork)
+    local.git("push", "-q", "fork", "main")
+    expect(await stateOf(host, local.dir)).not.toHaveProperty("pushes")
+    // Each case gets a branch of its own, as the answer is kept for a while.
+    let count = 0
+    const pushes = async (upstream: string, ...config: [string, string][]) => {
+      const branch = `topic-${++count}`
+      local.git("switch", "-q", "-c", branch, "--track", upstream)
+      for (const [key, value] of config) local.git("config", key.replace("BRANCH", branch), value)
+      const state = await stateOf(host, local.dir)
+      for (const [key] of config) local.git("config", "--unset", key.replace("BRANCH", branch))
+      return state.pushes?.replace(branch, "BRANCH")
+    }
+    expect(await pushes("origin/main")).toBe("")
+    expect(await pushes("origin/main", ["push.default", "upstream"])).toBeUndefined()
+    expect(await pushes("origin/main", ["push.default", "current"])).toBe("acme/web:BRANCH")
+    expect(await pushes("origin/main", ["remote.pushDefault", "fork"])).toBe("octo/web:BRANCH")
+    expect(await pushes("origin/main", ["branch.BRANCH.pushRemote", "https://github.com/else/web.git"])).toBe(
+      "else/web:BRANCH",
+    )
+    local.git("switch", "-q", "-c", "named", "--no-track", "main")
+    local.git("push", "-q", "-u", "fork", "named")
+    expect((await stateOf(host, local.dir)).pushes).toBe("octo/web:named")
+  })
+
+  test("reads the repository behind an SSH host alias, but not another site's", async () => {
+    const { local } = githubRemotePair()
+    local.git("config", "push.default", "upstream")
+    for (const [index, [url, expected]] of (
+      [
+        ["git@github-work:octo/web.git", "octo/web:main"],
+        ["ssh://git@github.com-work/octo/web", "octo/web:main"],
+        ["work:octo/web.git", "octo/web:main"],
+        ["git@gitlab.com:octo/web.git", undefined],
+        ["https://example.com/octo/web.git", undefined],
+      ] as const
+    ).entries()) {
+      local.git("switch", "-q", "-c", `site-${index}`, "--track", "origin/main")
+      local.git("remote", "set-url", "origin", url)
+      expect((await stateOf(host, local.dir)).pushes).toBe(expected)
+    }
   })
 
   test("a branch following a fork by URL reports the fork branch and counts against the PR's latest commit", async () => {
