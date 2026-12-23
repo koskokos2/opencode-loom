@@ -64,25 +64,25 @@ export function createTreeRows(deps: TreeRowsDeps) {
     </For>
   )
 
-  // The viewed checkbox for list rows: only for files GitHub lists for the PR, with a dot when a push un-marked it.
+  // The viewed checkbox for list rows: only for files GitHub lists for the PR, tinted when a push un-marked it.
   const ViewedBox = (boxProps: { path: string }) => (
     <Show when={viewedState(boxProps.path)}>
-      {(state) => (
-        <>
+      {(state) => {
+        const changed = () => state() === "DISMISSED"
+        const withHint = (text: string) => (changed() ? `${ctx.t("changes.viewedChangedHint")}. ${text}` : text)
+        return (
           <Checkbox
             state={state() === "VIEWED" ? "all" : "none"}
-            label={ctx.t("changes.viewed")}
-            title={
-              viewedDisabledReason() ?? ctx.t(state() === "VIEWED" ? "changes.unmarkViewed" : "changes.markViewed")
-            }
+            class={changed() ? "wcp-check-changed" : undefined}
+            label={withHint(ctx.t("changes.viewed"))}
+            title={withHint(
+              viewedDisabledReason() ?? ctx.t(state() === "VIEWED" ? "changes.unmarkViewed" : "changes.markViewed"),
+            )}
             disabled={!!viewedDisabledReason()}
             onToggle={() => void toggleViewed(boxProps.path)}
           />
-          <Show when={state() === "DISMISSED"}>
-            <span class="wcp-viewed-dot" title={ctx.t("changes.viewedChangedHint")} />
-          </Show>
-        </>
-      )}
+        )
+      }}
     </Show>
   )
 
@@ -168,7 +168,7 @@ export function createTreeRows(deps: TreeRowsDeps) {
           "wcp-file-viewed": viewedState(file.path) === "VIEWED",
         }}
         data-sep={rowProps.sep ? "" : undefined}
-        style={{ "padding-left": `${8 + rowProps.depth * 12 + 14}px` }}
+        style={{ "padding-left": `${8 + rowProps.depth * 12 + 20}px` }}
         title={file.path}
         onClick={() => reveal(file.path)}
       >

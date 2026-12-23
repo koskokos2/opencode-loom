@@ -88,21 +88,23 @@ function promptSettings(ctx) {
     const spec = EDITABLE_PROMPTS.find((p) => p.key === key)
     const vars = spec?.vars.map((v) => `{{${v}}}`).join(", ")
     return form.frame({ key: "loom-prompt-form", w: "full", h: "full", gap: 8, pad: 16, scrollY: true }, [
-      ui.select({
-        key: "loom-prompt-choice",
-        label: "Agent prompt",
-        value: key,
-        options: EDITABLE_PROMPTS.map(({ key: value }) => ({
-          value,
-          label: names[value] + (prompts.Get().list.some((p) => p.key === value) ? " · Customized" : ""),
-        })),
-        onChange: ({ value }) => {
-          const next = EDITABLE_PROMPTS.find((p) => p.key === value)
-          if (!next || next.key === key) return
-          if (edited()) return Toast.Error("Save or cancel this edit before changing prompts.")
-          select(next.key)
-        },
-      }),
+      ui.row({ w: "full", ml: -8 }, [
+        ui.select({
+          key: "loom-prompt-choice",
+          label: "Agent prompt",
+          value: key,
+          options: EDITABLE_PROMPTS.map(({ key: value }) => ({
+            value,
+            label: names[value] + (prompts.Get().list.some((p) => p.key === value) ? " · Customized" : ""),
+          })),
+          onChange: ({ value }) => {
+            const next = EDITABLE_PROMPTS.find((p) => p.key === value)
+            if (!next || next.key === key) return
+            if (edited()) return Toast.Error("Save or cancel this edit before changing prompts.")
+            select(next.key)
+          },
+        }),
+      ]),
       ui.text(
         key === "text.polishPrompt"
           ? "Only selected text or the field contents are sent."
@@ -133,12 +135,15 @@ function promptSettings(ctx) {
         placeholder: "Use default instructions",
       }),
       ui.row({ gap: 8, w: "full", wrap: true }, [
-        ui.button({
-          key: "loom-prompt-reset",
-          text: "Reset to default",
-          variant: "ghost-muted",
-          onPress: () => editor.SetText(defaults[key]),
-        }),
+        ui.row({ ml: -11 }, [
+          ui.button({
+            key: "loom-prompt-reset",
+            text: "Reset to default",
+            variant: "ghost-muted",
+            onPress: () => editor.SetText(defaults[key]),
+          }),
+        ]),
+        ui.box({ grow: 1 }, []),
         ui.button({ key: "loom-prompt-cancel", text: "Cancel", onPress: close }),
         ui.button({ key: "loom-prompt-save", text: "Save", variant: "neutral", onPress: () => void save() }),
       ]),

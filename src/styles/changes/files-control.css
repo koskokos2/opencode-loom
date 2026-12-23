@@ -121,9 +121,10 @@ button.wcp-files-button:hover,
 
 .wcp-files-group {
   box-sizing: border-box;
-  height: 22px;
-  padding: 6px 8px 2px;
+  height: 26px;
+  padding: 6px 8px 4px;
   font-size: 10.5px;
+  line-height: 16px;
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -137,10 +138,10 @@ button.wcp-files-button:hover,
   z-index: 25;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: min(320px, calc(100vw - 24px));
+  gap: 6px;
+  width: min(328px, calc(100vw - 24px));
   max-height: min(420px, 60vh);
-  padding: 4px;
+  padding: 8px;
   border: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 12%, transparent));
   border-radius: 8px;
   background: var(--v2-background-bg-layer-01, #1f1f1f);
@@ -160,19 +161,78 @@ button.wcp-files-button:hover,
   outline: none;
 }
 
+/* The browser's own clear button is bright blue. */
+.wcp-files-search::-webkit-search-cancel-button {
+  width: 14px;
+  height: 14px;
+  margin: 0 -3px 0 4px;
+  background: currentColor;
+  opacity: 0.6;
+  cursor: pointer;
+  -webkit-appearance: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 4.5l7 7m0-7l-7 7' stroke='%23000' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 4.5l7 7m0-7l-7 7' stroke='%23000' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.wcp-files-search::-webkit-search-cancel-button:hover {
+  opacity: 1;
+}
+
 .wcp-files-search:focus {
   border-color: var(--wcp-check-blue, #3b6fd1);
 }
 
+/* Runs to the menu's edge, where a scrollbar as wide as the menu's padding takes its place. Setting scrollbar-width or
+   scrollbar-color here would make Chromium ignore that width. */
 .wcp-files-list {
   min-height: 0;
+  margin-right: -8px;
   overflow: auto;
   scrollbar-gutter: stable;
 }
 
-.wcp-files-list .wcp-file {
+.wcp-files-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.wcp-files-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wcp-files-list::-webkit-scrollbar-thumb {
+  border: solid transparent;
+  border-width: 0 1px 0 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 18%, transparent) padding-box;
+}
+
+.wcp-files-list::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.wcp-files-list .wcp-file.wcp-row {
   padding-left: 8px;
+  border-top: 0;
   border-radius: 5px;
+}
+
+/* A border would bend around the row's rounded corners. */
+.wcp-files-list .wcp-file[data-sep]::before {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  left: 8px;
+  height: 1px;
+  background: var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
+  content: "";
+}
+
+/* A line along a filled row would show beside its rounded corners. */
+.wcp-files-list .wcp-file:is(:hover, [data-highlight], .wcp-selected)::before,
+.wcp-files-list .wcp-file:is(:hover, [data-highlight], .wcp-selected) + .wcp-file::before {
+  content: none;
 }
 
 .wcp-files-list .wcp-file[data-highlight] {
@@ -273,10 +333,10 @@ button.wcp-files-button:hover,
 
 .wcp-filter-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   min-height: 30px;
-  padding: 3px 6px 5px;
+  padding: 4px 6px;
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.05em;

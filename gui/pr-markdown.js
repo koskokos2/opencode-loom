@@ -234,7 +234,7 @@ function markdownRenderer(system, ctx, exit, change) {
         { src: block.src, w: "full", grow: 1, minH: 120, fit: "contain", preview: !href, label: block.label },
         [ui.text("Image unavailable", { size: 12 })],
       )
-      return ui.col({ w: "full", h: "full", pad: 14, gap: 8 }, [
+      return ui.col({ w: "full", h: "full", pad: 16, gap: 8 }, [
         ui.text(block.label, { size: 14, weight: "semibold", truncate: true, w: "full" }),
         href
           ? ui.col(

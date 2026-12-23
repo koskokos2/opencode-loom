@@ -416,6 +416,10 @@
   gap: 6px;
 }
 
+.wcp-view-group:empty {
+  display: none;
+}
+
 /* Split is the saved choice but the panel is too narrow for it, so unified shows for now. */
 .wcp-icon-toggle[data-paused] svg,
 .wcp-toggle[data-paused] {

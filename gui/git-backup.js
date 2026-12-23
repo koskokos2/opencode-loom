@@ -122,9 +122,9 @@ function installBackup(ctx, data, recovery, busy, locks) {
           parts.push(ui.code({ key: "loom-backup-patch", content: patch, language: "diff", w: "full", wrap: true }))
       }
     }
-    return ui.col({ pad: 12, gap: 8, h: "full", w: "full" }, [
+    return ui.col({ pad: 16, gap: 8, h: "full", w: "full" }, [
       backupList.frame({ key: "loom-backup-list", grow: 1, minH: 0, w: "full", scrollY: true, gap: 6 }, parts),
-      ui.row({ w: "full", gap: 6, wrap: true }, [
+      ui.row({ w: "full", ml: -9, gap: 6, wrap: true }, [
         ui.button({
           key: "loom-backup-back",
           text: "Git activity",

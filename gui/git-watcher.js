@@ -162,7 +162,7 @@ function installWatcher(ctx, data) {
         .map((s) => s.directory),
     )
     const count = folders.filter((path) => ranks.has(path)).length
-    return ui.col({ pad: 12, w: "full", h: "full", gap: 9 }, [
+    return ui.col({ pad: 16, w: "full", h: "full", gap: 9 }, [
       ui.row({ gap: 8, align: "center" }, [
         ui.icon("branch", { size: 16, color: "icon-base" }),
         ui.text("Git status", { weight: "semibold", size: 16 }),
@@ -229,7 +229,7 @@ function installWatcher(ctx, data) {
             },
           })
         : ui.text(filter ? "No folders match your search." : "No folders to check yet.", { size: 13 }),
-      ui.row({ w: "full" }, [
+      ui.row({ w: "full", ml: -9 }, [
         ui.button({
           key: "loom-git-optimizations",
           text: "Optional Git optimizations",

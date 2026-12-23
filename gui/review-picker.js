@@ -279,7 +279,7 @@ function installReview(ctx, data, git) {
   function render() {
     changed.Version()
     const ref = pasted(editor.Text())
-    return ui.col({ w: "full", h: "full", gap: 9, pad: 14, clip: true }, [
+    return ui.col({ w: "full", h: "full", gap: 9, pad: 16, clip: true }, [
       ui.row({ w: "full", align: "center", gap: 8 }, [
         ...(review && !running ? [backButton(back)] : []),
         ui.text("Review PR", { size: 16, weight: "semibold", grow: 1 }),

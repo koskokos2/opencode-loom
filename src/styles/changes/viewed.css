@@ -55,10 +55,9 @@
   white-space: nowrap;
 }
 
-.wcp-viewed-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e3a33b;
+/* Mixed with the text colour, so the border stands out in light themes too. */
+.wcp-check.wcp-check-changed,
+.wcp-check.wcp-check-changed:hover {
+  border-color: color-mix(in srgb, #e3a33b 80%, currentColor);
+  background-color: color-mix(in srgb, #e3a33b 18%, transparent);
 }

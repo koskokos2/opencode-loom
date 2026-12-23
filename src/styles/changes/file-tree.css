@@ -63,7 +63,7 @@
 }
 
 .wcp-all {
-  padding-left: 10px;
+  padding-left: 8px;
   border-bottom: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 7%, transparent));
   color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 65%, transparent));
   font-size: 12px;
@@ -146,9 +146,11 @@
   opacity: 0.85;
 }
 
+/* The button is wider than the status mark it replaces; this puts its icon where the mark was. */
 .wcp-row-revert {
   display: none;
   flex-shrink: 0;
+  margin-right: -4px;
 }
 
 .wcp-file:is(:hover, :focus-within, .wcp-selected):has(.wcp-row-revert) .wcp-meta {

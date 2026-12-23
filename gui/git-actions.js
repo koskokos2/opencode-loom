@@ -272,7 +272,7 @@ function installGit(ctx, data) {
     const { done, output, plan } = run
     const retry = done && !done.ok && !run.unconfirmed && canStash(plan, output)
     const status = run.unconfirmed ? "Result unknown" : done ? (done.ok ? "Completed" : "Failed") : "Running"
-    return ui.col({ w: "full", h: "full", pad: 12, gap: 9 }, [
+    return ui.col({ w: "full", h: "full", pad: 16, gap: 9 }, [
       statusRow(run, status),
       ui.text(plan.directory, { size: 12, color: "text-muted", truncate: true, help: plan.directory }),
       logView.frame({ key: "loom-git-output", w: "full", minH: 0, grow: 1, scrollY: true }, [

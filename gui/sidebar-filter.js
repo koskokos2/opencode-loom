@@ -47,7 +47,7 @@ function installSidebarFilter(ctx, data, actions) {
           [
             ui.text(label, { size: 12.5, grow: 1, minW: 0, noWrap: true }),
             ...(count
-              ? [ui.text(String(count), { key: "loom-count-" + id, size: 11, tabular: true, opacity: 0.5 })]
+              ? [ui.text(String(count), { key: "loom-count-" + id, size: 11, mt: 2, tabular: true, opacity: 0.5 })]
               : []),
             ui.box(
               {

@@ -111,6 +111,7 @@ function reviewFiles(ctx) {
           }),
           ui.text(String(count), {
             size: 11,
+            mt: 2,
             color: on ? "text-base" : "text-muted",
             opacity: 0.55,
             tabular: true,

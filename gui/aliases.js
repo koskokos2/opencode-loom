@@ -141,7 +141,7 @@ function installAliases(ctx) {
     const editing = editor.render()
     if (editing) return editing
     const rows = list()
-    return manager.frame({ key: "loom-alias-list", pad: 14, gap: 10, w: "full", h: "full", scrollY: true }, [
+    return manager.frame({ key: "loom-alias-list", pad: 16, gap: 10, w: "full", h: "full", scrollY: true }, [
       ui.text("Model aliases", { size: 16, weight: "semibold" }),
       ui.text("Choose a model and reasoning level for new sessions.", {
         size: 13,
@@ -266,7 +266,7 @@ function installAliases(ctx) {
     const rows = choices()
     const current = rowAt(pickable(), cursor.at())
     const selected = rows.findIndex((row) => row.key === current?.key)
-    return ui.frame({ w: "full", h: "full", pad: 14, gap: 8 }, [
+    return ui.frame({ w: "full", h: "full", pad: 16, gap: 8 }, [
       ui.text("New session in " + request.folder.name, {
         weight: "semibold",
         truncate: true,

@@ -95,7 +95,7 @@ function sectionTabs(prefix, tab, pr, comments, narrow, select) {
             narrow
               ? ui.icon(icon, { size: 16, color, hoverGroupColor: "text-base" })
               : ui.text(name, { size: 12.5, weight: "medium", color, hoverGroupColor: "text-base" }),
-            ...(count ? [ui.text(count, { size: 11, color, hoverGroupColor: "text-base", opacity: 0.65 })] : []),
+            ...(count ? [ui.text(count, { size: 11, mt: 2, color, hoverGroupColor: "text-base", opacity: 0.65 })] : []),
             ...(active ? [ui.box({ pin: { left: 0, right: 0, bottom: 0 }, h: 2, fill: "#4f94f4" }, [])] : []),
           ],
         ),

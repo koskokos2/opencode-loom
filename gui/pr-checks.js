@@ -117,7 +117,7 @@ function checkRows(ctx, pr, state, change, actions, reviews) {
             focusable: true,
             label,
             w: "full",
-            gap: 6,
+            gap: 8,
             pl: 16,
             pr: 14,
             pt: 8,

@@ -219,7 +219,7 @@ function installMaintenance(ctx, data, draft) {
         if (health) parts.push(ui.text(health.details, { w: "full", size: 12, wrap: true, color: "text-muted" }))
       }
     }
-    return reports.frame({ key: "loom-maintenance-list", w: "full", h: "full", scrollY: true, gap: 9, pad: 12 }, parts)
+    return reports.frame({ key: "loom-maintenance-list", w: "full", h: "full", scrollY: true, gap: 9, pad: 16 }, parts)
   }
   ctx.AddDialog({ id: "maintenance", title: "Repository maintenance", size: "large", render })
   addSetting(ctx, {

@@ -3755,6 +3755,7 @@ exports[`GUI plugin definition keeps every English string, by key 1`] = `
     "changes.movedTo": "↗ Moved to L{{line}}",
     "changes.noBase": "No base branch found",
     "changes.noCommits": "No commits ahead of {{base}}",
+    "changes.noMatchingFiles": "No matching files",
     "changes.none": "No changes",
     "changes.noneInMode": "No changes in this view.",
     "changes.prComment": "Comment on PR #{{number}}",
@@ -4997,7 +4998,7 @@ Leave anything you don't think needs a code change as it is, and tell me why."
 
 exports[`GUI plugin definition adds the same CSS rules in the same order 1`] = `
 {
-  "length": 306239,
-  "sha256": "bd5e0de3c7bba51ffde6704e7550900dd59b54d29277a3d9cbe54e1857464d19",
+  "length": 309463,
+  "sha256": "444467ef571c992c8333df2a01608017ddc85a8c30e86676f0e01932f4638e1d",
 }
 `;

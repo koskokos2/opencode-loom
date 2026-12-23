@@ -327,7 +327,7 @@ function commentActions(rpc, open, agent, editing, hooks = {}) {
   /** @param {Detail} pr @param {Comment} c @param {Thread} [thread] @param {UiNode[]} [lead] */
   function actions(pr, c, thread, lead = []) {
     const list = [...lead, ...(thread ? [] : agent(pr, c, c.id))]
-    return list.length ? [ui.row({ w: "full", gap: 2, wrap: true, align: "center" }, list)] : []
+    return list.length ? [ui.row({ w: "full", ml: -9, gap: 2, wrap: true, align: "center" }, list)] : []
   }
   /** @param {Detail} pr @param {Thread} t @param {()=>void} acted */
   function footer(pr, t, acted) {
@@ -338,7 +338,7 @@ function commentActions(rpc, open, agent, editing, hooks = {}) {
       return intent(rpc)
     }
     return ui.row(
-      { w: "full", gap: 4, px: 10, pb: 8, wrap: true, align: "center", opacity: t.resolved ? 0.68 : undefined },
+      { w: "full", gap: 4, pl: 7, pr: 10, pb: 8, wrap: true, align: "center", opacity: t.resolved ? 0.68 : undefined },
       [
         ...(!t.resolved && t.replyTo > 0
           ? [

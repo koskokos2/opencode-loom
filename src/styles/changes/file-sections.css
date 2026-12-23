@@ -2,8 +2,7 @@
 
 .wcp-file + .wcp-file,
 .wcp-file-spacer + .wcp-file,
-.wcp-list .wcp-file[data-sep],
-.wcp-files-list .wcp-file[data-sep] {
+.wcp-list .wcp-file[data-sep] {
   border-top: 1px solid var(--v2-border-border-base, color-mix(in srgb, currentColor 10%, transparent));
 }
 
@@ -137,7 +136,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
 
 /* Split button: Explain sends right away; the caret offers Ask agent and Attach. */
@@ -145,7 +144,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  margin-right: 6px;
+  margin-right: 2px;
   border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--v2-border-border-base, color-mix(in srgb, currentColor 16%, transparent));
 }
@@ -214,10 +213,16 @@
   justify-content: flex-start;
 }
 
+/* What a file shows instead of its diff. */
+.wcp-file-body > .wcp-empty {
+  text-align: center;
+}
+
 /* Full opacity with muted text, so the LFS badge isn't dimmed along with the label. */
 .wcp-binary {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   opacity: 1;
   color: var(--v2-text-text-muted, color-mix(in srgb, currentColor 58%, transparent));

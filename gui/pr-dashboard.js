@@ -328,7 +328,6 @@ function installDashboard(ctx, data, panels, records, account, reader) {
                 grow: 1,
                 minW: 0,
                 px: 8,
-                pt: 6,
                 help: ticket.title,
               }),
               ticketButton(ctx, panels.exit, current.key, ticket, row.key),
@@ -357,7 +356,7 @@ function installDashboard(ctx, data, panels, records, account, reader) {
             ui.text(`${pr.repo} #${pr.number}`, { size: 12, truncate: true, grow: 1, minW: 0, color: "text-muted" }),
             ...(row.directory ? [ui.icon("folder", { size: 13, color: "icon-weak", help: row.directory })] : []),
             ...(row.updated
-              ? [ui.text(relativeTime(row.updated, System.Now()), { size: 11, color: "text-faint" })]
+              ? [ui.text(relativeTime(row.updated, System.Now()), { size: 11, mt: 2, color: "text-faint" })]
               : []),
           ]),
           ui.text(pr.title, { size: 14, weight: "medium", color: "text-strong", truncate: true, help: pr.title }),

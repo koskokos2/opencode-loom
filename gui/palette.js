@@ -256,7 +256,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
                   selected: i === index,
                   hover: "surface-hover",
                   radius: 6,
-                  px: 12,
+                  px: 8,
                   py: 6,
                   w: "full",
                   gap: 2,
@@ -279,7 +279,7 @@ function createPalette(ctx, data, tree, prs, next, switchTab) {
       body.push(
         statusLine(waiting ? "Searching" : "No matches. Try repo:, branch:, is:, has:, pr:, #, @ or >.", {
           busy: waiting,
-          px: 12,
+          px: 8,
           slot: 10,
           gap: 8,
           h: 40,

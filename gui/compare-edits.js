@@ -124,6 +124,7 @@ function installComparison(ctx, data, move) {
               help: item.title,
               hover: "surface-hover",
               radius: 5,
+              ml: -6,
               px: 6,
               py: 4,
               minW: 0,
@@ -167,9 +168,9 @@ function installComparison(ctx, data, move) {
             }),
       )
     }
-    return ui.col({ key: "loom-comparison", w: "full", h: "full", pad: 16, gap: 8 }, [
-      edits.frame({ key: "loom-edit-list", w: "full", grow: 1, minH: 0, scrollY: true, gap: 6 }, parts),
-      ui.row({ w: "full", justify: "start" }, [
+    return ui.col({ key: "loom-comparison", w: "full", h: "full", px: 10, py: 16, gap: 8 }, [
+      edits.frame({ key: "loom-edit-list", w: "full", grow: 1, minH: 0, px: 6, scrollY: true, gap: 6 }, parts),
+      ui.row({ w: "full", ml: -3, justify: "start" }, [
         ui.button({
           key: "loom-compare-changes",
           text: "Changes",

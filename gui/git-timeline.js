@@ -237,9 +237,9 @@ function installTimeline(ctx, data, recovery, inspect) {
     const all = rows.filter((r) => r.search.includes(query))
     const groups = [all, all.filter((r) => r.item.backup), all.filter((r) => !r.item.ok)]
     const selected = groups[filter]
-    return ui.col({ w: "full", h: "full", gap: 7, pad: 12 }, [
+    return ui.col({ w: "full", h: "full", gap: 7, pad: 16 }, [
       ui.text("Git activity · " + (directory.split(/[\\/]/).filter(Boolean).at(-1) || directory), {
-        size: 15,
+        size: 16,
         weight: "semibold",
         truncate: true,
         help: directory,

@@ -174,6 +174,7 @@ export const changesText = {
   "changes.showFiles": "Show file list",
   "changes.collapse": "Collapse",
   "changes.search": "Search files",
+  "changes.noMatchingFiles": "No matching files",
   "changes.filter": "Filter files",
   "changes.filterShow": "Show",
   "changes.filterReset": "Reset",

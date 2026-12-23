@@ -101,7 +101,7 @@ function pickerFooter(tab, hide, canAsk) {
     ui.box({ pin: { top: 0, left: -6, right: -6 }, h: 1, fill: "border-weak" }, []),
     ui.row({ grow: 1, minW: 0, align: "center", gap: compact ? 6 : 14, wrap: true }, [
       hint(["Tab"], "switch tab"),
-      ...(tab === "prs" ? [hint(["ArrowLeft", "ArrowRight"], "Switch PR list")] : []),
+      ...(tab === "prs" ? [hint(["ArrowLeft", "ArrowRight"], "switch PR list")] : []),
       hint(["ArrowUp", "ArrowDown"], "move"),
       hint(["Enter"], "open"),
       ...(alias ? [hint(["alt+Enter"], "choose alias")] : []),
@@ -155,7 +155,7 @@ function choiceChip(key, label, selected, onPress, options = {}) {
         color: selected ? "text-strong" : "text-muted",
         hoverGroupColor: "text-strong",
       }),
-      ...(count === undefined ? [] : [ui.text(String(count), { size: 11, tabular: true, color: "text-weak" })]),
+      ...(count === undefined ? [] : [ui.text(String(count), { size: 11, mt: 2, tabular: true, color: "text-weak" })]),
     ],
   )
 }

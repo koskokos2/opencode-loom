@@ -31,7 +31,7 @@ function band() {
 /** @param {UiNode[]} children */
 function toolbar(children) {
   const ui = require("@opencode/ui")
-  return ui.row({ w: "full", align: "center", gap: 10, pt: 8, pb: 8, pl: 8, pr: 14 }, [rule("bottom"), ...children])
+  return ui.row({ w: "full", align: "center", gap: 10, pt: 8, pb: 8, pl: 7, pr: 14 }, [rule("bottom"), ...children])
 }
 
 /** @typedef {"new"|"outdated"|"resolved"|"warning"} PillKind */

@@ -235,6 +235,9 @@ export function createFilesControl(input: FilesControlDeps) {
                 <Show when={shown().length === 0 && hideViewed() && !filesQuery().trim()}>
                   <div class="wcp-menu-note">{ctx.t("changes.allViewed")}</div>
                 </Show>
+                <Show when={shown().length === 0 && filesQuery().trim()}>
+                  <div class="wcp-menu-note">{ctx.t("changes.noMatchingFiles")}</div>
+                </Show>
                 <div style={{ "padding-top": `${menuWindow().top}px`, "padding-bottom": `${menuWindow().bottom}px` }}>
                   <For each={visibleMenuItems()}>
                     {(item) => {
