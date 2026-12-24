@@ -9,7 +9,7 @@ Loom replaces OpenCode Desktop's flat session list with one folder per git workt
 **[Take the interactive tour →](https://koskokos2.github.io/opencode-loom/)** Every demo on the site runs locally, and nothing is sent to GitHub.
 
 ```sh
-opencode plugin add github:koskokos2/opencode-loom#main
+opencode plugin add github:koskokos2/opencode-loom#stable
 ```
 
 ## Somewhere in here is an unpushed commit
@@ -158,14 +158,14 @@ Each PR has its own changes tab beside its **#123 PR** tab, so a session with tw
 With the [OpenCode V2 CLI](https://opencode.ai/docs/#cli), run:
 
 ```sh
-opencode plugin add github:koskokos2/opencode-loom#main
+opencode plugin add github:koskokos2/opencode-loom#stable
 ```
 
 Loom needs OpenCode Desktop 2.6. To stay on Desktop 2.5, end the command with `#opencode-2.5` instead.
 
 Enable Loom when Desktop asks, and choose **Sidebar** in its navigation. Press <kbd>Shift+Tab</kbd> in the message box to open Sessions. If you're switching from a local checkout, first remove its path from `plugins` in your global `opencode.json(c)`.
 
-Because the command follows `main`, OpenCode checks for a new version on startup and every 24 hours, then installs and reloads it. Desktop asks you to enable Loom again when an update changes its window files. If an update fails to load, the previous version keeps running. Installed Loom without `#main`? Then it stays on that version until you run `opencode plugin update`. To get automatic updates, run `opencode plugin remove github:koskokos2/opencode-loom` and add it again with the command above. Loom's version is the date of its newest [changelog](CHANGELOG.md) entry.
+The command follows `stable`, which moves to the newest version on `main` once the full test suite passes. OpenCode checks for a new version on startup and every 24 hours, then installs and reloads it. Desktop asks you to enable Loom again when an update changes its window files. If an update fails to load, the previous version keeps running. Installed Loom without a branch such as `#stable`? Then it stays on that version until you run `opencode plugin update`. To get automatic updates, run `opencode plugin remove github:koskokos2/opencode-loom` and add it again with the command above. Loom's version is the date of its newest [changelog](CHANGELOG.md) entry.
 
 | Requirement                  | Status       | Notes                                                                                                                                                        |
 | ---------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
