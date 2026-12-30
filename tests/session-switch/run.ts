@@ -6,6 +6,7 @@
 // Usage: bun tests/session-switch/run.ts [filter] [--workers N] [--url http://localhost:5198/] [--chrome <path>]
 import { spawn, type ChildProcess } from "node:child_process"
 import { rmSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tempDir } from "../support/workspace"
 
@@ -104,12 +105,12 @@ function watch(at: string) {
 /** Opens `at` in its own headless Chrome and returns a way to evaluate expressions in the page once it's ready. */
 async function openPage(at: string) {
   const profile = tempDir("switch-chrome")
-  const port = 9300 + Math.floor(Math.random() * 500)
   const chrome = spawn(
     chromePath,
     [
       "--headless=new",
-      `--remote-debugging-port=${port}`,
+      // Chrome picks a free port, so two workers can't end up driving the same page.
+      "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
       "--window-size=1300,900",
       "--disable-background-timer-throttling",
@@ -132,6 +133,11 @@ async function openPage(at: string) {
   let target: { webSocketDebuggerUrl: string } | undefined
   for (let i = 0; i < 50 && !target; i++) {
     await Bun.sleep(200)
+    // Chrome writes the port it picked to the first line of this file.
+    const port = await readFile(join(profile, "DevToolsActivePort"), "utf8")
+      .then((text) => text.split("\n")[0])
+      .catch(() => undefined)
+    if (!port) continue
     target = await fetch(`http://127.0.0.1:${port}/json/list`)
       .then((r) => r.json() as Promise<{ type: string; webSocketDebuggerUrl: string }[]>)
       .then((list) => list.find((item) => item.type === "page"))
